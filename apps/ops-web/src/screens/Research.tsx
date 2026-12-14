@@ -130,7 +130,7 @@ export function ResearchScreen() {
           </div>
         </Card>
       ) : null}
-      <DataCard title="Kayıtlar" meta="Ad, kimlik numarası, oturum ve personel bilgisi tutulmaz. Döküm ve ses yalnızca araştırmacı rolüne açılır; her açılış denetim kaydına yazılır." state={research} skeleton="row">
+      <DataCard title="Kayıtlar" meta="Ad, kimlik numarası, oturum ve personel bilgisi tutulmaz. Döküm ve ses yalnızca platform operatörü rolüne açılır; her açılış denetim kaydına yazılır." state={research} skeleton="row">
         {(r) =>
           r.items.length ? (
             <table className="ops-table">

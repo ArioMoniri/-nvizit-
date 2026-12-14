@@ -7,6 +7,7 @@
 # the three hostnames through Cloudflare Tunnel (outbound only) and reports status.
 # Every later boot: the systemd unit onvizit-pod.service re-runs this script with `boot` (no reinstall).
 # Every 5 minutes: onvizit-pod-report.timer re-publishes status.
+# Every firstboot and boot: GlitchTip is provisioned (infra/aws/glitchtip-provision.sh) after the stack is up.
 #
 # The box has no inbound ports and no console access, so it reports itself (best effort, failures are
 # logged to /var/log/onvizit-pod.log):
@@ -361,9 +362,19 @@ current_status() {
   else echo degraded; fi
 }
 
+provision_glitchtip() {
+  # Idempotent: service identity, organisation, projects, read-only API token (to OpenBao only) and the
+  # per-service DSNs in .env (infra/aws/glitchtip-provision.sh). Runs on every firstboot and boot.
+  cd "$SRC"
+  OPENBAO_KEYS_FILE="$BASE/openbao-keys/init.txt" ENV_FILE=.env infra/aws/glitchtip-provision.sh || return 1
+  cp "$SRC/.env" "$BASE/env" && chmod 600 "$BASE/env"
+}
+
 bring_up() {
   if [[ -n $CLOUDFLARE_TUNNEL_TOKEN ]]; then named_tunnel_hosts; else start_quick_tunnels; fi
   compose_up
+  # Error tracking never fails a deploy; the ops "Hatalar" screen shows it as not configured instead.
+  provision_glitchtip || log "glitchtip provisioning failed; error tracking stays off until the next run"
   if [[ -z $CLOUDFLARE_TUNNEL_TOKEN ]]; then sync_keycloak_origins; fi
   report "$(current_status)"
 }

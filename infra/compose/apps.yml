@@ -20,7 +20,8 @@ x-otel-env: &otel-env
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${ONVIZIT_ENV:-dev}
-  # GlitchTip project DSN (Settings > Projects); per-service DSNs below fall back to this one.
+  # GlitchTip project DSN; per-service DSNs below fall back to this one. On the pod every per-service DSN
+  # is set by infra/aws/glitchtip-provision.sh on each deploy (server-side, http://glitchtip-web:8000).
   SENTRY_DSN: ${GLITCHTIP_DSN:-}
   ONVIZIT_GIT_SHA: ${ONVIZIT_GIT_SHA:-}
   UNLEASH_URL: http://unleash:4242/api
@@ -136,6 +137,8 @@ services:
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: inference
+      # Provisioned project and DSN; inference does not initialise a Sentry SDK yet (no onvizit-obs dep).
+      SENTRY_DSN: ${GLITCHTIP_DSN_INFERENCE:-${GLITCHTIP_DSN:-}}
       ONVIZIT_ENV: ${ONVIZIT_ENV:-dev}
       ONVIZIT_API_BASE_URL: http://api:8000
       # TTS and STT languages; keep equal to the api's list.

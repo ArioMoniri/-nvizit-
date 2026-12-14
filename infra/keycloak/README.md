@@ -8,7 +8,18 @@ Keycloak resolves from its container environment at import time — the files co
 |---|---|---|---|
 | `booth` | `booth-device` — confidential, **client credentials only** (no browser flow). Held server-side by the patient-web BFF. Production: one client per physical booth (`booth-<site>-<n>`), so a stolen device is revoked alone. | service account with role `booth_device` | token 5 min, no refresh token |
 | `staff` | `patient-web` — confidential, auth code + PKCE S256 | front-desk staff, role `booth_staff` | idle 10 min, max 1 h |
-| `ops` | `ops-web` — confidential, auth code + PKCE S256 | roles `platform_operator`, `content_author`, `content_reviewer`, `auditor`, `researcher` (research corpus only) | idle 15 min, max 8 h |
+| `ops` | `ops-web` — confidential, auth code + PKCE S256 | roles `platform_operator`, `content_author`, `content_reviewer`, `auditor` (research transcripts and clips: `platform_operator` only, every read audited) | idle 15 min, max 8 h |
+
+There is no `researcher` role (owner decision 2026-12-14: research access is the admin role). A live `ops`
+realm imported before that still lists it; no service accepts it any more. To remove it there (as root on the
+pod, from `/opt/onvizit/src`):
+
+```bash
+docker compose -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod exec -T keycloak sh -c \
+  'K=/opt/keycloak/bin/kcadm.sh; C=/tmp/kcadm.config; $K config credentials --config $C --server http://localhost:8080 \
+   --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" \
+   && $K delete roles/researcher -r ops --config $C; rm -f $C'
+```
 
 All tokens carry the audience `onvizit-api`. All realms: brute-force lockout (5 failures, growing wait),
 12+ character passwords with history, no self-registration, no password grant, `tr` default locale,

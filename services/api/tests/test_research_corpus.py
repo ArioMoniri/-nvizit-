@@ -1,4 +1,5 @@
-"""Ops "Araştırma" screen: the research corpus monitor, its consent check and the researcher-only reads."""
+"""Ops "Araştırma" screen: the research corpus monitor, its consent check and the admin-only reads
+(owner decision 2026-12-14: research access is the admin role ``platform_operator``; every read audited)."""
 
 from __future__ import annotations
 
@@ -103,17 +104,18 @@ async def test_corpus_lists_consented_records_without_identifiers(
         assert (await client.get("/internal/ops/research", headers=INTERNAL)).status_code == 401
 
 
-async def test_transcript_and_audio_are_for_the_researcher_role_only(
-    app_factory, staff_headers, issuer, tmp_path
-):
+async def test_transcript_and_audio_are_for_the_admin_role_only(app_factory, staff_headers, issuer, tmp_path):
     app = app_factory(**ON)
     async with client_for(app) as client:
         await _consented_record(client, staff_headers)
-        researcher = ops_headers(issuer, "ops-research-1", ["researcher"])
-        listing = (await client.get("/internal/ops/research", headers=researcher)).json()["data"]
+        admin = ops_headers(issuer, "ops-research-1", ["platform_operator"])
+        listing = (await client.get("/internal/ops/research", headers=admin)).json()["data"]
         rid = listing["items"][0]["research_id"]
         assert listing["retention_days"] is None and listing["items"][0]["retention_due"] is None
-        for roles in (["auditor"], ["platform_operator"], ["content_reviewer"]):
+        # the former researcher role is gone: it opens nothing, not even the listing
+        gone = ops_headers(issuer, "ops-gone-1", ["researcher"])
+        assert (await client.get("/internal/ops/research", headers=gone)).status_code == 403
+        for roles in (["auditor"], ["content_author"], ["content_reviewer"], ["researcher"]):
             other = ops_headers(issuer, "ops-other-1", roles)
             assert (
                 await client.get(f"/internal/ops/research/{rid}/transcript", headers=other)
@@ -122,7 +124,7 @@ async def test_transcript_and_audio_are_for_the_researcher_role_only(
                 await client.get(f"/internal/ops/research/{rid}/audio/1", headers=other)
             ).status_code == 403
 
-        r = await client.get(f"/internal/ops/research/{rid}/transcript", headers=researcher)
+        r = await client.get(f"/internal/ops/research/{rid}/transcript", headers=admin)
         assert r.status_code == 200, r.text
         t = r.json()
         raw = json.dumps(t, ensure_ascii=False)
@@ -131,18 +133,16 @@ async def test_transcript_and_audio_are_for_the_researcher_role_only(
         assert "[AD]" in t["narrative"][0] and t["language"] == "tr"
         assert set(t) == {"research_id", "language", "narrative", "free_text_answers", "summary_text"}
 
-        r = await client.get(f"/internal/ops/research/{rid}/audio/2", headers=researcher)
+        r = await client.get(f"/internal/ops/research/{rid}/audio/2", headers=admin)
         assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg"
         stored = Path(tmp_path / "objects" / f"research/{rid}/audio/002.mp3").read_bytes()
         assert r.content == stored and r.headers["cache-control"] == "no-store"
+        assert (await client.get(f"/internal/ops/research/{rid}/audio/3", headers=admin)).status_code == 404
         assert (
-            await client.get(f"/internal/ops/research/{rid}/audio/3", headers=researcher)
+            await client.get(f"/internal/ops/research/{rid}/audio/passage", headers=admin)
         ).status_code == 404
         assert (
-            await client.get(f"/internal/ops/research/{rid}/audio/passage", headers=researcher)
-        ).status_code == 404
-        assert (
-            await client.get(f"/internal/ops/research/{uuid.uuid4()}/transcript", headers=researcher)
+            await client.get(f"/internal/ops/research/{uuid.uuid4()}/transcript", headers=admin)
         ).status_code == 404
 
         access = (await client.get("/internal/ops/data-access", headers=INTERNAL)).json()["data"]
@@ -160,8 +160,8 @@ async def test_records_without_valid_consent_are_reported_and_hidden(
     app = app_factory(**ON)
     async with client_for(app) as client:
         await _consented_record(client, staff_headers)
-        researcher = ops_headers(issuer, "ops-research-1", ["researcher"])
-        good = (await client.get("/internal/ops/research", headers=researcher)).json()["data"]["items"][0]
+        admin = ops_headers(issuer, "ops-research-1", ["platform_operator"])
+        good = (await client.get("/internal/ops/research", headers=admin)).json()["data"]["items"][0]
 
         # a record nobody consented to: no ledger grant behind it, no consent version in it
         stray = uuid.uuid4()
@@ -179,19 +179,19 @@ async def test_records_without_valid_consent_are_reported_and_hidden(
             json.dumps([key, f"research/{stray}/intake/raw.webm"]),
             utcnow().date(),
         )
-        data = (await client.get("/internal/ops/research", headers=researcher)).json()["data"]
+        data = (await client.get("/internal/ops/research", headers=admin)).json()["data"]
         codes = {(e["code"], e.get("research_id")) for e in data["errors"]}
         assert ("consent_count_mismatch", None) in codes
         assert ("consent_version_missing", str(stray)) in codes
         assert ("unexpected_object", str(stray)) in codes
         # fail closed: with more records than research consents no item is listed or readable
         assert data["items"] == [] and data["totals"]["records"] == 2
-        r = await client.get(f"/internal/ops/research/{good['research_id']}/transcript", headers=researcher)
+        r = await client.get(f"/internal/ops/research/{good['research_id']}/transcript", headers=admin)
         assert r.status_code == 409 and r.json()["error"]["code"] == "research_consent_unverified"
 
         # once the stray record is gone the consented one is listed again
         await _rows(raw_dsn, "DELETE FROM research_records WHERE research_id = $1", stray)
-        data = (await client.get("/internal/ops/research", headers=researcher)).json()["data"]
+        data = (await client.get("/internal/ops/research", headers=admin)).json()["data"]
         assert data["errors"] == [] and [i["research_id"] for i in data["items"]] == [good["research_id"]]
 
         # an unfinished record (no record.json) older than a day is an error, not an item
@@ -205,7 +205,7 @@ async def test_records_without_valid_consent_are_reported_and_hidden(
             "f" * 64,
             utcnow().date() - timedelta(days=2),
         )
-        data = (await client.get("/internal/ops/research", headers=researcher)).json()["data"]
+        data = (await client.get("/internal/ops/research", headers=admin)).json()["data"]
         assert ("record_incomplete", str(old)) in {(e["code"], e.get("research_id")) for e in data["errors"]}
 
 

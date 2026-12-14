@@ -7,7 +7,9 @@ x-logging: &logging
 
 x-glitchtip-env: &glitchtip-env
   DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:?}@postgres:5432/glitchtip
-  VALKEY_URL: redis://valkey:6379/0
+  # GlitchTip v5.1 reads REDIS_URL (cache, Celery broker and event ingest); it has no VALKEY_URL setting, and
+  # without this it tried redis://redis:6379 and its worker could not run.
+  REDIS_URL: redis://valkey:6379/0
   SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?}
   GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://127.0.0.1:8090}
   DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-glitchtip@localhost}

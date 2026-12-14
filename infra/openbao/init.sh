@@ -18,7 +18,8 @@
 #   secret/onvizit/tsa        username, password (qualified time-stamp authority basic auth; written
 #                             only when TSA_USERNAME is given; the api reads it at start via the shim)
 #   secret/onvizit/glitchtip  api_token (ops "Hatalar" screen reads issues; written here only when
-#                             GLITCHTIP_API_TOKEN is given, otherwise set from the ops panel)
+#                             GLITCHTIP_API_TOKEN is given; on the pod infra/aws/glitchtip-provision.sh
+#                             writes a read-only token there on every deploy; or set from the ops panel)
 #   The ops panel ("API ayarları") sets or rotates these keys with a four-eyes action: services/api
 #   stages the new value at secret/onvizit/pending/<action_id>, writes it to the provider path on
 #   approval and destroys the staged copy. inference re-reads keys with a short cache (no redeploy).

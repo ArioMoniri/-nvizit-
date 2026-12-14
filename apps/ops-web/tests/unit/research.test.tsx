@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TABS } from "@/components/Shell";
 import { RefreshProvider } from "@/lib/useOps";
 import { ResearchScreen } from "@/screens/Research";
-import { rolesFromAccessToken } from "@/server/claims";
+import { OPS_ROLES, rolesFromAccessToken } from "@/server/claims";
+import { roleLabel } from "@/lib/labels";
 import { envelope } from "./fixtures";
 
 vi.mock("next/navigation", () => ({
@@ -43,10 +44,20 @@ beforeEach(() => serve("ops"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Araştırma screen", () => {
-  it("is in the navigation and the researcher role is read from tokens", () => {
+  it("is in the navigation and there is no separate researcher role (research is the admin panel)", () => {
     expect(TABS.find((t) => t.id === "arastirma")?.href).toBe("/arastirma");
-    const tok = `h.${Buffer.from(JSON.stringify({ realm_access: { roles: ["researcher"] } })).toString("base64url")}.s`;
-    expect(rolesFromAccessToken(tok)).toEqual(["researcher"]);
+    const tok = (roles: string[]) => `h.${Buffer.from(JSON.stringify({ realm_access: { roles } })).toString("base64url")}.s`;
+    expect(rolesFromAccessToken(tok(["researcher"]))).toEqual([]);
+    expect(rolesFromAccessToken(tok(["platform_operator", "researcher"]))).toEqual(["platform_operator"]);
+    expect(OPS_ROLES).not.toContain("researcher");
+    expect(roleLabel("researcher")).toBe("researcher");
+  });
+
+  it("says that only the admin role reads transcripts and clips", async () => {
+    renderScreen();
+    await screen.findByRole("table", { name: "Araştırma kayıtları" });
+    expect(document.body.textContent).toMatch(/yalnızca platform operatörü rolüne açılır/);
+    expect(document.body.textContent).not.toMatch(/araştırmacı/i);
   });
 
   it("shows counts, consent version, redactions and retention without identifiers", async () => {
@@ -113,7 +124,7 @@ describe("Araştırma screen", () => {
     expect(calls).toContain(`/bff/ops/research/${RID}/transcript`);
   });
 
-  it("shows the refusal when the user is not a researcher", async () => {
+  it("shows the refusal when the user is not the admin", async () => {
     serve("ops", (url) =>
       url.pathname.includes(`/research/${RID}/`)
         ? new Response(JSON.stringify({ error: { code: "forbidden", message_tr: "Bu işlem için yetkiniz yok.", retryable: false } }), { status: 403 })

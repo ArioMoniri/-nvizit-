@@ -53,7 +53,7 @@
     "realm": [
       {
         "name": "platform_operator",
-        "description": "Operates the platform: monitors, models, flags. Four-eyes actions need a second operator."
+        "description": "Operates the platform (the admin role): monitors, models, flags, and the research corpus (reads anonymised research transcripts and plays voice-converted clips; every read is audited). Four-eyes actions need a second operator."
       },
       {
         "name": "content_author",
@@ -66,10 +66,6 @@
       {
         "name": "auditor",
         "description": "Read-only access to audit, MEDLOG and access views."
-      },
-      {
-        "name": "researcher",
-        "description": "Research corpus only: reads anonymised research transcripts and plays voice-converted clips (Araştırma screen). Assign only to staff named in the ethics committee approval. Every read is audited."
       }
     ]
   },
