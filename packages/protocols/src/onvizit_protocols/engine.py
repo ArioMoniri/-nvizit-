@@ -190,6 +190,11 @@ class _Fact:
     appends: bool = False
 
 
+#: Item kinds a reply fact may add to (``Fact.appends``): a free-text list (sim review r12 M4) and, sim
+#: review r14 m4, a multi-choice answer (an option the reply named only in part, checked at the end).
+_APPENDABLE = frozenset({"free_text", "multi_choice"})
+
+
 @dataclass
 class _Acc:
     language: str = "tr"
@@ -1104,7 +1109,7 @@ class SessionEngine:
                 self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._reject(acc, e, "item_presented")
-            elif f.appends and (item.kind != "free_text" or f.item_id not in acc.answers):
+            elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
                 self._reject(acc, e, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
                 self._reject(acc, e, "item_covered")

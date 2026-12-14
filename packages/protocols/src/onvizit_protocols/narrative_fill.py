@@ -50,7 +50,7 @@ from typing import TYPE_CHECKING, Any
 
 from .answer_support import fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CONTACT_CODES, CUE_STEMS, fever_simile_spans, term_word
+from .item_vocab import CONTACT_CODES, CUE_STEMS, RED_FLAG_CUES, fever_simile_spans, term_word
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -923,6 +923,9 @@ STORY_CUE_ITEMS = (
     "digestive_symptoms",
     "cp_nausea",
     "pain_qualities",
+    # Sim review r14 M9: a swelling the patient volunteers ("akşamları şişiyo", "aksam sisiyo dedim")
+    # is the joint-swelling item where the pack has one (ortopedi), never asked again.
+    "joint_swelling",
 )
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
@@ -1703,6 +1706,24 @@ _NOT_INJURY = ("dusun", "carpin")
 _NAUSEA = (("mide", "bulan"), ("midem", "bulan"), ("bulanti",), ("kusacak",))
 #: A throbbing pain ("zonkluyor", "zonk zonk"): the pain-quality option ``zonklayici``.
 _THROB = ("zonk",)
+#: Sim review r14 M9: a swelling verb or noun (folded: "şişiyor", "şişti", "şişlik", "şişkin"), never
+#: "şişman" (fat) or "şişe" (a bottle); a denied form ("şişmiyor") does not match.
+_SWELL = re.compile(r"^sis(?:iy|iyo|iyor|iyi|ti|mis|er|ik|lik|kin|ip|en)\w*$")
+#: Body parts whose swelling is no joint's ("karnım şişkin", "yüzüm şişti", "boğazım şişti").
+_NOT_JOINT = (
+    "karin",
+    "karn",
+    "mide",
+    "yuz",
+    "goz",
+    "bogaz",
+    "dil",
+    "dudak",
+    "gogus",
+    "meme",
+    "kulak",
+    "burun",
+)
 
 
 def _story_cues(
@@ -1770,6 +1791,14 @@ def _story_cues(
                 put("digestive_symptoms", ["nausea"], start, end)
         if nausea and chest_told and kind("cp_nausea") == "yes_no":
             put("cp_nausea", "yes", start, end)
+        if (
+            kind("joint_swelling") == "yes_no"
+            and any(_SWELL.match(x) for x in words)
+            and not any(x.startswith(_NOT_JOINT) for x in words)
+        ):
+            # Sim review r14 M9: "aksam sisiyo dedim. kizarik sicak degil" (to the hot-joint flag) tells
+            # the swelling: the joint-swelling item, pending for the end check (P2).
+            put("joint_swelling", "yes", start, end)
         if kind("pain_qualities") == "multi_choice" and any(x.startswith(_THROB) for x in words):
             if "zonklayici" in {str(o.get("code")) for o in wanted["pain_qualities"].get("options") or []}:
                 put("pain_qualities", ["zonklayici"], start, end)
@@ -2086,6 +2115,13 @@ def reply_facts_from_text(
     if answered == MEDICINES_ITEM and answered_value == "yes":
         for item_id, value, spans in medicine_list_from_reply(text, specs, pediatric, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
+    if answered == SURGERY_ITEM and answered_value == "yes":
+        # Sim review r14 m8: "sezaryen oldum bi kere" names the surgery: the told list.
+        for item_id, value, spans in surgery_list_from_reply(text, specs, _SURGERY_LABELS):
+            out.setdefault(item_id, (item_id, value, spans))
+    # Sim review r14 m5: dust and animals named in any reply are the exposure item's options.
+    for item_id, value, spans in exposure_facts_from_narrative(text, specs, lexicon):
+        out.setdefault(item_id, (item_id, value, spans))
     return list(out.values())
 
 
@@ -2141,6 +2177,158 @@ def medicine_list_from_reply(
     return [(lists[0], value, added)] if value else []
 
 
+#: Sim review r14 M9: the leading words of a "no" to the regular-medicine question that say the rest is
+#: all there is ("yok, sadece …", "hayır bir tek …"), folded.
+_NO_LEAD = frozenset({"yok", "yoktur", "hayir", "duzenli"})
+_ONLY_LEAD = frozenset({"sadece", "yalniz", "yalnizca", "bir", "bi", "tek", "ama", "ancak"})
+
+
+def medicine_note_after_no(
+    text: str, specs: Iterable[Mapping[str, Any]], pediatric: bool = False, lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r14 M9: the reply that answered the regular-medicine question "no" and names a
+    medicine taken now and then after its no ("yok sadece agri kesici iciyom bas icin") keeps the
+    medicine for staff as the told list's note "Ara sıra: agri kesici" (``OCCASIONAL_NOTE``, the note of
+    sim review r9 M7: a painkiller may be an NSAID); the "no" (no regular medicine) stands. Only a
+    clause that, past its leading no and "sadece", names a medicine of the signed lexicon (a name said
+    exactly or a class phrase) with a use verb and denies nothing else; never someone else's, reported,
+    an allergy or a stopped medicine. Only the free-text medicine list of ``specs``. Pending (P2)."""
+    from .medicines import medicine_note_names
+    from .normalise_tr import normalise_tr
+
+    if lexicon is None:
+        return []
+    lists = [
+        str(c["item_id"])
+        for c in specs
+        if not c.get("red_flag")
+        and c.get("kind") == "free_text"
+        and is_medicine_item(str(c["item_id"]), [str(c.get("label_tr") or "")])
+    ]
+    if not lists:
+        return []
+    names: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for start, end, words in _clauses(text):
+        k = 0
+        while k < len(words) and words[k] in _NO_LEAD:
+            k += 1
+        lead = k > 0 or bool(spans)
+        while k < len(words) and words[k] in _ONLY_LEAD:
+            k += 1
+        rest = words[k:]
+        if not lead or not rest:
+            continue
+        if any(_DENY.match(w) for w in rest) or any(_KIN.match(w) for w in rest) or reported_speech(rest):
+            continue
+        if any(w.startswith(_ALLERGY) for w in rest) or any(_STOPPED.match(w) for w in rest):
+            continue
+        if not pediatric and _child_named(rest):
+            continue
+        clause = text[start:end]
+        if not _use_verb(clause):
+            continue
+        found = medicine_note_names(clause, lexicon)
+        if found:
+            names += [n for n in found if n.casefold() not in {x.casefold() for x in names}]
+            spans.append((start, end))
+    if not names:
+        return []
+    note = f"{OCCASIONAL_NOTE}: {', '.join(dict.fromkeys(normalise_tr(n) for n in names))}"
+    return [(lists[0], note, spans)] if len(note) <= _MEDICINE_LIST_MAX else []
+
+
+#: The yes/no item "had surgery before" and its free-text list (``common.yaml``).
+SURGERY_ITEM = "previous_surgery"
+SURGERY_LIST_ITEM = "surgery_list"
+_SURGERY_LIST_MAX = 200
+#: The words of the surgery question itself, never a surgery's name ("ameliyat oldum", "geçirdim"; the
+#: reader's own vocabulary, no patient text).
+_SURGERY_LABELS = (
+    "ameliyat ameliyatlar oldum olmustum oldugum gecirdim gecirmistim yapildi kere defa sefer once sene yil",
+)
+
+
+def surgery_list_from_reply(
+    text: str, specs: Iterable[Mapping[str, Any]], labels: Iterable[str] = ()
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r14 m8: the reply that answered the surgery question "yes" and says which one
+    ("sezaryen oldum bi kere") fills the told surgery list with the patient's own clauses, as the yes
+    to the medicine question fills the medicine list (r13 C1): the clauses with a word beyond the
+    question's own ("ameliyat", "oldum"), yes words and fillers (``reply_residue``), in standard written
+    form without the said-words ("dedim ya"). Never a denied clause; only when ``surgery_list`` is in
+    ``specs``. Pending (P2): the list question then checks what was said instead of asking again."""
+    allowed = {str(c["item_id"]): c for c in specs if not c.get("red_flag") and not c.get("derived_from")}
+    if (allowed.get(SURGERY_LIST_ITEM) or {}).get("kind") != "free_text":
+        return []
+    labels = [str(x) for x in labels if x] + [str(allowed[SURGERY_LIST_ITEM].get("label_tr") or "")]
+    clauses: list[tuple[int, int]] = []
+    for start, end, words in _clauses(text):
+        if _denied(words) or any(_KIN.match(w) for w in words) or reported_speech(words):
+            continue
+        if reply_residue(text[start:end], SURGERY_ITEM, labels, "yes_no", "yes") is not None:
+            clauses.append((start, end))
+    value, added = _join_clauses("", text, clauses, [], _SURGERY_LIST_MAX)
+    if not value:
+        return []
+    from .medicines import strip_list_filler
+
+    return [(SURGERY_LIST_ITEM, strip_list_filler(value), added)]
+
+
+#: Sim review r14 m5: the allergen lexicon's environment codes that are an exposure option of the chest
+#: diseases pack (``exposure``: "Toz", "Kuş veya başka hayvanlar"). Only these; never a chemical guess.
+EXPOSURE_ITEM = "exposure"
+_EXPOSURE_CODES = {
+    "house_dust": "dust",
+    "cat": "animals",
+    "dog": "animals",
+    "animal_dander": "animals",
+    "feathers": "animals",
+}
+
+
+def exposure_facts_from_narrative(
+    text: str, specs: Iterable[Mapping[str, Any]], lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r14 m5: dust and animals the patient says they meet ("babannemlerde pisik var ona
+    gidince daha da kötü oluyo, evde toz olunca da") are the exposure item's options (``exposure``:
+    ``dust``, ``animals``), read by the signed allergen lexicon (pisik → Kedi tüyü, toz → Ev tozu):
+    an exact hit in a clause that denies nothing and is not reported speech. A relative's home is still
+    where the patient meets the animal, so a kin word does not set the clause aside. Only the options
+    the pack's item has; pending (P2)."""
+    from .medicines import parse_allergies
+
+    if lexicon is None or lexicon.allergens is None:
+        return []
+    spec = next((c for c in specs if str(c.get("item_id")) == EXPOSURE_ITEM), None)
+    if spec is None or spec.get("red_flag") or spec.get("kind") != "multi_choice":
+        return []
+    codes = {str(o.get("code")) for o in spec.get("options") or []}
+    found: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for start, end, words in _clauses(text):
+        if _denied(words) or reported_speech(words):
+            continue
+        # The relative's word is set aside for the lexicon (it would read the clause as someone else's).
+        clause = re.sub(
+            r"\w+",
+            lambda m: " " * len(m.group()) if _KIN.match(fold(m.group())) else m.group(),
+            text[start:end],
+        )
+        hits = [
+            _EXPOSURE_CODES[e.code]
+            for e in parse_allergies(clause, lexicon)
+            if e.match == "exact" and e.code in _EXPOSURE_CODES and _EXPOSURE_CODES[e.code] in codes
+        ]
+        if hits:
+            found += [h for h in hits if h not in found]
+            spans.append((start, end))
+    if not found:
+        return []
+    return [(EXPOSURE_ITEM, [c for c in ("dust", "animals") if c in found], spans)]
+
+
 # --------------------------------------------------------------------------- r11b M4 (residue)
 
 #: Words that carry nothing beyond the answer itself: yes/no and not-knowing words, said-words,
@@ -2180,6 +2368,13 @@ def _residue_words(words: list[str], kind: str) -> list[str]:
     return out
 
 
+def _cue_said(item_id: str, words: list[str]) -> bool:
+    """Sim review r14 M11: does the clause say one of the item's own cues (``item_vocab.RED_FLAG_CUES``
+    and ``CUE_STEMS``: "kapkara", "kömür gibi", "katran"), every stem as a word start in one clause?"""
+    entries = (*RED_FLAG_CUES.get(item_id, ()), *CUE_STEMS.get(item_id, ()))
+    return any(all(any(w.startswith(s) for w in words) for s in stems) for stems in entries)
+
+
 def reply_residue(text: str, item_id: str, labels: Iterable[str], kind: str | None, value: Any) -> str | None:
     """Sim review r11b M4: the clauses of a reply whose content words the answer did not use, as the
     patient wrote them (never rewritten), for the staff brief only. ``labels``: the item's signed
@@ -2204,6 +2399,8 @@ def reply_residue(text: str, item_id: str, labels: Iterable[str], kind: str | No
         return w.startswith(tuple(own)) or (not named_entries and term_word(item_id, labels, w))
 
     kept: list[str] = []
+    cue: list[str] = []
+    denied_kept = False
     for start, end, words in _clauses(text):
         content = [w for w in _residue_words(words, kind or "") if not item_word(w)]
         named = any(item_word(w) for w in words if len(w) >= 3)
@@ -2214,6 +2411,14 @@ def reply_residue(text: str, item_id: str, labels: Iterable[str], kind: str | No
         )
         if content or other_polarity:
             kept.append(text[start:end].strip())
+            denied_kept |= other_polarity
+        elif kind == "yes_no" and value == "yes" and not _denied(words) and _cue_said(item_id, words):
+            cue.append(text[start:end].strip())
+    if denied_kept and cue:
+        # Sim review r14 M11: a yes whose words also deny part of the item ("evet dedim ya kapkara, kan
+        # gormedim ama kusmadim da" → "Evet") quotes the clause that carries the item's own cue first
+        # ("kapkara", "kömür gibi"), so the denials never read as the answer for staff.
+        kept = [*cue, *kept]
     joined = "; ".join(k for k in kept if k)
     return joined[:_RESIDUE_MAX].rstrip() or None
 

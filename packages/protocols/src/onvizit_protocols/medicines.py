@@ -1042,9 +1042,13 @@ class Entry:
     #: Allergy list only: the lexicon name with the patient's own word when it differs ("Domates
     #: (pamador)"), what the booth, the panel and staff show.
     display: str | None = None
+    #: Sim review r14 M8: the patient hedged the name ("belok galiba", "sanırım Beloc"): kept as said,
+    #: flagged for staff (never stripped into a certain entry).
+    uncertain: bool = False
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        extra = {"uncertain": True} if self.uncertain else {}
+        return extra | {
             "said": self.said,
             "heard": self.heard,
             "name": self.name,
@@ -1228,6 +1232,32 @@ def _near_start(
     return NEAR_SCORE, [n for d, n in sorted(hits, key=lambda h: (h[0], h[1][1])) if d <= best + 1]
 
 
+#: Sim review r14 m7: a truncated name ("glif", "glifo" for Glifor) has at least this many letters and
+#: lacks at most :data:`PREFIX_MAX_CUT` of the name's; its score is a check, never ``ok``.
+PREFIX_MIN = 4
+PREFIX_MAX_CUT = 3
+PREFIX_SCORE = 0.8
+
+
+def _prefix(
+    key: str, names: Iterable[tuple[str, str, str | None, str | None]], lex: MedicineLexicon
+) -> tuple[float, list[tuple[str, str, str | None, str | None]]]:
+    """Sim review r14 m7: the one hand-lexicon name ``key`` starts, cut short by at most
+    :data:`PREFIX_MAX_CUT` letters ("glif" → Glifor), only when that name is the only one it may be: one
+    ingredient among the hand names and no one-word TİTCK name of another ingredient that starts with
+    it too. A check (:data:`PREFIX_SCORE`): the patient confirms it, never a silent correction."""
+    if len(key) < PREFIX_MIN or key in _FUZZY_STOP:
+        return 0.0, []
+    hits = [n for n in names if n[0].startswith(key) and 0 < len(n[0]) - len(key) <= PREFIX_MAX_CUT]
+    ingredients = {n[2] for n in hits}
+    if len(ingredients) != 1:
+        return 0.0, []
+    for n in lex.titck_near(key):
+        if len(n.words) == 1 and n.words[0].startswith(key) and n.ingredient not in ingredients:
+            return 0.0, []
+    return PREFIX_SCORE, sorted(hits, key=lambda n: n[1])[:1]
+
+
 _DONT_KNOW_NAME = re.compile(
     r"\b(?:adini|adi|ismini|ismi|isim)\b(?:\s+\w+){0,2}?\s+"
     r"(?:bilmiyo\w*|bilmem|hatirlamiyo\w*|hatirlamam|aklimda\s+degil|unuttum)"
@@ -1358,7 +1388,37 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     keys = [t.key for t in toks]
     anchors = _medicine_anchors(toks, keys, lex, set())
     kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
-    return _entries_from(text, toks, kept, with_dose=True)
+    return _hedged(toks, _entries_from(text, toks, kept, with_dose=True))
+
+
+#: Sim review r14 M8: words that hedge a name ("belok galiba", "sanırım Beloc"), folded; "emin değilim"
+#: too.
+_HEDGES = frozenset("galiba sanirim herhalde belki galibe".split())
+
+
+def _hedged(toks: Sequence[_Tok], entries: list[Entry]) -> list[Entry]:
+    """Sim review r14 M8: each hedge word marks the named entry it follows in its clause (else the
+    first one after it) ``uncertain``; the entry keeps its name and status."""
+    if not entries:
+        return entries
+    clauses = _clauses(toks)
+    marks: set[int] = set()
+    for h, t in enumerate(toks):
+        hedge = t.key in _HEDGES or (
+            t.key == "emin" and h + 1 < len(toks) and toks[h + 1].key.startswith("degil")
+        )
+        if not hedge:
+            continue
+        c0, c1 = next(c for c in clauses if c[0] <= h < c[1])
+        lo, hi = toks[c0].start, toks[c1 - 1].end
+        inside = [n for n, e in enumerate(entries) if lo <= e.start < hi and e.name]
+        before = [n for n in inside if entries[n].end <= t.start]
+        after = [n for n in inside if entries[n].start >= t.end]
+        if before:
+            marks.add(before[-1])
+        elif after:
+            marks.add(after[0])
+    return [replace(e, uncertain=True) if n in marks else e for n, e in enumerate(entries)]
 
 
 #: A rival reading of a word for the fuzzy step: ``(score, anchor)`` or None (the allergen lexicon).
@@ -1465,6 +1525,9 @@ def _medicine_anchors(
         if not close:
             # A long name misspelled past the edit limit ("metoklioprit"): offered, never taken.
             score, close = _near_start(k, singles)
+        if not close:
+            # Sim review r14 m7: a name cut short ("glif" for Glifor): checked, never taken.
+            score, close = _prefix(k, singles, lex)
         other = rival(i, k) if rival is not None else None
         if other is not None and (not close or other[0] > score):
             anchors.append(other[1])
@@ -2435,6 +2498,32 @@ def frequency_tr(freq: Mapping[str, Any] | None) -> str | None:
 AMBIGUOUS_TR = "(doğrulayınız)"
 
 
+def lexicon_named_text(text: str, lexicon: Lexicons | None = None) -> str:
+    """Sim review r14 m7: a medicine list's text with each name the reader takes as the lexicon writes it
+    ("tansiyon hapı bir de ator" → "tansiyon hapı bir de Ator", "majesik" → "Majezik"): a name said
+    exactly (only its spelling or letter case differs, never a Turkish ending cut off) or heard as the
+    lexicon's own sound (``ok``). A name only close to one (``check``: "ventalin") or ambiguous stays as
+    the patient said it. Every other word unchanged."""
+    if not text.strip():
+        return text
+    shown: list[str] = []
+    pos = 0
+    for e in parse_medicines(text, lexicon):
+        if not e.name or e.reason == "ambiguous" or e.start < pos or not e.heard:
+            continue
+        if e.match == "exact":
+            if fold(e.heard) != fold(e.name) or e.heard == e.name:
+                continue
+        elif not (e.match == "fuzzy" and e.status == "ok"):
+            continue
+        at = text.find(e.heard, e.start, e.end)
+        if at < 0:
+            continue
+        shown += [text[pos:at], e.name]
+        pos = at + len(e.heard)
+    return "".join([*shown, text[pos:]])
+
+
 def entry_line_tr(entry: Mapping[str, Any]) -> str:
     """ "Glifor (metformin) 1000 mg · günde 2 kez" for staff; the patient's words when nameless. An
     allergy carries its category ("Domates (pamador) · besin"). A fuzzy name as close to two or more
@@ -2458,6 +2547,9 @@ def entry_line_tr(entry: Mapping[str, Any]) -> str:
         text += f" {_num_tr(dose)}{' ' + unit if unit else ''}"
     if entry.get("icd"):
         text += f" (ICD-10 {entry['icd']})"
+    if entry.get("uncertain") and AMBIGUOUS_TR not in text:
+        # Sim review r14 M8: a hedged name ("belok galiba") is checked by staff, with the list's own note.
+        text = f"{text} {AMBIGUOUS_TR}"
     freq = frequency_tr(entry.get("frequency"))
     text = f"{text} · {freq}" if freq else text
     category = CATEGORY_TR.get(str(entry.get("category")))

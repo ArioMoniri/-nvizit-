@@ -629,6 +629,8 @@ class StaffListEntry(BaseModel):
     category_tr: str | None = None  # "besin", "çevresel", "temas / ev ürünü", "ilaç", "diğer"
     decision: str
     decision_tr: str  # "hasta yazdı", "hasta düzeltti", "hasta onayladı", "doğrulanmadı"
+    # Sim review r14 M8: the patient hedged the name ("belok galiba"); ``line_tr`` ends "(doğrulayınız)".
+    uncertain: bool = False
 
 
 class StaffList(BaseModel):
