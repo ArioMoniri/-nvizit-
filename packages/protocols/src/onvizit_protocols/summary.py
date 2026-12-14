@@ -11,7 +11,7 @@ from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
 from .story import AGO as _AGO
-from .story import story_text
+from .story import brief_text, story_text
 
 __all__ = [
     "COLLECTED_STATUSES",
@@ -285,8 +285,9 @@ def build_patient_summary(
     ``told_related`` (``told_related_from_pending``): the duration a told onset's own clause stated,
     shown in its line ("3 hafta önce", sim review r9 m6).
 
-    ``readback_text_tr`` is the story brief (:func:`~onvizit_protocols.story.story_text`) in ``voice``:
-    ``patient`` (second person, what the patient reads and signs; told facts never in it) or ``staff``
+    ``readback_text_tr`` in ``voice`` ``patient`` is the brief history of today's visit the patient reads
+    and signs (:func:`~onvizit_protocols.story.brief_text`, owner report 2026-12; told facts never in
+    it); in ``staff`` the story brief (:func:`~onvizit_protocols.story.story_text`,
     (third person; told facts read last in one sentence marked unconfirmed). ``lists``: the entries recorded
     with list answers (``{item_id: entries}``), read by the story brief only."""
     lang = localized.language if localized is not None else "tr"
@@ -337,7 +338,18 @@ def build_patient_summary(
     model = PatientSummary.model_validate(
         {
             "sections": sections,
-            "readback_text_tr": story_text(
+            # Owner report 2026-12 (end-check read-back too long and raw): the patient reads and signs a
+            # brief history of today's visit (``brief_text``); staff keep the full story brief.
+            "readback_text_tr": brief_text(
+                pack,
+                (i for sec in sections for i in sec["items"]),
+                answers,
+                lang,
+                localized=localized,
+                lists=lists,
+            )
+            if voice == "patient"
+            else story_text(
                 pack,
                 (i for sec in sections for i in sec["items"]),
                 answers,

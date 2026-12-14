@@ -13,6 +13,7 @@ from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.medicines import list_kind, parse_list, unmatched_parts
+from onvizit_protocols.story import story_text
 from onvizit_protocols.summary import build_patient_summary
 
 #: A word every lexicon reads (matched) and one none does (unmatched), per list kind.
@@ -38,7 +39,10 @@ def _summary(repo: PackRegistry, dept: str, item_id: str, value: Any) -> tuple[s
     stored = {item_id: {"value": value, "evidence": [{"kind": "answer", "ref": "event:1"}]}}
     out = build_patient_summary(pack, [item_id], stored, set(), set(), "GREEN")
     [row] = [i for s in out["sections"] for i in s["items"] if i["item_id"] == item_id]
-    return row["value_tr"], out["readback_text_tr"]
+    # Owner report 2026-12: the patient's signed read-back is a brief history (medicines and allergies of
+    # the lists, never every answer); every answer reads in its summary row and in the full story brief.
+    rows = [i for s in out["sections"] for i in s["items"]]
+    return row["value_tr"], story_text(pack, rows, stored)
 
 
 def test_every_free_text_item_reads_back_matched_and_unmatched_words(repo: PackRegistry) -> None:
@@ -61,7 +65,7 @@ def test_every_choice_item_reads_back_each_option(repo: PackRegistry) -> None:
     assert len(items) > 30
     for dept, item_id in items:
         item = repo.pack(dept).items[item_id]
-        empty = build_patient_summary(repo.pack(dept), [], {}, set(), set(), "GREEN")["readback_text_tr"]
+        empty = story_text(repo.pack(dept), [], {})
         seen: dict[str, str] = {}
         for option in item.options:
             value = [option.code] if item.kind == "multi_choice" else option.code
