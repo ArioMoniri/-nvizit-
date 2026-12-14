@@ -7,7 +7,8 @@ import {
   accessSentence, funnelSentence, loadSentence, medlogSentence, modelsSentence, overviewSentence, packsSentence,
   safetySentence, sentenceText, sloSentence, voiceSentence,
 } from "@/lib/sentence";
-import type { Access, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, Safety, Slo, Voice } from "@/lib/types";
+import type { Access, Funnel, Gpu, Load, Medlog, ModelLines, Overview, Pack, PendingAction, Safety, Slo, Voice } from "@/lib/types";
+import { estimatePlan, scheduleText, validWindows, weeklyHours } from "@/lib/gpuPlan";
 import { countdown } from "@/lib/useNow";
 import { data } from "./fixtures";
 
@@ -69,7 +70,7 @@ describe("sentences from recorded data", () => {
     expect(sentenceText(packsSentence([]))).toBe("Henüz kayıtlı içerik paketi yok.");
     expect(sentenceText(voiceSentence(data<Voice>("voice-day")))).toBe("Hazır klip kapsamı %98,7; karma uyuşmazlığı yok.");
     expect(sentenceText(voiceSentence(data<Voice>("voice-day", "ops-empty")))).toBe("Bugün seslendirme isteği yok.");
-    expect(sentenceText(modelsSentence(data<ModelLane[]>("models"), data<Gpu>("gpu")))).toBe("Açık hat sayısı 3/3; GPU hazır.");
+    expect(sentenceText(modelsSentence(data<ModelLines>("models").lines, data<Gpu>("gpu")))).toBe("Açık hat sayısı 3/3; GPU hazır.");
     expect(sentenceText(modelsSentence([], null))).toBe("Model kaydında hat bulunmuyor.");
     const now = new Date("2026-12-09T11:20:05Z");
     expect(sentenceText(accessSentence(data<Access>("access"), data<PendingAction[]>("actions-pending"), now))).toBe(
@@ -121,6 +122,30 @@ describe("monitor thresholds", () => {
     expect(monitorThreshold("x > 1")).toBe("> 1");
     expect(monitorThreshold("up == 0")).toBe("= 0");
     expect(monitorThreshold("absent(up)")).toBeNull();
+  });
+});
+
+describe("GPU keep-warm plan (Europe/Istanbul)", () => {
+  const weekdays = [{ days: ["mon", "tue", "wed", "thu", "fri"], start: "08:00", end: "17:30" }];
+
+  it("counts weekly hours once even when windows overlap", () => {
+    expect(weeklyHours(weekdays)).toBe(47.5);
+    expect(weeklyHours([...weekdays, { days: ["mon"], start: "17:00", end: "18:00" }])).toBe(48);
+    expect(weeklyHours([])).toBe(0);
+  });
+
+  it("estimates the cost like the server, capped per day", () => {
+    expect(estimatePlan(weekdays, 1.29, 10)).toEqual({ hoursPerWeek: 47.5, usdPerWeek: 61.27, usdPerDayMax: 10 });
+    expect(estimatePlan(weekdays, 1.29, null).usdPerDayMax).toBe(12.26);
+    expect(estimatePlan(weekdays, null, 10)).toEqual({ hoursPerWeek: 47.5, usdPerWeek: null, usdPerDayMax: null });
+  });
+
+  it("describes the schedule in Turkish and rejects windows that end before they start", () => {
+    expect(scheduleText(weekdays)).toBe("Pzt, Sal, Çar, Per, Cum 08:00–17:30");
+    expect(scheduleText([])).toBe("Takvim yok (isteğe bağlı açılır)");
+    expect(validWindows(weekdays)).toBe(true);
+    expect(validWindows([{ days: ["mon"], start: "18:00", end: "08:00" }])).toBe(false);
+    expect(validWindows([{ days: [], start: "08:00", end: "09:00" }])).toBe(false);
   });
 });
 

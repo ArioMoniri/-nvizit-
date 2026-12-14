@@ -21,6 +21,7 @@ from .timeutil import Window, iso, today_window, window
 from .upstream import Internal, Loki, Prometheus, Sample, Series, Tempo, UpstreamError, fetch_build_info
 
 LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
+USAGE_WINDOWS = ("1h", "24h", "7d")
 FUNNEL_STEPS = ("link_opened", "consent", "narrative", "core", "explore", "review", "approved")
 PROPERTY_IDS = tuple(f"P{i}" for i in range(1, 16))
 
@@ -679,54 +680,128 @@ async def voice(ctx: Context, range_name: str, user_token: str) -> dict:
     }
 
 
-async def models(ctx: Context, user_token: str) -> list[dict]:
-    registry, p95, health = await asyncio.gather(
-        ctx.api.get("/internal/ops/models", user_token=user_token),
-        ctx.prom.query(ctx.catalogue.expr("lane_latency_p95_now", range="1h")),
-        ctx.prom.query(ctx.catalogue.expr("lane_success_ratio")),
-    )
-    p95_by = {s.labels.get("lane"): s.value for s in p95}
-    ok_by = {s.labels.get("lane"): s.value for s in health}
-    rows = []
-    for entry in registry if isinstance(registry, list) else []:
+def _data(body: Any) -> Any:
+    """``data`` of a services/api envelope (``{"source", "updated_at", "data"}``)."""
+    return body.get("data") if isinstance(body, dict) and "data" in body else None
+
+
+async def models(ctx: Context, user_token: str) -> dict:
+    """Configured model lines (registered by services/inference from its real configuration, with
+    operator overrides) and their calls/errors/p95 over 1 h / 24 h / 7 d from Postgres (MEDLOG and
+    usage records), so the numbers survive restarts. Hosts only, never an endpoint URL."""
+    data = _data(await ctx.api.get("/internal/ops/model-lines", user_token=user_token)) or {}
+    lines = []
+    for entry in data.get("lines") or []:
         if not isinstance(entry, dict) or entry.get("lane") not in LANES:
             continue
-        lane = entry["lane"]
-        rows.append(
+        usage = entry.get("usage") if isinstance(entry.get("usage"), dict) else {}
+        lines.append(
             {
-                "lane": lane,
+                "lane": entry["lane"],
                 "provider": entry.get("provider"),
-                "endpoint": entry.get("endpoint"),
+                "endpoint_host": entry.get("endpoint_host"),
                 "model": entry.get("model"),
                 "timeout_ms": entry.get("timeout_ms"),
                 "enabled": entry.get("enabled"),
-                "success_ratio": ok_by.get(lane),
-                "p95_ms": None if p95_by.get(lane) is None else p95_by[lane] * 1000,
+                "source": entry.get("source"),
+                "status": entry.get("status"),
+                "last_used_at": entry.get("last_used_at"),
+                "usage": {
+                    w: {
+                        "calls": (usage.get(w) or {}).get("calls"),
+                        "errors": (usage.get(w) or {}).get("errors"),
+                        "p95_ms": (usage.get(w) or {}).get("p95_ms"),
+                    }
+                    for w in USAGE_WINDOWS
+                },
             }
         )
-    return rows
+    return {"lines": lines, "reset": data.get("reset")}
 
 
-async def gpu(ctx: Context) -> dict:
+GPU_STATUS_KEYS = (
+    "state",
+    "since",
+    "instance_type",
+    "region",
+    "hourly_cents",
+    "last_used_at",
+    "idle_terminate_at",
+    "schedule",
+    "schedule_source",
+    "idle_minutes",
+    "daily_cost_cap_cents",
+    "cost_cap_reached",
+    "cap_reached",
+)
+
+
+async def gpu(ctx: Context, user_token: str | None = None) -> dict:
+    """Live controller status from inference; hours and cost from the Postgres ledger (survives a GPU
+    shutdown, restarts and the host stopping); the panel policy and the stats baseline."""
     today = today_window(ctx.now(), ctx.settings.timezone)
     range_expr = f"{max(60, int((ctx.now() - today.start).total_seconds()) + 3600)}s"
-    status, seconds, degraded = await asyncio.gather(
+    status, ledger, degraded = await asyncio.gather(
         ctx.inference.get("/internal/gpu/status"),
-        ctx.prom.query(ctx.catalogue.expr("gpu_seconds", range=range_expr)),
+        ctx.api.get("/internal/ops/gpu/usage", user_token=user_token),
         ctx.prom.query(ctx.catalogue.expr("degraded_total", range=range_expr)),
     )
     status = status if isinstance(status, dict) else {}
-    secs = _first(seconds)
-    hours = None if secs is None else secs / 3600
-    cents = status.get("hourly_cents")
-    cost = None if hours is None or not isinstance(cents, (int, float)) else hours * cents / 100
-    keys = ("state", "since", "instance_type", "region", "hourly_cents", "last_used_at", "idle_terminate_at")
+    led = _data(ledger) or {}
+    day = led.get("today") or {}
+    week = led.get("last_7d") or {}
+    total = led.get("since_reset") or {}
     return {
-        "status": {k: status.get(k) for k in keys} if status else None,
-        "today_hours": hours,
-        "today_cost_usd": cost,
+        "status": {k: status.get(k) for k in GPU_STATUS_KEYS} if status else None,
+        "today_hours": day.get("hours"),
+        "today_cost_usd": day.get("cost_usd"),
+        "week_hours": week.get("hours"),
+        "week_cost_usd": week.get("cost_usd"),
+        "total_hours": total.get("hours"),
+        "total_cost_usd": total.get("cost_usd"),
+        "usd_per_hour": led.get("usd_per_hour"),
+        "policy": led.get("policy"),
+        "reset": led.get("reset"),
         "degraded_today": _first(degraded),
     }
+
+
+async def elevenlabs(ctx: Context, user_token: str) -> dict:
+    """ElevenLabs character usage vs. limit, tier and reset date (read live by inference with the
+    server's key) and our own synthesised characters/clips per day (Postgres)."""
+    usage = _data(await ctx.api.get("/internal/ops/voice/usage", user_token=user_token)) or {}
+    subscription, error = None, None
+    try:
+        sub = await ctx.inference.get("/internal/voice/subscription")
+        subscription = (
+            {k: sub.get(k) for k in ("tier", "status", "character_count", "character_limit", "next_reset_at")}
+            if isinstance(sub, dict) and sub
+            else None
+        )
+    except UpstreamError as exc:
+        error = exc.code
+    return {
+        "subscription": subscription,
+        "subscription_error": error,
+        "by_day": usage.get("by_day") or [],
+        "total_characters": usage.get("total_characters"),
+        "total_clips": usage.get("total_clips"),
+        "days": usage.get("days"),
+        "reset": usage.get("reset"),
+    }
+
+
+async def secrets(ctx: Context, user_token: str) -> dict:
+    """Provider key status: set / not set, version, time, fingerprint, who. Never a key."""
+    data = _data(await ctx.api.get("/internal/ops/secrets", user_token=user_token)) or {}
+    keys = ("provider", "set", "version", "updated_at", "fingerprint", "set_by", "error")
+    return {
+        "providers": [{k: p.get(k) for k in keys} for p in data.get("providers") or [] if isinstance(p, dict)]
+    }
+
+
+async def stats_resets(ctx: Context, user_token: str) -> dict:
+    return _data(await ctx.api.get("/internal/ops/stats/resets", user_token=user_token)) or {}
 
 
 async def research(ctx: Context, user_token: str) -> dict | None:

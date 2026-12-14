@@ -1,6 +1,8 @@
+import json
+import logging
+
 import httpx
 import pytest
-from doubles import INFERENCE
 
 
 def test_missing_token_401(client):
@@ -118,50 +120,100 @@ def test_put_model_validates_and_requires_operator(client, auth, upstreams):
     assert b'"model.update"' in upstreams.actions.calls.last.request.content
 
 
-def test_gpu_warm_terminate_audited(client, auth, upstreams):
+def test_gpu_start_stop_by_one_admin_audited_in_the_api(client, auth, upstreams):
+    """Owner decision 2026-12-14: "Şimdi başlat" / "Şimdi kapat" need no second approver. services/api
+    records the command and its audit event (with the estimated cost); no four-eyes action is created."""
     h = auth()
-    assert client.post("/ops/v1/gpu/warm", headers=h).json()["data"] == {"state": "launching"}
-    assert client.post("/ops/v1/gpu/terminate", headers=h).json()["data"] == {"state": "draining"}
-    assert upstreams.audit.call_count == 2
-    sent = upstreams.warm.calls.last.request.headers
-    assert sent["authorization"] == "Bearer internal-test-token"
+    assert client.post("/ops/v1/gpu/warm", headers=auth(roles=("auditor",))).status_code == 403
+    r = client.post("/ops/v1/gpu/warm", headers=h)
+    assert r.status_code == 202 and r.json()["data"]["estimate"]["usd_per_hour"] == 1.29
+    assert client.post("/ops/v1/gpu/terminate", headers=h).status_code == 202
+    paths = [c.request.url.path for c in upstreams.gpu_command.calls]
+    assert paths == ["/internal/ops/gpu/start", "/internal/ops/gpu/stop"]
+    assert upstreams.gpu_command.calls.last.request.headers["authorization"] == h["Authorization"]
+    assert upstreams.actions.call_count == 0
+    assert upstreams.warm.call_count == 0 and upstreams.terminate.call_count == 0
+
+
+def test_gpu_start_refused_at_the_daily_cost_cap(client, auth, upstreams):
+    upstreams.gpu_command.mock(
+        return_value=httpx.Response(
+            409,
+            json={
+                "error": {
+                    "code": "daily_cost_cap_reached",
+                    "message_tr": "Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz.",
+                }
+            },
+        )
+    )
+    r = client.post("/ops/v1/gpu/warm", headers=auth())
+    assert r.status_code == 409 and r.json()["error"]["code"] == "daily_cost_cap_reached"
+    assert upstreams.warm.call_count == 0
 
 
 def test_inference_calls_match_the_inference_contract(client, auth, upstreams):
     """Regression: the internal token went in X-Onvizit-Internal-Token and the user JWT in Authorization,
     so inference (which reads only Authorization) answered 401; without a role header, 403."""
     h = auth()
-    client.post("/ops/v1/gpu/terminate", headers=h)
-    sent = upstreams.terminate.calls.last.request.headers
-    assert sent["authorization"] == "Bearer internal-test-token"
-    assert sent["x-onvizit-actor-role"] == "metrics"
-    assert "x-onvizit-internal-token" not in sent
-    assert h["Authorization"].split()[1] not in str(dict(sent))
     client.get("/ops/v1/gpu", headers=h)
     status = next(c.request for c in upstreams.router.calls if c.request.url.path == "/internal/gpu/status")
     assert status.headers["authorization"] == "Bearer internal-test-token"
+    assert status.headers["x-onvizit-actor-role"] == "metrics"
+    assert "x-onvizit-internal-token" not in status.headers
+    assert h["Authorization"].split()[1] not in str(dict(status.headers))
     # services/api keeps its contract: internal token header plus the ops user's JWT.
-    client.post("/ops/v1/gpu/warm", headers=h)
-    audit = upstreams.audit.calls.last.request.headers
-    assert audit["x-onvizit-internal-token"] == "internal-test-token"
-    assert audit["authorization"] == h["Authorization"]
+    calls = upstreams.router.calls
+    ledger = next(c.request for c in calls if c.request.url.path == "/internal/ops/gpu/usage")
+    assert ledger.headers["x-onvizit-internal-token"] == "internal-test-token"
+    assert ledger.headers["authorization"] == h["Authorization"]
 
 
-def test_gpu_refused_when_audit_fails(client, auth, upstreams):
-    upstreams.audit.mock(return_value=httpx.Response(500))
-    r = client.post("/ops/v1/gpu/warm", headers=auth())
-    assert r.status_code == 502 and r.json()["error"]["code"] == "audit_unavailable"
-    assert upstreams.warm.call_count == 0
+def test_gpu_policy_is_validated_and_four_eyes(client, auth, upstreams):
+    body = {
+        "schedule": [{"days": ["mon", "tue"], "start": "08:00", "end": "17:30"}],
+        "idle_minutes": 30,
+        "daily_cost_cap_usd": 15,
+    }
+    assert client.put("/ops/v1/gpu/policy", json=body, headers=auth(roles=("auditor",))).status_code == 403
+    bad = {**body, "schedule": [{"days": ["mon"], "start": "18:00", "end": "08:00"}]}
+    assert client.put("/ops/v1/gpu/policy", json=bad, headers=auth()).status_code == 422
+    assert client.put("/ops/v1/gpu/policy", json={"idle_minutes": 1}, headers=auth()).status_code == 422
+    assert client.put("/ops/v1/gpu/policy", json=body, headers=auth()).status_code == 202
+    sent = json.loads(upstreams.actions.calls.last.request.content)
+    payload = {**body, "daily_cost_cap_usd": 15.0}
+    assert sent == {"kind": "gpu.policy", "target": "llm_gpu", "payload": payload}
 
 
-def test_inference_error_passthrough(client, auth, upstreams):
-    upstreams.router.post(f"{INFERENCE}/internal/gpu/warm").mock(
-        return_value=httpx.Response(
-            409, json={"error": {"code": "already_running", "message_tr": "GPU zaten açık."}}
-        )
-    )
-    r = client.post("/ops/v1/gpu/warm", headers=auth())
-    assert r.status_code == 409 and r.json()["error"]["message_tr"] == "GPU zaten açık."
+def test_stats_reset_is_four_eyes(client, auth, upstreams):
+    assert client.post("/ops/v1/stats/models/reset", headers=auth(roles=("auditor",))).status_code == 403
+    assert client.post("/ops/v1/stats/everything/reset", headers=auth()).status_code == 422
+    assert client.post("/ops/v1/stats/voice/reset", headers=auth()).status_code == 202
+    sent = json.loads(upstreams.actions.calls.last.request.content)
+    assert sent == {"kind": "stats.reset", "target": "voice", "payload": {}}
+    resets = client.get("/ops/v1/stats/resets", headers=auth(roles=("auditor",))).json()["data"]
+    assert resets["models"]["approved_by"] == "u-ops-2" and resets["gpu"] is None
+
+
+def test_provider_key_is_write_only(client, auth, upstreams, caplog):
+    key = "-".join(["fake", "provider", "value", "bbbb"])  # low entropy, built at runtime
+    auditor = auth(roles=("auditor",))
+    assert client.put("/ops/v1/secrets/elevenlabs", json={"value": key}, headers=auditor).status_code == 403
+    r = client.put("/ops/v1/secrets/elevenlabs", json={"value": "short"}, headers=auth())
+    assert r.status_code == 422 and key not in r.text
+    assert client.put("/ops/v1/secrets/unknown", json={"value": key}, headers=auth()).status_code == 422
+    with caplog.at_level(logging.DEBUG):
+        r = client.put("/ops/v1/secrets/elevenlabs", json={"value": key}, headers=auth())
+    assert r.status_code == 202 and key not in r.text
+    assert json.loads(upstreams.secret_put.calls.last.request.content) == {"value": key}
+    assert upstreams.secret_put.calls.last.request.url.path == "/internal/ops/secrets/elevenlabs"
+    assert key not in caplog.text
+    status = client.get("/ops/v1/secrets", headers=auth()).json()
+    assert status["source"] == "openbao"
+    by = {p["provider"]: p for p in status["data"]["providers"]}
+    assert by["elevenlabs"]["set"] is True and by["elevenlabs"]["fingerprint"] == "3f9a01c2"
+    assert by["llm"]["set"] is False
+    assert client.get("/ops/v1/secrets", headers=auth(roles=("content_author",))).status_code == 403
 
 
 def test_approve_forwards_approver_token(client, upstreams, make_token):

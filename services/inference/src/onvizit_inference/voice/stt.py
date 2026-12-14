@@ -37,6 +37,7 @@ from onvizit_inference.hashing import sha256_text
 from onvizit_inference.ids import uuid7
 from onvizit_inference.medlog import MedlogRecord
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.provider_keys import KeyRef, key_value
 
 SAMPLE_RATE = 16000
 BYTES_PER_SECOND = SAMPLE_RATE * 2
@@ -104,7 +105,7 @@ class SttRelay:
         self,
         *,
         ws_url: str,
-        api_key: str,
+        api_key: KeyRef,
         model_id: str,
         language: str,
         policy: EgressPolicy,
@@ -113,7 +114,7 @@ class SttRelay:
         connector: Connector = default_connector,
     ) -> None:
         self.ws_url = ws_url
-        self.api_key = api_key
+        self._api_key = api_key
         self.model_id = model_id
         self.language = language
         self.policy = policy
@@ -131,9 +132,10 @@ class SttRelay:
         outcome = "ok"
         try:
             self.policy.check_url(url)
-            if not self.api_key:
+            key = key_value(self._api_key)
+            if not key:
                 raise PermissionError("no_api_key")
-            async with self.connector(url, {"xi-api-key": self.api_key}) as upstream:
+            async with self.connector(url, {"xi-api-key": key}) as upstream:
                 ended = asyncio.Event()
                 up_task = asyncio.create_task(self._client_to_upstream(client, upstream, stats, ended))
                 down_task = asyncio.create_task(

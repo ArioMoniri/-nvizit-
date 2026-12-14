@@ -11,12 +11,26 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ValidationError
 
-from onvizit_api import audit, medlog, ops_service, research_corpus
+from onvizit_api import audit, medlog, ops_control, ops_service, research_corpus
 from onvizit_api.canonical import utcnow
 from onvizit_api.deps import principal, require_internal, services, strong_ops_principal, tx
 from onvizit_api.keycloak_admin import CredentialLookupError
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
-from onvizit_api.schemas import ActionBody, AuditBody, MedlogBody, ModelPut, PackPromotePayload
+from onvizit_api.schemas import (
+    ActionBody,
+    AuditBody,
+    EmptyPayload,
+    GpuCommandApplied,
+    GpuPolicyPayload,
+    GpuUsageBody,
+    MedlogBody,
+    ModelLinesBody,
+    ModelPut,
+    PackPromotePayload,
+    SecretBody,
+    UsageBody,
+)
+from onvizit_api.vault import PROVIDER_KEYS, SecretStoreError, fingerprint
 
 router = APIRouter(prefix="/internal", tags=["internal"])
 Range = Literal["day", "week", "month", "6m"]
@@ -357,6 +371,15 @@ async def ops_request_action(body: ActionBody, request: Request) -> dict[str, An
         if body.target not in MODEL_LANES:
             raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
         payload = _validated(ModelPut, body.payload)
+    elif body.kind in ("gpu.policy", "stats.reset"):
+        who = await strong_ops_principal(request, *OPERATOR)
+        targets = ops_control.STATS_GROUPS if body.kind == "stats.reset" else (ops_control.GPU_TARGET,)
+        if body.target not in targets:
+            raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+        payload = _validated(GpuPolicyPayload if body.kind == "gpu.policy" else EmptyPayload, body.payload)
+        if body.kind == "gpu.policy":
+            async with tx(request) as db:
+                payload["estimate"] = await ops_control.estimate(db, payload, utcnow())
     else:
         who = await strong_ops_principal(request, *PROMOTE)
         if not PACK_ID.match(body.target):
@@ -380,7 +403,7 @@ async def ops_approve(action_id: uuid.UUID, request: Request) -> dict[str, Any]:
     require_internal(request, "ops")
     who = await strong_ops_principal(request, *APPROVERS)
     async with tx(request) as db:
-        result = await ops_service.approve_action(db, action_id, who)
+        result = await ops_service.approve_action(db, action_id, who, services(request).provider_keys)
     if result.get("error") == "expired":
         raise SafeError("action_expired", "Onay süresi doldu.", status_code=410)
     return result
@@ -391,3 +414,182 @@ def _validated(model: type[BaseModel], payload: dict[str, Any]) -> dict[str, Any
         return model.model_validate(payload).model_dump(mode="json")
     except ValidationError:
         raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422) from None
+
+
+# ---------------------------------------------------------------- ops control: model lines, usage, GPU
+
+
+@router.post("/models/lines", status_code=201)
+async def register_model_lines(body: ModelLinesBody, request: Request) -> dict[str, Any]:
+    """services/inference registers the lines it is configured with at startup (hosts only)."""
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        count = await ops_control.register_lines(db, [line.model_dump() for line in body.lines], utcnow())
+    return {"registered": count}
+
+
+@router.post("/usage", status_code=201)
+async def post_usage(body: UsageBody, request: Request) -> dict[str, Any]:
+    """Per-call usage of lines MEDLOG does not record (text-to-speech): counts only, no text."""
+    require_internal(request, "inference")
+    now = utcnow()
+    if any(not now - timedelta(days=7) <= e.at <= now + timedelta(minutes=5) for e in body.events):
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+    async with tx(request) as db:
+        count = await ops_control.record_usage(db, [e.model_dump() for e in body.events])
+    return {"recorded": count}
+
+
+@router.post("/gpu/usage", status_code=201)
+async def post_gpu_usage(body: GpuUsageBody, request: Request) -> dict[str, Any]:
+    """A GPU runtime/cost delta from the controller (idempotent on report_id)."""
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        created = await ops_control.record_gpu_usage(db, body.model_dump(), utcnow())
+    return {"created": created}
+
+
+@router.get("/gpu/policy")
+async def gpu_policy(request: Request) -> dict[str, Any]:
+    """The panel's GPU schedule, idle minutes, daily cost cap and a pending start/stop command."""
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        return await ops_control.controller_policy(db, utcnow())
+
+
+@router.post("/gpu/commands/{command_id}/applied")
+async def gpu_command_applied(
+    command_id: uuid.UUID, body: GpuCommandApplied, request: Request
+) -> dict[str, Any]:
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        if not await ops_control.mark_command_applied(db, command_id, body.outcome, utcnow()):
+            raise SafeError("not_found", "Kayıt bulunamadı.", status_code=404)
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub="onvizit-inference",
+            actor_realm="service",
+            action="gpu.command_applied",
+            target_type="gpu_command",
+            target_id=str(command_id),
+            details={"outcome": body.outcome},
+        )
+    return {"applied": True}
+
+
+@router.get("/ops/model-lines")
+async def ops_model_lines(request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_control.lines_view(db, utcnow()))
+
+
+@router.get("/ops/gpu/usage")
+async def ops_gpu_usage(request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_control.gpu_usage_view(db, utcnow()))
+
+
+@router.get("/ops/voice/usage")
+async def ops_voice_usage(request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_control.voice_usage_view(db, utcnow()))
+
+
+@router.get("/ops/stats/resets")
+async def ops_stats_resets(request: Request) -> dict[str, Any]:
+    require_internal(request, "ops")
+    async with tx(request) as db:
+        return ops_service.envelope("event_store", await ops_control.baselines(db))
+
+
+# ---------------------------------------------------------------- ops control: provider API keys
+
+Provider = Literal["elevenlabs", "llm", "lambda", "glitchtip"]
+
+
+@router.get("/ops/secrets")
+async def ops_secrets(request: Request) -> dict[str, Any]:
+    """Set / not set, version, update time, fingerprint and who set it. Never a key."""
+    require_internal(request, "ops")
+    store = services(request).provider_keys
+    async with tx(request) as db:
+        setters = await ops_service.secret_setters(db)
+    rows = []
+    for name in PROVIDER_KEYS:
+        status: dict[str, Any] = {"set": None, "version": None, "updated_at": None, "fingerprint": None}
+        error = None
+        if store is None:
+            error = "secret_store_unavailable"
+        else:
+            try:
+                status = await store.status(name)
+            except SecretStoreError:
+                error = "secret_store_unavailable"
+        rows.append({"provider": name, **status, "set_by": setters.get(name), "error": error})
+    return ops_service.envelope("openbao", {"providers": rows})
+
+
+@router.post("/ops/gpu/{kind}", status_code=202)
+async def ops_gpu_command(kind: Literal["start", "stop"], request: Request) -> dict[str, Any]:
+    """ "Şimdi başlat" / "Şimdi kapat": one ops admin alone (owner decision 2026-12-14), audited with
+    who, when and the estimated cost; a start is refused once today's spend reaches the daily cap."""
+    require_internal(request, "ops")
+    who = await strong_ops_principal(request, *OPERATOR)
+    async with tx(request) as db:
+        try:
+            result = await ops_control.issue_command(db, kind, who.sub, utcnow())
+        except ops_control.CostCapReachedError as exc:
+            raise SafeError(
+                "daily_cost_cap_reached",
+                "Günlük maliyet sınırına ulaşıldı; GPU bugün başlatılamaz.",
+                status_code=409,
+            ) from exc
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action=f"gpu.{kind}",
+            target_type="ops",
+            target_id=ops_control.GPU_TARGET,
+            details={
+                "actor": who.assertion(),
+                "command_id": result["command_id"],
+                "estimate": result["estimate"],
+            },
+        )
+        return result
+
+
+@router.post("/ops/secrets/{provider}", status_code=202)
+async def ops_request_secret(provider: Provider, body: SecretBody, request: Request) -> dict[str, Any]:
+    """Four-eyes key change: the key is staged in OpenBao (never Postgres) until a second operator
+    with a different security key approves; the pending action holds its fingerprint only."""
+    require_internal(request, "ops")
+    who = await strong_ops_principal(request, *OPERATOR)
+    store = services(request).provider_keys
+    if store is None:
+        raise SafeError("secret_store_unavailable", "Anahtar deposuna ulaşılamıyor.", status_code=503)
+    value = body.value.get_secret_value().strip()
+    if len(value) < 8 or any(ch.isspace() for ch in value):
+        raise SafeError("validation_error", "Gönderilen bilgiler geçersiz.", status_code=422)
+    async with tx(request) as db:
+        action = await ops_service.request_action(
+            db,
+            who,
+            "secret.rotate",
+            provider,
+            {"fingerprint": fingerprint(value)},
+            services(request).settings.four_eyes_minutes,
+        )
+        try:
+            await store.stage(uuid.UUID(action["action_id"]), value)
+        except SecretStoreError:
+            raise SafeError(
+                "secret_store_unavailable", "Anahtar deposuna yazılamadı.", status_code=502, retryable=True
+            ) from None
+    return action

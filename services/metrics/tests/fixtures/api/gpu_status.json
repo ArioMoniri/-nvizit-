@@ -5,5 +5,11 @@
  "region": "europe-central-1",
  "hourly_cents": 75,
  "last_used_at": "2026-12-09T11:19:40Z",
- "idle_terminate_at": "2026-12-09T11:49:40Z"
+ "idle_terminate_at": "2026-12-09T11:49:40Z",
+ "schedule": "mon,tue,wed,thu,fri 08:00-17:30",
+ "schedule_source": "panel",
+ "idle_minutes": 30,
+ "daily_cost_cap_cents": 1500,
+ "cost_cap_reached": false,
+ "cap_reached": false
 }

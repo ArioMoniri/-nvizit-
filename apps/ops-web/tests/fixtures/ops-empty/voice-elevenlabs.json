@@ -1,0 +1,13 @@
+{
+ "source": "event_store",
+ "updated_at": "2026-12-09T11:20:05Z",
+ "data": {
+  "subscription": null,
+  "subscription_error": null,
+  "by_day": [],
+  "total_characters": null,
+  "total_clips": null,
+  "days": null,
+  "reset": null
+ }
+}

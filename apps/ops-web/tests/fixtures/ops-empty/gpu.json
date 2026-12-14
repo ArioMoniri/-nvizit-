@@ -1,10 +1,17 @@
 {
- "source": "prometheus",
+ "source": "event_store",
  "updated_at": "2026-12-09T11:20:05Z",
  "data": {
   "status": null,
   "today_hours": null,
   "today_cost_usd": null,
+  "week_hours": null,
+  "week_cost_usd": null,
+  "total_hours": null,
+  "total_cost_usd": null,
+  "usd_per_hour": null,
+  "policy": null,
+  "reset": null,
   "degraded_today": null
  }
 }
