@@ -3,6 +3,20 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-14 — sim review r14, answer reader
+
+The deterministic answer reader after sim round 14 (rules-only path): the posture question read the
+wrong way round, a time-scoped "değil" taken as the answer, a mixed two-part red flag read two ways,
+hedges, clear answers that abstained, a Karadeniz "-iyi", a leading "bilmiyom" and "istemek".
+
+### New cases
+
+- `answers_tr.yaml` `r14-01` … `r14-14`: the round's replies as typed, with their questions (M1, M2, M7,
+  M8, M10, m3, m9). `r14-02` is a probe beside the round's reply (two exclusive options).
+- `normalise_tr.yaml` `r14-n01`, `r14-n02` (m3, m13).
+
+No gold label changed.
+
 ## 2026-12-13 — sim review r13, booth flow (test expectations only)
 
 No dataset or gold-label change. Changed API test expectations:

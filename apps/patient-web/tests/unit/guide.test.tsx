@@ -545,7 +545,7 @@ describe("speech: latest wins, never the patient's own words", () => {
       }
     }
     vi.stubGlobal("Audio", FakeAudio);
-    const consents = ["health_data_processing", "voice_recording"];
+    const consents = ["health_data_processing", "ai_processing_cross_border", "voice_recording"];
     const [q1, q2, q3, sum] = await Promise.all(["question_1", "question_2", "question_3", "summary"].map(stateFixture));
     for (const s of [q1, q2, q3, sum]) s!.consents = consents;
     let n = 0;
@@ -588,7 +588,7 @@ describe("speech: latest wins, never the patient's own words", () => {
       }
     }
     vi.stubGlobal("Audio", FakeAudio);
-    const consents = ["health_data_processing", "voice_recording"];
+    const consents = ["health_data_processing", "ai_processing_cross_border", "voice_recording"];
     const n = await stateFixture("narrative");
     const q1 = await stateFixture("question_1");
     n.consents = consents;
@@ -646,7 +646,7 @@ describe("speech: latest wins, never the patient's own words", () => {
       }
     }
     vi.stubGlobal("Audio", FakeAudio);
-    const consents = ["health_data_processing", "voice_recording"];
+    const consents = ["health_data_processing", "ai_processing_cross_border", "voice_recording"];
     const [q1, q2] = await Promise.all(["question_1", "question_2"].map(stateFixture));
     q1!.consents = consents;
     q2!.consents = consents;
@@ -684,7 +684,7 @@ describe("speech: latest wins, never the patient's own words", () => {
 
   it("the patient's raw words are never sent to TTS (facts card, check card)", async () => {
     const c = await stateFixture("confirm");
-    c.consents = ["health_data_processing", "voice_recording"];
+    c.consents = ["health_data_processing", "ai_processing_cross_border", "voice_recording"];
     const facts = c.pending_confirmations as Record<string, unknown>[];
     facts[0] = { ...facts[0], label_tr: "Ana şikâyet", value_tr: "basim agriyo" };
     const calls = mockApi(c);

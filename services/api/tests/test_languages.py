@@ -291,7 +291,12 @@ def test_unreviewed_translations_are_refused_in_production():
     from onvizit_api.config import Settings
 
     with pytest.raises(ValueError, match="UNREVIEWED"):
-        Settings(env="production", allow_unreviewed_translations=True, storage_backend="s3")
+        Settings(
+            env="production",
+            database_url="postgresql+asyncpg://onvizit:generated@postgres:5432/onvizit",
+            allow_unreviewed_translations=True,
+            storage_backend="s3",
+        )
     with pytest.raises(ValueError, match="unknown language"):
         Settings(booth_languages="tr,fr")
 

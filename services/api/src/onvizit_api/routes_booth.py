@@ -8,8 +8,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
-from onvizit_api import consent, languages, research
-from onvizit_api.booth_service import BoothService, conflict
+from onvizit_api import consent, languages, patient_records, research
+from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
     booth_guard,
@@ -42,6 +42,7 @@ from onvizit_api.schemas import (
     Language,
     ModeBody,
     NarrativeBody,
+    PatientRecords,
     Phrases,
     ReadbackResult,
     ResearchBody,
@@ -53,6 +54,8 @@ from onvizit_api.schemas import (
     SignatureBody,
     SignatureResult,
     SiteAskBody,
+    SpeechBody,
+    SpeechClip,
     StaffCallAccepted,
     StaffCallBody,
     StaffSummary,
@@ -124,6 +127,19 @@ async def staff_summary(session_id: uuid.UUID, request: Request) -> dict[str, An
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).staff_summary(db, session_id, staff.sub)
+
+
+@router.get("/sessions/{session_id}/records", response_model=PatientRecords)
+async def session_records(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """Staff: the patient's acceptance (each consent entry with terms version, time and language) and
+    signature for this session, each verified again (audit chain, Ed25519, event chain), and its
+    retention due date. The staff JWT is the credential (audited as ``session.records_viewed``)."""
+    staff = await staff_principal(request, *STAFF_ROLES)
+    async with tx(request) as db:
+        found = await patient_records.records(services(request), db, session_id, staff.sub)
+    if found is None:
+        raise not_found()
+    return found
 
 
 @router.post("/booth/warm", status_code=status.HTTP_202_ACCEPTED, response_model=WarmResult)
@@ -350,6 +366,27 @@ async def get_summary(session_id: uuid.UUID, request: Request) -> dict[str, Any]
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).patient_summary(db, session_id)
+
+
+@router.post("/sessions/{session_id}/summary/tts", response_model=SpeechClip)
+async def post_summary_tts(session_id: uuid.UUID, request: Request) -> dict[str, str]:
+    """ "Dinle": the read-back spoken by the speech service. 403 ``consent_required`` without the AI /
+    cross-border consent (no text is sent); 503 ``voice_unavailable`` when the speech service fails."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        text, language = await booth(request).readback_speech(db, session_id)
+    return await booth(request).speak(text, language)
+
+
+@router.post("/sessions/{session_id}/tts", response_model=SpeechClip)
+async def post_session_tts(session_id: uuid.UUID, body: SpeechBody, request: Request) -> dict[str, str]:
+    """Other booth speech of this session (chat bubbles, RED script fallback), in the session language.
+    Without the AI / cross-border consent only a signed static text is spoken; any other text is refused
+    with 403 ``consent_required`` and nothing is sent."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        text, language = await booth(request).session_speech(db, session_id, body.text_tr)
+    return await booth(request).speak(text, language)
 
 
 @router.post("/sessions/{session_id}/summary/edits")

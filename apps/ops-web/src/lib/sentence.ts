@@ -2,7 +2,7 @@ import { fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { RANGE_PHRASE } from "./range";
 import { departmentLabel } from "./labels";
 import type {
-  Access, BandPoint, Fatigue, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, Safety, Slo, Voice,
+  Access, BandPoint, Fatigue, Funnel, Gpu, Load, Medlog, ModelLane, Overview, Pack, PendingAction, Research, Safety, Slo, Voice,
 } from "./types";
 import type { HighlightTone } from "@onvizit/ui";
 
@@ -208,4 +208,15 @@ export function accessSentence(access: Access | null, pending: PendingAction[], 
     .filter((a) => !a.disabled && a.inactivity_disable_at && new Date(a.inactivity_disable_at).getTime() <= now.getTime()).length;
   if (!overdue) return [...head, "; hareketsizlik sınırını geçen açık hesap yok."];
   return [...head, "; ", hl(`${fmtNumber(overdue)} hesap`, "red"), ` ${access.inactivity_days ?? 60} günlük hareketsizlik sınırını geçti.`];
+}
+
+export function researchSentence(d: Research): Sentence {
+  if (d.errors.length) {
+    return [hl(`${fmtNumber(d.errors.length)} denetim hatası`, "red"), " var; hatalar giderilene kadar kayıtlar gösterilmez ya da eksik gösterilir."];
+  }
+  if (!d.totals.records) return ["Henüz araştırma kaydı yok."];
+  const head: Sentence = ["Araştırma derleminde ", hl(`${fmtNumber(d.totals.records)} araştırma kaydı`), " var"];
+  return d.totals.with_audio
+    ? [...head, "; ", hl(`${fmtNumber(d.totals.with_audio)} kayıtta`), " anonimleştirilmiş ses bulunuyor."]
+    : [...head, "; hiçbirinde ses yok."];
 }

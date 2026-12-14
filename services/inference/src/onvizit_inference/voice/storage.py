@@ -3,6 +3,11 @@
 Each clip also records the fingerprint of the voice that rendered it (``Voice.fingerprint``): S3
 object metadata ``voice-fingerprint``, or a ``<sha>.voice`` sidecar file on the filesystem. A clip
 without one (rendered before fingerprints existed) reads as ``None``, i.e. unknown settings.
+
+Clips rendered on demand by ``POST /tts`` are *session clips*: their text can come from a patient's
+session (the "Dinle" read-back), so they are marked (S3 metadata ``clip-kind: session``, or a
+``<sha>.session`` sidecar file), served uncached and deleted by ``purge_session_clips`` after the
+retention period. Pre-rendered static clips (clipbuild) carry no mark and are never purged.
 """
 
 from __future__ import annotations
@@ -11,11 +16,16 @@ import asyncio
 import os
 import re
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 FINGERPRINT_META = "voice-fingerprint"
+KIND_META = "clip-kind"
+SESSION_KIND = "session"
+STATIC_CACHE = "public, max-age=31536000, immutable"
+SESSION_CACHE = "private, no-store"
 
 
 def object_key(prefix: str, sha: str) -> str:
@@ -29,9 +39,21 @@ class ClipStore(Protocol):
 
     async def get(self, sha: str) -> bytes | None: ...
 
-    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str: ...
+    async def put(
+        self, sha: str, data: bytes, fingerprint: str | None = None, *, session: bool = False
+    ) -> str: ...
 
     async def exists(self, sha: str) -> bool: ...
+
+    async def is_session(self, sha: str) -> bool:
+        """True for a clip rendered on demand (session text), False for a static or missing clip."""
+        ...
+
+    async def session_clips_before(self, cutoff: datetime) -> list[str]:
+        """Keys of session clips last written before ``cutoff``."""
+        ...
+
+    async def delete(self, sha: str) -> None: ...
 
     async def fingerprint(self, sha: str) -> str | None:
         """Voice fingerprint of the stored clip; None when there is no clip or it has none."""
@@ -60,7 +82,9 @@ class FsClipStore:
             return None
         return sidecar.read_text(encoding="utf-8").strip() or None
 
-    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str:
+    async def put(
+        self, sha: str, data: bytes, fingerprint: str | None = None, *, session: bool = False
+    ) -> str:
         path = self._path(sha)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._write(path, data)
@@ -69,7 +93,38 @@ class FsClipStore:
             self._write(sidecar, fingerprint.encode("utf-8"))
         else:
             sidecar.unlink(missing_ok=True)
+        mark = path.with_suffix(".session")
+        if session:
+            self._write(mark, b"")
+        else:
+            mark.unlink(missing_ok=True)
         return object_key(self.prefix, sha)
+
+    async def is_session(self, sha: str) -> bool:
+        path = self._path(sha)
+        return path.is_file() and path.with_suffix(".session").is_file()
+
+    async def session_clips_before(self, cutoff: datetime) -> list[str]:
+        folder = self.root / self.prefix
+        if not folder.is_dir():
+            return []
+        old: list[str] = []
+        for mark in folder.glob("*.session"):
+            sha = mark.stem
+            clip = mark.with_suffix(".mp3")
+            if not SHA_RE.match(sha):
+                continue
+            if not clip.is_file():
+                mark.unlink(missing_ok=True)
+                continue
+            if datetime.fromtimestamp(clip.stat().st_mtime, UTC) < cutoff:
+                old.append(sha)
+        return sorted(old)
+
+    async def delete(self, sha: str) -> None:
+        path = self._path(sha)
+        for p in (path, path.with_suffix(".voice"), path.with_suffix(".session")):
+            p.unlink(missing_ok=True)
 
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
@@ -118,15 +173,57 @@ class S3ClipStore:
             return None
         return (head.get("Metadata") or {}).get(FINGERPRINT_META) or None
 
-    async def put(self, sha: str, data: bytes, fingerprint: str | None = None) -> str:
+    async def put(
+        self, sha: str, data: bytes, fingerprint: str | None = None, *, session: bool = False
+    ) -> str:
         key = object_key(self.prefix, sha)
+        metadata = {FINGERPRINT_META: fingerprint} if fingerprint else {}
+        if session:
+            metadata[KIND_META] = SESSION_KIND
         await asyncio.to_thread(
             self.client.put_object,
             Bucket=self.bucket,
             Key=key,
             Body=data,
             ContentType="audio/mpeg",
-            CacheControl="public, max-age=31536000, immutable",
-            Metadata={FINGERPRINT_META: fingerprint} if fingerprint else {},
+            CacheControl=SESSION_CACHE if session else STATIC_CACHE,
+            Metadata=metadata,
         )
         return key
+
+    async def is_session(self, sha: str) -> bool:
+        head = await self._head(sha)
+        return head is not None and (head.get("Metadata") or {}).get(KIND_META) == SESSION_KIND
+
+    async def session_clips_before(self, cutoff: datetime) -> list[str]:
+        def _old() -> list[str]:
+            found: list[str] = []
+            token: str | None = None
+            while True:
+                extra = {"ContinuationToken": token} if token else {}
+                page = self.client.list_objects_v2(Bucket=self.bucket, Prefix=self.prefix, **extra)
+                for obj in page.get("Contents") or []:
+                    name = str(obj["Key"])[len(self.prefix) :]
+                    sha = name.removesuffix(".mp3")
+                    if name.endswith(".mp3") and SHA_RE.match(sha) and obj["LastModified"] < cutoff:
+                        found.append(sha)
+                if not page.get("IsTruncated"):
+                    return found
+                token = page.get("NextContinuationToken")
+
+        candidates = await asyncio.to_thread(_old)
+        return [sha for sha in candidates if await self.is_session(sha)]
+
+    async def delete(self, sha: str) -> None:
+        key = object_key(self.prefix, sha)
+        await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+
+
+async def purge_session_clips(store: ClipStore, retention_days: int, now: datetime | None = None) -> int:
+    """Delete session clips older than ``retention_days``; returns how many were deleted. Static clips
+    (no session mark) are never touched."""
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=retention_days)
+    old = await store.session_clips_before(cutoff)
+    for sha in old:
+        await store.delete(sha)
+    return len(old)

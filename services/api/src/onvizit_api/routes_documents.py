@@ -8,12 +8,11 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from onvizit_api import audit
+from onvizit_api import audit, patient_records
 from onvizit_api.booth_service import not_found
-from onvizit_api.canonical import canonical_json, iso, sha256_hex
+from onvizit_api.canonical import iso
 from onvizit_api.deps import principal, services, tx
 from onvizit_api.models import SignedDocument
-from onvizit_api.signing import verify_ed25519
 
 router = APIRouter(prefix="/api/v1", tags=["documents"])
 VERIFY_ROLES = ("platform_operator", "auditor")
@@ -27,14 +26,7 @@ async def verify_signed_document(document_id: uuid.UUID, request: Request) -> di
         signed = await db.get(SignedDocument, document_id)
         if signed is None:
             raise not_found()
-        document = await svc.vault.get(db, signed.document_ref)
-        message = canonical_json(document)
-        payload_ok = sha256_hex(message) == signed.payload_sha256
-        try:
-            key = await svc.signer.public_key(signed.key_id)
-            sig_ok = verify_ed25519(key, message, signed.signature)
-        except KeyError:
-            sig_ok = False
+        valid, _ = await patient_records.signature_check(svc, db, signed)
         await audit.write(
             db,
             audit.DATA_ACCESS,
@@ -46,7 +38,7 @@ async def verify_signed_document(document_id: uuid.UUID, request: Request) -> di
         )
     return {
         "signed_document_id": str(document_id),
-        "valid": payload_ok and sig_ok,
+        "valid": valid,
         "payload_sha256": signed.payload_sha256,
         "document_hash": signed.document_hash,
         "key_id": signed.key_id,

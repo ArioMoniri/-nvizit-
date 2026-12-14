@@ -5,6 +5,7 @@ import { Button, VoiceOrb, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import { daypartAt } from "@/lib/daypart";
+import { introSpeech } from "@/lib/staticSpeech";
 import { markIntroSeen } from "@/lib/intro";
 import { useClip } from "@/hooks/useClip";
 
@@ -69,7 +70,7 @@ export default function IntroScreen({ sessionId, onDone }: { sessionId: string; 
     const id = ++speech.current;
     setFetching(true);
     try {
-      const { clip_url } = await api.tts(`${content.title.replace(/\n/g, " ")} ${content.body}`, lang);
+      const { clip_url } = await api.tts(introSpeech(lang, daypart, step + 1), lang);
       if (id === speech.current) clip.play(clip_url);
     } catch {
       // No sound is fine: the same words are on screen.

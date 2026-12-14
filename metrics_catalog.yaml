@@ -419,7 +419,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_research_records_total
     type: counter
-    help: "Anonymised research records: stored (with voice-converted audio), omitted_audio (no audio kept), failed."
+    help: "Anonymised research records: stored (with voice-converted audio), omitted_audio (no audio kept), failed, expired (deleted after ONVIZIT_RESEARCH_RETENTION_DAYS)."
     labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_research_passages_total

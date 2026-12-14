@@ -714,3 +714,40 @@ cases:
   - {id: r13-11, department: beyin_cerrahisi, item_id: pain_frequency, layer: rules,
      text: "hep var, sabahlari daha cok", tags: [regression, continuous, ascii],
      expected: {values: [surekli], confidence: needs_check}}
+  # --- sim review round 14 (rules-only path): the round's replies as typed, with their questions.
+  - {id: r14-01, department: beyin_cerrahisi, item_id: ha_positional, layer: rules,
+     text: "yatinca daha kotu sanki, sabah kalkinca cok", tags: [regression, posture, ascii],
+     expected: {values: [yatinca_artar], confidence: needs_check}}
+  - {id: r14-02, department: beyin_cerrahisi, item_id: ha_positional, layer: rules,
+     text: "yatınca artıyor, ayağa kalkınca da artıyor", tags: [regression, posture],
+     expected: {abstain: conflicting_options}}
+  - {id: r14-03, department: beyin_cerrahisi, item_id: ha_progressive, layer: rules,
+     text: "5 gundur var dedim, haftalardir degil. bu 5 gunde biraz artti gibi", tags: [regression, premise, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r14-04, item_id: drowsy_confused, layer: rules,
+     text: "uykulu biraz evet, yorgun oldugu icin. kafa karismak yok", tags: [regression, mixed_parts, ascii],
+     expected: {abstain: mixed_parts}}
+  - {id: r14-05, item_id: drowsy_confused, layer: rules,
+     text: "biraz uykulu evet, yorgunluk. kafa karisik yok", tags: [regression, mixed_parts, ascii],
+     expected: {abstain: mixed_parts}}
+  - {id: r14-06, department: beyin_cerrahisi, item_id: ha_valsalva, layer: rules, text: "oksurunce artiyo galiba",
+     tags: [regression, hedge, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r14-07, item_id: allergies, layer: rules, text: "alerji? bilmiyorum. yok galiba",
+     tags: [regression, hedge], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r14-08, department: beyin_cerrahisi, item_id: ha_visual, layer: rules, text: "yok gozum iyi",
+     tags: [regression, clear_no, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r14-09, item_id: abd_sudden_severe, layer: rules, text: "yok, birden degil. yavas yavas. cok degil, biraz",
+     tags: [regression, clear_no, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r14-10, item_id: dka_vomiting, layer: rules, text: "kusmak yok. bazen mide bulantı biraz, ama kusmak yok",
+     tags: [regression, clear_no, other_symptom], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r14-11, department: kardiyoloji, item_id: chest_pain_present, layer: rules,
+     text: "evet dedim ya sıkışma oluyo, agrı degil tam", tags: [regression, clear_yes],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r14-12, department: beyin_cerrahisi, item_id: pain_sites, layer: rules, text: "basim, baska yer yok",
+     tags: [regression, exclusive, ascii], expected: {values: [bas], confidence: needs_check}}
+  - {id: r14-13, department: kardiyoloji, item_id: cp_radiation, layer: rules,
+     text: "yok bi yere vurmayi, burda kaliyi ortada", tags: [regression, dialect, ascii],
+     expected: {values: [none], confidence: needs_check}}
+  - {id: r14-14, department: beyin_cerrahisi, item_id: ha_duration, layer: rules,
+     text: "bilmiyom ilac iciyom hemen, birkac saat suruyo", tags: [regression, unknown, ascii],
+     expected: {values: [dakikalar], confidence: needs_check}}

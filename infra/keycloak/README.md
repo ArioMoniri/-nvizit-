@@ -8,7 +8,7 @@ Keycloak resolves from its container environment at import time — the files co
 |---|---|---|---|
 | `booth` | `booth-device` — confidential, **client credentials only** (no browser flow). Held server-side by the patient-web BFF. Production: one client per physical booth (`booth-<site>-<n>`), so a stolen device is revoked alone. | service account with role `booth_device` | token 5 min, no refresh token |
 | `staff` | `patient-web` — confidential, auth code + PKCE S256 | front-desk staff, role `booth_staff` | idle 10 min, max 1 h |
-| `ops` | `ops-web` — confidential, auth code + PKCE S256 | roles `platform_operator`, `content_author`, `content_reviewer`, `auditor` | idle 15 min, max 8 h |
+| `ops` | `ops-web` — confidential, auth code + PKCE S256 | roles `platform_operator`, `content_author`, `content_reviewer`, `auditor`, `researcher` (research corpus only) | idle 15 min, max 8 h |
 
 All tokens carry the audience `onvizit-api`. All realms: brute-force lockout (5 failures, growing wait),
 12+ character passwords with history, no self-registration, no password grant, `tr` default locale,

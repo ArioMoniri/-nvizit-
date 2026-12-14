@@ -9,6 +9,8 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 NON_PRODUCTION = frozenset({"test", "dev"})
+#: Dev convenience only (user and password ``onvizit`` on localhost); refused in staging and production.
+DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -25,7 +27,7 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     commit: str | None = None
 
-    database_url: str = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+    database_url: str = DEV_DATABASE_URL
     db_pool: Literal["queue", "null"] = "queue"
     packs_dir: str = "content/packs"
     # Booth assistant phrases; empty means content/phrases beside packs_dir.
@@ -154,12 +156,22 @@ class Settings(BaseSettings):
     four_eyes_minutes: int = 15
     research_enabled: bool = False
     ethics_approval_ref: str | None = None
+    # Days an anonymised research record is kept (ONVIZIT_RESEARCH_RETENTION_DAYS), as set by the ethics
+    # committee approval. Unset: no due date is computed and nothing is purged; the ops "Araştırma"
+    # screen says the retention period is not set. Expired records are deleted at session creation.
+    research_retention_days: int | None = Field(default=None, ge=1, le=36500)
+    # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
+    # retention and destruction policy. Shown to staff as the record's due date; signed documents and
+    # the consent ledger are append-only, so destruction is a manual, recorded procedure.
+    record_retention_years: int | None = Field(default=None, ge=1, le=100)
     max_audio_bytes: int = Field(default=20 * 1024 * 1024)
     max_signature_bytes: int = Field(default=512 * 1024)
 
     @model_validator(mode="after")
     def _local_keys_only_outside_production(self) -> Settings:
         callers = self.internal_callers  # validates the format and caller names
+        if self.database_url == DEV_DATABASE_URL and self.env not in NON_PRODUCTION:
+            raise ValueError("the built-in dev ONVIZIT_DATABASE_URL is only allowed in test/dev")
         if self.internal_token and not callers and self.env not in NON_PRODUCTION:
             raise ValueError(
                 "a shared internal token is only allowed in test/dev; set ONVIZIT_INTERNAL_TOKENS"

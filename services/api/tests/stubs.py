@@ -158,6 +158,8 @@ class InferenceDouble:
     voice_status: int = 200
     voice_code: str = "voice_anonymiser_unavailable"
     voice_audio: list[tuple[str, bytes]] = field(default_factory=list)
+    # POST /tts: every text the API sent for speech (the booth's "Dinle" read-back).
+    tts_requests: list[dict[str, Any]] = field(default_factory=list)
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
@@ -225,6 +227,11 @@ class InferenceDouble:
             out = b"ID3" + hashlib.sha256(request.content).digest()
             return httpx.Response(200, content=out, headers={"Content-Type": "audio/mpeg"})
         body = json.loads(request.content or b"{}")
+        if path == "/tts":
+            self.headers.append(dict(request.headers))
+            self.tts_requests.append(body)
+            sha = hashlib.sha256(body["text_tr"].encode()).hexdigest()
+            return httpx.Response(200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"})
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))
             return httpx.Response(200, json={"ok": True})

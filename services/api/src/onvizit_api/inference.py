@@ -309,6 +309,27 @@ class InferenceClient:
         INFERENCE_CALLS.labels(lane="voice_anonymise", outcome=f"http_{resp.status_code // 100}xx").inc()
         return None, reason
 
+    async def tts(self, text: str, language: str) -> str | None:
+        """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
+        service is unavailable. Only the text and the language are sent, never the session id."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/tts",
+                json={"text_tr": text, "language": language},
+                headers=self._headers(),
+                timeout=self.lane_timeout_ms / 1000 * 4,
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane="tts", outcome="error").inc()
+            return None
+        body = _json_or_none(resp)
+        url = body.get("clip_url") if isinstance(body, dict) else None
+        if resp.status_code == 200 and isinstance(url, str) and url.startswith("/"):
+            INFERENCE_CALLS.labels(lane="tts", outcome="ok").inc()
+            return url
+        INFERENCE_CALLS.labels(lane="tts", outcome=f"http_{resp.status_code // 100}xx").inc()
+        return None
+
     def activity_due(self) -> bool:
         return time.monotonic() - self._last_activity >= self.activity_interval_s
 
