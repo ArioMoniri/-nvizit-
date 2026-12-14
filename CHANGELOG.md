@@ -69,6 +69,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   are marked. Tests: `test_inference_registers_its_configured_lines`,
   `test_model_usage_windows_from_medlog_and_usage_events`, `test_models_and_gpu`,
   "A8 model registry from the server configuration".
+- **Reply reader (sim review r14 M1, M2, M7, M8, M10, m3, m9, m13).** On the posture question, "yatınca" /
+  "uzanınca" is lying and "ayağa kalkınca" / "dikilince" standing; "sabah kalkınca", "uyanınca" and
+  "kalktığımda" are times, never posture ("yatınca daha kötü sanki, sabah kalkınca çok" is no longer the
+  standing option); a reply that supports both options abstains (`conflicting_options`). "Haftalardır değil"
+  corrects the question's time frame and is never the answer: the rest is read ("bu 5 günde biraz arttı gibi"
+  is a checked yes, also sent to the end check). A two-part red flag ("aşırı uyku hâli ya da kafa
+  karışıklığı") with one part affirmed and the other denied abstains (`mixed_parts`) in the flow and in the
+  end-check edit alike (they gave "Hayır" and then "Evet", and a RED). A hedged yes or no ("öksürünce artıyo
+  galiba", "yok galiba") is kept as said, marked `uncertain` on the answer and also checked at the end. "yok
+  gözüm iyi", "yok, birden değil, yavaş yavaş", "kusmak yok. bazen mide bulantı biraz" and "evet sıkışma
+  oluyo, ağrı değil tam" now read; "başım, başka yer yok" is "Baş". The Karadeniz "kaliyi" reads "kalıyor"
+  ("burda kalıyor" to the spread question is "Yayılmıyor"); a clause naming an option beats a leading
+  "bilmiyom"; "istemek" is no longer shown as "iştemek".
 - **Pain gate, end-check retraction, asthma tightness and NOW numbers (sim review r14 M3, M4, M5, M6, m11, m14).**
   A patient's "ağrı yok / ağrım yok / ağrı değil" to a question that presupposes pain now answers the pain gate
   "no" and closes the pain block; pain facts that were only derived never derive further, and a bare site reply
