@@ -72,6 +72,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   reliever named after "yok", wet work) (M4). "yok başka yok" to "Başka alerjiniz var mı?" is stored as
   "Yok", allergens already listed are not appended again (m1). "kusmuk ne?" alone is `not_understood`, so the
   booth explains and asks again (m9).
+- **Sim review r17 (flow): story facts kept, staff level, itch-only questions.** M5: the story cue rules
+  (`narrative_fill`) tell getting up at night (`nocturia`), a pressing chest pain (`cp_character`
+  "pressure" from "baskı", "taş gibi"; a bare "sıkışıyor" stays asked), the reliever puffs a week
+  (`reliever_per_week`; a range on its safe, higher side) and stairs or walking making the pain worse
+  (`aggravating_activity`); a start said as a range of months ("1-2 aydır artti") fills `onset` (the amount is
+  never collapsed); "ne alakası var tansiyonla" tells no blood pressure. All pending facts for the end check; never a red flag, never from a denied, someone else's or
+  reported clause. m5: staff see GREEN marked
+  `red_flags_not_applicable` (not YELLOW `red_flags_not_asked`) only for an intake that ran to its end with
+  no red-flag item ever open or told; an empty, cut-short or finish-early intake, or an opened red-flag
+  module left unasked, still escalates. m6: an itch-only dermatology story covers the generic "a pain now"
+  question (`item_covered` rule `code:itch_only`).
 
 - **The api refused to start after the audit-trail release.** `infra/scripts/gen-env.sh` filled the new blank
   `ONVIZIT_TSA_URL`, `TSA_USERNAME` and `TSA_PASSWORD` keys with random strings, and the settings check rejects a

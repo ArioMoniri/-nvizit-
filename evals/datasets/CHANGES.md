@@ -10,6 +10,18 @@ denied vomiting verb never answers the nausea item "no"; the affirmed nausea ver
 denied stays a no), `r17r-05`–`r17r-08` (M2: the stairs option named by its head word is read beside
 "yürürken"), `r17r-09`–`r17r-12` (M4: clear dialect replies read, checked) and `r17r-13` (m9: "kusmuk ne?"
 alone asks what the word means).
+## 2026-12-15 — sim review r17, story facts kept
+
+The story cue rules after sim round 17 (rules only): getting up at night, a pressing chest pain, the
+reliever puffs a week, stairs making the pain worse and a known condition in the department's history list
+are told facts (pending, checked at the end), so they are not asked again from scratch. The history list
+(`heart_history`, `chronic_conditions`) is not told from the story (`r17-05`; a signed decision-table row is
+proposed); an objection's "var" tells no blood pressure (`r17-07`).
+
+### New cases
+
+- `localise_tr.yaml` `r17-01` … `r17-07`: the round's story turns as typed (anonymised), with the told
+  facts they must give and, for `r17-03` and `r17-06`, what they must never give.
 
 ## 2026-12-14 — pack revision 15 (clinical sign-off)
 

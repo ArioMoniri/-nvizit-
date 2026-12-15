@@ -82,6 +82,7 @@ from onvizit_protocols.narrative_fill import (
     cue_facts_from_narrative,
     exposure_facts_from_narrative,
     is_medicine_item,
+    itch_only_story,
     medicine_facts_from_narrative,
     medicine_names_from_reply,
     medicine_note_after_no,
@@ -108,6 +109,7 @@ from onvizit_protocols.told_derivations import (
     PAIN_GATES,
     gate_of,
     gate_retractions,
+    itch_covers,
     site_covers,
     told_derivations,
 )
@@ -967,6 +969,12 @@ class BoothService:
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
             await self.append(db, loaded, "item_covered", payload)
+        # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
+        if itch_covers(pack, loaded.state, True):
+            itch_only = itch_only_story(await self.narrative_text(db, loaded))
+            for item_id, by in itch_covers(pack, loaded.state, itch_only):
+                payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
+                await self.append(db, loaded, "item_covered", payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
@@ -5576,12 +5584,17 @@ class BoothService:
             "rules_fired": list(triage.get("rules_fired") or []),
             "yellow_review": list(triage.get("yellow_review") or []),
         }
-        if level == "GREEN" and not self.red_flag_answered(loaded):
+        red_flags = self.red_flag_status(loaded) if level == "GREEN" else "answered"
+        if red_flags == "not_asked":
             # Sim review r11 (C3): GREEN is the engine's default before anything is asked. A session
             # whose department red flags were all left unasked (an empty or failed intake) is shown to
             # staff as YELLOW (staff review), never GREEN; the engine's own level is unchanged.
             shown |= {"level": "YELLOW", "red_flags_not_asked": True}
             handoff["level"] = "YELLOW"
+        elif red_flags == "not_applicable":
+            # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
+            # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
+            shown["red_flags_not_applicable"] = True
         return {
             "session_id": str(session_id),
             "language": "tr",
@@ -5602,6 +5615,34 @@ class BoothService:
         answered = set(to_plain(get(loaded.state, "answers")) or {})
         answered |= set(to_plain(get(loaded.state, "skipped")) or [])
         return bool(red & answered)
+
+    def red_flag_status(self, loaded: Loaded) -> str:
+        """``answered`` (a department red flag answered or skipped), ``not_applicable`` or ``not_asked``.
+
+        Sim review r17 m5: ``not_applicable`` only when the intake ran to its end on its own (the
+        questions done and the end check settled: no finish-early, nothing pending) and no red-flag item
+        ever opened (none active, none told). Anything else with no red flag answered is ``not_asked``
+        and escalates to staff review (r11 C3): an empty, failed or cut-short intake, a red-flag module
+        opened and left unasked, or a red flag the story told and the patient has not checked."""
+        if self.red_flag_answered(loaded):
+            return "answered"
+        dept = department_code(loaded.state)
+        if not dept:
+            return "not_asked"
+        state = loaded.state
+        red = {c["item_id"] for c in catalogue(self.s.registry, dept, []) if c.get("red_flag")}
+        active = set(to_plain(get(state, "active_items")) or [])
+        pending = to_plain(get(state, "pending_confirmations")) or []
+        told = {str(f.get("item_id")) for f in pending if isinstance(f, Mapping)}
+        finished = (
+            bool(get(state, "stop"))
+            and not get(state, "finish_early")
+            and not pending
+            and get(state, "screen") in _FINISHED_SCREENS
+        )
+        if not finished or red & (active | told):
+            return "not_asked"
+        return "not_applicable"
 
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
@@ -5648,6 +5689,9 @@ class BoothService:
             await research.delete_session_intake(db, self.s.storage, session_id)
         return {"visit_time": None, "location_tr": None}
 
+
+#: Sim review r17 m5: the screens of an intake that ran to its end (the questions and the end check done).
+_FINISHED_SCREENS = frozenset({"summary", "readback", "research", "done"})
 
 _YES_WORDS = {"evet", "var", "yes", "oldu", "olur", "yeah", "да", "есть", "نعم", "أجل"}
 _NO_WORDS = {"hayir", "hayır", "yok", "no", "olmadi", "olmadı", "нет", "لا"}

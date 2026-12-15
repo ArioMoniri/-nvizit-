@@ -986,11 +986,21 @@ STORY_CUE_ITEMS = (
     # Sim review r14 M9: a swelling the patient volunteers ("akşamları şişiyo", "aksam sisiyo dedim")
     # is the joint-swelling item where the pack has one (ortopedi), never asked again.
     "joint_swelling",
+    # Sim review r17 M5: getting up at night to pass urine ("gece de kalkmak", with a urine word), a
+    # pressing chest pain ("sıkışıyor, taş gibi"), the reliever puffs a week ("haftada 4 5 kere
+    # sıkıyorum" beside "ventalin") and stairs making the pain worse ("merdivende beter"). Pending told
+    # facts (P2). A known condition in the history list is a code derivation (``told_derivations``).
+    "nocturia",
+    "cp_character",
+    "reliever_per_week",
+    "aggravating_activity",
 )
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "abd_faint"})
+#: Condition items an objection's "var" ("ne alakası var kolesterolle") never tells (r16 M4, r17 M5).
+_IDIOM_ITEMS = frozenset({"hypertension", "high_cholesterol"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.
 #: Sim review r11b M1: a pain that does not go away or ease ("başım ağrıyor hiç geçmiyor") is the
 #: symptom too, never its denial.
@@ -1455,6 +1465,8 @@ def cue_facts_from_narrative(
         return not pediatric and _child_named(words)
 
     def told_yes(words: list[str], item_id: str) -> bool:
+        if item_id in _IDIOM_ITEMS and _idiom_clause(words):
+            return False  # sim review r17 M5: "ne alakası var tansiyonla" tells no blood pressure
         if item_id in _NOT_ORTHOSTATIC and orthostatic_clause(words):
             return False  # sim review r13 M8: "kalkınca gözüm kararıyor" is no visual headache symptom
         if item_id == _ORTHOSTATIC_ITEM and any(
@@ -1831,6 +1843,30 @@ _THROB = ("zonk",)
 #: Sim review r14 M9: a swelling verb or noun (folded: "şişiyor", "şişti", "şişlik", "şişkin"), never
 #: "şişman" (fat) or "şişe" (a bottle); a denied form ("şişmiyor") does not match.
 _SWELL = re.compile(r"^sis(?:iy|iyo|iyor|iyi|ti|mis|er|ik|lik|kin|ip|en)\w*$")
+#: Sim review r17 M5: the night (``nocturia``): "gece", "geceleri", "gece de".
+_NIGHT = ("gece",)
+#: Sim review r17 M5: a pressing chest pain (``cp_character`` "pressure"): "baskı", "basınç", "ağırlık",
+#: or "taş gibi" (dialect "tas gibi"). A bare "sıkışıyor" is left to the question: it is also the
+#: chest-pain word itself, and the existing story rule (``test_narrative_first``) keeps
+#: "merdiven çıkarken göğsüm sıkışıyor" to the chest pain, its trigger and its site.
+_PRESSURE = ("bask", "basinc", "agirlik")
+_STONE = frozenset({"tas", "tasi"})
+#: Sim review r17 M5: the reliever inhaler said in the story ("mavi fısfıs", "ventalin", "sprey").
+_INHALER = ("ventol", "vental", "fisfis", "sprey", "inhaler", "kurtarici", "pompa", "salbutamol")
+_INHALER_COLOUR = frozenset({"mavi", "maviyi", "mavisi"})
+#: Its use verbs ("sıkıyorum", "kullanıyom", "çekiyorum", "lazım oluyor").
+_INHALER_USE = ("sik", "kullan", "cek", "lazim")
+#: A count's period: per week, or per day (seven a week). Never per month or year.
+_PER_WEEK = {"haftada": 1, "gunde": 7}
+_RELIEVER_MAX = 100
+_LONG_AGO = frozenset({"eskiden", "eskden", "onceden", "evvelden"})
+_NOW_WORDS = frozenset({"simdi", "simdilerde", "artik", "suan", "bugunlerde"})
+#: Sim review r17 M5: what makes the pain worse (``aggravating_activity``): the stairs, walking.
+_ACTIVITY = {"merdiven": ("merdiven", "basamak"), "yurume": ("yuru",)}
+_WORSE = re.compile(
+    r"^(?:beter\w*|kotu(?:les|lesi|lesiy)?\w*|art(?:iy|iyo|iyor|iyi|ar|ti|maya|io)\w*|zorlan\w*|"
+    r"agri(?:y|yo|r)\w*|agrir|sizl\w*|aci(?:y|r)\w*|fazlala\w*|siddetlen\w*)$"
+)
 #: Body parts whose swelling is no joint's ("karnım şişkin", "yüzüm şişti", "boğazım şişti").
 _NOT_JOINT = (
     "karin",
@@ -2003,6 +2039,8 @@ def _story_cues(
             minutes = _minutes(words)
             if minutes is not None and 1 <= minutes <= _CP_DURATION_MAX:
                 put("cp_duration", minutes, start, end)
+    # The chest pain itself fillable (never a red flag here): only then its character.
+    _r17_story_cues(own, context, wanted, put, chest_ok="chest_pain_present" in allowed)
     if kind("diabetes") == "yes_no" and "diabetes" not in out:
         # Sim review r15 m5: a known diabetes denied in so many words ("şeker yok", "şeker hastası
         # değilim") is a told "no" for the end check, unless the story says it "yes" anywhere.
@@ -2017,6 +2055,113 @@ def _story_cues(
                 put("diabetes", "no", start, end)
                 break
     return out
+
+
+def _codes(spec: Mapping[str, Any]) -> set[str]:
+    return {str(o.get("code")) for o in spec.get("options") or []}
+
+
+def _reliever_count(words: list[str]) -> int | None:
+    """Sim review r17 M5: the puffs a week said in one clause ("haftada 4 5 kere", "günde 2 kere": 14),
+    or None. A range is read on its safe side, the higher count (more reliever use is worse control);
+    the patient checks it at the end (P2). Never a count said for the past ("eskiden …") or per month."""
+    now = [k for k, w in enumerate(words) if w in _NOW_WORDS]
+    if now:
+        words = words[now[-1] + 1 :]  # "eskiden ayda bir iki kere … şimdi haftada 4 5 kere": the now part
+    if any(w in _LONG_AGO for w in words):
+        return None
+    period = next((_PER_WEEK[w] for w in words if w in _PER_WEEK), None)
+    if period is None:
+        return None
+    nums = [n for n in _numbers(words) if not n.typo and float(n.value).is_integer()]
+    counted = [n for n in nums if n.end < len(words) and words[n.end] in _TIMES]
+    if not counted:
+        return None
+    last = counted[0]
+    before = next((n for n in nums if n.end == last.start), None)  # "4 5 kere": the range's low end
+    value = int(max(last.value, before.value if before else 0)) * period
+    return value if 0 <= value <= _RELIEVER_MAX else None
+
+
+def _inhaler_named(words: list[str]) -> bool:
+    return any(w.startswith(_INHALER) or w in _INHALER_COLOUR for w in words)
+
+
+def _r17_story_cues(
+    own: list[tuple[int, int, list[str]]],
+    context: list[list[str]],
+    wanted: Mapping[str, Mapping[str, Any]],
+    put: Any,
+    chest_ok: bool = True,
+) -> None:
+    """Sim review r17 M5: story facts the booth asked again from scratch. Each from the patient's own
+    clauses (never denied, someone else's or reported: ``own``), only for the department's pack items
+    (``wanted``; red flags are never among them), as pending told facts for the end check (P2):
+
+    - ``nocturia``: "gece" with a urine word in the clause ("gece tuvalete kalkıyorum"), or "gece" with
+      "kalk-" once the story spoke of passing urine ("tuvalet çok gitmek, gece de kalkmak");
+    - ``cp_character`` "pressure": "baskı", "basınç", "taş gibi" once the story named a chest pain,
+      never in a breathing (asthma, COPD) story, where a tight chest is no chest pain (r14 M5);
+    - ``reliever_per_week``: "haftada 4 5 kere" with the inhaler named in the clause or the story;
+    - ``aggravating_activity``: the stairs or walking with a "worse" verb ("merdivende beter oluyo")."""
+
+    def kind(item_id: str) -> str | None:
+        return wanted[item_id].get("kind") if item_id in wanted else None
+
+    urine_told = any(any(x.startswith(_URINE) for x in w) for w in context)
+    chest_told = any(_any(w, _CHEST) for w in context)
+    breathing = asthma_story(context)
+    inhaler_told = any(_inhaler_named(w) for w in context)
+    activities: list[str] = []
+    span: tuple[int, int] | None = None
+    for start, end, words in own:
+        night = any(x.startswith(_NIGHT) for x in words)
+        if kind("nocturia") == "yes_no" and night and not any(tr_negative_verb(x) for x in words):
+            urine = any(x.startswith(_URINE) for x in words)
+            if urine or (urine_told and any(x.startswith("kalk") for x in words)):
+                put("nocturia", "yes", start, end)
+        if kind("cp_character") == "multi_choice" and "pressure" in _codes(wanted["cp_character"]):
+            pressing = any(x.startswith(_PRESSURE) for x in words) or any(
+                a in _STONE and b == "gibi" for a, b in zip(words, words[1:], strict=False)
+            )
+            if pressing and chest_ok and chest_told and not breathing:
+                put("cp_character", ["pressure"], start, end)
+        if kind("reliever_per_week") == "number" and (
+            _inhaler_named(words) or (inhaler_told and any(x.startswith(_INHALER_USE) for x in words))
+        ):
+            count = _reliever_count(words)
+            if count is not None:
+                put("reliever_per_week", count, start, end)
+        if kind("aggravating_activity") == "multi_choice" and any(_WORSE.match(x) for x in words):
+            codes = _codes(wanted["aggravating_activity"])
+            named = [
+                code
+                for code, stems in _ACTIVITY.items()
+                if code in codes and any(x.startswith(stems) for x in words)
+            ]
+            for code in named:
+                if code not in activities:
+                    activities.append(code)
+                    span = (span[0], end) if span else (start, end)
+    if activities and span:
+        put("aggravating_activity", activities, *span)
+
+
+_ITCH = ("kasin", "kasint")
+
+
+def itch_only_story(text: str) -> bool:
+    """Sim review r17 m6: is the story an itch with no pain ("kızarıklık var … çok kaşınıyo")? An own
+    clause names the itch, and no clause names a pain word (``_PAIN``: "ağrı", "sızlıyor", "yanıyor",
+    "batıyor" …) unless it denies it ("ağrı yok"). Then the generic "a pain now" question does not fit
+    the complaint (``told_derivations.itch_covers``)."""
+    itch = False
+    for _start, _end, words in _clauses(text):
+        if _pain_named(words) and not _denied(words):
+            return False
+        if any(w.startswith(_ITCH) for w in words) and _own_words(words, pediatric=True):
+            itch = True
+    return itch
 
 
 #: Sim review r16 M4: the word of an objection ("ne alakası var kolesterolle"): the "var" of the idiom
@@ -2112,17 +2257,30 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
         if duration is None:
             continue
         codes, boundary = onset_buckets(duration)
+        if codes == ["months"] and _months_range(duration):
+            boundary = False  # sim review r17 M5: "1-2 aydır artti" is months whichever end is meant
         code = codes[0] if len(codes) == 1 and not boundary else None
         start = clause.start() + len(clause.group()) - len(clause.group().lstrip())
         end = clause.start() + len(clause.group().rstrip())
         found.append((duration, code, start, end, phase == "in"))
     own = [f for f in found if f[4]]
     chosen = own if own else found
+    if any(not f[0].typo for f in chosen):
+        # Sim review r17 M5: a misspelt reading ("gunduz merdiven": "gündüz", daytime, read as "gündür")
+        # never outweighs a start said in so many words ("1-2 aydır artti") in the same story turn.
+        chosen = [f for f in chosen if not f[0].typo]
     if len(chosen) != 1 or chosen[0][1] is None:
         return None
     duration, code, start, end, _ = chosen[0]
     assert code is not None
     return duration, code, start, end
+
+
+def _months_range(d: Duration) -> bool:
+    """Sim review r17 M5: a range of whole months or years, both ends a month or more ("1-2 aydır",
+    "2-3 yıldır"): one onset bucket ("Birkaç ay önce ya da daha da önce") whichever end is meant. The
+    amount is still never collapsed (``onset_facts_from_narrative`` leaves a range's amount out)."""
+    return d.is_range and d.unit in {"month", "year"} and d.amount is not None and d.amount >= 1
 
 
 def onset_from_narrative(text: str) -> tuple[str, int, int] | None:
