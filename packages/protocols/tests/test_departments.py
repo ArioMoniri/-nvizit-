@@ -166,10 +166,14 @@ def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
     assert [o.code for o in items["pain_sites"].options] == [
         "bas",
         "boyun",
+        "bogaz",
         "sirt",
         "gogus",
         "bel",
         "karin",
+        "alt_karin",
+        "kasik_sag",
+        "kasik_sol",
         "sag_omuz",
         "sol_omuz",
         "sag_kol",
@@ -187,11 +191,23 @@ def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
         "tum_vucut",
         "ameliyat_yeri",
         "diger",
-    ]  # sag_ayak, sol_ayak: SIGNOFF.md revision 8 (round-4 C4); shoulder, hand, hip, knee: revision 12
+    ]  # sag_ayak, sol_ayak: SIGNOFF.md revision 8 (round-4 C4); shoulder, hand, hip, knee: revision 12;
+    # bogaz, alt_karin, kasik_sag, kasik_sol: revision 16 (item 16)
     assert [o.code for o in items["pain_qualities"].options] == [
-        "kunt", "yanici", "batici", "derin", "keskin", "yayilan", "hassasiyet", "dolgunluk", "zonklayici",
-        "saplanici", "sikistirici", "diger",
-    ]  # fmt: skip
+        "kunt",
+        "yanici",
+        "batici",
+        "derin",
+        "keskin",
+        "yayilan",
+        "hassasiyet",
+        "dolgunluk",
+        "zonklayici",
+        "saplanici",
+        "sikistirici",
+        "sizlayici",
+        "diger",
+    ]  # fmt: skip  (sizlayici: revision 16, item 6)
     assert [o.code for o in items["pain_frequency"].options] == ["aralikli", "surekli"]
     assert {o.code for o in items["blood_group"].options} >= {
         "a_rh_pozitif",

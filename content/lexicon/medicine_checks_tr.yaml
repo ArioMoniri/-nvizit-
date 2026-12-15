@@ -16,11 +16,15 @@
 # (`ckd`, "böbrek yetmezliği", "diyaliz"); `nsaid_kidney` names it beside the general `kidney`. The names
 # offered for a class word ("kalp ilacı") now take turns across the classes of its use and are ranked by the
 # TİTCK list (medicine_clarify; no change here).
+#
+# 1.2.0 (2026-12-15, revision 16; sign-off item 3, sim review r17 M8): ``symptom_checks``: a yes to blood in
+# vomit or stool (pack items ``blood_vomit_stool``, ``vomiting_blood``) with an antiplatelet, an NSAID or an
+# anticoagulant is a staff-only "Doktor dikkatine" line. Never triage, never shown to the patient.
 schema: onvizit.lexicon.medicine_checks/1
 lexicon: medicine_checks_tr
-version: "1.1.0"
+version: "1.2.0"
 status: signed
-signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 14}
+signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
 language: tr
 # Option codes are fixed (the booth words them in each language); each lists lexicon classes.
 indications:
@@ -84,3 +88,9 @@ condition_checks:
     classes: [nsaid]
     conditions: [heart_failure]
     text_tr: "NSAİİ grubu ilaç ve kalp yetmezliği"
+# Revision 16 (sign-off item 3): a symptom item answered (or told) yes with a medicine of the classes.
+symptom_checks:
+  - id: gi_bleed_bleeding_risk
+    items: [blood_vomit_stool, vomiting_blood]
+    classes: [antiplatelet, nsaid, anticoagulant]
+    text_tr: "GİS kanama + kanama riskini artıran ilaç"

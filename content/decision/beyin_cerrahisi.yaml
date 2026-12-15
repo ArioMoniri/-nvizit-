@@ -6,10 +6,13 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-15, pack revision 16, sign-off item 18, sim review r18 M6): `deny_cues` for a gradual
+# onset ("yavaş yavaş") beside a "no" to `ha_thunderclap`. No prior, likelihood, alert or dedupe rule
+# changed.
 department: beyin_cerrahisi
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
 sources:
   - "NASS 2012 Clinical Guideline: Lumbar Disc Herniation with Radiculopathy"
   - "NICE NG59 Low back pain and sciatica in over 16s"
@@ -53,6 +56,14 @@ alerts:
     items: [bladder_bowel_change]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+# Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
+deny_cues:
+  # Pack revision 16 (sign-off item 18, sim review r18 M6): a gradual onset said beside a "no" to the
+  # sudden-onset flag. Any finding below, negated or not, still makes the reply abstain ("birden başladı,
+  # sonra yavaş yavaş arttı" abstains); "birden olmadı", "birden değil" are no finding.
+  - items: [ha_thunderclap]
+    cues: ["yavas yavas", "giderek art", "azar azar"]
+    findings: ["birden basla", "aniden basla", "birden geld", "aniden geld", "birden oldu", "aniden oldu", "birden patla", "bir anda", "patlar gibi", "en kotu", "en siddetli", "hayatimin en", "saniye"]
 likelihoods:
   sudden_one_side_weakness:
     p_yes: {cranial_lesion: 0.3, cervical_spine: 0.15, default: 0.05}

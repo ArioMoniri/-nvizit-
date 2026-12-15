@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15): lower-right abdominal pain with fever is
+# YELLOW (sign-off item 12; the fever item lives here).
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.6"
+version: "0.1.7"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -320,6 +322,14 @@ yellow_rules:
         - all:
             - {item: polydipsia, eq: "yes"}
             - {item: weight_loss, eq: "yes"}
+  # Pack revision 16 (sign-off item 12, sim review r18 C4): lower-right abdominal pain with fever (the
+  # rest of the appendicitis pattern is `y_abd_rlq_pattern` in ddx_abdominal_pain).
+  - id: y_abd_rlq_fever
+    when:
+      all:
+        - {item: abd_location, contains: sag_alt}
+        - {item: fever_present, eq: "yes"}
+    staff_note_tr: "Sağ alt karın ağrısı örüntüsü: apandisit açısından değerlendirin"
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

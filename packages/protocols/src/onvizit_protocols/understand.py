@@ -3122,6 +3122,13 @@ def _guarded_yes_no_core(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
             if flat and read.value == "no":
                 return [Understood("no", c.text.strip(), "needs_check")], None
             return [], "question"
+    if item.red_flag and item.deny_cues:
+        # Pack revision 16 (sign-off item 18, sim review r18 M6): "yok dedim ya, yavaş yavaş oldu": the
+        # "oldu" of a deny cue's own clause says how it came on, never a yes to the flag.
+        kept = [_drop_cue_verb(cl, item) for cl in clauses]
+        if kept != list(clauses):
+            toks = [w for cl in kept for w in cl]
+            text = ". ".join(" ".join(cl) for cl in kept)
     read = _read_yes_no(toks, text, item.labels, item.item_id, item.past_event, item.red_flag, item)
     if read.value == "no" and item.red_flag and not cues and _red_flag_mixed(clauses, item):
         if (
@@ -4293,6 +4300,25 @@ def _cue_reading(
     return affirmed, (min(min(spans[i][0]) for i in asked) if asked else None)
 
 
+#: Pack revision 16 (sign-off item 18): the bare "it happened" verbs that may follow a deny cue.
+_CUE_VERBS = frozenset("oldu oluyor oluyo olmus olmustu".split())
+
+
+def _drop_cue_verb(clause: Sequence[str], item: ItemTerms) -> list[str]:
+    """``clause`` without an "oldu" right after one of the item's deny cues ("yavaş yavaş oldu"); the
+    clause as is when a finding of the flag is in it."""
+    words = list(clause)
+    if any(_cue_spans(words, stems, True) for stems in item.deny_findings):
+        return words
+    drop: set[int] = set()
+    for cue in item.deny_cues:
+        for span in _cue_spans(words, cue, True):
+            k = span[-1] + 1
+            if k < len(words) and words[k] in _CUE_VERBS:
+                drop.add(k)
+    return [w for k, w in enumerate(words) if k not in drop]
+
+
 def _deny_supported(clauses: Sequence[Sequence[str]], item: ItemTerms) -> bool:
     """A denial beside other content is kept (checked) when a clause says one of the flag's deny cues
     (pack revision 9, A2 and R7-1), not negated by its suffix or after it ("durunca geçmiyor" fails),
@@ -4439,7 +4465,9 @@ PAIN = "agri"  # the presupposition of "Ağrıyan yer …", "Ağrınız …": pa
 _PRESUPPOSED_PART = re.compile(rf"\b({'|'.join(_PART_FORMS)})\s+agri(?:niz|si)")
 _PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*")
 _PAIN_NOUN = re.compile(r"^agri(?:m|si|sim|lar\w*)?$")
-_PAIN_NEG = re.compile(r"^(?:agrim[aiu]\w+|sizlam\w*|zonklam\w*)$")
+# Pack revision 16 (sign-off item 6, sim review r17 M1): the verbal nouns "sızlama", "zonklama" (aching,
+# throbbing: what the pain is like) are no denial of pain; "sızlamıyor", "zonklamadı" still are.
+_PAIN_NEG = re.compile(r"^(?:agrim[aiu]\w+|(?:sizla|zonkla)m(?!a$|asi$|alar\w*$)\w*)$")
 _PAIN_AFFIRM = re.compile(
     r"^(?:agri(?:yo|yi|yr|iy)\w*|sizl[ai]\w*|zonkl[ai]\w*|catli\w*|yaniyo\w*|batiyo\w*)$"
 )
@@ -5302,6 +5330,11 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         # yok galiba": the patient does not know of an allergy; unknown, checked, never a firm no.
         # A "no" the patient still confirms over it waits in the end check (``end_check``).
         found = [replace(found[0], value="unknown", confidence="needs_check", end_check=True)]
+    if item.item_id in _AIDED_ITEMS and [u.value for u in found] in ([], ["yes"]) and _aided(words):
+        # Pack revision 16 (sign-off item 13, sim review r18 C6): bearing weight only with help ("yardımla
+        # basabiliyorum", "tutunarak", "bastonla", "biri tutunca") is a no to "can you bear weight",
+        # checked; "yardımsız", "tutunmadan" stay what they were.
+        found = [Understood("no", text.strip(), "needs_check", end_check=True)]
     if item.told_yes and [u.value for u in found] == ["no"]:
         # Sim review r15 C2: a no to what the story already told as "yes" contradicts a told fact; it is
         # never confident (the patient confirms it, and it stays in the end check).
@@ -5315,6 +5348,19 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
 
 #: Sim review r15 m4: the allergy question (common packs).
 _ALLERGY_ITEMS = frozenset({"allergies"})
+
+#: Pack revision 16 (sign-off item 13): the weight-bearing question (yes = can bear weight) and the words
+#: (folded) that say the weight is borne only with help; never their "-sız/-madan" (without) forms.
+_AIDED_ITEMS = frozenset({"cannot_bear_weight"})
+_AIDED_WORD = re.compile(
+    r"^(?:yardim(?!s[iu]z)\w*|destek(?!s[iu]z)\w*|tutun(?!m[aeiu])\w*|tutar(?:sa|ak)\w*|baston\w*|"
+    r"degnek\w*|degneg\w*|yurutec\w*)$"
+)
+
+
+def _aided(words: Sequence[str]) -> bool:
+    return any(_AIDED_WORD.match(w) for w in words)
+
 
 # Sim review r16 M1: a threshold the yes/no question states ("yarım saatten uzun", "20 dakikadan uzun").
 _THRESHOLD_UNIT = re.compile(r"^(dakika|saat)(?:d[ae]n|t[ae]n)$")

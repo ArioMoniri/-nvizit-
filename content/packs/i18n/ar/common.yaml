@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
+source_sha256: 67c521e81e24ebede3a1413f93c6293443b8692aba38dd44eccaf06bfdf6f245
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -118,10 +118,14 @@ items:
     options:
       bas: الرأس
       boyun: الرقبة
+      bogaz: الحلق
       sirt: الظهر
       gogus: الصدر
       bel: أسفل الظهر
       karin: البطن
+      alt_karin: أسفل البطن
+      kasik_sag: الأُربية اليمنى
+      kasik_sol: الأُربية اليسرى
       sag_omuz: الكتف الأيمن
       sol_omuz: الكتف الأيسر
       sag_kol: الذراع اليمنى
@@ -152,6 +156,7 @@ items:
       hassasiyet: مؤلم عند اللمس
       dolgunluk: إحساس بالامتلاء
       zonklayici: نابض
+      sizlayici: موجِع
       saplanici: طاعن
       sikistirici: ضاغط
       diger: شيء آخر
@@ -340,6 +345,9 @@ items:
     label: ضيق شديد في التنفس أثناء الراحة
     text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
     clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
+  allergy_drug_reaction:
+    label: حكة أو طفح جلدي أو تورّم بعد دواء
+    text: بعد البدء بالدواء، هل ظهرت لديكم حكة أو طفح جلدي أو تورّم؟
 red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

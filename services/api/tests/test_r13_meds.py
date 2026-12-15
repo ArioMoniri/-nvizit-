@@ -66,6 +66,9 @@ async def _p6(
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         assert r.status_code == 200, r.text
         state = r.json()
+        # Pack revision 16 (item 13): the confirmed allergy list meets Largopen (penicillin group): the clash
+        # marker is set at the end check and asks the current-reaction questions (pack revision 15 item 1).
+        state = await answer_rest(client, sid, state, {}, tag="x")
     return sid, state
 
 

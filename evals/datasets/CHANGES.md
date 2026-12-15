@@ -3,6 +3,18 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — pack revision 16 (sign-off item 6)
+
+### Gold changes
+
+- `r13-09` (pain_qualities, "bilmiyom. sızlıyor işte"): "diger" → "sizlayici" (checked), and `r15-13` (the same
+  words with "bazen batıyo"): [batici, diger] → [batici, sizlayici] (checked). Pack revision 16
+  (item 6, sim review r17 M1, owner-approved 2026-12-15) gives "sızlama", "sızlıyor" and "sızlıyo" their own
+  option "Sızlayıcı" (they were aliases of "Diğer").
+- `r17r-05`–`r17r-08` (aggravating_activity, stairs beside walking): confidence "needs_check" → "confident",
+  values unchanged. Pack revision 16 (item 6, sim review r17 M2) makes "merdiven", "merdivende" and "basamak"
+  signed aliases of the stairs option, so it is read in full, no longer from its head word alone.
+
 ## 2026-12-15 — sim review r17, reader
 
 New rules-layer cases from the round-17 transcripts (no gold label changed): `r17r-01`–`r17r-04` (C2: a

@@ -1,11 +1,11 @@
-# Translation (ar) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kulak_burun_bogaz.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: ar
-source_sha256: 4c5c80ab651792bec900a05fe5de9580ad9f64d6d4fb8c3be79ed69af6f7d055
+source_sha256: f3e751592e14f8ac07ae2b94f5b4ea8a4ec80ebcdbe77a92ccce5f95eab16f64
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: الأنف والأذن والحنجرة
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -18,5 +18,21 @@ items:
   cannot_swallow_saliva:
     label: عدم القدرة على بلع اللعاب
     text: هل تجدون صعوبة في بلع لعابكم، أو يسيل من فمكم؟
+  voice_change:
+    label: بحّة أو تغيّر في الصوت
+    text: في الأيام الأخيرة، هل أصبح صوتكم مبحوحًا أو تغيّر؟
+  mouth_opening:
+    label: صعوبة في فتح الفم
+    text: هل تجدون صعوبة في فتح فمكم؟
+  one_side_swelling:
+    label: تورّم في جهة واحدة من الحلق أو الرقبة
+    text: هل يوجد تورّم في جهة واحدة فقط من الحلق أو الرقبة؟
+  antibiotic_course:
+    label: مضاد حيوي لهذه الشكوى
+    text: هل تناولتم مضادًا حيويًا لهذه الشكوى؟
+    options:
+      "no": لا، لم أتناول
+      better: نعم، وأنا أتحسّن
+      not_better: نعم، لكن الشكوى لم تزُل
 red_scripts:
   s_red_kulak_burun_bogaz: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

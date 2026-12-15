@@ -138,6 +138,11 @@ def test_a13_staff_note_is_on_the_rule_only(repo: PackRegistry) -> None:
             "y_abd_obstruction_pattern",
             "y_abd_possible_pregnancy",
             "y_allergy_group_clash",
+            # Revision 16: the raised-pressure (item 2), appendicitis-pattern (item 12) and
+            # allergy-reaction (item 15) YELLOWs of the common and complaint sets carry their notes.
+            "y_ha_new_pattern_raised_pressure",
+            "y_abd_rlq_pattern",
+            "y_allergy_drug_reaction",
         }
     )
 

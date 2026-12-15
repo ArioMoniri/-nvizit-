@@ -13,10 +13,14 @@
 # 0.1.3 (2026-12-12, pack revision 11, ddx-depth C12): covers of chronic_illness, diabetes and
 # hypertension by chronic_conditions (now with an 'other' option that opens the open list, which
 # answers the E8 concern); abdominal pain implies the pain site. No prior, likelihood, cue or alert changed.
+# 0.1.4 (2026-12-15, pack revision 16): sign-off item 5 (sim review r17 M5), a told high blood pressure
+# or diabetes implies it in `chronic_conditions` (pending, checked at the end); sign-off item 18 (r18 M6),
+# `deny_cues` for a gradual onset beside a "no" to `abd_sudden_severe` and `ha_thunderclap`. No prior,
+# likelihood or alert changed.
 department: dahiliye
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 11}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
   - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
@@ -65,6 +69,18 @@ alerts:
     items: [abdominal_pain]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+# Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
+deny_cues:
+  # Pack revision 16 (sign-off item 18, sim review r18 M6): the same for the sudden severe abdominal pain.
+  - items: [abd_sudden_severe]
+    cues: ["yavas yavas", "giderek art", "azar azar"]
+    findings: ["birden basla", "aniden basla", "birden geld", "aniden geld", "birden oldu", "aniden oldu", "bir anda", "dayanilmaz", "bicak gibi", "tahta gibi"]
+  # Pack revision 16 (sign-off item 18, sim review r18 M6): a gradual onset said beside a "no" to the
+  # sudden-onset flag. Any finding below, negated or not, still makes the reply abstain ("birden başladı,
+  # sonra yavaş yavaş arttı" abstains); "birden olmadı", "birden değil" are no finding.
+  - items: [ha_thunderclap]
+    cues: ["yavas yavas", "giderek art", "azar azar"]
+    findings: ["birden basla", "aniden basla", "birden geld", "aniden geld", "birden oldu", "aniden oldu", "birden patla", "bir anda", "patlar gibi", "en kotu", "en siddetli", "hayatimin en", "saniye"]
 likelihoods:
   blood_vomit_stool:
     p_yes: {peptic_dyspepsia: 0.2, gastroenteritis: 0.08, malignancy_constitutional: 0.15, hepatobiliary: 0.05, default: 0.02}
@@ -153,3 +169,7 @@ dedupe:
     - {when: {item: abdominal_pain, eq: "yes"}, item: pain_sites, value: [karin]}
     # Revision 11 (C12): abdominal pain → a pain now (as a headache is, round-8 F7), pending.
     - {when: {item: abdominal_pain, eq: "yes"}, item: pain_present, value: "yes"}
+    # Pack revision 16 (sign-off item 5, sim review r17 M5): a high blood pressure or diabetes told in the
+    # story goes into the history list (pending, checked at the end), so the list is not asked blank.
+    - {when: {item: hypertension, eq: "yes"}, item: chronic_conditions, value: [hypertension]}
+    - {when: {item: diabetes, eq: "yes"}, item: chronic_conditions, value: [diabetes]}

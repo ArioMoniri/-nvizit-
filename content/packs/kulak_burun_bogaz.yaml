@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r18 M8): the voice, mouth
+# opening, one-sided swelling and antibiotic history questions (item 17, record only).
 dsl_version: 2
 kind: department
 pack_id: kulak_burun_bogaz
-version: "0.1.3"
+version: "0.1.4"
 department: {code: kulak_burun_bogaz, name_tr: "Kulak Burun Boğaz"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -36,6 +38,35 @@ items:
     section: warning_signs
     label_tr: "Tükürüğünü yutamama"
     text_tr: "Tükürüğünüzü yutmakta zorlanıyor ya da ağzınızdan akıtıyor musunuz?"
+  # Pack revision 16 (sign-off item 17, sim review r18 M8): history; record only, no rule reads these.
+  - id: voice_change
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Seste boğukluk ya da değişiklik"
+    text_tr: "Son günlerde sesinizde boğukluk ya da bir değişiklik oldu mu?"
+  - id: mouth_opening
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Ağzını açmada zorluk"
+    text_tr: "Ağzınızı açmakta zorlanıyor musunuz?"
+  - id: one_side_swelling
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Boğazda ya da boyunda tek taraflı şişlik"
+    text_tr: "Boğazınızın ya da boynunuzun yalnızca bir tarafında şişlik var mı?"
+  - id: antibiotic_course
+    kind: single_choice
+    tier: T2
+    section: history
+    label_tr: "Bu şikâyet için antibiyotik"
+    text_tr: "Bu şikâyet için antibiyotik kullandınız mı?"
+    options:
+      - {code: "no", text_tr: "Hayır, kullanmadım"}
+      - {code: better, text_tr: "Kullandım, iyileşiyorum"}
+      - {code: not_better, text_tr: "Kullandım ama geçmedi"}
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).

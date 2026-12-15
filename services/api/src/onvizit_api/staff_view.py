@@ -21,6 +21,7 @@ from onvizit_protocols.medicines import list_kind, parse_allergies, parse_condit
 from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.summary import told_from_pending
+from onvizit_protocols.triage import matched_items
 
 from onvizit_api import list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
@@ -460,7 +461,10 @@ def staff_notes(
     for rule in get(pack, "yellow_rules") or ():
         note = get(rule, "staff_note_tr")
         if note and get(rule, "id") in fired:
-            out.append({"code": "yellow_note", "text_tr": str(note)})
+            text = str(note)
+            if ANSWERS_SLOT_TR in text:
+                text = text.replace(ANSWERS_SLOT_TR, _matched_answers_tr(pack, rule, answers))
+            out.append({"code": "yellow_note", "text_tr": text})
 
     def value(item_id: str) -> float | None:
         a = answers.get(item_id)
@@ -478,6 +482,31 @@ def staff_notes(
     return out
 
 
+#: Pack revision 16 (sign-off item 2, sim review r17 M8): a YELLOW staff note may name the answers that
+#: made its rule fire ("Kafa içi basınç artışı bulguları: {yanitlar}"): each item's signed label, an
+#: option's text after a colon, "(bilinmiyor)" for an unknown. Staff only, Turkish, never triage.
+ANSWERS_SLOT_TR = "{yanitlar}"
+UNKNOWN_MARK_TR = "bilinmiyor"
+
+
+def _matched_answers_tr(pack: Any, rule: Any, answers: Mapping[str, Any]) -> str:
+    values = {k: (a.get("value") if isinstance(a, Mapping) else a) for k, a in answers.items()}
+    items = get(pack, "items") or {}
+    shown: list[str] = []
+    for item_id, value in matched_items(get(rule, "when"), values):
+        item = items.get(item_id)
+        label = str(get(item, "label_tr") or item_id) if item is not None else item_id
+        if value == "unknown":
+            shown.append(f"{label} ({UNKNOWN_MARK_TR})")
+        elif value in ("yes", None) or isinstance(value, bool):
+            shown.append(label)
+        else:
+            codes = value if isinstance(value, list) else [value]
+            opts = {get(o, "code"): get(o, "text_tr") for o in get(item, "options") or ()} if item else {}
+            shown.append(f"{label}: {', '.join(str(opts.get(c) or c) for c in codes)}")
+    return ", ".join(shown)
+
+
 _CONFIRMED = frozenset({"confirmed", "corrected", "typed", "picked"})
 
 
@@ -486,11 +515,15 @@ async def medicine_prompts(
     db: AsyncSession,
     stored: Mapping[str, tuple[Any, list[Mapping[str, Any]]]],
     told: Mapping[str, Any],
+    answers: Mapping[str, Any] | None = None,
+    label: Any = None,
 ) -> list[dict[str, str]]:
     """Medicine clarification, staff only (ONVIZIT_MED_CLARIFY): the "doğrulayınız" note of each
     medicine whose pick did not fit what the patient said, and the "Doktor dikkatine" lines of a
     confirmed or told medicine against a confirmed or told drug allergy or chronic condition
-    (``medicine_clarify.staff_checks``). Never in the patient's summary or panel, never triage."""
+    (``medicine_clarify.staff_checks``). Pack revision 16 (sign-off item 3): also against a symptom of
+    a signed symptom check answered yes (``answers``, confirmed) or told yes (``told``, "doğrulanmadı"),
+    named by its signed label (``label``). Never in the patient's summary or panel, never triage."""
     checks = getattr(svc, "med_checks", None)
     lex = getattr(svc, "lexicons", None)
     if checks is None or lex is None:
@@ -545,9 +578,19 @@ async def medicine_prompts(
                 for e in parse_medicines(text, lex)
                 if e.match == "exact" and e.ingredient and e.name
             ]
+    symptoms: list[mc.Named] = []
+    wanted = {i for c in getattr(checks, "symptom_checks", ()) for i in c.items}
+    for item_id in sorted(wanted):
+        a = (answers or {}).get(item_id)
+        given = a.get("value") if isinstance(a, Mapping) else a
+        name = str(label(item_id)) if callable(label) else item_id
+        if given == "yes":
+            symptoms.append(mc.Named(item_id, name, True))
+        elif given is None and told.get(item_id) == "yes":
+            symptoms.append(mc.Named(item_id, name, False))
     out += [
         {"code": "medicine_check", "text_tr": t}
-        for t in mc.staff_checks(meds, allergies, conditions, lex, checks)
+        for t in mc.staff_checks(meds, allergies, conditions, lex, checks, symptoms)
     ]
     return out
 
@@ -741,7 +784,7 @@ async def handoff(
     pack = pack_fn(dept) if dept and callable(pack_fn) else None
     rules_fired = triage.get("rules_fired") or (summary.get("triage") or {}).get("rules_fired") or ()
     notes = staff_notes(pack, answers, rules_fired, level, bleeding) if pack is not None else []
-    notes += await medicine_prompts(svc, db, stored, told)
+    notes += await medicine_prompts(svc, db, stored, told, answers, label)
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.

@@ -99,7 +99,7 @@ def _ask(engine: SessionEngine, dept: str, answers: dict[str, Any]) -> list[str]
 
 def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 15).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (15, 16))  # 16: the 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-14, on the clinical owner's instruction (clinician, pharmacist and"
@@ -129,7 +129,9 @@ def test_review_document_has_one_row_per_item() -> None:
 
 @pytest.mark.parametrize(("name", "version"), sorted(VERSIONS.items()))
 def test_changed_packs_carry_their_revision_15_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 16 bumped some again (test_signoff_r16): at least the revision-15 version.
+    have = tuple(int(x) for x in _raw(name)["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split("."))
 
 
 @pytest.mark.parametrize("lang", ["en", "ar", "ru"])
@@ -138,9 +140,10 @@ def test_translations_of_revision_15_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 15 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+        # Pack revision 16 re-signed some of them (test_signoff_r16).
+        assert re.search(r"pack revision 1[56] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-15"}), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
     assert status.complete, status.problems
@@ -534,7 +537,8 @@ def test_item_22_quality_aliases(repo: PackRegistry) -> None:
     pack = repo.pack("genel")
     terms = item_terms(pack, "pain_qualities")
     assert "batici" in [c.value for c in understand(terms, "batıyo").candidates]
-    assert "diger" in [c.value for c in understand(terms, "sızlıyor").candidates]
+    # Pack revision 16 (item 6): "sızlıyor" moved from "Diğer" to its own option "Sızlayıcı".
+    assert "sizlayici" in [c.value for c in understand(terms, "sızlıyor").candidates]
     derm = item_terms(repo.pack("dermatoloji"), "skin_appearance")
     assert "kirmizi" in [c.value for c in understand(derm, "kızarık").candidates]
 

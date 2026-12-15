@@ -1,8 +1,11 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim reviews r17 and r18): a joint swelling
+# with fever is YELLOW (item 4), stairs aliases (item 6), the fall questions and a fall on a blood thinner
+# (item 13; round-18 P5), and the weight-bearing label and help line (items 13 and 14).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.5"
+version: "0.1.6"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -28,6 +31,10 @@ modules:
   - {id: back_pain, title_tr: "Bel ağrısı"}
   # Revision 9 (round-4 A7): opened by leg_weakness = yes; the title is the signed A8 label.
   - {id: leg_weakness_detail, title_tr: "Bacakta güçsüzlük"}
+  # Pack revision 16 (sign-off item 4): opened by a swollen joint.
+  - {id: joint_fever, title_tr: "Eklem şişliği ve ateş"}
+  # Pack revision 16 (sign-off item 13): opened by recent_injury = yes.
+  - {id: fall_detail, title_tr: "Düşme ya da çarpma"}
 items:
   # Pack revision 15 (sign-off item 31, sim review r14 M9): what makes the pain worse; record only.
   - id: aggravating_activity
@@ -38,7 +45,8 @@ items:
     text_tr: "Ağrınız hangi durumlarda artıyor? Birden fazlasını seçebilirsiniz."
     options:
       - {code: yurume, text_tr: "Yürürken"}
-      - {code: merdiven, text_tr: "Merdiven çıkarken ya da inerken"}
+      # Pack revision 16 (sign-off item 6): reader synonyms only, never shown or spoken.
+      - {code: merdiven, text_tr: "Merdiven çıkarken ya da inerken", aliases_tr: ["merdiven", "merdivende", "basamak"]}
       - {code: kalkma, text_tr: "Oturduğum yerden kalkarken"}
       - {code: kaldirma, text_tr: "Bir şey kaldırırken"}
       - {code: dinlenme, text_tr: "Dinlenirken de artıyor"}
@@ -77,8 +85,27 @@ items:
     tier: T1
     module: injury
     section: details
-    label_tr: "Basamama veya kullanamama"
+    # Pack revision 16 (sign-off item 14): the label now matches the question (yes = can bear weight).
+    label_tr: "Basabiliyor ya da kullanabiliyor"
     text_tr: "Yaralanan bacağınıza basabiliyor ya da kolunuzu kullanabiliyor musunuz?"
+    # Pack revision 16 (sign-off item 13, sim review r18 C6): bearing weight only with help is a no.
+    help_tr: "Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hayır diyebilirsiniz."
+  # Pack revision 16 (sign-off item 13, sim review r18 C6): how the fall happened; record only except
+  # fall_head_strike, which y_injury_blood_thinner reads.
+  - id: fall_head_strike
+    kind: yes_no
+    tier: T1
+    module: fall_detail
+    section: details
+    label_tr: "Düşme ya da çarpmada başa darbe"
+    text_tr: "Düşerken ya da çarparken başınızı bir yere vurdunuz mu?"
+  - id: fall_fainted
+    kind: yes_no
+    tier: T1
+    module: fall_detail
+    section: details
+    label_tr: "Düşmeden önce bayılma ya da baş dönmesi"
+    text_tr: "Düşmeden hemen önce bayıldınız mı, ya da başınız döndü mü?"
   - id: bladder_bowel_change
     kind: yes_no
     tier: T0
@@ -176,6 +203,14 @@ items:
     section: details
     label_tr: "Eklemde şişlik"
     text_tr: "Ekleminizde şişlik oluyor mu?"
+  # Pack revision 16 (sign-off item 4, sim review r17 m5): a swollen joint with fever; YELLOW.
+  - id: joint_fever
+    kind: yes_no
+    tier: T1
+    module: joint_fever
+    section: details
+    label_tr: "Eklem şişliğiyle ateş"
+    text_tr: "Eklem şişliğinizle birlikte ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
   - id: night_pain
     kind: yes_no
     tier: T2
@@ -222,6 +257,17 @@ triggers:
   - id: t_bleeding_screen_injury
     when: {item: recent_injury, eq: "yes"}
     activate_modules: [bleeding_screen]
+  # Pack revision 16 (sign-off item 4): a swollen joint opens the fever question.
+  - id: t_joint_fever
+    when:
+      any:
+        - {item: joint_swelling, eq: "yes"}
+        - {item: hot_swollen_joint, eq: "yes"}
+    activate_modules: [joint_fever]
+  # Pack revision 16 (sign-off item 13): an injury opens the fall questions.
+  - id: t_fall_detail
+    when: {item: recent_injury, eq: "yes"}
+    activate_modules: [fall_detail]
 precedence:
   - {before: limb_cold_numb, after: cannot_bear_weight}
   - {before: bladder_bowel_change, after: leg_weakness}
@@ -285,6 +331,21 @@ yellow_rules:
     when: {item: weight_loss, eq: "yes"}
   - id: y_back_pain_cancer_history
     when: {item: cancer_history, eq: "yes"}
+  # Pack revision 16 (sign-off item 4, sim review r17 m5): a swollen joint with fever (or not sure).
+  - id: y_joint_fever
+    staff_note_tr: "Eklem şişliği ile ateş: septik artrit açısından değerlendirin"
+    when: {item: joint_fever, in: ["yes", "unknown"]}
+  # Pack revision 16 (sign-off item 13, sim review r18 C6, round-18 P5): an injury on a blood thinner at 65
+  # or over, or with a blow to the head.
+  - id: y_injury_blood_thinner
+    staff_note_tr: "Kan sulandırıcı kullanırken yaralanma: kanama açısından değerlendirin"
+    when:
+      all:
+        - {item: recent_injury, eq: "yes"}
+        - {item: on_blood_thinner, eq: "yes"}
+        - any:
+            - {item: age_years, gte: {value: 65, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
+            - {item: fall_head_strike, eq: "yes"}
   - id: y_red_flag_unknown
     when:
       any:

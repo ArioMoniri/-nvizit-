@@ -1,8 +1,11 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim reviews r17 C3 and r18 M8): no
+# controller inhaler with frequent reliever use or night waking is YELLOW (GINA), and the asthma history
+# questions are kept with a wheeze or chest tightness.
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.4"
+version: "0.1.5"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -196,6 +199,16 @@ yellow_rules:
       all:
         - {item: fever, eq: "yes"}
         - {item: exertional_dyspnea, eq: "yes"}
+  # Pack revision 16 (sign-off item 1, sim review r17 C3): GINA symptom control, as approved: no daily
+  # controller with the reliever three or more times a week or night waking once or more a week.
+  - id: y_asthma_uncontrolled
+    staff_note_tr: "Kontrolsüz astım bulguları (GINA)"
+    when:
+      all:
+        - {item: controller_inhaler, eq: "no"}
+        - any:
+            - {item: reliever_per_week, gte: {value: 3, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
+            - {item: night_waking_per_week, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
   - id: y_red_flag_unknown
     when:
       any:
@@ -212,3 +225,12 @@ tier_overrides:
   - {item: smoking, tier: T1, doctor_completes: false}
   # Pack revision 15 (sign-off item 1): the breathing red flag lives in common now; always asked here.
   - {item: breathless_at_rest, tier: T0, ask_always: true}
+# Pack revision 16 (sign-off item 1, sim reviews r17 C3 and r18 M8): with a wheeze or chest tightness the
+# emergency visits and oral steroid courses of the last year are never cut (confirmed answers only, P2).
+protected:
+  - id: p_asthma_history
+    items: [asthma_ed_visits_12m, oral_steroid_12m]
+    when:
+      any:
+        - {item: wheeze, eq: "yes"}
+        - {item: chest_tightness, eq: "yes"}

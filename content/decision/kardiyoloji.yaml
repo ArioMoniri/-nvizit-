@@ -12,10 +12,13 @@
 # numbers are the clinician's (owner approval of 2026-12-12); sources added below.
 # 0.1.3 (2026-12-12, pack revision 11, ddx-depth C12): covers of chronic_illness, diabetes and
 # hypertension by heart_history. No prior, likelihood, cue or alert changed.
+# 0.1.4 (2026-12-15, pack revision 16, sign-off item 5, sim review r17 M5): a told high blood pressure or
+# diabetes implies it in `heart_history` (pending, checked at the end). No prior, likelihood, cue or
+# alert changed.
 department: kardiyoloji
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 11}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
 sources:
   - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
   - "ESC 2023 Guidelines for the management of acute coronary syndromes"
@@ -196,3 +199,7 @@ dedupe:
     - {when: {item: chest_pain_present, eq: "yes"}, item: pain_sites, value: [gogus]}
     # M5: pain on exertion comes and goes (pending, checked at the end).
     - {when: {item: cp_trigger, eq: "exertion"}, item: pain_frequency, value: aralikli}
+    # Pack revision 16 (sign-off item 5, sim review r17 M5): a high blood pressure or diabetes told in the
+    # story goes into the history list (pending, checked at the end), so the list is not asked blank.
+    - {when: {item: hypertension, eq: "yes"}, item: heart_history, value: [hypertension]}
+    - {when: {item: diabetes, eq: "yes"}, item: heart_history, value: [diabetes]}

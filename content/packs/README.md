@@ -54,7 +54,9 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   `doctor_completes`); a number in `when` is a signed value.
 - **Staff notes.** `staff_note_tr` on a `red_rules` or `yellow_rules` entry is a Turkish staff-only line
   on the handoff when that rule fired (a RED rule's only on a RED). Never shown or spoken to the patient,
-  never changes triage.
+  never changes triage. Pack revision 16: a YELLOW note may hold `{yanitlar}`, filled on the handoff with the
+  signed labels of the confirmed answers that made the rule fire (an option's text after a colon,
+  "(bilinmiyor)" for an unknown; `triage.matched_items`).
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the

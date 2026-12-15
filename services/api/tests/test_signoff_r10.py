@@ -18,7 +18,8 @@ protocols = pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
 ONSET_PROMPT = "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
-EXERTIONAL = "Efor dispnesi, istirahatle geçiyor: acil kardiyoloji değerlendirmesi önerilir"
+# Pack revision 16 (sign-off item 7): "acil" dropped from the note (the rule is YELLOW).
+EXERTIONAL = "Efor dispnesi, istirahatle geçiyor: kardiyoloji değerlendirmesi önerilir"
 
 
 @pytest.fixture(scope="module")

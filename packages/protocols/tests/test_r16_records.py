@@ -242,7 +242,15 @@ def _residue(dept: str, item_id: str, text: str, value: Any, chosen_only: bool =
         ("dermatoloji", "pain_present", "agri yok, catlaklar biraz sizliyo o kadar", "no", "sizliyo"),
         ("noroloji", "ha_vomiting", "kusmadim, midem bulaniyo dedim ama", "no", "midem bulaniyo"),
         ("dahiliye", "abd_faint", "bayilmak yok. ama agiz hep kuru, kuru kuru", "no", "agiz hep kuru"),
-        ("ortopedi", "pain_qualities", "bilmiyom sizliyo iste, zonkluyo bazen", ["zonklayici"], "sizliyo"),
+        # Pack revision 16 (sign-off item 6): "sızlıyo" is now the option "Sızlayıcı" (an answer word, no
+        # longer a volunteered one); a description no option names stays for staff.
+        (
+            "ortopedi",
+            "pain_qualities",
+            "bilmiyom karincalaniyo iste, zonkluyo bazen",
+            ["zonklayici"],
+            "karincalaniyo",
+        ),
     ],
 )
 def test_m8_volunteered_words_stay_for_staff(

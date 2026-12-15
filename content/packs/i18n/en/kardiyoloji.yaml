@@ -1,11 +1,11 @@
-# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 52b5fc5d6581694dacc4464289d10bb4d6f806ea1a9e65040aa747e4a1d1a4e8
+source_sha256: 39c37349240f178d0969dfb6bae2d6ca36ab73c0249f7c250aa3bf2335423574
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Cardiology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -18,6 +18,7 @@ modules:
   chest_pain: Chest pain
   cp_exertion: Chest pain
   cp_breathless_detail: Chest pain
+  palpitation_detail: Palpitations
 items:
   cp_rest_20min:
     label: Chest pain at rest for more than twenty minutes
@@ -94,5 +95,19 @@ items:
       rhythm: Heart rhythm problem
       none: None of these
       other_chronic: Another long-term illness
+  palpitation_pattern:
+    label: Pattern of the palpitations
+    text: What are your palpitations like?
+    options:
+      nobet_duzenli: It comes and goes; my heart beats regularly
+      nobet_duzensiz: It comes and goes; my heart beats irregularly
+      surekli_duzenli: It is there all the time; my heart beats regularly
+      surekli_duzensiz: It is there all the time; my heart beats irregularly
+  palpitation_dizzy:
+    label: Dizziness or nearly fainting with palpitations
+    text: "With the palpitations, do you feel dizzy or as if you might faint?"
+  orthopnea:
+    label: Breathless when lying flat
+    text: "When you lie flat, do you get short of breath?"
 red_scripts:
   s_red_cardiac: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

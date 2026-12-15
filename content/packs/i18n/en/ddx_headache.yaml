@@ -1,11 +1,11 @@
-# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ddx_headache.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: en
-source_sha256: 14b697f36b80c7f0703935cea632db12c5a1e2b404db49d8ddee55410e88b125
+source_sha256: 447399585d2523af0e62222f4b8f50709f62c24d838de2ae3a8a705f129c789a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 modules:
   ha_complaint: Headache
   ha_ddx: Headache
@@ -23,6 +23,8 @@ items:
     label: Headache with fever and a stiff neck
     text: With your headache, do you have a fever, and is your neck stiff or very painful when you bend your head forward?
     clarify: With the fever, is it hard or very painful to touch your chin to your chest?
+    variants:
+    - "When you bend your head forward, is the back of your neck stiff or very painful?"
   ha_fever:
     label: Headache with fever
     text: With your headache, have you had a fever?
@@ -31,7 +33,7 @@ items:
     text: Is this headache different from the headaches you have known before?
     help: If you have never had headaches before, you can say Yes.
   ha_progressive:
-    label: Headache getting worse over weeks
+    label: Headache getting worse over recent days or weeks
     text: Over the last few days or weeks, has your headache become more frequent or stronger?
     variants:
     - Since your headache started, has it become more frequent or stronger?

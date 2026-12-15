@@ -241,7 +241,9 @@ def test_m5_not_knowing_a_multi_choice_is_unknown(text: str) -> None:
 def test_m5_not_knowing_then_a_description_is_other() -> None:
     # Sim review r15 M6 (supersedes r13 m5 for this reply): the patient went on to say what it is like;
     # "Diğer", checked, with the words kept as its note by the booth.
-    assert values(QUALITIES, "bilmiyom. sizliyo iste") == ["diger"]  # P3, as typed
+    # Pack revision 16 (sign-off item 6): "sızlıyo" is its own option now, "Sızlayıcı", checked.
+    assert values(QUALITIES, "bilmiyom. sizliyo iste") == ["sizlayici"]  # P3, as typed
+    assert values(QUALITIES, "bilmiyom. karincalaniyo iste") == ["diger"]
 
 
 def test_m5_an_option_with_not_knowing_keeps_the_option() -> None:

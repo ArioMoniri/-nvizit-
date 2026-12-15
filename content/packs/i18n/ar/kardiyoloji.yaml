@@ -1,11 +1,11 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 52b5fc5d6581694dacc4464289d10bb4d6f806ea1a9e65040aa747e4a1d1a4e8
+source_sha256: 39c37349240f178d0969dfb6bae2d6ca36ab73c0249f7c250aa3bf2335423574
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: أمراض القلب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -18,6 +18,7 @@ modules:
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
   cp_breathless_detail: ألم الصدر
+  palpitation_detail: الخفقان
 items:
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
@@ -94,5 +95,19 @@ items:
       rhythm: مشكلة في نظم القلب
       none: لا شيء مما سبق
       other_chronic: مرض آخر طويل الأمد
+  palpitation_pattern:
+    label: نمط الخفقان
+    text: كيف يكون الخفقان لديكم؟
+    options:
+      nobet_duzenli: يأتي ويذهب، وقلبي ينبض بانتظام
+      nobet_duzensiz: يأتي ويذهب، وقلبي ينبض بغير انتظام
+      surekli_duzenli: موجود طوال الوقت، وقلبي ينبض بانتظام
+      surekli_duzensiz: موجود طوال الوقت، وقلبي ينبض بغير انتظام
+  palpitation_dizzy:
+    label: دوخة أو شعور بالإغماء مع الخفقان
+    text: مع الخفقان، هل تشعرون بدوخة أو كأنكم ستُغمى عليكم؟
+  orthopnea:
+    label: ضيق التنفّس عند الاستلقاء المستوي
+    text: عندما تستلقون بشكل مستوٍ، هل يضيق نفَسكم؟
 red_scripts:
   s_red_cardiac: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

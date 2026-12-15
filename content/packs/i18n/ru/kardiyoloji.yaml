@@ -1,11 +1,11 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 52b5fc5d6581694dacc4464289d10bb4d6f806ea1a9e65040aa747e4a1d1a4e8
+source_sha256: 39c37349240f178d0969dfb6bae2d6ca36ab73c0249f7c250aa3bf2335423574
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Кардиология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -18,6 +18,7 @@ modules:
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
   cp_breathless_detail: Боль в груди
+  palpitation_detail: Сердцебиение
 items:
   cp_rest_20min:
     label: Боль в груди в покое дольше двадцати минут
@@ -94,5 +95,19 @@ items:
       rhythm: Нарушение ритма сердца
       none: Ничего из этого
       other_chronic: Другое хроническое заболевание
+  palpitation_pattern:
+    label: Характер сердцебиения
+    text: Как проявляется Ваше сердцебиение?
+    options:
+      nobet_duzenli: "Бывает приступами, сердце бьётся ровно"
+      nobet_duzensiz: "Бывает приступами, сердце бьётся неровно"
+      surekli_duzenli: "Есть всё время, сердце бьётся ровно"
+      surekli_duzensiz: "Есть всё время, сердце бьётся неровно"
+  palpitation_dizzy:
+    label: Головокружение или предобморочное состояние при сердцебиении
+    text: "Вместе с сердцебиением у Вас кружится голова или бывает чувство, что Вы вот-вот потеряете сознание?"
+  orthopnea:
+    label: Одышка в положении лёжа
+    text: "Когда Вы лежите ровно, Вам становится тяжело дышать?"
 red_scripts:
   s_red_cardiac: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

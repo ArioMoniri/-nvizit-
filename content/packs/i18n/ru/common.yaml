@@ -1,11 +1,11 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
+source_sha256: 67c521e81e24ebede3a1413f93c6293443b8692aba38dd44eccaf06bfdf6f245
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -118,10 +118,14 @@ items:
     options:
       bas: Голова
       boyun: Шея
+      bogaz: Горло
       sirt: Спина
       gogus: Грудь
       bel: Поясница
       karin: Живот
+      alt_karin: Низ живота
+      kasik_sag: Правый пах
+      kasik_sol: Левый пах
       sag_omuz: Правое плечо
       sol_omuz: Левое плечо
       sag_kol: Правая рука
@@ -152,6 +156,7 @@ items:
       hassasiyet: Болезненность при касании
       dolgunluk: Чувство распирания
       zonklayici: Пульсирующая
+      sizlayici: Ноющая
       saplanici: Простреливающая
       sikistirici: Сжимающая
       diger: Другое
@@ -340,6 +345,9 @@ items:
     label: Сильная одышка в покое
     text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
     clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
+  allergy_drug_reaction:
+    label: "Зуд, сыпь или отёк после лекарства"
+    text: "После начала приёма лекарства у Вас появились зуд, сыпь или отёк?"
 red_scripts:
   s_red_bleeding: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.
   s_red_allergy: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

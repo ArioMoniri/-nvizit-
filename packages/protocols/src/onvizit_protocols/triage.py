@@ -15,7 +15,15 @@ from typing import Any, Literal
 from .compiler import CompiledPack
 from .dsl import Predicate
 
-__all__ = ["LEVELS", "Level", "TriageResult", "evaluate", "evaluate_predicate", "sanitize_review_code"]
+__all__ = [
+    "LEVELS",
+    "Level",
+    "TriageResult",
+    "evaluate",
+    "evaluate_predicate",
+    "matched_items",
+    "sanitize_review_code",
+]
 
 Level = Literal["GREEN", "YELLOW", "RED"]
 LEVELS: tuple[Level, ...] = ("GREEN", "YELLOW", "RED")
@@ -67,6 +75,22 @@ def evaluate_predicate(p: Predicate, answers: Mapping[str, Any]) -> bool:
         return bool(v <= p.lte.value)
     assert p.lt is not None
     return bool(v < p.lt.value)
+
+
+def matched_items(p: Predicate, answers: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """Pack revision 16 (sign-off item 2): the ``(item, answer)`` leaves of ``p`` that hold on ``answers``,
+    in rule order, each item once: which answers made a rule fire, for a staff note that names them
+    ("{yanitlar}"). A leaf under ``not`` never counts. Never triage (the level is :func:`evaluate`'s)."""
+    out: dict[str, Any] = {}
+
+    def walk(q: Predicate) -> None:
+        for child in q.all_ or q.any_ or ():
+            walk(child)
+        if q.item is not None and q.item not in out and evaluate_predicate(q, answers):
+            out[q.item] = answers[q.item] if q.item in answers else None
+
+    walk(p)
+    return list(out.items())
 
 
 def sanitize_review_code(candidate: Any) -> str:
