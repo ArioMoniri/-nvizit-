@@ -3606,7 +3606,7 @@ class BoothService:
         in_core = before[1] == "red_core"
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if not skipped:
-            related += await self.context_markers(db, loaded, item_id, text)
+            related += await self.context_markers(db, loaded, item_id, text, entries)
         if related:
             payload["related"] = related
         if self._unsure_none(stored, text) or self._unsure_none(stored, earlier_text):
@@ -4954,7 +4954,12 @@ class BoothService:
         ]
 
     async def context_markers(
-        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        text: str | None,
+        entries: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         """Pack revision 15 (sign-off items 1 and 4): the staff-only markers a medicine or allergy list
         answer sets (``allergy_group_clash``: a medicine of a signed allergy group the patient is
@@ -4975,7 +4980,14 @@ class BoothService:
         if item_id == "medicine_list":
             read = [e for e in parse_medicines(text, lex) if e.match == "exact" and e.ingredient]
             meds = [str(e.ingredient) for e in read]
-            if "on_blood_thinner" in derived and any(e.drug_class in mc.BLOOD_THINNER_CLASSES for e in read):
+            # Sim review r18 C2: the blood-thinner marker (the staff story's "Kan sulandırıcı …" line) only
+            # from an entry the patient kept: with the booth's entries sent, one of those confirmed,
+            # corrected, picked or typed; a denied name ("coraspin değil") is never read at all.
+            kept = _kept_ingredients(entries, lex)
+            thinners = [e for e in read if kept is None or e.ingredient in kept]
+            if "on_blood_thinner" in derived and any(
+                e.drug_class in mc.BLOOD_THINNER_CLASSES for e in thinners
+            ):
                 out.append({"item_id": "on_blood_thinner", "value": "yes"})
         else:
             allergies = [
@@ -5858,6 +5870,25 @@ _PUNCT = re.compile(r"[^\w\s']+")
 
 #: Paediatric departments (the parent tells the child's story).
 _PEDIATRIC = re.compile(r"pediatri|cocuk")
+#: Sim review r18 C2: the list entry decisions that say the patient kept the entry.
+_KEPT_DECISIONS = frozenset({"confirmed", "corrected", "picked", "typed"})
+
+
+def _kept_ingredients(entries: list[dict[str, Any]] | None, lex: Any) -> set[str] | None:
+    """Sim review r18 C2: the ingredients (sent, or of the name in the lexicon) of the entries the booth
+    sent as kept by the patient; None when the booth sent no entries (the answer's words are read)."""
+    if not entries:
+        return None
+    out: set[str] = set()
+    for e in entries:
+        if not isinstance(e, Mapping) or e.get("decision") not in _KEPT_DECISIONS:
+            continue
+        found = [e.get("ingredient")]
+        found += [lex.medicines.ingredient_of(e[k]) for k in ("name", "said") if isinstance(e.get(k), str)]
+        out.update(v for v in found if isinstance(v, str))
+    return out
+
+
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"

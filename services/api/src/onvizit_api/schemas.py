@@ -693,7 +693,7 @@ class StaffAlert(BaseModel):
 class StaffConflict(BaseModel):
     item_id: str
     label_tr: str | None = None
-    said: Literal["alert", "story_yes"]
+    said: Literal["alert", "story_yes", "story_list"]
     answer_tr: str | None = None
     text_tr: str
 

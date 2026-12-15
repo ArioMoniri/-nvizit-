@@ -913,8 +913,11 @@ _YES_PHRASES = (("hi", "hi"), ("ha", "ha"), ("of", "course"))
 _NO = (
     "hayir hayr hayi yok yoq yook yo yoo yoktur mafi mafis degil olmadi olmuyor olmuyo olmayi olmayu "
     "olmuyi hic asla no nope not never "
-    "none dont didnt doesnt havent hasnt isnt нет не ни никогда لا ليس ليست لم لن"
+    "none dont didnt doesnt havent hasnt isnt нет не ни никогда لا ليس ليست لم لن "
+    "yox yoxdu yoxdur yoxdi degilem"
 ).split()
+# Sim review r18 M5: Azerbaijani and dialect no words ("yox", "yoxdu", "değilem"): a no, always checked.
+_DIALECT_NO = frozenset("yox yoxdu yoxdur yoxdi degilem".split())
 # "olmayi/olmayu/olmuyi": the Karadeniz "olmuyor" (sim review r9, M8: "otururken olmayi").
 # "ma fi" (Arabic "there is none", as Syrian patients write it, sim-review r3 C1).
 _NO_PHRASES = (("ma", "fi"),)
@@ -1525,6 +1528,7 @@ def _read_whole(
         and not _label_word(w, labels)
     ]
     check = typo or just_said or bool(said and content) or bool(lead_sound and content) or bool(fine)
+    check = check or any(w in _DIALECT_NO for w in toks)  # sim review r18 M5
     # The words that describe an event: not the item itself ("göğsüm ağrımıyor şu an" describes none).
     described = [w for w in content if not (item_id and _term_word(item_id, labels, w))]
 
@@ -2447,6 +2451,8 @@ def _understand_number(c: _Ctx) -> list[Understood]:
                 return _unit_bound(c, groups)
         if d is not None and d.amount is not None and d.unit == "hour" and item.item_id != "onset_amount":
             return _unit_bound(c, [d])  # "36 saattir" to a days item is 1.5 days, never 36
+        if d is not None and d.amount is None and not d.relative and _few_said(toks):
+            return _few_range(c, d)  # sim review r18 M10: "bi kaç aydır" is a range, never the "bi" as 1
         if d is not None and d.amount is not None and d.unit != "hour":
             if item.item_id == "onset_amount":
                 # The unit was asked separately: "3 hafta" after "Gün" must be checked.
@@ -2518,6 +2524,22 @@ def _understand_number(c: _Ctx) -> list[Understood]:
         conf = "needs_check"
     out = [Understood(_num(v), c.text.strip(), conf) for v in values if _in_range(item, v)]
     return out[:3]
+
+
+def _few_said(toks: Sequence[str]) -> bool:
+    """Sim review r18 M10: "birkaç", "bir kaç" or "bi kaç" said (folded words)."""
+    return "birkac" in toks or any(a in _A_THING and b == "kac" for a, b in zip(toks, toks[1:], strict=False))
+
+
+def _few_range(c: _Ctx, d: Duration) -> list[Understood]:
+    """Sim review r18 M10: "bi kaç aydır" to a days or weeks item: the duration's own few range (a few
+    months: 2 to 3) in the item's unit, the upper end first (what a signed "gte" rule reads), both checked;
+    nothing when neither end is a whole tenth in range. Never the "bi" as 1."""
+    unit = (c.item.unit or "").lower()
+    per = _DAYS[d.unit]
+    ends = [_in_item_unit(unit, d, d.high_days / per), _in_item_unit(unit, d, d.low_days / per)]
+    keep = [v for v in dict.fromkeys(ends) if v == round(v, 1) and _in_range(c.item, v)]
+    return [Understood(_num(v), c.text.strip(), "needs_check") for v in keep]
 
 
 def _in_item_unit(unit: str, d: Duration, amount: float) -> float:
@@ -4786,9 +4808,10 @@ def _bare_medicine(item_id: str, toks: Sequence[str], text: str) -> bool:
     with no negation, occasional use, relative or question ("tansiyon hapi", "şeker ilacı", sim review
     r8 F4): the list reader's yes-plus-entries reading (``medicines.list_reply``) holds. A checked yes;
     the entries are offered with it, never recorded before the patient confirms (P2)."""
-    from .medicines import list_reply  # local: the list reader imports this module
+    from .medicines import _said_filler, list_reply  # local: the list reader imports this module
 
-    if not toks or len(toks) > _BARE_MEDICINE_WORDS:
+    # Sim review r18 C1: "kumadin dedim ya kalp için": the said filler ("dedim ya") is not counted.
+    if not toks or sum(not _said_filler(toks, k) for k in range(len(toks))) > _BARE_MEDICINE_WORDS:
         return False
     return list_reply(item_id, text) is not None
 

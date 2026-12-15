@@ -3,6 +3,15 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r18, negation
+
+New rules-layer cases from the round-18 transcripts (no gold label changed): `r18n-01`–`r18n-03` (C1: a
+medicine name is never a negated verb, "kumadin" reads like "-madı"; "dedim ya" with a name is a yes plus the
+entry), `r18n-04`–`r18n-05` (M5: Azerbaijani "yox", "yoxdu", "içmirem", checked), `r18n-06` (M10: "bi kaç
+aydır" is a range in weeks, never 1) and `r18n-07` (m2: a prescriber beside "içiyorum"); `r18-med-01` …
+`r18-med-04` (C2: "<name> değil (o başka)" denies the name), `r18-med-05` (m2: "2 gündür" is no dose);
+`r18-n01` … `r18-n07` (M5 Azerbaijani forms, m8 the "-abil-" suffix keeps its "i").
+
 ## 2026-12-15 — sim review r17, reader
 
 New rules-layer cases from the round-17 transcripts (no gold label changed): `r17r-01`–`r17r-04` (C2: a

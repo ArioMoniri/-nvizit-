@@ -229,7 +229,12 @@ def _harmonise(stem: str, rest: str) -> str:
         front = last in _FRONT
     out = []
     for i, c in enumerate(rest):
-        if c == "i":
+        if c == "i" and rest[max(0, i - 2) : i + 2] in {"abil", "ebil"}:
+            # Sim review r18 m8: the ability suffix "-(y)abil-/-(y)ebil-" keeps its "i" and makes what
+            # follows front ("yut-abil-iyorum", "ol-abil-ir"; never "yutabılıyorum").
+            out.append("i")
+            front = True
+        elif c == "i":
             out.append("i" if front else "ı")
         elif c == "u":
             out.append("ü" if front else "u")
@@ -434,6 +439,17 @@ _FIXED = {
     "yeyince": "yiyince",
     "takinca": "takınca",
     "kalkinca": "kalkınca",
+    # Round 18 (sim review r18 M5): Azerbaijani forms ("değilem", the negative present "içmirem", "isitma"
+    # fever, "qarın", "tərəfdə", "edirəm", "titrəyirəm", "dərman" medicine). The negation stays.
+    "degilem": "değilim",
+    "icmirem": "içmiyorum",
+    "isitma": "ateş",
+    "qarin": "karın",
+    "qarnim": "karnım",
+    "terefde": "tarafta",
+    "edirem": "ediyorum",
+    "titreyirem": "titriyorum",
+    "derman": "ilaç",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").

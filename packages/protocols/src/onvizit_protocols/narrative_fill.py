@@ -48,7 +48,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .answer_support import fold, tr_negative_verb
+from .answer_support import TR_AFFIRM_VERB, fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import CONTACT_CODES, CUE_STEMS, RED_FLAG_CUES, fever_simile_spans, term_word
 from .understand import (
@@ -2314,14 +2314,24 @@ def awake_clauses(text: str) -> list[str]:
     return [text[start:end] for start, end, words in _clauses(text) if words and not nocturnal_only(words)]
 
 
+def _cue_denied(words: list[str], i: int, n: int) -> bool:
+    """Sim review r18 M2: is the alert cue at ``words[i : i + n]`` denied in its clause?"""
+    rest = words[:i] + words[i + n :]
+    if any(w in _ALERT_DENY for w in rest):
+        return True
+    affirmed = any(TR_AFFIRM_VERB.search(w) and not tr_negative_verb(w) for w in words[i : i + n])
+    return not affirmed and _denied(rest)
+
+
 def alert_fact_from_narrative(
     text: str, item_id: str, cues: Iterable[tuple[str, ...]], pediatric: bool = False
 ) -> tuple[str, str, int, int] | None:
     """Pack revision 10 (round-8 F18): ``(item_id, "yes", start, end)`` for the first own clause of
     ``text`` that says one of the decision table's alert ``cues`` for the red flag ``item_id`` (folded
-    word stems, consecutive: "kanama durmuyor", "durmayan kanama"), with no denial word in the clause and
-    not about someone else. A told fact, urgent like every red-flag fact: still asked directly and first
-    (P6/P9), never an answer (P2). None when no clause says one."""
+    word stems, consecutive: "kanama durmuyor", "durmayan kanama"), with no denial word or negated verb
+    (``_denied``, sim review r18 M2) beside it in the clause and not about someone else. A told fact,
+    urgent like every red-flag fact: still asked directly and first (P6/P9), never an answer (P2). None
+    when no clause says one."""
     phrases = [tuple(c) for c in cues if c]
     for start, end, words in _clauses(text):
         if not words or any(w in _ALERT_DENY for w in words) or has_kin(words):
@@ -2334,9 +2344,16 @@ def alert_fact_from_narrative(
             continue  # sim review r13 M6: "geceleri nefes alamıyorum … uyanıyorum" is no rest dyspnoea now
         for phrase in phrases:
             n = len(phrase)
-            if any(
-                all(words[i + k].startswith(phrase[k]) for k in range(n)) for i in range(len(words) - n + 1)
-            ):
+            at = [
+                i
+                for i in range(len(words) - n + 1)
+                if all(words[i + k].startswith(phrase[k]) for k in range(n))
+            ]
+            # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but
+            # never the cue's own words ("kanama durmuyor" is the flag): those are left out of the check.
+            # A cue said as an affirmed verb ("bayıldım, kusmadım") is denied by a no word only: the
+            # negated verb beside it is another symptom's.
+            if any(not _cue_denied(words, i, n) for i in at):
                 return item_id, "yes", start, end
     return None
 

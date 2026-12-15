@@ -1009,6 +1009,9 @@ def _dose(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> tuple[int 
         unit = _unit(keys[j]) if j < len(keys) and j in pos else None
         if unit is None and j < len(keys) and keys[j] in _TIMES_WORDS:
             continue
+        if unit is None and j < len(keys) and _TIME_UNIT.match(keys[j]):
+            used.update(range(i, j + 1))  # sim review r18 m2: "2 gündür" says how long, never a dose
+            continue
         used.update(range(i, j + (1 if unit else 0)))
         return _num(value), unit
     return None, None
@@ -1115,6 +1118,12 @@ def _common_words() -> frozenset[str]:
 _SHORT_STOP = frozenset(
     "ve ile de da bi bir bu su o ben benim bende icin gibi kadar her hem ya ki mi mu ne var yok"
     " cok az biraz bazen once sonra gun gunde hafta ay yil kez defa kere sey seyi seyler".split()
+)
+
+
+#: Sim review r18 m2: a time unit after a number ("2 gündür", "3 haftadır", "bir aydır"), folded.
+_TIME_UNIT = re.compile(
+    r"^(?:gun|hafta|ay|yil|sene|saat|dakika)(?:dur|dir|tir|tur|dan|den|tan|ten|luk|lik)?$"
 )
 
 
@@ -1394,7 +1403,21 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     keys = [t.key for t in toks]
     anchors = _medicine_anchors(toks, keys, lex, set())
     kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
+    kept = [a for a in kept if not _name_denied(keys, a.j)]
     return _hedged(toks, _entries_from(text, toks, kept, with_dose=True))
+
+
+#: Sim review r18 C2: "<name> değil (o başka)" denies that name: "değil" and its spoken and Azerbaijani
+#: forms (folded), said right after it ("de/da" between: "coraspin de değil").
+_NOT_THIS = re.compile(r"^(?:degil|deyil|degel)(?:di|dir|im|em|lerdi|ler)?$")
+
+
+def _name_denied(keys: Sequence[str], j: int) -> bool:
+    """Sim review r18 C2: is the name ending before ``keys[j]`` denied right after it ("coraspin değil o
+    başka", "aspirin değil, tansiyon hapı")?"""
+    if j < len(keys) and keys[j] in {"de", "da"}:
+        j += 1
+    return j < len(keys) and bool(_NOT_THIS.match(keys[j]))
 
 
 #: Sim review r14 M8: words that hedge a name ("belok galiba", "sanırım Beloc"), folded; "emin değilim"
@@ -1571,6 +1594,8 @@ def _medicine_anchors(
         if i in used or not _candidate(k) or i + 1 >= len(keys):
             continue
         got = _number(keys, i + 1)
+        if got is not None and got[1] < len(keys) and _TIME_UNIT.match(keys[got[1]]):
+            continue  # sim review r18 m2: "verdi 2 gündür": a number of days is a duration, never a dose
         if got is not None and got[1] <= len(keys):
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
@@ -2455,6 +2480,10 @@ _FILLER = frozenset(
     ).split()
 )
 _FILLER_STARTS = ("ilac", "hap", "alerj", "hastalig", "hastasi")
+#: Sim review r18 m2: who gave the medicine, folded ("aile hekimi … verdi", "doktor yazdı").
+_PRESCRIBED = frozenset(
+    "aile hekim hekimi hekimim doktor doktorum doktoru verdi verdiler yazdi yazdilar".split()
+)
 
 
 @dataclass(frozen=True)
@@ -2565,9 +2594,20 @@ def list_reply(
         return None
     if any(e.reason == "relative" for e in entries):
         return None
-    for t in toks:
+    keys = [t.key for t in toks]
+    for k, t in enumerate(toks):
         inside = any(e.start <= t.start and t.end <= e.end for e in entries)
-        if not inside and not _filler(t.key):
+        # Sim review r18 C1: "kumadin dedim ya kalp için": the said filler ("dedim ya") and what the
+        # medicine is for (one word before "için") come with a name; they are no other content.
+        purpose = k + 1 < len(keys) and keys[k + 1] == "icin"
+        # Sim review r18 m2: "aile hekimi augmentin verdi 2 gündür içiyorum": who prescribed it and for how
+        # long come with a name the patient says they take.
+        context = (
+            t.key in _PRESCRIBED
+            or _TIME_UNIT.match(t.key)
+            or (t.key.isdigit() and k + 1 < len(keys) and _TIME_UNIT.match(keys[k + 1]))
+        )
+        if not inside and not _filler(t.key) and not _said_filler(keys, k) and not purpose and not context:
             return None
     return ListReply(item_id, list_item_id, kind, tuple(entries))
 
