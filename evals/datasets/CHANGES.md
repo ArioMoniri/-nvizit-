@@ -3,6 +3,16 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r17, records
+
+### New cases
+
+- `r17-med-01` … `r17-med-04` (medicines): a medicine the family doctor gave ("aile hekimi largopen verdi",
+  "aile doktorum coraspin yazdı") is the patient's own; "aile" before a practice word is the doctor's
+  title, not a relative (round-17 C1, the penicillin-allergy conflict was lost). "fısfıs" beside a named
+  inhaler is its form, never an entry of its own.
+- `r17-med-05` (conditions): "ailemde şeker var" stays a relative's history.
+
 ## 2026-12-14 — pack revision 15 (clinical sign-off)
 
 The clinical owner approved the revision-15 list on 2026-12-14 ("sign off approved";

@@ -62,6 +62,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r17, records.** "aile hekimi" or "aile doktoru" no longer reads as a relative, so a medicine the family
+  doctor gave (e.g. a penicillin) is kept and reaches the Doktor dikkatine line; a nameless pill told beside a
+  condition or a named medicine stays as its own entry; the told illness list keeps every condition across turns;
+  staff see "Şu an X/10, en kötü Y/10"; a told onset range ("4-5 ay") is read back; small Turkish spelling fixes,
+  and the read-back names the told complaint first without stray fragments.
 - **The api refused to start after the audit-trail release.** `infra/scripts/gen-env.sh` filled the new blank
   `ONVIZIT_TSA_URL`, `TSA_USERNAME` and `TSA_PASSWORD` keys with random strings, and the settings check rejects a
   timestamp URL that is not http(s). The three keys now stay empty until a timestamp service is subscribed; CI

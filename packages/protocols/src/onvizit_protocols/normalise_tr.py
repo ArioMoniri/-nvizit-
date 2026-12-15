@@ -136,7 +136,7 @@ sürekli bazen sık çok az biraz hiç daha şiddetli hafif kötü iyi güzel b�
 arka iç orta şöyle böyle öyle için çünkü ama değil yok var ağır kuru ıslak yüksek düşük kırmızı mor sarı
 siyah beyaz çocuk kız eş anne baba kardeş bebek yaşlı oğul yardım geçen gelecek üç dört beş altı yedi
 sekiz dokuz kırk altmış yüz bin yarım buçuk birkaç uç kaş birşey hiçbir her şey bir iki tuvalet su
-tır yokuş artık
+tır yokuş artık küpe
 """.split()
 
 # ASCII words that are valid Turkish as typed: they compete with a restored form and keep a folded
@@ -428,6 +428,12 @@ _FIXED = {
     "aydur": "aydır",
     # Round 7 (sim review r7 R7-M3): "-dir" after "ay" ("ay" is too short a stem for step 2).
     "aydir": "aydır",
+    # Round 17 (sim review r17 M9): the Karadeniz "-iyi" after a rounded root, the converb "-ınca" and
+    # "yeyince" (eating).
+    "oturiyi": "oturuyor",
+    "yeyince": "yiyince",
+    "takinca": "takınca",
+    "kalkinca": "kalkınca",
 }
 
 # "-iyo" + person → "-iyor" + person. Only after a high vowel ("agri-yo", not "rad-yo", "ma-yo").
@@ -726,6 +732,8 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
         return "dön" + _harmonise("dön", key[3:])
     if key == "uc" and next_key in _UNITS:
         return "üç"
+    if key == "tas" and next_key == "gibi":
+        return "taş"  # sim review r17 M9: "tas gibi" (heavy as a stone); "tas" alone is also a bowl
     if key == "tip":
         # "tip" (type) is a word as typed; "tıp" (medicine) only before "fakültesi", "merkezi", …
         return "tıp" if next_key.startswith(_TIP_NEXT) else word

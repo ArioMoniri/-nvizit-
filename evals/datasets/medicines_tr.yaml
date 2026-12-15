@@ -888,3 +888,36 @@ cases:
       - {status: ok}
     as_told: ["zırtapozin"]
     tags: [brand, as_told]
+  # --- sim review r17 C1: the family doctor ("aile hekimi", "aile doktoru", "aile sağlığı") is not a
+  # relative; "fısfıs" is the form of the inhaler beside it, never an entry; "geçen hafta" is not "gece"
+  - id: r17-med-01
+    list: medicines
+    text: "aile hekimi largopen verdi onu içiyorum hala"
+    expected:
+      - {ingredient: amoksisilin, status: ok}
+    tags: [live, brand]
+  - id: r17-med-02
+    list: medicines
+    text: "ventalin fısfıs. bi de geçen hafta boğazım ağrıyodu aile hekimi largopen verdi onu içiyorum hala"
+    expected:
+      - {ingredient: salbutamol}
+      - {ingredient: amoksisilin, status: ok}
+    tags: [live, multi, typo]
+  - id: r17-med-03
+    list: medicines
+    text: "ventalin mavi fısfıs, bi de largopen (aile hekimi boğaz için verdi, hala içiyorum)"
+    expected:
+      - {ingredient: salbutamol}
+      - {ingredient: amoksisilin, status: ok}
+    tags: [live, multi, typo]
+  - id: r17-med-04
+    list: medicines
+    text: "aile doktorum coraspin yazdı, aile sağlığı merkezinden alıyorum"
+    expected:
+      - {ingredient: asetilsalisilik asit, status: ok}
+    tags: [brand]
+  - id: r17-med-05
+    list: conditions
+    text: "ailemde şeker var"
+    expected: []
+    tags: [condition, negative, relative]
