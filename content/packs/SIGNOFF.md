@@ -938,7 +938,11 @@ include `sag_yan`, `sol_yan`), `test_story.py` (item 15: the worst-headache labe
 scenario's 25-question budget is taken by required questions, so no optional question is left to settle). Record
 bookkeeping only (revision numbers, versions and the "Signed (revision N)" line): `test_decision_model.py`,
 `test_signoff_r8.py`, `test_signoff_r10.py`, `test_signoff_r12.py`, `test_signoff_r13.py`, `test_signoff_r15.py`,
-`test_signoff_r16.py`, `test_rev14_lexicons.py`. 
+`test_signoff_r16.py`, `test_rev14_lexicons.py`. API (`services/api/tests`): `test_interpret.py` and
+`test_confirm_redflag.py` (item 10: "dünden beri" reads `yesterday`, shown "Dün"; was `few_days`, "1 gün önce"),
+`test_collected_panel.py` (item 2: the golden summary hashes, leg swelling now answered),
+`test_decision_gate.py` (item 2: a told leg swelling opens the breathing-at-rest red flag, so it is checked directly,
+no longer deferred), `test_dedupe_questions.py` (record: kardiyoloji table 0.1.5).
 
 ## Packs, lexicons, decision tables and staff text — revision 16
 

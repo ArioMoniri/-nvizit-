@@ -1,8 +1,8 @@
 """Pack revision 17 (2026-12-15, docs/review/clinical-signoff-r17-2026-12-15.md) through the API: the
-round-20 P4 persona (a fall with a blow to the head on Coumadin) is RED whether the medicine is answered or told
-in the story and confirmed at the end check (item 1); a fever with fluids not kept down is RED in urology (item
-4); the reliever staff line (item 7); a stated pregnancy is written "Gebe olduğunu belirtiyor." in the staff
-story (item 12). Real engine and content/packs; synthetic replies only."""
+round-20 P4 persona (a fall with a blow to the head on Coumadin) is RED whether the medicine is answered
+or told in the story and confirmed at the end check (item 1); a fever with fluids not kept down is RED in
+urology (item 4); the reliever staff line (item 7); a stated pregnancy is written "Gebe olduğunu
+belirtiyor." in the staff story (item 12). Real engine and content/packs; synthetic replies only."""
 
 from __future__ import annotations
 
