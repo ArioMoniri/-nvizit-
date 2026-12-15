@@ -73,6 +73,7 @@ from onvizit_protocols.narrative_fill import (
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
+    alert_without_symptom,
     allergy_facts_from_narrative,
     answered_number,
     asthma_story,
@@ -2012,16 +2013,22 @@ class BoothService:
 
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
         """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
+        return bool(await self.red_flag_items(loaded, text))
+
+    async def red_flag_items(self, loaded: Loaded, text: str) -> tuple[str, ...]:
+        """The red-flag items whose decision-table alerts ``text`` says (:meth:`red_flag_said`)."""
         entry = self.s.decision.get(department_code(loaded.state))
         if entry is None:
-            return False
+            return ()
         said = match_alerts(entry[0], text)
         # Sim review r13 M6: breathlessness at rest said only of the night ("geceleri nefes alamıyorum,
         # uyanıyorum") is an episode, not a rest symptom now: it does not end the story (the question
         # is still asked in its turn).
         awake = awake_clauses(text) if any(i in AT_REST_NOW_ITEMS for i in said) else []
-        return any(
-            i not in AT_REST_NOW_ITEMS or any(i in match_alerts(entry[0], c) for c in awake) for i in said
+        return tuple(
+            i
+            for i in said
+            if i not in AT_REST_NOW_ITEMS or any(i in match_alerts(entry[0], c) for c in awake)
         )
 
     # ------------------------------------------------------------------ AI readiness gate
@@ -2281,9 +2288,7 @@ class BoothService:
         raises is skipped; if the turn's reading as a whole fails, the turn is logged rules-only
         (``skipped: "lane_unavailable"``, owed to the model) and a red flag still closes the story."""
         dept = department_code(loaded.state) or ""
-        red_said = bool(
-            await self.optional(None, loaded, "red_flag_rules", False, self.red_flag_said, loaded, text)
-        )
+        red_items = await self.optional(None, loaded, "red_flag_rules", (), self.red_flag_items, loaded, text)
         specs: list[dict[str, Any]] = []
         try:
             specs = catalogue(self.s.registry, dept, eligible_ids(loaded.state)) if dept else []
@@ -2328,12 +2333,53 @@ class BoothService:
         # question comes next (P6/P9): a decision-table alert in the words, or a "yes" extracted for a
         # red-flag item. The engine holds the close until every queued turn is extracted.
         red_flags = {c["item_id"] for c in specs if c.get("red_flag")}
-        said_yes = any(f.get("item_id") in red_flags and f.get("value") == "yes" for f in facts)
-        if get(loaded.state, "screen") == "narrative" and (said_yes or red_said):
+        said = {f.get("item_id") for f in facts if f.get("item_id") in red_flags and f.get("value") == "yes"}
+        said |= set(red_items or ())
+        if said and get(loaded.state, "screen") == "narrative":
+            # Sim review r20 C2: a table alert cue alone ("nefesim kesiliyo" for chest pain) tells no red
+            # flag: the story stays open; the told fact is still asked first. Should the check fail, the
+            # story closes as before.
+            said = await self.optional(
+                db,
+                loaded,
+                "alert_symptom",
+                said,
+                self._told_red_flags,
+                db,
+                loaded,
+                dept,
+                text,
+                ref,
+                said,
+                facts,
+            )
+        if get(loaded.state, "screen") == "narrative" and said:
             logger.info("narrative_red_flag session_id=%s", loaded.session_id)
             await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
             return True
         return False
+
+    async def _told_red_flags(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        ref: str,
+        said: set[Any],
+        facts: list[dict[str, Any]],
+    ) -> set[Any]:
+        """Sim review r20 C2: the red flags of ``said`` the story told, without those a decision-table
+        alert cue only names (``alert_without_symptom``: "merdiven çıkarken nefesim kesiliyo" names no
+        chest pain), unless the model read the item itself."""
+        model = {f.get("item_id") for f in facts if f.get("run_id") and f.get("value") == "yes"}
+        before = await self._story_before(db, loaded, ref)
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(f"{before}\n{text}")
+        return {
+            i
+            for i in said
+            if i in model or not (isinstance(i, str) and alert_without_symptom(i, text, before, pediatric))
+        }
 
     async def _read_turn(
         self,

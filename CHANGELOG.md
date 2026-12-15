@@ -77,6 +77,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r20, story reader and story close (rules only):** "kanamam var" (my bleeding) is a possessive
+  noun, never the negated verb "-mam": a told pregnancy with "bu sabahtan beri kanamam var" (or "pıhtı
+  geliyo") tells the pregnancy-bleeding red flag and alerts staff; "kanamam yok", "kanamadı" stay negative
+  (C1). The kardiyoloji chest-pain alert cue alone ("merdiven çıkarken nefesim kesiliyo", no chest named)
+  no longer closes the story: its told fact is still asked first (C2). Story stems for orthopnoea ("3
+  yastıkla yatıyom", "düz yatamıyom", C2), a headache bursting on coughing and starting on waking (C8), the
+  urology nausea item (C11), a recent injury ("düştüm"; "düşmüş" in a proxy story) and "bayılmadım" as a
+  told "no" for the faint before a fall. A story written for an adult relative ("annem için yazıyorum",
+  "babam için yazıyorum") is a proxy story like a child's: the relative's fall, age and measured fever are
+  the patient's, staff see a proxy informant (C7). The belly story opens on "göbeğimin etrafı ağrıyor" or
+  "sağ alt tarafım ağrıyor" without "karın" (C9). "tansiyon" in the reply to the illness list is a told high
+  blood pressure; "prostat" is a long-term illness; "kusmadım" in a belly story is a told "no" vomiting.
+  Every told fact stays pending for the patient's check (P2).
 - **Sim review r19, story reader (rules only):** "karnım ağrımaya başladı" is no headache: the head must be
   said as a word ("baş", "başım", "başımda" …), never "başla-"; `ha_valsalva` joins the items told only beside a
   headache (C1). New story stems for a headache worse every week, blurred vision ("gözüm bulanıklaşıyo"),

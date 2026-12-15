@@ -3,6 +3,16 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r20, story reader
+
+New rules-layer story cases from the round-20 transcripts (`localise_tr.yaml`, no gold label changed):
+`r20-01` (C1: "kanamam var" is my bleeding, never the negated verb: with the told pregnancy it is the pregnancy
+bleeding red flag), `r20-02` (C1: "kanamam yok", "kanamadı" tell no bleeding), `r20-03` (C2: "3 yastıkla
+yatıyom, düz yatamıyom" is orthopnoea), `r20-04` (C8: a headache that starts on waking and bursts on coughing),
+`r20-05` (C9: navel pain moved to the lower right without the word "karın"), `r20-06` (C11: "midem bulanıyo"
+is the urology nausea item) and `r20-07` (an own fall is a recent injury; "bayılmadım" is a told "no" for the
+faint before the fall).
+
 ## 2026-12-15 — sim review r19, story reader
 
 New rules-layer story cases from the round-19 transcripts (no gold label changed): `r19-01` (C1: "karnım
