@@ -15,7 +15,8 @@ the same word):
 * Durations: a number (digits or words, "yarım", "bir buçuk", "birkaç") before a unit (saat, gün,
   hafta, ay, yıl/sene, with -dür/-dir/-den beri/önce …), or a relative word (bugün, bu sabah, dün,
   evvelsi gün, geçen hafta/ay/yıl). Onset buckets (``ONSET_RULE``): under one day → ``today``;
-  1–6 days → ``few_days``; 7–27 days → ``weeks``; 28 days or more, any months or years → ``months``.
+  one day ("dün", "1 gündür"; pack revision 17, sign-off item 10) → ``yesterday``; 2–6 days →
+  ``few_days``; 7–27 days → ``weeks``; 28 days or more, any months or years → ``months``.
   Exactly 7 or 28 days, 24 hours or more, and explicit ranges ("1-2 hafta") are ``needs_check``; a
   range that spans two buckets returns both for the patient to choose.
 * Yes/no/unknown, colloquial and ASCII ("evt", "hı hı", "yoq", "bilmiyom", "ağrım yok" → no). A negated
@@ -145,7 +146,10 @@ INTENTS = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
 # ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"). Read by the rules only (never the
 # model lane); ``Understanding.premise`` says what (``_premise``).
 PREMISE_DENIED = "premise_denied"
-ONSET_RULE = "today: < 1 day; few_days: 1-6 days; weeks: 7-27 days; months: >= 28 days, months, years"
+ONSET_RULE = (
+    "today: < 1 day; yesterday: 1 day; few_days: 2-6 days; weeks: 7-27 days; "
+    + "months: >= 28 days, months, years"
+)
 
 _TOK = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+|\?")
 _APOSTROPHE = re.compile(r"(?<=[^\W\d_])['`](?=[^\W\d_])")
@@ -672,6 +676,8 @@ def _relative(text: str, toks: Sequence[str]) -> Duration | None:
 def _bucket(days: float) -> str:
     if days < 1:
         return "today"
+    if days < 2:
+        return "yesterday"  # pack revision 17 (sign-off item 10): "dün" is its own option
     if days < 7:
         return "few_days"
     if days < 28:
@@ -2184,6 +2190,9 @@ def _conf(typo: bool, boundary: bool = False) -> Confidence:
 
 
 _ONSET_CODES = {"today", "few_days", "weeks", "months"}
+#: Pack revision 17 (sign-off item 10): the onset option "Dün" and the bucket it was read as before.
+YESTERDAY_CODE = "yesterday"
+FEW_DAYS_CODE = "few_days"
 _UNIT_ITEM_CODES = {"gun", "hafta", "ay", "yil"}
 
 
@@ -2448,6 +2457,9 @@ def _posture_reading(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
 
 def _understand_onset(c: _Ctx, d: Duration) -> list[Understood]:
     codes, boundary = onset_buckets(d)
+    if YESTERDAY_CODE not in c.item.options:
+        # Pack revision 17 (sign-off item 10): an onset item without "Dün" keeps "Birkaç gün önce".
+        codes = list(dict.fromkeys(FEW_DAYS_CODE if k == YESTERDAY_CODE else k for k in codes))
     codes = [k for k in codes if k in c.item.options]
     conf = _conf(d.typo, boundary or len(codes) > 1)
     related = _related_onset(d) if len(codes) == 1 else ()
@@ -5169,6 +5181,10 @@ def understand(
         found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
         return replace(got, candidates=found)
     flank = flank_word_spans(text) if _CHEST_CODE in item.options else []
+    if _CHEST_CODE in item.options and set(_FLANK_BY_SIDE.values()) <= set(item.options):
+        # Pack revision 17 (sign-off item 8): with the sided flank options, "sol böğrüm" (a side word before
+        # a form of the chest alias "boğrum") is the flank of that side, never the chest.
+        flank = sorted({*flank, *_sided_alias_spans(text)})
     if flank:
         # Sim review r19 M7: "Sol bel, böğrün arkası": "böğrün" (the flank's) folds like the chest alias
         # "boğrum"; it names no option here (no flank option yet): read without it, never the chest.
@@ -5177,7 +5193,20 @@ def understand(
             rest_text = rest_text[:a] + " " + rest_text[b:]
         got = understand(item, rest_text, answered, lexicon) if rest_text.strip() else Understanding()
         found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
-        return replace(got, candidates=tuple(u for u in found if u.value != _CHEST_CODE))
+        # Pack revision 17 (sign-off item 8): the chest is kept only when the rest says it ("göğsüm").
+        chest_said = any(
+            fold(m.group()).startswith(("gogus", "gogs")) for m in _WORD_SPAN_ANY.finditer(rest_text)
+        )
+        found = tuple(u for u in found if u.value != _CHEST_CODE or chest_said)
+        # Pack revision 17 (sign-off item 8, sim review r20 C5): "sağ böğrüm" is the sided flank option where
+        # the item has one; a flank word with no side still names no option.
+        sided = [
+            c for c in _sided_flank(text, flank) if c in item.options and c not in [u.value for u in found]
+        ]
+        if sided and (got.intent is None or not found):
+            extra = tuple(Understood(c, text.strip(), "needs_check") for c in sided)
+            return replace(got, candidates=(*found, *extra), abstain=None)
+        return replace(got, candidates=found)
     first = _understand_spelled(item, text, answered)
     if first.intent is None or first.intent in ANSWER_WITH_INTENT:
         if _told_allergy(item, text, lexicon):
@@ -5309,6 +5338,33 @@ _CHEST_CODE = "gogus"
 _FLANK_WORD = re.compile(r"^bog(?:u?r)\w*$")
 _CHEST_ALIAS_FORMS = frozenset({"bogrum", "bogrumde", "bogrumun", "bogrumu", "bogrumda"})
 _WORD_SPAN_ANY = re.compile(r"\w+")
+
+
+#: Pack revision 17 (sign-off item 8): the sided flank options of ``pain_sites`` by side word (folded).
+_FLANK_BY_SIDE = {"sag": "sag_yan", "sol": "sol_yan"}
+
+
+def _sided_flank(text: str, spans: Sequence[tuple[int, int]]) -> list[str]:
+    """Pack revision 17 (sign-off item 8): the sided flank codes of the "böğür" words of ``spans`` whose
+    word right before is "sağ" or "sol" ("sol böğrüm" → ``sol_yan``)."""
+    out: list[str] = []
+    for a, _ in spans:
+        before = [fold(m.group()) for m in _WORD_SPAN_ANY.finditer(text[:a])]
+        code = _FLANK_BY_SIDE.get(before[-1]) if before else None
+        if code is not None and code not in out:
+            out.append(code)
+    return out
+
+
+def _sided_alias_spans(text: str) -> list[tuple[int, int]]:
+    """Pack revision 17 (sign-off item 8): (start, end) of each form of the chest alias "boğrum" right
+    after "sağ" or "sol"."""
+    words = list(_WORD_SPAN_ANY.finditer(text))
+    return [
+        (m.start(), m.end())
+        for k, m in enumerate(words)
+        if k and fold(m.group()) in _CHEST_ALIAS_FORMS and fold(words[k - 1].group()) in _FLANK_BY_SIDE
+    ]
 
 
 def flank_word_spans(text: str) -> list[tuple[int, int]]:

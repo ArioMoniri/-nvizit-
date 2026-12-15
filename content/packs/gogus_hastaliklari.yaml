@@ -2,10 +2,12 @@
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim reviews r17 C3 and r18 M8): no
 # controller inhaler with frequent reliever use or night waking is YELLOW (GINA), and the asthma history
 # questions are kept with a wheeze or chest tightness.
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r20 C4): a reliever that no
+# longer helps, or one used every two hours or more often, is YELLOW with a staff line (item 7).
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.5"
+version: "0.1.6"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -122,6 +124,15 @@ items:
     section: details
     label_tr: "Düzenli koruyucu nefes ilacı"
     text_tr: "Her gün düzenli kullandığınız koruyucu bir nefes spreyiniz var mı?"
+  # Pack revision 17 (sign-off item 7, sim review r20 C4): a reliever that has stopped helping;
+  # y_reliever_failing reads it.
+  - id: reliever_failing
+    kind: yes_no
+    tier: T1
+    module: asthma_control
+    section: details
+    label_tr: "Kurtarıcı spreyin etkisinde azalma"
+    text_tr: "Son günlerde nefes açıcı (kurtarıcı) spreyinizin etkisi azaldı mı?"
   - id: asthma_ed_visits_12m
     kind: number
     tier: T2
@@ -209,6 +220,14 @@ yellow_rules:
         - any:
             - {item: reliever_per_week, gte: {value: 3, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
             - {item: night_waking_per_week, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
+  # Pack revision 17 (sign-off item 7, sim review r20 C4): the reliever no longer helps, or it is used every
+  # two hours or more often (12 a day, 84 a week; signed).
+  - id: y_reliever_failing
+    staff_note_tr: "Kurtarıcı inhaler sık ve yanıtsız"
+    when:
+      any:
+        - {item: reliever_failing, eq: "yes"}
+        - {item: reliever_per_week, gte: {value: 84, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
   - id: y_red_flag_unknown
     when:
       any:

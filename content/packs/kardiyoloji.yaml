@@ -1,10 +1,13 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r18): the exertional staff note
 # no longer says "acil" (item 7) and the palpitation and orthopnoea history questions (item 17, record only).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim reviews r19 M3 and r20 C2): the
+# heart-failure pattern (item 2): night-time breathlessness, a YELLOW rule, leg swelling always asked, and
+# breathlessness at rest and weight gain after breathlessness or swelling.
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.7"
+version: "0.1.8"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -37,6 +40,8 @@ modules:
   - {id: cp_breathless_detail, title_tr: "Göğüs ağrısı"}
   # Pack revision 16 (sign-off item 17): opened by palpitations = yes.
   - {id: palpitation_detail, title_tr: "Çarpıntı"}
+  # Pack revision 17 (sign-off item 2): opened by breathlessness on exertion, leg swelling or orthopnoea.
+  - {id: hf_detail, title_tr: "Nefes darlığı ve şişlik"}
 items:
   - id: cp_rest_20min
     kind: yes_no
@@ -196,7 +201,8 @@ items:
       - {code: none, text_tr: "Yayılmıyor"}
   - id: leg_swelling
     kind: yes_no
-    tier: T2
+    # Pack revision 17 (sign-off item 2, sim review r19 M3): always asked here (T1); y_hf_pattern reads it.
+    tier: T1
     section: details
     label_tr: "Bacaklarda şişlik"
     text_tr: "Ayak bileklerinizde ya da bacaklarınızda şişlik fark ettiniz mi?"
@@ -207,6 +213,23 @@ items:
     section: details
     label_tr: "Düz yatınca nefes darlığı"
     text_tr: "Düz yattığınızda nefesiniz daralıyor mu?"
+  # Pack revision 17 (sign-off item 2, sim reviews r19 M3 and r20 C2): paroxysmal nocturnal dyspnoea;
+  # y_hf_pattern reads it.
+  - id: pnd
+    kind: yes_no
+    tier: T1
+    module: hf_detail
+    section: details
+    label_tr: "Gece nefes darlığıyla uyanma"
+    text_tr: "Gece nefes darlığıyla uyandığınız oluyor mu?"
+  # Pack revision 17 (sign-off item 2): record only, no rule reads it.
+  - id: weight_gain
+    kind: yes_no
+    tier: T2
+    module: hf_detail
+    section: details
+    label_tr: "Kısa sürede kilo alma"
+    text_tr: "Son günlerde kısa sürede kilo aldığınızı fark ettiniz mi?"
   - id: heart_history
     kind: multi_choice
     # Revision 11 (C12): required, the one past-history question of this department (covers
@@ -254,6 +277,17 @@ triggers:
   - id: t_palpitation_detail
     when: {item: palpitations, eq: "yes"}
     activate_modules: [palpitation_detail]
+  # Pack revision 17 (sign-off item 2, sim review r20 C2): breathlessness on exertion, leg swelling or
+  # orthopnoea opens the night-time breathlessness and weight questions, and the signed breathing-at-rest
+  # red flag (common, RED r_breathless_at_rest; its unknown is YELLOW y_allergy_reaction_unknown).
+  - id: t_hf_detail
+    when:
+      any:
+        - {item: exertional_dyspnea, eq: "yes"}
+        - {item: leg_swelling, eq: "yes"}
+        - {item: orthopnea, eq: "yes"}
+    activate_modules: [hf_detail]
+    activate_items: [breathless_at_rest]
 precedence:
   - {before: cp_rest_20min, after: cp_trigger}
   - {before: cp_cold_sweat, after: cp_trigger}
@@ -332,6 +366,24 @@ yellow_rules:
         - {item: cp_breathless_rest, eq: "no"}
     # Pack revision 16 (sign-off item 7, sim review r17 m8): "acil" dropped (the rule is YELLOW).
     staff_note_tr: "Efor dispnesi, istirahatle geçiyor: kardiyoloji değerlendirmesi önerilir"
+  # Pack revision 17 (sign-off item 2, sim reviews r19 M3 and r20 C2): orthopnoea or night-time
+  # breathlessness with leg swelling or breathlessness on exertion, at 60 or over or with a heart, blood
+  # pressure or diabetes history.
+  - id: y_hf_pattern
+    when:
+      all:
+        - any:
+            - {item: orthopnea, eq: "yes"}
+            - {item: pnd, eq: "yes"}
+        - any:
+            - {item: leg_swelling, eq: "yes"}
+            - {item: exertional_dyspnea, eq: "yes"}
+        - any:
+            - {item: age_years, gte: {value: 60, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
+            - {item: heart_history, contains: heart_attack}
+            - {item: heart_history, contains: rhythm}
+            - {item: heart_history, contains: hypertension}
+            - {item: heart_history, contains: diabetes}
   - id: y_red_flag_unknown
     when:
       any:

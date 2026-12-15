@@ -60,7 +60,7 @@ cases:
       3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. Şu anda ağrınız var. Ağrının yeri olarak
       şunları gösterdiniz: baş. Ağrınızı şöyle tarif ettiniz: zonklayıcı. Ayrıca baş ağrısı ve tek taraflı baş ağrısı olduğunu
       belirttiniz. Baş ağrısının özellikleri: Zonklayarak ağrıyor, Işık beni rahatsız ediyor. Görme değişikliği, nöbet, durmayan
-      kanama, ani konuşma güçlüğü, hayatının en şiddetli, ani baş ağrısı ve baş ağrısından önce geçici belirti olmadığını
+      kanama, ani konuşma güçlüğü, hayatının en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti olmadığını
       belirttiniz. Gebelik olasılığı ve bilinen uzun süreli hastalık olmadığını belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz:
       Metpamid (mide için). Hormonlu doğum kontrolü kullanmadığınızı belirttiniz. Ayda 4 gün ağrı kesici aldığınızı söylediniz.
       Şunlara alerjiniz olduğunu söylediniz: Yumuşatıcı (yumoş). 34 yaşındasınız. Cinsiyet olarak kadın belirttiniz.'
@@ -68,14 +68,14 @@ cases:
       It started 3 days ago. You rated how much it bothers you as 6 out of 10. You have pain right now. You showed where the
       pain is: head. You described your pain like this: throbbing. You also mentioned: headache and one-sided headache. What
       the headache is like: It throbs, Light bothers me. You said you do not have: change in eyesight, seizure, bleeding that
-      does not stop, sudden trouble speaking, sudden, worst headache of their life and passing signs before the headache.
+      does not stop, sudden trouble speaking, worst headache of their life and passing signs before the headache.
       You said you do not have: possible pregnancy and known long-term condition. You take these medicines regularly: Metpamid
       (for stomach). You said you do not use hormonal contraception. You said you take painkillers on 4 days a month. You
       said you are allergic to: Yumuşatıcı (yumoş). You are 34 years old. You gave your sex as female.'
     ar: 'وصفتم شكواكم بكلماتكم هكذا: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor. بدأت الشكوى قبل 3 يوم. قيّمتم
       شدة الشكوى بـ 6 من 10. لديكم ألم الآن. أشرتم إلى مكان الألم: الرأس. وصفتم ألمكم هكذا: نابض. وذكرتم أيضًا: الصداع وصداع
       في جانب واحد. طبيعة الصداع: ألم نابض, الضوء يزعجني. ذكرتم عدم وجود: تغيّر في النظر، نوبة تشنج، نزيف لا يتوقف، صعوبة
-      مفاجئة في الكلام، صداع مفاجئ هو الأشد في الحياة وعلامات مؤقتة قبل الصداع. ذكرتم عدم وجود: احتمال الحمل وحالة صحية مزمنة
+      مفاجئة في الكلام، أشد صداع في الحياة وعلامات مؤقتة قبل الصداع. ذكرتم عدم وجود: احتمال الحمل وحالة صحية مزمنة
       معروفة. تستخدمون هذه الأدوية بانتظام: Metpamid (من أجل المعدة). ذكرتم أنكم لا تستخدمون وسيلة منع حمل هرمونية. قلتم إنكم
       تتناولون مسكّنًا للألم 4 يومًا في الشهر. ذكرتم أن لديكم حساسية من: Yumuşatıcı (yumoş). عمركم 34 سنة. ذكرتم أن جنسكم:
       أنثى.'
@@ -83,7 +83,7 @@ cases:
       3 дн. назад. Вы оценили выраженность жалобы на 6 из 10. Сейчас у Вас есть боль. Вы показали, где болит: голова. Вы описали
       боль так: пульсирующая. Вы также отметили: головная боль и головная боль с одной стороны. Характер головной боли: Пульсирующая
       боль, Мне мешает свет. Вы указали, что отсутствуют: изменение зрения, судорожный приступ, кровотечение, которое не останавливается,
-      внезапные трудности с речью, внезапная, самая сильная в жизни головная боль и временные признаки перед головной болью.
+      внезапные трудности с речью, самая сильная головная боль в жизни и временные признаки перед головной болью.
       Вы указали, что отсутствуют: возможная беременность и известное хроническое заболевание. Вы регулярно принимаете эти
       лекарства: Metpamid (назначение: желудок). Вы сказали, что не используете гормональную контрацепцию. Вы указали, сколько
       дней в месяц принимаете обезболивающие: 4. Вы сказали, что у Вас аллергия на: Yumuşatıcı (yumoş). Ваш возраст: 34. Вы
@@ -92,7 +92,7 @@ cases:
     ediyor. Şikâyeti 3 gün önce başlamış. Şiddetini 10 üzerinden 6 olarak veriyor. Şu anda ağrısı var. Ağrının yeri olarak
     şunları gösteriyor: baş. Ağrısını şöyle tarif ediyor: zonklayıcı. Ayrıca baş ağrısı ve tek taraflı baş ağrısı tarif ediyor.
     Baş ağrısının özellikleri: Zonklayarak ağrıyor, Işık beni rahatsız ediyor. Görme değişikliği, nöbet, durmayan kanama,
-    ani konuşma güçlüğü, hayatının en şiddetli, ani baş ağrısı ve baş ağrısından önce geçici belirti olmadığını belirtiyor.
+    ani konuşma güçlüğü, hayatının en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti olmadığını belirtiyor.
     Gebelik olasılığı ve bilinen uzun süreli hastalık olmadığını belirtiyor. Düzenli olarak şu ilaçları kullanıyor: Metpamid
     (mide için). Hormonlu doğum kontrolü kullanmadığını belirtiyor. Ayda 4 gün ağrı kesici aldığını söylüyor. Şunlara alerjisi
     olduğunu söylüyor: Yumuşatıcı (yumoş). Hasta 34 yaşında. Cinsiyet olarak kadın belirtiyor.'

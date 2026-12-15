@@ -44,7 +44,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
     assert re.search(
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
-    assert re.search(r"\*\*Signed \(revision 1[1-6]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
+    assert re.search(r"\*\*Signed \(revision 1[1-7]\)\.\*\*", text)  # revisions 12 to 14 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
     ]
@@ -483,6 +483,8 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
         # Pack revision 15 (item 4): no bleeding question without a context.
         ("cp_trigger", "both"),
         ("cp_relief_rest", "yes"),
+        # Pack revision 17 (item 2): leg swelling is required (T1) in cardiology.
+        ("leg_swelling", "no"),
         ("age_years", 58),
         ("sex", "erkek"),
         ("severity", 5),
@@ -493,5 +495,8 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
     ]:
         log.answer(item, value)
     state = engine.replay(log.events)
-    assert any(pack.items[i].tier == "T2" for i in state.eligible)
-    assert ddx.settled(model, pack, state)
+    # Pack revision 17 (item 2): with leg swelling required (T1) the 25-question budget is taken by the
+    # required questions here, so no optional question is left for the stop to settle (before revision 17:
+    # optional questions eligible and settled).
+    assert not any(pack.items[i].tier == "T2" for i in state.eligible)
+    assert not ddx.settled(model, pack, state)

@@ -1,11 +1,11 @@
-# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of noroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: 5e214b8801631a2a8d9892e91c67588161346c2e59838f1b6fac51f0d6745c7a
+source_sha256: ec58cd18cb678cae08bf6ae40436869a73c990308759d1326cbbab4f3c902d3a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Neurology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -26,9 +26,9 @@ items:
     label: Sudden trouble speaking
     text: Have you suddenly had trouble speaking or understanding what people say to you?
   worst_headache:
-    label: Sudden, worst headache of their life
-    text: Did this headache start suddenly, and is it the worst headache you have ever had?
-    clarify: Is this a headache that came on suddenly and is the worst you have ever had?
+    label: "Worst headache of their life"
+    text: "Is this headache the worst headache you have ever had?"
+    clarify: "Is this the worst headache you have had so far?"
   headache_frequency:
     label: How often the headache comes
     text: How often do you get the headache?

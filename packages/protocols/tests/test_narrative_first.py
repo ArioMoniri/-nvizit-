@@ -499,7 +499,7 @@ def test_old_log_with_a_check_right_after_the_narrative_replays(engine: SessionE
     [
         ("göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor", "months"),
         ("basim 3 gundur agriyor", "few_days"),
-        ("Dün akşam başladı, midem bulanıyor", "few_days"),
+        ("Dün akşam başladı, midem bulanıyor", "yesterday"),  # pack revision 17 (sign-off item 10)
         ("bu sabah başladı", "today"),
         ("iki haftadır öksürüyorum", "weeks"),
         # Sim review r8 F9: the old illness is history, so the complaint's own start is the onset

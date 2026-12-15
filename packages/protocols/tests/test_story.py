@@ -80,7 +80,8 @@ def test_headache_reads_like_a_history_note() -> None:
         "Şu anda ağrınız var. Ağrının yeri olarak şunları gösterdiniz: baş. "
         "Ağrınızı şöyle tarif ettiniz: zonklayıcı. "
         "Ayrıca baş dönmesi olduğunu belirttiniz. "
-        "Durmayan kanama ve hayatının en şiddetli, ani baş ağrısı olmadığını belirttiniz. "
+        # Pack revision 17 (sign-off item 15): the worst-headache label without "ani".
+        "Durmayan kanama ve hayatının en şiddetli baş ağrısı olmadığını belirttiniz. "
         "Düzenli olarak şu ilaçları kullanıyorsunuz: Metpamid (metoclop; Ne için: Mide). "
         "Şunlara alerjiniz olduğunu söylediniz: Yumuşatıcı (yumoş)."
     )

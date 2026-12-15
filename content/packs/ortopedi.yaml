@@ -2,10 +2,13 @@
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim reviews r17 and r18): a joint swelling
 # with fever is YELLOW (item 4), stairs aliases (item 6), the fall questions and a fall on a blood thinner
 # (item 13; round-18 P5), and the weight-bearing label and help line (items 13 and 14).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim reviews r19 and r20): a head strike on a
+# blood thinner is RED and opens the head-injury questions (item 1), arm and grip options for what makes the
+# pain worse (item 9), and no inflammatory-joint questions after a fall or injury (item 14).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.6"
+version: "0.1.7"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -35,11 +38,22 @@ modules:
   - {id: joint_fever, title_tr: "Eklem şişliği ve ateş"}
   # Pack revision 16 (sign-off item 13): opened by recent_injury = yes.
   - {id: fall_detail, title_tr: "Düşme ya da çarpma"}
+  # Pack revision 17 (sign-off item 1, sim review r20 C3): opened by fall_head_strike = yes.
+  - {id: head_injury_detail, title_tr: "Başa darbe"}
+  # Pack revision 17 (sign-off item 9): what makes an arm or hand pain worse (no stairs or walking).
+  - {id: aggravating_arm, title_tr: "Ağrıyı artıran hareketler"}
+  # Pack revision 17 (sign-off items 9 and 14): open while the site is no arm or hand (stairs and walking)
+  # and while no injury is told or answered (the inflammatory-joint questions).
+  - {id: aggravating_leg, title_tr: "Ağrıyı artıran hareketler"}
+  - {id: joint_inflammation, title_tr: "Eklem şikâyetleri"}
 items:
   # Pack revision 15 (sign-off item 31, sim review r14 M9): what makes the pain worse; record only.
   - id: aggravating_activity
     kind: multi_choice
     tier: T2
+    # Pack revision 17 (sign-off item 9, sim review r20 C6): stairs and walking only when the site is no arm
+    # or hand (`t_aggravating_leg`); an arm or hand site asks `aggravating_activity_arm`.
+    module: aggravating_leg
     section: details
     label_tr: "Ağrıyı artıran hareketler"
     text_tr: "Ağrınız hangi durumlarda artıyor? Birden fazlasını seçebilirsiniz."
@@ -48,6 +62,22 @@ items:
       # Pack revision 16 (sign-off item 6): reader synonyms only, never shown or spoken.
       - {code: merdiven, text_tr: "Merdiven çıkarken ya da inerken", aliases_tr: ["merdiven", "merdivende", "basamak"]}
       - {code: kalkma, text_tr: "Oturduğum yerden kalkarken"}
+      - {code: kaldirma, text_tr: "Bir şey kaldırırken"}
+      - {code: dinlenme, text_tr: "Dinlenirken de artıyor"}
+      - {code: hicbiri, text_tr: "Hiçbiri"}
+  # Pack revision 17 (sign-off item 9, sim review r20 C6): the same question for an arm, shoulder or hand
+  # site, with moving the hand or arm and gripping or holding; record only, no rule reads it.
+  - id: aggravating_activity_arm
+    kind: multi_choice
+    tier: T2
+    module: aggravating_arm
+    section: details
+    label_tr: "Ağrıyı artıran hareketler (kol ya da el)"
+    text_tr: "Ağrınız hangi durumlarda artıyor? Birden fazlasını seçebilirsiniz."
+    options:
+      # aliases_tr: reader synonyms only, never shown or spoken.
+      - {code: el_kol_hareket, text_tr: "Elimi ya da kolumu oynatırken", aliases_tr: ["oynatınca", "oynatınca artıyor", "elimi oynatınca", "kolumu oynatınca", "elini oynatınca", "kaldırınca kolumu"]}
+      - {code: tutma, text_tr: "Bir şey tutarken ya da kavrarken", aliases_tr: ["tutunca", "bir şey tutunca", "kavrayınca", "sıkınca"]}
       - {code: kaldirma, text_tr: "Bir şey kaldırırken"}
       - {code: dinlenme, text_tr: "Dinlenirken de artıyor"}
       - {code: hicbiri, text_tr: "Hiçbiri"}
@@ -106,6 +136,46 @@ items:
     section: details
     label_tr: "Düşmeden önce bayılma ya da baş dönmesi"
     text_tr: "Düşmeden hemen önce bayıldınız mı, ya da başınız döndü mü?"
+  # Pack revision 17 (sign-off item 1, sim review r20 C3): after a blow to the head; record only (the
+  # blow itself with a blood thinner is RED, r_anticoag_head_strike).
+  - id: head_injury_loc
+    kind: yes_no
+    tier: T1
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbede bayılma"
+    text_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldınız mı?"
+  - id: head_injury_drowsy
+    kind: yes_no
+    tier: T1
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı"
+    text_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
+  - id: head_injury_vomiting
+    kind: yes_no
+    tier: T1
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden sonra kusma"
+    text_tr: "Başınızı vurduktan sonra kustunuz mu?"
+  - id: head_injury_headache
+    kind: yes_no
+    tier: T1
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden sonra baş ağrısı"
+    text_tr: "Başınızı vurduktan sonra baş ağrınız oldu mu?"
+  - id: head_injury_hours
+    kind: number
+    tier: T1
+    module: head_injury_detail
+    section: details
+    label_tr: "Başa darbeden bu yana geçen süre (saat)"
+    text_tr: "Başınızı vuralı yaklaşık kaç saat oldu?"
+    unit: {code: saat, text_tr: "saat"}
+    min: 0
+    max: 720
   - id: bladder_bowel_change
     kind: yes_no
     tier: T0
@@ -214,12 +284,16 @@ items:
   - id: night_pain
     kind: yes_no
     tier: T2
+    # Pack revision 17 (sign-off item 14, sim review r20): not asked after a fall or injury.
+    module: joint_inflammation
     section: details
     label_tr: "Gece ağrısı"
     text_tr: "Ağrınız geceleri sizi uykudan uyandırıyor mu?"
   - id: morning_stiffness
     kind: yes_no
     tier: T2
+    # Pack revision 17 (sign-off item 14, sim review r20): not asked after a fall or injury.
+    module: joint_inflammation
     section: details
     label_tr: "Sabah tutukluğu"
     text_tr: "Sabah kalktığınızda eklemleriniz yarım saatten uzun süre tutuk mu kalıyor?"
@@ -258,16 +332,38 @@ triggers:
     when: {item: recent_injury, eq: "yes"}
     activate_modules: [bleeding_screen]
   # Pack revision 16 (sign-off item 4): a swollen joint opens the fever question.
+  # Pack revision 17 (sign-off item 14, sim review r20): not after a fall or injury.
   - id: t_joint_fever
     when:
-      any:
-        - {item: joint_swelling, eq: "yes"}
-        - {item: hot_swollen_joint, eq: "yes"}
+      all:
+        - any:
+            - {item: joint_swelling, eq: "yes"}
+            - {item: hot_swollen_joint, eq: "yes"}
+        - {not: {item: recent_injury, eq: "yes"}}
     activate_modules: [joint_fever]
   # Pack revision 16 (sign-off item 13): an injury opens the fall questions.
   - id: t_fall_detail
     when: {item: recent_injury, eq: "yes"}
     activate_modules: [fall_detail]
+  # Pack revision 17 (sign-off item 1, sim review r20 C3): a blow to the head opens its questions.
+  - id: t_head_injury_detail
+    when: {item: fall_head_strike, eq: "yes"}
+    activate_modules: [head_injury_detail]
+  # Pack revision 17 (sign-off item 14, sim review r20): night pain and morning stiffness only while no
+  # injury is told or answered.
+  # Items, not the module: a trigger that holds with no answer opens no complaint module (the question
+  # budget stays the plain one).
+  - id: t_joint_inflammation
+    when: {not: {item: recent_injury, eq: "yes"}}
+    activate_items: [night_pain, morning_stiffness]
+  # Pack revision 17 (sign-off item 9, sim review r20 C6): an arm or hand site asks the arm options; any
+  # other site (or none yet) the signed options with stairs and walking.
+  - id: t_aggravating_arm
+    when: {item: pain_location, in: [shoulder, hand_wrist]}
+    activate_modules: [aggravating_arm]
+  - id: t_aggravating_leg
+    when: {not: {item: pain_location, in: [shoulder, hand_wrist]}}
+    activate_items: [aggravating_activity]
 precedence:
   - {before: limb_cold_numb, after: cannot_bear_weight}
   - {before: bladder_bowel_change, after: leg_weakness}
@@ -313,6 +409,15 @@ red_rules:
     script_id: s_red_ortho
   - id: r_weakness_progressive
     when: {item: weakness_progressive, eq: "yes"}
+    script_id: s_red_ortho
+  # Pack revision 17 (sign-off item 1, sim review r20 C3; owner decision: RED, not a priority YELLOW): a
+  # blow to the head on a blood thinner. A known blood thinner makes the head-strike question urgent
+  # (`red_completion`, common).
+  - id: r_anticoag_head_strike
+    when:
+      all:
+        - {item: on_blood_thinner, eq: "yes"}
+        - {item: fall_head_strike, eq: "yes"}
     script_id: s_red_ortho
 yellow_rules:
   - id: y_cannot_bear_weight

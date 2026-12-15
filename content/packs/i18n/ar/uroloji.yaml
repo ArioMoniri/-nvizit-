@@ -1,9 +1,9 @@
-# Translation (ar) of uroloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ar) of uroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ar
-source_sha256: 721035af37312f508827cba51bf3069f5d49f25e011fb6f0d83c6114d0c6e35d
+source_sha256: 1b7eafaa2397304e0cc5f925a8d01814127af43fd964614b468265cb5e4abac8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: المسالك البولية
@@ -33,5 +33,21 @@ items:
   kidney_stone_history:
     label: حصى في الكلية أو المسالك البولية سابقًا
     text: هل قيل لكم من قبل إن لديكم حصى في الكلية أو المسالك البولية؟
+  fever_max:
+    label: "أعلى درجة حرارة"
+    text: "إذا قستم الحرارة، فكم كانت أعلى درجة؟"
+    unit: "درجة"
+  uro_confused:
+    label: "تشوّش أو نعاس شديد مع الحمى"
+    text: "هل أصابكم تشوّش أو نعاس شديد مع الحمى؟"
+  uro_faint_standing:
+    label: "الإغماء أو الدوخة عند الوقوف"
+    text: "عندما تقفون، هل يُغمى عليكم أو تشعرون بالدوخة؟"
+  uro_no_fluids:
+    label: "عدم القدرة على الاحتفاظ بالسوائل"
+    text: "عندما تشربون الماء أو سوائل أخرى، هل تتقيؤونها كلها؟"
+  uro_low_urine:
+    label: "التبول بكمية قليلة جدًا"
+    text: "في اليوم الأخير، هل تتبولون أقل بكثير من المعتاد؟"
 red_scripts:
   s_red_uroloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

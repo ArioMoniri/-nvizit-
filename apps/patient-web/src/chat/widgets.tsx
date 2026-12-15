@@ -69,7 +69,7 @@ export function YesNoCells({ label, onPick }: { label: string; onPick: (v: "yes"
 }
 
 /** The pack's onset item (`single_choice` with these codes only) gets the date strip; any other choice keeps chips. */
-export const ONSET_CODES = ["today", "few_days", "weeks", "months"] as const;
+export const ONSET_CODES = ["today", "yesterday", "few_days", "weeks", "months"] as const;
 export function isOnset(q: Question): boolean {
   return q.kind === "single_choice" && !q.examples?.length && q.options.length >= 2 && q.options.every((o) => (ONSET_CODES as readonly string[]).includes(o.code));
 }

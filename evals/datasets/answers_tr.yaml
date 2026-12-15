@@ -15,7 +15,7 @@ cases:
   - {id: an-03, item_id: onset, text: "iki haftadir", layer: rules, tags: [ascii],
      expected: {values: [weeks], confidence: confident}}
   - {id: an-04, item_id: onset, text: "dunden beri", layer: rules, tags: [ascii],
-     expected: {values: [few_days], confidence: confident}}
+     expected: {values: [yesterday], confidence: confident}}
   - {id: an-05, item_id: onset, text: "gecen ay", layer: rules, tags: [ascii],
      expected: {values: [months], confidence: confident}}
   - {id: an-06, item_id: onset, text: "bu sabah basladi", layer: rules, tags: [ascii],

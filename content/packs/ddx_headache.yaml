@@ -17,10 +17,12 @@
 # nausea joins the raised-pressure set; a headache getting worse (not only a changed one) with any
 # raised-pressure answer is YELLOW, with a staff note naming the answers; the stiff-neck question leaves
 # out its fever half once the patient has said there is no fever; the progressive label fits a short history.
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): "Dün" takes the since-it-started wording
+# of the progressive question (item 10).
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.4"
+version: "0.1.5"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -92,6 +94,8 @@ items:
       - when:
           any:
             - {item: onset, eq: today}
+            # Pack revision 17 (sign-off item 10): "Dün" is under two weeks.
+            - {item: onset, eq: yesterday}
             - all:
                 - {item: onset, eq: few_days}
                 - {not: {item: onset_unit, answered: true}}

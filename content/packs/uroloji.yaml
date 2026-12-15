@@ -2,10 +2,13 @@
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r18): fever and chills are asked
 # here, and a fever with flank pain or chills is YELLOW (item 11; round-18 P6); nausea, a past stone and
 # blood in the urine are asked as history (item 17, record only).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r20 C11): four severity questions
+# with a fever, each RED (item 4), the measured temperature (item 4), and the flank pain sites in the fever
+# rule (item 8).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -59,6 +62,52 @@ items:
     section: details
     label_tr: "Üşüme ve titreme"
     text_tr: "Ateşinizle birlikte üşüme ve titreme oluyor mu?"
+  # Pack revision 17 (sign-off item 4, sim review r20 C11): the signed measured-temperature question of
+  # internal medicine (record only here).
+  - id: fever_max
+    kind: number
+    tier: T1
+    module: uro_fever
+    section: details
+    label_tr: "En yüksek ateş"
+    text_tr: "Ölçtüyseniz, ateşiniz en yüksek kaç dereceydi?"
+    unit: {code: celsius, text_tr: "derece"}
+    min: 34
+    max: 43
+  # Pack revision 17 (sign-off item 4, sim review r20 C11): the severity screen with a fever; each "yes" is
+  # RED, each "unknown" YELLOW (y_red_flag_unknown).
+  - id: uro_confused
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: uro_fever
+    section: warning_signs
+    label_tr: "Ateşle kafa karışıklığı ya da aşırı uyku hâli"
+    text_tr: "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
+  - id: uro_faint_standing
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: uro_fever
+    section: warning_signs
+    label_tr: "Ayağa kalkınca bayılma ya da baş dönmesi"
+    text_tr: "Ayağa kalkınca bayıldığınız ya da başınızın döndüğü oluyor mu?"
+  - id: uro_no_fluids
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: uro_fever
+    section: warning_signs
+    label_tr: "Sıvıları içinde tutamama"
+    text_tr: "Su ya da başka bir sıvı içtiğinizde hepsini kusuyor musunuz?"
+  - id: uro_low_urine
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: uro_fever
+    section: warning_signs
+    label_tr: "Çok az idrar yapma"
+    text_tr: "Son bir günde her zamankinden çok daha az idrar mı yapıyorsunuz?"
   # Pack revision 16 (sign-off item 17, sim review r18 M8): history; record only, no rule reads these.
   - id: uro_nausea
     kind: yes_no
@@ -87,12 +136,30 @@ precedence:
   - {before: sex, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: urinary_retention, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: sudden_testicular_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 17 (sign-off item 4): the same for the fever severity questions.
+  - {before: uro_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: uro_faint_standing, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: uro_no_fluids, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: uro_low_urine, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_urinary_retention
     when: {item: urinary_retention, eq: "yes"}
     script_id: s_red_uroloji
   - id: r_sudden_testicular_pain
     when: {item: sudden_testicular_pain, eq: "yes"}
+    script_id: s_red_uroloji
+  # Pack revision 17 (sign-off item 4, sim review r20 C11): any severity answer with a fever is RED.
+  - id: r_uro_confused
+    when: {item: uro_confused, eq: "yes"}
+    script_id: s_red_uroloji
+  - id: r_uro_faint_standing
+    when: {item: uro_faint_standing, eq: "yes"}
+    script_id: s_red_uroloji
+  - id: r_uro_no_fluids
+    when: {item: uro_no_fluids, eq: "yes"}
+    script_id: s_red_uroloji
+  - id: r_uro_low_urine
+    when: {item: uro_low_urine, eq: "yes"}
     script_id: s_red_uroloji
 yellow_rules:
   # Pack revision 16 (sign-off item 11, sim review r18 C3, round-18 P6): a fever with chills or with
@@ -105,12 +172,19 @@ yellow_rules:
         - any:
             - {item: chills, eq: "yes"}
             - {item: pain_sites, contains: bel}
+            # Pack revision 17 (sign-off item 8): the sided flank sites.
+            - {item: pain_sites, contains: sag_yan}
+            - {item: pain_sites, contains: sol_yan}
             - {item: abd_location, contains: yan_bel}
   - id: y_red_flag_unknown
     when:
       any:
         - {item: urinary_retention, eq: "unknown"}
         - {item: sudden_testicular_pain, eq: "unknown"}
+        - {item: uro_confused, eq: "unknown"}
+        - {item: uro_faint_standing, eq: "unknown"}
+        - {item: uro_no_fluids, eq: "unknown"}
+        - {item: uro_low_urine, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

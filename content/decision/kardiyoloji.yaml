@@ -15,10 +15,13 @@
 # 0.1.4 (2026-12-15, pack revision 16, sign-off item 5, sim review r17 M5): a told high blood pressure or
 # diabetes implies it in `heart_history` (pending, checked at the end). No prior, likelihood, cue or
 # alert changed.
+# 0.1.5 (2026-12-15, pack revision 17, sign-off item 3, sim review r20 C2): "nefesim kesil" and "nefes
+# alamiyor" are no longer alert cues for `chest_pain_present` (breathlessness on exertion is not chest pain).
+# No prior, likelihood, deny cue or dedupe rule changed.
 department: kardiyoloji
-version: "0.1.4"
+version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
   - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
   - "ESC 2023 Guidelines for the management of acute coronary syndromes"
@@ -61,7 +64,7 @@ hypotheses:
     aliases: ["kas iskelet", "musculoskeletal", "reflu", "reflux", "anksiyete", "anxiety", "kalp disi", "non cardiac", "kostokondrit"]
     cues: ["batma", "batiyor", "yanma", "mide", "hareket edince", "bastirinca", "stres", "nefes alinca"]
 alerts:
-  - cues: ["soguk ter", "terle", "nefes alamiyor", "nefesim kesil", "20 dakika", "yirmi dakika", "gecmiyor"]
+  - cues: ["soguk ter", "terle", "20 dakika", "yirmi dakika", "gecmiyor"]
     items: [chest_pain_present]
   - cues: ["bayil", "kendimden gec", "kendimi kaybet", "yere dustum"]
     items: [syncope]

@@ -1,9 +1,9 @@
-# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ru) of ddx_headache.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_headache
 language: ru
-source_sha256: 447399585d2523af0e62222f4b8f50709f62c24d838de2ae3a8a705f129c789a
+source_sha256: 7fcfbb4aa7cdf50791be6a24d844b88f7537c1a23650ec631f0c4f8442c7948e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 modules:

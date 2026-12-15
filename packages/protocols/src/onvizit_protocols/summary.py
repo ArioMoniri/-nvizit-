@@ -117,6 +117,8 @@ def _onset_bucket(days: float) -> str:
     """The ``onset`` code of a duration (``understand.ONSET_RULE``)."""
     if days < 1:
         return "today"
+    if days < 2:
+        return "yesterday"  # pack revision 17 (sign-off item 10)
     if days < 7:
         return "few_days"
     return "weeks" if days < 28 else "months"

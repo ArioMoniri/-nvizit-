@@ -1,11 +1,11 @@
-# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of noroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: noroloji
 language: ar
-source_sha256: 5e214b8801631a2a8d9892e91c67588161346c2e59838f1b6fac51f0d6745c7a
+source_sha256: ec58cd18cb678cae08bf6ae40436869a73c990308759d1326cbbab4f3c902d3a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: طب الأعصاب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -26,9 +26,9 @@ items:
     label: صعوبة مفاجئة في الكلام
     text: هل وجدتم فجأة صعوبة في الكلام أو في فهم ما يُقال لكم؟
   worst_headache:
-    label: صداع مفاجئ هو الأشد في الحياة
-    text: هل بدأ هذا الصداع فجأة، وهل هو أشد صداع مررتم به في حياتكم؟
-    clarify: هل هذا صداع بدأ فجأة وهو الأسوأ الذي مررتم به حتى الآن؟
+    label: "أشد صداع في الحياة"
+    text: "هل هذا الصداع هو أشد صداع مررتم به في حياتكم؟"
+    clarify: "هل هذا أسوأ صداع مررتم به حتى الآن؟"
   headache_frequency:
     label: تكرار الصداع
     text: كم مرة يأتيكم الصداع؟

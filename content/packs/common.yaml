@@ -9,10 +9,13 @@
 # alerjiniz var mı?" follow-up, clarify and plain-language wordings, "Sızlama" pain quality.
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; roles only): "Sızlayıcı" pain quality,
 # throat, groin and lower-belly pain sites, and the reaction question after an allergy-group clash.
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; roles only): the onset option "Dün" (item
+# 10), wrist aliases and the sided flank sites (item 8), "Kaç haftalık gebesiniz?" and the known-pregnancy
+# rule (item 11), and a told pregnancy asked before age and sex (item 17).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.8"
+version: "0.1.9"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -62,6 +65,8 @@ items:
     help_tr: "Örneğin: dünden beri, 3 gündür, 2 haftadır."
     options:
       - {code: today, text_tr: "Bugün"}
+      # Pack revision 17 (sign-off item 10, sim reviews r19 M8 and r20 C10): "dün" is its own option.
+      - {code: yesterday, text_tr: "Dün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
       - {code: weeks, text_tr: "Birkaç hafta önce"}
       - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}
@@ -296,6 +301,9 @@ items:
       - {code: sirt, text_tr: "Sırt"}
       - {code: gogus, text_tr: "Göğüs", aliases_tr: ["bağrım", "boğrum", "göğsüm"]}
       - {code: bel, text_tr: "Bel"}
+      # Pack revision 17 (sign-off item 8, sim reviews r19 m4/M7 and r20 C5): the flank by side.
+      - {code: sag_yan, text_tr: "Sağ yan (böğür)", aliases_tr: ["sağ böğür", "sağ böğrüm", "sağ böğrümde", "sağ yanım", "sağ yanımda", "sağ tarafım"]}
+      - {code: sol_yan, text_tr: "Sol yan (böğür)", aliases_tr: ["sol böğür", "sol böğrüm", "sol böğrümde", "sol yanım", "sol yanımda", "sol tarafım"]}
       - {code: karin, text_tr: "Karın"}
       # Pack revision 16 (sign-off item 16, sim review r18 M9).
       - {code: alt_karin, text_tr: "Alt karın"}
@@ -307,8 +315,9 @@ items:
       - {code: sol_omuz, text_tr: "Sol omuz"}
       - {code: sag_kol, text_tr: "Sağ kol"}
       - {code: sol_kol, text_tr: "Sol kol"}
-      - {code: sag_el, text_tr: "Sağ el ya da el bileği"}
-      - {code: sol_el, text_tr: "Sol el ya da el bileği"}
+      # Pack revision 17 (sign-off item 8, sim review r20 C5): the wrist by side.
+      - {code: sag_el, text_tr: "Sağ el ya da el bileği", aliases_tr: ["sağ bilek", "sağ bileğim"]}
+      - {code: sol_el, text_tr: "Sol el ya da el bileği", aliases_tr: ["sol bilek", "sol bileğim"]}
       - {code: sag_kalca, text_tr: "Sağ kalça"}
       - {code: sol_kalca, text_tr: "Sol kalça"}
       - {code: sag_diz, text_tr: "Sağ diz"}
@@ -637,6 +646,18 @@ items:
     section: history
     label_tr: "Bilinen gebelik (test ya da doktor)"
     text_tr: "Hamileliğiniz bir gebelik testi ya da doktor muayenesiyle doğrulandı mı?"
+  # Pack revision 17 (sign-off item 11, sim review r20 C12): how far along a known pregnancy is; asked
+  # once a pregnancy is confirmed (record only; y_pregnancy_known reads that it was answered).
+  - id: gestation_weeks
+    kind: number
+    tier: T1
+    module: ddx_pregnancy_detail
+    section: history
+    label_tr: "Gebelik haftası"
+    text_tr: "Kaç haftalık gebesiniz?"
+    unit: {code: hafta, text_tr: "hafta"}
+    min: 1
+    max: 42
   # Revision 11 (ddx-depth, EHR "Son adet tarihi"): asked before lmp_days_ago.
   # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): optional (T2); required from age
   # 40 (`p_periods_from_40` below), in kadin_dogum, gastroenteroloji, dahiliye and hematoloji (their
@@ -803,8 +824,10 @@ triggers:
     when: {item: allergy_list, answered: true}
     activate_modules: [allergy_more]
 precedence:
-  - {before: sex, after: pregnancy}
-  - {before: age_years, after: pregnancy}
+  # Pack revision 17 (sign-off item 17, sim review r19 m9): a pregnancy told in the story is asked before
+  # sex and age (the signed rows hold only while no pregnancy is told or answered "yes").
+  - {before: sex, after: pregnancy, unless_told: [pregnancy]}
+  - {before: age_years, after: pregnancy, unless_told: [pregnancy]}
   - {before: allergies, after: allergy_list}
   - {before: current_medicines, after: medicine_list}
   - {before: pain_present, after: pain_score}
@@ -818,6 +841,8 @@ precedence:
   - {before: height_cm, after: weight_kg}
   # Revision 11 (ddx-depth).
   - {before: pregnancy, after: pregnancy_confirmed}
+  # Pack revision 17 (sign-off item 11).
+  - {before: pregnancy, after: gestation_weeks}
   - {before: periods_stopped, after: periods_regular}
   - {before: periods_stopped, after: lmp_days_ago}
   - {before: smoking, after: smoking_years}
@@ -878,8 +903,20 @@ red_rules:
     when: {item: breathless_at_rest, eq: "yes"}
     script_id: s_red_allergy
 yellow_rules:
+  # Pack revision 17 (sign-off item 11, sim review r20 C12): a pregnancy with its week answered is a known
+  # pregnancy (y_pregnancy_known), no longer the "possible" one; the level stays YELLOW.
   - id: y_pregnancy_possible
-    when: {item: pregnancy, in: ["yes", "unknown"]}
+    when:
+      any:
+        - {item: pregnancy, eq: "unknown"}
+        - all:
+            - {item: pregnancy, eq: "yes"}
+            - {not: {item: gestation_weeks, answered: true}}
+  - id: y_pregnancy_known
+    when:
+      all:
+        - {item: pregnancy, eq: "yes"}
+        - {item: gestation_weeks, answered: true}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
   # Pack revision 15 (sign-off item 1): an allergy-group clash is at least YELLOW; an unknown answer

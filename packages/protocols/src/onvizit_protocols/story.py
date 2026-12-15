@@ -805,6 +805,19 @@ _DOUBLE_STOP = re.compile(r"(?<=[.!?…])\.(?=\s|$)")
 _DECIMAL_COMMA = frozenset({"tr", "ru"})
 
 
+#: Pack revision 17 (sign-off item 12, sim review r19 m8): the staff sentence for a pregnancy the patient
+#: stated ("gebe olduğunu belirtiyor"), in place of the "possible pregnancy" label sentence. Staff voice only;
+#: the patient's read-back is unchanged. Signed in content/phrases/SIGNOFF.md.
+STAFF_PREGNANT_STATED = {"tr": "Gebe olduğunu belirtiyor.", "en": "The patient states she is pregnant."}
+
+
+def _pregnancy_stated(answers: Mapping[str, Any]) -> bool:
+    """Pack revision 17 (sign-off item 12, sim review r19 m8): the pregnancy is one the patient stated (told
+    in her story and confirmed, or with its week answered, ``gestation_weeks``), not only possible."""
+    told = str((answers.get("pregnancy") or {}).get("source") or "").startswith("narrative")
+    return told or "gestation_weeks" in answers
+
+
 def _number(v: Any, language: str) -> str:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
@@ -1120,6 +1133,9 @@ def story_text(
             step.sentences.append(say("pain_qualities", value=_join(words(item_id, value), lang)))
         elif item_id == "age_years" and isinstance(value, int | float) and not isinstance(value, bool):
             step.sentences.append(say("age", value=_number(value, lang)))
+        elif item_id == "pregnancy" and value == "yes" and voice == "staff" and _pregnancy_stated(answers):
+            # Pack revision 17 (sign-off item 12, sim review r19 m8): staff voice only.
+            step.sentences.append(STAFF_PREGNANT_STATED.get(lang, STAFF_PREGNANT_STATED["tr"]))
         elif item.kind == "yes_no" and value in ("yes", "no"):
             own = _YES_NO_OWN.get(item_id)
             key = (own[0] if value == "yes" else own[1]) if own else None
