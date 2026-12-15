@@ -89,6 +89,7 @@ from onvizit_protocols.narrative_fill import (
     merge_medicine_text,
     onset_facts_from_narrative,
     peak_from_reply,
+    proxy_story,
     reply_facts_from_text,
     reply_residue,
     tightness_named,
@@ -98,7 +99,7 @@ from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
-from onvizit_protocols.story import tidy_story_text, with_onset_range
+from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -346,6 +347,32 @@ class Loaded:
 
 #: Sim review r16 M4: a denied list reply of at most this many words is a bare "no" (no note kept).
 _BARE_DENIAL_WORDS = 3
+
+
+_LIST_PART = re.compile(r"[;,.\n]+")
+_DENIAL_WORDS = frozenset({"yok", "yoktur", "degil", "degilim", "olmaz", "yoxdu", "yox"})
+
+
+def _with_denials(shown: str, said: str) -> str:
+    """Sim review r18 m12: an allergy list as the patient checks it keeps the parts of their words that
+    deny an allergy ("Kedi; ilaca alerjim yok" → "Kedi tüyü; ilaca alerjim yok"), as the staff view
+    does: the display never drops what the patient said there is none of. Display only."""
+    have = fold(shown)
+    extra = [
+        part.strip()
+        for part in _LIST_PART.split(said)
+        if part.strip() and any(w in _DENIAL_WORDS for w in tokens(part)) and fold(part.strip()) not in have
+    ]
+    return "; ".join([shown, *dict.fromkeys(extra)]) if extra else shown
+
+
+#: Sim review r18 m5: the signed adult staff complaint sentence, and the signed staff sentence of a complaint
+#: told by someone else (``CHILD_TEMPLATES["staff"]["tr"]["complaint"]``), for a proxy story.
+_OWN_WORDS_STAFF_TR = TEMPLATES["staff"]["tr"]["complaint"].split("{value}")[0]
+_TOLD_STAFF_TR = CHILD_TEMPLATES["staff"]["tr"]["complaint"].split("{value}")[0]
+
+#: Sim review r18 M3: list answers read from the patient's words that always wait in the end check.
+_END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 
 
 class BoothService:
@@ -2523,7 +2550,8 @@ class BoothService:
         (one-sided weakness) stays urgent: asked directly and first, with the told fact shown
         (P6/P9). Only the department's pack items; no model run (sim review r2 M4)."""
         taken = {f.get("item_id") for f in facts}
-        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        # Sim review r18 m5: a parent's story for their child ("oğlum için yazıyorum") reads as pediatric.
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(f"{before}\n{text}")
         found = cue_facts_from_narrative(text, specs, pediatric, before)
         # Pack revision 10 (round-8 F18): the universal bleeding red flag said in the words of the
         # department table's alert ("kanama durmuyor") is a told fact, so its question is asked first
@@ -2640,7 +2668,8 @@ class BoothService:
         low, high = getattr(item, "min", None), getattr(item, "max", None)
         if low is None or high is None:
             return []
-        found = age_from_narrative(text, low, high, bool(_PEDIATRIC.search(fold(dept))))
+        # Sim review r18 m5: "oğlum için yazıyorum 16 yaşında": the age of the patient written for.
+        found = age_from_narrative(text, low, high, bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text))
         if found is None:
             return []
         value, start, end = found
@@ -2782,11 +2811,13 @@ class BoothService:
         return facts, yellow, run_id, None
 
     async def _reply_facts(
-        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str
+        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str, any_item: bool = False
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
-        batched check (P2). Red flags, the answered item and covered items are never offered."""
+        batched check (P2). Red flags, the answered item and covered items are never offered.
+        ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
+        session's active ones, so a finding named there is never lost."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -2804,6 +2835,8 @@ class BoothService:
         # Pack revision 11 ("shorten the core"): a "Doktor tamamlar" item is never asked, but a value
         # the patient volunteers ("babam şeker hastası") is still kept for the end check.
         active |= doctor_completes_items(self.s.registry, dept)
+        if any_item:
+            active |= {str(c["item_id"]) for c in catalogue(self.s.registry, dept, [])}
         outstanding = loaded.outstanding_question()
         specs = [
             c
@@ -2887,7 +2920,7 @@ class BoothService:
         validate = getattr(self.s.engine, "validate_answer", None)
         taken = {f.get("item_id") for f in facts}
         story = await self.narrative_text(db, loaded)
-        pediatric = bool(_PEDIATRIC.search(fold(dept)))
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
         took = (to_plain(get(loaded.state, "answers")) or {}).get(answered)
         found = reply_facts_from_text(
             text,
@@ -3242,6 +3275,17 @@ class BoothService:
                 if markers:
                     payload["related"] = [*(payload.get("related") or []), *markers]
             payloads.append((d, payload))
+        for d in decisions:
+            # Sim review r18 M9: an edit naming another item's term ("bulantı" on "Baş ağrısıyla kusma")
+            # records that item as told, a pending check like any reply's (never lost to the note). Read
+            # before the batch is decided: no new fact is taken once the end check has begun.
+            fact = pending[d["fact_id"]]
+            said = (d.get("value") or {}).get("text") if d["decision"] == "edit" else None
+            if isinstance(said, str) and list_capture.list_kind(str(fact.get("item_id"))) is None:
+                if self.item_spec(loaded, fact.get("item_id")).get("kind") != "free_text":
+                    await self._reply_facts(
+                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
+                    )
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
@@ -3456,6 +3500,15 @@ class BoothService:
             return EditReading(codes, choice.unmatched, noted)
         if value_fits(spec, exact):
             return EditReading(exact)
+        if kind in ("yes_no", "single_choice", "number", "scale") and says_not_known(text):
+            # Sim review r18 M9: "bilmiyorum, doktor bişey demedi" on "Yüksek kolesterol: Hayır" is not
+            # known, never the "Hayır" it replaces; a yes said with it ("bilmiyorum ama var galiba")
+            # stays a yes (never weakened). The words are kept as the note.
+            yes = kind == "yes_no" and read_yes_no_edit(terms, text).value == "yes"
+            # A red flag told "yes" is never weakened to "unknown" here: the words are read as before.
+            kept_yes = bool(spec.get("red_flag")) and previous == "yes"
+            if not yes and not kept_yes and value_fits(spec, "unknown"):
+                return EditReading("unknown", (), yes_no_reply(text) != "unknown")
         if kind == "yes_no":
             yn = read_yes_no_edit(terms, text)
             fits = yn.value is not None and value_fits(spec, yn.value)
@@ -3630,7 +3683,7 @@ class BoothService:
         in_core = before[1] == "red_core"
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if not skipped:
-            related += await self.context_markers(db, loaded, item_id, text)
+            related += await self.context_markers(db, loaded, item_id, text, entries)
         if related:
             payload["related"] = related
         if self._unsure_none(stored, text) or self._unsure_none(stored, earlier_text):
@@ -3640,7 +3693,8 @@ class BoothService:
             if side is not None:
                 # Sim review r13 m4: the side the reply said ("sağ diz"), for the told pain site.
                 payload["side"] = side
-        if not skipped and not in_core and self.end_check_needed(loaded, item_id, question, stored, text):
+        words = text if text is not None else verbatim if question.get("kind") == "free_text" else None
+        if not skipped and not in_core and self.end_check_needed(loaded, item_id, question, stored, words):
             # Sim review r13 M4: an answer read from words with a check also waits in the end check.
             payload["check"] = True
         if not skipped and self.hedged_answer(loaded, item_id, question, stored, text):
@@ -3871,7 +3925,11 @@ class BoothService:
         words, and a red-flag "no" the words gave only with a check. Since sim review r14 (M2, M8), also a
         yes/no the reader marks ``end_check`` (a hedged answer, a yes read past a premise correction).
         Nothing without the words (a tapped option), never "unknown", never a red-flag "yes" (RED
-        decides at once)."""
+        decides at once).
+
+        Sim review r18 M3: also the medicine and allergy answers read from the patient's words (the
+        lists, and the regular-medicine yes/no unless the words were only "evet"/"hayır"), and any
+        yes/no or number the reader gave only with a check ("3 hafta galiba")."""
         if not isinstance(text, str) or not text.strip() or stored == "unknown":
             return False
         try:
@@ -3879,6 +3937,15 @@ class BoothService:
         except SafeError:
             return False
         kind = spec.get("kind")
+        if item_id in _END_CHECK_LISTS and kind == "free_text" and isinstance(stored, str):
+            return True
+        if item_id == "current_medicines" and stored in ("yes", "no") and yes_no_reply(text) is None:
+            return True
+        if kind in ("yes_no", "scale", "number") and not (spec.get("red_flag") and stored == "yes"):
+            terms = self.reader_terms(loaded, spec, dict(question))
+            read = understand(terms, text, lexicon=self.lexicons).candidates
+            if any(c.value == stored and c.confidence == "needs_check" for c in read):
+                return True
         if kind == "multi_choice" and isinstance(stored, list):
             terms = self.reader_terms(loaded, spec, dict(question))
             read = understand(terms, text, lexicon=self.lexicons).candidates
@@ -4978,7 +5045,12 @@ class BoothService:
         ]
 
     async def context_markers(
-        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        item_id: str,
+        text: str | None,
+        entries: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         """Pack revision 15 (sign-off items 1 and 4): the staff-only markers a medicine or allergy list
         answer sets (``allergy_group_clash``: a medicine of a signed allergy group the patient is
@@ -4999,7 +5071,14 @@ class BoothService:
         if item_id == "medicine_list":
             read = [e for e in parse_medicines(text, lex) if e.match == "exact" and e.ingredient]
             meds = [str(e.ingredient) for e in read]
-            if "on_blood_thinner" in derived and any(e.drug_class in mc.BLOOD_THINNER_CLASSES for e in read):
+            # Sim review r18 C2: the blood-thinner marker (the staff story's "Kan sulandırıcı …" line) only
+            # from an entry the patient kept: with the booth's entries sent, one of those confirmed,
+            # corrected, picked or typed; a denied name ("coraspin değil") is never read at all.
+            kept = _kept_ingredients(entries, lex)
+            thinners = [e for e in read if kept is None or e.ingredient in kept]
+            if "on_blood_thinner" in derived and any(
+                e.drug_class in mc.BLOOD_THINNER_CLASSES for e in thinners
+            ):
                 out.append({"item_id": "on_blood_thinner", "value": "yes"})
         else:
             allergies = [
@@ -5172,7 +5251,10 @@ class BoothService:
             if kind is None or row.get("status") != "answered" or not isinstance(row.get("value_tr"), str):
                 continue
             if self.lexicons is not None:
-                row["value_tr"] = list_display_tr(kind, row["value_tr"], self.lexicons)
+                said = row["value_tr"]
+                row["value_tr"] = list_display_tr(kind, said, self.lexicons)
+                if kind == "allergies":
+                    row["value_tr"] = _with_denials(row["value_tr"], said)
         shown = condition_list_shown(rows)
         if shown is not None:
             for row in rows:
@@ -5623,6 +5705,12 @@ class BoothService:
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
             shown["red_flags_not_applicable"] = True
+        story_text = tidy_story_text(str(summary.get("readback_text_tr") or ""))
+        proxy = await self.proxy_informant(db, loaded)
+        if proxy:
+            # Sim review r18 m5: a story written by a parent ("oğlum için yazıyorum") is no "Hasta …
+            # kendi sözleriyle": the complaint reads in the signed staff sentence of a told complaint.
+            story_text = story_text.replace(_OWN_WORDS_STAFF_TR, _TOLD_STAFF_TR, 1)
         return {
             "session_id": str(session_id),
             "language": "tr",
@@ -5631,8 +5719,17 @@ class BoothService:
             "handoff": handoff,
             # The same story brief as the patient's, in the third person, told facts last and marked
             # unconfirmed (story.py). Staff only; never signed or hashed.
-            "story_text_tr": tidy_story_text(str(summary.get("readback_text_tr") or "")),
+            "story_text_tr": story_text,
+            # Sim review r18 m5: who told the story: the patient, or a parent writing for them.
+            "informant": "proxy" if proxy else "patient",
         }
+
+    async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Sim review r18 m5: the story was written for the patient by a parent ("oğlum için yazıyorum",
+        ``proxy_story``) outside the pediatric packs (there the parent is always the informant)."""
+        if _PEDIATRIC.search(fold(department_code(loaded.state) or "")):
+            return False
+        return proxy_story(await self.narrative_text(db, loaded))
 
     def red_flag_answered(self, loaded: Loaded) -> bool:
         """Whether the patient answered (or skipped) any of the department's red-flag items."""
@@ -5882,6 +5979,25 @@ _PUNCT = re.compile(r"[^\w\s']+")
 
 #: Paediatric departments (the parent tells the child's story).
 _PEDIATRIC = re.compile(r"pediatri|cocuk")
+#: Sim review r18 C2: the list entry decisions that say the patient kept the entry.
+_KEPT_DECISIONS = frozenset({"confirmed", "corrected", "picked", "typed"})
+
+
+def _kept_ingredients(entries: list[dict[str, Any]] | None, lex: Any) -> set[str] | None:
+    """Sim review r18 C2: the ingredients (sent, or of the name in the lexicon) of the entries the booth
+    sent as kept by the patient; None when the booth sent no entries (the answer's words are read)."""
+    if not entries:
+        return None
+    out: set[str] = set()
+    for e in entries:
+        if not isinstance(e, Mapping) or e.get("decision") not in _KEPT_DECISIONS:
+            continue
+        found = [e.get("ingredient")]
+        found += [lex.medicines.ingredient_of(e[k]) for k in ("name", "said") if isinstance(e.get(k), str)]
+        out.update(v for v in found if isinstance(v, str))
+    return out
+
+
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"

@@ -693,7 +693,7 @@ class StaffAlert(BaseModel):
 class StaffConflict(BaseModel):
     item_id: str
     label_tr: str | None = None
-    said: Literal["alert", "story_yes"]
+    said: Literal["alert", "story_yes", "story_list"]
     answer_tr: str | None = None
     text_tr: str
 
@@ -764,6 +764,8 @@ class StaffSummary(BaseModel):
     #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
     #: "doğrulanmadı". Never part of the patient's summary or signed document.
     story_text_tr: str = ""
+    #: Sim review r18 m5: ``proxy`` when a parent wrote the story for the patient ("oğlum için yazıyorum").
+    informant: Literal["patient", "proxy"] = "patient"
 
 
 class ConsentEntry(BaseModel):

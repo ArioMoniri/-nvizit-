@@ -14,6 +14,14 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
 - `r17r-05`–`r17r-08` (aggravating_activity, stairs beside walking): confidence "needs_check" → "confident",
   values unchanged. Pack revision 16 (item 6, sim review r17 M2) makes "merdiven", "merdivende" and "basamak"
   signed aliases of the stairs option, so it is read in full, no longer from its head word alone.
+## 2026-12-15 — sim review r18, negation
+
+New rules-layer cases from the round-18 transcripts (no gold label changed): `r18n-01`–`r18n-03` (C1: a
+medicine name is never a negated verb, "kumadin" reads like "-madı"; "dedim ya" with a name is a yes plus the
+entry), `r18n-04`–`r18n-05` (M5: Azerbaijani "yox", "yoxdu", "içmirem", checked), `r18n-06` (M10: "bi kaç
+aydır" is a range in weeks, never 1) and `r18n-07` (m2: a prescriber beside "içiyorum"); `r18-med-01` …
+`r18-med-04` (C2: "<name> değil (o başka)" denies the name), `r18-med-05` (m2: "2 gündür" is no dose);
+`r18-n01` … `r18-n07` (M5 Azerbaijani forms, m8 the "-abil-" suffix keeps its "i").
 
 ## 2026-12-15 — sim review r17, reader
 

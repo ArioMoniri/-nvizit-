@@ -921,3 +921,34 @@ cases:
     text: "ailemde şeker var"
     expected: []
     tags: [condition, negative, relative]
+  # --- sim review r18 C2: "<name> değil (o başka)" denies that name.
+  - id: r18-med-01
+    list: medicines
+    text: "glifor bi de tansiyon hapi, kutusu evde, coraspin degil o baska"
+    expected:
+      - {ingredient: metformin, status: ok}
+      - {status: unknown, class: antihypertensive}
+    tags: [live, negative, multi, class_only]
+  - id: r18-med-02
+    list: medicines
+    text: "coraspin değil o başka"
+    expected: []
+    tags: [negative]
+  - id: r18-med-03
+    list: medicines
+    text: "aspirin değil, tansiyon hapı"
+    expected:
+      - {status: unknown, class: antihypertensive}
+    tags: [negative, class_only]
+  - id: r18-med-04
+    list: medicines
+    text: "coraspin degil"
+    expected: []
+    tags: [negative]
+  # --- sim review r18 m2: a number of days after the name says how long, never a dose.
+  - id: r18-med-05
+    list: medicines
+    text: "aile hekimi augmentin verdi 2 gündür içiyorum"
+    expected:
+      - {ingredient: amoksisilin + klavulanik asit, status: ok}
+    tags: [live, brand]

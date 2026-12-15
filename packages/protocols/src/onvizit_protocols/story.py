@@ -831,8 +831,10 @@ def _upper_first(text: str, language: str) -> str:
 
 
 def _join(words: Iterable[str], language: str) -> str:
-    """ "a, b ve c" (each word once, in order)."""
+    """ "a, b ve c" (each word once, in order). Sim review r18 m11: a word another one already says in
+    brackets ("şeker hastalığı" beside "diyabet (şeker hastalığı)") is said once."""
     unique = list(dict.fromkeys(w for w in words if w))
+    unique = [w for w in unique if not any(o != w and f"({w.casefold()})" in o.casefold() for o in unique)]
     if len(unique) < 2:
         return "".join(unique)
     sep = _SEPARATOR.get(language, ", ")
@@ -857,6 +859,31 @@ class _Step:
     sentences: list[str] = field(default_factory=list)
     yes: list[str] = field(default_factory=list)
     no: list[str] = field(default_factory=list)
+
+
+#: Sim review r18 M9: a site answered "Diğer" with the patient's words kept as its note ("boğaz") reads
+#: back as those words, never as "diğer" (the signed sentence, only its value substituted).
+SITE_ITEMS = frozenset({"pain_sites", "pain_location"})
+SITE_OTHER_CODES = frozenset({"diger", "other"})
+
+
+def site_note(answers: Mapping[str, Any], item_id: str) -> str | None:
+    """The note kept with a site item's answer (its last ``note`` evidence: the patient's words or their
+    vault reference, resolved for display), or None."""
+    if item_id not in SITE_ITEMS:
+        return None
+    answer = answers.get(item_id)
+    if not isinstance(answer, Mapping):
+        return None
+    notes = [
+        str(ev["ref"])
+        for ev in answer.get("evidence") or []
+        if isinstance(ev, Mapping)
+        and ev.get("kind") == "note"
+        and isinstance(ev.get("ref"), str)
+        and ev["ref"]
+    ]
+    return notes[-1] if notes else None
 
 
 def _step_of(item_id: str, section: str) -> str:
@@ -1000,7 +1027,12 @@ def story_text(
 
     def words(item_id: str, codes: Iterable[Any]) -> list[str]:
         opts = options_of(item_id)
-        return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
+        note = site_note(answers, item_id)
+        return [
+            note if note is not None and c in SITE_OTHER_CODES else _lower_first(opts[c], lang)
+            for c in codes
+            if c in opts and c not in NONE_CODES
+        ]
 
     onset_text, skip = _onset_of(by_id, answers, lang)
     # The yes of a list item whose list is answered: the list says it. Sim review r13 m11: so is a "no" of
@@ -1227,7 +1259,12 @@ def brief_text(
 
     def words(item_id: str, codes: Iterable[Any]) -> list[str]:
         opts = options_of(item_id)
-        return [_lower_first(opts[c], lang) for c in codes if c in opts and c not in NONE_CODES]
+        note = site_note(answers, item_id)
+        return [
+            note if note is not None and c in SITE_OTHER_CODES else _lower_first(opts[c], lang)
+            for c in codes
+            if c in opts and c not in NONE_CODES
+        ]
 
     # The told findings: the complaint's own presence questions (section ``complaint``: the department's
     # main symptoms, "Göğüs ağrısı", "Çarpıntı", "Kaşıntı") and the other symptoms, red flags first.
