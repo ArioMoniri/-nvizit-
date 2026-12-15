@@ -168,3 +168,11 @@ cases:
   - {id: r12-n06, text: "yok, bi yere vurmayi, ortada", expected: "yok, bir yere vurmuyor, ortada", tags: [dialect, colloquial]}
   - {id: r14-n01, text: "burda kaliyi ortada", expected: "burda kalıyor ortada", tags: [deascii, dialect]}
   - {id: r14-n02, text: "cok uyumak istemek", expected: "çok uyumak istemek", tags: [keep]}
+  # --- sim review r18: Azerbaijani forms (M5) and the ability suffix (m8).
+  - {id: r18-n01, text: "hamile degilem", expected: "hamile değilim", tags: [dialect, azerbaijani]}
+  - {id: r18-n02, text: "yox, derman icmirem", expected: "yox, ilaç içmiyorum", tags: [dialect, azerbaijani]}
+  - {id: r18-n03, text: "evde isitma oldum", expected: "evde ateş oldum", tags: [dialect, azerbaijani]}
+  - {id: r18-n04, text: "sag terefde", expected: "sağ tarafta", tags: [dialect, azerbaijani]}
+  - {id: r18-n05, text: "usuyorum, titreyirem", expected: "üşüyorum, titriyorum", tags: [dialect, azerbaijani]}
+  - {id: r18-n06, text: "yok, aciyor ama yutabiliyorum", expected: "yok, acıyor ama yutabiliyorum", tags: [deascii, ability]}
+  - {id: r18-n07, text: "olabilir", expected: "olabilir", tags: [keep, ability]}

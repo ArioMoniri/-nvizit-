@@ -214,7 +214,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "narrative_alert": [ StaffAlert ],
   "story_red_flags": [ StaffAlert ],
   "priority": "high|null",
-  "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes",
+  "conflicts": [ { "item_id": "string", "label_tr": "string", "said": "alert|story_yes|story_list",
                    "answer_tr": "Hayır", "text_tr": "Hikâyede anlattı, soruya \"Hayır\" dedi: kontrol edin" } ],
   "concerns": [ { "label_tr": "Hastanın endişesi", "text_tr": "kalp krizi mi geçiriyorum diye korkuyorum" } ],
   "prompts": [ { "code": "orthostatic", "text_tr": "Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun" } ] }
@@ -284,7 +284,9 @@ the patient's script (the script when there is no trigger). On a
 RED, `bleeding_risk` also reads the told, unconfirmed medicine text (r8 F3): antiplatelet, anticoagulant and
 NSAID names of the signed lexicon and the class word "ağrı kesici" (an NSAID is possible).
 `conflicts`: a red-flag item mentioned in the story (`said: "alert"` an alert in any turn's words,
-`"story_yes"` a "yes" extracted from the story) and then answered "no". Conflicts do not change triage (P2);
+`"story_yes"` a "yes" extracted from the story) and then answered "no"; an alert said only in clauses that
+deny it ("bayılma falan da olmadı", r18 M2) is none. `"story_list"` (r18 C1): a medicine list was told while
+`current_medicines` is answered "no". Conflicts do not change triage (P2);
 they are for staff to check. `concerns` (sim review round 3, m4): a fear the patient stated in the story
 ("… diye korkuyorum", "kötü bir şey mi"), in standard written form; it is cut from the complaint and shown
 to staff only, never in the patient summary, the read-back or triage. Proposal, not implemented (left open in the

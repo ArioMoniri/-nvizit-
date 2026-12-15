@@ -97,6 +97,9 @@ TR_NEG_VERB = re.compile(
     r"|m[ae]m[iu]s(?:t[iu]m?|t[iu]k|[iu]m|s[iu]n|lar|ler)?"
     r"|m[ae]y[ae]c[ae]k\w{0,4}"
     r"|m[ae]y[iu]z"
+    # Sim review r18 M5: the Azerbaijani negative present with a person ending ("içmirem", "bilmirem",
+    # "yazmıram"); never a bare "-mir" ("demir", "tamir" are nouns).
+    r"|m[iu]r(?:[ae]m|[iu]k|s[ae]n|s[iu]n[iu]z)"
     r")|\w{3,}m[ae]m"
     # Sim review r15 C1: the dialect -mıyı(m) only after a verb-stem ending (a consonant, -la/-le,
     # -ste, or the stems de-/ye-): "olmuyi", "bilmiyim", "anlamiyim". A noun plus copula
@@ -127,9 +130,28 @@ def lexicon_words() -> frozenset[str]:
     return frozenset(w for w in out if len(w) >= 4)
 
 
+@lru_cache(maxsize=1)
+def _lexicon_sound_keys() -> frozenset[str]:
+    """Sim review r18 C1: the sound keys (``medicines.phonetic``) of the lexicon names that look like a
+    negative verb, so a name as it is heard ("kumadin" for Coumadin: "-madı") is never a denial either."""
+    try:
+        from .medicines import phonetic
+    except Exception:  # noqa: BLE001 - see ``lexicon_words``
+        return frozenset()
+    return frozenset(k for w in lexicon_words() if TR_NEG_VERB.match(k := phonetic(w)))
+
+
 def tr_negative_verb(word: str) -> bool:
-    """A folded word that is a Turkish negative verb (``TR_NEG_VERB``) and no lexicon name."""
-    return bool(TR_NEG_VERB.match(word)) and word not in lexicon_words()
+    """A folded word that is a Turkish negative verb (``TR_NEG_VERB``) and no lexicon name, as written
+    or as it sounds (r18 C1: "kumadin")."""
+    if not TR_NEG_VERB.match(word) or word in lexicon_words():
+        return False
+    keys = _lexicon_sound_keys()
+    if not keys:
+        return True
+    from .medicines import phonetic
+
+    return phonetic(word) not in keys
 
 
 _NEGATION_WORDS = re.compile(

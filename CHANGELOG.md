@@ -62,6 +62,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r18, negation (rules only):** a medicine name is never a negated verb, also as heard
+  ("kumadin" for Coumadin read like "-madı" and stored "no regular medicines"); a name with "dedim ya" / "X
+  için" is a checked yes plus the entry; staff see a conflict (`said: "story_list"`) when a told medicine list
+  stands beside a "no" to regular medicines (C1). "<name> değil (o başka)" denies that entry, and the
+  blood-thinner marker only comes from an entry the patient kept (C2). A story red flag said in a negated
+  clause ("bayılma falan da olmadı") is no told fact and, answered "no", no "Hikâyede anlattı" conflict; an
+  affirmed one still alerts (M2). Azerbaijani "yox/yoxdu/yoxdur/yoxdi", "değilem" and the negative present
+  "içmirem" are a checked no; normaliser forms for "değilem, içmirem, isitma, qarın, tərəfdə, edirəm,
+  titrəyirəm, dərman" (M5). "bi kaç aydır" to a weeks item is a checked range, never 1 (M10). A prescriber
+  beside "içiyorum" keeps the name, and "2 gündür" is never a dose (m2). Restored letters keep the "-abil-"
+  suffix's "i" ("yutabiliyorum", m8).
+
+- **Sim review r18 (end check, story cues, records)**: the end check now also holds the medicine list,
+  allergy list and regular-medicine answer read from the patient's words and any yes/no or number read
+  only with a check (M3); a list confirmed there is confirmed for staff, so the allergy–drug line drops
+  "doğrulanmadı" (M7). End-check edits: "bilmiyorum" records not known, another item named in the words
+  ("bulantı") becomes a told check, and a site kept as "Diğer" reads back as the patient's note (M9).
+  Rules-only story cues for a morning or bending headache and its nausea, asthma night wakings, a stopped
+  controller, an emergency visit, cortisone pills, no appetite, childhood eczema and a fever with its
+  number (M4); a parent's story ("oğlum için yazıyorum 16 yaşında") gives the age and an informant flag
+  (m5). "yeni bişey yok … bazen" is "Hiçbiri" (m1), "bugün sabahtan beri" a fever under a day (m9),
+  "ikidir söylüyorum"/"dediler" are said-words and "onu da söyliyim" no complaint (m6, m7); the staff
+  story names a condition once and a denied allergy stays in the patient's summary (m11, m12).
 - **Sim review r17, reader** (`understand`, `edit_reading`, booth edits and the other-allergies reply). "biraz
   bulanıyo sabahları, kusmadım" to the nausea item is a checked yes, no longer a confident no: another
   symptom's negated verb never answers an item "no", and no "no" is confident beside an affirmed symptom verb

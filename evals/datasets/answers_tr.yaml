@@ -834,3 +834,21 @@ cases:
      tags: [regression, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r17r-13, department: dahiliye, item_id: blood_vomit_stool, layer: rules, text: "kusmuk ne?",
      tags: [regression, red_flag, label_echo, ascii], expected: {intent: not_understood}}
+  # --- sim review r18 (rules only), negation: a medicine name is never a negated verb ("kumadin" reads like
+  # "-madı"), Azerbaijani no words, "bi kaç ay" as a range, a prescriber beside a first-person use verb.
+  - {id: r18n-01, department: ortopedi, item_id: current_medicines, layer: rules, text: "kumadin dedim ya kalp icin",
+     tags: [regression, medicine_name, said_before, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r18n-02, department: ortopedi, item_id: current_medicines, layer: rules, text: "coumadin içiyorum",
+     tags: [regression, medicine_name], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r18n-03, department: ortopedi, item_id: current_medicines, layer: rules, text: "kumadini bıraktım",
+     tags: [regression, medicine_name, stopped], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r18n-04, department: uroloji, item_id: current_medicines, layer: rules, text: "yox, derman icmirem",
+     tags: [regression, dialect, azerbaijani, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r18n-05, department: uroloji, item_id: current_medicines, layer: rules, text: "yoxdu dedim ya",
+     tags: [regression, dialect, azerbaijani, said_before, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r18n-06, department: gogus_hastaliklari, item_id: cough_weeks, layer: rules,
+     text: "bilmiyorum tam, bi kac aydir galiba", tags: [regression, duration, few, range, ascii],
+     expected: {values: [12, 8], confidence: needs_check}}
+  - {id: r18n-07, department: kulak_burun_bogaz, item_id: current_medicines, layer: rules,
+     text: "aile hekimi augmentin verdi 2 gundur iciyorum", tags: [regression, prescriber, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}

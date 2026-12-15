@@ -15,10 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.decision_model import match_alerts
+from onvizit_protocols.decision_model import alert_cues, match_alerts
 from onvizit_protocols.frontier import active_modules
 from onvizit_protocols.medicines import list_kind, parse_allergies, parse_conditions, parse_medicines
-from onvizit_protocols.narrative_fill import concerns_from_narrative, is_medicine_item
+from onvizit_protocols.narrative_fill import (
+    alert_fact_from_narrative,
+    concerns_from_narrative,
+    is_medicine_item,
+)
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.summary import told_from_pending
 
@@ -296,6 +300,11 @@ async def stored_list_entries(
         item = e.payload.get("item_id") or facts.get(str(e.payload.get("fact_id")))
         if item in _LISTS:
             latest[str(item)] = e
+    checked = {
+        str(e.payload.get("fact_id"))
+        for e in loaded.events
+        if e.type == "fact_decided" and e.payload.get("decision") == "confirm"
+    }
     out: dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]] = {}
     for item in _LISTS:
         e = latest.get(item)
@@ -305,7 +314,21 @@ async def stored_list_entries(
         stored = await svc.s.vault.get(db, ref) if ref is not None else None
         entries = stored.get("entries") if isinstance(stored, Mapping) else None
         if entries:
-            out[item] = (e, [x for x in entries if isinstance(x, Mapping)])
+            rows = [x for x in entries if isinstance(x, Mapping)]
+            confirmed = (e.type == "fact_decided" and e.payload.get("decision") == "confirm") or (
+                e.type == "answer_recorded" and f"check:event:{e.seq}" in checked
+            )
+            if confirmed:
+                # Sim review r18 M7: the patient confirmed this list (the told list, or the answer's own
+                # check) at the end check: the entries the server read exactly from those words are
+                # confirmed too, so the "Doktor dikkatine" line no longer says "doğrulanmadı".
+                rows = [
+                    {**x, "decision": "confirmed"}
+                    if x.get("decision") == "unconfirmed" and x.get("match") == "exact"
+                    else x
+                    for x in rows
+                ]
+            out[item] = (e, rows)
     return out
 
 
@@ -570,6 +593,24 @@ def told_bleeding_names(text: str, lexicon: Any = None) -> list[str]:
     return out
 
 
+def _alert_affirmed(table: Any, item_id: str, turns: list[tuple[int, str]], pediatric: bool) -> bool:
+    """Sim review r18 M2: does any story turn say the alert of ``item_id`` in a clause that does not deny
+    it (``alert_fact_from_narrative``)? A cue said only in denied clauses ("bayılma falan da olmadı") is
+    no story mention for a conflict with a "no" answer; an affirmed one always is."""
+    cues = alert_cues(table, item_id)
+    return not cues or any(alert_fact_from_narrative(text, item_id, cues, pediatric) for _, text in turns)
+
+
+def _told_list(loaded: Loaded, item_id: str) -> bool:
+    """Sim review r18 C1: was the list ``item_id`` told with a value (any extracted fact)?"""
+    return any(
+        isinstance(f, Mapping) and f.get("item_id") == item_id and f.get("value")
+        for e in loaded.events
+        if e.type == "facts_extracted"
+        for f in e.payload.get("facts") or []
+    )
+
+
 def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
     """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
     return [(seq, item_id) for seq, item_id, _, _ in _story_yes_facts(loaded, red_flags)]
@@ -705,7 +746,11 @@ async def handoff(
     said = {i: "alert" for _, i in alerted}
     for _, i in said_yes:
         said.setdefault(i, "story_yes")
+    pediatric = bool(re.search(r"pediatri|cocuk", fold(dept)))
     for item_id, how in said.items():
+        denied_only = how == "alert" and item_id not in {i for _, i in said_yes}
+        if denied_only and entry is not None and not _alert_affirmed(entry[0], item_id, turns, pediatric):
+            continue  # sim review r18 M2: the story denied it ("bayılma falan da olmadı"), as the answer does
         if (answers.get(item_id) or {}).get("value") == "no":
             conflicts.append(
                 {
@@ -716,6 +761,17 @@ async def handoff(
                     "text_tr": CONFLICT_TEXT_TR,
                 }
             )
+    if (answers.get("current_medicines") or {}).get("value") == "no" and _told_list(loaded, "medicine_list"):
+        # Sim review r18 C1: medicines told ("kalp için kumadin içiyorum") beside a "no" to regular use.
+        conflicts.append(
+            {
+                "item_id": "current_medicines",
+                "label_tr": label("current_medicines"),
+                "said": "story_list",
+                "answer_tr": (items.get("current_medicines") or {}).get("value_tr") or "Hayır",
+                "text_tr": CONFLICT_TEXT_TR,
+            }
+        )
     triage = to_plain(get(state, "triage")) or {}
     level = triage.get("level") or (summary.get("triage") or {}).get("level")
     stored = await stored_list_entries(svc, db, loaded)

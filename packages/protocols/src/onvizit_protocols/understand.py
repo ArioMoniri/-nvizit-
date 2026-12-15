@@ -913,8 +913,11 @@ _YES_PHRASES = (("hi", "hi"), ("ha", "ha"), ("of", "course"))
 _NO = (
     "hayir hayr hayi yok yoq yook yo yoo yoktur mafi mafis degil olmadi olmuyor olmuyo olmayi olmayu "
     "olmuyi hic asla no nope not never "
-    "none dont didnt doesnt havent hasnt isnt нет не ни никогда لا ليس ليست لم لن"
+    "none dont didnt doesnt havent hasnt isnt нет не ни никогда لا ليس ليست لم لن "
+    "yox yoxdu yoxdur yoxdi degilem"
 ).split()
+# Sim review r18 M5: Azerbaijani and dialect no words ("yox", "yoxdu", "değilem"): a no, always checked.
+_DIALECT_NO = frozenset("yox yoxdu yoxdur yoxdi degilem".split())
 # "olmayi/olmayu/olmuyi": the Karadeniz "olmuyor" (sim review r9, M8: "otururken olmayi").
 # "ma fi" (Arabic "there is none", as Syrian patients write it, sim-review r3 C1).
 _NO_PHRASES = (("ma", "fi"),)
@@ -1525,6 +1528,7 @@ def _read_whole(
         and not _label_word(w, labels)
     ]
     check = typo or just_said or bool(said and content) or bool(lead_sound and content) or bool(fine)
+    check = check or any(w in _DIALECT_NO for w in toks)  # sim review r18 M5
     # The words that describe an event: not the item itself ("göğsüm ağrımıyor şu an" describes none).
     described = [w for w in content if not (item_id and _term_word(item_id, labels, w))]
 
@@ -2018,6 +2022,13 @@ _GAP_BEFORE_MARK = re.compile(r"\s+([.,;:!?])")
 # Sim review r10 m4: words that go with a said-word ("az önce söyledim ya", "demin dedim") and complaints
 # about the asking ("kaç kere diyeceğim", "kaç kez söyleyeceğim"), never part of a free-text value.
 _SAID_BEFORE_LEAD = (("az", "once"), ("daha", "once"), ("demin",), ("basta",), ("zaten",))
+#: Sim review r18 m7: in a list value, a said-word of the present ("ikidir söylüyorum") and hearsay
+#: ("ritim bozukluğu dediler", "şeker diyorlar") carry no entry of their own; "ikidir", "kaç kere" and
+#: "bin kere" before them go too. Only here: the reply reader keeps its own said-word rules.
+_LIST_SAID_WORDS = frozenset(
+    "soyluyorum soyluyom diyorum diyom dediler demisler demislerdi diyorlar diyolar diyorlardi".split()
+)
+_LIST_SAID_LEAD = (("ikidir",), ("kac", "kere"), ("bin", "kere"), ("kac", "defa"), ("hep",))
 _ASKING_COUNT = frozenset({"kere", "kez", "defa", "sefer"})
 _ASKING_VERB = re.compile(
     r"^\w+(?:[ae]c[ae]g[iu]m|[ae]c[ae]ks[iu]n\w*|[iu]yors[iu]n\w*|[iu]yon|[iu]yos[iu]n)$"
@@ -2034,7 +2045,13 @@ def strip_said_words(text: str) -> str:
     keys = [fold(m.group()) for m in words]
     drop: set[int] = set()
     for k, key in enumerate(keys):
-        if key in _SAID_WORDS:
+        if key in _LIST_SAID_WORDS:
+            drop.add(k)
+            for lead in _LIST_SAID_LEAD:
+                a = k - len(lead)
+                if a >= 0 and tuple(keys[a:k]) == lead:
+                    drop.update(range(a, k))
+        elif key in _SAID_WORDS:
             drop.add(k)
             if (
                 k + 1 < len(words)
@@ -2064,6 +2081,8 @@ def strip_said_words(text: str) -> str:
     out.append(text[pos:])
     kept = _GAP_BEFORE_MARK.sub(r"\1", " ".join("".join(out).split()))
     kept = _LONE_MARKS.sub(lambda g: g.group()[0], kept).lstrip(" .,;:").rstrip(" ,;:")
+    if kept.endswith(".") and not text.rstrip().endswith("."):
+        kept = kept.rstrip(" .")  # sim review r18 m7: "egzama. ikidir söylüyorum" → "egzama"
     return kept if _WORD_SPAN.search(kept) else text
 
 
@@ -2447,6 +2466,19 @@ def _understand_number(c: _Ctx) -> list[Understood]:
                 return _unit_bound(c, groups)
         if d is not None and d.amount is not None and d.unit == "hour" and item.item_id != "onset_amount":
             return _unit_bound(c, [d])  # "36 saattir" to a days item is 1.5 days, never 36
+        if d is not None and d.amount is None and not d.relative and _few_said(toks):
+            return _few_range(c, d)  # sim review r18 M10: "bi kaç aydır" is a range, never the "bi" as 1
+        if (
+            d is not None
+            and d.relative
+            and d.unit == "hour"
+            and unit in {"gun", "day", "days"}
+            and item.item_id != "onset_amount"
+            and any(w in ("gundur", "suruyor") for w in fold(item.question).split())
+            and _in_range(item, 0)
+        ):
+            # Sim review r18 m9: "bugün sabahtan beri" to "kaç gündür?" is less than a day: 0, checked.
+            return [Understood(0, c.text.strip(), "needs_check")]
         if d is not None and d.amount is not None and d.unit != "hour":
             if item.item_id == "onset_amount":
                 # The unit was asked separately: "3 hafta" after "Gün" must be checked.
@@ -2518,6 +2550,22 @@ def _understand_number(c: _Ctx) -> list[Understood]:
         conf = "needs_check"
     out = [Understood(_num(v), c.text.strip(), conf) for v in values if _in_range(item, v)]
     return out[:3]
+
+
+def _few_said(toks: Sequence[str]) -> bool:
+    """Sim review r18 M10: "birkaç", "bir kaç" or "bi kaç" said (folded words)."""
+    return "birkac" in toks or any(a in _A_THING and b == "kac" for a, b in zip(toks, toks[1:], strict=False))
+
+
+def _few_range(c: _Ctx, d: Duration) -> list[Understood]:
+    """Sim review r18 M10: "bi kaç aydır" to a days or weeks item: the duration's own few range (a few
+    months: 2 to 3) in the item's unit, the upper end first (what a signed "gte" rule reads), both checked;
+    nothing when neither end is a whole tenth in range. Never the "bi" as 1."""
+    unit = (c.item.unit or "").lower()
+    per = _DAYS[d.unit]
+    ends = [_in_item_unit(unit, d, d.high_days / per), _in_item_unit(unit, d, d.low_days / per)]
+    keep = [v for v in dict.fromkeys(ends) if v == round(v, 1) and _in_range(c.item, v)]
+    return [Understood(_num(v), c.text.strip(), "needs_check") for v in keep]
 
 
 def _in_item_unit(unit: str, d: Duration, amount: float) -> float:
@@ -4786,9 +4834,10 @@ def _bare_medicine(item_id: str, toks: Sequence[str], text: str) -> bool:
     with no negation, occasional use, relative or question ("tansiyon hapi", "şeker ilacı", sim review
     r8 F4): the list reader's yes-plus-entries reading (``medicines.list_reply``) holds. A checked yes;
     the entries are offered with it, never recorded before the patient confirms (P2)."""
-    from .medicines import list_reply  # local: the list reader imports this module
+    from .medicines import _said_filler, list_reply  # local: the list reader imports this module
 
-    if not toks or len(toks) > _BARE_MEDICINE_WORDS:
+    # Sim review r18 C1: "kumadin dedim ya kalp için": the said filler ("dedim ya") is not counted.
+    if not toks or sum(not _said_filler(toks, k) for k in range(len(toks))) > _BARE_MEDICINE_WORDS:
         return False
     return list_reply(item_id, text) is not None
 
@@ -5018,7 +5067,46 @@ def understand(
         if _told_allergy(item, text, lexicon):
             yes = Understood("yes", text.strip(), "needs_check")
             return Understanding(candidates=(yes,), intent=first.intent)
-    return first
+    return _nothing_new(item, text, first)
+
+
+#: Sim review r18 m1: on a question about something new ("… yeni bir şeyle temasınız oldu mu?"), words
+#: that make a mention habitual ("bazen", "hep aynı", "zaten"), and "yeni bir şey yok".
+_HABITUAL_WORDS = frozenset({"bazen", "hep", "zaten", "surekli", "genelde", "genellikle", "eskiden"})
+_NOTHING_NEW = re.compile(
+    r"\byeni\s+(?:(?:bir|bi|hicbir|hic)\s+)?(?:sey|bisey|birsey|seyler)\s+(?:de\s+|da\s+)?(?:yok|yoktu|olmadi)\b"
+)
+
+
+def _nothing_new(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Sim review r18 m1: a multi-choice question about something new with a "none" option
+    ("skin_new_contact"): "yeni bişey yok, hep aynı boyalar … eldiveni de bazen takıyom" is that option
+    (checked), and an option named only in a clause that makes it habitual ("bazen", "hep aynı") is not
+    picked as new. Anything else is left as read."""
+    none = next((c for c in ("hicbiri", "none") if c in item.options), None)
+    if item.kind != "multi_choice" or none is None or "yeni" not in fold(item.question).split():
+        return got
+    folded = fold(text)
+    if _NOTHING_NEW.search(folded):
+        return Understanding(candidates=(Understood(none, text.strip(), "needs_check"),))
+    if not got.candidates:
+        return got
+    habitual = [
+        clause
+        for clause in re.split(r"[.,;!?\n]+|\b(?:ama|fakat)\b", folded)
+        if any(w in _HABITUAL_WORDS for w in clause.split()) and "yeni" not in clause.split()
+    ]
+    if not habitual:
+        return got
+
+    def only_habitual(code: str) -> bool:
+        names = [fold(n) for n in item.options.get(str(code), ())]
+        stems = {w[:5] for n in names for w in n.split() if len(w) >= 4}
+        said = [c for c in re.split(r"[.,;!?\n]+|\b(?:ama|fakat)\b", folded) if any(x in c for x in stems)]
+        return bool(said) and all(c in habitual for c in said)
+
+    kept = tuple(c for c in got.candidates if not only_habitual(c.value))
+    return got if len(kept) == len(got.candidates) else replace(got, candidates=kept)
 
 
 # Sim review r16 (C1, M3): a question back about the item's own words ("kafa karisik ne?", "diski ne
