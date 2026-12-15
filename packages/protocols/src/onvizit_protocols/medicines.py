@@ -41,6 +41,8 @@ from .icd10 import condition_of, valid_code
 from .understand import KIN, edit_distance, reported_speech
 
 __all__ = [
+    "allergy_more_none",
+    "new_allergies",
     "ALLERGEN_CATEGORIES",
     "AMBIGUOUS_TR",
     "CATEGORY_TR",
@@ -1850,6 +1852,39 @@ def allergen_display(name: str, said: str | None) -> str:
     ):
         return name
     return f"{name} ({words})"
+
+
+# Sim review r17 m1: the words of a "no other allergy" reply to "Başka alerjiniz var mı?" ("yok başka yok").
+_MORE_NONE_WORDS = frozenset(
+    "yok yoktur yoo hayir baska degil hic bir bi sey de da ki ya yani dedim demistim zaten onun bunun disinda"
+    " haricinde bu kadar o".split()
+)
+
+
+def allergy_more_none(text: str) -> bool:
+    """Sim review r17 m1: a reply to the other-allergies question that says only "none" ("yok başka yok",
+    "hayır, başka yok"): no-words, "başka" and glue, with at least one no-word. Never a not-knowing
+    ("bilmiyorum") nor a named allergen."""
+    words = [w for w in (t.key for t in _tokens(text)) if w]
+    return (
+        bool(words)
+        and any(w in {"yok", "yoktur", "yoo", "hayir"} for w in words)
+        and all(w in _MORE_NONE_WORDS for w in words)
+    )
+
+
+def new_allergies(text: str, listed: str, lexicon: Lexicons | None = None) -> list[Entry]:
+    """Sim review r17 m1: the allergies a reply to the other-allergies question names that the told list
+    ``listed`` does not hold already ("pisik ve toz dedim ya, başka yok" after "kedi, toz": none). Only
+    entries the lexicons name (a code or an ingredient)."""
+    have = {e.code or e.ingredient or (e.name or "").casefold() for e in parse_allergies(listed, lexicon)}
+    out: list[Entry] = []
+    for e in parse_allergies(text, lexicon):
+        key = e.code or e.ingredient or (e.name or "").casefold()
+        if key and key not in have:
+            have.add(key)
+            out.append(e)
+    return out
 
 
 def parse_allergies(text: str, lexicon: Lexicons | None = None) -> list[Entry]:

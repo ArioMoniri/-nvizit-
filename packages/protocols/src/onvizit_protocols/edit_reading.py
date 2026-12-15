@@ -43,7 +43,12 @@ __all__ = [
 
 _NONE_CODES = frozenset({"none", "hicbiri"})
 # Folded word starts that take the clause's options out of the list.
-_REMOVAL = ("degil", "yok", "cikar", "haric")
+_REMOVAL = ("degil", "yok", "haric")
+# Sim review r17 M1: "çıkar" (take out) only as a whole word or its imperative/passive forms, never the
+# converb "çıkarken" (while climbing) of "Merdiven çıkarken ya da inerken".
+_REMOVAL_WORDS = frozenset(
+    "cikar cikart cikarin cikartin cikarsin cikartsin cikarilsin cikartilsin cikarabilirsiniz cikarir".split()
+)
 # Clause boundaries in the original text (lists are said with commas, "ve", "ile", "bir de").
 _CLAUSE = re.compile(r"[.;!?,\n:/]+|\b(?:ama|fakat|ancak|ve|ile|veya|ya da)\b", re.IGNORECASE)
 # Words that carry no content of their own in an edit (folded).
@@ -75,7 +80,49 @@ class YesNoEdit:
 
 
 def _is_removal(word: str) -> bool:
-    return word.startswith(_REMOVAL)
+    return word.startswith(_REMOVAL) or word in _REMOVAL_WORDS
+
+
+_BREAK = re.compile(r"[.;!?,\n:/]+")
+
+
+def _same_length_fold(text: str) -> str:
+    """``fold`` character by character, so positions in the result are positions in ``text``."""
+    out = []
+    for ch in text:
+        f = _support.fold(ch)
+        out.append(f if len(f) == 1 else (f[:1] or " "))
+    return "".join(out)
+
+
+def _whole_options(item: ItemTerms, text: str) -> tuple[list[str], set[str], str]:
+    """Sim review r17 M1: options said in full ("Merdiven çıkarken ya da inerken"), read before the
+    clauses are cut, so an option's own "ya da", "ve" or comma never splits it. (added, removed, the text
+    with those spans blanked out). An option's span in a clause with a removal word is taken out."""
+    folded = _same_length_fold(text)
+    added: list[str] = []
+    removed: set[str] = set()
+    spans: list[tuple[int, int]] = []
+    for code, texts in item.options.items():
+        for option in texts:
+            toks = _support._tokens(option)
+            if len(toks) < 2 or not _CLAUSE.search(option):
+                continue  # only an option a clause cut would split ("… ya da …", "… ve …", a comma)
+            pattern = r"\b" + r"\W+".join(re.escape(t) + r"\w*" for t in toks) + r"\b"
+            for m in re.finditer(pattern, folded):
+                if any(a < m.end() and m.start() < b for a, b in spans):
+                    continue
+                left = _BREAK.split(folded[: m.start()])[-1]
+                right = _BREAK.split(folded[m.end() :])[0]
+                if any(_is_removal(w) for w in _support._tokens(left + " " + right)):
+                    removed.add(code)
+                elif code not in added:
+                    added.append(code)
+                spans.append((m.start(), m.end()))
+    rest = text
+    for a, b in sorted(spans, reverse=True):
+        rest = rest[:a] + "," + rest[b:]
+    return added, removed, rest
 
 
 def _clause_codes(item: ItemTerms, words: Sequence[str]) -> list[str]:
@@ -138,8 +185,7 @@ def _named_in_part(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
 
 def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit:
     """The edit's words → the new option list (see the module docstring)."""
-    add: list[str] = []
-    remove: set[str] = set()
+    add, remove, text = _whole_options(item, text)
     unmatched: list[str] = []
     kin = False
     # Sim review r16 M9: the words of the clauses that add (a clause cut at "ve" may name one attribute

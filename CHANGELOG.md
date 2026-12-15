@@ -62,6 +62,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r17, reader** (`understand`, `edit_reading`, booth edits and the other-allergies reply). "biraz
+  bulanıyo sabahları, kusmadım" to the nausea item is a checked yes, no longer a confident no: another
+  symptom's negated verb never answers an item "no", and no "no" is confident beside an affirmed symptom verb
+  (C2). End-check edits: "çıkarken" is no removal word, an option said in full is never cut at its own "ya
+  da", and an edit that maps to the codes already held is `noted` with the words kept (M1). A multi-choice
+  option named by its head word ("merdiven") is read beside one said in full, checked (M2). Clear dialect
+  replies read checked instead of abstaining (nocturia, sudden severe pain with an explicit denial, the
+  reliever named after "yok", wet work) (M4). "yok başka yok" to "Başka alerjiniz var mı?" is stored as
+  "Yok", allergens already listed are not appended again (m1). "kusmuk ne?" alone is `not_understood`, so the
+  booth explains and asks again (m9).
+
 - **The api refused to start after the audit-trail release.** `infra/scripts/gen-env.sh` filled the new blank
   `ONVIZIT_TSA_URL`, `TSA_USERNAME` and `TSA_PASSWORD` keys with random strings, and the settings check rejects a
   timestamp URL that is not http(s). The three keys now stay empty until a timestamp service is subscribed; CI

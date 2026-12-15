@@ -807,3 +807,30 @@ cases:
      tags: [regression, red_flag, label_echo, ascii], expected: {values: ["no"], confidence: needs_check}}
   - {id: r16s-08, department: dermatoloji, item_id: alcohol_use, layer: rules, text: "hic kullanmiyom",
      tags: [regression, ascii], expected: {values: [hic], confidence: confident}}
+  # --- sim review r17 (rules only): the reader findings (C2, M2, M4, m9), replies as typed.
+  - {id: r17r-01, department: beyin_cerrahisi, item_id: ha_nausea, layer: rules, text: "biraz bulaniyo sabahlari, kusmadim",
+     tags: [regression, negation, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r17r-02, department: beyin_cerrahisi, item_id: ha_nausea, layer: rules, text: "biraz bulanıyor sabahları, kusmadım",
+     tags: [regression, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r17r-03, department: beyin_cerrahisi, item_id: ha_nausea, layer: rules, text: "midem bulaniyo biraz, kusmadim",
+     tags: [regression, negation, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r17r-04, department: beyin_cerrahisi, item_id: ha_nausea, layer: rules, text: "kusmak yok, bulantı da yok",
+     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
+  - {id: r17r-05, department: ortopedi, item_id: aggravating_activity, layer: rules, text: "merdiven dedim ya. yururken de",
+     tags: [regression, ascii], expected: {values: [yurume, merdiven], confidence: needs_check}}
+  - {id: r17r-06, department: ortopedi, item_id: aggravating_activity, layer: rules, text: "merdiven, yururken",
+     tags: [regression, ascii], expected: {values: [yurume, merdiven], confidence: needs_check}}
+  - {id: r17r-07, department: ortopedi, item_id: aggravating_activity, layer: rules, text: "yururken ve merdivende",
+     tags: [regression, ascii], expected: {values: [yurume, merdiven], confidence: needs_check}}
+  - {id: r17r-08, department: ortopedi, item_id: aggravating_activity, layer: rules, text: "yürürken de merdivende de",
+     tags: [regression], expected: {values: [yurume, merdiven], confidence: needs_check}}
+  - {id: r17r-09, department: dahiliye, item_id: nocturia, layer: rules, text: "dedim ya, gece iki uc defa kalkmak",
+     tags: [regression, said_before, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r17r-10, department: dahiliye, item_id: abd_sudden_severe, layer: rules, text: "yok, birden degil. biraz agri, hafif",
+     tags: [regression, red_flag, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r17r-11, department: gogus_hastaliklari, item_id: controller_inhaler, layer: rules, text: "yok sadece mavi olan var",
+     tags: [regression, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r17r-12, department: dermatoloji, item_id: skin_wet_work, layer: rules, text: "ev hanimiyim, bulasik camasir hep bende",
+     tags: [regression, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r17r-13, department: dahiliye, item_id: blood_vomit_stool, layer: rules, text: "kusmuk ne?",
+     tags: [regression, red_flag, label_echo, ascii], expected: {intent: not_understood}}

@@ -45,11 +45,13 @@ from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_posi
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
+    allergy_more_none,
     lexicon_named_text,
     list_denied,
     list_display_tr,
     list_kind,
     medicine_classes,
+    new_allergies,
     parse_allergies,
     parse_conditions,
     parse_list,
@@ -3412,6 +3414,11 @@ class BoothService:
                 # part) keep the fact as it was and go with it as the patient's note (status ``noted``),
                 # never lost and never a coded option.
                 return EditReading(list(previous), choice.unmatched, True)
+            if codes and isinstance(previous, list) and set(codes) == set(previous) and text.strip():
+                # Sim review r17 M1: words that map to the codes the fact already held ("Sızlama, bazen
+                # zonklama" where "sızlama" is an alias of Diğer) change nothing: the fact stays as it was
+                # and the patient's words are kept as the note (status ``noted``, never "applied").
+                return EditReading(list(previous), choice.unmatched, True)
             # Sim review r15 M2 (c): "Babam şeker hastası" on the family item keeps whose illness it is.
             noted = bool(codes) and (bool(choice.unmatched) or choice.kin)
             return EditReading(codes, choice.unmatched, noted)
@@ -4111,8 +4118,12 @@ class BoothService:
         """Pack revision 15 (sign-off item 13): the reply to "Başka alerjiniz var mı?" ADDS to the
         allergy list the patient already answered (never replaces it): the allergy list is re-recorded
         as its own words, a comma, then the new reply, read with the same lexicon (``summary_edited``,
-        ``via: allergy_more``). A reply that names no allergy ("yok") changes nothing."""
-        if self.lexicons is None or not parse_allergies(text, self.lexicons):
+        ``via: allergy_more``). A reply that names no allergy ("yok") changes nothing.
+
+        Sim review r17 m1: only the allergies the list does not hold already are added, each in the
+        patient's own word ("pisik ve toz dedim ya, başka yok" after "kedi, toz" adds nothing); "dedim ya"
+        and "başka yok" never reach the list."""
+        if self.lexicons is None or allergy_more_none(text) or not parse_allergies(text, self.lexicons):
             return
         answers = to_plain(get(loaded.state, "answers")) or {}
         before = answers.get("allergy_list")
@@ -4121,7 +4132,10 @@ class BoothService:
         old = await self.s.vault.resolve_refs(db, before.get("value"))
         if not isinstance(old, str) or not old.strip():
             return
-        combined = f"{old.strip().rstrip(',.;')}, {text.strip()}"
+        added = new_allergies(text, old, self.lexicons)
+        if not added:
+            return
+        combined = f"{old.strip().rstrip(',.;')}, {', '.join(e.said or e.name or '' for e in added)}"
         spec = self.item_spec(loaded, "allergy_list")
         stored = await self._validate_answer(db, loaded.session_id, spec, combined, False)
         payload: dict[str, Any] = {
@@ -4875,6 +4889,8 @@ class BoothService:
     def list_text(item_id: str, text: str) -> str:
         """A list item's free text without the patient's said-words ("ağrı kesici dedim. adını bilmem"
         → "ağrı kesici. adını bilmem", sim review r7 R7-m6); any other text as it is."""
+        if item_id == "allergy_more" and allergy_more_none(text):
+            return "Yok"  # Sim review r17 m1: "yok başka yok" is no other allergy, never an allergy's name
         if list_capture.list_kind(item_id) is None and item_id not in SAID_FILLER_LISTS:
             return text
         # Sim review r12 M8: "kızım", "evladım", "saydım ya" never stay in a stored list either.
@@ -6219,7 +6235,7 @@ _UNIT_WORD = re.compile(
 )
 #: Sim review r14 m8: free-text lists outside the lexicon lists whose stored text drops the said filler
 #: too ("sezaryen dedim ya" → "sezaryen").
-SAID_FILLER_LISTS = frozenset({"surgery_list"})
+SAID_FILLER_LISTS = frozenset({"surgery_list", "allergy_more"})
 
 
 def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:

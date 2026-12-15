@@ -3,6 +3,14 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r17, reader
+
+New rules-layer cases from the round-17 transcripts (no gold label changed): `r17r-01`–`r17r-04` (C2: a
+denied vomiting verb never answers the nausea item "no"; the affirmed nausea verb is a checked yes; both
+denied stays a no), `r17r-05`–`r17r-08` (M2: the stairs option named by its head word is read beside
+"yürürken"), `r17r-09`–`r17r-12` (M4: clear dialect replies read, checked) and `r17r-13` (m9: "kusmuk ne?"
+alone asks what the word means).
+
 ## 2026-12-14 — pack revision 15 (clinical sign-off)
 
 The clinical owner approved the revision-15 list on 2026-12-14 ("sign off approved";
