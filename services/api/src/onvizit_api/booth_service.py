@@ -45,11 +45,13 @@ from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_posi
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
+    allergy_more_none,
     lexicon_named_text,
     list_denied,
     list_display_tr,
     list_kind,
     medicine_classes,
+    new_allergies,
     parse_allergies,
     parse_conditions,
     parse_list,
@@ -80,6 +82,7 @@ from onvizit_protocols.narrative_fill import (
     cue_facts_from_narrative,
     exposure_facts_from_narrative,
     is_medicine_item,
+    itch_only_story,
     medicine_facts_from_narrative,
     medicine_names_from_reply,
     medicine_note_after_no,
@@ -95,7 +98,7 @@ from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
-from onvizit_protocols.story import tidy_story_text
+from onvizit_protocols.story import tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -106,6 +109,7 @@ from onvizit_protocols.told_derivations import (
     PAIN_GATES,
     gate_of,
     gate_retractions,
+    itch_covers,
     site_covers,
     told_derivations,
 )
@@ -965,6 +969,12 @@ class BoothService:
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
             await self.append(db, loaded, "item_covered", payload)
+        # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
+        if itch_covers(pack, loaded.state, True):
+            itch_only = itch_only_story(await self.narrative_text(db, loaded))
+            for item_id, by in itch_covers(pack, loaded.state, itch_only):
+                payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
+                await self.append(db, loaded, "item_covered", payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
@@ -3412,6 +3422,11 @@ class BoothService:
                 # part) keep the fact as it was and go with it as the patient's note (status ``noted``),
                 # never lost and never a coded option.
                 return EditReading(list(previous), choice.unmatched, True)
+            if codes and isinstance(previous, list) and set(codes) == set(previous) and text.strip():
+                # Sim review r17 M1: words that map to the codes the fact already held ("Sızlama, bazen
+                # zonklama" where "sızlama" is an alias of Diğer) change nothing: the fact stays as it was
+                # and the patient's words are kept as the note (status ``noted``, never "applied").
+                return EditReading(list(previous), choice.unmatched, True)
             # Sim review r15 M2 (c): "Babam şeker hastası" on the family item keeps whose illness it is.
             noted = bool(codes) and (bool(choice.unmatched) or choice.kin)
             return EditReading(codes, choice.unmatched, noted)
@@ -4111,8 +4126,12 @@ class BoothService:
         """Pack revision 15 (sign-off item 13): the reply to "Başka alerjiniz var mı?" ADDS to the
         allergy list the patient already answered (never replaces it): the allergy list is re-recorded
         as its own words, a comma, then the new reply, read with the same lexicon (``summary_edited``,
-        ``via: allergy_more``). A reply that names no allergy ("yok") changes nothing."""
-        if self.lexicons is None or not parse_allergies(text, self.lexicons):
+        ``via: allergy_more``). A reply that names no allergy ("yok") changes nothing.
+
+        Sim review r17 m1: only the allergies the list does not hold already are added, each in the
+        patient's own word ("pisik ve toz dedim ya, başka yok" after "kedi, toz" adds nothing); "dedim ya"
+        and "başka yok" never reach the list."""
+        if self.lexicons is None or allergy_more_none(text) or not parse_allergies(text, self.lexicons):
             return
         answers = to_plain(get(loaded.state, "answers")) or {}
         before = answers.get("allergy_list")
@@ -4121,7 +4140,10 @@ class BoothService:
         old = await self.s.vault.resolve_refs(db, before.get("value"))
         if not isinstance(old, str) or not old.strip():
             return
-        combined = f"{old.strip().rstrip(',.;')}, {text.strip()}"
+        added = new_allergies(text, old, self.lexicons)
+        if not added:
+            return
+        combined = f"{old.strip().rstrip(',.;')}, {', '.join(e.said or e.name or '' for e in added)}"
         spec = self.item_spec(loaded, "allergy_list")
         stored = await self._validate_answer(db, loaded.session_id, spec, combined, False)
         payload: dict[str, Any] = {
@@ -4875,6 +4897,8 @@ class BoothService:
     def list_text(item_id: str, text: str) -> str:
         """A list item's free text without the patient's said-words ("ağrı kesici dedim. adını bilmem"
         → "ağrı kesici. adını bilmem", sim review r7 R7-m6); any other text as it is."""
+        if item_id == "allergy_more" and allergy_more_none(text):
+            return "Yok"  # Sim review r17 m1: "yok başka yok" is no other allergy, never an allergy's name
         if list_capture.list_kind(item_id) is None and item_id not in SAID_FILLER_LISTS:
             return text
         # Sim review r12 M8: "kızım", "evladım", "saydım ya" never stay in a stored list either.
@@ -5092,6 +5116,10 @@ class BoothService:
                     # The patient's own words kept with a coded answer ("Başka bir hastalık (babamda
                     # kanser vardı)"): in the summary they read and sign and in the read-back, never dropped.
                     item["value_tr"] = f"{item.get('value_tr')} ({'; '.join(notes)})"
+        if isinstance(base.get("readback_text_tr"), str):
+            # Sim review r17 m3: "4 5 ay" read back as the range said, never one end of it.
+            answers = to_plain(get(loaded.state, "answers")) or {}
+            base["readback_text_tr"] = with_onset_range(base["readback_text_tr"], rows, answers, language)
         text = base.get("readback_text_tr")
         own = self._own_words(loaded, base)
         if isinstance(text, str) and text and not keeps_patient_words(text, own):
@@ -5560,12 +5588,17 @@ class BoothService:
             "rules_fired": list(triage.get("rules_fired") or []),
             "yellow_review": list(triage.get("yellow_review") or []),
         }
-        if level == "GREEN" and not self.red_flag_answered(loaded):
+        red_flags = self.red_flag_status(loaded) if level == "GREEN" else "answered"
+        if red_flags == "not_asked":
             # Sim review r11 (C3): GREEN is the engine's default before anything is asked. A session
             # whose department red flags were all left unasked (an empty or failed intake) is shown to
             # staff as YELLOW (staff review), never GREEN; the engine's own level is unchanged.
             shown |= {"level": "YELLOW", "red_flags_not_asked": True}
             handoff["level"] = "YELLOW"
+        elif red_flags == "not_applicable":
+            # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
+            # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
+            shown["red_flags_not_applicable"] = True
         return {
             "session_id": str(session_id),
             "language": "tr",
@@ -5586,6 +5619,34 @@ class BoothService:
         answered = set(to_plain(get(loaded.state, "answers")) or {})
         answered |= set(to_plain(get(loaded.state, "skipped")) or [])
         return bool(red & answered)
+
+    def red_flag_status(self, loaded: Loaded) -> str:
+        """``answered`` (a department red flag answered or skipped), ``not_applicable`` or ``not_asked``.
+
+        Sim review r17 m5: ``not_applicable`` only when the intake ran to its end on its own (the
+        questions done and the end check settled: no finish-early, nothing pending) and no red-flag item
+        ever opened (none active, none told). Anything else with no red flag answered is ``not_asked``
+        and escalates to staff review (r11 C3): an empty, failed or cut-short intake, a red-flag module
+        opened and left unasked, or a red flag the story told and the patient has not checked."""
+        if self.red_flag_answered(loaded):
+            return "answered"
+        dept = department_code(loaded.state)
+        if not dept:
+            return "not_asked"
+        state = loaded.state
+        red = {c["item_id"] for c in catalogue(self.s.registry, dept, []) if c.get("red_flag")}
+        active = set(to_plain(get(state, "active_items")) or [])
+        pending = to_plain(get(state, "pending_confirmations")) or []
+        told = {str(f.get("item_id")) for f in pending if isinstance(f, Mapping)}
+        finished = (
+            bool(get(state, "stop"))
+            and not get(state, "finish_early")
+            and not pending
+            and get(state, "screen") in _FINISHED_SCREENS
+        )
+        if not finished or red & (active | told):
+            return "not_asked"
+        return "not_applicable"
 
     async def acknowledge_red(
         self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str
@@ -5632,6 +5693,9 @@ class BoothService:
             await research.delete_session_intake(db, self.s.storage, session_id)
         return {"visit_time": None, "location_tr": None}
 
+
+#: Sim review r17 m5: the screens of an intake that ran to its end (the questions and the end check done).
+_FINISHED_SCREENS = frozenset({"summary", "readback", "research", "done"})
 
 _YES_WORDS = {"evet", "var", "yes", "oldu", "olur", "yeah", "да", "есть", "نعم", "أجل"}
 _NO_WORDS = {"hayir", "hayır", "yok", "no", "olmadi", "olmadı", "нет", "لا"}
@@ -6219,7 +6283,7 @@ _UNIT_WORD = re.compile(
 )
 #: Sim review r14 m8: free-text lists outside the lexicon lists whose stored text drops the said filler
 #: too ("sezaryen dedim ya" → "sezaryen").
-SAID_FILLER_LISTS = frozenset({"surgery_list"})
+SAID_FILLER_LISTS = frozenset({"surgery_list", "allergy_more"})
 
 
 def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:

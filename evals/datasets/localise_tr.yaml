@@ -91,3 +91,40 @@ cases:
     turns: ["sağ dizim ağrıyor"]
     expect: {told: {pain_location: knee, pain_sites: [sag_diz]}, pending: []}
     tags: [same_sentence, side]
+  # Sim review r17 M5: what the story told is kept as a pending told fact (checked at the end), so it is not
+  # asked again from scratch (rules only; anonymised, typed as the round's patients typed).
+  - id: r17-01
+    department: dahiliye
+    turns: ["merhaba doktor. ben su cok icmek, yani iki ay. cok su icmek, hep susamak", "tuvalet cok gitmek, gece de kalkmak. iki uc defa. cok yorgun olmak, mafi guc"]
+    expect: {told: {nocturia: "yes", polyuria: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r17-02
+    department: kardiyoloji
+    turns: ["merhaba. birkac aydur merdiven cikarken bogrum sikisiyi, tas gibi oturiyi. durunca geciyi"]
+    expect: {told: {cp_character: [pressure], chest_pain_present: "yes"}}
+    tags: [story_cue, colloquial]
+  - id: r17-03
+    department: gogus_hastaliklari
+    turns: ["kucuklukten beri astimim var. geceleri cok sikistiriyo, nefesim daraliyo", "mavi fisfisi kullaniyom ventalin, eskiden ayda bir iki kere lazim olurdu simdi haftada 4 5 kere sikiyorum"]
+    expect: {told: {reliever_per_week: 5}, not_told: [cp_character, chest_pain_present]}
+    tags: [story_cue, later, colloquial]
+  - id: r17-04
+    department: ortopedi
+    turns: ["agrim var", "sag dizim. 2 aydir. merdivende beter oluyo"]
+    expect: {told: {aggravating_activity: [merdiven]}}
+    tags: [story_cue, later, colloquial]
+  - id: r17-05
+    department: kardiyoloji
+    turns: ["birkac aydur merdiven cikarken bogrum sikisiyi", "tansiyonum var, hap iciyrum adini bilmiyrum. 40 senedir sigara iciyrum"]
+    expect: {told: {hypertension: "yes", smoking_years: 40}, not_told: [heart_history]}
+    tags: [story_cue, later, colloquial]
+  - id: r17-06
+    department: dahiliye
+    turns: ["cok su iciyorum", "babam da seker hastasi"]
+    expect: {not_told: [chronic_conditions, diabetes, nocturia]}
+    tags: [story_cue, later]
+  - id: r17-07
+    department: dermatoloji
+    turns: ["ne alakasi var tansiyonla, elim kasiniyor"]
+    expect: {told: {skin_itch: var}, not_told: [hypertension]}
+    tags: [story_cue, later]

@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .compiler import CompiledPack
+from .decision_model import MINOR_COMPLAINT_MODULES
 from .i18n import LocalizedPack
 
 __all__ = [
@@ -58,6 +59,7 @@ __all__ = [
     "medicine_entry_text",
     "story_text",
     "tidy_story_text",
+    "with_onset_range",
 ]
 
 VOICES = ("patient", "staff")
@@ -861,6 +863,46 @@ def _step_of(item_id: str, section: str) -> str:
     return CATEGORY.get(item_id) or _SECTION_STEP.get(section, "other")
 
 
+#: Sim review r17 m3: a range said with the number ("4 5 ay", "4-5 ay", "4 ile 5"): two close numbers.
+_RANGE = re.compile(r"(?<![\d.,])(\d{1,3})\s*(?:-|–|/|,|\bile\b|\bveya\b|\bya da\b)?\s*(\d{1,3})(?![\d.,])")
+
+
+def range_said(answer: Mapping[str, Any] | None, n: Any) -> str | None:
+    """Sim review r17 m3: "4-5" when the answer's own words (its ``note`` evidence, the patient's reply)
+    gave a range of two close numbers whose upper end is the recorded number ``n`` ("4 5 ay oldi" → 5
+    recorded): the read-back says the range as said, never one end of it. None otherwise."""
+    if not isinstance(answer, Mapping) or isinstance(n, bool) or not isinstance(n, int | float):
+        return None
+    for ev in answer.get("evidence") or []:
+        if not isinstance(ev, Mapping) or ev.get("kind") != "note" or not isinstance(ev.get("ref"), str):
+            continue
+        for m in _RANGE.finditer(ev["ref"]):
+            low, high = int(m.group(1)), int(m.group(2))
+            if high == n and 0 < high - low <= 2:
+                return f"{low}-{high}"
+    return None
+
+
+def with_onset_range(
+    text: str, rows: Iterable[Mapping[str, Any]], answers: Mapping[str, Any], language: str
+) -> str:
+    """Sim review r17 m3: the read-back's onset "5 ay önce" as "4-5 ay önce" when the onset count's own
+    reply gave that range (``range_said`` over the row's note, its evidence resolved to the patient's
+    words). Display only; the recorded number is unchanged."""
+    for r in rows:
+        unit = _ONSET_COUNTS.get(str(r.get("item_id")))
+        if unit is None or unit not in AGO.get(language, {}):
+            continue
+        n = (answers.get(str(r["item_id"])) or {}).get("value")
+        said = range_said(r, n)
+        if said is None:
+            continue
+        ranged = AGO[language][unit].format(n=said)
+        if ranged not in text:
+            text = text.replace(AGO[language][unit].format(n=_number(n, language)), ranged, 1)
+    return text
+
+
 def _onset_of(
     by_id: Mapping[str, Mapping[str, Any]], answers: Mapping[str, Mapping[str, Any]], lang: str
 ) -> tuple[str | None, set[str]]:
@@ -898,7 +940,7 @@ def _onset_of(
             continue
         same = amount_now == n and value_of("onset_unit") == unit
         if not same and amount_now is None and unit in AGO.get(lang, {}):
-            onset_text = AGO[lang][unit].format(n=_number(n, lang))
+            onset_text = AGO[lang][unit].format(n=range_said(answers.get(count_id), n) or _number(n, lang))
             same = True
         if same:
             skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
@@ -1128,6 +1170,14 @@ def _said_twice(is_yes: Any) -> set[str]:
 BRIEF_FINDINGS_MAX = 4
 #: The complaint's own presence answers named in the brief's first sentence.
 BRIEF_COMPLAINT_MAX = 3
+#: The brief's sentences at most (owner report 2026-12).
+BRIEF_SENTENCES_MAX = 5
+
+
+def _told_in_story(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> bool:
+    """Sim review r17 M9: the answer rests on the patient's story (its evidence names a story span)."""
+    evidence = (answers.get(item_id) or {}).get("evidence") or []
+    return any(isinstance(e, Mapping) and e.get("kind") == "narrative_span" for e in evidence)
 
 
 def brief_text(
@@ -1183,6 +1233,8 @@ def brief_text(
     # main symptoms, "Göğüs ağrısı", "Çarpıntı", "Kaşıntı") and the other symptoms, red flags first.
     complaint: list[tuple[bool, str]] = []
     others: list[tuple[bool, str]] = []
+    #: Sim review r17 M9: the findings the patient told in the story (the chief complaint's own words).
+    in_story: set[str] = set()
     said_twice = _said_twice(lambda i: i in by_id and value_of(i) == "yes")
     for item_id, r in by_id.items():
         item = pack.items[item_id]
@@ -1192,13 +1244,29 @@ def brief_text(
             continue
         into = complaint if item.section == "complaint" else others
         value = value_of(item_id)
+        told = _told_in_story(answers, item_id)
         if item.kind == "yes_no" and value == "yes":
-            into.append((item.red_flag, _lower_first(str(r["label_tr"]), lang)))
+            label = _lower_first(str(r["label_tr"]), lang)
+            into.append((item.red_flag, label))
+            if told:
+                in_story.add(label)
         elif item.kind == "multi_choice" and item_id in NOUN_LISTS and isinstance(value, list):
-            into += [(item.red_flag, w) for w in words(item_id, value)]
+            found = words(item_id, value)
+            into += [(item.red_flag, w) for w in found]
+            if told:
+                in_story.update(found)
+
+    # Sim review r17 M9: within the complaint's own answers the ones the story told come first, and a
+    # pain that only gates a minor module (``MINOR_COMPLAINT_MODULES``: the belly pain beside the
+    # hyperglycaemia picture, sign-off item 25) goes last whenever another complaint answer is named.
+    minor = {_lower_first(str(by_id[i]["label_tr"]), lang) for i in MINOR_COMPLAINT_MODULES if i in by_id}
+    lead_words = {w for _, w in complaint if w not in minor}
+
+    def rank(w: str) -> int:
+        return 2 if w in minor and lead_words else 0 if w in in_story else 1
 
     def first(found: list[tuple[bool, str]], n: int) -> list[str]:
-        return [w for _, w in sorted(found, key=lambda f: not f[0])][:n]
+        return [w for _, w in sorted(found, key=lambda f: (not f[0], rank(f[1])))][:n]
 
     out: list[str] = []
     # 1. Today's complaint first, by its signed labels: its presence answers, else where the pain is, else
@@ -1209,8 +1277,21 @@ def brief_text(
     # Sim review r16 m8: the same fold as the read-back ("sağ diz" beside "diz" names one site once).
     in_sites = {x for w in site_only for x in [w, *w.split()]}
     site_words = site_only + [w for w in location_words if w not in in_sites]
+    # Sim review r17 M9: when the complaint's own answers and the pain site were only answered to
+    # questions while the story told other findings ("çok su içmek, hep susamak" … "karın, biraz"), the
+    # findings the patient told come first, and the pain asked about after them, last, as room allows.
+    site_told = any(_told_in_story(answers, i) for i in ("pain_sites", "pain_location", "pain_present"))
+    story_first = bool(in_story) and not any(w in in_story for _, w in complaint) and not site_told
+    site_last = False
+    if story_first:
+        lead = [w for _, w in [*complaint, *others] if w in in_story][:BRIEF_COMPLAINT_MAX]
+        others = [f for f in [*complaint, *others] if f[1] not in lead]
+        out.append(say("yes", value=_join(lead, lang)))
+        site_last = bool(site_words)
     named = first(complaint, BRIEF_COMPLAINT_MAX)
-    if named:
+    if story_first:
+        pass  # the told findings lead; the pain site is read last (below)
+    elif named:
         out.append(say("yes", value=_join(named, lang)))
     elif site_words:
         out.append(say("pain_sites", value=_join(site_words, lang)))
@@ -1240,7 +1321,7 @@ def brief_text(
     named = first(others, BRIEF_FINDINGS_MAX)
     if named:
         out.append(say("yes_also" if out else "yes", value=_join(named, lang)))
-    # 4. Regular medicines and 5. allergies, as the summary rows (or the confirmed entries) read them.
+    tail: list[str] = []
     medicines = by_id.get("medicine_list")
     if medicines is not None and _clause(str(medicines["value_tr"])):
         entries = (lists or {}).get("medicine_list")
@@ -1248,8 +1329,10 @@ def brief_text(
             str(medicines["value_tr"])
         )
         regular = not _said_not_regular(value_of("current_medicines"), entries)
-        out.append(say("medicines" if regular else "medicines_said", value=text))
+        tail.append(say("medicines" if regular else "medicines_said", value=text))
     allergies = by_id.get("allergy_list")
     if allergies is not None and _clause(str(allergies["value_tr"])):
-        out.append(say("allergies", value=_clause(str(allergies["value_tr"]))))
-    return " ".join(out)
+        tail.append(say("allergies", value=_clause(str(allergies["value_tr"]))))
+    if site_last and len(out) + len(tail) < BRIEF_SENTENCES_MAX:
+        out.append(say("pain_sites", value=_join(site_words, lang)))
+    return " ".join([*out, *tail])

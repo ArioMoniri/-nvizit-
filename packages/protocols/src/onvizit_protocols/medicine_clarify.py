@@ -53,7 +53,7 @@ from .medicines import (
     near_start_distance,
     phonetic,
 )
-from .understand import KIN, edit_distance, reported_speech
+from .understand import edit_distance, has_kin, reported_speech
 
 __all__ = [
     "BLOOD_THINNER_CLASSES",
@@ -438,7 +438,7 @@ def described_entry(text: str) -> dict[str, Any] | None:
     keys = [t.key for t in _tokens(text)]
     if not keys or any(k in _NEGATION for k in keys) or denies_use(keys):
         return None
-    if any(KIN.match(k) for k in keys) or reported_speech(keys):
+    if has_kin(keys) or reported_speech(keys):
         return None  # someone else's medicine ("annem kullanıyor"), as the list reader leaves it out
     described = any(k.startswith(_MED_WORDS) for k in keys)
     short = len(keys) <= _SHORT_REPLY and any(_candidate(k) for k in keys)

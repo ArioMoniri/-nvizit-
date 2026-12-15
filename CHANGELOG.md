@@ -62,6 +62,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r17, reader** (`understand`, `edit_reading`, booth edits and the other-allergies reply). "biraz
+  bulanıyo sabahları, kusmadım" to the nausea item is a checked yes, no longer a confident no: another
+  symptom's negated verb never answers an item "no", and no "no" is confident beside an affirmed symptom verb
+  (C2). End-check edits: "çıkarken" is no removal word, an option said in full is never cut at its own "ya
+  da", and an edit that maps to the codes already held is `noted` with the words kept (M1). A multi-choice
+  option named by its head word ("merdiven") is read beside one said in full, checked (M2). Clear dialect
+  replies read checked instead of abstaining (nocturia, sudden severe pain with an explicit denial, the
+  reliever named after "yok", wet work) (M4). "yok başka yok" to "Başka alerjiniz var mı?" is stored as
+  "Yok", allergens already listed are not appended again (m1). "kusmuk ne?" alone is `not_understood`, so the
+  booth explains and asks again (m9).
+- **Sim review r17 (flow): story facts kept, staff level, itch-only questions.** M5: the story cue rules
+  (`narrative_fill`) tell getting up at night (`nocturia`), a pressing chest pain (`cp_character`
+  "pressure" from "baskı", "taş gibi"; a bare "sıkışıyor" stays asked), the reliever puffs a week
+  (`reliever_per_week`; a range on its safe, higher side) and stairs or walking making the pain worse
+  (`aggravating_activity`); a start said as a range of months ("1-2 aydır artti") fills `onset` (the amount is
+  never collapsed); "ne alakası var tansiyonla" tells no blood pressure. All pending facts for the end check; never a red flag, never from a denied, someone else's or
+  reported clause. m5: staff see GREEN marked
+  `red_flags_not_applicable` (not YELLOW `red_flags_not_asked`) only for an intake that ran to its end with
+  no red-flag item ever open or told; an empty, cut-short or finish-early intake, or an opened red-flag
+  module left unasked, still escalates. m6: an itch-only dermatology story covers the generic "a pain now"
+  question (`item_covered` rule `code:itch_only`).
+
+- **Sim review r17, records.** "aile hekimi" or "aile doktoru" no longer reads as a relative, so a medicine the family
+  doctor gave (e.g. a penicillin) is kept and reaches the Doktor dikkatine line; a nameless pill told beside a
+  condition or a named medicine stays as its own entry; the told illness list keeps every condition across turns;
+  staff see "Şu an X/10, en kötü Y/10"; a told onset range ("4-5 ay") is read back; small Turkish spelling fixes,
+  and the read-back names the told complaint first without stray fragments.
 - **The api refused to start after the audit-trail release.** `infra/scripts/gen-env.sh` filled the new blank
   `ONVIZIT_TSA_URL`, `TSA_USERNAME` and `TSA_PASSWORD` keys with random strings, and the settings check rejects a
   timestamp URL that is not http(s). The three keys now stay empty until a timestamp service is subscribed; CI

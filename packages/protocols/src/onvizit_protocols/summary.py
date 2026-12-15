@@ -149,6 +149,24 @@ def composed_value(
     return rendered
 
 
+#: Sim review r17 M7: staff-only wording (never shown to the patient) of a severity whose worst moment,
+#: stated in the same reply (``severity_peak``), is higher than now.
+_SEVERITY_NOW_PEAK = {"tr": "Şu an {now}/10, en kötü {peak}/10", "en": "Now {now}/10, at worst {peak}/10"}
+
+
+def staff_severity(item_id: str, answers: Mapping[str, Mapping[str, Any]], language: str) -> str | None:
+    """Sim review r17 M7: the staff row of ``severity`` when ``severity_peak`` is higher: "Şu an 0/10, en
+    kötü 7/10" (an episodic complaint, "şimdi yok ama merdivende 6 7 olur"). None otherwise (the row
+    reads as rendered). Staff voice only: the patient's rows and read-back keep the signed wording."""
+    if item_id != "severity" or language not in _SEVERITY_NOW_PEAK:
+        return None
+    now, peak = _value(answers, "severity"), _value(answers, "severity_peak")
+    numbers = all(isinstance(v, int | float) and not isinstance(v, bool) for v in (now, peak))
+    if not numbers or float(peak) <= float(now):
+        return None
+    return _SEVERITY_NOW_PEAK[language].format(now=_number(now, language), peak=_number(peak, language))
+
+
 #: Read-back lines another line already says (sim review r8 F15; display only, every item stays in its
 #: section): the onset's unit and amount once the onset line reads "3 gün önce"; the unit once the amount
 #: line does. ``pain_location`` is read in the ``pain_sites`` line when both are answered.
@@ -336,6 +354,8 @@ def build_patient_summary(
                 value_tr = composed_value(
                     item_id, render_value(item, answers[item_id]["value"], localized), answers, lang
                 )
+                if voice == "staff":
+                    value_tr = staff_severity(item_id, answers, lang) or value_tr
             elif status == "told_unconfirmed":
                 value_tr = told_text[item_id]
             else:

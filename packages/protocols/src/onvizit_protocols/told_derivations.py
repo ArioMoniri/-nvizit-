@@ -29,7 +29,15 @@ from typing import Any
 from .compiler import CompiledPack
 from .medicines import DIABETES_CLASSES
 
-__all__ = ["FEVER_FROM_C", "PAIN_ITEMS", "SAME_ANSWER", "same_site", "site_covers", "told_derivations"]
+__all__ = [
+    "FEVER_FROM_C",
+    "PAIN_ITEMS",
+    "SAME_ANSWER",
+    "itch_covers",
+    "same_site",
+    "site_covers",
+    "told_derivations",
+]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
 _SITE_TO_LOCATION = {"bel": "back", "boyun": "neck", "sag_ayak": "foot_ankle", "sol_ayak": "foot_ankle"}
@@ -307,6 +315,54 @@ def site_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ..
         ):
             out.append(("pain_location", ("pain_sites",)))
     return out
+
+
+#: Sim review r17 m6: the generic "a pain now" question and the itch item whose told or answered itch
+#: (``var``, ``gece_artar``; never ``yok``) covers it in an itch-only story.
+_ITCH_ITEM = "skin_itch"
+_ITCH_CODES = frozenset({"var", "gece_artar"})
+_PAIN_NOW = "pain_present"
+
+
+def itch_covers(pack: CompiledPack, state: Any, itch_only: bool) -> list[tuple[str, tuple[str, ...]]]:
+    """``[(item, by)]``: sim review r17 m6 (P2 "ağrı yok, kaşıntı var dedim ya"). When the story is an
+    itch with no pain word (``itch_only``: ``narrative_fill.itch_only_story``) and the itch is told or
+    answered, the generic "Şu anda vücudunuzun herhangi bir yerinde ağrı var mı?" does not fit the
+    complaint: the itch covers it. The API writes it as an ``item_covered`` event (P15); the engine
+    refuses a red flag, a derived item or a triage input (P6, P10). Never over an item answered, told,
+    skipped or ever asked; never during the end check or after RED."""
+    if (
+        not itch_only
+        or _field(state, "red") is not None
+        or _field(state, "final_check")
+        or _field(state, "screen") not in {"question", "confirm"}
+        or _ITCH_ITEM not in pack.items
+        or _PAIN_NOW not in pack.items
+        or pack.items[_PAIN_NOW].red_flag
+    ):
+        return []
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in _field(state, "pending_confirmations") or []
+        if isinstance(f, Mapping)
+    }
+    asked = {str(p.get("item_id")) for p in _field(state, "presented") or [] if isinstance(p, Mapping)}
+    taken = (
+        set(answers)
+        | set(told)
+        | set(_field(state, "skipped") or [])
+        | set(_field(state, "waived") or {})
+        | asked
+    )
+    itch = answers.get(_ITCH_ITEM, told.get(_ITCH_ITEM))
+    if (
+        itch not in _ITCH_CODES
+        or _PAIN_NOW in taken
+        or _PAIN_NOW not in set(_field(state, "active_items") or [])
+    ):
+        return []
+    return [(_PAIN_NOW, (_ITCH_ITEM,))]
 
 
 #: Sim review r14 M3/M4: the yes/no items that open a pain module (the generic pain block, the chest-pain,

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
@@ -437,8 +438,41 @@ def mark_clarify(
     if not out:
         found = mc.described_entry(text)
         out = [found] if found is not None else []
+    else:
+        out += _described_beside(text, out)
     for e, mode in zip(out, mc.clarify_modes(out), strict=True):
         e["clarify"] = mode
+    return out
+
+
+#: A pill said as one of its own ("hap", "tablet", "kapsül"), folded word starts.
+_PILL_STARTS = ("hap", "tablet", "kapsul")
+#: A list reply's own pieces: punctuation and "bir de" ("Ator; hap içiyorum", "tansiyonum var, hap içiyorum").
+_PIECE = re.compile(r"[.;,!?]+|\b(?:bi|bir)\s*de\b", re.IGNORECASE)
+
+
+def _described_beside(text: str, entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Sim review r17 M3: a piece of the reply that names no entry but describes a medicine of its own
+    ("Ator; hap içiyorum", "beyaz hap da içiyorum": a pill word) is a nameless entry to dig, next to the named
+    ones, so the medicine clarification asks for its name. A parenthesis is the note of the entry before it,
+    never a medicine of its own; a piece with any entry's word in it is that entry's."""
+    covered = {
+        t.key
+        for e in entries
+        for f in ("said", "heard", "name")
+        for t in med._tokens(str(e.get(f) or ""))  # noqa: SLF001
+    }
+    plain = re.sub(r"\([^()]*\)", " ", text)
+    out: list[dict[str, Any]] = []
+    for piece in _PIECE.split(plain):
+        keys = {t.key for t in med._tokens(piece)}  # noqa: SLF001
+        if not keys or keys & covered or any(e.get("said") == piece.strip() for e in out):
+            continue
+        if not any(k.startswith(_PILL_STARTS) for k in keys):
+            continue  # "ilacımı düzenli içiyorum" after a name speaks of that one
+        found = mc.described_entry(piece)
+        if found is not None and found["said"]:
+            out.append(found)
     return out
 
 

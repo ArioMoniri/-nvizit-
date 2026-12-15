@@ -38,9 +38,11 @@ from typing import Any, Literal
 import yaml
 
 from .icd10 import condition_of, valid_code
-from .understand import KIN, edit_distance, reported_speech
+from .understand import KIN, edit_distance, has_kin, reported_speech
 
 __all__ = [
+    "allergy_more_none",
+    "new_allergies",
     "ALLERGEN_CATEGORIES",
     "AMBIGUOUS_TR",
     "CATEGORY_TR",
@@ -977,7 +979,8 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
             used.add(i)
         else:
             for stem, code in _WHEN:
-                if k.startswith(stem):
+                # Sim review r17 C1: "geçen hafta" (last week), "geçerken" fold to a "gece" start.
+                if k.startswith(stem) and not (stem == "gece" and k.startswith(("gecen", "gecer"))):
                     if code not in when:
                         when.append(code)
                     used.add(i)
@@ -1260,9 +1263,10 @@ def _prefix(
     return PREFIX_SCORE, sorted(hits, key=lambda n: n[1])[:1]
 
 
+# Sim review r17 M3: a dialect or typed form ("bilmiyrum", "bilmeyrum", "hatırlamıyrum") too.
 _DONT_KNOW_NAME = re.compile(
     r"\b(?:adini|adi|ismini|ismi|isim)\b(?:\s+\w+){0,2}?\s+"
-    r"(?:bilmiyo\w*|bilmem|hatirlamiyo\w*|hatirlamam|aklimda\s+degil|unuttum)"
+    r"(?:bilm[iey]+y\w*|bilmem|hatirlam[iey]+y\w*|hatirlamam|aklimda\s+degil|unuttum)"
 )
 
 
@@ -1499,20 +1503,7 @@ def _medicine_anchors(
                 j = i + 1 + (i + 1 < len(toks) and keys[i + 1].startswith(("ilac", "hap", "igne")))
                 anchors.append(_Anchor(i, j, None, None, h.cls, "unknown", 0.0, "class_only"))
                 used.update(range(i, j))
-    # A class word right next to a name of that class says what the name is ("Yasmin doğum kontrol
-    # hapı"), never a second medicine.
-    named = [a for a in anchors if a.name is not None]
-    anchors = [
-        a
-        for a in anchors
-        if a.name is not None
-        or not any(
-            n.cls == a.cls
-            and (n.j <= a.i <= n.j + 1 or a.j <= n.i <= a.j + 1)
-            and not any(toks[k].brk for k in range(min(n.j, a.j), max(n.i, a.i) + 1) if k < len(toks))
-            for n in named
-        )
-    ]
+    anchors = _class_beside_name(toks, anchors)
     # 3. A name heard or spelled a little differently ("metformil", "kumadin"): the hand lexicon first;
     # revision 14, only when it has none, a long TİTCK name with the same first sound (always checked).
     singles = _hand_singles(lex)
@@ -1555,6 +1546,9 @@ def _medicine_anchors(
             )
         )
         used.add(i)
+    # Sim review r17 C1: the same for a name read fuzzily ("ventalin fısfıs", "mavi fısfıs ventalin"):
+    # the inhaler word is the form of the drug beside it.
+    anchors = _class_beside_name(toks, anchors, only="inhaler")
     # 4. "Adını bilmiyorum" in a clause with no medicine: an entry without a name.
     for c0, c1 in _clauses(toks):
         if any(c0 <= a.i < c1 for a in anchors) or not _DONT_KNOW_NAME.search(" ".join(keys[c0:c1])):
@@ -1563,7 +1557,14 @@ def _medicine_anchors(
         if before and max(before, key=lambda a: a.j).name is None:
             continue  # "tansiyon hapı, ama adını bilmiyorum": about the nameless entry just said
         c0 = _lead(keys, c0, c1)
-        anchors.append(_Anchor(c0, c1, None, None, None, "unknown", 0.0, "no_name"))
+        # Sim review r17 M3: "tansiyonum var, hap içiyorum adını bilmiyorum": the pill is of the condition
+        # the patient just named (a cue class word of the signed lexicon), class-only.
+        prev = [c for c in _clauses(toks) if c[1] <= c0]
+        cls = condition_class(keys[c0:c1], lex) or (
+            condition_class(keys[slice(*prev[-1])], lex) if prev else None
+        )
+        reason = "class_only" if cls else "no_name"
+        anchors.append(_Anchor(c0, c1, None, None, cls, "unknown", 0.0, reason))
         used.update(range(c0, c1))
     # 5. A word the lexicon does not know, said with a dose ("Xyzol 20 mg"): kept as said.
     for i, k in enumerate(keys):
@@ -1574,6 +1575,50 @@ def _medicine_anchors(
             anchors.append(_Anchor(i, i + 1, None, None, None, "unknown", 0.0, "not_in_lexicon"))
             used.add(i)
     return anchors
+
+
+#: A condition said as the patient's own: "var" or a "hasta-" word ("tansiyonum var", "şeker hastasıyım").
+_OWN_CONDITION = re.compile(r"^(?:var|vardi|hasta\w*)$")
+
+
+def condition_class(keys: Sequence[str], lex: MedicineLexicon) -> str | None:
+    """Sim review r17 M3: the medicine class of a condition the folded words ``keys`` name as the
+    patient's own ("tansiyonum var" → antihypertensive, "şeker hastasıyım" → antidiabetic): a one-word
+    cue class word of the signed lexicon (``class_hints`` with ``cue``) with "var" or "hasta-". None for a
+    relative's, a denied one, or none."""
+    if (
+        not keys
+        or has_kin(keys)
+        or any(k in _NEGATED for k in keys)
+        or not any(_OWN_CONDITION.match(k) for k in keys)
+    ):
+        return None
+    found = {
+        h.cls for h in lex.hints if h.cue and len(h.words) == 1 for k in keys if _with_suffix(k, h.words[0])
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def _class_beside_name(
+    toks: Sequence[_Tok], anchors: list[_Anchor], only: str | None = None
+) -> list[_Anchor]:
+    """A class word right next to a name of that class (one word between at most) says what the name is
+    ("Yasmin doğum kontrol hapı", "ventalin mavi fısfıs", "Ventolin sprey"), never a second medicine: the
+    class-only anchor is dropped. ``only``: that class alone (the inhaler's form word beside a name read
+    fuzzily; "tansiyon hapının adı belok" stays the class word the display links to Beloc)."""
+    named = [a for a in anchors if a.name is not None]
+    return [
+        a
+        for a in anchors
+        if a.name is not None
+        or (only is not None and a.cls != only)
+        or not any(
+            n.cls == a.cls
+            and (n.j <= a.i <= n.j + 1 or a.j <= n.i <= a.j + 1)
+            and not any(toks[k].brk for k in range(min(n.j, a.j), max(n.i, a.i) + 1) if k < len(toks))
+            for n in named
+        )
+    ]
 
 
 def _starting_at(lex: MedicineLexicon, key: str) -> list[_Name]:
@@ -1681,7 +1726,7 @@ def _about_someone_else(keys: Sequence[str], c0: int, c1: int) -> Literal["no", 
     (``understand.reported_speech``, sim review r6 R6-M4: "o da demir hapı mı içiyon dedi"), and does it
     also name the patient?"""
     words = keys[c0:c1]
-    if not any(KIN.match(w) for w in words) and not reported_speech(words):
+    if not has_kin(words) and not reported_speech(words):
         return "no"
     self_marker = any(w in _SELF for w in words) or any(
         a == "ben" and b in ("de", "da") for a, b in zip(words, words[1:], strict=False)
@@ -1852,6 +1897,39 @@ def allergen_display(name: str, said: str | None) -> str:
     return f"{name} ({words})"
 
 
+# Sim review r17 m1: the words of a "no other allergy" reply to "Başka alerjiniz var mı?" ("yok başka yok").
+_MORE_NONE_WORDS = frozenset(
+    "yok yoktur yoo hayir baska degil hic bir bi sey de da ki ya yani dedim demistim zaten onun bunun disinda"
+    " haricinde bu kadar o".split()
+)
+
+
+def allergy_more_none(text: str) -> bool:
+    """Sim review r17 m1: a reply to the other-allergies question that says only "none" ("yok başka yok",
+    "hayır, başka yok"): no-words, "başka" and glue, with at least one no-word. Never a not-knowing
+    ("bilmiyorum") nor a named allergen."""
+    words = [w for w in (t.key for t in _tokens(text)) if w]
+    return (
+        bool(words)
+        and any(w in {"yok", "yoktur", "yoo", "hayir"} for w in words)
+        and all(w in _MORE_NONE_WORDS for w in words)
+    )
+
+
+def new_allergies(text: str, listed: str, lexicon: Lexicons | None = None) -> list[Entry]:
+    """Sim review r17 m1: the allergies a reply to the other-allergies question names that the told list
+    ``listed`` does not hold already ("pisik ve toz dedim ya, başka yok" after "kedi, toz": none). Only
+    entries the lexicons name (a code or an ingredient)."""
+    have = {e.code or e.ingredient or (e.name or "").casefold() for e in parse_allergies(listed, lexicon)}
+    out: list[Entry] = []
+    for e in parse_allergies(text, lexicon):
+        key = e.code or e.ingredient or (e.name or "").casefold()
+        if key and key not in have:
+            have.add(key)
+            out.append(e)
+    return out
+
+
 def parse_allergies(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     """The allergies of ``text``: allergens against the allergen lexicon ("pamador" → Domates, "kedi tüyü
     ve toz", "arı sokunca şişiyorum"), drug allergies against the medicine lexicon as before
@@ -1936,6 +2014,9 @@ _JOINERS = frozenset("ve ile veya yada hem ayrica sonra".split())
 #: Word starts that say how or how long, never what ("iğnesine", "10 yıldır", "kullanıyom"): a part left
 #: with only these beside an entry adds nothing for staff.
 _MINOR_STARTS = ("igne", "surup", "damla", "yil", "sene", "hafta", "aydir", "kullan", "kez", "defa", "kere")
+#: Sim review r17 C1: an inhaler's form word ("ventalin fısfıs", "Ventolin sprey", "pompa") says how the
+#: named drug is taken, never a part of its own.
+_FORM_STARTS = ("fisfis", "sprey", "pompa", "inhaler")
 
 
 #: Sim review r12 M8: how the patient talks, never a list entry: an address ("kızım", "evladım") and a
@@ -2028,6 +2109,7 @@ def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str
             and k not in _ONES
             and k not in _TENS
             and not k.startswith(_MINOR_STARTS)
+            and not (k.startswith(_FORM_STARTS) and covered)
             and not any(_with_suffix(k, c) for c in covered if len(c) >= 3)
         ]
         if not rest or says_not_known(words):
@@ -2103,6 +2185,7 @@ def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, 
             kept.pop(0)
         while kept and edge(kept[-1]):
             kept.pop()
+        kept = _without_gave_tail(kept)
         if not kept or all(t.key in _NAME_WORDS for t in kept):
             continue
         note = " ".join(m.group()[t.start : t.end] for t in kept)
@@ -2114,6 +2197,27 @@ def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, 
         if (content and (unmatched_parts(note, dicts) or says_not_known(note))) or timed:
             out.append((m.start(), m.end(), note))
     return out
+
+
+#: Sim review r17 M3: "verdi", "veriler", "veriyorlar" (gave); the take verbs and glue that may follow it.
+_GAVE = re.compile(r"^ver(?:d|i|iy|ey|mis)\w*$")
+_TAKE_TAIL = re.compile(r"^(?:ic(?:iy|ey|er|ti|mis)|al(?:iy|ey|ir|di)|kullan)\w*$")
+_TAIL_GLUE = frozenset("onu onlari bunu bunlari sunu de da ben".split())
+#: Who gave it ("kalp doktoru verdi", "aile hekimi verdi"): kept with the verb.
+_GIVER = ("doktor", "hekim", "kardiyolog", "dahiliye", "uzman", "hoca", "eczaci", "hastane", "asm")
+
+
+def _without_gave_tail(kept: list[_Tok]) -> list[_Tok]:
+    """Sim review r17 M3: a note ending in a "gave … I take it" clause with no one named ("kolesterol
+    ilacı veriler onu da içiyorum") keeps only what it says of the medicine ("kolesterol ilacı"); "kalp
+    doktoru verdi" keeps who gave it, and anything else after the verb ("hâlâ içiyorum") keeps it all."""
+    keys = [t.key for t in kept]
+    at = next((v for v in range(len(keys) - 1, -1, -1) if _GAVE.match(keys[v])), None)
+    if at is None or at == len(keys) - 1 or at == 0:
+        return kept
+    if not all(k in _TAIL_GLUE or _TAKE_TAIL.match(k) for k in keys[at + 1 :]):
+        return kept
+    return kept[: at + 1] if keys[at - 1].startswith(_GIVER) else kept[:at]
 
 
 def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None = None) -> str:
