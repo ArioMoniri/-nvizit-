@@ -179,9 +179,10 @@ it, absent on older servers):
 When triage turns RED the staff alert goes out at once, exactly as before (the rules-triage MEDLOG record that
 feeds the ops safety view and `/internal/ops/red`, `red.staff_handoff`, `onvizit_api_red_triggers_total`), in
 the same request that recorded the deciding answer. The API then appends the engine event
-`red_core_started { slots, max_questions, skip_told }` (slots: the core list of `onvizit_protocols.red_core`,
-filtered to the session pack's existing signed, non-red-flag items; `max_questions` 6; `skip_told`: the list
-items passed over while told) and the screen becomes `red_core`: `question` is the next core item, `red` is
+`red_core_started { slots, max_questions, skip_told, skip_listed }` (slots: the core list of
+`onvizit_protocols.red_core`, filtered to the session pack's existing signed, non-red-flag items; `max_questions`
+6; `skip_told`: the list items passed over while told; `skip_listed`: `current_medicines` passed over once
+`medicine_list` is answered with entries) and the screen becomes `red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
 skipped or waived: `age_years`, `sex`, `allergies`, `allergy_list`, `current_medicines`, `medicine_list`,
 `chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `pregnancy`; list items and `pregnancy`

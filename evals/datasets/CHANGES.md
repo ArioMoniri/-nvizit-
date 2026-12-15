@@ -12,6 +12,13 @@ yatıyom, düz yatamıyom" is orthopnoea), `r20-04` (C8: a headache that starts 
 `r20-05` (C9: navel pain moved to the lower right without the word "karın"), `r20-06` (C11: "midem bulanıyo"
 is the urology nausea item) and `r20-07` (an own fall is a recent injury; "bayılmadım" is a told "no" for the
 faint before the fall).
+## 2026-12-15 — sim review r20, reader
+
+New rules-layer cases from the round-20 transcripts (no gold label changed): `r20r-01`–`r20r-03` (C4: a medicine
+of the signed lexicon named to the regular-medicine question is a checked yes whatever its efficacy; "ilaç yok"
+stays a no), `r20r-04`–`r20r-06` (C5: a side word drops the mirror option; "sol bilek" is the left hand or
+wrist; "iki bileğim" is both), `r20r-07` (C12: "ihtimal ne demek" is set aside, the rest is the answer),
+`r20r-08` ("başka yok" never adds another chronic illness) and `r20r-09` ("bildiğim kadarıyla" hedges a no).
 
 ## 2026-12-15 — sim review r19, story reader
 

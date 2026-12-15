@@ -99,7 +99,12 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
-from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
+from onvizit_protocols.red_core import (
+    RED_CORE_LISTED,
+    RED_CORE_MAX_QUESTIONS,
+    RED_CORE_TOLD_LISTS,
+    red_core_plan,
+)
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
     brief_with_list_rows,
@@ -656,6 +661,7 @@ class BoothService:
                     "slots": red_core_plan(pack),
                     "max_questions": RED_CORE_MAX_QUESTIONS,
                     "skip_told": list(RED_CORE_TOLD_LISTS),
+                    "skip_listed": dict(RED_CORE_LISTED),
                 },
             )
             if get(loaded.state, "screen") == "red_core":

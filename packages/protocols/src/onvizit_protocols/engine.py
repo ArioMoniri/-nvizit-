@@ -269,6 +269,8 @@ class _Acc:
     core_closed: str | None = None
     #: Sim review r12 M8 (``red_core_started.skip_told``): list items passed over while told.
     core_skip_told: frozenset[str] = frozenset()
+    #: Sim review r20 (``red_core_started.skip_listed``): a yes/no passed over once its list is answered.
+    core_skip_listed: dict[str, str] = field(default_factory=dict)
     #: Items passed over as not applicable (``AnswerRecorded.not_applicable``) → the denied premise item
     #: (None: the pack has none). A "yes" recorded for that premise puts the item back in the questions.
     premise_skips: dict[str, str | None] = field(default_factory=dict)
@@ -319,6 +321,15 @@ def _active_s(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
     if start is None or end is None:
         return 0.0
     return (end - start).total_seconds() - _paused(acc, start, end)
+
+
+def _listed(acc: _Acc, item_id: str | None) -> bool:
+    """Sim review r20: ``item_id`` (a list item) is answered with entries: a value that is no "unknown"
+    and no "none"."""
+    if item_id is None or item_id not in acc.answers:
+        return False
+    value = acc.answers[item_id].get("value")
+    return value not in (None, "", "unknown", "none", "hicbiri", [])
 
 
 def _iso(t: datetime | None) -> str | None:
@@ -802,6 +813,7 @@ class SessionEngine:
                     acc.core_slots = [slot for slot in slots if slot]
                     acc.core_max = e.max_questions
                     acc.core_skip_told = frozenset(e.skip_told)
+                    acc.core_skip_listed = dict(e.skip_listed)
                     acc.core_started_at = e.at
             case ev.RedCoreEnded():
                 if acc.core_slots is None:
@@ -1586,6 +1598,8 @@ class SessionEngine:
                 continue
             if any(i in acc.core_skip_told and i in told for i in slot):
                 continue  # sim review r12 M8: the list is told already; staff see it unconfirmed
+            if any(_listed(acc, acc.core_skip_listed.get(i)) for i in slot):
+                continue  # sim review r20: "Hangi ilaçları …" answered; the yes it implies is not asked
             for i in slot:
                 module = pack.items[i].module
                 if module is None or module in modules or i in opened:

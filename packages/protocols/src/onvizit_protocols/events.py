@@ -295,6 +295,9 @@ class RedCoreStarted(_Base):
     max_questions: StrictInt = Field(ge=0, le=12)
     #: Sim review r12 M8: list items passed over while a told (pending) fact names them. Old logs: none.
     skip_told: list[StrictStr] = Field(default_factory=list)
+    #: Sim review r20 (major): ``{yes/no item: list item}``: the yes/no passed over once its list is
+    #: answered with entries ("Hangi ilaçları …" answered: the patient takes medicines). Old logs: none.
+    skip_listed: dict[StrictStr, StrictStr] = Field(default_factory=dict)
 
 
 class RedCoreEnded(_Base):
