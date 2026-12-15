@@ -3,6 +3,16 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r19, story reader
+
+New rules-layer story cases from the round-19 transcripts (no gold label changed): `r19-01` (C1: "karnım
+ağrımaya başladı" is no headache; M5: the belly pain moved from the navel to the lower right), `r19-02` (M3: a
+headache worse every week, blurred vision), `r19-03` (M3: swollen feet that do not fit the shoes), `r19-04`
+(M1, m9: a told pregnancy with spotting is the pregnancy bleeding red flag, the pregnancy and the sex),
+`r19-05` (M1: exertional chest pain, then an episode at rest, is the crescendo red flag; M3: a father's heart
+attack at 60 is another family illness by the signed "early" bounds) and `r19-06` (a denied bleeding tells
+nothing).
+
 ## 2026-12-15 — pack revision 16 (sign-off item 6)
 
 ### Gold changes

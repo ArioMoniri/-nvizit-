@@ -76,6 +76,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r19, story reader (rules only):** "karnım ağrımaya başladı" is no headache: the head must be
+  said as a word ("baş", "başım", "başımda" …), never "başla-"; `ha_valsalva` joins the items told only beside a
+  headache (C1). New story stems for a headache worse every week, blurred vision ("gözüm bulanıklaşıyo"),
+  swollen feet ("ayakkabıya sığmıyo") and a relative's heart attack, stent or bypass (`early_heart`, or
+  `other` when the age said is past the signed bounds) (M3). Told red flags across clauses: a pregnancy told
+  anywhere plus spotting is `preg_vaginal_bleeding`, an exertional chest pain plus a later episode at rest is
+  `cp_crescendo`, so the staff story alert fires at the story stage; only ever a checked "yes" (M1). The belly
+  pain's place and its move to the lower right (`abd_location`, `abd_migration`) and vomiting in a belly story
+  (M5); a gestational age is no onset (M8); chills and fever clauses stay in the complaint (m5); the
+  read-back starts with the complaint's site and the symptom the story told first, and a sided hip is the
+  pack's own hip site (m7); "hamileyim" tells the pregnancy and the sex, checked (m9).
+
 - **Sim review r18, negation (rules only):** a medicine name is never a negated verb, also as heard
   ("kumadin" for Coumadin read like "-madı" and stored "no regular medicines"); a name with "dedim ya" / "X
   için" is a checked yes plus the entry; staff see a conflict (`said: "story_list"`) when a told medicine list
