@@ -5269,7 +5269,9 @@ class BoothService:
                 if item.get("status") not in {"answered", "unknown"}:
                     continue
                 evidence = [e for e in item.get("evidence") or [] if isinstance(e, dict)]
-                narrative = any(e.get("kind") in ("narrative_span", "audio_segment") for e in evidence)
+                narrative = any(
+                    e.get("kind") in ("narrative_span", "reply_span", "audio_segment") for e in evidence
+                )
                 implied = any(e.get("kind") == "implied" for e in evidence)
                 item["source"] = "narrative" if narrative else "implied" if implied else "answer"
                 item["confirmed"] = True  # the engine records an answer only after confirmation

@@ -973,7 +973,7 @@ read-back and done screens.
 {
   "sections": [
     { "section_id": "complaint", "title_tr": "Şikâyetiniz", "items": [
-        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span|audio_segment|note", "ref": "string" } ] } ],
+        { "item_id": "string", "label_tr": "string", "value_tr": "string", "status": "answered|not_asked|unknown|skipped|told_unconfirmed", "evidence": [ { "kind": "answer|narrative_span|reply_span|audio_segment|note|implied", "ref": "string" } ] } ],
       "approved": false, "clip_url": "string|null" }
   ],
   "readback_text_tr": "the story brief: an anamnez-style paragraph to be read aloud, in the session language",

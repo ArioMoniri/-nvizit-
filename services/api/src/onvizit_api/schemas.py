@@ -123,6 +123,9 @@ class ListEntry(BaseModel):
             # the list-name lane's lexicon name (checked) / the patient's own words, not verified
             "model",
             "unverified",
+            # revision 14: a vague condition word ("kalp") the booth asks "Hangisi?" about (sim review r19
+            # M6: "kalp var tansiyon var" failed the interpret response without it)
+            "vague",
         ]
         | None
     ) = None

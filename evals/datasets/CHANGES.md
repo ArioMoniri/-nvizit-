@@ -15,6 +15,15 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
   values unchanged. Pack revision 16 (item 6, sim review r17 M2) makes "merdiven", "merdivende" and "basamak"
   signed aliases of the stairs option, so it is read in full, no longer from its head word alone.
 
+## 2026-12-15 — sim review r19, reader
+
+New rules-layer cases from the round-19 transcripts (no gold label changed): `r19r-01`–`r19r-03` (M2: a "no"
+naming the asked item's subject, or a bare "no" off a red flag, beside another finding is a checked no),
+`r19r-04`–`r19r-05` (M2: a bare "yok" on a red flag, and "birden olmadı" on the worst-headache flag whose signed
+deny-cue row lists "birden" as a finding, still abstain), `r19r-06`–`r19r-07` (M6: a named chronic condition is
+a yes, a "başka bilmiyorum" tail about other illnesses), `r19r-08` (m1: "sabahları" is a peak cue, the number
+for now first) and `r19r-09` (M7: "böğrün" is never the chest).
+
 ## 2026-12-15 — sim review r18, negation
 
 New rules-layer cases from the round-18 transcripts (no gold label changed): `r18n-01`–`r18n-03` (C1: a

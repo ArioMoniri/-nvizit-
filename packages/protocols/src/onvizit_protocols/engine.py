@@ -494,7 +494,14 @@ class SessionEngine:
             return [{"kind": "implied", "ref": fact.text_ref}]  # the answer that stated it
         out: list[dict[str, str]] = []
         for part in [fact, *fact.parts]:
-            kind = "audio_segment" if part.voice else "narrative_span"
+            # Sim review r19 m10: words of a reply to another question are a reply span, not the story.
+            kind = (
+                "audio_segment"
+                if part.voice
+                else "reply_span"
+                if part.origin == "reply"
+                else "narrative_span"
+            )
             out += [{"kind": kind, "ref": f"{part.text_ref}#{s['start']}-{s['end']}"} for s in part.spans]
         return out
 
