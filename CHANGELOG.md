@@ -55,6 +55,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 16 (owner-approved, 2026-12-15).** The 18 items drafted from the simulation reviews of rounds 17
+  and 18 ("Approve all 18"), signed by roles only (the clinician, the pharmacist and Vivax Teknoloji) on the
+  clinical owner's instruction (docs/review/clinical-signoff-r16-2026-12-15.md, content/packs/SIGNOFF.md). New
+  YELLOW rules: uncontrolled asthma, a swollen joint with fever, fever with flank pain or chills in urology, the
+  right-lower-quadrant pattern, an injury on a blood thinner from 65 or with a head strike, and itching, rash or
+  swelling after a medicine from the allergy group; the raised-pressure headache rule also fires on a progressive
+  headache and lists the answers that made it fire. New questions: joint fever, head strike and fainting in a
+  fall, medicine reaction, fever and chills in urology, and record-only department history (ENT, cardiology,
+  urology). A GI bleed with a bleeding-risk medicine gives a staff check line (medicine checks 1.2.0). Bearing
+  weight only with help is a checked "no"; "sızlama" is a pain quality; gradual-onset replies to the
+  thunderclap questions are a checked "no" in neurology, neurosurgery and internal medicine; new pain sites,
+  labels and a no-fever wording for the neck question. The booth's static fallback never asks a capped
+  discriminator of a mild secondary pain. No RED or YELLOW rule was lowered or removed.
+
+- The story reader names the throat ("boğazım ağrıyor") as the new "Boğaz" pain site where the pack lists it, no longer "Diğer".
 - **Research access is the admin role** (owner decision 2026-12-14). The "Araştırma" transcripts and
   voice-converted clips are read by `platform_operator`; the `researcher` role is removed from the ops realm,
   ops-web, services/metrics and services/api. Consent check, per-view and per-play audit, ethics reference

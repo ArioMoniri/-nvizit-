@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–14: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 14 (lexicons and one UI string) by the pharmacist and the clinician (roles only) on the clinical owner's instruction; revision 15 by the clinician, the pharmacist (medicine and allergen items) and Vivax Teknoloji (roles only) on the clinical owner's instruction |
-| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–14); 2026-12-14 (revision 15) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–14: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 14 (lexicons and one UI string) by the pharmacist and the clinician (roles only) on the clinical owner's instruction; revision 15 by the clinician, the pharmacist (medicine and allergen items) and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 16 by the clinician, the pharmacist (medicine items 3, 13 and 15) and Vivax Teknoloji (roles only) on the clinical owner's instruction |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–14); 2026-12-14 (revision 15); 2026-12-15 (revision 16) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 15).** Every shipped pack hash is in the signed table, signed off by
+**Signed (revision 16).** Every shipped pack hash is in the signed table, signed off by
 `Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
 revision 7 on 2026-12-11 with clinician review, revision 8 on 2026-12-11 (the round-4 rows signed by the
 pharmacist, the clinician and Vivax Teknoloji, see
@@ -35,6 +35,7 @@ pharmacist row); see "Lexicons, decision tables, DDx weights, staff text and UI 
 Revision 13 (2026-12-13) builds the clinical owner's approved changes from the sim review of 2026-12-13 (headache raised-pressure questions, dermatology likelihoods and wet work, the RED scripts, a medicine brand spelling, the body-site lexicon, an orthopaedic joint-swelling question and a staff pre-alert) in the roles of revision 11 (the clinician, the pharmacist for the medicine lexicon line, and Vivax Teknoloji); see "Lexicons, decision tables, DDx weights, staff text and UI strings — revision 13" below.
 Revision 14 (2026-12-13) signs the clinical owner's "full lists + codes" instruction: the TİTCK licensed medicines list with ATC codes, ICD-10 codes on the conditions, and the follow-up for vague answers, in the roles of the pharmacist and the clinician; no pack changed; see "Lexicons, staff codes and UI strings — revision 14" below.
 Revision 15 (2026-12-14) builds the consolidated list of 35 items the clinical owner approved on 2026-12-14 ("sign off approved"), in the roles of the clinician, the pharmacist (medicine and allergen items) and Vivax Teknoloji; see [docs/review/clinical-signoff-r15-2026-12-14.md](../../docs/review/clinical-signoff-r15-2026-12-14.md) and "Packs, lexicons, decision tables, staff text and UI strings — revision 15" below.
+Revision 16 (2026-12-15) builds the list of 18 items the clinical owner approved on 2026-12-15 ("Approve all 18"), drafted from the simulation reviews of rounds 17 and 18, in the roles of the clinician, the pharmacist (medicine items 3, 13 and 15) and Vivax Teknoloji; see [docs/review/clinical-signoff-r16-2026-12-15.md](../../docs/review/clinical-signoff-r16-2026-12-15.md) and "Packs, lexicons, decision tables and staff text — revision 16" below.
 
 ## Signed pack hashes
 
@@ -329,6 +330,31 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `32d08774aae30b995b34515ba4d0dc89d74db7a82ce771c138402cd94b078a1f` |
 | `tibbi_onkoloji` | `a20cca723bb11895cc2aec59a26c62b569d18068e7e89aca9f62485e0c540e7c` |
 | `uroloji` | `29ec66e326c63e740b2a74801f99a2bf8ad4b1433088c59796db89fd37e3cd9f` |
+| `beyin_cerrahisi` | `604d1d5db618001bf9848a787c864b25b9afaf3d04c2153a6bc2e0a7973aabf7` |
+| `dahiliye` | `cb268fd0ca1a876e39c8db1242d547fe0bad87c9ab599c49eacdda87d684b813` |
+| `dermatoloji` | `ce475fef243dfddcd5309da533d85d0196fe31c14addab6576a2aad932925990` |
+| `dis_hekimligi` | `f856018a129604e60a6724ae13861ad1274cf9e5ce97fcae533f3bbab0866ad2` |
+| `endokrinoloji` | `37b7039df743b248a3898ae7dc208e5940e31dfd2b197e4fa94e05a7a4167c2d` |
+| `enfeksiyon_hastaliklari` | `557c780572e626f0c23f48359cfbf8156e2f44d1dce5302cd2755ba30e83e148` |
+| `fiziksel_tip_rehabilitasyon` | `5cde87464491954610483cc4a4eb84ad63e2cfa1b9c89faa9e8f11ef9b5eeb0f` |
+| `gastroenteroloji` | `512af0bc64a00d326fd8b1a2998159c3bb26ad574f964c60e40580fa01d03af4` |
+| `genel` | `78dd4e94268e258aeb26d18736501622f5ca20ad6d922d8e3c8c98b102cbf24a` |
+| `genel_cerrahi` | `d3ef4b3aefc6a07887160cf673a1b98729a0f348a82c3f763a5268b249750643` |
+| `gogus_hastaliklari` | `1db95bb3f9e0da60bc9f67f937ad858e0184e41d816d50d3b5aecd753aaeb6a9` |
+| `goz_hastaliklari` | `e0f0ab27f24415e7325e544acf32bf3d9a461d0a6473eec2d3c2c64e81614635` |
+| `hematoloji` | `9b592bc310329321b5b544bed7a7ef53a5ee4dde1abd164ab382931a30340ace` |
+| `kadin_dogum` | `b7eaf895e482a021c2ff15d1b3b1fda21fdc87b7d27a16368a2316aec09c1db9` |
+| `kalp_damar_cerrahisi` | `c89e570202afb196e44dcc5f472417d11bf907b3fbccf7093dd100e728136824` |
+| `kardiyoloji` | `aca730525ada9ec6b8425e8942b4896c69d9300ad026f66ba6dc42d8fbf42534` |
+| `kulak_burun_bogaz` | `154cdc4f4912dfe7aa9c7bebda0317bdf5ef54bfc3417787db1126699b390f5e` |
+| `nefroloji` | `6260b5b5bd60e4661c6e6ae0700282d51b508ec3c39e1c23f8eb4e87c85ad5d9` |
+| `noroloji` | `27f3ad8ecca87e0c766ecb21761badbbf1c0b15dbd4ea78645d814581d2a415a` |
+| `ortopedi` | `ba40777b4c6c4e566925879b776dbe67d7977b5267f460ed1c68073bfcf5bc22` |
+| `plastik_cerrahi` | `7be8dc5405ad236a79a51a3ebc61c83b2d5de0f9cd34cdbb9b9915686e480ac4` |
+| `psikiyatri` | `7b9a6c606925a5c01afccab4177c6198d8085ee13a80dedac625093dacfe12ed` |
+| `romatoloji` | `934a68d423970c8b7e62d01364dba05e34c173f93492d1ef557a50499c840ee9` |
+| `tibbi_onkoloji` | `a95ed3f9277acfbd1bb479a7138e6bc48222ac9f8057708d289da90290425f47` |
+| `uroloji` | `031ff21db884c673a13108a1d47dc939d239291b060ce8985a668ba7645ab445` |
 
 ## Pending re-signoff
 
@@ -357,6 +383,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 13 | Sim review of 2026-12-13, changes approved by the clinical owner: (1) headache: new T2 items `ha_morning_worse`, `ha_vomiting`, `ha_visual` in `ddx_headache`, asked after `ha_progressive` and `ha_pattern_change`, added to the protected row `p_ha_raised_pressure`; `ha_progressive` T1 in noroloji and beyin_cerrahisi; new YELLOW `y_ha_new_pattern_raised_pressure` (a changed headache with any raised-pressure answer yes or unknown); DDx features for the new items. (2) Dermatology decision table likelihoods for the seven skin items; `skin_wet_work` required when `skin_sites` names a hand (`p_skin_wet_work_hand`). (3) Every RED script opens with "Görevliye haber verildi." (the staff are already told) in all four languages. (4) Medicine lexicon: "glukofen"/"glikofen" read as Glucophage (metformin), signed by the pharmacist. (5) Body-site lexicon v0.4.0 (draft): "iki elde de", "parmak arası". (6) ortopedi: new T2 `joint_swelling` with decision-table likelihoods. (7) Staff pre-alert for an unconfirmed red flag told in the story (staff wording only). No RED or YELLOW rule was lowered or removed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
 | 14 | The clinical owner's "full lists + codes" instruction of 2026-12-13: (1) the public TİTCK licensed medicines list (Ruhsatlı Beşeri Tıbbi Ürünler Listesi, published 2026-12-11) imported as `content/lexicon/medicines_titck_tr.yaml` by `scripts/gen_titck_medicines.py`, brands only, the hand lexicon authoritative; (2) WHO ATC codes on every medicine (`medicines_tr.yaml` 1.1.0) and WHO ICD-10 categories on every condition (`conditions_tr.yaml` 1.1.0, new common chronic conditions); (3) a follow-up for vague answers: the class words ("kalp ilacı", "tiroit ilacı", ...) offer medicines by ATC class, the organ words ("kalp", "tiroit", "böbrek", "karaciğer", "romatizma", "akciğer") ask "Hangisi? Bilmiyorsanız da olur." with the signed condition names; (4) staff see the ATC and ICD-10 codes, the patient never does. No pack, question, RED or YELLOW rule changed; P6 holds | `Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction (pharmacist and clinician, roles only) |
 | 15 | The consolidated list of 35 items approved by the clinical owner on 2026-12-14 ("sign off approved"; docs/review/clinical-signoff-r15-2026-12-14.md, one row per item with the exact default), built as proposed, a question read as its "yes" answer. Safety: an allergy-group clash between a medicine and an allergy asks the current-reaction red flags (`allergy_hives`, `sudden_face_swelling`, `breathless_at_rest`, RED, script `s_red_allergy`) and is YELLOW at least (`y_allergy_group_clash`); a T1 input that would complete a half-armed RED rule is asked first (`red_completion`); exertional chest pain relieved by rest protects `cp_radiation` and `cp_duration` (`p_cp_exertional_core`). Gating: the bleeding screen only with injury, bleeding or a blood thinner (staff view keeps it; asked always in hematoloji), the cardiometabolic screen last under 40 outside kardiyoloji, endokrinoloji and nefroloji (`order_last`), `periods_stopped` from 45 or with a gynaecological complaint, four `why_tr` lines. New questions: `ha_nausea`, the asthma-control items, `nocturia`, `dry_mouth`, `polyphagia`, `wheeze`, `severity_worst`, `allergy_more` (adds to the allergy list), `chronic_cough`, `aggravating_activity`. Wording, options, lexicons, decision tables, staff notes and UI strings as listed in the revision-15 section. No RED or YELLOW rule was lowered or removed; every new red flag has a RED rule and a script; P6 holds for every red flag (the bleeding screen's narrowing is the owner's approved item 4) | `Vivax Teknoloji`, 2026-12-14, on the clinical owner's instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
+| 16 | The list of 18 items approved by the clinical owner on 2026-12-15 ("Approve all 18"; docs/review/clinical-signoff-r16-2026-12-15.md, one row per item, old → new), drafted from the simulation reviews of rounds 17 and 18. Escalation only: YELLOW `y_asthma_uncontrolled`, `y_joint_fever`, `y_uro_fever_flank`, `y_abd_rlq_pattern`, `y_abd_rlq_fever`, `y_injury_blood_thinner`, `y_allergy_drug_reaction`; `y_ha_new_pattern_raised_pressure` also on `ha_progressive` and `ha_nausea`. New questions: `joint_fever`, `fall_head_strike`, `fall_fainted`, `allergy_drug_reaction`, `chills`, `fever_present` in uroloji, and record-only department history (KBB, kardiyoloji, uroloji). Staff text: `{yanitlar}` in the raised-pressure note, the GI-bleed × bleeding-risk medicine check (`medicine_checks_tr.yaml` 1.2.0). Reader: help to bear weight is a checked no, "sızlama" is a pain quality, gradual-onset deny cues. Options, labels and wording as listed in the revision-16 section; item 9 kept as is (owner decision). No RED or YELLOW rule was lowered or removed; no red flag was added or changed | `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -816,6 +843,79 @@ for the item.
 by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of the clinical owner: `i18n/ar/beyin_cerrahisi.yaml`, `i18n/ar/common.yaml`, `i18n/ar/dahiliye.yaml`, `i18n/ar/ddx_abdominal_pain.yaml`, `i18n/ar/ddx_headache.yaml`, `i18n/ar/dermatoloji.yaml`, `i18n/ar/gastroenteroloji.yaml`, `i18n/ar/hematoloji.yaml`, `i18n/ar/kadin_dogum.yaml`, `i18n/ar/noroloji.yaml`, `i18n/en/beyin_cerrahisi.yaml`, `i18n/en/common.yaml`, `i18n/en/dahiliye.yaml`, `i18n/en/ddx_abdominal_pain.yaml`, `i18n/en/ddx_headache.yaml`, `i18n/en/dermatoloji.yaml`, `i18n/en/gastroenteroloji.yaml`, `i18n/en/hematoloji.yaml`, `i18n/en/kadin_dogum.yaml`, `i18n/en/noroloji.yaml`, `i18n/ru/beyin_cerrahisi.yaml`, `i18n/ru/common.yaml`, `i18n/ru/dahiliye.yaml`, `i18n/ru/ddx_abdominal_pain.yaml`, `i18n/ru/ddx_headache.yaml`, `i18n/ru/dermatoloji.yaml`, `i18n/ru/gastroenteroloji.yaml`, `i18n/ru/hematoloji.yaml`, `i18n/ru/kadin_dogum.yaml`, `i18n/ru/noroloji.yaml`.
 
 **Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
+(`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
+
+## Packs, lexicons, decision tables and staff text — revision 16
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-15 on the clinical owner's instruction. After seeing the
+list of 18 items drafted from the simulation reviews of rounds 17 and 18, the clinical owner answered on
+2026-12-15: "Approve all 18". Each item is built as drafted; on item 9 the owner kept the current readings (9a "yok,
+bilmiyorum öyle bir şey" to allergies stays unknown; 9b an inhaler range is read as the higher number). Signed in the
+roles of the clinician, the pharmacist (the medicine items: 3, 13 and 15) and Vivax Teknoloji (the translations). No
+person's name is recorded on anyone's behalf, and no review beyond this approval is claimed. Every new
+patient-facing text is in the files below and signed here; no text is generated by a model. The old and new text of
+every item, one row per item, with its status, is in
+[docs/review/clinical-signoff-r16-2026-12-15.md](../../docs/review/clinical-signoff-r16-2026-12-15.md).
+
+**Packs.** `common` 0.1.8, `dahiliye` 0.1.7, `ddx_abdominal_pain` 0.1.4, `ddx_headache` 0.1.4, `dermatoloji` 0.1.6,
+`gogus_hastaliklari` 0.1.5, `kardiyoloji` 0.1.7, `kulak_burun_bogaz` 0.1.4, `ortopedi` 0.1.6, `uroloji` 0.1.4. Every
+new number carries `signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}`: the asthma thresholds
+(3 reliever uses a week, 1 night a week), the acute-abdomen window (4 days) and the age for a fall on a blood thinner
+(65). `common_cocuk` and `pediatri` are unchanged.
+
+**1. Escalation (items 1, 2, 4, 10–13, 15).** gogus_hastaliklari YELLOW `y_asthma_uncontrolled` (no controller and
+reliever ≥ 3 a week or night waking ≥ 1 a week), note "Kontrolsüz astım bulguları (GINA)", protected row
+`p_asthma_history`. ddx_headache `y_ha_new_pattern_raised_pressure`: gate `ha_pattern_change` or `ha_progressive`,
+`ha_nausea` added (also in `p_ha_raised_pressure`), note "Kafa içi basınç artışı bulguları: {yanitlar}". ortopedi
+`y_joint_fever` ("Eklem şişliği ile ateş: septik artrit açısından değerlendirin") and `y_injury_blood_thinner` ("Kan
+sulandırıcı kullanırken yaralanma: kanama açısından değerlendirin"). uroloji `y_uro_fever_flank` ("Ateş ile yan
+ağrısı ya da titreme: böbrek enfeksiyonu açısından değerlendirin"). ddx_abdominal_pain `y_abd_rlq_pattern` and
+dahiliye `y_abd_rlq_fever` ("Sağ alt karın ağrısı örüntüsü: apandisit açısından değerlendirin"). common
+`y_allergy_drug_reaction` ("Öncelikli: alerji grubundan ilaç başladıktan sonra kaşıntı, döküntü ya da şişlik
+bildirildi"), listed before the clash note.
+
+**2. New questions (items 4, 8, 11, 13, 15, 17).** ortopedi `joint_fever`, `fall_head_strike`, `fall_fainted`
+(modules "Eklem şişliği ve ateş", "Düşme ya da çarpma"); common `allergy_drug_reaction` (module "Alerji
+belirtileri"); uroloji `fever_present`, `chills` (module "Ateş"), `uro_nausea`, `kidney_stone_history`, and
+`abd_red_urine` always asked (T2); kulak_burun_bogaz `voice_change`, `mouth_opening`, `one_side_swelling`,
+`antibiotic_course`; kardiyoloji `palpitation_pattern` (four options), `palpitation_dizzy`, `orthopnea`;
+ddx_abdominal_pain module "Karın ağrısı" (`abd_acute`) holds `abd_migration` for an acute pain. The record-only items
+of item 17 feed no rule.
+
+**3. Wording, labels and options (items 6, 7, 8, 14, 16).** `ha_progressive` label "Son günlerde/haftalarda artan baş
+ağrısı"; the exertional-dyspnoea note without "acil"; `abd_faint` label "Karın ağrısıyla bayılma ya da ayağa kalkınca
+bayılacak gibi olma"; `cannot_bear_weight` label "Basabiliyor ya da kullanabiliyor" and help line "Yalnızca birinin
+yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hayır diyebilirsiniz."; `ha_fever_stiff_neck` variant
+"Başınızı öne eğerken enseniz sert ya da çok ağrılı mı?" after "no fever" (a told answer counts for the wording);
+`pain_qualities` option `sizlayici` "Sızlayıcı" ("sızlama", "sızlıyor", "sızlıyo"; off `diger`) and "zonklama" on
+`zonklayici`; `pain_sites` options `bogaz` "Boğaz", `alt_karin` "Alt karın", `kasik_sag` "Sağ kasık", `kasik_sol` "Sol
+kasık"; ortopedi `merdiven` aliases "merdiven", "merdivende", "basamak". Protected rows `p_skin_atopy_hand`
+(dermatoloji) and `p_abd_migration_appetite` (ddx_abdominal_pain).
+
+**4. Reader (items 6, 13, 18).** "sızlama" and "zonklama" are no denial of pain; bearing weight only with help
+("yardımla", "tutunarak", "bastonla", "destekle") is a checked "no" to `cannot_bear_weight`; after a gradual-onset
+deny cue the verb "oldu" is no "yes". All readings are deterministic; a reply with a sudden word still abstains.
+
+**5. Decision tables (items 5, 18).** `content/decision/noroloji.yaml` v0.1.3 (sha256 `bd665ae14c0e47b64a101250312dde3714b341207891669db5c60d39407e9586`): deny cues
+"yavas yavas", "giderek art", "azar azar" for `worst_headache` and `ha_thunderclap`, with the sudden findings.
+`content/decision/beyin_cerrahisi.yaml` v0.1.2 (sha256 `87e6693026ee4b75a183a7aa360a7a78bed22b066e517d9f1e03919991c592d4`): the same row for `ha_thunderclap`.
+`content/decision/dahiliye.yaml` v0.1.4 (sha256 `22bd9b67f071244efdb3a2a57fbd4984b2a82d86f4d4f01ac351db96796c9867`): the rows for `ha_thunderclap` and
+`abd_sudden_severe`, and `dedupe.implies` `hypertension`/`diabetes` → `chronic_conditions`.
+`content/decision/kardiyoloji.yaml` v0.1.4 (sha256 `18e0a71de7fa79e650078aa800ffc7aab31241c51cc589eed91c2471e400585c`): `dedupe.implies` `hypertension`/`diabetes` →
+`heart_history`. gastroenteroloji keeps its alert cues on `abd_sudden_severe` (no deny cues there).
+
+**6. Medicine checks and staff text (items 2, 3, 13).** `content/lexicon/medicine_checks_tr.yaml` v1.2.0 (sha256
+`817b955ce228d79be6daf670b6d644ff3c5a318721bc767ea29e5844f98aabe9`), signed by the pharmacist and the clinician: `symptom_checks` `gi_bleed_bleeding_risk` gives the staff line
+"Doktor dikkatine: GİS kanama + kanama riskini artıran ilaç: {ilaçlar} / {belirti}" for `blood_vomit_stool` or
+`vomiting_blood` with an antiplatelet, NSAID or anticoagulant (" (doğrulanmadı)" when a side was only told; staff
+only, never triage). The staff note slot `{yanitlar}` lists the signed labels of the answers that made a YELLOW
+rule fire ("(bilinmiyor)" for an unknown). A medicine list told in the story and confirmed at the end check sets the
+blood-thinner and allergy-clash markers.
+
+**Translations.** The English, Arabic and Russian translations of every pack revision 16 changed were drafted by an
+AI and signed off by Vivax Teknoloji on 2026-12-15 on the instruction of the clinical owner: `i18n/ar/common.yaml`, `i18n/ar/dahiliye.yaml`, `i18n/ar/ddx_abdominal_pain.yaml`, `i18n/ar/ddx_headache.yaml`, `i18n/ar/dermatoloji.yaml`, `i18n/ar/gogus_hastaliklari.yaml`, `i18n/ar/kardiyoloji.yaml`, `i18n/ar/kulak_burun_bogaz.yaml`, `i18n/ar/ortopedi.yaml`, `i18n/ar/uroloji.yaml`, `i18n/en/common.yaml`, `i18n/en/dahiliye.yaml`, `i18n/en/ddx_abdominal_pain.yaml`, `i18n/en/ddx_headache.yaml`, `i18n/en/dermatoloji.yaml`, `i18n/en/gogus_hastaliklari.yaml`, `i18n/en/kardiyoloji.yaml`, `i18n/en/kulak_burun_bogaz.yaml`, `i18n/en/ortopedi.yaml`, `i18n/en/uroloji.yaml`, `i18n/ru/common.yaml`, `i18n/ru/dahiliye.yaml`, `i18n/ru/ddx_abdominal_pain.yaml`, `i18n/ru/ddx_headache.yaml`, `i18n/ru/dermatoloji.yaml`, `i18n/ru/gogus_hastaliklari.yaml`, `i18n/ru/kardiyoloji.yaml`, `i18n/ru/kulak_burun_bogaz.yaml`, `i18n/ru/ortopedi.yaml`, `i18n/ru/uroloji.yaml`.
+
+**Voice clips.** No clip was generated. The 27 new Turkish texts (1053 characters) are listed for the clip build
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
 
 ## Packs, lexicons, decision tables, staff text and UI strings — revision 15

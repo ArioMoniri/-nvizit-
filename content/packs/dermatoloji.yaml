@@ -2,10 +2,12 @@
 # Pack revision 12 (sim review r11b M6; owner decision 2026-12-13, signed by the clinician and Vivax
 # Teknoloji): where the skin problem is (by side), how it looks, whether it spreads, itch, a new contact,
 # wet work, eczema or atopy, and the red flag fever with a widespread rash.
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r17 m7): a skin problem on a
+# hand or between the fingers keeps the eczema or atopy question (item 8).
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.5"
+version: "0.1.6"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -172,6 +174,15 @@ protected:
       any:
         - {item: skin_sites, contains: sag_el}
         - {item: skin_sites, contains: sol_el}
+  # Pack revision 16 (sign-off item 8): a hand or finger-web dermatitis keeps the eczema or atopy history
+  # (confirmed answers only, P2).
+  - id: p_skin_atopy_hand
+    items: [atopy_history]
+    when:
+      any:
+        - {item: skin_sites, contains: sag_el}
+        - {item: skin_sites, contains: sol_el}
+        - {item: skin_sites, contains: parmak_arasi}
 clarify_templates:
   - item_id: rash_fever_widespread
     text_tr: "Hem vücudunuzda yaygın bir döküntü hem de ateşiniz var mı?"

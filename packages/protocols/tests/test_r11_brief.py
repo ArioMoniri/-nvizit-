@@ -188,7 +188,14 @@ def test_m4_nausea_with_chest_pain() -> None:
             "no",
             "aksam sisiyo dedim",
         ),
-        ("ortopedi", "pain_qualities", "sizlama gibi iste, dolgunluk", ["dolgunluk"], "sizlama gibi iste"),
+        # Pack revision 16 (sign-off item 6): "sızlama" is now the option "Sızlayıcı" (an answer word).
+        (
+            "ortopedi",
+            "pain_qualities",
+            "karincalanma gibi iste, dolgunluk",
+            ["dolgunluk"],
+            "karincalanma gibi iste",
+        ),
         ("noroloji", "ha_pressing_band", "bilmiyorum, zonkluyo gibi", "unknown", "zonkluyo gibi"),
         (
             "dahiliye",

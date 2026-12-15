@@ -1,11 +1,11 @@
-# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ru
-source_sha256: 1051ac6604fc22a45e36b9fbcce5bafaf4a2cc8d5e1476a54fc5cb49c7d86c99
+source_sha256: 721035af37312f508827cba51bf3069f5d49f25e011fb6f0d83c6114d0c6e35d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Урология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -13,6 +13,7 @@ triage_texts:
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
 modules:
   testis: Жалобы на яички
+  uro_fever: Температура
 items:
   urinary_retention:
     label: Не получается помочиться
@@ -20,5 +21,17 @@ items:
   sudden_testicular_pain:
     label: Внезапная боль в яичке
     text: Есть ли у Вас сильная боль в одном из яичек, которая началась внезапно?
+  fever_present:
+    label: Температура
+    text: "Есть ли у Вас температура, или была ли она в последние дни?"
+  chills:
+    label: Озноб и дрожь
+    text: Вместе с температурой у Вас бывают озноб и дрожь?
+  uro_nausea:
+    label: Тошнота или рвота
+    text: В последние дни у Вас бывает тошнота или рвота?
+  kidney_stone_history:
+    label: Камни в почках или мочевых путях в прошлом
+    text: "Вам когда-нибудь говорили, что у Вас камень в почке или мочевых путях?"
 red_scripts:
   s_red_uroloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

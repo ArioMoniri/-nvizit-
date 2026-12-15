@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
+source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -17,6 +17,8 @@ modules:
   injury: Травма
   back_pain: Боль в пояснице
   leg_weakness_detail: Слабость в ногах
+  joint_fever: Отёк сустава и температура
+  fall_detail: Падение или удар
 items:
   pain_location:
     label: Где болит
@@ -37,8 +39,9 @@ items:
     label: Холод или онемение в травмированной конечности
     text: Травмированная рука или нога холодная, бледная или онемевшая?
   cannot_bear_weight:
-    label: Не может наступить или пользоваться
+    label: Может наступать или пользоваться
     text: Можете ли Вы наступать на травмированную ногу или пользоваться травмированной рукой?
+    help: "Если Вы можете наступать только с чьей-то помощью или держась за что-то, можете ответить «Нет»."
   bladder_bowel_change:
     label: Новые проблемы с удержанием мочи или стула при боли в пояснице
     text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
@@ -108,5 +111,14 @@ items:
       kaldirma: Когда поднимаю что-нибудь
       dinlenme: Усиливается и в покое
       hicbiri: Ничего из этого
+  fall_head_strike:
+    label: Удар головой при падении или ударе
+    text: "Когда Вы упали или ударились, Вы ударились головой обо что-нибудь?"
+  fall_fainted:
+    label: Обморок или головокружение перед падением
+    text: "Прямо перед падением Вы теряли сознание, или у Вас кружилась голова?"
+  joint_fever:
+    label: Температура при отёке сустава
+    text: "Есть ли у Вас температура вместе с отёком сустава, или поднималась ли она в последние дни?"
 red_scripts:
   s_red_ortho: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

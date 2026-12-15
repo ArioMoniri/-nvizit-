@@ -40,8 +40,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # to the previous golden.
 # Regenerated for pack revision 15 (2026-12-14, item 12): the new "worst severity" item is asked and sits in
 # the complaint section, so the answer event numbers after it shift; the readback text is unchanged.
-GOLDEN_SUMMARY_SHA256 = "c5c8d2ef11522da84a97bb01a12384b16e67a37481baf0694f6f744bf51ff3f4"
-GOLDEN_DOCUMENT_HASH = "9fe75e8a49a45b67e800351d450f85fc49620601c9154464f824796cd6035d32"
+# Regenerated for pack revision 16 (2026-12-15, item 17): palpitations = yes now asks the palpitation history
+# (`palpitation_pattern`, `palpitation_dizzy`), which sit in the details section.
+GOLDEN_SUMMARY_SHA256 = "06a712895f94e154544707ccf1141821bec1b02deaa928402e62b3e9b31a100e"
+GOLDEN_DOCUMENT_HASH = "ad8e1bc43b8de75ea5f42d54328e797af2a29dd4b3a6e5b7f903617c29e0e3a5"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

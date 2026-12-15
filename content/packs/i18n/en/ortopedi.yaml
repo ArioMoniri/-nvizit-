@@ -1,11 +1,11 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
+source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -17,6 +17,8 @@ modules:
   injury: Injury
   back_pain: Lower back pain
   leg_weakness_detail: Leg weakness
+  joint_fever: Joint swelling and fever
+  fall_detail: Fall or knock
 items:
   pain_location:
     label: Where it hurts
@@ -37,8 +39,9 @@ items:
     label: Injured limb cold or numb
     text: Is the injured arm or leg cold, pale or numb?
   cannot_bear_weight:
-    label: Cannot stand on it or use it
+    label: Can stand on it or use it
     text: Can you put weight on the injured leg, or use the injured arm?
+    help: "If you can only put weight on it with someone's help or by holding on to something, you can say No."
   bladder_bowel_change:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?
@@ -108,5 +111,14 @@ items:
       kaldirma: When lifting something
       dinlenme: It gets worse at rest too
       hicbiri: None of these
+  fall_head_strike:
+    label: Head hit in the fall or knock
+    text: "When you fell or were knocked, did you hit your head on anything?"
+  fall_fainted:
+    label: Fainting or dizziness before the fall
+    text: "Just before you fell, did you faint, or did you feel dizzy?"
+  joint_fever:
+    label: Fever with joint swelling
+    text: "Along with the joint swelling, do you have a fever, or have you had a fever in the last few days?"
 red_scripts:
   s_red_ortho: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

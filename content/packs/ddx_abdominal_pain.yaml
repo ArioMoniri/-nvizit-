@@ -5,10 +5,14 @@
 # The hidden differential (content/ddx/weights.yaml) is never shown to anyone.
 # Pack revision 12 (owner decision 2026-12-13): a confirmed abdominal pain keeps common's
 # `periods_stopped` required (`protected` below).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim reviews r17 m6/m8 and r18 C4): pain
+# that moved to the lower right, or lower-right pain with vomiting or no appetite, is YELLOW; the
+# migration question only for a pain under 72 hours; appetite asked once a migration is confirmed; the
+# collapse label says what the question asks (its rule unchanged).
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.3"
+version: "0.1.4"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -17,6 +21,8 @@ modules:
   - {id: abd_complaint, title_tr: "Karın ağrısı"}
   - {id: abd_ddx, title_tr: "Karın ağrısı"}
   - {id: abd_ddx_gyn, title_tr: "Karın ağrısı"}
+  # Pack revision 16 (sign-off item 8): the migration question, for a pain that started under 72 hours ago.
+  - {id: abd_acute, title_tr: "Karın ağrısı"}
 items:
   - id: abdominal_pain
     kind: yes_no
@@ -31,7 +37,8 @@ items:
     red_flag: true
     module: abd_ddx
     section: warning_signs
-    label_tr: "Karın ağrısıyla bayılma ya da bayılacak gibi olma"
+    # Pack revision 16 (sign-off item 7, sim review r17 m8): the label says what the question asks.
+    label_tr: "Karın ağrısıyla bayılma ya da ayağa kalkınca bayılacak gibi olma"
     text_tr: "Karın ağrınızla birlikte bayıldınız mı, ya da ayağa kalkınca bayılacak gibi oldunuz mu?"
   - id: abd_location
     kind: multi_choice
@@ -55,7 +62,8 @@ items:
     kind: yes_no
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
     tier: T2
-    module: abd_ddx
+    # Pack revision 16 (sign-off item 8, sim review r17 m6): asked for a pain under 72 hours only.
+    module: abd_acute
     section: details
     label_tr: "Göbek çevresinden sağ alta geçen ağrı"
     text_tr: "Ağrınız önce göbeğinizin çevresinde başlayıp sonra sağ alt tarafa mı geçti?"
@@ -177,6 +185,20 @@ triggers:
         - {item: age_years, gte: {value: 12, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
         - {item: age_years, lte: {value: 55, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
     activate_modules: [abd_ddx_gyn]
+  # Pack revision 16 (sign-off item 8): the migration question when the pain started today, or a few days
+  # ago with no stated count of four days or more (an unknown onset is asked too).
+  - id: t_abd_acute
+    when:
+      all:
+        - {item: abdominal_pain, eq: "yes"}
+        - any:
+            - {item: onset, eq: today}
+            - {item: onset, eq: "unknown"}
+            - all:
+                - {item: onset, eq: few_days}
+                - {not: {item: onset_days_count, gte: {value: 4, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}}
+                - {not: {item: onset_amount, gte: {value: 4, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}}
+    activate_modules: [abd_acute]
   # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
   - id: t_bleeding_screen_abd
     when: {item: abd_vaginal_bleeding, eq: "yes"}
@@ -196,6 +218,10 @@ protected:
   - id: p_periods_abdominal_pain
     items: [periods_stopped]
     when: {item: abdominal_pain, eq: "yes"}
+  # Pack revision 16 (sign-off item 18, sim review r18 M8): appetite once the migration is confirmed.
+  - id: p_abd_migration_appetite
+    items: [abd_anorexia]
+    when: {item: abd_migration, eq: "yes"}
 clarify_templates:
   - item_id: abd_faint
     text_tr: "Ağrı sırasında kendinizi kaybettiniz mi, ya da gözünüz kararıp düşecek gibi oldunuz mu?"
@@ -225,6 +251,17 @@ yellow_rules:
             - {item: abd_vaginal_bleeding, eq: "yes"}
             - {item: pregnancy, in: ["yes", "unknown"]}
     staff_note_tr: "Karın ağrısı ve geciken adet: hekime bildirin"
+  # Pack revision 16 (sign-off item 12, sim review r18 C4): the appendicitis pattern.
+  - id: y_abd_rlq_pattern
+    when:
+      any:
+        - {item: abd_migration, eq: "yes"}
+        - all:
+            - {item: abd_location, contains: sag_alt}
+            - any:
+                - {item: abd_vomiting, eq: "yes"}
+                - {item: abd_anorexia, eq: "yes"}
+    staff_note_tr: "Sağ alt karın ağrısı örüntüsü: apandisit açısından değerlendirin"
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

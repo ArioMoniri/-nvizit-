@@ -60,4 +60,7 @@ async def test_r8_f6_a_real_drowsiness_cue_still_closes_the_story(gate_app, staf
         state = await say(client, sid, text)
         assert state["narrative"]["closed_reason"] == "red_flag"
         extracted = [p for _, p in await events(app, sid, "facts_extracted")]
-    assert {f["item_id"]: f["value"] for f in extracted[-1]["facts"]}.get("drowsy_confused") == "yes"
+    # Pack revision 16 (item 5): the told diabetes also implies the history list (chronic_conditions), its
+    # own facts_extracted event; the cue's fact is the last one naming drowsy_confused.
+    cue = [p for p in extracted if any(f["item_id"] == "drowsy_confused" for f in p["facts"])][-1]
+    assert {f["item_id"]: f["value"] for f in cue["facts"]}.get("drowsy_confused") == "yes"

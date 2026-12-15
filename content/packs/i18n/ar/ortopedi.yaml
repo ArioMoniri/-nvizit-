@@ -1,11 +1,11 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: 210e77598eb35a6f23bf1835d34f2e39a46a26ee716a049efd1c5fa0633d383c
+source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: جراحة العظام والكسور
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -17,6 +17,8 @@ modules:
   injury: الإصابة
   back_pain: ألم أسفل الظهر
   leg_weakness_detail: ضعف في الساق
+  joint_fever: تورّم المفصل والحمّى
+  fall_detail: سقوط أو ارتطام
 items:
   pain_location:
     label: مكان الألم
@@ -37,8 +39,9 @@ items:
     label: برودة أو فقدان إحساس في الطرف المصاب
     text: هل الذراع أو الساق المصابة باردة أو شاحبة أو فاقدة للإحساس؟
   cannot_bear_weight:
-    label: عدم القدرة على الوقوف عليها أو استخدامها
+    label: يستطيع الوقوف عليها أو استخدامها
     text: هل تستطيعون الوقوف على الساق المصابة أو استخدام الذراع المصابة؟
+    help: إذا كنتم لا تستطيعون الوقوف عليها إلا بمساعدة شخص أو بالاستناد إلى شيء، يمكنكم أن تجيبوا بلا.
   bladder_bowel_change:
     label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
     text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
@@ -108,5 +111,14 @@ items:
       kaldirma: عند رفع شيء ما
       dinlenme: يزداد أثناء الراحة أيضًا
       hicbiri: لا شيء مما سبق
+  fall_head_strike:
+    label: ارتطام الرأس عند السقوط أو الارتطام
+    text: عند السقوط أو الارتطام، هل ارتطم رأسكم بشيء؟
+  fall_fainted:
+    label: إغماء أو دوخة قبل السقوط
+    text: قبل السقوط مباشرة، هل أُغمي عليكم، أو شعرتم بدوخة؟
+  joint_fever:
+    label: حمّى مع تورّم المفصل
+    text: مع تورّم المفصل، هل لديكم حمّى، أو أُصبتم بالحمّى في الأيام الأخيرة؟
 red_scripts:
   s_red_ortho: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

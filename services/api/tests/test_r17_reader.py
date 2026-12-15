@@ -34,10 +34,12 @@ def test_m1_the_stairs_edit_adds_the_stairs_option() -> None:
 def test_m1_an_edit_mapping_to_the_same_codes_is_noted() -> None:
     spec = _spec("ortopedi", "pain_qualities")
     reader = _reader()
-    # The pack's own terms, with the signed aliases ("sızlama" is an alias of Diğer, sign-off item 22).
+    # The pack's own terms, with the signed aliases ("sızlama" was an alias of Diğer, sign-off item 22;
+    # pack revision 16 item 6: it is the option Sızlayıcı now, so the same codes are Sızlayıcı and
+    # Zonklayıcı).
     reader.reader_terms = lambda loaded, spec, question=None: _terms("ortopedi", "pain_qualities")  # type: ignore[method-assign]
-    reading = reader.read_edit(None, spec, ["diger", "zonklayici"], "Sızlama, bazen zonklama")  # type: ignore[arg-type]
-    assert reading.value == ["diger", "zonklayici"] and reading.noted, reading
+    reading = reader.read_edit(None, spec, ["sizlayici", "zonklayici"], "Sızlama, bazen zonklama")  # type: ignore[arg-type]
+    assert sorted(reading.value) == ["sizlayici", "zonklayici"] and reading.noted, reading
 
 
 # ------------------------------------------------------------------ m1

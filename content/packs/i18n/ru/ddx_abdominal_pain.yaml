@@ -1,21 +1,22 @@
-# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
-source_sha256: 54fffab540795445fc356298ab8eced0e08612722410b622297675ad5682c28c
+source_sha256: ac2caeef6f813e607dff9c4d1301976070d9f81456876247d286ec8d34633bc4
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 modules:
   abd_complaint: Боль в животе
   abd_ddx: Боль в животе
   abd_ddx_gyn: Боль в животе
+  abd_acute: Боль в животе
 items:
   abdominal_pain:
     label: Боль в животе
     text: Есть ли у Вас боль в животе?
   abd_faint:
-    label: Обморок или предобморочное состояние с болью в животе
+    label: Обморок при боли в животе или предобморочное состояние при вставании
     text: Вместе с болью в животе Вы теряли сознание или чувствовали, что вот-вот потеряете, когда вставали?
     clarify: Во время боли Вы теряли сознание, или темнело в глазах так, будто Вы сейчас упадёте?
   abd_location:

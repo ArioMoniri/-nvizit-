@@ -313,6 +313,8 @@ RED_FLAG_GUARDS = frozenset(
         "ha_morning_worse",
         "ha_vomiting",
         "ha_visual",
+        # Pack revision 16 (sign-off item 2): nausea joins the raised-pressure set.
+        "ha_nausea",
         "periods_stopped",
     }
 )

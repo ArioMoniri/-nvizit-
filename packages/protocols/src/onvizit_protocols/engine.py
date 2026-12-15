@@ -687,6 +687,12 @@ class SessionEngine:
                     for item_id, value in fact.related:
                         self._record(acc, item_id, value, list(evidence), "narrative")
                     self._implied_facts(acc, pack, fact.item_id, fact.value, f"event:{e.seq}")
+                    if e.related:
+                        # Pack revision 16 (sign-off item 13, sim review r18 C6): the derived markers of
+                        # a told list the patient confirmed (a blood thinner in the confirmed medicines),
+                        # read by the booth from the confirmed words, like an answer's.
+                        self._related_values(acc, pack, fact.item_id, e, list(evidence), "narrative")
+                        return
                 elif self._value_ok(pack, fact.item_id, e.value):
                     fact.status = "edited"
                     evidence = [*self._span_evidence(fact), {"kind": "answer", "ref": f"event:{e.seq}"}]
@@ -1648,7 +1654,10 @@ class SessionEngine:
         Pack revision 15: the first "not understood" shows the plain-language wording
         (``text_simple_tr``, sign-off item 15) when the item has one, else the clarify template; later
         ones the clarify template, else the plain wording. Otherwise the first signed variant whose
-        condition holds on confirmed answers (``text_variants``, sign-off item 16), else the question."""
+        condition holds on confirmed answers (``text_variants``, sign-off item 16), else the question.
+        Pack revision 16 (sign-off item 8, sim review r17 m6): a value the story told and the patient has
+        not yet confirmed (``_told_values``) counts too, under the confirmed answers ("no fever" told
+        skips the fever half). Wording only: triage still reads confirmed answers (P2)."""
         times = acc.not_understood.get(item_id, 0)
         simple = item_id in pack.simple
         clarify = item_id in pack.clarify
@@ -1656,7 +1665,7 @@ class SessionEngine:
             if simple and (times == 1 or not clarify):
                 return f"item:{item_id}:simple", True
             return f"clarify:{item_id}", True
-        answers = {k: v["value"] for k, v in acc.answers.items()}
+        answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
         for n, variant in enumerate(pack.variants.get(item_id, ())):
             if evaluate_predicate(variant.when, answers):
                 return f"item:{item_id}:variant:{n}", False

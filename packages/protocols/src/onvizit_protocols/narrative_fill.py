@@ -1171,6 +1171,8 @@ _RADIATE = re.compile(r"^(?:ini(?:yo|yor|yi)\w*|indi\w*|iner\w*|vur(?:uyo|du|ar)
 _SITES = {
     "bas": {"bas", "basim", "basimda", "basimin", "kafam", "kafamda", "kafamin"},
     "boyun": {"boyun", "boynum", "boynumda", "ensem", "ensemde"},
+    # Pack revision 16 (item 16): the throat is a site of its own where the pack lists it.
+    "bogaz": {"bogaz", "bogazim", "bogazimda", "bogazimin"},
     "sirt": {"sirt", "sirtim", "sirtimda", "sirtimin"},
     "gogus": {"gogus", "gogsum", "gogsumde", "gogsumun", "bagrim", "bogrum"},
     "bel": {"bel", "belim", "belimde", "belimin"},

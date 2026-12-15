@@ -181,6 +181,17 @@ class _ConditionCheck:
 
 
 @dataclass(frozen=True)
+class _SymptomCheck:
+    """Pack revision 16 (sign-off item 3): a yes to one of ``items`` (pack items, e.g. blood in vomit or
+    stool) with a medicine of one of ``classes`` is a staff line."""
+
+    id: str
+    items: frozenset[str]
+    classes: frozenset[str]
+    text_tr: str
+
+
+@dataclass(frozen=True)
 class Checks:
     """``content/lexicon/medicine_checks_tr.yaml``, validated against the medicine and condition
     lexicons."""
@@ -196,6 +207,7 @@ class Checks:
     allergy_groups: tuple[_AllergyGroup, ...]
     condition_checks: tuple[_ConditionCheck, ...]
     signoff: Mapping[str, Any] | None = field(default=None, hash=False)
+    symptom_checks: tuple[_SymptomCheck, ...] = ()
 
     def forms_of(self, ingredient: str, cls: str) -> tuple[str, ...]:
         return self.ingredient_forms.get(ingredient) or self.forms.get(cls) or _DEFAULT_FORMS
@@ -306,6 +318,20 @@ def _load_checks(path: str, lexicons: Lexicons) -> Checks:
             f"condition_checks.{c['id']}: text_tr",
         )
         checks.append(_ConditionCheck(c["id"], cc, cd, c["text_tr"]))
+    symptom_checks = []
+    for c in data.get("symptom_checks") or []:
+        _require(isinstance(c, Mapping) and isinstance(c.get("id"), str), "symptom_checks: id")
+        sc, si = frozenset(c.get("classes") or []), c.get("items") or []
+        _require(bool(sc) and sc <= classes, f"symptom_checks.{c['id']}: classes")
+        _require(
+            isinstance(si, list) and bool(si) and all(isinstance(i, str) and i.isidentifier() for i in si),
+            f"symptom_checks.{c['id']}: items",
+        )
+        _require(
+            isinstance(c.get("text_tr"), str) and bool(c["text_tr"].strip()),
+            f"symptom_checks.{c['id']}: text_tr",
+        )
+        symptom_checks.append(_SymptomCheck(c["id"], frozenset(si), sc, c["text_tr"]))
     return Checks(
         str(version),
         str(status),
@@ -318,6 +344,7 @@ def _load_checks(path: str, lexicons: Lexicons) -> Checks:
         tuple(groups),
         tuple(checks),
         dict(signoff) if signoff is not None else None,
+        tuple(symptom_checks),
     )
 
 
@@ -1049,12 +1076,16 @@ def staff_checks(
     conditions: Iterable[Named],
     lexicon: Lexicons,
     checks: Checks,
+    symptoms: Iterable[Named] = (),
 ) -> list[str]:
     """ "Doktor dikkatine" lines (Turkish, staff only): a medicine of a group the patient is allergic to
-    (an allergy and a medicine of the same signed allergy group: penicillin and amoxicillin), and a
-    medicine of a class with a signed condition check (an NSAID and a told ulcer). Each line says
-    "doğrulanmadı" when either side was only told. Never shown to the patient, never triage, never
-    advice; deterministic, in the order given, each line once."""
+    (an allergy and a medicine of the same signed allergy group: penicillin and amoxicillin), a
+    medicine of a class with a signed condition check (an NSAID and a told ulcer), and (pack revision
+    16, sign-off item 3) a yes to a symptom item of a signed symptom check with medicines of its classes
+    (blood in vomit or stool and an antiplatelet, an NSAID or an anticoagulant): ``symptoms`` are the
+    item ids answered (or told) yes, named by their label. Each line says "doğrulanmadı" when a side
+    was only told. Never shown to the patient, never triage, never advice; deterministic, in the order
+    given, each line once."""
     cls_of = {ing: lexicon.medicines.class_of(ing) for ing in lexicon.medicines.ingredients}
     cond_name = {c.code: c.display for c in lexicon.conditions.conditions}
     meds = list(medicines)
@@ -1086,6 +1117,15 @@ def staff_checks(
                 if cls_of.get(m.key) in c.classes:
                     shown = cond_name.get(cond.key, cond.name)
                     out.append(f"{CHECK_PREFIX_TR}: {c.text_tr}: {m.name} / {shown}{mark(cond, m)}")
+    said = list(symptoms)
+    for sc in checks.symptom_checks:
+        hit = [m for m in meds if cls_of.get(m.key) in sc.classes]
+        if not hit:
+            continue
+        for sym in said:
+            if sym.key in sc.items:
+                names = ", ".join(dict.fromkeys(m.name for m in hit))
+                out.append(f"{CHECK_PREFIX_TR}: {sc.text_tr}: {names} / {sym.name}{mark(sym, *hit)}")
     return list(dict.fromkeys(out))
 
 

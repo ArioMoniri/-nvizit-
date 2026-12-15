@@ -777,6 +777,10 @@ class BoothService:
             choice = item_id_of(self.s.engine.static_next(loaded.state))
         if choice is None:
             return
+        if choice != ranked and choice in (capped := await self.minor_capped(db, loaded)):
+            # Sim review r15 M7, pack revision 16 (item 12 keeps the appendicitis inputs open): the static
+            # fallback never asks a capped discriminator either; the next uncapped item of the slice (P3).
+            choice = next((c for c in candidates if c not in capped), choice)
         chosen_by = via if ranked is not None and choice == ranked else "static"
         if chosen_by == "static":
             RANKER_FALLBACK.labels(reason=reason if ranked is None else "engine_override").inc()
@@ -3267,6 +3271,9 @@ class BoothService:
                     payload["note"] = await self.s.vault.put_text(db, session_id, "edit_note", edit.note)
             if d["decision"] in ("confirm", "edit"):
                 payload |= await self._decided_list(db, loaded, pending[d["fact_id"]], d)
+                markers = await self._decided_markers(db, loaded, pending[d["fact_id"]], d)
+                if markers:
+                    payload["related"] = [*(payload.get("related") or []), *markers]
             payloads.append((d, payload))
         for d in decisions:
             # Sim review r18 M9: an edit naming another item's term ("bulantı" on "Baş ağrısıyla kusma")
@@ -3332,6 +3339,23 @@ class BoothService:
         prior = (await staff_view.stored_list_entries(self, db, loaded)).get(item_id)
         hedged = [str(e["name"]) for e in (prior[1] if prior else []) if e.get("uncertain") and e.get("name")]
         return await self._list_payload(db, loaded, item_id, words, entries, None, hedged)
+
+    async def _decided_markers(
+        self, db: AsyncSession, loaded: Loaded, fact: dict[str, Any], decision: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Pack revision 16 (sign-off item 13, sim review r18 C6): a told medicine or allergy list the
+        patient confirmed (or edited) at the end check sets the same staff-only markers as an answer
+        (``context_markers``: ``on_blood_thinner``, ``allergy_group_clash``), read from the confirmed
+        words; never from a list the patient rejected."""
+        item_id = str(fact.get("item_id"))
+        if item_id not in ("medicine_list", "allergy_list"):
+            return []
+        if decision["decision"] == "edit":
+            body = decision.get("value") if isinstance(decision.get("value"), dict) else {}
+            words: Any = self._edit_words(body)
+        else:
+            words = await self.s.vault.resolve_refs(db, fact.get("value"))
+        return await self.context_markers(db, loaded, item_id, words if isinstance(words, str) else None)
 
     def item_spec(self, loaded: Loaded, item_id: Any) -> dict[str, Any]:
         dept = department_code(loaded.state)

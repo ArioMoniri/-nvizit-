@@ -7,10 +7,12 @@
 # thinner context, risk-factor screen last under 40 outside kardiyoloji, endokrinoloji and nefroloji,
 # menstrual module from 45 or with a gynaecological complaint, why-lines, worst severity asked, "Başka
 # alerjiniz var mı?" follow-up, clarify and plain-language wordings, "Sızlama" pain quality.
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; roles only): "Sızlayıcı" pain quality,
+# throat, groin and lower-belly pain sites, and the reaction question after an allergy-group clash.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.7"
+version: "0.1.8"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -208,6 +210,16 @@ items:
     section: warning_signs
     label_tr: "Dinlenirken ağır nefes darlığı"
     text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+  # Pack revision 16 (sign-off item 15, sim review r18 M7): after an allergy-group clash, whether the
+  # medicine has caused a reaction; not a red flag (the current-reaction red flags above are), a yes is a
+  # staff priority (`y_allergy_drug_reaction`).
+  - id: allergy_drug_reaction
+    kind: yes_no
+    tier: T1
+    module: allergy_reaction
+    section: medications
+    label_tr: "İlaçtan sonra kaşıntı, döküntü ya da şişlik"
+    text_tr: "İlacı başladıktan sonra kaşıntı, döküntü ya da şişlik oldu mu?"
   # Pack revision 15 (sign-off item 4): asked with a bleeding, injury or blood-thinner context only
   # (`t_bleeding_screen` and the department triggers); otherwise the staff view shows it as not asked.
   - id: severe_bleeding
@@ -279,10 +291,16 @@ items:
     options:
       - {code: bas, text_tr: "Baş"}
       - {code: boyun, text_tr: "Boyun"}
+      # Pack revision 16 (sign-off item 16, sim review r18 M9).
+      - {code: bogaz, text_tr: "Boğaz"}
       - {code: sirt, text_tr: "Sırt"}
       - {code: gogus, text_tr: "Göğüs", aliases_tr: ["bağrım", "boğrum", "göğsüm"]}
       - {code: bel, text_tr: "Bel"}
       - {code: karin, text_tr: "Karın"}
+      # Pack revision 16 (sign-off item 16, sim review r18 M9).
+      - {code: alt_karin, text_tr: "Alt karın"}
+      - {code: kasik_sag, text_tr: "Sağ kasık", aliases_tr: ["sağ kasığım", "sağ kasığımda", "sağ kasığıma"]}
+      - {code: kasik_sol, text_tr: "Sol kasık", aliases_tr: ["sol kasığım", "sol kasığımda", "sol kasığıma"]}
       # Pack revision 12 (sim review r11b m1): shoulder, hand, hip and knee each by side (both sides:
       # both options), so the side is a structured value like the arm, leg and foot.
       - {code: sag_omuz, text_tr: "Sağ omuz"}
@@ -320,12 +338,14 @@ items:
       - {code: yayilan, text_tr: "Yayılan"}
       - {code: hassasiyet, text_tr: "Hassasiyet"}
       - {code: dolgunluk, text_tr: "Dolgunluk"}
-      - {code: zonklayici, text_tr: "Zonklayıcı", aliases_tr: ["zonkl"]}
+      # Pack revision 16 (sign-off item 6): the verbal noun "zonklama" (throbbing) too.
+      - {code: zonklayici, text_tr: "Zonklayıcı", aliases_tr: ["zonkl", "zonklama"]}
       - {code: saplanici, text_tr: "Saplanıcı"}
       - {code: sikistirici, text_tr: "Sıkıştırıcı"}
-      # Pack revision 15 (sign-off item 22): the exam form has no aching code, so "sızlama" is read as
-      # "Diğer" (the patient's own word stays in the note).
-      - {code: diger, text_tr: "Diğer", aliases_tr: ["sızlama", "sızlıyor", "sızlıyo"]}
+      # Pack revision 16 (sign-off item 6, sim review r17 M1): aching is its own option; "sızlama" is no
+      # longer read as "Diğer" (pack revision 15, item 22).
+      - {code: sizlayici, text_tr: "Sızlayıcı", aliases_tr: ["sızlama", "sızlıyor", "sızlıyo"]}
+      - {code: diger, text_tr: "Diğer"}
   - id: chronic_illness
     kind: yes_no
     tier: T1
@@ -864,6 +884,14 @@ yellow_rules:
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
   # Pack revision 15 (sign-off item 1): an allergy-group clash is at least YELLOW; an unknown answer
   # to a current-reaction red flag too.
+  # Pack revision 16 (sign-off item 15): a reaction since the medicine started; listed first so the
+  # staff read it first.
+  - id: y_allergy_drug_reaction
+    staff_note_tr: "Öncelikli: alerji grubundan ilaç başladıktan sonra kaşıntı, döküntü ya da şişlik bildirildi"
+    when:
+      all:
+        - {item: allergy_group_clash, eq: "yes"}
+        - {item: allergy_drug_reaction, eq: "yes"}
   - id: y_allergy_group_clash
     staff_note_tr: "Alerji grubu ile kullanılan ilaç çakışıyor: alerjik tepki açısından değerlendirin"
     when: {item: allergy_group_clash, eq: "yes"}

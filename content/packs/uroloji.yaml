@@ -1,8 +1,11 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r18): fever and chills are asked
+# here, and a fever with flank pain or chills is YELLOW (item 11; round-18 P6); nausea, a past stone and
+# blood in the urine are asked as history (item 17, record only).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.3"
+version: "0.1.4"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -23,6 +26,8 @@ triage_texts:
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
 modules:
   - {id: testis, title_tr: "Testis şikâyetleri"}
+  # Pack revision 16 (sign-off item 11): opened by fever_present = yes.
+  - {id: uro_fever, title_tr: "Ateş"}
 items:
   - id: urinary_retention
     kind: yes_no
@@ -39,10 +44,42 @@ items:
     section: warning_signs
     label_tr: "Ani başlayan testis ağrısı"
     text_tr: "Testislerinizden birinde aniden başlayan şiddetli bir ağrı var mı?"
+  # Pack revision 16 (sign-off item 11, sim review r18 C3): the signed fever question of internal
+  # medicine, and chills with a fever; y_uro_fever_flank reads both.
+  - id: fever_present
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "Ateş"
+    text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
+  - id: chills
+    kind: yes_no
+    tier: T1
+    module: uro_fever
+    section: details
+    label_tr: "Üşüme ve titreme"
+    text_tr: "Ateşinizle birlikte üşüme ve titreme oluyor mu?"
+  # Pack revision 16 (sign-off item 17, sim review r18 M8): history; record only, no rule reads these.
+  - id: uro_nausea
+    kind: yes_no
+    tier: T2
+    section: details
+    label_tr: "Bulantı ya da kusma"
+    text_tr: "Son günlerde bulantınız ya da kusmanız oluyor mu?"
+  - id: kidney_stone_history
+    kind: yes_no
+    tier: T2
+    section: history
+    label_tr: "Daha önce böbrek ya da idrar yolu taşı"
+    text_tr: "Daha önce size böbrek ya da idrar yolu taşı olduğu söylendi mi?"
 triggers:
   - id: t_uro_testis
     when: {item: sex, in: [erkek, belirtmek_istemiyorum]}
     activate_modules: [testis]
+  # Pack revision 16 (sign-off item 11).
+  - id: t_uro_fever
+    when: {item: fever_present, eq: "yes"}
+    activate_modules: [uro_fever]
 precedence:
   - {before: sex, after: sudden_testicular_pain}
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
@@ -58,6 +95,17 @@ red_rules:
     when: {item: sudden_testicular_pain, eq: "yes"}
     script_id: s_red_uroloji
 yellow_rules:
+  # Pack revision 16 (sign-off item 11, sim review r18 C3, round-18 P6): a fever with chills or with
+  # flank or back pain.
+  - id: y_uro_fever_flank
+    staff_note_tr: "Ateş ile yan ağrısı ya da titreme: böbrek enfeksiyonu açısından değerlendirin"
+    when:
+      all:
+        - {item: fever_present, eq: "yes"}
+        - any:
+            - {item: chills, eq: "yes"}
+            - {item: pain_sites, contains: bel}
+            - {item: abd_location, contains: yan_bel}
   - id: y_red_flag_unknown
     when:
       any:
@@ -70,3 +118,7 @@ red_scripts:
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11, shorten the core (owner decision 2026-12-12): the blood group is held by the hospital
 # system and filled at the visit (doctor_completes in common), no longer asked here.
+# Pack revision 16 (sign-off item 17, sim review r18 M8): blood in the urine is the signed abdominal item,
+# asked in urology whatever opens its module (optional, inside the question budget).
+tier_overrides:
+  - {item: abd_red_urine, tier: T2, ask_always: true}

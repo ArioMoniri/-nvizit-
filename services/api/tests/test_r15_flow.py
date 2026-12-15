@@ -150,7 +150,14 @@ async def test_m7_a_mild_secondary_pain_asks_at_most_two_discriminators(make_app
 
         pack = PackRegistry.load(redflag.PACKS).pack("dahiliye")
         abd = [i for i in seen if pack.items[i].module == "abd_ddx"]
-        optional = [i for i in abd if pack.items[i].tier == "T2" and not pack.items[i].red_flag]
+        from onvizit_protocols.decision_model import rule_items
+
+        # Pack revision 16 (item 12): abd_location, abd_vomiting and abd_anorexia are rule inputs now
+        # (y_abd_rlq_pattern), always asked like the red flags; the cap is on the rest.
+        rule_read = rule_items(pack)
+        optional = [
+            i for i in abd if pack.items[i].tier == "T2" and not pack.items[i].red_flag and i not in rule_read
+        ]
         assert len(optional) <= 2, abd
         assert "abd_faint" in abd, abd  # its red flags stay
 

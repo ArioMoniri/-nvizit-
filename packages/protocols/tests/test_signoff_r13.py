@@ -92,7 +92,7 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
         r"^\| 13 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
     # revision 14: lexicons; revision 15: the 2026-12-14 approved list
-    assert any(f"**Signed (revision {n}).**" in text for n in (13, 14, 15))
+    assert any(f"**Signed (revision {n}).**" in text for n in (13, 14, 15, 16))
     section = _section()
     for words in (
         "ha_morning_worse",
@@ -120,9 +120,13 @@ def test_translations_of_revision_13_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         # Pack revision 15 re-signed every translation whose Turkish pack it changed (test_signoff_r15).
-        assert re.search(r"pack revision 1[35]", raw.splitlines()[0]), path
+        assert re.search(r"pack revision 1[356]", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-14"}), path
+        assert doc["draft"] is False and doc["signoff"] in (
+            ROLE,
+            {**ROLE, "at": "2026-12-14"},
+            {**ROLE, "at": "2026-12-15"},
+        ), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     assert repo.language_status(lang).complete
 

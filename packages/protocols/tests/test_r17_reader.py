@@ -95,7 +95,9 @@ def test_m1_an_option_said_in_full_then_denied_is_removed() -> None:
     ],
 )
 def test_m2_the_head_word_option_is_read_beside_the_full_one(text: str) -> None:
-    assert read(AGGRAVATING, text) == [("yurume", N), ("merdiven", N)]
+    # Pack revision 16 (sign-off item 6): "merdiven", "merdivende" are signed aliases of the option now,
+    # so both options are read in full (confident) where the head word alone was checked.
+    assert read(AGGRAVATING, text) == [("yurume", "confident"), ("merdiven", "confident")]
 
 
 def test_m2_a_denied_head_word_is_not_read() -> None:

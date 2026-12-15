@@ -1,21 +1,22 @@
-# Translation (en) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: en
-source_sha256: 54fffab540795445fc356298ab8eced0e08612722410b622297675ad5682c28c
+source_sha256: ac2caeef6f813e607dff9c4d1301976070d9f81456876247d286ec8d34633bc4
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 modules:
   abd_complaint: Tummy pain
   abd_ddx: Tummy pain
   abd_ddx_gyn: Tummy pain
+  abd_acute: Tummy pain
 items:
   abdominal_pain:
     label: Tummy pain
     text: Do you have pain in your tummy?
   abd_faint:
-    label: Fainting or nearly fainting with tummy pain
+    label: "Fainting with tummy pain, or nearly fainting on standing up"
     text: With your tummy pain, did you faint, or did you feel faint when you stood up?
     clarify: During the pain, did you pass out, or did everything go dark as if you were about to fall?
   abd_location:

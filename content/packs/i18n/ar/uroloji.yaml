@@ -1,11 +1,11 @@
-# Translation (ar) of uroloji.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of uroloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ar
-source_sha256: 1051ac6604fc22a45e36b9fbcce5bafaf4a2cc8d5e1476a54fc5cb49c7d86c99
+source_sha256: 721035af37312f508827cba51bf3069f5d49f25e011fb6f0d83c6114d0c6e35d
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: المسالك البولية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -13,6 +13,7 @@ triage_texts:
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
 modules:
   testis: شكاوى الخصية
+  uro_fever: الحمّى
 items:
   urinary_retention:
     label: عدم القدرة على التبول
@@ -20,5 +21,17 @@ items:
   sudden_testicular_pain:
     label: ألم مفاجئ في الخصية
     text: هل لديكم ألم شديد بدأ فجأة في إحدى الخصيتين؟
+  fever_present:
+    label: الحمّى
+    text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+  chills:
+    label: قشعريرة ورجفة
+    text: مع الحمّى، هل تصابون بالقشعريرة والرجفة؟
+  uro_nausea:
+    label: غثيان أو قيء
+    text: في الأيام الأخيرة، هل تشعرون بغثيان أو تتقيّؤون؟
+  kidney_stone_history:
+    label: حصى في الكلية أو المسالك البولية سابقًا
+    text: هل قيل لكم من قبل إن لديكم حصى في الكلية أو المسالك البولية؟
 red_scripts:
   s_red_uroloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

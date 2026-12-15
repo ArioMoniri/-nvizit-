@@ -106,12 +106,17 @@ async def test_narrative_takes_several_turns_and_reports_covered_items(real_app,
         assert state["screen"] == "question"
         # chest pain gates a red-flag module: its story fact is asked directly, first (P6/P9)
         assert state["question"]["item_id"] == "chest_pain_present"
-        assert set(state["deferred"]) == {"chief_complaint", "diabetes", *onset} - {"chest_pain_present"}
+        # Pack revision 16 (item 5): the told diabetes implies the heart-history list (kardiyoloji table
+        # 0.1.4 dedupe.implies), so that item waits for the same check too.
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes", "heart_history", *onset} - {
+            "chest_pain_present"
+        }
         assert state["narrative"]["open"] is False
         assert state["narrative"]["closed_reason"] == "patient_done"
         assert {f["item_id"] for f in state["pending_confirmations"]} == {
             "chief_complaint",
             "diabetes",
+            "heart_history",  # pack revision 16 (item 5): implied by the told diabetes
             *onset,
         }
         values = {f["item_id"]: f["value"] for f in state["pending_confirmations"]}
@@ -205,7 +210,7 @@ async def test_narrative_and_reply_facts_are_checked_once_at_the_end(real_app, s
         )
         assert r.status_code == 200, r.text
         state = r.json()
-        assert set(state["deferred"]) == {"chief_complaint", "diabetes"}
+        assert set(state["deferred"]) == {"chief_complaint", "diabetes", "heart_history"}  # r16 item 5
         state, asked = await answer_all(client, sid, state, "a")
         assert "diabetes" not in asked and "chief_complaint" not in asked
         # The single batched check, at the end, for both.

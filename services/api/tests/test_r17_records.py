@@ -72,6 +72,9 @@ async def _p6(client, staff_headers, path: str) -> tuple[str, dict[str, Any]]:
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
         assert r.status_code == 200, r.text
         state = r.json()
+        # Pack revision 16 (item 13): a list confirmed at the end check sets the allergy-clash marker there,
+        # which asks the current-reaction questions (pack revision 15 item 1) before the summary.
+        state = await answer_rest(client, sid, state, {}, tag="x")
     return sid, state
 
 

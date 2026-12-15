@@ -249,7 +249,11 @@ async def test_fact_edit_maps_text_to_typed_value(real_app, staff_headers, infer
         edit = {"decisions": [{"fact_id": fid, "decision": "edit", "value": {"text": "Hayır"}}, *complaint]}
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json=edit)
         assert r.status_code == 200, r.text
-        assert r.json()["pending_confirmations"] == [] and r.json()["screen"] == "summary"
+        assert r.json()["pending_confirmations"] == []
+        # Pack revision 16 (item 17): palpitations = yes opened the palpitation questions, which used part
+        # of the question budget; with the edit to "no" they close, so the engine may ask what is left.
+        state = await drive(client, sid, r.json())
+        assert state["pending_confirmations"] == [] and state["screen"] == "summary"
         summary = (await client.get(f"/api/v1/sessions/{sid}/summary")).json()
         items = {i["item_id"]: i for s in summary["sections"] for i in s["items"]}
         assert items["palpitations"]["status"] == "answered"

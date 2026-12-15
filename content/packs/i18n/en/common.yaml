@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: bde1ef10389cb5d8aef3a6dcc73b57d76ec91ef9d514b5652fa64e6db9fbcbbf
+source_sha256: 67c521e81e24ebede3a1413f93c6293443b8692aba38dd44eccaf06bfdf6f245
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -118,10 +118,14 @@ items:
     options:
       bas: Head
       boyun: Neck
+      bogaz: Throat
       sirt: Upper back
       gogus: Chest
       bel: Lower back
       karin: Tummy
+      alt_karin: Lower tummy
+      kasik_sag: Right groin
+      kasik_sol: Left groin
       sag_omuz: Right shoulder
       sol_omuz: Left shoulder
       sag_kol: Right arm
@@ -152,6 +156,7 @@ items:
       hassasiyet: Tender to touch
       dolgunluk: A feeling of fullness
       zonklayici: Throbbing
+      sizlayici: Aching
       saplanici: Stabbing
       sikistirici: Squeezing
       diger: Something else
@@ -340,6 +345,9 @@ items:
     label: Severe breathlessness at rest
     text: Right now, is it very hard to breathe even while sitting?
     clarify: Even when you sit completely still, is breathing very hard for you?
+  allergy_drug_reaction:
+    label: "Itching, rash or swelling after a medicine"
+    text: "After starting the medicine, did you get itching, a rash or swelling?"
 red_scripts:
   s_red_bleeding: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
   s_red_allergy: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

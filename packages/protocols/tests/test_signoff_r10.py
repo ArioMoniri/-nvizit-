@@ -136,9 +136,8 @@ def test_f1_exertional_breathlessness_that_clears_with_rest_is_yellow_with_a_sta
     level, rules = fired(repo, "kardiyoloji", answers)
     assert level == "YELLOW" and "y_cp_exertional_breathless" in rules
     rule = next(r for r in repo.pack("kardiyoloji").yellow_rules if r.id == "y_cp_exertional_breathless")
-    assert (
-        rule.staff_note_tr == "Efor dispnesi, istirahatle geçiyor: acil kardiyoloji değerlendirmesi önerilir"
-    )
+    # Pack revision 16 (sign-off item 7): "acil" dropped from the note (the rule is YELLOW).
+    assert rule.staff_note_tr == "Efor dispnesi, istirahatle geçiyor: kardiyoloji değerlendirmesi önerilir"
 
 
 def test_f1_an_unknown_follow_up_is_the_unknown_yellow(repo: PackRegistry) -> None:
@@ -488,13 +487,13 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         doc = yaml.safe_load(raw)
         # Pack revisions 11, 12, 13 and 15 re-signed every translation whose Turkish pack they changed
         # (test_signoff_r11, test_signoff_r12, test_signoff_r13, test_signoff_r15).
-        assert re.search(r"pack revision 1[0-35] and signed off by Vivax Teknoloji", raw.splitlines()[0]), (
+        assert re.search(r"pack revision 1[0-356] and signed off by Vivax Teknoloji", raw.splitlines()[0]), (
             path
         )
         assert doc["draft"] is False
         assert doc["signoff"]["by"] == "Vivax Teknoloji"
         assert doc["signoff"]["role"] == "clinical sign-off (organisation)"
-        assert doc["signoff"]["at"] in ("2026-12-12", "2026-12-13", "2026-12-14")
+        assert doc["signoff"]["at"] in ("2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15")
         assert f"`i18n/{lang}/{pack}.yaml`" in section, path
     assert repo.language_status(lang).complete
 
