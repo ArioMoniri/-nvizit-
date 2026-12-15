@@ -69,6 +69,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   labels and a no-fever wording for the neck question. The booth's static fallback never asks a capped
   discriminator of a mild secondary pain. No RED or YELLOW rule was lowered or removed.
 
+- The story reader names the throat ("boğazım ağrıyor") as the new "Boğaz" pain site where the pack lists it, no longer "Diğer".
 - **Research access is the admin role** (owner decision 2026-12-14). The "Araştırma" transcripts and
   voice-converted clips are read by `platform_operator`; the `researcher` role is removed from the ops realm,
   ops-web, services/metrics and services/api. Consent check, per-view and per-play audit, ethics reference

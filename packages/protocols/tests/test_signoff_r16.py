@@ -722,3 +722,14 @@ def test_item_18_appetite_is_asked_once_the_migration_is_confirmed(repo: PackReg
     pack = repo.pack("dahiliye")
     assert "abd_anorexia" in protected_items(pack, {"abd_migration": "yes"})
     assert "abd_anorexia" not in protected_items(pack, {"abd_migration": "no"})
+
+
+@pytest.mark.parametrize("text", ["4 gundur bogazim agriyor yutkunurken cok aciyor", "boğazımda ağrı var"])
+def test_item_16_the_story_names_the_throat_site(text: str) -> None:
+    """CI on the merged branch: with a "Boğaz" option the story's throat is that site, not "Diğer"."""
+    from test_dedupe import _specs
+
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    got = {i: v for i, v, *_ in cue_facts_from_narrative(text, _specs("kulak_burun_bogaz"))}
+    assert got.get("pain_sites") == ["bogaz"], got
