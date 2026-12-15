@@ -473,10 +473,18 @@ def _other_person(words: list[str]) -> bool:
     )
 
 
+#: Sim review r19 m5: symptoms the body-site table has no word for, so a complaint clause of chills or a
+#: fever ("bir de titreme geliyo, üşüyorum", "ateşim de var gibi") is never trimmed as filler.
+_SYMPTOM_STEMS = (
+    "ates", "titre", "titri", "usuy", "usudu", "usume", "kusuy", "kustu", "kusma", "bulanti", "ishal",
+    "oksur", "halsiz", "lekelen", "kanama", "kaniy",
+)  # fmt: skip
+
+
 def _symptom_words(words: list[str]) -> bool:
     """Does a clause name a symptom or a body site (a pain word, the body-site table's symptom or site
     words)? The complaint run is the first such run (sim review r11b M3)."""
-    if _pain_named(words):
+    if _pain_named(words) or any(w.startswith(_SYMPTOM_STEMS) for w in words):
         return True
     try:
         from .body_sites import load_body_sites
@@ -1096,6 +1104,10 @@ _SYMPTOM_NEGATIVES = (
     "dinmez",
     "azalmiy",
     "azalmad",
+    # Sim review r19 M3: "ayakkabıya sığmıyo" (the feet do not fit the shoes) is the swelling itself.
+    "sigmiy",
+    "sigmad",
+    "sigam",
 )
 #: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
 _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
@@ -1195,7 +1207,9 @@ _LIMB_STEMS = {
 }
 # Pack revision 12 (sim review r11b m1): the shoulder and the knee have sided ``pain_sites`` options of
 # their own ("sağ dizim" → "Sağ diz"); where a pack has none, the limb above stands (``_site_code``).
-_JOINT_STEMS = {"omuz": ("omuz", "omz"), "diz": ("diz",)}
+_JOINT_STEMS = {"omuz": ("omuz", "omz"), "diz": ("diz",), "kalca": ("kalca",)}
+# Sim review r19 m7: a sided hip ("sol kalçam ağrıyo") is the pack's own sided hip option only ("Sol
+# kalça", ortopedi); it names no limb (doctor panel 1.2), so a pack without that option gets no site.
 _JOINT_LIMB = {"omuz": "kol", "diz": "bacak"}
 
 
@@ -1530,6 +1544,7 @@ def cue_facts_from_narrative(
     painkiller days and a child's highest fever (``DETAIL_CUE_ITEMS``, ``_detail_cues``). ``reply``:
     ``text`` is a reply to another question (``before`` the story): a detail that needs its context
     must then name it in its own clause ("merdivende" alone answers about breath, not chest pain)."""
+    specs = list(specs)
     allowed = {
         str(c["item_id"]): c
         for c in specs
@@ -1643,6 +1658,9 @@ def cue_facts_from_narrative(
         out.setdefault(item_id, found)
     for item_id, found in _story_cues(text, allowed, pediatric, before).items():
         out.setdefault(item_id, found)
+    if not reply:
+        for item_id, found in _r19_story_cues(text, specs, pediatric, before).items():
+            out.setdefault(item_id, found)
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
@@ -1659,15 +1677,24 @@ def cue_facts_from_narrative(
 
 #: The headache set's fever item (``content/packs/ddx_headache.yaml``): a fever *with headache*.
 _HA_FEVER = "ha_fever"
-#: Headache-set items a story cue tells "yes" only beside a told headache (sim review r13 M1).
-_HEADACHE_ANCHORED = (_HA_FEVER, "ha_morning_worse", "ha_progressive", "ha_vomiting", "ha_visual")
+#: Headache-set items a story cue tells "yes" only beside a told headache (sim review r13 M1; r19 C1:
+#: ``ha_valsalva`` too, "öksürünce artıyo" in a belly story is no headache worse on straining).
+_HEADACHE_ANCHORED = (
+    _HA_FEVER,
+    "ha_morning_worse",
+    "ha_progressive",
+    "ha_vomiting",
+    "ha_visual",
+    "ha_valsalva",
+)
 
 
 def _headache_told(text: str, other_voice: Any) -> bool:
     """Does a clause of the patient's own (not ``other_voice``) name a headache (``_HEADACHE``) it does
     not deny ("başım ağrıyor ateş yok" names it; "başım ağrımıyor" does not)?"""
     return any(
-        not other_voice(words) and any(_has(words, st) and not _denied_cue(words, st) for st in _HEADACHE)
+        not other_voice(words)
+        and any(_has(words, st) and not _denied_cue(words, st) for st in _headache_stems(words))
         for _, _, words in _clauses(text)
     )
 
@@ -1675,7 +1702,23 @@ def _headache_told(text: str, other_voice: Any) -> bool:
 # ---------------------------------------------------------------- r8 detail cues (F1, F8, F10)
 
 _CHEST = CUE_STEMS["chest_pain_present"]
-_HEADACHE = (*CUE_STEMS["headache_present"], ("kafa", "agri"), ("bas", "agri"))
+_HEADACHE = (*CUE_STEMS["headache_present"], ("kafa", "agri"))
+#: Sim review r19 C1: the head said as a whole word or one of its case forms ("baş", "başım", "başın",
+#: "başımda", "başımın" …), never as the start of another word: "karnım ağrımaya başladı" is no headache.
+_HEAD_WORD = re.compile(r"^bas(?:i|im|in|a|ima|ina|imda|inda|imdan|indan|imin|inin|imi|ini|imiz|imizda)?$")
+
+
+def _headache_stems(words: list[str]) -> tuple[tuple[str, ...], ...]:
+    """``_HEADACHE`` and, for a head word of the clause said whole ("baş ağrısı", "başın arkası
+    ağrıyor"), that word with a pain word (r19 C1): stems for ``_has`` and ``_denied_cue``."""
+    return (*_HEADACHE, *((w, "agri") for w in dict.fromkeys(words) if _HEAD_WORD.match(w)))
+
+
+def _headache_named(words: list[str]) -> bool:
+    """A clause that names a headache (``_headache_stems``)."""
+    return any(_has(words, st) for st in _headache_stems(words))
+
+
 # Chest pain said as pain, tightness, pressure or weight ("sıkışıyı", "baskı", "ağırlık").
 _CHEST_FEEL = (*_PAIN, "sikis", "bask", "agirl", "yanma", "darlik")
 # Exertion (F1): "merdiven çıkarken", "yürürken", "yokuşta", "koşunca", "spor yapınca".
@@ -1711,6 +1754,36 @@ _FAMILY_ILLNESS = {
     "diabetes": ("seker", "diyabet"),
     "other": ("migren", "tansiyon", "kanser", "astim", "tiroid", "guatr", "felc", "inme", "epilep", "sara"),
 }
+#: Sim review r19 M3: a relative's heart attack, stent or bypass ("babam da 60ında kalp krizi geçirdi").
+_FAMILY_HEART = (("kalp", "kriz"), ("enfarkt",), ("infarkt",), ("stent",), ("bypass",), ("baypas",))
+#: The signed ``early_heart`` option: before 55 for a man, before 65 for a woman (``common.yaml``).
+_EARLY_HEART_AGE = {"male": 55, "female": 65}
+_MALE_KIN = re.compile(r"^(?:baba(?!anne)\w*|abi\w*|agabey\w*)$")
+_FEMALE_KIN = re.compile(r"^(?:anne(?!anne)\w*|abla\w*)$")
+#: "60 yaşında", "60ında", "45 yaşındayken": the number said as an age.
+_AGE_AFTER = re.compile(r"^(?:yas\w*|inda|unda|nda|ında|indayken|undayken)$")
+
+
+def _family_heart(words: list[str]) -> str | None:
+    """Sim review r19 M3: the ``family_history`` code of a relative's heart attack, stent or bypass in the
+    clause: ``early_heart`` unless the age said is not early by the signed option's bounds (a father at 60:
+    55 for a man), then ``other`` (another illness in the family). No age said: ``early_heart``, checked
+    by the patient against the option's own words (P2). None when the clause names none."""
+    if not _any(words, _FAMILY_HEART):
+        return None
+    ages = [
+        n.value
+        for n in _numbers(words)
+        if not n.typo and n.end < len(words) and _AGE_AFTER.match(words[n.end]) and 0 < n.value < 120
+    ]
+    if not ages:
+        return "early_heart"
+    male = any(_MALE_KIN.match(w) for w in words)
+    female = any(_FEMALE_KIN.match(w) for w in words)
+    bound = _EARLY_HEART_AGE["female"] if female and not male else _EARLY_HEART_AGE["male"]
+    return "early_heart" if min(ages) < bound else "other"
+
+
 _FEVER_NUMBER_AFTER = frozenset({"a", "e", "ya", "ye", "derece", "dereceye", "dereceydi", "kadar"})
 #: "neredeyse her gün", "nerdeyse", "hemen hemen her gün": about 25 days a month (sim review r9 m6).
 _ALMOST = frozenset({"neredeyse", "nerdeyse", "neredyse"})
@@ -1760,7 +1833,7 @@ def _detail_cues(
     # Sim review r14 M5: a chest tightness in a breathing story tells no chest pain detail.
     breathing = asthma_story(context)
     chest_told = any(_any(w, _CHEST) and not _chest_not_pain(w, breathing) for w in context)
-    headache_told = any(_any(w, _HEADACHE) for w in context)
+    headache_told = any(_headache_named(w) for w in context)
     out: dict[str, tuple[str, Any, int, int]] = {}
 
     def codes(item_id: str) -> set[str]:
@@ -1800,7 +1873,7 @@ def _detail_cues(
         features: list[str] = []
         span: tuple[int, int] | None = None
         for i, (start, end, words) in enumerate(own):
-            head_here = _any(words, _HEADACHE) or any(x.startswith(_PAIN) for x in words)
+            head_here = _headache_named(words) or any(x.startswith(_PAIN) for x in words)
             if "aura_present" in wanted and wanted["aura_present"].get("kind") == "yes_no":
                 aura = any(x.startswith(_AURA_WORDS) for x in words) or (
                     any(x in _LIGHTS for x in words) and any(x.startswith(_LIGHT_VERBS) for x in words)
@@ -1863,8 +1936,14 @@ def _detail_cues(
         for start, end, words in _clauses(text):
             if not any(_BLOOD_KIN.match(w) for w in words) or _denied(words) or reported_speech(words):
                 continue
-            for code, stems in _FAMILY_ILLNESS.items():
-                if code in codes("family_history") and any(w.startswith(stems) for w in words):
+            found = [
+                code for code, stems in _FAMILY_ILLNESS.items() if any(w.startswith(stems) for w in words)
+            ]
+            heart = _family_heart(words)
+            if heart is not None:
+                found.append(heart)
+            for code in found:
+                if code in codes("family_history"):
                     named += [code] if code not in named else []
                     span = (span[0], end) if span else (start, end)
         if named and span is not None:
@@ -2047,7 +2126,7 @@ def _story_cues(
     context = [w for _, _, w in _clauses(before) if _own_words(w, pediatric)] + [w for _, _, w in own]
     chest_told = any(_any(w, _CHEST) for w in context)
     loss_told = any(_any(w, CUE_STEMS["weight_loss"]) for w in context)
-    headache_told = any(_any(w, _HEADACHE) for w in context)
+    headache_told = any(_headache_named(w) for w in context)
     exertion_told = any(any(x.startswith(_EXERTION) for x in w) for w in context)
     urine_told = any(any(x.startswith(_URINE) for x in w) for w in context)
     if kind("ha_head_injury") == "yes_no" and headache_told:
@@ -2385,7 +2464,7 @@ def _r18_story_cues(
     def kind(item_id: str) -> str | None:
         return wanted[item_id].get("kind") if item_id in wanted else None
 
-    headache_told = any(_any(w, _HEADACHE) for w in context)
+    headache_told = any(_headache_named(w) for w in context)
     inhaler_told = any(_inhaler_named(w) for w in context)
     for start, end, words in own:
         worse = any(_WORSE.match(x) for x in words) or (
@@ -2479,6 +2558,174 @@ def _r18_story_cues(
             if kind("fever_max") == "number":
                 put("fever_max", int(temp) if temp.is_integer() else temp, start, end)
             break
+
+
+# ---------------------------------------------------------------- r19 story cues (M1, M5, m9)
+
+#: Sim review r19 M1: red flags a story tells across its clauses (a pregnancy told anywhere and spotting in
+#: an own clause; an exertional chest pain and a later episode at rest). Only ever a told "yes": an urgent
+#: told fact, asked directly and first, and the staff's story alert (P2, P6, P9); never a "no".
+STORY_RED_FLAGS = frozenset({"preg_vaginal_bleeding", "cp_crescendo"})
+#: "hamileyim", "gebeyim" (first person, sim review r19 m9); a bare "hamile"/"gebe" only after a
+#: gestational age ("9 haftalık hamile"). Never "hamile miyim", "hamile değilim", "hamile kalmaya …".
+_PREGNANT_SELF = re.compile(r"^(?:hamile|gebe)(?:yim|im|yiz|iz)$")
+_PREGNANT = frozenset({"hamile", "gebe"})
+_GESTATION = ("haftalik", "aylik")
+#: Spotting or bleeding said in a clause ("lekelenme oldu", "biraz kanama gibi", "kanıyor", "kan geldi").
+_SPOTTING = (("lekelen",), ("kanama",), ("kaniy",), ("kaniyo",), ("kanadi",), ("kan", "gel"))
+#: A bleeding from somewhere else ("burnum kanıyor", "diş etim", "idrarda kan", "dışkıda kan", a wound).
+_OTHER_BLEED = (
+    "burn", "agz", "agiz", "idrar", "cis", "tuvalet", "diski", "kaka", "kus", "balgam", "oksur", "yara",
+    "goz", "kulak", "kesi", "dudak", "makat", "basur", "hemoroid", "diset", "cilt", "deri", "yuz",
+)  # fmt: skip
+_OTHER_BLEED_WORDS = frozenset({"dis", "disim", "dislerim", "el", "elim", "parmak", "parmagim"})
+#: A told episode (sim review r19 M1): the pain came, started or held ("geldi", "oldu", "başladı", "tuttu").
+_EPISODE = ("gel", "oldu", "oluy", "olu", "basl", "tut", "sikis", "agri", "bask", "sanci")
+#: Where the belly pain is (``abd_location`` codes, sim review r19 M5): "göbek etrafı", "sağ alt".
+_NAVEL = ("gobe",)
+_AROUND = ("etraf", "cevre", "civar")
+_MOVED = re.compile(r"^(?:kay|gec(?:ti|ti\w+|mis\w*|iyo\w*)|ind|yer)\w*$")
+_ABD_PAIN = (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci"), ("karn", "aci"))
+
+
+def _pregnant_clause(words: list[str], said: str) -> bool:
+    """A clause of the patient's own that states her pregnancy ("9 haftalık hamileyim"), with no question,
+    hedge or fear (r19 M1, m9)."""
+    if any(_NO_QUESTION.match(w) or w.startswith(_NO_HEDGE) for w in words) or _fear(words, said):
+        return False
+    return any(
+        _PREGNANT_SELF.match(w) or (w in _PREGNANT and k > 0 and words[k - 1].startswith(_GESTATION))
+        for k, w in enumerate(words)
+    )
+
+
+def _spotting_clause(words: list[str], said: str) -> bool:
+    """Spotting or bleeding said in an own clause, from nowhere else (r19 M1)."""
+    if not _any(words, _SPOTTING) or _fear(words, said) or any(_NO_QUESTION.match(w) for w in words):
+        return False
+    return not any(w.startswith(_OTHER_BLEED) or w in _OTHER_BLEED_WORDS for w in words)
+
+
+def _belly_sites(words: list[str]) -> list[str]:
+    """The ``abd_location`` codes a clause names (r19 M5): the navel ("göbek etrafı"; "göbeğin altı" is the
+    middle of the lower belly, "göbeğin üstü" the pit of the stomach) and a side with up or down ("sağ
+    alta", "sol üst")."""
+    out: list[str] = []
+    for k, w in enumerate(words):
+        nxt = words[k + 1] if k + 1 < len(words) else ""
+        if w.startswith(_NAVEL):
+            near = words[k + 1 : k + 3]
+            if any(x.startswith("alt") for x in near):
+                out.append("kasik_ortasi")
+            elif any(x.startswith("ust") for x in near):
+                out.append("mide_ustu")
+            else:
+                out.append("gobek_cevresi")
+        elif w in ("sag", "sol") and nxt.startswith(("alt", "ust")):
+            out.append(f"{w}_{'alt' if nxt.startswith('alt') else 'ust'}")
+    return list(dict.fromkeys(out))
+
+
+def _r19_story_cues(
+    text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r19 (M1, M5, m9): told facts the story gives across its clauses, each from the patient's
+    own clauses (never denied, someone else's or reported), only for items of the department's pack
+    (``specs``), pending told facts for the patient's check (P2):
+
+    - ``pregnancy`` "yes" and ``sex`` "kadin": "hamileyim", "9 haftalık gebeyim" (never in pediatrics);
+    - ``preg_vaginal_bleeding`` "yes" (a red flag, ``STORY_RED_FLAGS``): that pregnancy told anywhere in
+      the story and spotting or bleeding in an own clause ("lekelenme oldu, biraz kanama gibi");
+    - ``cp_crescendo`` "yes" (a red flag): a chest pain on exertion told, then a later clause of an episode
+      at rest ("bugün sabah otururken de geldi, 10 dakka sürdü");
+    - ``abd_location``, ``abd_migration`` and ``abd_vomiting`` in a belly-pain story: where it hurts now,
+      "göbek etrafı … şimdi sağ alta kaydı" (the place it moved to), and "kustum"."""
+    by_id = {str(c["item_id"]): c for c in specs if not c.get("derived_from")}
+
+    def kind(item_id: str) -> str | None:
+        return by_id[item_id].get("kind") if item_id in by_id else None
+
+    def codes(item_id: str) -> set[str]:
+        return {str(o.get("code")) for o in by_id[item_id].get("options") or []}
+
+    out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def put(item_id: str, value: Any, start: int, end: int) -> None:
+        out.setdefault(item_id, (item_id, value, start, end))
+
+    told_before = [(-1, -1, w, text) for _, _, w in _clauses(before) if _own_words(w, pediatric)]
+    here = [(s, e, w, text[s:e]) for s, e, w in _clauses(text) if _own_words(w, pediatric)]
+    every = [*told_before, *here]
+
+    # m9 / M1: a pregnancy told, then spotting.
+    if not pediatric:
+        pregnant = [(s, e) for s, e, w, said in every if _pregnant_clause(w, said)]
+        here_pregnant = [(s, e) for s, e in pregnant if s >= 0]
+        if here_pregnant:
+            if kind("pregnancy") == "yes_no":
+                put("pregnancy", "yes", *here_pregnant[0])
+            if kind("sex") == "single_choice" and "kadin" in codes("sex"):
+                put("sex", "kadin", *here_pregnant[0])
+        item = "preg_vaginal_bleeding"
+        if pregnant and kind(item) == "yes_no" and by_id[item].get("red_flag"):
+            spotting = [(s, e) for s, e, w, said in every if _spotting_clause(w, said)]
+            spotting_here = [(s, e) for s, e in spotting if s >= 0]
+            if spotting_here:
+                put(item, "yes", *spotting_here[0])
+            elif spotting and here_pregnant:
+                put(item, "yes", *here_pregnant[0])
+
+    # M1: an exertional chest pain, then an episode at rest.
+    item = "cp_crescendo"
+    if kind(item) == "yes_no" and by_id[item].get("red_flag"):
+        breathing = asthma_story(w for _, _, w, _ in every)
+        chest_told = any(_any(w, _CHEST) and not _chest_not_pain(w, breathing) for _, _, w, _ in every)
+        exertion_at: int | None = None
+        for k, (s, e, w, _) in enumerate(every):
+            chest = _any(w, _CHEST) and not _chest_not_pain(w, breathing)
+            other = any(x.startswith(_NOT_CHEST) for x in w)
+            if exertion_at is None and any(x.startswith(_EXERTION) for x in w):
+                if chest or (chest_told and not other):
+                    exertion_at = k
+                continue
+            if exertion_at is None or s < 0 or other:
+                continue
+            rest = any(x.startswith(_AT_REST) for x in w) and not any(_EASES.match(x) for x in w)
+            if rest and (chest or any(x.startswith(_EPISODE) for x in w)):
+                put(item, "yes", s, e)
+                break
+
+    # M5: where the belly pain is, that it moved to the lower right, and vomiting.
+    belly = any(_any(w, _ABD_PAIN) for _, _, w, _ in every)
+    if belly:
+        seen: list[str] = []
+        moved_to: tuple[str, int, int] | None = None
+        named: list[tuple[str, int, int]] = []
+        for s, e, w, _ in every:
+            sites = _belly_sites(w)
+            if (
+                any(_MOVED.match(x) for x in w)
+                and "sag_alt" in sites
+                and {"gobek_cevresi", "mide_ustu"} & set(seen)
+            ):
+                if s >= 0:
+                    moved_to = ("sag_alt", s, e)
+            if s >= 0:
+                named += [(c, s, e) for c in sites]
+            seen += sites
+        if moved_to is not None and kind("abd_migration") == "yes_no":
+            put("abd_migration", "yes", moved_to[1], moved_to[2])
+        if kind("abd_location") == "multi_choice":
+            loc = [moved_to] if moved_to is not None else named
+            picked = list(dict.fromkeys(c for c, _, _ in loc if c in codes("abd_location")))
+            if picked:
+                spans = [(s, e) for c, s, e in loc if c in picked]
+                put("abd_location", picked, spans[0][0], spans[-1][1])
+        if kind("abd_vomiting") == "yes_no":
+            vomit = next(((s, e) for s, e, w, _ in here if _any(w, CUE_STEMS["ha_vomiting"])), None)
+            if vomit is not None:
+                put("abd_vomiting", "yes", *vomit)
+    return out
 
 
 _ITCH = ("kasin", "kasint")
@@ -2599,7 +2846,12 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
         words = [w for w in tokens(clause.group()) if w != "?"]
         if not words:
             continue
-        other = _history_piece(words) or _small_talk(words) or _fear(words, clause.group())
+        other = (
+            _history_piece(words)
+            or _small_talk(words)
+            or _fear(words, clause.group())
+            or _gestation_piece(words)
+        )
         duration = None if other else parse_duration(clause.group())
         if phase == "before" and not other:
             phase = "in"
@@ -2625,6 +2877,14 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
     duration, code, start, end, _ = chosen[0]
     assert code is not None
     return duration, code, start, end
+
+
+def _gestation_piece(words: list[str]) -> bool:
+    """Sim review r19 M8: a clause about the pregnancy itself ("9 haftalık hamileyim", "3 aylık gebeyim"),
+    naming no symptom: its weeks are the gestation, never when the complaint started."""
+    return any(w.startswith(("hamile", "gebe")) for w in words) and not (
+        _symptom_words(words) or _any(words, _SPOTTING)
+    )
 
 
 def _months_range(d: Duration) -> bool:

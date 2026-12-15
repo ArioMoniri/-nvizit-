@@ -1212,6 +1212,31 @@ def _told_in_story(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> bo
     return any(isinstance(e, Mapping) and e.get("kind") == "narrative_span" for e in evidence)
 
 
+def _told_at(answers: Mapping[str, Mapping[str, Any]], item_id: str) -> tuple[str, int] | None:
+    """Sim review r19 m7: where in the story the answer was first told: its earliest story span as (the
+    turn's text reference, the span's start). The references are time-ordered ids, so an earlier turn
+    sorts first. None when the answer rests on no story span."""
+    out: list[tuple[str, int]] = []
+    for e in (answers.get(item_id) or {}).get("evidence") or []:
+        if isinstance(e, Mapping) and e.get("kind") == "narrative_span" and isinstance(e.get("ref"), str):
+            ref, _, span = str(e["ref"]).rpartition("#")
+            start = span.partition("-")[0]
+            out.append((ref, int(start)) if ref and start.isdigit() else (str(e["ref"]), 0))
+    return min(out) if out else None
+
+
+def _site_in(sites: Iterable[str], labels: Iterable[str]) -> bool:
+    """Sim review r19 m7: do the labels already name a site ("göğüs ağrısı" names "göğüs")? Sides and
+    "ve" are no site words."""
+    said = " ".join(labels).casefold()
+    return any(
+        w.casefold() in said for site in sites for w in site.split() if w.casefold() not in _SIDE_WORDS
+    )
+
+
+_SIDE_WORDS = frozenset({"sağ", "sol", "ve", "right", "left", "and"})
+
+
 def brief_text(
     pack: CompiledPack,
     rows: Iterable[Mapping[str, Any]],
@@ -1272,6 +1297,8 @@ def brief_text(
     others: list[tuple[bool, str]] = []
     #: Sim review r17 M9: the findings the patient told in the story (the chief complaint's own words).
     in_story: set[str] = set()
+    #: Sim review r19 m7: where in the story each told finding was first said.
+    told_at: dict[str, tuple[str, int]] = {}
     said_twice = _said_twice(lambda i: i in by_id and value_of(i) == "yes")
     for item_id, r in by_id.items():
         item = pack.items[item_id]
@@ -1287,11 +1314,13 @@ def brief_text(
             into.append((item.red_flag, label))
             if told:
                 in_story.add(label)
+                told_at[label] = _told_at(answers, item_id) or ("", 0)
         elif item.kind == "multi_choice" and item_id in NOUN_LISTS and isinstance(value, list):
             found = words(item_id, value)
             into += [(item.red_flag, w) for w in found]
             if told:
                 in_story.update(found)
+                told_at.update({w: _told_at(answers, item_id) or ("", 0) for w in found})
 
     # Sim review r17 M9: within the complaint's own answers the ones the story told come first, and a
     # pain that only gates a minor module (``MINOR_COMPLAINT_MODULES``: the belly pain beside the
@@ -1326,6 +1355,37 @@ def brief_text(
         out.append(say("yes", value=_join(lead, lang)))
         site_last = bool(site_words)
     named = first(complaint, BRIEF_COMPLAINT_MAX)
+    # Sim review r19 m7: the read-back starts with the complaint as the story first told it: a finding
+    # the story told before every one of the complaint's own answers ("ayaklarım şişiyo" before "merdiven
+    # çıkarken nefesim daralıyo") leads the first sentence, and the pain site goes first whenever the
+    # complaint's own labels do not name it ("sol kalça" before "Yakın zamanda yaralanma").
+    if not story_first and named and told_at:
+        lead_at = min((told_at[w] for w in named if w in told_at), default=None)
+        earlier = sorted(
+            (told_at[w], w) for _, w in others if w in told_at and (lead_at is None or told_at[w] < lead_at)
+        )
+        if earlier:
+            head = earlier[0][1]
+            named = [head, *named][:BRIEF_COMPLAINT_MAX]
+            others = [f for f in others if f[1] != head]
+    # Only a site the story told, read as a place (never the bare "Diğer"), and never a pain that was only
+    # asked about after the story told other findings (sim review r17 M9: that pain is read last).
+    other_site = any(
+        c in SITE_OTHER_CODES and site_note(answers, i) is None
+        for i in ("pain_sites", "pain_location")
+        if i in by_id
+        for c in (value_of(i) if isinstance(value_of(i), list) else [value_of(i)])
+    )
+    site_first = (
+        bool(site_words)
+        and any(_told_in_story(answers, i) for i in ("pain_sites", "pain_location"))
+        and not other_site
+        and not story_first
+        and bool(named)
+        and not _site_in(site_words, named)
+    )
+    if site_first:
+        out.append(say("pain_sites", value=_join(site_words, lang)))
     if story_first:
         pass  # the told findings lead; the pain site is read last (below)
     elif named:

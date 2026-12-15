@@ -128,3 +128,33 @@ cases:
     turns: ["ne alakasi var tansiyonla, elim kasiniyor"]
     expect: {told: {skin_itch: var}, not_told: [hypertension]}
     tags: [story_cue, later]
+  - id: r19-01
+    department: genel_cerrahi
+    turns: ["dun aksam karnim agrimaya basladi gobek etrafi, simdi sag alta kaydi gibi", "yururken oksururken daha cok aciyo. bi kere kustum gece, hic istahim yok"]
+    expect: {told: {abd_migration: "yes", abd_location: [sag_alt], abd_vomiting: "yes", abd_anorexia: "yes"}, not_told: [ha_vomiting, ha_valsalva, headache_present]}
+    tags: [story_cue, later, colloquial]
+  - id: r19-02
+    department: noroloji
+    turns: ["merhaba, 2 haftadir basim agriyo her gun. parol iciyom ama gecmiyo hic", "sabahlari kalkinca daha cok oluyo, oksurunce egilince de artiyo. her hafta daha kotu oluyo valla", "bi de arada gozum bulaniklasiyo, ogretmenim tahtaya bakarken fark ettim"]
+    expect: {told: {ha_progressive: "yes", ha_visual: "yes", ha_morning_worse: "yes", ha_valsalva: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r19-03
+    department: kardiyoloji
+    turns: ["merhaba kızım, bir aydır ayaklarım şişiyo, akşama doğru ayakkabıya sığmıyo ayaklarım"]
+    expect: {told: {leg_swelling: "yes"}}
+    tags: [story_cue, colloquial]
+  - id: r19-04
+    department: kadin_dogum
+    turns: ["merhaba, 9 haftalik hamileyim. bu sabahtan beri lekelenme oldu, biraz kanama gibi"]
+    expect: {told: {preg_vaginal_bleeding: "yes", pregnancy: "yes", sex: kadin}}
+    tags: [story_cue, red_flag, colloquial]
+  - id: r19-05
+    department: kardiyoloji
+    turns: ["gogsumde sikisma var 3 haftadir, yokusu cikarken basliyo, durunca 5 dk da geciyo. acele edin isim var", "bugun sabah otururken de geldi bu sefer, 10 dakka kadar surdu. ondan geldim zaten", "sigara iciyorum gunde 1 paket. babam da 60inda kalp krizi gecirdi"]
+    expect: {told: {cp_crescendo: "yes", cp_trigger: exertion, family_history: [other]}}
+    tags: [story_cue, red_flag, later, colloquial]
+  - id: r19-06
+    department: kadin_dogum
+    turns: ["9 haftalik hamileyim. kanama yok, sadece kasilma var"]
+    expect: {not_told: [preg_vaginal_bleeding]}
+    tags: [story_cue, red_flag, negation]
