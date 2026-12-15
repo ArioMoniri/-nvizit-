@@ -378,8 +378,10 @@ async def test_story_turns_the_model_missed_are_read_again_once_the_gpu_is_ready
         pending = {f["item_id"]: f for f in state["pending_confirmations"]}
         assert pending["palpitations"]["origin"] == "narrative"
         assert pending["onset"]["value"] == "months"
-        assert {"palpitations", "leg_swelling"} <= set(state["deferred"])
-        assert state["question"]["item_id"] not in {"palpitations", "leg_swelling"}
+        # Pack revision 17 (sign-off item 2): a told leg swelling opens the breathing-at-rest red flag in
+        # cardiology, so it is checked directly (urgent), no longer deferred to the end check.
+        assert "palpitations" in state["deferred"] and "leg_swelling" not in state["deferred"]
+        assert state["question"]["item_id"] != "palpitations"
         async with app.state.services.sessionmaker() as db:
             stored = await eventstore.load(db, uuid.UUID(sid))
         booth = BoothService(app.state.services)

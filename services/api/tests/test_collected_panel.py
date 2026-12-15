@@ -42,8 +42,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # the complaint section, so the answer event numbers after it shift; the readback text is unchanged.
 # Regenerated for pack revision 16 (2026-12-15, item 17): palpitations = yes now asks the palpitation history
 # (`palpitation_pattern`, `palpitation_dizzy`), which sit in the details section.
-GOLDEN_SUMMARY_SHA256 = "06a712895f94e154544707ccf1141821bec1b02deaa928402e62b3e9b31a100e"
-GOLDEN_DOCUMENT_HASH = "ad8e1bc43b8de75ea5f42d54328e797af2a29dd4b3a6e5b7f903617c29e0e3a5"
+# Regenerated for pack revision 17 (2026-12-15, item 2): leg swelling is always asked in cardiology (T1), so
+# it is answered ("Hayır") instead of "Sorulmadı", and the answer event numbers after it shift by two.
+GOLDEN_SUMMARY_SHA256 = "2e1a7d4608d0214c0bb5d9f6fbe44c706fe84eb9ac9f89aa6fa9e6df61600d55"
+GOLDEN_DOCUMENT_HASH = "e87976e434538f02583a3c9d7e55bb89c1700ff36e49da8162e73ff131558c6e"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
