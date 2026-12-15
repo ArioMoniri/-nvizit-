@@ -24,13 +24,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import answer_support as _support
 from .answer_support import ItemTerms, interpret_answer
 from .item_mentions import term_score, tokens
 from .item_vocab import term_word
-from .understand import _about_kin, has_kin, kin_at, understand, without_kin
+from .understand import _about_kin, flank_word_spans, has_kin, kin_at, understand, without_kin
 
 __all__ = [
     "ChoiceEdit",
@@ -184,7 +184,28 @@ def _named_in_part(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
 
 
 def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit:
-    """The edit's words → the new option list (see the module docstring)."""
+    """The edit's words → the new option list (see the module docstring).
+
+    Sim review r19 M7: "Sol bel, böğrün arkası": a "böğür" word (``understand.flank_word_spans``) never
+    adds the chest it folds like ("boğrum"); its clause stays the patient's note (``unmatched``)."""
+    edit = _read_choice_edit(item, previous, text)
+    before = previous if isinstance(previous, list) else []
+    if edit.codes and _CHEST in edit.codes and _CHEST not in before and (flank := flank_word_spans(text)):
+        bare = text
+        for a, b in reversed(flank):
+            bare = bare[:a] + " " + bare[b:]
+        if _CHEST not in (_read_choice_edit(item, previous, bare).codes or []):
+            codes = [c for c in edit.codes if c != _CHEST]
+            words = [text[a:b] for a, b in flank]
+            kept = tuple(edit.unmatched) + tuple(w for w in words if not any(w in u for u in edit.unmatched))
+            edit = replace(edit, codes=codes or None, unmatched=kept)
+    return edit
+
+
+_CHEST = "gogus"
+
+
+def _read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit:
     add, remove, text = _whole_options(item, text)
     unmatched: list[str] = []
     kin = False

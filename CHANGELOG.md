@@ -89,6 +89,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   read-back starts with the complaint's site and the symptom the story told first, and a sided hip is the
   pack's own hip site (m7); "hamileyim" tells the pregnancy and the sex, checked (m9).
 
+- **Sim review r19, reader and records (rules only):** "kalp var tansiyon var" to the chronic-illness
+  question no longer fails the interpret response (the vague-condition reason `vague` joins the entry
+  reasons) and a named condition with a "başka … bilmiyorum" tail is a checked yes, never "Bilmiyorum" (M6);
+  a no that names the asked item's subject beside another finding ("zikzak yok ama gözüm bulanıklaşıyo",
+  "kanama yok. morluk var", and off red flags "yok ama nefesim daralıyo") is a checked no that waits in the
+  end check instead of an abstention, its other words kept for staff (M2); "sabahları" / "akşamları" are peak
+  cues, so "6 diyim, sabahlari 8 oluyo" and the edit "simdi 6, sabahlari 8" record 6 now and 8 at worst
+  (m1, m2); "böğrün" in a pain-site reply or edit is never the chest (M7); facts read from a reply to
+  another question cite a `reply_span` (m10).
 - **Sim review r18, negation (rules only):** a medicine name is never a negated verb, also as heard
   ("kumadin" for Coumadin read like "-madı" and stored "no regular medicines"); a name with "dedim ya" / "X
   için" is a checked yes plus the entry; staff see a conflict (`said: "story_list"`) when a told medicine list

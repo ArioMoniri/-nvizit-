@@ -119,6 +119,7 @@ __all__ = [
     "Understanding",
     "Understood",
     "bounded_number",
+    "flank_word_spans",
     "number_words_kept",
     "detect_intent",
     "edit_distance",
@@ -2607,6 +2608,9 @@ _NOW_CUE_PHRASES = (("su", "an"), ("su", "anda"), ("bu", "an"), ("bu", "anda"), 
 _PEAK_CUE_WORDS = frozenset({"worst", "attack", "olunca", "tutunca", "oldugunda", "tuttugunda"}) | frozenset(
     # Sim review r14 M6: "geceleri 7 8 oluyor" is the night's number, never the one for now.
     {"gece", "geceleri", "gecede", "geceler", "gecelerde", "night", "nights", "atakta", "kriz", "krizde"}
+    # Sim review r19 m1: "6 diyim, sabahlari 8 oluyo": the habitual mornings and evenings name a time of
+    # the complaint, never now ("bu sabah" stays no cue).
+    | {"sabahlari", "sabahlar", "sabahlarda", "sabahleyin", "aksamlari", "aksamlar", "aksamlarda", "mornings"}
 )
 _PEAK_CUE_STEMS = ("merdiven", "atak", "kriz", "nobet")
 _PEAK_CUE_PHRASES = (("en", "kotu"), ("en", "kotusu"), ("en", "kotu", "oldugunda"), ("en", "fazla"))
@@ -3778,6 +3782,80 @@ def _clear_r14(c: _Ctx) -> Understood | None:
         ):
             return Understood("yes", quote, "needs_check")
     return None
+
+
+#: Sim review r19 M2: findings with no item of their own in the reader's vocabulary, named beside a "no"
+#: ("morluk var sadece büyüyo"): a bruise, a swelling (folded word starts).
+_OTHER_FINDING_STEMS = ("morluk", "morar", "morard", "curuk", "sislik", "sisme", "sisti", "sisiy", "sisik")
+#: Alarm stems (``ALARM_STEMS``) that may be the other finding beside a "no" to an item that is no red flag
+#: and guards none: breathlessness ("nefesim daralıyo"), blurred sight ("gözüm bulanıklaşıyo").
+_SOFT_ALARMS = ("nefes", "bulan")
+_ASIDE_WORDS = frozenset({"var", "vardi", "oluyo", "oluyor", "bi", "bir", "biraz", "az", "de", "da"})
+
+
+def _segments(c: _Ctx) -> list[list[str]]:
+    """The clauses of the reply, also cut at every contrast word ("ama", "sadece"), which is dropped."""
+    out: list[list[str]] = [[]]
+    for w in _marked(c.toks, c.text):
+        if w == _MARK or w in CONTRAST_WORDS:
+            out.append([])
+        else:
+            out[-1].append(w)
+    return [s for s in out if s]
+
+
+def _no_beside_other_finding(c: _Ctx) -> Understood | None:
+    """Sim review r19 M2: the reader abstained ("episodic") on a no said beside other content ("zikzak
+    yok ama arada gözüm bulanıklaşıyo", "kanama yok. morluk var sadece büyüyo", "yok ama nefesim
+    daralıyo"). When every clause with a negation is a whole denial (``_denial_prefix``) and every other
+    clause names a finding of another item and nothing of this one, the no is kept, checked, and waits in
+    the end check; the booth keeps the other clause through the reply facts. On a red flag or an item
+    that guards one, the denial must name the item's own subject (its words or the question's), and the
+    other clause may share no word start with the item's label, question or cues and say no alarm word.
+    None otherwise: the abstention stands (a yes or an unsure is never turned into a no)."""
+    item, toks = c.item, c.toks
+    if not toks or "?" in c.text or _other_voice(toks) or reported_speech(toks) or _said_yes_word(toks):
+        return None
+    labels = list(item.labels)
+    strict = item.red_flag or item.item_id in RED_FLAG_GUARDS
+    segments = _segments(c)
+    denials = [s for s in segments if _negations(s, labels)]
+    others = [s for s in segments if not _negations(s, labels)]
+    if not denials or not others:
+        return None
+    if any(_denial_prefix(s, item) is None for s in denials):
+        return None
+    subject = any(
+        _names_item(w, item.item_id, labels) or _question_word(w, item)
+        for s in denials
+        for w in s
+        if w not in _NO_WORDS and not _is_negation(w, labels)
+    )
+    if strict and not subject:
+        return None
+    cues = _flag_cues(item)
+    related = {t[:3] for text in (*item.labels, item.question) for t in tokens(text) if len(t) >= 3}
+    related |= {stem[:3] for stems, _ in cues for stem in stems if len(stem) >= 3}
+    quiet = _GLUE | _SAID_WORDS | _FILLERS | _SOMETIMES_WORDS | _YES_WORDS | _ASIDE_WORDS
+    finding = False
+    for seg in others:
+        if any(_cue_spans(seg, stems, ordered) for stems, ordered in cues):
+            return None
+        for w in seg:
+            if w in quiet or len(w) < 3 or w.isdigit():
+                continue
+            if _names_item(w, item.item_id, labels):
+                return None
+            alarm = _alarm_word(w)
+            if alarm and (strict or not w.startswith(_SOFT_ALARMS)):
+                return None
+            if strict and w[:3] in related:
+                return None
+            if w.startswith(_OTHER_FINDING_STEMS) or _other_item_symptom(w, item.item_id) or alarm:
+                finding = True
+    if not finding:
+        return None
+    return Understood("no", c.text.strip(), "needs_check", end_check=True)
 
 
 def _guarded_yes_no_plain(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
@@ -5090,11 +5168,29 @@ def understand(
         got = _understand_spelled(item, rest_text, answered) if words else Understanding()
         found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
         return replace(got, candidates=found)
+    flank = flank_word_spans(text) if _CHEST_CODE in item.options else []
+    if flank:
+        # Sim review r19 M7: "Sol bel, böğrün arkası": "böğrün" (the flank's) folds like the chest alias
+        # "boğrum"; it names no option here (no flank option yet): read without it, never the chest.
+        rest_text = text
+        for a, b in reversed(flank):
+            rest_text = rest_text[:a] + " " + rest_text[b:]
+        got = understand(item, rest_text, answered, lexicon) if rest_text.strip() else Understanding()
+        found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
+        return replace(got, candidates=tuple(u for u in found if u.value != _CHEST_CODE))
     first = _understand_spelled(item, text, answered)
     if first.intent is None or first.intent in ANSWER_WITH_INTENT:
         if _told_allergy(item, text, lexicon):
             yes = Understood("yes", text.strip(), "needs_check")
             return Understanding(candidates=(yes,), intent=first.intent)
+    if (
+        first.intent is None
+        and [u.value for u in first.candidates] in ([], ["unknown"])
+        and _named_condition(item, text, lexicon)
+    ):
+        # Sim review r19 M6: "dizlerum kireçlenmiş dediler, başka bişey bilmeyrum" names a condition; the
+        # not-knowing is about other illnesses. A yes, checked; the booth adds the named list.
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
     return _nothing_new(item, text, first)
 
 
@@ -5205,6 +5301,61 @@ def _told_allergy(item: ItemTerms, text: str, lexicon: Any) -> bool:
         text, [{"item_id": _ALLERGY_ITEM, "kind": "yes_no"}], lexicon or load_lexicons(), asked=True
     )
     return any(i == _ALLERGY_ITEM and v == "yes" for i, v, _ in found)
+
+
+#: Sim review r19 M7: the chest option of the site items; "böğür" (flank) words, folded, and the forms of
+#: the signed chest alias "boğrum" (``common.yaml`` ``pain_sites``; body-sites lexicon ``chest_or_flank``).
+_CHEST_CODE = "gogus"
+_FLANK_WORD = re.compile(r"^bog(?:u?r)\w*$")
+_CHEST_ALIAS_FORMS = frozenset({"bogrum", "bogrumde", "bogrumun", "bogrumu", "bogrumda"})
+_WORD_SPAN_ANY = re.compile(r"\w+")
+
+
+def flank_word_spans(text: str) -> list[tuple[int, int]]:
+    """Sim review r19 M7: (start, end) of each "böğür" word of ``text`` ("böğrün", "böğrünün", "böğür")
+    that is no form of the signed chest alias "boğrum": it never reads as the chest."""
+    out = []
+    for m in _WORD_SPAN_ANY.finditer(text):
+        w = fold(m.group())
+        if _FLANK_WORD.match(w) and w not in _CHEST_ALIAS_FORMS and not w.startswith("bogaz"):
+            out.append((m.start(), m.end()))
+    return out
+
+
+#: Sim review r19 M6: the chronic-illness yes/no whose reply may name the conditions themselves.
+_CHRONIC_ITEMS = frozenset({"chronic_illness"})
+#: "başka", "diğer", "gerisi": the not-knowing clause is about other conditions (folded word starts).
+_OTHER_ONES = ("baska", "diger", "geris", "gerisin", "disinda")
+_CLAUSE_SPLIT = re.compile(r"[;:!?\n]+|[.,](?!\d)|\b(?:ama|fakat|ancak|lakin)\b")
+
+
+def _named_condition(item: ItemTerms, text: str, lexicon: Any) -> bool:
+    """Sim review r19 M6: does the reply to the chronic-illness question name one of the patient's own
+    conditions of the signed lexicon (``medicines.parse_conditions``: never a denied one or a relative's),
+    in a clause with no not-knowing and no question, while every not-knowing clause is about other
+    conditions ("başka bişey bilmeyrum")?"""
+    if item.item_id not in _CHRONIC_ITEMS or item.kind != "yes_no" or not text.strip():
+        return False
+    from .medicines import load_lexicons, parse_conditions  # local: medicines imports this module
+
+    lex = lexicon or load_lexicons()
+    named = False
+    for clause in _CLAUSE_SPLIT.split(fold(text)):
+        if not clause or not clause.strip():
+            continue
+        words = [t for t in tokens(clause) if t != "?"]
+        if not words:
+            continue
+        if says_not_known(clause):
+            if not any(w.startswith(_OTHER_ONES) for w in words):
+                return False
+            continue
+        if "?" in clause or any(w in {"mi", "mu", "mii", "midir", "mudur"} for w in words):
+            return False
+        entries = parse_conditions(clause, lex)
+        if any(e.code and e.reason not in ("relative", "no_name", "not_in_lexicon") for e in entries):
+            named = True
+    return named
 
 
 def _understand_spelled(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) -> Understanding:
@@ -5363,6 +5514,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
             found = [beyond]  # r16 M1: "10 dk sonra açılıyo" to "… yarım saatten uzun …?" is a no
         else:
             found, abstain = ([], "mixed_parts") if _mixed_parts(c) else _guarded_yes_no(c)
+        if not found and abstain in (None, "episodic") and (other := _no_beside_other_finding(c)) is not None:
+            found, abstain = [other], None  # r19 M2: "kanama yok. morluk var sadece büyüyo"
     elif item.kind in {"number", "scale"}:
         yn = _yes_no(c.toks)
         if yn is not None and yn[0] == "unknown" and not _numbers(c.toks):
