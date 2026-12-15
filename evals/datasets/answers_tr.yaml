@@ -852,3 +852,26 @@ cases:
   - {id: r18n-07, department: kulak_burun_bogaz, item_id: current_medicines, layer: rules,
      text: "aile hekimi augmentin verdi 2 gundur iciyorum", tags: [regression, prescriber, ascii],
      expected: {values: ["yes"], confidence: needs_check}}
+  # --- sim review r19 (rules only), the reader: a "no" naming the asked item's subject beside another
+  # finding is a checked no (the other clause goes to the reply facts); a named chronic condition with a
+  # "başka bilmiyorum" tail is a yes; "sabahları" is a peak cue; "böğrün" is never the chest.
+  - {id: r19r-01, department: noroloji, item_id: aura_present, layer: rules,
+     text: "zikzak yok ama arada gozum bulaniklasiyo dedim ya", tags: [regression, negation, other_content, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r19r-02, department: ortopedi, item_id: severe_bleeding, layer: rules, text: "kanama yok. morluk var sadece buyuyo",
+     tags: [regression, red_flag, negation, other_content, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r19r-03, department: kardiyoloji, item_id: chest_pain_present, layer: rules, text: "yok ama nefesim daralıyo",
+     tags: [regression, negation, other_content], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r19r-04, department: ortopedi, item_id: severe_bleeding, layer: rules, text: "yok. morluk var sadece buyuyo",
+     tags: [regression, red_flag, negation, ascii], expected: {abstain: episodic}}
+  - {id: r19r-05, department: noroloji, item_id: worst_headache, layer: rules, text: "yok birden olmadi, yavas yavas artti",
+     tags: [regression, red_flag, negation, ascii], expected: {abstain: episodic}}
+  - {id: r19r-06, department: dahiliye, item_id: chronic_illness, layer: rules,
+     text: "dizlerum kireçlenmiş dediler, başka bişey bilmeyrum", tags: [regression, dialect, unknown_tail],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r19r-07, department: ortopedi, item_id: chronic_illness, layer: rules, text: "kalp var tansiyon var",
+     tags: [regression, condition_names], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r19r-08, department: noroloji, item_id: severity, layer: rules, text: "6 diyim, sabahlari 8 oluyo",
+     tags: [regression, peak, ascii], expected: {values: [6, 8], confidence: needs_check}}
+  - {id: r19r-09, department: uroloji, item_id: pain_sites, layer: rules, text: "Sol bel, böğrün arkası",
+     tags: [regression, site, flank], expected: {values: [bel], confidence: needs_check}}

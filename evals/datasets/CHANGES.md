@@ -3,6 +3,16 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r19, story reader
+
+New rules-layer story cases from the round-19 transcripts (no gold label changed): `r19-01` (C1: "karnım
+ağrımaya başladı" is no headache; M5: the belly pain moved from the navel to the lower right), `r19-02` (M3: a
+headache worse every week, blurred vision), `r19-03` (M3: swollen feet that do not fit the shoes), `r19-04`
+(M1, m9: a told pregnancy with spotting is the pregnancy bleeding red flag, the pregnancy and the sex),
+`r19-05` (M1: exertional chest pain, then an episode at rest, is the crescendo red flag; M3: a father's heart
+attack at 60 is another family illness by the signed "early" bounds) and `r19-06` (a denied bleeding tells
+nothing).
+
 ## 2026-12-15 — pack revision 16 (sign-off item 6)
 
 ### Gold changes
@@ -14,6 +24,15 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
 - `r17r-05`–`r17r-08` (aggravating_activity, stairs beside walking): confidence "needs_check" → "confident",
   values unchanged. Pack revision 16 (item 6, sim review r17 M2) makes "merdiven", "merdivende" and "basamak"
   signed aliases of the stairs option, so it is read in full, no longer from its head word alone.
+
+## 2026-12-15 — sim review r19, reader
+
+New rules-layer cases from the round-19 transcripts (no gold label changed): `r19r-01`–`r19r-03` (M2: a "no"
+naming the asked item's subject, or a bare "no" off a red flag, beside another finding is a checked no),
+`r19r-04`–`r19r-05` (M2: a bare "yok" on a red flag, and "birden olmadı" on the worst-headache flag whose signed
+deny-cue row lists "birden" as a finding, still abstain), `r19r-06`–`r19r-07` (M6: a named chronic condition is
+a yes, a "başka bilmiyorum" tail about other illnesses), `r19r-08` (m1: "sabahları" is a peak cue, the number
+for now first) and `r19r-09` (M7: "böğrün" is never the chest).
 
 ## 2026-12-15 — sim review r18, negation
 

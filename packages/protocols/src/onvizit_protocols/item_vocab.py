@@ -75,6 +75,36 @@ CONTACT_CODES: dict[str, str] = {
     "bitki": "bitki",
 }
 
+#: Sim review r19 M3: a headache worse week by week ("her hafta daha kötü oluyo", "haftadan haftaya",
+#: "gün geçtikçe", "günden güne artıyor"); never a bare "kötü" ("2 haftadır … çok kötü" is no progression)
+#: nor "daha kötü" alone ("sabahları daha kötü" is the morning item).
+_HA_PROGRESSIVE: tuple[tuple[str, ...], ...] = (
+    ("giderek",),
+    ("gittikce",),
+    ("gun", "art"),
+    ("kotules",),
+    ("hafta", "daha", "kotu"),
+    ("hafta", "daha", "art"),
+    ("haftadan", "haftaya"),
+    ("gunden", "gune"),
+    ("gectikce",),
+)
+#: Sim review r19 M3: blurred vision said as a verb ("gözüm bulanıklaşıyo", "gözlerim bulanık").
+_HA_VISUAL: tuple[tuple[str, ...], ...] = (
+    ("bulanik", "gor"),
+    ("cift", "gor"),
+    ("goz", "karar"),
+    ("goz", "bulanik"),
+    ("bulaniklas",),
+)
+#: Sim review r19 M3: swollen feet, ankles or legs ("ayaklarım şişiyo", "bileklerim şişiyor", "ayakkabıya
+#: sığmıyo"). A limb with a swelling verb; a denied one ("şişmiyor") is the cue fill's told "no".
+_LEG_SWELLING: tuple[tuple[str, ...], ...] = (
+    *((limb, "sis") for limb in ("ayak", "ayag", "bacak", "bacag", "bilek", "bileg")),
+    ("ayakkabi", "sigm"),
+    ("ayakkabi", "sigam"),
+)
+
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
 ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
@@ -183,11 +213,12 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
     # them is a red flag, and each told value is still confirmed by a yes/no told-check.
     "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
-    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_progressive": _HA_PROGRESSIVE,
     "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
-    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    "ha_visual": _HA_VISUAL,
     # Sim review r13 M8: dizziness or a blackout on standing up (the orthostatic red flag's words).
     "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
+    "leg_swelling": _LEG_SWELLING,
     "smoking": (("sigara",),),
     "child_lethargy": (("uyku",), ("uyan",), ("gevsek",)),
     "child_breathing_difficulty": (("nefes",),),
@@ -259,14 +290,15 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # "kusu" ("kusura bakmayın" is an apology) nor a bare "artıyor" (any complaint grows); none of
     # them is a red flag, and each told value is still confirmed by a yes/no told-check.
     "ha_morning_worse": tuple(("sabah", word) for word in ("kotu", "beter", "fazla", "siddet", "art")),
-    "ha_progressive": (("giderek",), ("gittikce",), ("gun", "art"), ("kotules",)),
+    "ha_progressive": _HA_PROGRESSIVE,
     "ha_vomiting": (("kusuy",), ("kust",), ("kusma",), ("kusac",), ("kusar",)),
-    "ha_visual": (("bulanik", "gor"), ("cift", "gor"), ("goz", "karar")),
+    "ha_visual": _HA_VISUAL,
     # Sim review r13 M8: dizziness or a blackout on standing up ("kalkınca da başım dönüyor biraz",
     # "ayağa kalkınca gözüm kararıyor") is the gastroenterology pack's orthostatic red flag ("ayağa
     # kalkınca bayılacak gibi oldunuz mu?", ``ddx_abdominal_pain.yaml``). A red flag the cue fill may
     # name (``narrative_fill.CUE_RED_FLAGS``): its fact stays urgent and is asked directly, as a check.
     "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
+    "leg_swelling": _LEG_SWELLING,
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside
