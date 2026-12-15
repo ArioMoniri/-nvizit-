@@ -30,7 +30,7 @@ from . import answer_support as _support
 from .answer_support import ItemTerms, interpret_answer
 from .item_mentions import term_score, tokens
 from .item_vocab import term_word
-from .understand import KIN, _about_kin, understand
+from .understand import _about_kin, has_kin, kin_at, understand, without_kin
 
 __all__ = [
     "ChoiceEdit",
@@ -130,10 +130,10 @@ def _clause_codes(item: ItemTerms, words: Sequence[str]) -> list[str]:
     about relatives ("Anne, baba ya da kardeşlerinizde …") the kin word only says whose illness it is and
     is left out ("annemde migren var" is not the early heart disease option "Anne, baba, kardeş …"); on
     any other item a clause about a relative names none of the patient's own options."""
-    if any(KIN.match(w) for w in words):
+    if has_kin(words):
         if not _about_kin(item):
             return []
-        words = [w for w in words if not KIN.match(w)]
+        words = without_kin(words)
     text = " ".join(words)
     if not text:
         return []
@@ -205,7 +205,7 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
         removal = any(_is_removal(w) for w in words)
         kept = [w for w in words if not _is_removal(w)]
         codes = _clause_codes(item, kept)
-        kin = kin or bool(codes and not removal and _about_kin(item) and any(KIN.match(w) for w in kept))
+        kin = kin or bool(codes and not removal and _about_kin(item) and has_kin(kept))
         partial = [] if removal else [c for c in codes if _named_in_part(item, c, said)]
         if partial:
             # Sim review r16 M9: "kırmızı" names "Kırmızı ve kabarık" only in part: never the coded option;
@@ -218,13 +218,13 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
             add += [c for c in codes if c not in add]
         left = [
             w
-            for w in kept
+            for j, w in enumerate(kept)
             if len(w) >= 3
             and not w.isdigit()
             and w not in _FILLER
             and w not in _support._STOP
             and not _explained(w, item, codes)
-            and not (codes and KIN.match(w) and _about_kin(item))  # "babamda şeker var": whose it is
+            and not (codes and kin_at(kept, j) and _about_kin(item))  # "babamda şeker var": whose it is
         ]
         if left and not partial:
             unmatched.append(clause.strip())

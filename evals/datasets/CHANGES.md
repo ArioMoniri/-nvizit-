@@ -22,6 +22,15 @@ proposed); an objection's "var" tells no blood pressure (`r17-07`).
 
 - `localise_tr.yaml` `r17-01` … `r17-07`: the round's story turns as typed (anonymised), with the told
   facts they must give and, for `r17-03` and `r17-06`, what they must never give.
+## 2026-12-15 — sim review r17, records
+
+### New cases
+
+- `r17-med-01` … `r17-med-04` (medicines): a medicine the family doctor gave ("aile hekimi largopen verdi",
+  "aile doktorum coraspin yazdı") is the patient's own; "aile" before a practice word is the doctor's
+  title, not a relative (round-17 C1, the penicillin-allergy conflict was lost). "fısfıs" beside a named
+  inhaler is its form, never an entry of its own.
+- `r17-med-05` (conditions): "ailemde şeker var" stays a relative's history.
 
 ## 2026-12-14 — pack revision 15 (clinical sign-off)
 

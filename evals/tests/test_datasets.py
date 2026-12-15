@@ -377,6 +377,9 @@ def test_medicine_set_is_read_without_a_model():
     brand_score = score_medicines(run_medicines(brands))
     assert brand_score["wrong"] == [] and brand_score["as_told_accuracy"] == 1.0, brand_score
     assert score["as_told_accuracy"] == 1.0, score
+    # Sim review r17 C1: the family doctor's medicine is the patient's own; every case holds.
+    family = [c for c in cases if c.id.startswith("r17-med-")]
+    assert len(family) >= 5 and score_medicines(run_medicines(family))["wrong"] == []
 
 
 def test_medicine_clarify_set_holds_without_a_model():

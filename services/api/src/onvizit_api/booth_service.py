@@ -98,7 +98,7 @@ from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
-from onvizit_protocols.story import tidy_story_text
+from onvizit_protocols.story import tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -5116,6 +5116,10 @@ class BoothService:
                     # The patient's own words kept with a coded answer ("Başka bir hastalık (babamda
                     # kanser vardı)"): in the summary they read and sign and in the read-back, never dropped.
                     item["value_tr"] = f"{item.get('value_tr')} ({'; '.join(notes)})"
+        if isinstance(base.get("readback_text_tr"), str):
+            # Sim review r17 m3: "4 5 ay" read back as the range said, never one end of it.
+            answers = to_plain(get(loaded.state, "answers")) or {}
+            base["readback_text_tr"] = with_onset_range(base["readback_text_tr"], rows, answers, language)
         text = base.get("readback_text_tr")
         own = self._own_words(loaded, base)
         if isinstance(text, str) and text and not keeps_patient_words(text, own):

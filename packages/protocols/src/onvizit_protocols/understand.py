@@ -1075,8 +1075,33 @@ TOLD_NEG = re.compile(
 )
 
 
+# The family doctor is not a relative (sim review r17, C1): "aile hekimi largopen verdi", "aile doktorum",
+# "aile sağlığı merkezi", "family doctor". "aile" before a practice word is the doctor's title; "ailemde
+# şeker var", "aile tarafımda var" stay a relative's.
+_FAMILY_PRACTICE = re.compile(r"^(?:hek|hk|dok|dkt|doc|dr|sagl|asm|physic|practi|gp)\w*$")
+
+
+def kin_at(words: Sequence[str], k: int) -> bool:
+    """Is ``words[k]`` (folded) a relative word in its place: ``KIN``, except "aile"/"family" naming the
+    family doctor ("aile hekimi", "aile sağlığı")?"""
+    w = words[k]
+    if not KIN.match(w):
+        return False
+    return not (w in ("aile", "family") and k + 1 < len(words) and _FAMILY_PRACTICE.match(words[k + 1]))
+
+
+def has_kin(words: Sequence[str]) -> bool:
+    """Does the clause (folded words) name a relative (``kin_at``)? The one test every reader uses."""
+    return any(kin_at(words, k) for k in range(len(words)))
+
+
+def without_kin(words: Sequence[str]) -> list[str]:
+    """``words`` with the relative words (``kin_at``) left out."""
+    return [w for k, w in enumerate(words) if not kin_at(words, k)]
+
+
 def _has_kin(words: Sequence[str]) -> bool:
-    return any(KIN.match(w) for w in words)
+    return has_kin(words)
 
 
 # Reported speech (sim review r6, R6-M4): someone else's words quoted by the patient, "o da demir hapı mı
@@ -1121,10 +1146,10 @@ def _own_part(clause: Sequence[str]) -> list[str]:
         joined = w == "ben" and k + 1 < len(clause) and clause[k + 1] in {"de", "da"}
         if w in _SELF_WORDS or joined:
             out: list[str] = []
-            for v in clause[k:]:
-                if KIN.match(v):
+            for j in range(k, len(clause)):
+                if kin_at(clause, j):
                     break
-                out.append(v)
+                out.append(clause[j])
             content = [v for v in out if v not in _SELF_WORDS and v not in {"ben", "de", "da"}]
             return out if content else []
     return []
