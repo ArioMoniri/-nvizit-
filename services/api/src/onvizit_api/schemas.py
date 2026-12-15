@@ -764,6 +764,8 @@ class StaffSummary(BaseModel):
     #: The third-person story brief (onvizit_protocols.story, staff voice): told facts last, marked
     #: "doğrulanmadı". Never part of the patient's summary or signed document.
     story_text_tr: str = ""
+    #: Sim review r18 m5: ``proxy`` when a parent wrote the story for the patient ("oğlum için yazıyorum").
+    informant: Literal["patient", "proxy"] = "patient"
 
 
 class ConsentEntry(BaseModel):

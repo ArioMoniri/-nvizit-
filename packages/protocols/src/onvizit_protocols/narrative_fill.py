@@ -73,6 +73,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "asthma_story",
+    "proxy_story",
     "chest_tightness_only",
     "chest_wheeze_only",
     "tightness_named",
@@ -254,7 +255,14 @@ def _small_talk(words: list[str]) -> bool:
         return True  # "ben Suriye", "adım Ayşe", "ben 68 yaşındayım"
     if len(words) <= 4 and (any(_BROUGHT.match(w) for w in words) or any(w in _LANGUAGE for w in words)):
         return True  # "torunum getirdi", "Türkçe az biliyor"
+    if len(words) <= 4 and words[0] in _TELL_OBJECT and _TELL_VERB.match(words[-1]):
+        return True  # sim review r18 m6: "onu da söyliyim", "bunu da ekleyeyim"
     return False
+
+
+#: Sim review r18 m6: a telling filler ("onu da söyleyeyim", "bunu da ekleyim", "şunu da belirteyim").
+_TELL_OBJECT = frozenset({"onu", "bunu", "sunu", "onlari", "bunlari"})
+_TELL_VERB = re.compile(r"^(?:soyl|soyli|belirt|ekl|yaz|anlat)\w*(?:eyim|ayim|iyim|yim|im)$")
 
 
 #: History words of a story clause (sim review r8 F9/F14): a condition said as known ("şekerim var",
@@ -263,7 +271,18 @@ _CONDITION = ("seker", "diyabet", "tansiyon", "astim", "kolesterol", "tiroid", "
 #: Known conditions without their own yes/no item (diabetes and hypertension have one): r10 M8.
 _OTHER_CONDITION = ("astim", "kolesterol", "tiroid", "guatr", "koah")
 _KNOWN = re.compile(r"^(?:var|vardi|varmis|hasta\w*|hap\w*|ilac\w*|kullan\w*|insulin\w*)$")
-_HISTORY_WORDS = ("sigara", "alerj", "ameliyat", "kullan", "ilac", "insulin", "tablet", "surup")
+_HISTORY_WORDS = (
+    "sigara",
+    "alerj",
+    "allerg",
+    "ameliyat",
+    "kullan",
+    "ilac",
+    "insulin",
+    "tablet",
+    "surup",
+    "derman",
+)
 _PILL = re.compile(r"^hap(?:i|im|imi|imin|ini|lar\w*|larim\w*)?$")  # never "hapşırık"
 _PATIENT_OF = re.compile(r"^hastas(?:i|iyim|iyiz|im|isin|idir)$")  # "şeker hastasıyım", "kalp hastası"
 
@@ -278,6 +297,8 @@ def _history_piece(words: list[str]) -> bool:
         return True
     if any(w.startswith(_HISTORY_WORDS) or _PILL.match(w) for w in words):
         return True
+    if any(w in _CHILDHOOD for w in words) and any(_KNOWN.match(w) for w in words):
+        return True  # sim review r18 m6: "çocukken egzama vardı bende" is history
     return any(w.startswith(_CONDITION) for w in words) and any(_KNOWN.match(w) for w in words)
 
 
@@ -1032,6 +1053,21 @@ STORY_CUE_ITEMS = (
     "cp_character",
     "reliever_per_week",
     "aggravating_activity",
+    # Sim review r18 M4/M9: a headache worse in the morning or on bending and its nausea; the nights a
+    # week an asthma wakes the patient, a stopped controller, an emergency visit and cortisone pills; no
+    # appetite; childhood eczema; a fever with its number and chills (``_r18_story_cues``).
+    "ha_morning_worse",
+    "ha_valsalva",
+    "ha_nausea",
+    "night_waking_per_week",
+    "controller_inhaler",
+    "asthma_ed_visits_12m",
+    "oral_steroid_12m",
+    "abd_anorexia",
+    "atopy_history",
+    "fever_present",
+    "fever_max",
+    "chills",
 )
 CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
@@ -1450,8 +1486,19 @@ def _drinks_a_lot(words: list[str]) -> bool:
     return False
 
 
+#: Sim review r18 m1: words that make a contact habitual, never new ("bazen", "hep aynı", "zaten").
+_HABITUAL = frozenset({"bazen", "hep", "zaten", "surekli", "genelde", "genellikle", "arada", "eskiden"})
+
+
 def _contact_codes(words: list[str], codes: set[str]) -> list[str]:
-    """The ``skin_new_contact`` option codes a clause names, in the order said (``CONTACT_CODES``)."""
+    """The ``skin_new_contact`` option codes a clause names, in the order said (``CONTACT_CODES``). Sim
+    review r18 m1: none from a clause that says the contact is habitual ("eldiven takıyom bazen", "hep
+    aynı boyalar"), unless it calls it new ("yeni"): a contact used all along is no new contact."""
+    if "yeni" not in words and (
+        any(w in _HABITUAL for w in words)
+        or any(a == "her" and b.startswith(("zaman", "gun")) for a, b in zip(words, words[1:], strict=False))
+    ):
+        return []
     out: list[str] = []
     for w in words:
         for stem, code in CONTACT_CODES.items():
@@ -2149,6 +2196,7 @@ def _story_cues(
                 put("cp_duration", minutes, start, end)
     # The chest pain itself fillable (never a red flag here): only then its character.
     _r17_story_cues(own, context, wanted, put, chest_ok="chest_pain_present" in allowed)
+    _r18_story_cues(text, own, context, wanted, put, pediatric)
     if kind("diabetes") == "yes_no" and "diabetes" not in out:
         # Sim review r15 m5: a known diabetes denied in so many words ("şeker yok", "şeker hastası
         # değilim") is a told "no" for the end check, unless the story says it "yes" anywhere.
@@ -2253,6 +2301,182 @@ def _r17_story_cues(
                     span = (span[0], end) if span else (start, end)
     if activities and span:
         put("aggravating_activity", activities, *span)
+
+
+#: Sim review r18 M4: a headache worse on bending, straining or coughing (``ha_valsalva``), folded
+#: word starts of the converb ("eğilince", "ıkınınca", "öksürünce", "hapşırınca", "eğildiğimde").
+_VALSALVA = ("egil", "ikin", "oksur", "hapsir")
+_MORNING = ("sabah",)
+#: The nights a week said with an asthma night ("hırıltıyla uyanıyorum haftada 3 gece").
+_NIGHT_SYMPTOM = ("hiril", "uyan", "nefes", "oksur", "tikan", "sikis")
+#: A controller inhaler: by name, as "koruyucu", or by a colour that is no reliever's blue.
+_CONTROLLER = (
+    "koruyucu",
+    "seretide",
+    "symbicort",
+    "foster",
+    "pulmicort",
+    "flixotide",
+    "budesonid",
+    "seroflo",
+)
+_CONTROLLER_COLOUR = ("turuncu", "mor", "kirmizi", "pembe", "kahverengi", "beyaz")
+_STOPPED_USE = re.compile(r"^birak(?:t|m|ti|tim|mis|iyor|tik)\w*$")
+_RELIEVER_NAMED = ("ventol", "vental", "salbutamol", "mavi")
+#: An emergency visit ("acile gittim", "acile kaldırdılar", "acilde yattım").
+_EMERGENCY = ("acil",)
+_VISIT = re.compile(r"^(?:git|gid|gel|kaldir|yat|basvur|kos|getir|goturd)\w*$")
+_LONG_PAST = frozenset({"cocukken", "kucukken", "yillar", "yillarca", "eskiden", "onceden"})
+#: Cortisone tablets or syrup ("kortizon hap verdiler", "kortizon şurup içtim").
+_CORTISONE = ("kortizon", "kortizan", "prednol", "deltacortril", "deltakortril", "medrol")
+_ORAL = ("hap", "tablet", "surup", "ic", "ict")
+#: No appetite ("iştahı yok", "iştahım kesildi", "hiç bir şey yemedi").
+_APPETITE = ("istah", "istah")
+_NO_APPETITE = re.compile(r"^(?:yok\w*|kesil\w*|azal\w*|kacti|kacmis)$")
+_ATE_NOTHING = re.compile(r"^(?:ye(?:me|mi|mey)\w*|yiye(?:me|mi)\w*)$")
+#: Atopy in the patient's own past ("çocukken egzama vardı", "küçükken astımım vardı").
+_ATOPY = ("egzam", "egzem", "atopi", "saman")
+_CHILDHOOD = frozenset({"cocukken", "kucukken", "bebekken", "eskiden", "onceden", "gencken"})
+#: Fever words and a temperature said beside them (37.5 to 42 degrees).
+_FEVER_WORDS = ("ates", "isitma", "derece", "olc", "termometre")
+_TEMP = re.compile(r"(?<![\d.,])(3[5-9]|4[0-3])(?:[.,](\d))?(?![\d.,]|\s*(?:yas|yaş|kilo|kg|cm|gun|gün))")
+_FEVER_SENTENCE = re.compile(
+    r"(?:[;!?\n]|(?<!\d)[.,]|[.,](?!\d))+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE
+)
+_CHILLS = ("titre", "usu", "titriy")
+
+
+def _sentences(text: str) -> Iterable[tuple[int, int, str]]:
+    """(start, end, text) of each clause, split like ``_clauses`` but never inside a decimal ("37.8")."""
+    pos = 0
+    for m in [*_FEVER_SENTENCE.finditer(text), None]:
+        end = m.start() if m else len(text)
+        if text[pos:end].strip():
+            yield pos, end, text[pos:end]
+        if m:
+            pos = m.end()
+
+
+def _r18_story_cues(
+    text: str,
+    own: list[tuple[int, int, list[str]]],
+    context: list[list[str]],
+    wanted: Mapping[str, Mapping[str, Any]],
+    put: Any,
+    pediatric: bool,
+) -> None:
+    """Sim review r18 M4/M9: story facts the rules dropped, each from the patient's own clauses (never
+    denied, someone else's or reported: ``own``), only for the department's pack items (``wanted``; red
+    flags are never among them), pending told facts for the end check (P2):
+
+    - ``ha_morning_worse`` / ``ha_valsalva``: "sabah … daha çok", "eğilince de artıyo" with a told
+      headache; ``ha_nausea``: nausea with a told headache;
+    - ``night_waking_per_week``: "haftada 3 gece" with a wheeze or waking in the clause (a range: its
+      higher end); ``controller_inhaler`` "no": a controller (by name, "koruyucu" or a colour that is no
+      reliever's blue) said stopped ("turuncu olanı bıraktım") in a story that names an inhaler;
+      ``asthma_ed_visits_12m``: "acile gittim" (the times said, else 1); ``oral_steroid_12m``:
+      cortisone tablets or syrup;
+    - ``abd_anorexia``: "iştahı yok", "hiç bir şey yemedi"; ``atopy_history``: eczema in childhood;
+    - ``fever_present`` / ``fever_max``: a temperature of 37.5 to 42 beside a fever word ("37.8
+      ölçtük"); ``chills``: "titreme", "titriyorum"."""
+
+    def kind(item_id: str) -> str | None:
+        return wanted[item_id].get("kind") if item_id in wanted else None
+
+    headache_told = any(_any(w, _HEADACHE) for w in context)
+    inhaler_told = any(_inhaler_named(w) for w in context)
+    for start, end, words in own:
+        worse = any(_WORSE.match(x) for x in words) or (
+            "daha" in words and ("cok" in words or "fazla" in words)
+        )
+        if headache_told and worse and kind("ha_morning_worse") == "yes_no":
+            if any(x.startswith(_MORNING) for x in words):
+                put("ha_morning_worse", "yes", start, end)
+        if headache_told and worse and kind("ha_valsalva") == "yes_no":
+            if any(x.startswith(_VALSALVA) for x in words):
+                put("ha_valsalva", "yes", start, end)
+        if headache_told and kind("ha_nausea") == "yes_no" and _any(words, (*_NAUSEA, ("bulaniy",))):
+            put("ha_nausea", "yes", start, end)
+        if kind("night_waking_per_week") == "number" and "haftada" in words:
+            at = words.index("haftada")
+            nights = [
+                n
+                for n in _numbers(words[at:])
+                if not n.typo and float(n.value).is_integer() and n.end < len(words) - at
+                if words[at + n.end].startswith("gece")
+            ]
+            night_said = any(x.startswith(_NIGHT_SYMPTOM) for x in words)
+            if nights and night_said:
+                low = next((n for n in _numbers(words[at:]) if n.end == nights[0].start), None)
+                count = int(max(nights[0].value, low.value if low else 0))
+                if 0 <= count <= 7:
+                    put("night_waking_per_week", count, start, end)
+        if kind("controller_inhaler") == "yes_no" and any(_STOPPED_USE.match(x) for x in words):
+            controller = any(x.startswith(_CONTROLLER) or x in _CONTROLLER_COLOUR for x in words)
+            reliever = any(x.startswith(_RELIEVER_NAMED) for x in words)
+            if controller and not reliever and not any(x.startswith("sigara") for x in words):
+                if inhaler_told or _inhaler_named(words) or any(x.startswith(_CONTROLLER) for x in words):
+                    put("controller_inhaler", "no", start, end)
+        if kind("asthma_ed_visits_12m") == "number" and any(x.startswith(_EMERGENCY) for x in words):
+            if any(_VISIT.match(x) for x in words) and not any(x in _LONG_PAST for x in words):
+                times = [
+                    n.value
+                    for n in _numbers(words)
+                    if not n.typo and n.end < len(words) and words[n.end] in _TIMES
+                ]
+                count = int(max(times)) if times and float(max(times)).is_integer() else 1
+                if 1 <= count <= 50:
+                    put("asthma_ed_visits_12m", count, start, end)
+        if kind("oral_steroid_12m") == "yes_no" and any(x.startswith(_CORTISONE) for x in words):
+            if any(x.startswith(_ORAL) for x in words) and not any(x in _LONG_PAST for x in words):
+                put("oral_steroid_12m", "yes", start, end)
+        if kind("atopy_history") == "yes_no" and any(x.startswith(_ATOPY) for x in words):
+            if any(x in _CHILDHOOD for x in words):
+                put("atopy_history", "yes", start, end)
+        if kind("chills") == "yes_no" and any(x.startswith(_CHILLS) for x in words):
+            put("chills", "yes", start, end)
+    # A clause that denies is never "own"; no appetite is said with "yok" or a negative verb, so it is
+    # read from every clause that is not someone else's (a child's only in pediatrics or a proxy story).
+    if kind("abd_anorexia") == "yes_no":
+        for start, end, words in _clauses(text):
+            if (
+                not words
+                or has_kin(words)
+                or reported_speech(words)
+                or (not pediatric and _child_named(words))
+            ):
+                continue
+            appetite = any(
+                x.startswith(_APPETITE) and k + 1 < len(words) and _NO_APPETITE.match(words[k + 1])
+                for k, x in enumerate(words)
+            )
+            nothing = "hic" in words and any(_ATE_NOTHING.match(x) for x in words)
+            if appetite or nothing:
+                put("abd_anorexia", "yes", start, end)
+                break
+    if kind("fever_max") == "number" or kind("fever_present") == "yes_no":
+        for start, end, said in _sentences(text):
+            words = [w for w in tokens(said) if w != "?"]
+            if not words or _denied(words) or has_kin(words) or reported_speech(words):
+                continue
+            if not pediatric and (_child_named(words) or _third_fever_only(words)):
+                continue
+            if not any(x.startswith(_FEVER_WORDS) for x in words) or any(
+                x.startswith("tansiyon") for x in words
+            ):
+                continue
+            temps = {
+                float(f"{m.group(1)}.{m.group(2)}") if m.group(2) else float(m.group(1))
+                for m in _TEMP.finditer(fold(said))
+            }
+            temps = {t for t in temps if 37.5 <= t <= 42}
+            if len(temps) != 1:
+                continue
+            (temp,) = temps
+            put("fever_present", "yes", start, end)
+            if kind("fever_max") == "number":
+                put("fever_max", int(temp) if temp.is_integer() else temp, start, end)
+            break
 
 
 _ITCH = ("kasin", "kasint")
@@ -2454,6 +2678,26 @@ def onset_facts_from_narrative(text: str) -> list[tuple[str, Any, int, int]]:
 AGE_ITEM = "age_years"
 #: "4 yaşında", "68 yaşındayım", "yaşındadır": the age now; never "yaşındayken" or "yaşından beri".
 _AGE_WORD = re.compile(r"^yas(?:inda|indayim|indayiz|indadir|indaydi)$")
+#: Sim review r18 m5: writing for a child ("oğlum için yazıyorum", "kızım adına soruyorum").
+_PROXY_FOR = frozenset({"icin", "adina"})
+_PROXY_VERB = re.compile(r"^(?:yaz|gel|sor|anlat|doldur|bak|getir)\w*$")
+
+
+def proxy_story(text: str) -> bool:
+    """Sim review r18 m5: is the story written by a parent for their child ("merhaba oğlum için
+    yazıyorum 16 yaşında")? A child word ("oğlum", "kızım", "çocuğum") followed by "için"/"adına" and a
+    verb of writing, coming or asking in one clause. A vocative ("merhaba oğlum, karnım ağrıyor") is
+    none. Then the third-person clauses are the patient's (read as in pediatrics) and staff are told
+    the story comes from an informant."""
+    for _, _, words in _clauses(text):
+        for k, w in enumerate(words[:-1]):
+            if (
+                _CHILD.match(w)
+                and words[k + 1] in _PROXY_FOR
+                and any(_PROXY_VERB.match(x) for x in words[k + 2 :])
+            ):
+                return True
+    return False
 
 
 def age_from_narrative(

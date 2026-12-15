@@ -74,6 +74,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   beside "içiyorum" keeps the name, and "2 gündür" is never a dose (m2). Restored letters keep the "-abil-"
   suffix's "i" ("yutabiliyorum", m8).
 
+- **Sim review r18 (end check, story cues, records)**: the end check now also holds the medicine list,
+  allergy list and regular-medicine answer read from the patient's words and any yes/no or number read
+  only with a check (M3); a list confirmed there is confirmed for staff, so the allergy–drug line drops
+  "doğrulanmadı" (M7). End-check edits: "bilmiyorum" records not known, another item named in the words
+  ("bulantı") becomes a told check, and a site kept as "Diğer" reads back as the patient's note (M9).
+  Rules-only story cues for a morning or bending headache and its nausea, asthma night wakings, a stopped
+  controller, an emergency visit, cortisone pills, no appetite, childhood eczema and a fever with its
+  number (M4); a parent's story ("oğlum için yazıyorum 16 yaşında") gives the age and an informant flag
+  (m5). "yeni bişey yok … bazen" is "Hiçbiri" (m1), "bugün sabahtan beri" a fever under a day (m9),
+  "ikidir söylüyorum"/"dediler" are said-words and "onu da söyliyim" no complaint (m6, m7); the staff
+  story names a condition once and a denied allergy stays in the patient's summary (m11, m12).
 - **Sim review r17, reader** (`understand`, `edit_reading`, booth edits and the other-allergies reply). "biraz
   bulanıyo sabahları, kusmadım" to the nausea item is a checked yes, no longer a confident no: another
   symptom's negated verb never answers an item "no", and no "no" is confident beside an affirmed symptom verb
