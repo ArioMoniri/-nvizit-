@@ -14,6 +14,7 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
 - `r17r-05`–`r17r-08` (aggravating_activity, stairs beside walking): confidence "needs_check" → "confident",
   values unchanged. Pack revision 16 (item 6, sim review r17 M2) makes "merdiven", "merdivende" and "basamak"
   signed aliases of the stairs option, so it is read in full, no longer from its head word alone.
+
 ## 2026-12-15 — sim review r18, negation
 
 New rules-layer cases from the round-18 transcripts (no gold label changed): `r18n-01`–`r18n-03` (C1: a
