@@ -30,7 +30,15 @@ from . import answer_support as _support
 from .answer_support import ItemTerms, interpret_answer
 from .item_mentions import term_score, tokens
 from .item_vocab import term_word
-from .understand import _about_kin, flank_word_spans, has_kin, kin_at, understand, without_kin
+from .understand import (
+    RED_FLAG_GUARDS,
+    _about_kin,
+    flank_word_spans,
+    has_kin,
+    kin_at,
+    understand,
+    without_kin,
+)
 
 __all__ = [
     "ChoiceEdit",
@@ -294,6 +302,9 @@ def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
     frame (``premise_denied``) is None (sim review r15 M2)."""
     if premise_denied(item, text):
         return YesNoEdit(None)
+    lead = _explicit_no_lead(item, text)
+    if lead is not None:
+        return YesNoEdit("no", noted=lead)
     reading = understand(item, text)
     if reading.abstain is not None:
         return YesNoEdit(None)  # a typed abstention ("şimdi yok" to a past event): ask again
@@ -303,6 +314,35 @@ def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
     if not values and term_score(item, tokens(text)) > 0:
         return YesNoEdit("yes", noted=True)
     return YesNoEdit(None)
+
+
+_FIRST_CLAUSE = re.compile(r"[.,;:!?\n]|\b(?:ama|fakat|ancak)\b")
+_LEAD_NO = frozenset({"hayir", "hayr", "yok", "yoo", "yo"})
+_NOT_SO = re.compile(r"^(?:degil|deyil)(?:im|di|dir)?$")
+
+
+def _explicit_no_lead(item: ItemTerms, text: str) -> bool | None:
+    """Sim review r20 (major): an edit whose first clause is an explicit no ("Hayir duzenli degil, ara
+    sira minoset iciyom", "düzenli değil, ara sıra …"): the "no" applies and the rest is the patient's
+    note. True when there are words beyond the no (kept as the note), False when not, None when the edit
+    does not start so. Never on a red flag or a question about a time window or a past event, where a
+    "no" is only read with every guard (``understand``)."""
+    if item.red_flag or item.past_event or _support.time_window_question(item.question):
+        return None
+    if item.item_id in RED_FLAG_GUARDS:
+        return None
+    folded = _support.fold(text)
+    first, *after = _FIRST_CLAUSE.split(folded, maxsplit=1)
+    if after and term_score(item, tokens(after[0])) > 0:
+        return None  # "hayır değil, sıkışıyor arada": the item itself said after it, never a no here
+    words = _support._tokens(first)
+    if not words:
+        return None
+    leads = words[0] in _LEAD_NO and not any(w in {"evet", "var"} for w in words[1:])
+    if not leads and not (len(words) <= 3 and _NOT_SO.match(words[-1])):
+        return None
+    rest = [w for w in _support._tokens(folded) if w not in _LEAD_NO and not _NOT_SO.match(w)]
+    return bool(rest)
 
 
 # Yes/no and unknown words: they say the code, never detail.

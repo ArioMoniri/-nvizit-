@@ -548,10 +548,13 @@ def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
         if other != code:
             for t in texts:
                 others.update(_content(t))
+    # Sim review r20 C6: a word of the question itself ("artıyor" of "Ağrınız hangi durumlarda artıyor?")
+    # says nothing about which option: never an option's own term.
+    asked = set(_content(item.question))
     terms = []
     for text in item.options.get(code, ()):
         toks = _content(text)
-        own = [t for t in toks if t not in others]
+        own = [t for t in toks if t not in others and t not in asked]
         # A generic symptom word ("ağrıyor" of "Zonklayarak ağrıyor") never points at one option alone:
         # "ağrım var" is not throbbing (live bug 2026-12-12, ``body_sites``).
         specific = [t for t in own if not _symptom_word(t)]
@@ -573,7 +576,107 @@ def _symptom_word(word: str) -> bool:
 
 def _option_supported(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
     words = [w for w in words if w not in FILLER_WORDS]
+    if _other_denied(item, code, words):
+        return False
     return any(_has(term, words) for term in _option_terms(item, code))
+
+
+#: Sim review r20 (major): "tansiyonum var başka yok": "başka/diğer" with a no after it ends the list; it
+#: never names the "Başka uzun süreli bir hastalık" option.
+_OTHER_LEADS = frozenset({"baska", "diger"})
+_OTHER_DENIED = frozenset({"yok", "yoktur", "degil", "olmaz", "hic"})
+
+
+def _other_denied(item: ItemTerms, code: str, words: Sequence[str]) -> bool:
+    texts = item.options.get(code, ())
+    if not texts or not _OTHER_LEADS & set(_tokens(texts[0])):
+        return False
+    return any(
+        w in _OTHER_LEADS and any(v in _OTHER_DENIED for v in words[k + 1 : k + 4])
+        for k, w in enumerate(words)
+    )
+
+
+#: Sim review r20 C5: the side words, folded, and "both" said of a shared site ("iki bileğim").
+SIDE_WORDS = {"sag": "sag", "sagda": "sag", "sagdaki": "sag", "sol": "sol", "solda": "sol", "soldaki": "sol"}
+BOTH_WORDS = frozenset({"iki", "ikisi", "ikisinde", "ikisinin", "ikisininde", "her", "both"})
+
+
+def mirror_codes(item: ItemTerms) -> dict[str, tuple[str, str]]:
+    """Sim review r20 C5: ``{code: (side, mirror code)}`` for the options whose Turkish text differs from
+    another option's only by the side word ("Sağ el ya da el bileği" / "Sol el ya da el bileği")."""
+    if item.kind not in {"single_choice", "multi_choice"}:
+        return {}
+    keyed: dict[tuple[str, ...], dict[str, str]] = {}
+    for code, texts in item.options.items():
+        if not texts:
+            continue
+        toks = _tokens(texts[0])
+        sides = [k for k, t in enumerate(toks) if t in ("sag", "sol")]
+        if len(sides) != 1:
+            continue
+        rest = tuple("<side>" if k == sides[0] else t for k, t in enumerate(toks))
+        keyed.setdefault(rest, {})[toks[sides[0]]] = code
+    out: dict[str, tuple[str, str]] = {}
+    for pair in keyed.values():
+        if set(pair) == {"sag", "sol"}:
+            out[pair["sag"]] = ("sag", pair["sol"])
+            out[pair["sol"]] = ("sol", pair["sag"])
+    return out
+
+
+def side_filter(item: ItemTerms, codes: Sequence[str], words: Sequence[str]) -> list[str]:
+    """Sim review r20 C5: ``codes`` read from ``words`` (folded), without the mirror option the patient's
+    side words rule out. Each time the option's own words are said, the side word(s) right before them
+    decide ("sağ dizim ve sol el bileğim": the left wrist; "sağ ve sol el bileği": both); with none
+    before them, the one side said in the reply. A shared site read with no side word and no "both" word
+    ("el bileğim") names neither mirror option (the patient chooses); "iki bileğim" names both."""
+    mirrors = mirror_codes(item)
+    if not mirrors or not any(c in mirrors for c in codes):
+        return list(codes)
+    said = {SIDE_WORDS[w] for w in words if w in SIDE_WORDS}
+    both = any(w in BOTH_WORDS for w in words)
+    out: list[str] = []
+    for code in codes:
+        if code not in mirrors:
+            out.append(code)
+            continue
+        side, other = mirrors[code]
+        near = _sides_before(item, code, words)
+        if near:
+            keep = side in near
+        elif len(said) == 1:
+            keep = side in said
+        elif said:
+            keep = True  # both sides said, neither tied to these words
+        else:
+            keep = both or other not in codes
+        if keep:
+            out.append(code)
+    return out
+
+
+_SIDE_JOIN = frozenset({"ve", "ile", "veya", "da", "de", "hem"})
+
+
+def _sides_before(item: ItemTerms, code: str, words: Sequence[str]) -> set[str]:
+    """The sides said right before each place the words of ``code``'s option text other than its side are
+    said (``side_filter``): the nearest side word, with the sides joined to it ("sağ ve sol"). Empty when
+    no side word comes before them."""
+    own = [t for t in _content(item.options[code][0]) if t not in ("sag", "sol")]
+    hit = [any(_token_match(t, w) for t in own) for w in words]
+    out: set[str] = set()
+    for k in range(len(words)):
+        if not hit[k] or (k > 0 and hit[k - 1]):
+            continue
+        j = k - 1
+        while j >= 0 and words[j] not in SIDE_WORDS:
+            j -= 1
+        while j >= 0 and (words[j] in SIDE_WORDS or words[j] in _SIDE_JOIN):
+            if words[j] in SIDE_WORDS:
+                out.add(SIDE_WORDS[words[j]])
+            j -= 1
+    return out
 
 
 def _relevant(item: ItemTerms, words: Sequence[str]) -> bool:
@@ -762,11 +865,10 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
             # Sim review r14 M1: "sabah kalkınca" is a time, never "Ayağa kalkınca artıyor".
             when = posture_time_spans(words)
             words = [w for k, w in enumerate(words) if k not in when]
-        return [
-            Candidate(code, text.strip(), explicit)
-            for code in item.options
-            if _option_supported(item, code, words)
-        ]
+        codes = side_filter(
+            item, [code for code in item.options if _option_supported(item, code, words)], words
+        )
+        return [Candidate(code, text.strip(), explicit) for code in codes]
     if item.kind == "yes_no":
         if any(_UNCERTAIN.match(w) for w in words):
             return [Candidate("unknown", text.strip(), True)]
