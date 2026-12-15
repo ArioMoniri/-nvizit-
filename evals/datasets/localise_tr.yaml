@@ -158,3 +158,38 @@ cases:
     turns: ["9 haftalik hamileyim. kanama yok, sadece kasilma var"]
     expect: {not_told: [preg_vaginal_bleeding]}
     tags: [story_cue, red_flag, negation]
+  - id: r20-01
+    department: kadin_dogum
+    turns: ["7 haftalik gebeyim, bu sabahtan beri kanamam var kirmizi kirmizi, pıhtı da geliyo"]
+    expect: {told: {preg_vaginal_bleeding: "yes", pregnancy: "yes", sex: kadin}}
+    tags: [story_cue, red_flag, colloquial]
+  - id: r20-02
+    department: kadin_dogum
+    turns: ["7 haftalik gebeyim, kanamam yok", "bu sabah da kanamadi"]
+    expect: {told: {pregnancy: "yes"}, not_told: [preg_vaginal_bleeding]}
+    tags: [story_cue, red_flag, negation]
+  - id: r20-03
+    department: kardiyoloji
+    turns: ["merhaba kızım. bi ay buçuktur ayak bileklerim sisiyo aksamlari ayakkabiyi zor giyiyom. merdiven cikarken de nefesim kesiliyo", "geceleri de 3 yastikla yatiyom duz yatamiyom. bazen gece bogulur gibi uyaniyom, kalkip pencereyi aciyom"]
+    expect: {told: {leg_swelling: "yes", exertional_dyspnea: "yes", orthopnea: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r20-04
+    department: noroloji
+    turns: ["merhaba hocam 3 haftadir basim agriyo. sabahlari uyaninca basliyo hemen, gittikce artiyo valla her hafta daha kotu", "oksurunce de bi patliyo sanki kafam, daha cok vuruyo. iki sefer de sabah kustum"]
+    expect: {told: {ha_progressive: "yes", ha_morning_worse: "yes", ha_valsalva: "yes", ha_vomiting: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r20-05
+    department: genel_cerrahi
+    turns: ["merhaba, dun gece gobegimin etrafi agrimaya basladi, simdi sag alt tarafa kaydi gibi", "yururken daha cok aciyo. bu sabah 2 kere kustum, hic istahim yok"]
+    expect: {told: {abd_migration: "yes", abd_location: [sag_alt], abd_vomiting: "yes", abd_anorexia: "yes"}, not_told: [ha_vomiting]}
+    tags: [story_cue, later, colloquial]
+  - id: r20-06
+    department: uroloji
+    turns: ["5 gundur idrar yaparken yaniyor surekli tuvalete gidiyorum az az geliyor", "midem de biraz bulaniyo, halsizim cok"]
+    expect: {told: {uro_nausea: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r20-07
+    department: ortopedi
+    turns: ["bu sabah mutfakta dustum, sol bilegim agriyor", "bayilmadim, ayagim kaydi"]
+    expect: {told: {recent_injury: "yes", fall_fainted: "no"}}
+    tags: [story_cue, later, negation]

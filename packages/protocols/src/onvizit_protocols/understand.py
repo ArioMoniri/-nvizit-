@@ -84,9 +84,11 @@ from .answer_support import (
     count_follows,
     fold,
     leads_with_yes,
+    mirror_codes,
     posture_codes,
     posture_sides,
     posture_time_spans,
+    side_filter,
     time_window_question,
     tr_negative_verb,
 )
@@ -614,6 +616,12 @@ def _duration_groups(
             else:
                 amount = 1.0  # "haftadır" (for a week)
                 typo = True
+        end = j + 1
+        if amount is not None and not few and end < len(toks) and toks[end] == "bucuk":
+            # Sim review r20 (minor): "bi ay buçuk" (a month and a half), the half said after the unit.
+            amount += 0.5
+            high = None if high is None else high + 0.5
+            end += 1
         per = _DAYS[hit.unit]
         if few:
             low_d, high_d = 2 * per, (6 if hit.unit == "day" else 3) * per
@@ -634,8 +642,8 @@ def _duration_groups(
                 quote=text.strip(),
             )
         )
-        spans.append((i, j + 1))
-        i = j + 1
+        spans.append((i, end))
+        i = end
     return groups, spans
 
 
@@ -965,7 +973,9 @@ _NEVER_MEASURED = re.compile(r"^olc(?:tur|tir)?m[aeiu]\w*$")
 _HEDGE_PHRASES = tuple(
     tuple(p.split())
     for p in (
-        "olabilir|belki|galiba|sanirim|herhalde|maybe|perhaps|probably|может быть|наверное|возможно|ربما"
+        "olabilir|belki|galiba|sanirim|herhalde|maybe|perhaps|probably|может быть|наверное|возможно|ربما|"
+        # Sim review r20 (minor): "yok bildigim kadariyla" (as far as I know) is a hedged no, checked.
+        "bildigim kadariyla|bildigim kadari|bildigim kadar|as far as i know"
     ).split("|")
 )
 _NEG_HEDGES = frozenset("sanmiyorum sanmiyom sanmam sanmazdim zannetmem zannetmiyorum zannetmiyom".split())
@@ -2028,7 +2038,8 @@ _GAP_BEFORE_MARK = re.compile(r"\s+([.,;:!?])")
 
 # Sim review r10 m4: words that go with a said-word ("az önce söyledim ya", "demin dedim") and complaints
 # about the asking ("kaç kere diyeceğim", "kaç kez söyleyeceğim"), never part of a free-text value.
-_SAID_BEFORE_LEAD = (("az", "once"), ("daha", "once"), ("demin",), ("basta",), ("zaten",))
+#: Sim review r20 (minor): "şimdi dedim ya" (I just said): "şimdi" goes with the said-word, never an entry.
+_SAID_BEFORE_LEAD = (("az", "once"), ("daha", "once"), ("demin",), ("basta",), ("zaten",), ("simdi",))
 #: Sim review r18 m7: in a list value, a said-word of the present ("ikidir söylüyorum") and hearsay
 #: ("ritim bozukluğu dediler", "şeker diyorlar") carry no entry of their own; "ikidir", "kaç kere" and
 #: "bin kere" before them go too. Only here: the reply reader keeps its own said-word rules.
@@ -2831,10 +2842,11 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
     """An option named by a word only it has ("tansiyon" → "Yüksek tansiyon"), not negated right after
     ("tansiyon yok"); always checked. "başka yok" ends the list and is not "none"."""
     owners: dict[str, set[str]] = {}
+    asked = _question_words(c.item)
     for code, texts in c.item.options.items():
         for t in texts:
             for w in tokens(t):
-                if len(w) >= 4 and w not in _GENERIC_OPTION_WORDS and w != "?":
+                if len(w) >= 4 and w not in _GENERIC_OPTION_WORDS and w != "?" and w not in asked:
                     owners.setdefault(w, set()).add(code)
     distinct = {w: next(iter(codes)) for w, codes in owners.items() if len(codes) == 1}
     hits: list[str] = []
@@ -2843,9 +2855,23 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
         if nxt[:1] and nxt[0] in _NEGATED_AFTER or nxt[:2] in (["de", "yok"], ["da", "yok"]):
             continue
         for known, code in distinct.items():
-            if (_word_is(w, known) == 0 or _stem_hit(w, known)) and code not in hits:
+            if (_word_is(w, known) == 0 or _stem_hit(w, known) or _possessed(w, known)) and code not in hits:
                 hits.append(code)
     return [Understood(code, c.text.strip(), "needs_check") for code in hits]
+
+
+def _question_words(item: ItemTerms) -> frozenset[str]:
+    """Sim review r20 C6: the words of the question itself ("artıyor" of "Ağrınız hangi durumlarda
+    artıyor?"): every answer says them, so they never name one option by themselves."""
+    return frozenset(w for w in tokens(item.question) if w != "?")
+
+
+#: Sim review r20 (major): "tansiyonum var": the option word with a first-person possessive ending.
+_POSSESSIVE_ENDS = frozenset("um im m umuz imiz umdur imdir".split())
+
+
+def _possessed(word: str, known: str) -> bool:
+    return len(known) >= 5 and word.startswith(known) and word[len(known) :] in _POSSESSIVE_ENDS
 
 
 def _part_head_match(c: _Ctx) -> list[Understood]:
@@ -2853,11 +2879,16 @@ def _part_head_match(c: _Ctx) -> list[Understood]:
     ya da inerken"): the first content word of six or more letters of each "ya da" part of an option, when
     no other option holds it, said and not negated right after. Always checked."""
     heads: dict[str, set[str]] = {}
+    asked = _question_words(c.item)
     for code, texts in c.item.options.items():
         for t in texts[:1]:
             for part in _OR_SPLIT.split(fold(t)):
                 head = next(
-                    (w for w in tokens(part) if len(w) >= 6 and w not in _GENERIC_OPTION_WORDS and w != "?"),
+                    (
+                        w
+                        for w in tokens(part)
+                        if len(w) >= 6 and w not in _GENERIC_OPTION_WORDS and w != "?" and w not in asked
+                    ),
                     None,
                 )
                 if head is not None:
@@ -5148,11 +5179,12 @@ def understand(
 
     Sim review r12 (M6): a fire simile ("ateş gibi yanıyor", ``item_vocab.fever_simile_spans``) is no
     word of a fever item: the reply is read without it."""
-    if _asks_item_word(item, text):
-        # Sim review r17 m9: "kusmuk ne?" alone asks what the question's word means: the booth explains
-        # the question (its signed clarify text) and asks again; never an answer.
-        return Understanding(intent="not_understood")
     echo = _label_echo_spans(item, text)
+    if not echo and _asks_item_word(item, text):
+        # Sim review r17 m9: "kusmuk ne?" alone asks what the question's word means: the booth explains
+        # the question (its signed clarify text) and asks again; never an answer. Sim review r20 C12: an
+        # answer said after the question ("ihtimal ne demek 7 haftalik hamileyim") is read below.
+        return Understanding(intent="not_understood")
     if echo:
         # Sim review r16 (C1, M3): "kafa karisik ne? …", "diski ne demek? kan yok": the question about the
         # item's own words is set aside and the rest is read as the answer, checked. Nothing read past it:
@@ -5214,6 +5246,18 @@ def understand(
             return Understanding(candidates=(yes,), intent=first.intent)
     if (
         first.intent is None
+        and [u.value for u in first.candidates] in ([], ["no"], ["unknown"])
+        and _named_medicine(item, text, lexicon)
+    ):
+        # Sim review r20 C4: "ventolin. 2 saatte bi. pek ise yaramiyo": a medicine the signed lexicon names is
+        # taken; "işe yaramıyor" says how well it works, never the answer. A yes, checked; the booth reads
+        # the name into the medicine list (``list_reply``) and keeps the words.
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if first.intent is None and not first.candidates and first.abstain is None and _says_pregnant(item, text):
+        # Sim review r20 C12: "7 haftalik hamileyim" to "… hamile olma ihtimaliniz var mı?" is a yes, checked.
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if (
+        first.intent is None
         and [u.value for u in first.candidates] in ([], ["unknown"])
         and _named_condition(item, text, lexicon)
     ):
@@ -5221,6 +5265,109 @@ def understand(
         # not-knowing is about other illnesses. A yes, checked; the booth adds the named list.
         return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
     return _nothing_new(item, text, first)
+
+
+def _mirror_heads(item: ItemTerms) -> dict[str, tuple[str, ...]]:
+    """Sim review r20 C5: ``{stem: mirror codes}`` for the head word of the alternative two mirror options
+    share ("el bileği" of "Sağ/Sol el ya da el bileği"): a compound's "-ği" dropped and its "k" restored
+    ("bilek"), so "bilek", "bileğim", "bilekte" name that shared site (no new alias)."""
+    mirrors = mirror_codes(item)
+    out: dict[str, set[str]] = {}
+    for code in mirrors:
+        for part in _OR_SPLIT.split(fold(item.options[code][0]))[1:]:
+            words = [w for w in tokens(part) if w != "?"]
+            if not words or any(w in ("sag", "sol") for w in words):
+                continue
+            last = words[-1]
+            if len(last) >= 5 and last[-2] == "g" and last[-1] in "iu":
+                out.setdefault(last[:-2] + "k", set()).add(code)
+    return {stem: tuple(sorted(codes)) for stem, codes in out.items() if len(codes) == 2}
+
+
+def _names_head(word: str, stem: str) -> bool:
+    soft = stem[:-1] + "g"
+    return (
+        word == stem
+        or (word.startswith(stem) and len(word) - len(stem) <= 3)
+        or (word.startswith(soft) and len(word) - len(soft) <= 4)
+    )
+
+
+def _sided(c: _Ctx, found: list[Understood]) -> list[Understood]:
+    """Sim review r20 C5: the options read, with the mirror option the side said rules out dropped
+    (``answer_support.side_filter``); a shared site named by its head word alone ("sol bilek", "iki
+    bileğim") read too. Anything dropped or added leaves every reading checked."""
+    seen = [u.value for u in found]
+    added = [
+        code
+        for stem, codes in _mirror_heads(c.item).items()
+        if any(_names_head(w, stem) for w in c.toks)
+        for code in codes
+        if code not in seen
+    ]
+    if added and c.item.kind == "single_choice" and seen:
+        added = []
+    codes = side_filter(c.item, [*seen, *added], c.toks)
+    if codes == seen:
+        return found
+    by_code = {u.value: u for u in found}
+    return [
+        replace(by_code[code], confidence="needs_check")
+        if code in by_code
+        else Understood(code, c.text.strip(), "needs_check")
+        for code in codes
+    ]
+
+
+#: Sim review r20 C4: the regular-medicine yes/no; words saying how well a medicine works ("işe yaramıyor",
+#: "faydası yok", "etki etmiyor"), folded word starts, whose negation is never the answer's; the words a
+#: "yok"/"değil" right after them makes efficacy too.
+_MEDICINE_ITEMS = frozenset({"current_medicines"})
+_EFFICACY_STARTS = ("yara", "fayda", "etki", "yarar", "hayr", "iyi", "gec", "kes")
+_EFFICACY_NEG = re.compile(r"^(?:yara|fayda|etki|gec|kes)\w*m[aeiu]\w*$")
+_NO_WORDS_HERE = frozenset({"yok", "yoktur", "degil", "degilim", "olmaz", "hayir", "hic"})
+
+
+def _named_medicine(item: ItemTerms, text: str, lexicon: Any) -> bool:
+    """Sim review r20 C4: does the reply to the regular-medicine question name a medicine of the signed
+    lexicon (``parse_medicines``: an exact or taken name, never a relative's or a denied one), with no
+    "no" of its own: no leading "hayır/yok", no negated or stopped use ("kullanmıyorum", "bıraktım"), no
+    "yok/değil" but after an efficacy word ("faydası yok")? Every other negation is about efficacy."""
+    if item.item_id not in _MEDICINE_ITEMS or item.kind != "yes_no" or not text.strip() or "?" in text:
+        return False
+    words = [w for w in tokens(text) if w != "?"]
+    if not words or words[0] in _NO_WORDS_HERE or _yes_no(words[:1]) == ("no", False):
+        return False
+    for k, w in enumerate(words):
+        if w in _NO_WORDS_HERE and not (k > 0 and words[k - 1].startswith(_EFFICACY_STARTS)):
+            return False
+        if _STOPPED.match(w) or w in _FORMERLY:
+            return False
+        if _TR_NEG_VERB(w) and not _EFFICACY_NEG.match(w) and not w.startswith(("ise", "pek")):
+            return False
+    from .medicines import load_lexicons, parse_medicines  # local: medicines imports this module
+
+    entries = parse_medicines(text, lexicon or load_lexicons())
+    return any(e.name and e.status == "ok" and e.reason not in ("relative", "class_only") for e in entries)
+
+
+#: Sim review r20 C12: the pregnancy yes/no, and "I am pregnant" said as such ("hamileyim", "gebeyim"),
+#: folded; the reply's other words may only say how far ("7 haftalık", "2 aylık") or be glue.
+_PREGNANCY_ITEMS = frozenset({"pregnancy"})
+_PREGNANT_WORD = re.compile(r"^(?:hamile|gebe)(?:yim|yimdir|im)$")
+_PREGNANT_GLUE = frozenset("ben su an simdi zaten ya yani evet de da hafta haftalik ay aylik".split())
+
+
+def _says_pregnant(item: ItemTerms, text: str) -> bool:
+    if item.item_id not in _PREGNANCY_ITEMS or item.kind != "yes_no" or "?" in text:
+        return False
+    words = tokens(fold(text))
+    if not any(_PREGNANT_WORD.match(w) for w in words):
+        return False
+    return all(
+        _PREGNANT_WORD.match(w) or w in _PREGNANT_GLUE or w.isdigit() or _word_value(w, False) is not None
+        for w in words
+    )
 
 
 #: Sim review r18 m1: on a question about something new ("… yeni bir şeyle temasınız oldu mu?"), words
@@ -5287,16 +5434,27 @@ def _asks_item_word(item: ItemTerms, text: str) -> bool:
     )
 
 
+#: Sim review r20 C12: "ihtimal ne demek 7 haftalik hamileyim": a question about a word of the item put
+#: without a question mark, at the start of the reply or of a clause, the answer after it.
+_ECHO_NE_DEMEK = re.compile(
+    r"(?:^|(?<=[.,;:!]))\s*[^\W\d_]+(?:\s+[^\W\d_]+)?\s+(?:ne\s+demek|nedemek)(?:\s+(?:yani|ki|ya))?\b[.,;:!]?",
+    re.IGNORECASE,
+)
+
+
 def _label_echo_spans(item: ItemTerms, text: str) -> list[tuple[int, int]]:
     """Sim review r16 (C1, M3): the character spans of each clause of ``text`` that only asks about the
     item's own words ("kafa karisik ne?", "diski ne demek?"), when the reply says more than them. Empty
-    when there is none or nothing else is said."""
-    if "?" not in text:
+    when there is none or nothing else is said. Sim review r20 C12: "ihtimal ne demek …" without a
+    question mark too (``_ECHO_NE_DEMEK``)."""
+    pieces = list(_ECHO_PIECE.finditer(text)) if "?" in text else []
+    pieces += [m for m in _ECHO_NE_DEMEK.finditer(text) if not any(m.start() < p.end() for p in pieces)]
+    if not pieces:
         return []
     labels = list(item.labels)
     asked = [q for q in tokens(item.question) if len(q) >= 4]
     spans: list[tuple[int, int]] = []
-    for m in _ECHO_PIECE.finditer(text):
+    for m in pieces:
         words = [w for w in tokens(m.group(0)) if w != "?"]
         if not words or not any(w in _ECHO_ASK for w in words):
             continue
@@ -5583,6 +5741,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 # a bound ("20 günden fazla", sim review r8 F17); a hedge is kept (r11b m5)
                 hedge = _hedged(c.toks)
                 found = [replace(u, confidence="needs_check", hedged=u.hedged or hedge) for u in found]
+    if item.kind in _CHOICE_KINDS and abstain is None and mirror_codes(item):
+        found = _sided(c, found)  # r20 C5: "sol el bileği" is the left one only
     if abstain == "conflicting_options":
         found = []  # r14 M1: the patient chooses; no later reading picks one of the two
     if not found and abstain is None and item.kind in _CHOICE_KINDS:

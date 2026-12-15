@@ -74,6 +74,7 @@ if TYPE_CHECKING:
 __all__ = [
     "asthma_story",
     "proxy_story",
+    "alert_without_symptom",
     "chest_tightness_only",
     "chest_wheeze_only",
     "tightness_named",
@@ -267,9 +268,10 @@ _TELL_VERB = re.compile(r"^(?:soyl|soyli|belirt|ekl|yaz|anlat)\w*(?:eyim|ayim|iy
 
 #: History words of a story clause (sim review r8 F9/F14): a condition said as known ("şekerim var",
 #: "tansiyon hastasıyım", "astımım var"), smoking, a medicine taken, an allergy, an operation, the age.
-_CONDITION = ("seker", "diyabet", "tansiyon", "astim", "kolesterol", "tiroid", "guatr", "koah")
-#: Known conditions without their own yes/no item (diabetes and hypertension have one): r10 M8.
-_OTHER_CONDITION = ("astim", "kolesterol", "tiroid", "guatr", "koah")
+_CONDITION = ("seker", "diyabet", "tansiyon", "astim", "kolesterol", "tiroid", "guatr", "koah", "prostat")
+#: Known conditions without their own yes/no item (diabetes and hypertension have one): r10 M8. Sim review
+#: r20 (minor): "şekeri var bi de prostat" keeps the prostate in the list.
+_OTHER_CONDITION = ("astim", "kolesterol", "tiroid", "guatr", "koah", "prostat")
 _KNOWN = re.compile(r"^(?:var|vardi|varmis|hasta\w*|hap\w*|ilac\w*|kullan\w*|insulin\w*)$")
 _HISTORY_WORDS = (
     "sigara",
@@ -1108,6 +1110,9 @@ _SYMPTOM_NEGATIVES = (
     "sigmiy",
     "sigmad",
     "sigam",
+    # Sim review r20 C2: "düz yatamıyom" (cannot lie flat) is the orthopnoea itself.
+    "yatamiy",
+    "yatamad",
 )
 #: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
 _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
@@ -1368,16 +1373,39 @@ def _sites(words: list[str], radiating: bool = False, carry: bool = False) -> li
     return list(dict.fromkeys(out))
 
 
+#: Sim review r20 C1: symptom nouns ending in "-ma/-me" whose possessive ("kanamam": my bleeding) reads
+#: like the negated verb "-mam/-mem" ("içmem": I do not drink). Folded stems.
+_MA_NOUNS = frozenset(
+    {"kanama", "lekelenme", "kasilma", "kusma", "yanma", "sisme", "titreme", "kasinma", "uyusma", "morarma"}
+)
+#: Words after a noun that make it the subject of a told symptom ("kanamam var", "kanamam oluyor").
+_HAVE_AFTER = re.compile(
+    r"^(?:var|vardi|varmis|ol(?:uy|du|mus|ur|ac)\w*|gel(?:iy|di|mis|ir)\w*|devam\w*|basl\w*|art\w*|cok|fazla)$"
+)
+
+
+def _possessive_noun(words: Sequence[str], k: int) -> bool:
+    """Sim review r20 C1: is ``words[k]`` ("kanamam") a symptom noun with the first-person possessive
+    rather than a negated verb: on the symptom-noun list (``_MA_NOUNS``), or any "-mam/-mem" word with
+    "var", "oluyor", "geliyor" … right after it ("kanamam var kırmızı kırmızı"). "kanamam yok" keeps its
+    "yok"; "kanamadı" is no possessive."""
+    w = words[k]
+    if not re.match(r"^\w{2,}m[ae]m$", w):
+        return False
+    nxt = words[k + 1] if k + 1 < len(words) else ""
+    return w[:-1] in _MA_NOUNS or bool(_HAVE_AFTER.match(nxt))
+
+
 def _denied(words: list[str]) -> bool:
     """A clause that denies: a negation word or verb (``_DENY``), or a no word or phrase of the reply
     reader (``understand``: one definition of "mafi", "yoktur", "ma fi" …). "tutamadı" (could not hold)
-    is the symptom itself, never a denial."""
+    is the symptom itself, never a denial; nor is a possessive symptom noun ("kanamam var", r20 C1)."""
 
     def symptom_neg(w: str) -> bool:
         return w.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(w)
 
     for k, w in enumerate(words):
-        if not (_DENY.match(w) or w in _NO_WORDS) or symptom_neg(w):
+        if not (_DENY.match(w) or w in _NO_WORDS) or symptom_neg(w) or _possessive_noun(words, k):
             continue
         if w == "hic" and k + 1 < len(words) and symptom_neg(words[k + 1]):
             continue  # "hiç geçmiyor": it never goes away (sim review r11b M1)
@@ -1475,7 +1503,12 @@ def _denied_cue(words: list[str], stems: tuple[str, ...]) -> bool:
         return False  # "şu an yok"
     last = max(at)
     word = words[last]
-    if tr_negative_verb(word) and not (word.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(word)):
+    possessive = _possessive_noun(words, last)  # r20 C1: "kanamam var" is no denial
+    if (
+        tr_negative_verb(word)
+        and not possessive
+        and not (word.startswith(_SYMPTOM_NEGATIVES) or symptom_negative(word))
+    ):
         return True
     k = last + 1
     while k < len(words) and words[k] in _DENY_GAP:
@@ -1545,6 +1578,11 @@ def cue_facts_from_narrative(
     ``text`` is a reply to another question (``before`` the story): a detail that needs its context
     must then name it in its own clause ("merdivende" alone answers about breath, not chest pain)."""
     specs = list(specs)
+    if pediatric:
+        # Sim review r20 C7: in a story written for an adult relative ("annem için yazıyorum") the
+        # relative is the patient: their words are no other person's.
+        story = f"{before}\n{text}"
+        text, before = _proxy_masked(text, story), _proxy_masked(before, story)
     allowed = {
         str(c["item_id"]): c
         for c in specs
@@ -1661,6 +1699,8 @@ def cue_facts_from_narrative(
     if not reply:
         for item_id, found in _r19_story_cues(text, specs, pediatric, before).items():
             out.setdefault(item_id, found)
+    for item_id, found in _r20_story_cues(text, specs, pediatric, before).items():
+        out.setdefault(item_id, found)
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
@@ -2572,7 +2612,16 @@ _PREGNANT_SELF = re.compile(r"^(?:hamile|gebe)(?:yim|im|yiz|iz)$")
 _PREGNANT = frozenset({"hamile", "gebe"})
 _GESTATION = ("haftalik", "aylik")
 #: Spotting or bleeding said in a clause ("lekelenme oldu", "biraz kanama gibi", "kanıyor", "kan geldi").
-_SPOTTING = (("lekelen",), ("kanama",), ("kaniy",), ("kaniyo",), ("kanadi",), ("kan", "gel"))
+_SPOTTING = (
+    ("lekelen",),
+    ("kanama",),
+    ("kaniy",),
+    ("kaniyo",),
+    ("kanadi",),
+    ("kan", "gel"),
+    # Sim review r20 C1: clots passed ("pıhtı da geliyo").
+    ("pihti", "gel"),
+)
 #: A bleeding from somewhere else ("burnum kanıyor", "diş etim", "idrarda kan", "dışkıda kan", a wound).
 _OTHER_BLEED = (
     "burn", "agz", "agiz", "idrar", "cis", "tuvalet", "diski", "kaka", "kus", "balgam", "oksur", "yara",
@@ -2624,6 +2673,24 @@ def _belly_sites(words: list[str]) -> list[str]:
         elif w in ("sag", "sol") and nxt.startswith(("alt", "ust")):
             out.append(f"{w}_{'alt' if nxt.startswith('alt') else 'ust'}")
     return list(dict.fromkeys(out))
+
+
+#: Sim review r20 C9: pain words that, with the navel or a lower side, tell a belly pain.
+_BELLY_PAIN = ("agri", "sanci", "aci", "kivran")
+#: Body words that make "sağ alt"/"sol alt" another place ("sol alt dişim", "sağ alt bacağım").
+_NOT_BELLY = (
+    "dis", "bacak", "bacag", "kol", "ayak", "ayag", "goz", "kulak", "sirt", "diz", "kalca", "omuz",
+    "gogus", "gogs", "kafa", "boyun", "cene", "kaburga", "dudak", "agiz", "agz", "parmak", "parmag",
+)  # fmt: skip
+
+
+def _belly_site_pain(words: list[str]) -> bool:
+    """Sim review r20 C9: a clause that says a belly pain by its site, without "karın": the navel ("göbeğimin
+    etrafı ağrımaya başladı") or a lower side ("sağ alt tarafım ağrıyor"), with a pain word and no other
+    body part ("sol alt dişim ağrıyor")."""
+    if not any(w.startswith(_BELLY_PAIN) for w in words) or any(w.startswith(_NOT_BELLY) for w in words):
+        return False
+    return bool(_belly_sites(words))
 
 
 def _r19_story_cues(
@@ -2695,8 +2762,9 @@ def _r19_story_cues(
                 put(item, "yes", s, e)
                 break
 
-    # M5: where the belly pain is, that it moved to the lower right, and vomiting.
-    belly = any(_any(w, _ABD_PAIN) for _, _, w, _ in every)
+    # M5: where the belly pain is, that it moved to the lower right, and vomiting. Sim review r20 C9: the
+    # navel or a lower side said with a pain word opens the belly story without "karın".
+    belly = any(_any(w, _ABD_PAIN) or _belly_site_pain(w) for _, _, w, _ in every)
     if belly:
         seen: list[str] = []
         moved_to: tuple[str, int, int] | None = None
@@ -2725,7 +2793,167 @@ def _r19_story_cues(
             vomit = next(((s, e) for s, e, w, _ in here if _any(w, CUE_STEMS["ha_vomiting"])), None)
             if vomit is not None:
                 put("abd_vomiting", "yes", *vomit)
+            elif not any(_any(w, CUE_STEMS["ha_vomiting"]) for _, _, w, _ in every):
+                # Sim review r20 (minor): "midem bulanıyo ama kusmadım" is a told "no" (pending, P2),
+                # never with a vomiting told anywhere in the story, a hedge or a "now" only.
+                for s, e, w in _clauses(text):
+                    if not w or has_kin(w) or reported_speech(w) or (not pediatric and _child_named(w)):
+                        continue
+                    if any(x.startswith(_NO_HEDGE) or x in _NO_NOW or _NO_QUESTION.match(x) for x in w):
+                        continue
+                    if any(_VOMIT_DENIED.match(x) for x in w):
+                        put("abd_vomiting", "no", s, e)
+                        break
     return out
+
+
+# ---------------------------------------------------------------- r20 story cues
+
+#: Sim review r20 C2: orthopnoea, "3 yastıkla yatıyom", "yüksek yastıkla", "düz yatamıyom".
+_PILLOWS = frozenset("iki uc dort bes 2 3 4 5 birkac yuksek cok fazla".split())
+_LIE_FLAT_NOT = re.compile(r"^yatam(?:iy|ad|am)\w*$")
+#: Sim review r20 C7: a fall or a blow, the patient's own ("düştüm", "çarptım", "burktum", "kaza"); the
+#: third person ("düşmüş", "düştü") only in a story written for the patient (``pediatric``: a child's or a
+#: proxy story).
+_FALL_OWN = re.compile(
+    r"^(?:dus(?:tum|tuk|musum|mustum)|carp(?:tim|tik|misim)|burk(?:tum|uldum|ulmus\w*)|kaza(?:|da|ya|si)"
+    r"|kaydim)$"
+)
+_FALL_THIRD = re.compile(r"^(?:dus(?:tu|mus|mustu|tuler)|carp(?:ti|mis|misti)|burk(?:tu|uldu|mus))$")
+#: Things that fall or hit that are no injury ("ateşim düştü", "tansiyonu düştü", "kalbim çarptı").
+_NOT_FALL = (
+    "ates", "tansiyon", "seker", "kilo", "nabiz", "oksijen", "bardak", "telefon", "kalb", "kalp", "sac",
+    "deger", "sayi", "elimden", "elinden",
+)  # fmt: skip
+_FAINT_DENIED = re.compile(r"^bayil(?:madim|madik|mamisim|madi|mamis|mamisti|madi\w*)$")
+_FAINT_OWN = re.compile(r"^bayil(?:madim|madik|mamisim)$")
+_DIZZY_WORDS = ("donu", "donme", "dondu", "doner", "karar", "sersem", "bayilacak")
+#: Sim review r20 C8: a headache that bursts or throbs on coughing ("öksürünce de bi patlıyo sanki").
+_BURST = re.compile(r"^(?:patl|vur|zonk|art|siddetlen|kotules|beter)\w*$")
+_WAKE = ("uyan", "kalk")
+_STARTS = re.compile(r"^basl(?:iy|ar|adi|io)\w*$")
+#: Sim review r20 C11: nausea ("midem bulanıyo", "bulantım var"); never "bulanık" (cloudy urine).
+_NAUSEA_VERB = re.compile(r"^bulan(?:iy|io|di|ir|ma(?!y))\w*$")
+_VOMIT_DENIED = re.compile(r"^kus(?:madim|madi|muyorum|muyom|muyo|muyor|mamisim|madik)$")
+#: Sim review r20 (major): a low blood pressure is none ("tansiyonum düşük").
+_LOW = ("dusuk", "dustu", "dusme", "dusuy", "dusur")
+
+
+def _uro_nausea(words: list[str]) -> bool:
+    mide = any(w.startswith("mide") for w in words)
+    return (mide and any(_NAUSEA_VERB.match(w) for w in words)) or any(
+        w.startswith(("bulant", "kusacak")) for w in words
+    )
+
+
+def _r20_story_cues(
+    text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r20: told facts the rules dropped, each from the patient's own clauses (never denied,
+    someone else's or reported), only for the department's pack items (``specs``; never a red flag or a
+    derived item), pending told facts for the patient's check (P2):
+
+    - ``orthopnea`` "yes": "3 yastıkla yatıyom", "düz yatamıyom" (C2);
+    - ``recent_injury`` "yes": "düştüm", "çarptım"; "düşmüş" in a story written for the patient (C7);
+    - ``fall_fainted`` "no": "bayılmadım" ("bayılmadı" for the patient written for), never beside a
+      dizziness or a hedge (flow);
+    - ``ha_valsalva`` / ``ha_morning_worse`` "yes" with a told headache: "öksürünce … patlıyo",
+      "sabahları uyanınca başlıyo" (C8);
+    - ``uro_nausea`` "yes": "midem bulanıyo" (C11)."""
+    by_id = {str(c["item_id"]): c for c in specs if not c.get("derived_from") and not c.get("red_flag")}
+
+    def kind(item_id: str) -> str | None:
+        return by_id[item_id].get("kind") if item_id in by_id else None
+
+    out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def put(item_id: str, value: Any, start: int, end: int) -> None:
+        if kind(item_id) == "yes_no":
+            out.setdefault(item_id, (item_id, value, start, end))
+
+    own = [(s, e, w) for s, e, w in _clauses(text) if _own_words(w, pediatric)]
+    story_own = [w for src in (before, text) for _, _, w in _clauses(src) if _own_words(w, pediatric)]
+    headache = any(_headache_named(w) for w in story_own)
+    for start, end, words in own:
+        k = next((k for k, w in enumerate(words) if w.startswith("yastik")), None)
+        if k is not None and k > 0 and words[k - 1] in _PILLOWS and any(w.startswith("yat") for w in words):
+            put("orthopnea", "yes", start, end)
+        if any(
+            w == "duz" and k + 1 < len(words) and _LIE_FLAT_NOT.match(words[k + 1])
+            for k, w in enumerate(words)
+        ):
+            put("orthopnea", "yes", start, end)
+        fall = any(_FALL_OWN.match(w) or (pediatric and _FALL_THIRD.match(w)) for w in words)
+        if fall and not any(w.startswith(_NOT_FALL) for w in words):
+            put("recent_injury", "yes", start, end)
+        if headache and any(w.startswith(_VALSALVA) for w in words):
+            if any(_BURST.match(w) and not tr_negative_verb(w) for w in words):
+                put("ha_valsalva", "yes", start, end)
+        if (
+            headache
+            and any(w.startswith(_MORNING) for w in words)
+            and any(w.startswith(_WAKE) for w in words)
+        ):
+            if any(_STARTS.match(w) for w in words):
+                put("ha_morning_worse", "yes", start, end)
+        if _uro_nausea(words):
+            put("uro_nausea", "yes", start, end)
+    # The faint before the fall denied ("bayılmadı, ayağı kaymış galiba"): a told "no", never beside a
+    # dizziness the story tells or a hedge.
+    if kind("fall_fainted") == "yes_no":
+        dizzy = any(any(w.startswith(_DIZZY_WORDS) for w in ws) for ws in story_own)
+        for start, end, words in _clauses(text):
+            if not words or has_kin(words) or reported_speech(words) or dizzy:
+                continue
+            if any(w.startswith(_NO_HEDGE) or _NO_QUESTION.match(w) for w in words):
+                continue
+            if any(w.startswith(_DIZZY_WORDS) for w in words):
+                continue
+            if any(_FAINT_OWN.match(w) or (pediatric and _FAINT_DENIED.match(w)) for w in words):
+                put("fall_fainted", "no", start, end)
+                break
+    return out
+
+
+def alert_without_symptom(item_id: str, text: str, before: str, pediatric: bool = False) -> bool:
+    """Sim review r20 C2: is a decision-table alert for ``item_id`` only the table's cue, with the symptom
+    itself never told? For the chest pain item (``_ALERT_NEEDS_SYMPTOM``): its alert cues ("nefesim
+    kesil", "terle", "geçmiyor") are features of a chest pain, so with no own clause of the story
+    (``before`` and ``text``) naming the chest ("merdiven çıkarken nefesim kesiliyo") the alert says no
+    chest pain: the story is not closed as if the red flag were told (its told fact is still asked first).
+    False for every other item (their table cues are the red flag's own words: "kapkara", "dilim
+    dolaştı")."""
+    if item_id not in _ALERT_NEEDS_SYMPTOM:
+        return False
+    stems = CUE_STEMS.get(item_id, ())
+    for src in (before, text):
+        for _, _, words in _clauses(src):
+            if _own_words(words, pediatric) and _any(words, stems):
+                return False
+    return True
+
+
+#: Sim review r20 C2: red flags whose decision-table alert cues are features of the symptom, not the
+#: symptom (kardiyoloji: "nefesim kesil" → chest pain).
+_ALERT_NEEDS_SYMPTOM = frozenset({"chest_pain_present"})
+
+
+def _list_hypertension(
+    text: str, specs: Iterable[Mapping[str, Any]]
+) -> list[tuple[str, Any, list[tuple[int, int]]]]:
+    """Sim review r20 (major): "tansiyon" named in the reply to the long-term illness list ("kalp ritim
+    bozukluğu işte, bir de tansiyon") is a told high blood pressure (pending, P2); never a low one
+    ("tansiyonum düşük") or a denied one ("tansiyon yok")."""
+    if not any(c.get("item_id") == "hypertension" and c.get("kind") == "yes_no" for c in specs):
+        return []
+    for start, end, words in _clauses(text):
+        if not _own_words(words, False) or _idiom_clause(words):
+            continue
+        if any(re.match(r"^(?:hiper)?tansiyon\w*$", w) for w in words) and not any(
+            w.startswith(_LOW) for w in words
+        ):
+            return [("hypertension", "yes", [(start, end)])]
+    return []
 
 
 _ITCH = ("kasin", "kasint")
@@ -2943,6 +3171,24 @@ _AGE_WORD = re.compile(r"^yas(?:inda|indayim|indayiz|indadir|indaydi)$")
 #: Sim review r18 m5: writing for a child ("oğlum için yazıyorum", "kızım adına soruyorum").
 _PROXY_FOR = frozenset({"icin", "adina"})
 _PROXY_VERB = re.compile(r"^(?:yaz|gel|sor|anlat|doldur|bak|getir)\w*$")
+#: Sim review r20 C7: an adult relative written for ("annem için yazıyorum", "babam adına soruyorum").
+_ADULT_PROXY = re.compile(
+    r"^(?:annem|babam|esim|kocam|karim|dedem|ninem|anneannem|babaannem|kayinvalidem|kaynanam|kayinpederim"
+    r"|kayinbabam|ablam|abim|agabeyim|kardesim|teyzem|halam|amcam|dayim)$"
+)
+
+
+def _proxy_word(text: str) -> str | None:
+    """The folded word of the person the story is written for ("oğlum", "annem"), or None."""
+    for _, _, words in _clauses(text):
+        for k, w in enumerate(words[:-1]):
+            if (
+                (_CHILD.match(w) or _ADULT_PROXY.match(w))
+                and words[k + 1] in _PROXY_FOR
+                and any(_PROXY_VERB.match(x) for x in words[k + 2 :])
+            ):
+                return w
+    return None
 
 
 def proxy_story(text: str) -> bool:
@@ -2950,16 +3196,26 @@ def proxy_story(text: str) -> bool:
     yazıyorum 16 yaşında")? A child word ("oğlum", "kızım", "çocuğum") followed by "için"/"adına" and a
     verb of writing, coming or asking in one clause. A vocative ("merhaba oğlum, karnım ağrıyor") is
     none. Then the third-person clauses are the patient's (read as in pediatrics) and staff are told
-    the story comes from an informant."""
-    for _, _, words in _clauses(text):
-        for k, w in enumerate(words[:-1]):
-            if (
-                _CHILD.match(w)
-                and words[k + 1] in _PROXY_FOR
-                and any(_PROXY_VERB.match(x) for x in words[k + 2 :])
-            ):
-                return True
-    return False
+    the story comes from an informant. Sim review r20 C7: an adult relative written for the same way
+    ("annem için yazıyorum", "babam için yazıyorum", "eşim adına soruyorum") is a proxy story too."""
+    return _proxy_word(text) is not None
+
+
+def _proxy_masked(text: str, story: str) -> str:
+    """Sim review r20 C7: ``text`` with the words naming the adult relative a proxy ``story`` is written
+    for ("annem", "annemin", "annesi") blanked to the same length, so their clauses ("annem 83
+    yaşında") read as the patient's; every span keeps its place. Unchanged outside an adult proxy story
+    (a child word is never a relative word: ``KIN``)."""
+    word = _proxy_word(story)
+    if word is None or not _ADULT_PROXY.match(word):
+        return text
+    stem = word[:-1]
+
+    def blank(m: re.Match[str]) -> str:
+        w = fold(m.group())
+        return " " * len(m.group()) if w.startswith(stem) and has_kin([w]) else m.group()
+
+    return re.sub(r"[^\W\d_]+", blank, text)
 
 
 def age_from_narrative(
@@ -2970,6 +3226,8 @@ def age_from_narrative(
     own clause (not a relative's, not reported, not denied; a child only in pediatrics). Two different
     ages are never guessed. A pending told fact, checked at the end (P2)."""
     found: list[tuple[int, int, int]] = []
+    if pediatric:
+        text = _proxy_masked(text, text)  # sim review r20 C7: "annem 83 yaşında" in a proxy story
     for start, end, words in _clauses(text):
         if not words or _denied(words) or has_kin(words) or reported_speech(words):
             continue
@@ -3061,6 +3319,9 @@ def reply_facts_from_text(
             out.setdefault(item_id, (item_id, value, spans))
     elif answered == ALLERGY_ITEM and answered_value == "yes":
         for item_id, value, spans in allergy_list_from_reply(text, specs, lexicon):
+            out.setdefault(item_id, (item_id, value, spans))
+    if answered in ("chronic_illness_list", "chronic_illness"):
+        for item_id, value, spans in _list_hypertension(text, specs):
             out.setdefault(item_id, (item_id, value, spans))
     if answered == MEDICINES_ITEM and answered_value == "yes":
         for item_id, value, spans in medicine_list_from_reply(text, specs, pediatric, lexicon):

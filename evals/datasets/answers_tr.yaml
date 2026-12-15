@@ -875,3 +875,27 @@ cases:
      tags: [regression, peak, ascii], expected: {values: [6, 8], confidence: needs_check}}
   - {id: r19r-09, department: uroloji, item_id: pain_sites, layer: rules, text: "Sol bel, böğrün arkası",
      tags: [regression, site, flank], expected: {values: [bel], confidence: needs_check}}
+  # --- sim review r20 (rules only), the reader: a named medicine is a yes whatever its efficacy; a side word
+  # drops the mirror option; a verb of the question names no option; "X ne demek" is set aside; "başka yok"
+  # ends the list; "bildiğim kadarıyla" hedges a no.
+  - {id: r20r-01, department: gogus_hastaliklari, item_id: current_medicines, layer: rules,
+     text: "ventolin. 2 saatte bi. pek ise yaramiyo", tags: [regression, medicine_name, efficacy, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r20r-02, department: gogus_hastaliklari, item_id: current_medicines, layer: rules,
+     text: "ventolin kullanıyorum ama faydası yok", tags: [regression, medicine_name, efficacy],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r20r-03, department: gogus_hastaliklari, item_id: current_medicines, layer: rules, text: "ilaç yok",
+     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
+  - {id: r20r-04, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol el bileği",
+     tags: [regression, site, side], expected: {values: [sol_el], confidence: needs_check}}
+  - {id: r20r-05, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol bilek, dedim ya",
+     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: needs_check}}
+  - {id: r20r-06, department: ortopedi, item_id: pain_sites, layer: rules, text: "iki bileğim",
+     tags: [regression, site, side], expected: {values: [sag_el, sol_el], confidence: needs_check}}
+  - {id: r20r-07, department: kadin_dogum, item_id: pregnancy, layer: rules,
+     text: "ihtimal ne demek 7 haftalik hamileyim", tags: [regression, echo, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r20r-08, department: kardiyoloji, item_id: heart_history, layer: rules, text: "tansiyonum var baska yok",
+     tags: [regression, exclusive, ascii], expected: {values: [hypertension], confidence: needs_check}}
+  - {id: r20r-09, department: dahiliye, item_id: allergies, layer: rules, text: "yok bildigim kadariyla",
+     tags: [regression, hedge, ascii], expected: {values: ["no"], confidence: needs_check}}
