@@ -3,6 +3,19 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — sim review r17, story facts kept
+
+The story cue rules after sim round 17 (rules only): getting up at night, a pressing chest pain, the
+reliever puffs a week, stairs making the pain worse and a known condition in the department's history list
+are told facts (pending, checked at the end), so they are not asked again from scratch. The history list
+(`heart_history`, `chronic_conditions`) is not told from the story (`r17-05`; a signed decision-table row is
+proposed); an objection's "var" tells no blood pressure (`r17-07`).
+
+### New cases
+
+- `localise_tr.yaml` `r17-01` … `r17-07`: the round's story turns as typed (anonymised), with the told
+  facts they must give and, for `r17-03` and `r17-06`, what they must never give.
+
 ## 2026-12-14 — pack revision 15 (clinical sign-off)
 
 The clinical owner approved the revision-15 list on 2026-12-14 ("sign off approved";
