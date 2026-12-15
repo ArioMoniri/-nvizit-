@@ -22,6 +22,7 @@ from typing import Any
 __all__ = [
     "RED_CORE_DEPARTMENT_SLOTS",
     "RED_CORE_END_REASONS",
+    "RED_CORE_LISTED",
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_SLOTS",
     "RED_CORE_TOLD_LISTS",
@@ -53,6 +54,10 @@ RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {"gastroente
 #: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into
 #: ``red_core_started`` (``skip_told``) like the slots, so an older log replays as it was (P15).
 RED_CORE_TOLD_LISTS: tuple[str, ...] = ("allergy_list", "medicine_list", "chronic_illness_list")
+#: Sim review r20 (major): a yes/no the core passes over once the list it opens is answered with entries
+#: (the medicine list answered before RED: the patient takes medicines; never asked again). Copied into
+#: ``red_core_started`` (``skip_listed``) so an older log replays as it was (P15).
+RED_CORE_LISTED: dict[str, str] = {"current_medicines": "medicine_list"}
 #: At most this many core questions are answered (told facts confirmed count too).
 RED_CORE_MAX_QUESTIONS = 6
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over

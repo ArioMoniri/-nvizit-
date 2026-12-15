@@ -77,6 +77,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r20, reply reader and records (rules only):** a medicine of the signed lexicon named to the
+  regular-medicine question ("ventolin. 2 saatte bi. pek ise yaramiyo") is a checked yes; the negated efficacy
+  verb is never the answer (C4). A side word drops the mirror option ("sol el bileği" is the left one only), a
+  shared site without a side names neither ("iki bileğim" both), "sol bilek" reads the left hand or wrist (C5). A
+  word of the question ("artıyor") never names an option alone (C6). "ihtimal ne demek 7 haftalik hamileyim" is
+  read past the question as a checked yes (C12). "tansiyonum var baska yok" never adds another chronic illness;
+  an end-check edit starting with an explicit "Hayır" / "… değil" applies the "no" with the words as a note
+  (never on a red flag, a guard or a time window). "bildiğim kadarıyla" hedges a no; "bi ay buçuk" is 1.5
+  months; "şimdi dedim ya" never leaves "şimdi" in a list. The RED core passes "Düzenli ilaç" over once the
+  medicine list holds entries (`red_core_started.skip_listed`; older logs replay as they were).
 - **Sim review r19, story reader (rules only):** "karnım ağrımaya başladı" is no headache: the head must be
   said as a word ("baş", "başım", "başımda" …), never "başla-"; `ha_valsalva` joins the items told only beside a
   headache (C1). New story stems for a headache worse every week, blurred vision ("gözüm bulanıklaşıyo"),
