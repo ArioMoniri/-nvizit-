@@ -942,7 +942,9 @@ bookkeeping only (revision numbers, versions and the "Signed (revision N)" line)
 `test_confirm_redflag.py` (item 10: "dünden beri" reads `yesterday`, shown "Dün"; was `few_days`, "1 gün önce"),
 `test_collected_panel.py` (item 2: the golden summary hashes, leg swelling now answered),
 `test_decision_gate.py` (item 2: a told leg swelling opens the breathing-at-rest red flag, so it is checked directly,
-no longer deferred), `test_dedupe_questions.py` (record: kardiyoloji table 0.1.5).
+no longer deferred), `test_dedupe_questions.py` (record: kardiyoloji table 0.1.5),
+`test_r20_story_close.py` (item 3, after merging the sim-review-r20 code fixes: "merdiven çıkarken nefesim kesiliyo"
+no longer tells a chest pain, so it is not asked first; the told-chest-pain guard now uses the kept cue "soğuk ter").
 
 ## Packs, lexicons, decision tables and staff text — revision 16
 

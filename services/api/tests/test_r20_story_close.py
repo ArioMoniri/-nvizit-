@@ -63,20 +63,26 @@ async def test_c2_a_table_cue_alone_keeps_the_story_open(make_app, staff_headers
         state = await say(client, sid, text=P_HF[0])
         assert state["screen"] == "narrative", state.get("narrative")
         assert (state["narrative"] or {}).get("closed_reason") is None
+        # Pack revision 17 (item 3): "nefesim kesil" is no longer a chest-pain alert cue, so the story
+        # tells no chest pain.
+        assert "chest_pain_present" not in _told(state), _told(state)
         state = await say(client, sid, text=P_HF[1])
         assert state["screen"] == "narrative"
         assert _told(state).get("orthopnea") == "yes", _told(state)
         state = await say(client, sid, done=True)
         assert state["narrative"]["closed_reason"] == "patient_done"
-        # The told chest-pain fact (the table's alert) is still asked first, as a check.
-        assert state["screen"] == "question" and state["question"]["item_id"] == "chest_pain_present"
+        assert state["screen"] == "question"
         assert state["red"] is None
 
 
 async def test_c2_a_told_chest_pain_with_the_cue_still_closes_the_story(make_app, staff_headers, inference):
     async with client_for(make_app(decision_model=True)) as client:
         sid, _ = await at_narrative(client, staff_headers, "kardiyoloji")
-        state = await say(client, sid, text="gogsum sikisiyo, merdiven cikarken nefesim kesiliyo")
+        # A chest pain told with a cue the table keeps ("soğuk ter"; revision 17 item 3 removed
+        # "nefesim kesil").
+        state = await say(
+            client, sid, text="gogsum sikisiyo soguk ter dokuyorum, merdiven cikarken nefesim kesiliyo"
+        )
         assert state["narrative"]["closed_reason"] == "red_flag"
         assert state["question"]["item_id"] == "chest_pain_present"
 
