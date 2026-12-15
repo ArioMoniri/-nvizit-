@@ -296,6 +296,11 @@ async def stored_list_entries(
         item = e.payload.get("item_id") or facts.get(str(e.payload.get("fact_id")))
         if item in _LISTS:
             latest[str(item)] = e
+    checked = {
+        str(e.payload.get("fact_id"))
+        for e in loaded.events
+        if e.type == "fact_decided" and e.payload.get("decision") == "confirm"
+    }
     out: dict[str, tuple[StoredEvent, list[Mapping[str, Any]]]] = {}
     for item in _LISTS:
         e = latest.get(item)
@@ -305,7 +310,21 @@ async def stored_list_entries(
         stored = await svc.s.vault.get(db, ref) if ref is not None else None
         entries = stored.get("entries") if isinstance(stored, Mapping) else None
         if entries:
-            out[item] = (e, [x for x in entries if isinstance(x, Mapping)])
+            rows = [x for x in entries if isinstance(x, Mapping)]
+            confirmed = (e.type == "fact_decided" and e.payload.get("decision") == "confirm") or (
+                e.type == "answer_recorded" and f"check:event:{e.seq}" in checked
+            )
+            if confirmed:
+                # Sim review r18 M7: the patient confirmed this list (the told list, or the answer's own
+                # check) at the end check: the entries the server read exactly from those words are
+                # confirmed too, so the "Doktor dikkatine" line no longer says "doğrulanmadı".
+                rows = [
+                    {**x, "decision": "confirmed"}
+                    if x.get("decision") == "unconfirmed" and x.get("match") == "exact"
+                    else x
+                    for x in rows
+                ]
+            out[item] = (e, rows)
     return out
 
 
