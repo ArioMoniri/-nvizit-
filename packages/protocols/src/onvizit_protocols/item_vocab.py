@@ -262,6 +262,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "abdominal_pain": (("karn", "agri"), ("karn", "sanci"), ("karin", "agri")),
     "fever_present": (("ates",),),
     "child_fever": (("ates",),),
+    # Sim review r21 C15: the general fever item of the packs without ``fever_present`` (göğüs
+    # hastalıkları, ortopedi): "ateş yok" in an asthma story is its told "no", never the headache set's.
+    "fever": (("ates",),),
     "cp_radiation": tuple(
         (place, verb)
         for place in ("kol", "cene", "sirt")

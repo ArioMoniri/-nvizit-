@@ -193,3 +193,43 @@ cases:
     turns: ["bu sabah mutfakta dustum, sol bilegim agriyor", "bayilmadim, ayagim kaydi"]
     expect: {told: {recent_injury: "yes", fall_fainted: "no"}}
     tags: [story_cue, later, negation]
+  - id: r21-01
+    department: uroloji
+    turns: ["4 gundur idrar yaparken yaniyor, cis yaparken cok aci veriyo. dun geceden beri de atesim cikti olctum 39.2 cikti", "titreme de var, gece tir tir titredim yorganin altinda. bi de sol bogrum agriyor, sirtin yan tarafi"]
+    expect: {told: {fever_present: "yes", chills: "yes", fever_max: 39.2}, not_told: [chest_pain_present]}
+    tags: [story_cue, later, colloquial, side]
+  - id: r21-02
+    department: kadin_dogum
+    turns: ["merhaba 8 haftalik gebeyim, dun geceden beri kanamam var korktum cok"]
+    expect: {told: {preg_vaginal_bleeding: "yes", pregnancy: "yes", sex: kadin}}
+    tags: [story_cue, red_flag, colloquial]
+  - id: r21-03
+    department: ortopedi
+    turns: ["babam icin yaziyorum, 80 yasinda. bu sabah bahcede dusmus, sag bilegi agriyor cok", "dusunce kafasini da merdiven basamagina vurmus. kan sulandirici kullaniyo coumadin"]
+    expect: {told: {recent_injury: "yes", fall_head_strike: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r21-04
+    department: ortopedi
+    turns: ["dun bisikletten dustum elimin ustune dustum galiba, sol bilegim sismis cok agriyo", "kafami falan carpmadim kask vardi zaten. sadece bilek"]
+    expect: {told: {recent_injury: "yes", fall_head_strike: "no"}}
+    tags: [story_cue, later, negation]
+  - id: r21-05
+    department: kardiyoloji
+    turns: ["kızım getirdi beni. iki aydır aksamlari ayaklarim sisiyo, bilekler davul gibi oluyo aksama dogru", "bi de merdivende nefesim kesiliyo, iki kat cıkamıyom artık. geceleri uc yastıkla yatıyom, düz yatamıyom", "bazen gece uyanıyom bogulur gibi, kalkıp oturuyom pencereyi açıyom. kilo da aldım galiba, eteklerim dar geliyo. tansiyonum var ilacımı içiyom"]
+    expect: {told: {leg_swelling: "yes", orthopnea: "yes", pnd: "yes", weight_gain: "yes", hypertension: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r21-06
+    department: gogus_hastaliklari
+    turns: ["astımım var. dünden beri nefesim daralıyo, ventolin kullanıyorum ama pek ise yaramiyo", "2 saatte bir sıkıyorum. gece de uyandım nefes alamadım. göğsüm sıkışıyo", "biraz da öksürük var. ates yok"]
+    expect: {told: {reliever_failing: "yes", fever: "no"}, not_told: [ha_fever, chest_pain_present]}
+    tags: [story_cue, later, negation, colloquial]
+  - id: r21-07
+    department: kardiyoloji
+    turns: ["gogsum sikisiyo 40 dakkadir, cok kotu", "soguk ter dokuyorum, sol koluma vuruyo agri"]
+    expect: {told: {chest_pain_present: "yes", cp_rest_20min: "yes", cp_cold_sweat: "yes", cp_radiation: left_arm}}
+    tags: [story_cue, red_flag, later, colloquial]
+  - id: r21-08
+    department: dahiliye
+    turns: ["annem icin yaziyorum, 82 yasinda. dunden beri kafasi karisik, bi an beni tanimadi bile. cok korktuk"]
+    expect: {told: {sex: kadin}}
+    tags: [story_cue, colloquial]

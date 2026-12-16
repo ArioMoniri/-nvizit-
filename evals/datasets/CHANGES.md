@@ -10,6 +10,18 @@ listed here with its reason; `tests/test_datasets.py` checks that each case id n
 - `evals/decision/scripts.yaml`, `orto_knee`: the scripted answer `cannot_bear_weight: "no"` → `hic` ("Hiç basamıyorum
   ya da kullanamıyorum"). Pack revision 18 (item 6, sim review r21 C6, owner-approved 2026-12-16, "3 options") makes
   the question a single choice; `hic` is the former "no" (same YELLOW, same signed likelihood row).
+## 2026-12-16 — sim review r21, story reader and normaliser
+
+New rules-layer story cases from the round-21 transcripts (`localise_tr.yaml`, no gold label changed): `r21-01`
+(C1: "sol bogrum" is the left flank, never a chest pain), `r21-02` (C5: "kanamam var korktum cok", the concern
+word is its own clause: the pregnancy bleeding red flag), `r21-03` (C3: a head strike written by the son,
+"kafasini da … vurmus"), `r21-04` (C3: "kafami falan carpmadim" is a told "no"), `r21-05` (C8: waking at night
+choking and weight gain in a heart-failure story), `r21-06` (C3: "ventolin … pek ise yaramiyo" is the reliever
+failing; C15: "ates yok" without a headache is the general fever item), `r21-07` (C3: a chest pain of 40 minutes
+and a cold sweat are the told chest red flags) and `r21-08` (C16: a story written for the mother tells the
+sex). The localise runner reads a story written for a relative as the API does (`proxy_story`). New normaliser
+rows (`normalise_tr.yaml`): `r21-n01`–`r21-n03` (C1: a sided "bogrum" is "böğrüm", "bagrim" is "göğsüm") and
+`r21-n04`–`r21-n05` (C13: "geceden", "gecede" keep "gece").
 
 ## 2026-12-15 — pack revision 17 (sign-off items 10 and 15)
 

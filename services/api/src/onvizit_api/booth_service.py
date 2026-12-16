@@ -40,11 +40,12 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
-from onvizit_protocols.frontier import red_rule_inputs
+from onvizit_protocols.frontier import active_modules, red_rule_inputs
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
+    ability_only,
     allergy_more_none,
     lexicon_named_text,
     list_denied,
@@ -120,6 +121,7 @@ from onvizit_protocols.told_derivations import (
     site_covers,
     told_derivations,
 )
+from onvizit_protocols.triage import evaluate_predicate, matched_items
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
     INTENTS,
@@ -128,6 +130,7 @@ from onvizit_protocols.understand import (
     Premise,
     asks_now,
     bounded_number,
+    low_urine_said,
     number_words_kept,
     premise_label,
     says_not_known,
@@ -212,6 +215,8 @@ _BACKGROUND: set[asyncio.Task[Any]] = set()
 #: Pack revision 13 (owner-approved staff wording, content/packs/SIGNOFF.md): the staff-only pre-alert
 #: for a red flag the story told that the patient has not confirmed yet, followed by the item's signed label.
 STORY_RED_FLAG_TR = "Doğrulanmamış kırmızı bayrak (hikâyeden)"
+#: Sim review r21 C11: (question answered, red flag its reply may tell) → the reader of those words.
+_REPLY_RED_FLAGS = {("urinary_retention", "uro_low_urine"): low_urine_said}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
@@ -635,6 +640,73 @@ class BoothService:
                 target_type="session",
                 target_id=str(loaded.session_id),
                 details={"item_id": item_id, "seq": event.seq, "severity": "story_red_flag"},
+            )
+        await self._story_red_rule_alert(db, loaded, pack, pending, done)
+
+    async def _story_red_rule_alert(
+        self, db: AsyncSession, loaded: Loaded, pack: Any, pending: list[Mapping[str, Any]], done: set[Any]
+    ) -> None:
+        """Sim review r21 C2: a pack RED rule that would fire over the confirmed answers together with
+        the told, unchecked "yes" facts (and the blood-thinner marker a told medicine list sets, read with
+        the signed lexicon) alerts the staff at once, like a single told red flag. A rule one of whose
+        inputs was already alerted as a told red flag is not alerted again. Staff only: the same
+        ``story_red_flag_alerted`` event (``rule_id`` and the rule's matched ``item_ids``), never
+        replayed by the engine, so triage is unchanged until the patient confirms (P2). The wording is
+        the signed staff line (:data:`STORY_RED_FLAG_TR`) with the matched items' signed labels, joined as
+        the RED staff line joins them ("; "). Once per rule and session."""
+        answers = {
+            k: (v.get("value") if isinstance(v, Mapping) else v)
+            for k, v in (to_plain(get(loaded.state, "answers")) or {}).items()
+        }
+        told: dict[str, Any] = {}
+        for f in pending:
+            item_id = f.get("item_id")
+            if isinstance(item_id, str) and f.get("value") == "yes" and not f.get("conflict"):
+                told.setdefault(item_id, "yes")
+        if "on_blood_thinner" in red_rule_inputs(pack) and answers.get("on_blood_thinner") is None:
+            for f in pending:
+                if f.get("conflict") or list_capture.list_kind(str(f.get("item_id"))) != "medicines":
+                    continue
+                text = await self.s.vault.resolve_refs(db, f.get("value"))
+                if (
+                    self.lexicons is not None
+                    and isinstance(text, str)
+                    and any(
+                        e.ingredient and e.drug_class in mc.BLOOD_THINNER_CLASSES
+                        for e in parse_medicines(text, self.lexicons)
+                    )
+                ):
+                    told["on_blood_thinner"] = "yes"
+        told = {k: v for k, v in told.items() if k not in answers}
+        if not told:
+            return
+        values = {**answers, **told}
+        done_rules = {e.payload.get("rule_id") for e in loaded.events if e.type == "story_red_flag_alerted"}
+        for rule in pack.red_rules:
+            if rule.id in done_rules or not evaluate_predicate(rule.when, values):
+                continue
+            matched = [i for i, _ in matched_items(rule.when, values)]
+            if not any(i in told for i in matched) or any(i in done for i in matched):
+                continue  # confirmed alone (RED already) or a single told red flag alerted above
+            labels = [pack.items[i].label_tr for i in matched if i in pack.items]
+            payload = {
+                "item_id": next(i for i in matched if i in told),
+                "rule_id": rule.id,
+                "item_ids": matched,
+                "text_tr": f"{STORY_RED_FLAG_TR}: {'; '.join(labels)}",
+            }
+            done_rules.add(rule.id)
+            event = await eventstore.append(db, loaded.session_id, "story_red_flag_alerted", payload)
+            loaded.events.append(event)
+            await audit.write(
+                db,
+                audit.ADMIN,
+                actor_sub="booth",
+                actor_realm="booth",
+                action="staff.story_red_flag",
+                target_type="session",
+                target_id=str(loaded.session_id),
+                details={"rule_id": rule.id, "seq": event.seq, "severity": "story_red_flag"},
             )
 
     # ------------------------------------------------------------------ question selection
@@ -1248,6 +1320,8 @@ class BoothService:
             return
         requested = {e.payload.get("item_id") for e in loaded.events if e.type == "told_check_requested"}
         answers = set(to_plain(get(loaded.state, "answers")) or {})
+        if await self._blood_thinner_told_check(db, loaded, requested, answers):
+            return
         for f in to_plain(get(loaded.state, "pending_confirmations")) or []:
             item_id = str(f.get("item_id"))
             if (
@@ -1267,6 +1341,50 @@ class BoothService:
                     db, loaded, "told_check_requested", {"item_id": item_id, "reason": "medicine_clarify"}
                 )
                 return
+
+    async def _blood_thinner_told_check(
+        self, db: AsyncSession, loaded: Loaded, requested: set[Any], answers: set[str]
+    ) -> bool:
+        """Sim review r21 C2: a medicine list told in the story (or a reply) that names a blood thinner
+        (an anticoagulant or antiplatelet the signed lexicon reads, ``mc.BLOOD_THINNER_CLASSES``), in a
+        department whose RED rules read ``on_blood_thinner``, is put to the patient now: the regular
+        medicine gate and the list are early checks (``told_check_requested``, reason
+        ``blood_thinner``), asked in the urgent pool, so the list answer sets the marker and a RED rule
+        over it (``r_anticoag_head_strike``) can fire mid-flow, not after the end check. Planning only
+        (P2): nothing is recorded until the patient answers. Once per item."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))
+            reads = "on_blood_thinner" in red_rule_inputs(pack)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return False
+        if not reads or self.lexicons is None:
+            return False
+        pending = [
+            f
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+            if isinstance(f, Mapping) and not f.get("conflict")
+        ]
+        thinner = False
+        for f in pending:
+            if list_capture.list_kind(str(f.get("item_id"))) != "medicines":
+                continue
+            text = await self.s.vault.resolve_refs(db, f.get("value"))
+            if isinstance(text, str) and any(
+                e.ingredient and e.drug_class in mc.BLOOD_THINNER_CLASSES
+                for e in parse_medicines(text, self.lexicons)
+            ):
+                thinner = True
+        if not thinner:
+            return False
+        asked = False
+        for item_id in ("current_medicines", "medicine_list"):
+            told = any(str(f.get("item_id")) == item_id for f in pending)
+            if told and item_id not in requested and item_id not in answers and item_id in pack.items:
+                await self.append(
+                    db, loaded, "told_check_requested", {"item_id": item_id, "reason": "blood_thinner"}
+                )
+                asked = True
+        return asked
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
@@ -2912,6 +3030,26 @@ class BoothService:
         if skipped_reason is not None:
             facts, yellow, run_id = [], [], None  # the model read nothing: the rules still do
         facts += await self._reply_rules(db, loaded, dept, answered, text, specs, facts, ref)
+        opened = self._opened_by_reply(loaded, dept, facts, {c["item_id"] for c in specs})
+        if opened:
+            # Sim review r21 C16: an item of a module this very reply opens ("ateşi var 38.1 ölçtük": the
+            # fever told opens "En yüksek ateş") is read from the same words, so it is not asked again.
+            more = [
+                c
+                for c in catalogue(self.s.registry, dept, [])
+                if c["item_id"] in opened
+                and not c.get("red_flag")
+                and not c.get("derived_from")
+                and c["item_id"] not in answers
+                and c["item_id"] not in skipped
+                and c["item_id"] not in waiting
+                and c["item_id"] not in {answered, outstanding}
+            ]
+            if more:
+                specs = [*specs, *more]
+                by_id = {c["item_id"]: c for c in specs}
+                facts += await self._reply_rules(db, loaded, dept, answered, text, more, facts, ref)
+        facts += self._reply_red_flags(loaded, dept, answered, text, answers, waiting, ref)
         site_facts, site_note = self._site_fill(loaded, dept, text, specs, facts, ref, "reply_text")
         facts += [f for f in site_facts if validate(loaded.state, f["item_id"], f["value"])]
         # Sim review r9 M5: the number the answered item took is never another item's ("6 kilo,
@@ -2951,6 +3089,67 @@ class BoothService:
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
+
+    def _reply_red_flags(
+        self,
+        loaded: Loaded,
+        dept: str,
+        answered: str,
+        text: str,
+        answers: Mapping[str, Any],
+        waiting: set[str],
+        ref: str,
+    ) -> list[dict[str, Any]]:
+        """Sim review r21 C11: a red flag the reply to a sibling question tells in plain words (to "… hiç
+        yapamıyor musunuz?": "yapıyorum ama çok az geliyo, damla damla" is the low urine output flag) is a
+        pending told "yes": urgent, so it is asked next with its signed text, and the staff are alerted
+        at once (``story_red_flag_alert``). Never triage by itself (P2); never over an answer or a told
+        fact; only where the pack has the item."""
+        out: list[dict[str, Any]] = []
+        validate = getattr(self.s.engine, "validate_answer", None)
+        for (asked, flag), said in _REPLY_RED_FLAGS.items():
+            if answered != asked or flag in answers or flag in waiting or not said(text):
+                continue
+            if not callable(validate) or not validate(loaded.state, flag, "yes"):
+                continue
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": flag,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                    "flag_check": True,
+                }
+            )
+        return out
+
+    def _opened_by_reply(
+        self, loaded: Loaded, dept: str, facts: list[dict[str, Any]], have: set[str]
+    ) -> set[str]:
+        """Sim review r21 C16: items (not in ``have``) whose module a trigger opens over the confirmed
+        answers, the pending told facts and this reply's own ``facts`` (planning only, P2)."""
+        if not facts:
+            return set()
+        try:
+            pack = self.s.registry.pack(dept)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return set()
+        values: dict[str, Any] = {
+            str(f.get("item_id")): f.get("value")
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+            if isinstance(f, Mapping)
+        }
+        values |= {f["item_id"]: f["value"] for f in facts if isinstance(f.get("item_id"), str)}
+        values |= {
+            k: (v.get("value") if isinstance(v, Mapping) else v)
+            for k, v in (to_plain(get(loaded.state, "answers")) or {}).items()
+        }
+        modules, items = active_modules(pack, values)
+        opened = {i for i, item in pack.items.items() if item.module in modules} | set(items)
+        return opened - have
 
     async def _reply_rules(
         self,
@@ -2992,6 +3191,12 @@ class BoothService:
         for item_id, value, spans in found:
             if callable(validate) and not validate(loaded.state, item_id, value):
                 continue
+            if (
+                list_capture.list_kind(item_id) == "medicines"
+                and isinstance(value, str)
+                and ability_only(value, self.lexicons)
+            ):
+                continue  # sim review r21 C7: "kullanabiliyorum" (I can use my arm) is no medicine
             if isinstance(value, str) and (by := {c["item_id"]: c for c in specs}.get(item_id)):
                 if by.get("kind") == "free_text":
                     value = await self.s.vault.put_text(db, loaded.session_id, "answer_text", value)
@@ -4407,6 +4612,11 @@ class BoothService:
                 # candidate posted as ``["unknown"]``) is the item's unknown, where the item allows it.
                 return "unknown"
             options = codes - {"unknown"}  # "unknown" only alone (the engine's rule)
+            if isinstance(value, str) and value in options:
+                # Sim review r21 C17: one option the reader matched beside "ne alakası var" ("giyinirken
+                # zorlanıyom …, yürümekle ne alakası var"), offered back alone and posted as its code: the
+                # chosen option, never a 422.
+                value = [value]
             if not isinstance(value, list) or not value or any(v not in options for v in value):
                 raise invalid("invalid_answer")
         elif kind in ("number", "scale"):

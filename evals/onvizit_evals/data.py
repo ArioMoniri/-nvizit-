@@ -470,7 +470,7 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
     from onvizit_protocols.answer_support import item_terms
     from onvizit_protocols.body_sites import load_body_sites
     from onvizit_protocols.decision_model import load_tables, table_terms
-    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, site_facts_from_text
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, proxy_story, site_facts_from_text
     from onvizit_protocols.understand import understand
 
     content = Path(__file__).resolve().parents[2] / "content"
@@ -497,7 +497,10 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
         before = ""
         for turn in c.turns:
             free = [s for s in specs if s["item_id"] not in told]
-            for item_id, value, _a, _b in cue_facts_from_narrative(turn, free, before=before):
+            # Sim review r21: a story written for a relative ("babam için yazıyorum") is read as the API
+            # reads it (``proxy_story``: the relative's clauses are the patient's).
+            proxy = proxy_story(f"{before}\n{turn}")
+            for item_id, value, _a, _b in cue_facts_from_narrative(turn, free, proxy, before=before):
                 told.setdefault(item_id, value)
             reading = site_facts_from_text(turn, specs, pending, localised, told)
             for item_id, value, _a, _b, _r in reading.facts:

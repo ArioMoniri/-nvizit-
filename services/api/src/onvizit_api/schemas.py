@@ -673,6 +673,9 @@ class StaffList(BaseModel):
 class StaffTrigger(BaseModel):
     rule_id: str | None
     items: list[StaffEntry]
+    #: Sim review r21 C12 (data only): the other answered or told items of the trigger's modules (and of
+    #: the modules its items open: "Başa darbeden sonra kusma" beside "başa darbe"), red flags first.
+    module_items: list[StaffEntry] = []
 
 
 class StaffAlert(BaseModel):

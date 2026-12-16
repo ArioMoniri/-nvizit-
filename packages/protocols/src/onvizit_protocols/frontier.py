@@ -158,6 +158,11 @@ class FrontierInput:
     #: Values of every story or reply fact still waiting for the patient's check (urgent ones too).
     #: Read only to lift ``unless_told`` precedence rows (pack revision 10); never triage (P2).
     told: Mapping[str, Any] = field(default_factory=dict)
+    #: Sim review r21 C4: the told red flags that closed the story (``narrative_finished`` reason
+    #: ``red_flag``), still waiting for the patient's check: asked next, before every other question,
+    #: even where their own module is not open yet ("dünden beri kafası karışık" in dahiliye, whose
+    #: module only a polyuria answer opens). Ordering only (P2): triage reads the answer.
+    pinned: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -249,6 +254,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             # Pack revision 15 (sign-off item 4): a told item whose own "yes" opens its module (the
             # bleeding screen) is asked at once, as every told red flag (P6, P9).
             or (i in inp.urgent and i in pack.self_opening)
+            # Sim review r21 C4: a told red flag that closed the story is asked next (P6, P9).
+            or (i in inp.pinned and i not in inp.answers)
         )
     )
     covered = frozenset(i for i in active if i in inp.answers or i in inp.skipped)
@@ -304,7 +311,9 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     def held(i: str, p: str) -> bool:
         return p in askable and not said_yes.intersection(waivers.get((p, i), ()))
 
-    eligible = [i for i in askable if not any(held(i, p) for p in pack.predecessors.get(i, ()))]
+    eligible = [
+        i for i in askable if i in inp.pinned or not any(held(i, p) for p in pack.predecessors.get(i, ()))
+    ]
     required = [i for i in active if items[i].tier != "T2" or items[i].red_flag or i in protected]
     coverage = {
         "t0": _ratio(*_count(of_kind(lambda i: items[i].tier == "T0"), covered)),
@@ -331,6 +340,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)
         candidates = first
+    pinned = tuple(i for i in ordered if i in inp.pinned)
+    if pinned:  # sim review r21 C4: the told red flag that closed the story comes first of all
+        ordered = pinned + tuple(i for i in ordered if i not in inp.pinned)
+        candidates = pinned
     return Frontier(
         active=active,
         covered=covered,
