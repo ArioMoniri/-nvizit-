@@ -123,6 +123,7 @@ __all__ = [
     "Understood",
     "bounded_number",
     "flank_word_spans",
+    "low_urine_said",
     "number_words_kept",
     "detect_intent",
     "edit_distance",
@@ -964,6 +965,34 @@ _UNTESTED_ALONE = re.compile(r"^(?:baktir|olctur|olctir)m[aeiu]\w*$")
 _NOTICE_NOUNS = ("dikkat", "fark")
 _NEG_ET = re.compile(r"^(?:et|ed)(?:em)?m[eiu]\w*$")
 _NEG_NOTICED = re.compile(r"^(?:dikkat|fark)(?:et|ed)(?:em)?m[eiu]\w*$")
+# Sim review r21 C17: nobody ever said so ("söyleyen olmadı", "kimse söylemedi", "demediler"): after a
+# "bilmiyorum" to a diagnosis question, the patient was never told, not told there is none: "unknown".
+_TOLD_BY = re.compile(r"^(?:soyleyen|diyen|soylenen)\w*$")
+_NOT_TOLD = re.compile(r"^(?:soyle|de)m[ae](?:di|mis|z)\w*$")
+_NONE_HERE = frozenset({"olmadi", "yok", "olmamis"})
+
+
+def _nobody_told(words: Sequence[str]) -> bool:
+    for k, w in enumerate(words):
+        if _TOLD_BY.match(w) and any(x in _NONE_HERE for x in words[k + 1 : k + 3]):
+            return True
+        if _NOT_TOLD.match(w) and (k > 0 and words[k - 1] in {"kimse", "hicbiri", "doktor", "doktorlar"}):
+            return True
+        if w in {"demediler", "soylemediler"}:
+            return True
+    return False
+
+
+# Sim review r21 C8: "kaç kilo bilmiyom", "ne kadar bilmiyom": the unknown is about an amount.
+_QUANTITY_ASK = ("kac", "kadar")
+
+
+def _quantity_unknown(toks: Sequence[str], at: int) -> bool:
+    """The "bilmiyorum" at ``at`` follows "kaç …" or "ne kadar" within two words."""
+    before = toks[max(0, at - 2) : at]
+    return any(w in _QUANTITY_ASK for w in before)
+
+
 # Never measured (sim review r8, F4): "bilmiyorum. hiç ölçmek yok", "bilmiyorum hiç ölçmedim", "bilmem
 # ölçtürmedim". After a "bilmiyorum" the patient does not know; the negation is no "no".
 _NEVER_MEASURED = re.compile(r"^olc(?:tur|tir)?m[aeiu]\w*$")
@@ -1565,6 +1594,22 @@ def _read_whole(
         # Sim review r17 C2: "biraz bulanıyo sabahları, kusmadım" to the nausea item: the only negation is
         # another symptom's verb (kus- is not bulan-), the item's own verb is affirmed: a checked yes.
         return _YesNo("yes", True)
+    if (
+        red_flag
+        and (
+            (yes and toks and toks[0] in _EXPLICIT_YES)
+            or any(k not in negated and _names_item(w, item_id, labels) for k, w in enumerate(toks))
+        )
+        and negated
+        and not sometimes
+        and not any(near_now(k) for k in negated)
+        and all(_foreign_negated_verb(toks[k], item_id, labels) for k in negated)
+    ):
+        # Sim review r21 C4: "evet en başta yazdım ya, kafası karışık beni tanımadı" (or "dünden beri kafası
+        # karışık, beni tanımadı") to the confusion red flag: a reply that opens with "evet" or names the
+        # flag, and whose only negation is a verb describing what happened ("tanımadı": did not
+        # recognise), affirms the flag: a checked yes, never "episodic" and never a "no".
+        return _YesNo("yes", True)
     if now and yes and not free_negations and (past_event or red_flag):
         # "evet dedim ya, sağ elim bu sabah. ama geçti" to "… oldu mu?" (sim-review r3, C3): it happened.
         # On a red flag asked about now, only with past or resolution words, never a bare "şimdi".
@@ -1672,6 +1717,14 @@ def _read_yes_no(
             return _YesNo("unknown", True)  # "bilmiyorum. hiç ölçmek yok" (r8, F4)
         if _not_noticed(rest):
             return _YesNo("unknown", True)  # "bilmiyorum dikkat etmedim" (r12, C3): never looked
+        if _diagnosis_item(item_id) and _nobody_told(rest):
+            return _YesNo("unknown", True)  # r21 C17: "bilmiyom, söyleyen olmadı": never told, not a no
+        if all(_quantity_unknown(toks, a) for a, _, _ in unknown):
+            amount = _read_marked(rest, "", labels, item_id, past_event, red_flag, item)
+            if amount.value == "yes":
+                # Sim review r21 C8: "kilo aldım …, kaç kilo bilmiyom": the patient does not know how
+                # much, never whether: the affirmed item is a checked yes, never "unknown".
+                return _YesNo("yes", True)
         if rest and _read_marked(rest, "", labels, item_id, past_event, red_flag, item).value == "no":
             return _YesNo("no", True, hedged=True)
         return _YesNo("unknown", all(f[2] for f in unknown))
@@ -2282,7 +2335,15 @@ def _stem_hit(word: str, known: str) -> bool:
         stem = word[: conv.start()]
         if len(stem) >= 4 and known[:-3] in (stem, stem[:-1]):
             return True
+    # Sim review r21 C17: "bi sey kaldıramıyom" for "Bir şey kaldırmak": the option's verb in its "cannot"
+    # form names the activity the patient finds hard (the options are activities, "-mak/-mek").
+    unable = _UNABLE.match(word)
+    if unable is not None and known[-3:] in ("mak", "mek") and len(known) >= 7:
+        return unable.group(1) == known[:-3]
     return _agentive_hit(word, known)
+
+
+_UNABLE = re.compile(r"^(\w{4,}?)y?[ae]m(?:[iu]yo|[iu]yr|[ae]d[iu]|[ae]z|[ae]y[iu]p)\w*$")
 
 
 # Sim review r15 M6: an option that is the agentive noun of a short verb ("Batıcı" = bat-ıcı, "Yanıcı" =
@@ -5792,6 +5853,8 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         # basabiliyorum", "tutunarak", "bastonla", "biri tutunca") is a no to "can you bear weight",
         # checked; "yardımsız", "tutunmadan" stay what they were.
         found = [Understood("no", text.strip(), "needs_check", end_check=True)]
+    elif item.item_id in _AIDED_ITEMS and [u.value for u in found] in ([], ["yes"]) and _can_bear_yes(words):
+        found = [Understood("yes", text.strip(), "confident")]  # r21 C6: "kullanabiliyom ama zor"
     if item.told_yes and [u.value for u in found] == ["no"]:
         # Sim review r15 C2: a no to what the story already told as "yes" contradicts a told fact; it is
         # never confident (the patient confirms it, and it stays in the end check).
@@ -5815,8 +5878,36 @@ _AIDED_WORD = re.compile(
 )
 
 
+#: Sim review r21 C6: "tutunca" is also "tut-unca" (when I grip it): followed by a pain or difficulty word
+#: ("tutunca acıyo") it says when it hurts, never help ("biri tutunca basabiliyorum" stays help).
+_WHEN_HELD = frozenset({"tutunca", "tutunce"})
+_HURTS = re.compile(r"^(?:aci|agri|sizl|zonk|zorlan|art|batiy|yaniy)\w*$")
+
+
 def _aided(words: Sequence[str]) -> bool:
-    return any(_AIDED_WORD.match(w) for w in words)
+    return any(
+        _AIDED_WORD.match(w) and not (w in _WHEN_HELD and k + 1 < len(words) and _HURTS.match(words[k + 1]))
+        for k, w in enumerate(words)
+    )
+
+
+#: Sim review r21 C6: the question's own ability verb said in an affirmative form ("kullanabiliyom",
+#: "basabiliyorum", "basabiliyo"), folded; its negative ("kullanamıyorum") never matches.
+_CAN_BEAR = re.compile(r"^(?:bas|kullan)(?:abil|ebil)(?:iyo|iyr|ir|di)\w*$")
+#: What the patient may add about it without saying no: it is hard or it hurts ("ama zor, tutunca acıyo").
+_CAN_BEAR_REST = frozenset(
+    "ama fakat ancak zor zorla zorlaniyorum zorlaniyom biraz cok az de da ya evet tabi ki aciyor aciyo "
+    "agriyor agriyo sizliyor sizliyo tutunca tutarken kaldirinca oynatinca hareket edince hep".split()
+)
+
+
+def _can_bear_yes(words: Sequence[str]) -> bool:
+    """Sim review r21 C6: "kullanabiliyom ama zor, tutunca acıyo" to "… kolunuzu kullanabiliyor musunuz?":
+    the ability verb said, with only difficulty or pain beside it, is a confident yes (can use it); never
+    with a no word, a negated verb or help said (``_aided``)."""
+    if not any(_CAN_BEAR.match(w) for w in words) or _aided(words):
+        return False
+    return all(_CAN_BEAR.match(w) or w in _CAN_BEAR_REST for w in words)
 
 
 # Sim review r16 M1: a threshold the yes/no question states ("yarım saatten uzun", "20 dakikadan uzun").
@@ -6052,3 +6143,28 @@ _YES_WORDS = frozenset(_YES) | {"hi"}  # "hı hı"
 _NO_WORDS = frozenset(_NO)
 _UNKNOWN_PHRASES = tuple(tuple(tokens(" ".join(p))) for p in _UNKNOWN_PHRASES)
 _HEDGE_PHRASES = tuple(tuple(tokens(" ".join(p))) for p in _HEDGE_PHRASES)
+
+
+#: Sim review r21 C11: to the urinary retention question, little urine passing ("çok az geliyo, damla
+#: damla", "yapabiliyorum ama az"): the low urine output red flag is told (a pending reply fact the
+#: patient is asked to check next, never triage by itself, P2). Folded words; "az önce" is a time.
+_LOW_URINE_VERB = re.compile(r"^(?:geli|gel[iy]|cik[iı]y|cik[ai]|yap|akiy|ak[ia])\w*$")
+_LOW_URINE_NOT = frozenset({"once", "kalsin", "kaldi", "daha"})
+
+
+def low_urine_said(text: str) -> bool:
+    """Does the reply say the urine is little ("damla damla", "az geliyor", "çok az", "ama az")? Never a
+    reply that denies it ("az değil") or a time ("az önce")."""
+    words = tokens(text)
+    if any(w in {"degil", "degildi"} for w in words):
+        return False
+    for k, w in enumerate(words):
+        if w == "damla" and k + 1 < len(words) and words[k + 1] == "damla":
+            return True
+        if w != "az" or (k + 1 < len(words) and words[k + 1] in _LOW_URINE_NOT):
+            continue
+        before = words[k - 1] if k > 0 else ""
+        after = words[k + 1] if k + 1 < len(words) else ""
+        if before in {"cok", "ama", "pek", "biraz"} or _LOW_URINE_VERB.match(after) or not after:
+            return True
+    return False

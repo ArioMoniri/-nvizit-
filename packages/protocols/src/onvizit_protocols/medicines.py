@@ -41,6 +41,7 @@ from .icd10 import condition_of, valid_code
 from .understand import KIN, edit_distance, has_kin, reported_speech
 
 __all__ = [
+    "ability_only",
     "allergy_more_none",
     "new_allergies",
     "ALLERGEN_CATEGORIES",
@@ -1718,6 +1719,26 @@ def denies_use(words: Sequence[str]) -> bool:
     """A clause (folded words) that only denies using what was just named: a negated use verb, nothing
     about other medicines ("içmiyorum ki", not "başka bir şey içmiyorum")."""
     return not any(w in _OTHERS for w in words) and any(_USE_DENIAL.match(w) for w in words)
+
+
+#: Sim review r21 C7: "kullanabiliyorum" (I can use it: the arm, the leg) is an ability, never medicine use.
+_ABILITY_USE = re.compile(r"^kullan(?:[ae]bil|[ae]m[ae]?[iyz])\w*$")
+#: Words that name a medicine (or its form) in a told list; folded starts.
+_MEDICINE_NOUNS = ("ilac", "hap", "insulin", "igne", "surup", "damla", "krem", "sprey", "tablet", "kapsul")
+
+
+def ability_only(text: str, lexicon: Lexicons | None = None) -> bool:
+    """Sim review r21 C7: a told medicine list whose only medicine cue is an ability verb ("Evet,
+    kullanabiliyorum ama zor" said of a wrist): no medicine word, no name the signed lexicon reads.
+    Such words are never a medicine list."""
+    words = [w for w in (fold(t) for t in re.findall(r"\w+", text)) if w]
+    if not any(_ABILITY_USE.match(w) for w in words):
+        return False
+    if any(w.startswith("kullan") and not _ABILITY_USE.match(w) for w in words):
+        return False
+    if any(w.startswith(_MEDICINE_NOUNS) for w in words):
+        return False
+    return not parse_medicines(text, lexicon)
 
 
 def _not_denied_after(keys: Sequence[str], toks: Sequence[_Tok], anchors: list[_Anchor]) -> list[_Anchor]:

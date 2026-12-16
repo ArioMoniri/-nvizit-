@@ -1223,7 +1223,7 @@ class SessionEngine:
                 self._reject(acc, e, "fact_dropped")
             elif item.derived_from is not None:
                 self._reject(acc, e, "derived_item")  # filled only from an answer's own words
-            elif item.red_flag:
+            elif item.red_flag and not (f.flag_check and f.value == "yes"):
                 self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._reject(acc, e, "item_presented")
@@ -1310,12 +1310,31 @@ class SessionEngine:
         sites) is still checked at once: the check is where the patient adds the site that opens the red
         flags ("bel"), so it never waits for the end check (sim review r13 follow-up)."""
         if fact.item_id in acc.early_checks:
-            return True
+            # Sim review r21 C2: never once the confirmed answers shut its module for good (the regular
+            # medicine question answered "no": the told list waits for the end check, never asked again).
+            return not self._module_shut(acc, pack, fact.item_id)
         if self._site_answered(acc, fact):
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
             return False
         return fact.item_id in self.urgent_items(pack)
+
+    @staticmethod
+    def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
+        """Every trigger that opens ``item_id``'s module reads only confirmed answers and none holds."""
+        item = pack.items.get(item_id)
+        if item is None or item.module is None:
+            return False
+        opening = [
+            t for t in pack.triggers if item.module in t.activate_modules or item_id in t.activate_items
+        ]
+        if not opening:
+            return False
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        return all(
+            _predicate_items(t.when) <= set(answers) and not evaluate_predicate(t.when, answers)
+            for t in opening
+        )
 
     @staticmethod
     def _site_answered(acc: _Acc, fact: _Fact) -> bool:
@@ -1404,6 +1423,7 @@ class SessionEngine:
             provisional=provisional,
             waived=frozenset(acc.waived),
             told=self._told_values(acc) if planned else {},
+            pinned=self._closing_flags(acc, pack) if planned else frozenset(),
         )
         frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
@@ -1417,6 +1437,31 @@ class SessionEngine:
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
         return frontier
+
+    @staticmethod
+    def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        """Sim review r21 C4: once the story closed on a told red flag (``narrative_closed`` reason
+        ``red_flag``), the red flags it told as "yes", still pending and agreeing, whose module neither the
+        answers nor the told facts open (dahiliye's confusion flag, opened only by a polyuria answer): the
+        next question (:attr:`FrontierInput.pinned`). A flag whose opener was told too ("karnım ağrıyor"
+        beside "kalkınca başım dönüyor") keeps its order: the opener first. Ordering only (P2)."""
+        if acc.narrative_closed != "red_flag":
+            return frozenset()
+        told = SessionEngine._told_values(acc)
+        modules, opened = active_modules(pack, {**told, **{k: v["value"] for k, v in acc.answers.items()}})
+        return frozenset(
+            f.item_id
+            for f in acc.facts.values()
+            if f.status == "pending"
+            and not f.conflict
+            and f.value == "yes"
+            and f.item_id in pack.items
+            and pack.items[f.item_id].red_flag
+            and f.item_id not in acc.answers
+            and pack.items[f.item_id].module is not None
+            and pack.items[f.item_id].module not in modules
+            and f.item_id not in opened
+        )
 
     def _told_composite(
         self, acc: _Acc, pack: CompiledPack, provisional: Mapping[str, Any]
