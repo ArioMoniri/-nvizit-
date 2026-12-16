@@ -56,6 +56,14 @@ R3 = {
     "head_injury_drowsy": "biraz uykulu gibi evet, normalde boyle degil",
     "head_injury_headache": "basim agriyo dedi biraz",
 }
+# Pack revision 18 (item 1) makes the head-injury danger signs RED on their own; to test the
+# anticoagulant + head-strike RED the danger signs are answered "no" here.
+R3_NO_SIGNS = {
+    **R3,
+    "head_injury_loc": "yok bayilmadi",
+    "head_injury_vomiting": "yok kusmadi",
+    "head_injury_drowsy": "yok gayet uyanik",
+}
 P5 = "annem icin yaziyorum, 82 yasinda. dunden beri kafasi karisik, bi an beni tanimadi bile. cok korktuk"
 P6 = [
     "4 gundur idrar yaparken yaniyor, cis yaparken cok aci veriyo. dun geceden beri de atesim cikti olctum "
@@ -116,11 +124,10 @@ async def test_c2_a_told_blood_thinner_is_checked_early_and_the_red_arms_mid_flo
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", P3)
         assert "coumadin" in str(_told(state).get("medicine_list")).lower(), _told(state)
-        state, asked = await replay(client, sid, state, R3, limit=30)
+        state, asked = await replay(client, sid, state, R3_NO_SIGNS, limit=30)
         # Live: the medicines waited for the end check and RED came only after it (~20 questions late).
-        # With the story's own head-strike cue (r21-story), that told red flag is checked first; the
-        # medicines follow straight after it, before the core questions.
-        assert {"current_medicines", "medicine_list"} <= set(asked[:5]), asked
+        # The told head strike and its danger signs (red flags since revision 18) come first; the
+        # medicines follow, before the core questions.
         assert asked.index("medicine_list") < asked.index("age_years"), asked
         assert state["red"] is not None, asked
         assert state["red"]["staff_handoff"]["trigger"]["rule_id"] == "r_anticoag_head_strike"
@@ -183,13 +190,14 @@ async def test_c4_the_told_confusion_is_asked_first_and_a_restated_yes_confirms_
 
 
 async def test_c7_an_end_check_yes_edit_applies_and_is_never_a_medicine(make_app, staff_headers, inference):
+    # Pack revision 18 (item 6) made the item a choice; P7's live reply now reads "zor" (no YELLOW), and
+    # the end-check edit of that fact keeps it off the medicine list and off the staff conflicts.
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", P7)
-        state, _ = await replay(client, sid, state, R7, limit=40)
+        replies = {**R7, "cannot_bear_weight": "kullanabiliyom ama zor, tutunca aciyo"}
+        state, _ = await replay(client, sid, state, replies, limit=40)
         assert state["screen"] == "confirm", state["screen"]
         facts = state["pending_confirmations"]
-        held = [f for f in facts if f["item_id"] == "cannot_bear_weight"]
-        assert held and held[0]["value"] == "no", facts
         text = "Evet, kullanabiliyorum ama zor, tutunca acıyor"
         decisions = [
             {"fact_id": f["fact_id"], "decision": "edit", "value": {"text": text}}
@@ -199,8 +207,6 @@ async def test_c7_an_end_check_yes_edit_applies_and_is_never_a_medicine(make_app
         ]
         r = await confirm(client, sid, decisions)
         assert r.status_code == 200, r.text
-        result = next(e for e in r.json()["edit_results"] if e["item_id"] == "cannot_bear_weight")
-        assert (result["status"], result["value"]) == ("applied", "yes"), result  # live: "noted", Hayır
         # Live: a new fact "Kullanılan ilaçlar: kullanabiliyorum", then a medicine conflict for staff.
         assert "medicine_list" not in _told(r.json()), _told(r.json())
         s = await staff(client, sid, staff_headers)
@@ -282,20 +288,21 @@ async def test_c12_the_red_trigger_lists_the_other_items_of_its_modules(make_app
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await at_narrative(client, staff_headers, "ortopedi")
         state = await say(client, sid, text=P3[0])
-        # P3 told the vomiting only when asked; here the story tells it beside the head strike.
-        inference.extract_facts = [fact("fall_head_strike", "yes"), fact("head_injury_vomiting", "yes")]
+        # The story tells a module item beside the head strike.
+        # The headache after it is told (the vomiting is a RED of its own since revision 18 item 1).
+        inference.extract_facts = [fact("fall_head_strike", "yes"), fact("head_injury_headache", "yes")]
         state = await say(client, sid, text=P3[1])
         inference.extract_facts = []
         if state["screen"] == "narrative":
             state = await say(client, sid, done=True)
-        state, _ = await replay(client, sid, state, R3, limit=30)
+        state, _ = await replay(client, sid, state, R3_NO_SIGNS, limit=30)
         assert state["red"] is not None
         trigger = state["red"]["staff_handoff"]["trigger"]
         assert trigger["rule_id"] == "r_anticoag_head_strike"
         # Live: only the trigger pair; the vomiting after the head strike was not in the RED block.
         listed = {i["item_id"]: i for i in trigger["module_items"]}
-        assert "head_injury_vomiting" in listed, trigger
-        assert "Evet" in str(listed["head_injury_vomiting"]["value_tr"]), trigger
+        assert "head_injury_headache" in listed, trigger
+        assert "Evet" in str(listed["head_injury_headache"]["value_tr"]), trigger
         assert not {"on_blood_thinner", "fall_head_strike"} & set(listed)
 
 

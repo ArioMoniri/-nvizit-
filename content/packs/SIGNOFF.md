@@ -921,7 +921,11 @@ the cold-sweat flag now has story-only cues, so the test builds the reply reader
 (revision N)" line): `test_decision_model.py`, `test_signoff_r8.py`, `test_signoff_r10.py`, `test_signoff_r11.py`,
 `test_signoff_r12.py`, `test_signoff_r13.py` (also the ortopedi table revision in `test_joint_swelling_item`),
 `test_signoff_r15.py`, `test_signoff_r16.py`, `test_signoff_r17.py`, `test_rev14_lexicons.py`. API
-(`services/api/tests`): `test_dedupe_questions.py` (record: kardiyoloji table 0.1.6).
+(`services/api/tests`): `test_dedupe_questions.py` (record: kardiyoloji table 0.1.6). After merging the
+sim-review-r21 code fixes: `packages/protocols/tests/test_r21_flow.py` C6/C7 (item 6: the reading is now a choice,
+"zor" for a hard but possible use, "hic" with help or not at all, never "hic" for a possible use) and
+`services/api/tests/test_r21_flow.py` C2, C7 and C12 (item 1: the head-injury danger signs are RED of their own, so the
+anticoagulant + head-strike replay answers them "no"; item 6: P7's reply reads "zor").
 
 ## Packs, decision tables and staff text — revision 17
 

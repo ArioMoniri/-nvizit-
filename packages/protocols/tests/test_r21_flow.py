@@ -23,7 +23,6 @@ from eventlog import Log
 from test_r9_reader import REG, term
 
 from onvizit_protocols import SessionEngine
-from onvizit_protocols.edit_reading import read_yes_no_edit
 from onvizit_protocols.medicines import ability_only, load_lexicons
 from onvizit_protocols.red_core import RED_CORE_MAX_QUESTIONS, RED_CORE_TOLD_LISTS, red_core_plan
 from onvizit_protocols.understand import low_urine_said, understand
@@ -100,38 +99,47 @@ def test_c4_a_denied_confusion_is_still_no(text: str) -> None:
 # --------------------------------------------------------------------------- C6 / C7
 
 
+# Pack revision 18 (item 6, owner-approved 2026-12-16) makes `cannot_bear_weight` a choice: normal / zor /
+# hic, YELLOW on "hic" only. The r21 C6 reading follows it: a hard-but-possible use is "zor", never "hic";
+# with help or not at all stays "hic" (the YELLOW of before).
+
+
+def test_c6_can_use_it_but_it_is_hard_is_zor() -> None:
+    assert read(BEAR, "kullanabiliyom ama zor, tutunca aciyo") == [("zor", C)]  # P7, live: "Yani: Hayır"
+
+
 @pytest.mark.parametrize(
     "text",
     [
-        "kullanabiliyom ama zor, tutunca aciyo",  # P7, live: "Yani: Hayır"
         "Evet, kullanabiliyorum ama zor, tutunca acıyor",  # P7's end-check edit
         "basabiliyorum ama aciyor",
         "basabiliyorum",
     ],
 )
-def test_c6_can_use_it_but_it_is_hard_is_a_confident_yes(text: str) -> None:
-    assert read(BEAR, text) == [("yes", C)]
+def test_c6_a_use_that_is_possible_never_reads_hic(text: str) -> None:
+    assert "hic" not in [v for v, _ in read(BEAR, text)]
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "ancak biri tutunca basabiliyorum",  # r16 sign-off item 13: with help is a no
+        "ancak biri tutunca basabiliyorum",  # r16 sign-off item 13: with help is a no, now "hic"
         "oglum tutunca basabiliyorum",
         "kullanabiliyorum ama yardimla",
     ],
 )
-def test_c6_help_still_reads_no(text: str) -> None:
-    assert [v for v, _ in read(BEAR, text)] == ["no"]
+def test_c6_help_still_reads_hic(text: str) -> None:
+    assert [v for v, _ in read(BEAR, text)] == ["hic"]
 
 
 @pytest.mark.parametrize("text", ["hayir kullanamiyo, bilegini oynatamiyo dedim", "kullanamiyorum"])
-def test_c6_cannot_use_it_is_still_no(text: str) -> None:
-    assert [v for v, _ in read(BEAR, text)] == ["no"]
+def test_c6_cannot_use_it_is_still_hic(text: str) -> None:
+    assert [v for v, _ in read(BEAR, text)] == ["hic"]
 
 
-def test_c7_the_end_check_edit_reads_yes() -> None:
-    assert read_yes_no_edit(BEAR, "Evet, kullanabiliyorum ama zor, tutunca acıyor").value == "yes"
+def test_c7_the_end_check_edit_names_zor_never_hic() -> None:
+    values = [v for v, _ in read(BEAR, "Evet, kullanabiliyorum ama zor, tutunca acıyor")]
+    assert "zor" in values and "hic" not in values
 
 
 @pytest.mark.parametrize("text", ["kullanabiliyorum", "Evet, kullanabiliyorum ama zor, tutunca acıyor"])
