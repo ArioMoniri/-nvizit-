@@ -91,13 +91,20 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 15 if code == "dermatoloji" else revision  # revision 15: skin_appearance split (item 20)
         # revision 16: implies (item 5) and gradual-onset deny cues (item 18)
         revision = 16 if code in {"dahiliye", "kardiyoloji", "noroloji", "beyin_cerrahisi"} else revision
+        # revision 17: alert cues (items 3, 5, 6) and implies (item 16)
+        r17 = {"dahiliye", "kardiyoloji", "noroloji", "kadin_dogum", "ortopedi"}
+        revision = 17 if code in r17 else revision
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
-            "at": {7: "2026-12-11", 13: "2026-12-13", 15: "2026-12-14", 16: "2026-12-15"}.get(
-                revision, "2026-12-12"
-            ),
+            "at": {
+                7: "2026-12-11",
+                13: "2026-12-13",
+                15: "2026-12-14",
+                16: "2026-12-15",
+                17: "2026-12-15",
+            }.get(revision, "2026-12-12"),
             "revision": revision,
         }, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")

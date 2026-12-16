@@ -133,6 +133,10 @@ class Alert:
 
     cues: tuple[tuple[str, ...], ...]
     items: tuple[str, ...]
+    #: Pack revision 17 (sign-off item 6): ``reader: false`` keeps a row's cues to the story (the alert
+    #: and the told fact) and out of the reply reader, whose "no" from a denial beside other content
+    #: depends on a red flag's cues (``understand``, R5-C1): a new cue never weakens a signed reading.
+    reader: bool = True
 
 
 @dataclass(frozen=True)
@@ -164,17 +168,22 @@ class Cover:
 class Implication:
     """A confirmed answer ``source == equals`` states ``item = value``: a pending implied fact,
     checked at the end (P2), like #51's implied facts (sim review r3 M5). Signed with the table.
-    ``nonempty`` (revision 9, R7-2): instead of ``equals``, any non-empty multi-choice answer."""
+    ``nonempty`` (revision 9, R7-2): instead of ``equals``, any non-empty multi-choice answer.
+    ``contains`` (pack revision 17, sign-off item 16): instead of ``equals``, a multi-choice answer that
+    holds this option code."""
 
     source: str
     equals: str | None
     item: str
     value: Any
     nonempty: bool = False
+    contains: str | None = None
 
     def holds(self, have: Any) -> bool:
         if self.nonempty:
             return isinstance(have, list) and bool(have)
+        if self.contains is not None:
+            return isinstance(have, list) and self.contains in have
         return have is not None and have == self.equals
 
 
@@ -395,7 +404,13 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
     for n, a in enumerate(data.get("alerts") or []):
         if not isinstance(a, Mapping) or not a.get("items"):
             raise _err(dept, f"alerts[{n}] needs cues and items")
-        alerts.append(Alert(_stems(dept, f"alerts[{n}]", a.get("cues")), tuple(str(i) for i in a["items"])))
+        alerts.append(
+            Alert(
+                _stems(dept, f"alerts[{n}]", a.get("cues")),
+                tuple(str(i) for i in a["items"]),
+                reader=a.get("reader", True) is not False,
+            )
+        )
     deny = []
     for n, d in enumerate(data.get("deny_cues") or []):
         if not isinstance(d, Mapping) or not d.get("items") or not d.get("cues"):
@@ -464,14 +479,19 @@ def _dedupe(dept: str, raw: Any) -> tuple[tuple[str, ...], tuple[Cover, ...], tu
         if (
             not isinstance(when, Mapping)
             or not isinstance(when.get("item"), str)
-            or not (isinstance(when.get("eq"), str) or when.get("nonempty") is True)
+            or not (
+                isinstance(when.get("eq"), str)
+                or when.get("nonempty") is True
+                or isinstance(when.get("contains"), str)
+            )
             or not isinstance(i.get("item"), str)
             or i.get("value") is None
         ):
             raise _err(dept, f"{where} needs when {{item, eq}}, item and value")
         nonempty = when.get("nonempty") is True
-        equals = None if nonempty else when["eq"]
-        implies.append(Implication(when["item"], equals, i["item"], i["value"], nonempty))
+        contains = when.get("contains") if isinstance(when.get("contains"), str) else None
+        equals = None if nonempty or contains is not None else when["eq"]
+        implies.append(Implication(when["item"], equals, i["item"], i["value"], nonempty, contains))
     return order_last, tuple(covers), tuple(implies)
 
 
@@ -553,9 +573,11 @@ def _dedupe_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:
             errors.append(f"implies {imp.item}: a red flag or derived item is never implied")
         if not _valid_value(target, imp.value):
             errors.append(f"implies {imp.item}: {imp.value!r} is not a valid answer")
-        if imp.nonempty:
+        if imp.nonempty or imp.contains is not None:
             if source.kind != "multi_choice":
                 errors.append(f"implies {imp.item}: when {imp.source} nonempty needs a multi-choice item")
+            elif imp.contains is not None and imp.contains not in {o.code for o in source.options}:
+                errors.append(f"implies {imp.item}: {imp.contains!r} is not an option of {imp.source}")
         elif not _valid_value(source, imp.equals):
             errors.append(f"implies {imp.item}: when {imp.source} eq {imp.equals!r} is not a valid answer")
     return errors
@@ -606,12 +628,13 @@ def match_cues(table: DecisionTable, text: str) -> frozenset[str]:
     return frozenset(h.id for h in table.hypotheses if h.cues and _said(toks, h.cues))
 
 
-def alert_cues(table: DecisionTable, item_id: str) -> tuple[tuple[str, ...], ...]:
+def alert_cues(table: DecisionTable, item_id: str, *, reader: bool = False) -> tuple[tuple[str, ...], ...]:
     """The alert cue phrases (folded word stems, in order) that name the red-flag item ``item_id``: what
-    the reply reader (``understand``) takes as the patient affirming that flag (sim review r5, R5-C1)."""
+    the reply reader (``understand``) takes as the patient affirming that flag (sim review r5, R5-C1).
+    ``reader``: only the rows the reply reader reads (pack revision 17: not ``reader: false``)."""
     out: list[tuple[str, ...]] = []
     for alert in table.alerts:
-        if item_id in alert.items:
+        if item_id in alert.items and (alert.reader or not reader):
             out += [c for c in alert.cues if c not in out]
     return tuple(out)
 
@@ -635,7 +658,9 @@ def table_terms(table: DecisionTable, terms: Any) -> Any:
     if not getattr(terms, "red_flag", False):
         return terms
     cues, findings = deny_cues(table, terms.item_id)
-    return replace(terms, cues=alert_cues(table, terms.item_id), deny_cues=cues, deny_findings=findings)
+    return replace(
+        terms, cues=alert_cues(table, terms.item_id, reader=True), deny_cues=cues, deny_findings=findings
+    )
 
 
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:
@@ -649,11 +674,20 @@ def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+#: Pack revision 17 (sign-off item 10): the onset codes "Dün" and "Birkaç gün önce".
+_YESTERDAY = "yesterday"
+_FEW_DAYS = "few_days"
+
+
 def _outcome(model: ItemModel, value: Any) -> int | tuple[bool, ...] | None:
     """Index of the observed outcome, the inclusion pattern of a multi choice, or None (no update)."""
     if value is None or (isinstance(value, str) and value in _NO_UPDATE):
         return None
     if model.kind in {"yes_no", "choice"}:
+        if value == _YESTERDAY and value not in model.outcomes and _FEW_DAYS in model.outcomes:
+            # Pack revision 17 (sign-off item 10): the onset option "Dün" carries the signed likelihood of
+            # "Birkaç gün önce", the bucket it was read as before (no new number).
+            value = _FEW_DAYS
         return model.outcomes.index(value) if isinstance(value, str) and value in model.outcomes else None
     if model.kind == "multi":
         if not isinstance(value, list | tuple):

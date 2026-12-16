@@ -1,9 +1,9 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 39c37349240f178d0969dfb6bae2d6ca36ab73c0249f7c250aa3bf2335423574
+source_sha256: 0ac9cd675f6f88c1e205101978229ceb109103c350982bf1498f815022ca2996
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Кардиология
@@ -19,6 +19,7 @@ modules:
   cp_exertion: Боль в груди
   cp_breathless_detail: Боль в груди
   palpitation_detail: Сердцебиение
+  hf_detail: "Одышка и отёки"
 items:
   cp_rest_20min:
     label: Боль в груди в покое дольше двадцати минут
@@ -109,5 +110,11 @@ items:
   orthopnea:
     label: Одышка в положении лёжа
     text: "Когда Вы лежите ровно, Вам становится тяжело дышать?"
+  pnd:
+    label: "Пробуждение ночью от одышки"
+    text: "Бывает ли, что Вы просыпаетесь ночью от нехватки воздуха?"
+  weight_gain:
+    label: "Быстрая прибавка веса"
+    text: "За последние дни Вы заметили, что быстро прибавили в весе?"
 red_scripts:
   s_red_cardiac: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r19 m6): the severe-pain and
+# rigid-abdomen question split in two, either RED (item 15).
 dsl_version: 2
 kind: department
 pack_id: genel_cerrahi
-version: "0.1.4"
+version: "0.1.5"
 department: {code: genel_cerrahi, name_tr: "Genel Cerrahi"}
 # Revision 11 (ddx-depth C11): abdominal pain and its discriminators (ddx_abdominal_pain).
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -28,8 +30,18 @@ items:
     tier: T0
     red_flag: true
     section: warning_signs
-    label_tr: "Şiddetli karın ağrısıyla sert karın"
-    text_tr: "Karnınızda çok şiddetli bir ağrı var mı ve karnınız tahta gibi sert mi?"
+    # Pack revision 17 (sign-off item 15, sim review r19 m6): one question per screen; the hardness is
+    # `rigid_abdomen`. Either "yes" is RED (r_severe_pain_rigid_abdomen, r_rigid_abdomen): no answer is
+    # lowered.
+    label_tr: "Çok şiddetli karın ağrısı"
+    text_tr: "Karnınızda çok şiddetli bir ağrı var mı?"
+  - id: rigid_abdomen
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Tahta gibi sert karın"
+    text_tr: "Karnınız tahta gibi sert mi?"
   - id: vomiting_blood
     kind: yes_no
     tier: T0
@@ -45,9 +57,16 @@ precedence:
   - {before: vomiting_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: abdominal_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: severe_pain_rigid_abdomen, after: abd_faint}
+  # Pack revision 17 (sign-off item 15): the hardness right after the severe pain.
+  - {before: severe_pain_rigid_abdomen, after: rigid_abdomen}
+  - {before: rigid_abdomen, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_severe_pain_rigid_abdomen
     when: {item: severe_pain_rigid_abdomen, eq: "yes"}
+    script_id: s_red_genel_cerrahi
+  # Pack revision 17 (sign-off item 15): the hardness half, RED on its own as before.
+  - id: r_rigid_abdomen
+    when: {item: rigid_abdomen, eq: "yes"}
     script_id: s_red_genel_cerrahi
   - id: r_vomiting_blood
     when: {item: vomiting_blood, eq: "yes"}
@@ -57,6 +76,7 @@ yellow_rules:
     when:
       any:
         - {item: severe_pain_rigid_abdomen, eq: "unknown"}
+        - {item: rigid_abdomen, eq: "unknown"}
         - {item: vomiting_blood, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).

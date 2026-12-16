@@ -1,9 +1,9 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
+source_sha256: d1cc21531a318d1bca0eda13f5ed8dc2e3f3187d39ff8cb260726c6af84f666b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: جراحة العظام والكسور
@@ -19,6 +19,10 @@ modules:
   leg_weakness_detail: ضعف في الساق
   joint_fever: تورّم المفصل والحمّى
   fall_detail: سقوط أو ارتطام
+  head_injury_detail: "ضربة على الرأس"
+  aggravating_arm: "الحركات التي تزيد الألم"
+  aggravating_leg: "الحركات التي تزيد الألم"
+  joint_inflammation: "شكاوى المفاصل"
 items:
   pain_location:
     label: مكان الألم
@@ -120,5 +124,30 @@ items:
   joint_fever:
     label: حمّى مع تورّم المفصل
     text: مع تورّم المفصل، هل لديكم حمّى، أو أُصبتم بالحمّى في الأيام الأخيرة؟
+  aggravating_activity_arm:
+    label: "الحركات التي تزيد الألم (الذراع أو اليد)"
+    text: "متى يزداد ألمكم؟ يمكنكم اختيار أكثر من إجابة."
+    options:
+      el_kol_hareket: "عند تحريك يدي أو ذراعي"
+      tutma: "عند الإمساك بشيء أو القبض عليه"
+      kaldirma: "عند رفع شيء ما"
+      dinlenme: "يزداد أثناء الراحة أيضًا"
+      hicbiri: "لا شيء مما سبق"
+  head_injury_loc:
+    label: "الإغماء عند الضربة على الرأس"
+    text: "عندما ضُرب رأسكم، هل أُغمي عليكم ولو لوقت قصير؟"
+  head_injury_drowsy:
+    label: "نعاس شديد أو تشوّش بعد الضربة على الرأس"
+    text: "بعد أن ضُرب رأسكم، هل شعرتم بنعاس شديد أو تشوّش؟"
+  head_injury_vomiting:
+    label: "التقيؤ بعد الضربة على الرأس"
+    text: "بعد أن ضُرب رأسكم، هل تقيأتم؟"
+  head_injury_headache:
+    label: "صداع بعد الضربة على الرأس"
+    text: "بعد أن ضُرب رأسكم، هل أصابكم صداع؟"
+  head_injury_hours:
+    label: "الوقت منذ الضربة على الرأس (بالساعات)"
+    text: "منذ كم ساعة تقريبًا ضُرب رأسكم؟"
+    unit: "ساعة"
 red_scripts:
   s_red_ortho: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

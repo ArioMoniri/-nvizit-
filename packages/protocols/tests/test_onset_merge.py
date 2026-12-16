@@ -46,7 +46,8 @@ def test_onset_is_one_free_duration_question(repo: PackRegistry) -> None:
     onset = items["onset"]
     assert onset.text_tr == "Şikâyetiniz ne zamandır var?"
     assert onset.help_tr == "Örneğin: dünden beri, 3 gündür, 2 haftadır."
-    assert [o.code for o in onset.options] == ["today", "few_days", "weeks", "months"]  # chips stay
+    # chips stay; pack revision 17 (sign-off item 10) adds "Dün"
+    assert [o.code for o in onset.options] == ["today", "yesterday", "few_days", "weeks", "months"]
     for item_id in DERIVED:
         assert items[item_id].derived_from == "onset", item_id
         assert items[item_id].module is None, item_id

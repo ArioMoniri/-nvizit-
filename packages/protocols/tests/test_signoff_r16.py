@@ -106,7 +106,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 16).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (16, 17))  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician, pharmacist and"
@@ -136,14 +136,18 @@ def test_review_document_has_one_row_per_item() -> None:
 
 @pytest.mark.parametrize(("name", "version"), sorted(VERSIONS.items()))
 def test_changed_packs_carry_their_revision_16_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 17 bumped some again (test_signoff_r17): at least the revision-16 version.
+    have = tuple(int(x) for x in _raw(name)["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split("."))
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(TABLE_VERSIONS.items()))
 def test_changed_decision_tables_are_signed_in_revision_16(name: str, version: str) -> None:
     data = yaml.safe_load((DECISION / f"{name}.yaml").read_text(encoding="utf-8"))
-    assert data["version"] == version and data["status"] == "signed"
-    assert data["signoff"]["revision"] == 16 and data["signoff"]["at"] == "2026-12-15"
+    # Pack revision 17 signed some again (test_signoff_r17): at least the revision-16 version.
+    have = tuple(int(x) for x in data["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split(".")) and data["status"] == "signed"
+    assert data["signoff"]["revision"] in (16, 17) and data["signoff"]["at"] == "2026-12-15"
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
 
 
@@ -153,7 +157,7 @@ def test_translations_of_revision_16_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 16 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+        assert re.search(r"pack revision 1[67] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
@@ -663,7 +667,8 @@ def test_item_17_department_history_questions(repo: PackRegistry, dept: str, ite
 def test_item_17_record_only(repo: PackRegistry, engine: SessionEngine) -> None:
     new = {
         "kulak_burun_bogaz": ["voice_change", "mouth_opening", "one_side_swelling", "antibiotic_course"],
-        "kardiyoloji": ["palpitation_pattern", "palpitation_dizzy", "orthopnea"],
+        # Pack revision 17 (sign-off item 2): orthopnoea is read by y_hf_pattern (test_signoff_r17).
+        "kardiyoloji": ["palpitation_pattern", "palpitation_dizzy"],
         "uroloji": ["uro_nausea", "kidney_stone_history"],
     }
     from onvizit_protocols.engine import _predicate_items

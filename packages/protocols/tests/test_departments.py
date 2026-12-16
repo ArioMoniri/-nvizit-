@@ -170,6 +170,9 @@ def test_pain_options_match_the_exam_form_codes(repo: PackRegistry) -> None:
         "sirt",
         "gogus",
         "bel",
+        # Pack revision 17 (sign-off item 8): the flank by side.
+        "sag_yan",
+        "sol_yan",
         "karin",
         "alt_karin",
         "kasik_sag",

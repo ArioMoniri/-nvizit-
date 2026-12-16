@@ -15,7 +15,7 @@ cases:
   - {id: an-03, item_id: onset, text: "iki haftadir", layer: rules, tags: [ascii],
      expected: {values: [weeks], confidence: confident}}
   - {id: an-04, item_id: onset, text: "dunden beri", layer: rules, tags: [ascii],
-     expected: {values: [few_days], confidence: confident}}
+     expected: {values: [yesterday], confidence: confident}}
   - {id: an-05, item_id: onset, text: "gecen ay", layer: rules, tags: [ascii],
      expected: {values: [months], confidence: confident}}
   - {id: an-06, item_id: onset, text: "bu sabah basladi", layer: rules, tags: [ascii],
@@ -889,7 +889,7 @@ cases:
   - {id: r20r-04, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol el bileği",
      tags: [regression, site, side], expected: {values: [sol_el], confidence: needs_check}}
   - {id: r20r-05, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol bilek, dedim ya",
-     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: needs_check}}
+     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: confident}}
   - {id: r20r-06, department: ortopedi, item_id: pain_sites, layer: rules, text: "iki bileğim",
      tags: [regression, site, side], expected: {values: [sag_el, sol_el], confidence: needs_check}}
   - {id: r20r-07, department: kadin_dogum, item_id: pregnancy, layer: rules,

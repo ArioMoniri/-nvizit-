@@ -1,11 +1,11 @@
-# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of genel_cerrahi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: ar
-source_sha256: 05ec65aef43111dc63a67e1ee837ccb1c35df01ae322c6d44bd3ce0695add3c1
+source_sha256: 171d7f84f785609a421f7a63cc13125d860685c168fdf38ddca6c41266a15367
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: الجراحة العامة
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -13,10 +13,13 @@ triage_texts:
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
 items:
   severe_pain_rigid_abdomen:
-    label: ألم شديد في البطن مع تصلّبه
-    text: هل لديكم ألم شديد جدًا في البطن، وهل بطنكم صلب كاللوح؟
+    label: "ألم شديد جدًا في البطن"
+    text: "هل لديكم ألم شديد جدًا في البطن؟"
   vomiting_blood:
     label: تقيؤ الدم
     text: هل تقيأتم دمًا، أو كان القيء داكنًا مثل تفل القهوة؟
+  rigid_abdomen:
+    label: "بطن صلب كاللوح"
+    text: "هل بطنكم صلب كاللوح؟"
 red_scripts:
   s_red_genel_cerrahi: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

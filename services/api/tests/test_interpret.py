@@ -141,7 +141,8 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
         }
         # The deterministic reader still works with the model down.
         body = await interpret(client, sid, "onset", "dünden beri")
-        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [("few_days", "confident")]
+        # Pack revision 17 (sign-off item 10): "dünden beri" is the onset option "Dün".
+        assert [(c["code"], c["confidence"]) for c in body["candidates"]] == [("yesterday", "confident")]
 
 
 # ---------------------------------------------------------------- one onset question (pack revision 6)

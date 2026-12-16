@@ -50,7 +50,7 @@ def test_vague_narrative_supports_only_the_complaint(narrative):
         ("iki haftadır", "weeks"),
         ("birkac aydir", "months"),
         ("it started this morning", "today"),
-        ("since yesterday", "few_days"),
+        ("since yesterday", "yesterday"),  # pack revision 17 (sign-off item 10): "Dün"
         ("несколько недель", "weeks"),
         ("منذ أسبوعين", "weeks"),
     ],

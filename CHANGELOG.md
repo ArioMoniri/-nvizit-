@@ -55,6 +55,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 17 (owner-approved, 2026-12-15).** The 18 items drafted from the simulation reviews of rounds 19
+  and 20 ("Approve all 18"; item 1 decided as RED), signed by roles only (the clinician and Vivax Teknoloji) on the
+  clinical owner's instruction (docs/review/clinical-signoff-r17-2026-12-15.md, content/packs/SIGNOFF.md). A blood
+  thinner with a blow to the head is RED, and a head strike opens five head-injury questions; four fever severity
+  questions in urology (confusion, fainting on standing, cannot keep fluids down, very little urine) are each RED;
+  the split rigid-abdomen question is a new red flag. New YELLOW rules: the heart-failure pattern (night-time
+  breathlessness or orthopnoea with leg swelling or exertional breathlessness, from 60 or with a heart, blood
+  pressure or diabetes history) and a failing or very frequent asthma reliever (staff line); a stated pregnancy with
+  its week answered is `y_pregnancy_known` (still YELLOW). New questions and options: night-time breathlessness,
+  weight gain and breathing at rest in cardiology (leg swelling always asked), the measured temperature in urology,
+  "Kaç haftalık gebesiniz?", the onset option "Dün", sided flank sites and wrist aliases, arm and grip options. A
+  told pregnancy is asked before age and sex; no inflammatory-joint questions after an injury. Decision tables:
+  breathlessness is no chest-pain alert, clot and confusion story cues (new `reader: false` alert rows), the visual
+  questions and the orthopaedic site imply each other (new `implies` form `contains`). Staff text "Gebe olduğunu
+  belirtiyor." for a stated pregnancy. Items 1, 11 and 16 partly built, 13 (proxy wording) and 18 (painkiller "as
+  needed") not built. No RED or YELLOW rule was lowered or removed. The 21 new Turkish clips (926 characters) are
+  not rendered yet.
+
 - **Pack revision 16 (owner-approved, 2026-12-15).** The 18 items drafted from the simulation reviews of rounds 17
   and 18 ("Approve all 18"), signed by roles only (the clinician, the pharmacist and Vivax Teknoloji) on the
   clinical owner's instruction (docs/review/clinical-signoff-r16-2026-12-15.md, content/packs/SIGNOFF.md). New

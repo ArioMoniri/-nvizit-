@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r20): the worst-headache question
+# asks only the worst-ever half; the sudden half is the signed ha_thunderclap (item 15).
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.6"
+version: "0.1.7"
 department: {code: noroloji, name_tr: "Nöroloji"}
 # Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -51,8 +53,10 @@ items:
     red_flag: true
     module: headache
     section: warning_signs
-    label_tr: "Hayatının en şiddetli, ani baş ağrısı"
-    text_tr: "Bu baş ağrısı birden başladı ve şimdiye kadar yaşadığınız en şiddetli baş ağrısı mı?"
+    # Pack revision 17 (sign-off item 15, sim review r20): one question per screen; the sudden onset is
+    # the signed `ha_thunderclap` (ddx_headache, RED on its own). This one is RED on its own too.
+    label_tr: "Hayatının en şiddetli baş ağrısı"
+    text_tr: "Bu baş ağrısı, şimdiye kadar yaşadığınız en şiddetli baş ağrısı mı?"
   - id: headache_frequency
     kind: single_choice
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.
@@ -202,8 +206,9 @@ precedence:
 clarify_templates:
   - item_id: sudden_one_side_weakness
     text_tr: "Vücudunuzun bir tarafında, örneğin bir kolunuzda, birden güç kaybı veya his kaybı oldu mu?"
+  # Pack revision 17 (sign-off item 15): the worst-ever half only.
   - item_id: worst_headache
-    text_tr: "Bu baş ağrısı birden başlayan ve şimdiye kadarki en kötü baş ağrınız mı?"
+    text_tr: "Bu, şimdiye kadarki en kötü baş ağrınız mı?"
 red_rules:
   - id: r_sudden_weakness
     when: {item: sudden_one_side_weakness, eq: "yes"}

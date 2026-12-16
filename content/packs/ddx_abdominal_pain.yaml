@@ -9,10 +9,11 @@
 # that moved to the lower right, or lower-right pain with vomiting or no appetite, is YELLOW; the
 # migration question only for a pain under 72 hours; appetite asked once a migration is confirmed; the
 # collapse label says what the question asks (its rule unchanged).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): "Dün" opens the acute-pain module (item 10).
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.4"
+version: "0.1.5"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -193,6 +194,8 @@ triggers:
         - {item: abdominal_pain, eq: "yes"}
         - any:
             - {item: onset, eq: today}
+            # Pack revision 17 (sign-off item 10): "Dün" is under four days.
+            - {item: onset, eq: yesterday}
             - {item: onset, eq: "unknown"}
             - all:
                 - {item: onset, eq: few_days}

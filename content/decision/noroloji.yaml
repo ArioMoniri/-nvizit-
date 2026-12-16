@@ -11,10 +11,13 @@
 # 0.1.3 (2026-12-15, pack revision 16, sign-off item 18, sim review r18 M6): `deny_cues` for a gradual
 # onset ("yavaş yavaş") beside a "no" to `ha_thunderclap` and `worst_headache`. No prior, likelihood,
 # alert or dedupe rule changed.
+# 0.1.4 (2026-12-15, pack revision 17, sign-off item 16, sim review r19 M5): the headache's visual question
+# and the general vision question state each other (pending, checked at the end). No prior, likelihood,
+# alert or deny cue changed.
 department: noroloji
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
   - "AHA/ASA 2021 Guideline for the Prevention of Stroke in Patients With Stroke and TIA"
   - "ESO 2021 Guideline on intravenous thrombolysis for acute ischaemic stroke"
@@ -154,3 +157,9 @@ dedupe:
   implies:
     # M5 (generalised): a headache told or answered "yes" → the pain is in the head (pending).
     - {when: {item: headache_present, eq: "yes"}, item: pain_sites, value: [bas]}
+    # Pack revision 17 (sign-off item 16, sim review r19 M5): `ha_visual` and `vision_change` are the same
+    # question in a headache; neither is a red flag (P6), each answer is checked at the end (P2).
+    - {when: {item: ha_visual, eq: "yes"}, item: vision_change, value: "yes"}
+    - {when: {item: ha_visual, eq: "no"}, item: vision_change, value: "no"}
+    - {when: {item: vision_change, eq: "yes"}, item: ha_visual, value: "yes"}
+    - {when: {item: vision_change, eq: "no"}, item: ha_visual, value: "no"}

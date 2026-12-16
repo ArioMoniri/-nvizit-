@@ -1,11 +1,11 @@
-# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
-# 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: 9f73f494af3dfb58366abba92d7e3fb0632b5a3eff2d3cfbd3a193057aa87b5a
+source_sha256: 9c353a01df38d424e82d1b1635d8995ece60f339d3c27e3ad8f92d6e429a0ea4
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 sections:
   complaint: Жалоба ребёнка
   warning_signs: Важные признаки
@@ -29,6 +29,7 @@ items:
     help: Например, со вчерашнего дня, три дня или две недели.
     options:
       today: Сегодня
+      yesterday: "Вчера"
       few_days: Несколько дней назад
       weeks: Несколько недель назад
       months: Несколько месяцев назад или раньше

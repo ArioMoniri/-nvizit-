@@ -1,11 +1,11 @@
-# Translation (ru) of genel_cerrahi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of genel_cerrahi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: ru
-source_sha256: 05ec65aef43111dc63a67e1ee837ccb1c35df01ae322c6d44bd3ce0695add3c1
+source_sha256: 171d7f84f785609a421f7a63cc13125d860685c168fdf38ddca6c41266a15367
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Общая хирургия
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -13,10 +13,13 @@ triage_texts:
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
 items:
   severe_pain_rigid_abdomen:
-    label: Сильная боль в животе с твёрдым животом
-    text: Есть ли у Вас очень сильная боль в животе, и живот твёрдый, как доска?
+    label: "Очень сильная боль в животе"
+    text: "Есть ли у Вас очень сильная боль в животе?"
   vomiting_blood:
     label: Рвота кровью
     text: Была ли у Вас рвота кровью, или рвота была тёмной, как кофейная гуща?
+  rigid_abdomen:
+    label: "Живот твёрдый, как доска"
+    text: "Ваш живот твёрдый, как доска?"
 red_scripts:
   s_red_genel_cerrahi: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

@@ -1,11 +1,11 @@
-# Translation (en) of genel_cerrahi.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of genel_cerrahi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
+# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: genel_cerrahi
 language: en
-source_sha256: 05ec65aef43111dc63a67e1ee837ccb1c35df01ae322c6d44bd3ce0695add3c1
+source_sha256: 171d7f84f785609a421f7a63cc13125d860685c168fdf38ddca6c41266a15367
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: General Surgery
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -13,10 +13,13 @@ triage_texts:
   RED: Please tell a staff member right away. We will help you straight away.
 items:
   severe_pain_rigid_abdomen:
-    label: Very strong tummy pain with a hard tummy
-    text: Do you have very strong tummy pain, and does your tummy feel hard like a board?
+    label: "Very strong tummy pain"
+    text: "Do you have very strong pain in your tummy?"
   vomiting_blood:
     label: Vomiting blood
     text: Have you vomited blood, or did your vomit look dark like coffee grounds?
+  rigid_abdomen:
+    label: "Tummy hard like a board"
+    text: "Does your tummy feel hard like a board?"
 red_scripts:
   s_red_genel_cerrahi: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

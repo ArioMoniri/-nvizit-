@@ -17,10 +17,14 @@
 # or diabetes implies it in `chronic_conditions` (pending, checked at the end); sign-off item 18 (r18 M6),
 # `deny_cues` for a gradual onset beside a "no" to `abd_sudden_severe` and `ha_thunderclap`. No prior,
 # likelihood or alert changed.
+# 0.1.5 (2026-12-15, pack revision 17, sign-off item 6, sim review r20 C7): alert cues for confusion
+# ("kafası karışık", "tanımıyor", "bilinci bulanık", "saçmalıyor") → `drowsy_confused` (story only, new
+# field `reader: false`: the reply reader of the red flag is unchanged). No prior,
+# likelihood, deny cue or dedupe rule changed.
 department: dahiliye
-version: "0.1.4"
+version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
   - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
@@ -69,6 +73,11 @@ alerts:
     items: [abdominal_pain]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 17 (sign-off item 6, sim review r20 C7): confusion told by the patient or a relative. Story
+  # only (`reader: false`): the reply reader of the red flag keeps its signed reading.
+  - cues: ["kafasi karisik", "tanimiyor", "bilinci bulanik", "sacmaliyor"]
+    items: [drowsy_confused]
+    reader: false
 # Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
 deny_cues:
   # Pack revision 16 (sign-off item 18, sim review r18 M6): the same for the sudden severe abdominal pain.

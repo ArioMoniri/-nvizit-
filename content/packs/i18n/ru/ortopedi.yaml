@@ -1,9 +1,9 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
+source_sha256: d1cc21531a318d1bca0eda13f5ed8dc2e3f3187d39ff8cb260726c6af84f666b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Ортопедия и травматология
@@ -19,6 +19,10 @@ modules:
   leg_weakness_detail: Слабость в ногах
   joint_fever: Отёк сустава и температура
   fall_detail: Падение или удар
+  head_injury_detail: "Удар по голове"
+  aggravating_arm: "Движения, усиливающие боль"
+  aggravating_leg: "Движения, усиливающие боль"
+  joint_inflammation: "Жалобы на суставы"
 items:
   pain_location:
     label: Где болит
@@ -120,5 +124,30 @@ items:
   joint_fever:
     label: Температура при отёке сустава
     text: "Есть ли у Вас температура вместе с отёком сустава, или поднималась ли она в последние дни?"
+  aggravating_activity_arm:
+    label: "Движения, усиливающие боль (рука или кисть)"
+    text: "Когда Ваша боль усиливается? Можно выбрать несколько вариантов."
+    options:
+      el_kol_hareket: "Когда двигаю кистью или рукой"
+      tutma: "Когда держу или сжимаю что-нибудь"
+      kaldirma: "Когда поднимаю что-нибудь"
+      dinlenme: "Усиливается и в покое"
+      hicbiri: "Ничего из этого"
+  head_injury_loc:
+    label: "Потеря сознания при ударе по голове"
+    text: "Когда Вы ударились головой, Вы теряли сознание, хотя бы ненадолго?"
+  head_injury_drowsy:
+    label: "Сильная сонливость или спутанность после удара по голове"
+    text: "После удара головой у Вас была сильная сонливость или спутанность сознания?"
+  head_injury_vomiting:
+    label: "Рвота после удара по голове"
+    text: "После удара головой у Вас была рвота?"
+  head_injury_headache:
+    label: "Головная боль после удара по голове"
+    text: "После удара головой у Вас болела голова?"
+  head_injury_hours:
+    label: "Время после удара по голове (часы)"
+    text: "Примерно сколько часов назад Вы ударились головой?"
+    unit: "часов"
 red_scripts:
   s_red_ortho: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

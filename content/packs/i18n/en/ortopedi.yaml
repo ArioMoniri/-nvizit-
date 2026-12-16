@@ -1,9 +1,9 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: a39a189ee6485e96a66085e87a9c950ecd3c06d4454771f9c8323339729de36a
+source_sha256: d1cc21531a318d1bca0eda13f5ed8dc2e3f3187d39ff8cb260726c6af84f666b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Orthopaedics and Traumatology
@@ -19,6 +19,10 @@ modules:
   leg_weakness_detail: Leg weakness
   joint_fever: Joint swelling and fever
   fall_detail: Fall or knock
+  head_injury_detail: "Blow to the head"
+  aggravating_arm: "Movements that make the pain worse"
+  aggravating_leg: "Movements that make the pain worse"
+  joint_inflammation: "Joint complaints"
 items:
   pain_location:
     label: Where it hurts
@@ -120,5 +124,30 @@ items:
   joint_fever:
     label: Fever with joint swelling
     text: "Along with the joint swelling, do you have a fever, or have you had a fever in the last few days?"
+  aggravating_activity_arm:
+    label: "Movements that make the pain worse (arm or hand)"
+    text: "When does your pain get worse? You can choose more than one."
+    options:
+      el_kol_hareket: "When moving my hand or arm"
+      tutma: "When holding or gripping something"
+      kaldirma: "When lifting something"
+      dinlenme: "It gets worse at rest too"
+      hicbiri: "None of these"
+  head_injury_loc:
+    label: "Fainted with the blow to the head"
+    text: "When you hit your head, did you faint, even for a short time?"
+  head_injury_drowsy:
+    label: "Very sleepy or confused after the blow to the head"
+    text: "After you hit your head, were you very sleepy or confused?"
+  head_injury_vomiting:
+    label: "Vomiting after the blow to the head"
+    text: "After you hit your head, did you vomit?"
+  head_injury_headache:
+    label: "Headache after the blow to the head"
+    text: "After you hit your head, did you have a headache?"
+  head_injury_hours:
+    label: "Time since the blow to the head (hours)"
+    text: "About how many hours ago did you hit your head?"
+    unit: "hours"
 red_scripts:
   s_red_ortho: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

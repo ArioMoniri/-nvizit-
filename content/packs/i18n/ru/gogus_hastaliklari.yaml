@@ -1,9 +1,9 @@
-# Translation (ru) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ru) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ru
-source_sha256: d82430d1c2849e37b6f0dfbeaea7cfb15d211edfc0a379f3e7bdaa01afd6e67e
+source_sha256: b5351401a5589867b666183bb04ceb825f6d93540e2d4473a9dd3349dfd910a9
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Пульмонология
@@ -79,5 +79,8 @@ items:
   oral_steroid_12m:
     label: Кортизон в таблетках или сиропе для дыхания за год
     text: Принимали ли Вы за последний год кортизон в таблетках или сиропе из-за одышки?
+  reliever_failing:
+    label: "Ингалятор для снятия приступа действует слабее"
+    text: "За последние дни Ваш ингалятор для снятия приступа стал действовать слабее?"
 red_scripts:
   s_red_chest: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

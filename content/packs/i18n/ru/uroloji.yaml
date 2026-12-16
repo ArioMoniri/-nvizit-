@@ -1,9 +1,9 @@
-# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ru
-source_sha256: 721035af37312f508827cba51bf3069f5d49f25e011fb6f0d83c6114d0c6e35d
+source_sha256: 1b7eafaa2397304e0cc5f925a8d01814127af43fd964614b468265cb5e4abac8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Урология
@@ -33,5 +33,21 @@ items:
   kidney_stone_history:
     label: Камни в почках или мочевых путях в прошлом
     text: "Вам когда-нибудь говорили, что у Вас камень в почке или мочевых путях?"
+  fever_max:
+    label: "Самая высокая температура"
+    text: "Если Вы измеряли, какой была самая высокая температура?"
+    unit: "градусов"
+  uro_confused:
+    label: "Спутанность или сильная сонливость при температуре"
+    text: "Вместе с температурой у Вас была спутанность сознания или сильная сонливость?"
+  uro_faint_standing:
+    label: "Обморок или головокружение при вставании"
+    text: "Когда Вы встаёте, Вы теряете сознание или у Вас кружится голова?"
+  uro_no_fluids:
+    label: "Не удерживает жидкость"
+    text: "Когда Вы пьёте воду или другую жидкость, у Вас всё выходит со рвотой?"
+  uro_low_urine:
+    label: "Очень мало мочи"
+    text: "За последние сутки Вы мочитесь намного меньше обычного?"
 red_scripts:
   s_red_uroloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

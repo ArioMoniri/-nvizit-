@@ -3,6 +3,18 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-15 — pack revision 17 (sign-off items 10 and 15)
+
+### Gold changes
+
+- `an-04` (onset, "dunden beri"): "few_days" → "yesterday" (confident). Pack revision 17 (item 10, sim reviews r19
+  M8 and r20 C10, owner-approved 2026-12-15) gives "dün" its own onset option "Dün".
+- `sb-nor-01` (story brief): the worst-headache label in the four expected texts is now "hayatının en şiddetli baş
+  ağrısı" (and its translations), without "ani". Pack revision 17 (item 15) splits the double question: the sudden
+  half is the signed thunderclap question.
+- `r20r-05` (pain_sites, "sol bilek, dedim ya"): confidence "needs_check" → "confident", value unchanged
+  ([sol_el]). Pack revision 17 (item 8, sim review r20 C5) makes "sol bilek" a signed alias of the left-hand
+  option, so it is read in full, no longer from the head word of "el bileği".
 ## 2026-12-15 — sim review r20, story reader
 
 New rules-layer story cases from the round-20 transcripts (`localise_tr.yaml`, no gold label changed):

@@ -50,9 +50,9 @@ ONSET_CASES = [
     ("iki haftadir", [("weeks", C)]),
     ("iki haftadır", [("weeks", C)]),
     ("2 haftdir", [("weeks", N)]),
-    ("dunden beri", [("few_days", C)]),
-    ("dünden beri", [("few_days", C)]),
-    ("dün akşam başladı", [("few_days", C)]),
+    ("dunden beri", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
+    ("dünden beri", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
+    ("dün akşam başladı", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
     ("evvelsi gün", [("few_days", C)]),
     ("gecen ay", [("months", C)]),
     ("geçen hafta", [("weeks", C)]),
@@ -90,14 +90,14 @@ ONSET_CASES = [
     # en / ru / ar
     ("for 3 days", [("few_days", C)]),
     ("3 days ago", [("few_days", C)]),
-    ("since yesterday", [("few_days", C)]),
+    ("since yesterday", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
     ("two weeks", [("weeks", C)]),
     ("a week ago", [("weeks", N)]),
     ("a few months", [("months", C)]),
     ("this morning", [("today", C)]),
     ("3 дня", [("few_days", C)]),
     ("три недели", [("weeks", C)]),
-    ("вчера", [("few_days", C)]),
+    ("вчера", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
     ("полтора месяца", [("months", C)]),
     ("two and a half weeks", [("weeks", C)]),
     ("три с половиной дня", [("few_days", C)]),
@@ -109,7 +109,7 @@ ONSET_CASES = [
     ("منذ يومين", [("few_days", C)]),
     ("منذ اسبوعين", [("weeks", C)]),
     ("منذ ٣ أيام", [("few_days", C)]),
-    ("امس", [("few_days", C)]),
+    ("امس", [("yesterday", C)]),  # pack revision 17 (sign-off item 10): "Dün"
     # nothing stated: left to the model or asked again
     ("basim agriyo", []),
     ("bilmem ki", [("unknown", C)]),  # offered where the question allows unknown
@@ -131,7 +131,8 @@ def test_onset_table_is_large_enough():
         ("6 gunderu var", (("onset_unit", "gun"), ("onset_amount", 6))),
         ("iki haftadır", (("onset_unit", "hafta"), ("onset_amount", 2))),
         ("geçen ay", (("onset_unit", "ay"), ("onset_amount", 1))),
-        ("dünden beri", (("onset_unit", "gun"), ("onset_amount", 1))),
+        # Pack revision 17 (sign-off item 10): "dünden beri" is the option "Dün" itself (one day; no amount).
+        ("dünden beri", ()),
         ("birkaç aydır", (("onset_unit", "ay"),)),
         ("bir buçuk ay", (("onset_unit", "ay"),)),
         ("3 saattir", ()),
@@ -352,7 +353,8 @@ def test_duration_amounts_and_rule():
     assert parse_duration("3 gün önce başladı, 2 haftadır ateş") is None  # two durations: unclear
     for days, code in (
         (0.5, "today"),
-        (1, "few_days"),
+        (1, "yesterday"),  # pack revision 17 (sign-off item 10): one day is "Dün"
+        (2, "few_days"),
         (6, "few_days"),
         (8, "weeks"),
         (27, "weeks"),

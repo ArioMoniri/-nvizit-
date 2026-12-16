@@ -1,9 +1,9 @@
-# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (en) of uroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: en
-source_sha256: 721035af37312f508827cba51bf3069f5d49f25e011fb6f0d83c6114d0c6e35d
+source_sha256: 1b7eafaa2397304e0cc5f925a8d01814127af43fd964614b468265cb5e4abac8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Urology
@@ -33,5 +33,21 @@ items:
   kidney_stone_history:
     label: Kidney or urinary tract stone in the past
     text: Have you ever been told you had a kidney or urinary tract stone?
+  fever_max:
+    label: "Highest temperature"
+    text: "If you measured it, what was your highest temperature?"
+    unit: "degrees"
+  uro_confused:
+    label: "Confusion or great sleepiness with the fever"
+    text: "Along with the fever, have you been confused or very sleepy?"
+  uro_faint_standing:
+    label: "Fainting or dizziness on standing up"
+    text: "When you stand up, do you faint or feel dizzy?"
+  uro_no_fluids:
+    label: "Cannot keep fluids down"
+    text: "When you drink water or other fluids, do you vomit all of it?"
+  uro_low_urine:
+    label: "Passing very little urine"
+    text: "In the last day, have you been passing much less urine than usual?"
 red_scripts:
   s_red_uroloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

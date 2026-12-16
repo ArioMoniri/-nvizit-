@@ -13,10 +13,13 @@
 # hot, swollen and red joint implies a swollen joint (pending, checked at the end). Drafted by an AI as
 # the owner directed; expert starting values, clinician review welcome. Signed on the clinical owner's
 # instruction (content/packs/SIGNOFF.md, revision 13).
+# 0.1.4 (2026-12-15, pack revision 17, sign-off item 16, sim review r19 M5): a told or answered pain site
+# states the orthopaedic "where" (`pain_location`; pending, checked at the end). No prior, likelihood or
+# alert changed.
 department: ortopedi
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-13", revision: 13}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
   - "NICE NG59 Low back pain and sciatica in over 16s"
   - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
@@ -136,3 +139,17 @@ dedupe:
     - {when: {item: pain_sites, nonempty: true}, item: pain_present, value: "yes"}
     # Revision 13: a hot, swollen and red joint is a swollen joint (pending, checked at the end).
     - {when: {item: hot_swollen_joint, eq: "yes"}, item: joint_swelling, value: "yes"}
+    # Pack revision 17 (sign-off item 16, sim review r19 M5): the pain site states the "where" (the first
+    # row that holds; a site with no matching option implies nothing).
+    - {when: {item: pain_sites, contains: bel}, item: pain_location, value: back}
+    - {when: {item: pain_sites, contains: boyun}, item: pain_location, value: neck}
+    - {when: {item: pain_sites, contains: sag_omuz}, item: pain_location, value: shoulder}
+    - {when: {item: pain_sites, contains: sol_omuz}, item: pain_location, value: shoulder}
+    - {when: {item: pain_sites, contains: sag_diz}, item: pain_location, value: knee}
+    - {when: {item: pain_sites, contains: sol_diz}, item: pain_location, value: knee}
+    - {when: {item: pain_sites, contains: sag_kalca}, item: pain_location, value: hip}
+    - {when: {item: pain_sites, contains: sol_kalca}, item: pain_location, value: hip}
+    - {when: {item: pain_sites, contains: sag_el}, item: pain_location, value: hand_wrist}
+    - {when: {item: pain_sites, contains: sol_el}, item: pain_location, value: hand_wrist}
+    - {when: {item: pain_sites, contains: sag_ayak}, item: pain_location, value: foot_ankle}
+    - {when: {item: pain_sites, contains: sol_ayak}, item: pain_location, value: foot_ankle}

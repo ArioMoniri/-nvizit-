@@ -212,9 +212,10 @@ def test_f9_p6_a_sub_event_this_morning_is_never_the_onset() -> None:
 
 
 def test_f9_history_durations_say_no_start() -> None:
+    # Pack revision 17 (sign-off item 10): "dün" is the onset option "Dün" (was "few_days").
     assert [v for i, v, _, _ in onset_facts_from_narrative("40 yıldır sigara içerim, göğsüm dün sıkıştı")][
         :1
-    ] == ["few_days"]
+    ] == ["yesterday"]
     assert onset_facts_from_narrative("40 yıldır sigara içerim") == []
 
 

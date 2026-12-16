@@ -6,10 +6,14 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-15, pack revision 17, sign-off item 5, sim review r20 C1): "pıhtı" and "pıhtı geliyor"
+# are bleeding cues for `preg_vaginal_bleeding` (asked first once a pregnancy is confirmed; story only,
+# `reader: false`). No prior,
+# likelihood or dedupe rule changed.
 department: kadin_dogum
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
   - "ACOG Practice Bulletin 200: Early Pregnancy Loss (2018)"
   - "NICE NG126 Ectopic pregnancy and miscarriage: diagnosis and initial management"
@@ -52,6 +56,11 @@ alerts:
     items: [pregnancy]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 17 (sign-off item 5, sim review r20 C1): clots are bleeding. Story only (`reader: false`):
+  # the reply reader of the red flag keeps its signed reading.
+  - cues: ["pihti", "pihti geliyor"]
+    items: [preg_vaginal_bleeding]
+    reader: false
 likelihoods:
   pregnancy:
     p_yes: {pregnancy_routine: 0.97, early_pregnancy_complication: 0.95, menstrual_disorder: 0.03, pelvic_infection: 0.08, pelvic_mass: 0.05, menopause: 0.01}

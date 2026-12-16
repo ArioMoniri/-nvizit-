@@ -1,9 +1,10 @@
 # Core questions of the children's department, asked to the parent or companion about the child.
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): the onset option "Dün" (item 10).
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.3"
+version: "0.1.4"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -37,6 +38,8 @@ items:
     help_tr: "Örneğin: dünden beri, 3 gündür, 2 haftadır."
     options:
       - {code: today, text_tr: "Bugün"}
+      # Pack revision 17 (sign-off item 10): "dün" is its own option, as in common.
+      - {code: yesterday, text_tr: "Dün"}
       - {code: few_days, text_tr: "Birkaç gün önce"}
       - {code: weeks, text_tr: "Birkaç hafta önce"}
       - {code: months, text_tr: "Birkaç ay önce ya da daha da önce"}

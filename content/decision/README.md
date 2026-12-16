@@ -51,6 +51,7 @@ hypotheses:              # priors sum to 1
   - {id: stable_angina, prior: 0.2, aliases: [...], cues: [...]}
 alerts:                  # story phrases that make a red-flag/urgent item go first (yes/no items)
   - {cues: ["soguk ter"], items: [chest_pain_present]}
+  - {cues: ["pihti"], items: [preg_vaginal_bleeding], reader: false}   # story only (pack revision 17)
 deny_cues:               # optional (pack revision 9, A2/R7-1): a red flag with no alert cue
   - {items: [cp_rest_20min], cues: ["durunca gec"], findings: ["yarim saat"]}
 likelihoods:
@@ -65,7 +66,12 @@ dedupe:                  # optional (sim review r3); signed with the table
   implies:               # an answered or told value states another item: a pending implied fact
     - {when: {item: chest_pain_present, eq: "yes"}, item: pain_sites, value: [gogus]}
     - {when: {item: pain_sites, nonempty: true}, item: pain_present, value: "yes"}   # any non-empty multi choice
+    - {when: {item: pain_sites, contains: bel}, item: pain_location, value: back}    # one option (pack revision 17)
 ```
+
+An alert row with `reader: false` (pack revision 17) is read in the story only (the alert and the told fact),
+never by the reply reader: a red flag's reply reading depends on whether it has cues (a denial beside other
+content is a "no" only for a flag with cues), so a new story cue never changes a signed reply reading.
 
 `deny_cues` (revision 9) are read by the reply reader only, never shown or spoken: a cue said beside a denial
 keeps the reader's "no" (always checked) where it would otherwise abstain (`episodic`); a cue negated by its

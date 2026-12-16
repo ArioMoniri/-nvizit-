@@ -292,11 +292,11 @@ def test_m8_a_gestational_age_is_no_onset() -> None:
     assert "onset_amount" not in got and "onset_weeks_count" not in got, got
 
 
-def test_m8_yesterday_evening_is_a_few_days_bucket() -> None:
-    # "dün" → onset_days_count 1 is not filled: test_narrative_first pins "dün başladı" to the onset alone
-    # (left to the parent; see the round-19 report). The bucket wording is a sign-off item.
+def test_m8_yesterday_evening_is_the_yesterday_option() -> None:
+    # Pack revision 17 (sign-off item 10): "dün" is the onset option "Dün" (was "few_days", pinned here
+    # until the owner approved the new option).
     got = {i: v for i, v, *_ in onset_facts_from_narrative(P4[0])}
-    assert got.get("onset") == "few_days", got
+    assert got.get("onset") == "yesterday", got
 
 
 # ------------------------------------------------------------------ m5: the complaint keeps its clauses

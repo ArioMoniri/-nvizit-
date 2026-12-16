@@ -218,7 +218,9 @@ SYNONYMS: Mapping[str, Mapping[str, Sequence[str]]] = {
             "اليوم",
             "هذا الصباح",
         ),
-        "few_days": ("dun", "dunden", "yesterday", "вчера", "امس", "ايام", "дня", "дней"),
+        # Pack revision 17 (sign-off item 10): "dün" is its own option.
+        "yesterday": ("dun", "dunden", "yesterday", "вчера", "امس"),
+        "few_days": ("ايام", "дня", "дней"),
         "weeks": ("hafta", "week", "недел", "اسبوع"),
         "months": ("month", "месяц", "شهر", "اشهر", "yil", "year", "год", "سنه"),
     },

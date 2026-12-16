@@ -141,7 +141,8 @@ def test_a4b_child_onset_help_and_derived_items(repo: PackRegistry) -> None:
     for lang, help_text in helps.items():
         assert texts(repo, "pediatri", lang, "onset")["help"] == help_text, lang
     items = repo.pack("pediatri").items
-    assert [o.code for o in items["onset"].options] == ["today", "few_days", "weeks", "months"]
+    # Pack revision 17 (sign-off item 10): "Dün" added.
+    assert [o.code for o in items["onset"].options] == ["today", "yesterday", "few_days", "weeks", "months"]
     adult = repo.pack("genel").items
     for item_id in ("onset_unit", "onset_amount"):
         assert items[item_id].derived_from == "onset", item_id

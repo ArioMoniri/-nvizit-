@@ -1,9 +1,9 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 39c37349240f178d0969dfb6bae2d6ca36ab73c0249f7c250aa3bf2335423574
+source_sha256: 0ac9cd675f6f88c1e205101978229ceb109103c350982bf1498f815022ca2996
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: أمراض القلب
@@ -19,6 +19,7 @@ modules:
   cp_exertion: ألم الصدر
   cp_breathless_detail: ألم الصدر
   palpitation_detail: الخفقان
+  hf_detail: "ضيق التنفّس والتورّم"
 items:
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
@@ -109,5 +110,11 @@ items:
   orthopnea:
     label: ضيق التنفّس عند الاستلقاء المستوي
     text: عندما تستلقون بشكل مستوٍ، هل يضيق نفَسكم؟
+  pnd:
+    label: "الاستيقاظ ليلًا بسبب ضيق التنفّس"
+    text: "هل يحدث أن تستيقظوا في الليل بسبب ضيق التنفّس؟"
+  weight_gain:
+    label: "زيادة الوزن في وقت قصير"
+    text: "هل لاحظتم في الأيام الأخيرة أن وزنكم زاد في وقت قصير؟"
 red_scripts:
   s_red_cardiac: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
