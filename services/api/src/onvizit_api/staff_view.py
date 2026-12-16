@@ -24,6 +24,7 @@ from onvizit_protocols.narrative_fill import (
     is_medicine_item,
 )
 from onvizit_protocols.red_detail import red_detail
+from onvizit_protocols.staff_lines import staff_lines_tr
 from onvizit_protocols.summary import told_from_pending
 from onvizit_protocols.triage import matched_items
 
@@ -46,6 +47,7 @@ __all__ = [
     "NOT_ASKED_TR",
     "ONSET_TOLD_TR",
     "NOTE_LABEL_TR",
+    "RELATIVE_NOTE_LABEL_TR",
     "PACK_YEARS_TR",
     "PREMISE_NOTE_TR",
     "QUOTE_LABEL_TR",
@@ -78,6 +80,9 @@ CONCERN_LABEL_TR = "Hastanın endişesi"
 #: kept with an end-check edit whose code could not hold them ("evet kirk senedur iciyrum" → "Evet,
 #: içiyorum").
 NOTE_LABEL_TR = "Hastanın sözleri"
+#: Pack revision 18 (sign-off item 7, sim review r21 C10): the same label for a story a relative wrote for
+#: the patient (``informant: proxy``). Staff only.
+RELATIVE_NOTE_LABEL_TR = "Yakınının sözleri"
 #: Static staff prompt (round-4 sign-off A14, option (a); signed, SIGNOFF.md revision 8): on a RED from
 #: the dahiliye or gastroenteroloji pack, staff ask about haemodynamic symptoms. Nothing is asked of the
 #: patient after a RED (P10), so this is a prompt for staff, never patient text.
@@ -153,6 +158,9 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
     raw.pop("document_hash", None)
     out = await svc.s.vault.resolve_refs(db, raw)
     out.setdefault("sections", [])
+    proxy = getattr(svc, "proxy_informant", None)
+    # Pack revision 18 (sign-off item 7): a relative's words are labelled as theirs.
+    note_label = RELATIVE_NOTE_LABEL_TR if callable(proxy) and await proxy(db, loaded) else NOTE_LABEL_TR
     for section in out["sections"]:
         for item in section.get("items") or []:
             notes = [
@@ -163,7 +171,7 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
             if notes:
                 # Staff see the words an edit kept as a note next to the coded value (round 3, M3).
                 item["note_tr"] = "; ".join(svc.display_text(loaded, n) for n in notes)
-                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {item['note_tr']})"
+                item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {item['note_tr']})"
     residues = await answer_residues(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
@@ -172,7 +180,7 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # Sim review r11b M4: what the patient's replies to this question said beyond the
                 # answer ("kaşıntı var" with "Ağrı: Hayır"), verbatim, under the signed label.
                 item["residue_tr"] = said
-                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {said})"
+                item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
     words = await site_words(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
@@ -182,7 +190,7 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # altı, ortası"), next to the coded site; staff only. A vulgar form is never quoted:
                 # the neutral label stands in (doctor panel 1).
                 item["site_words_tr"] = said
-                item["value_tr"] = f"{item.get('value_tr')} ({NOTE_LABEL_TR}: {said})"
+                item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
     return out
 
 
@@ -502,6 +510,8 @@ def staff_notes(
     if level == "RED" and bleeding_names:
         names = ", ".join(dict.fromkeys(bleeding_names))
         out.append({"code": "bleeding_risk", "text_tr": f"{BLEEDING_RISK_TR}: {names}"})
+    # Pack revision 18 (sign-off item 4, sim review r21 C12): the pack's signed "Doktor dikkatine" lines.
+    out += [{"code": "staff_line", "text_tr": t} for t in staff_lines_tr(pack, answers)]
     return out
 
 

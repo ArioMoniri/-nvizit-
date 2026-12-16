@@ -106,7 +106,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (16, 17))  # 17: the second 2026-12-15 list
+    assert any(f"**Signed (revision {n}).**" in text for n in (16, 17, 18))  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician, pharmacist and"
@@ -147,7 +147,11 @@ def test_changed_decision_tables_are_signed_in_revision_16(name: str, version: s
     # Pack revision 17 signed some again (test_signoff_r17): at least the revision-16 version.
     have = tuple(int(x) for x in data["version"].split("."))
     assert have >= tuple(int(x) for x in version.split(".")) and data["status"] == "signed"
-    assert data["signoff"]["revision"] in (16, 17) and data["signoff"]["at"] == "2026-12-15"
+    assert (data["signoff"]["revision"], data["signoff"]["at"]) in {
+        (16, "2026-12-15"),
+        (17, "2026-12-15"),
+        (18, "2026-12-16"),
+    }
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
 
 
@@ -157,9 +161,10 @@ def test_translations_of_revision_16_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert re.search(r"pack revision 1[67] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(r"pack revision 1[678] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        # Pack revision 18 signed some again (test_signoff_r18), dated 2026-12-16.
+        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-16"}), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
     assert status.complete, status.problems
@@ -565,30 +570,35 @@ def test_item_13_the_fall_questions(repo: PackRegistry, engine: SessionEngine) -
     ],
 )
 def test_item_13_only_with_help_is_not_bearing_weight(text: str) -> None:
-    assert _read("ortopedi", "cannot_bear_weight", text) == [("no", N)]
+    # Pack revision 18 (sign-off item 6): the "no" is the option "Hiç basamıyorum ya da kullanamıyorum".
+    assert _read("ortopedi", "cannot_bear_weight", text) == [("hic", N)]
 
 
 @pytest.mark.parametrize("text", ["basabiliyorum", "evet yardımsız basabiliyorum"])
 def test_item_13_bearing_weight_unaided_stays_yes(text: str) -> None:
-    assert [v for v, _ in _read("ortopedi", "cannot_bear_weight", text)] == ["yes"]
+    # Pack revision 18 (sign-off item 6): a "can" is never the "not at all" option (the patient picks
+    # "Normal" or "Zor ama …" where the words do not say which).
+    assert "hic" not in [v for v, _ in _read("ortopedi", "cannot_bear_weight", text)]
 
 
 def test_item_13_without_holding_on_is_never_the_aided_no() -> None:
-    assert "no" not in [v for v, _ in _read("ortopedi", "cannot_bear_weight", "tutunmadan yürüyorum")]
+    assert "hic" not in [v for v, _ in _read("ortopedi", "cannot_bear_weight", "tutunmadan yürüyorum")]
 
 
 def test_item_13_the_help_line_and_the_no_still_fires(repo: PackRegistry) -> None:
     item = repo.pack("ortopedi").items["cannot_bear_weight"]
-    assert (
-        item.help_tr
-        == "Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hayır diyebilirsiniz."
+    # Pack revision 18 (sign-off item 6): the help line names the option that was "Hayır".
+    assert item.help_tr == (
+        "Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hiç basamıyorum ya da "
+        "kullanamıyorum deyin."
     )
-    assert "y_cannot_bear_weight" in _fires(repo, "ortopedi", {"cannot_bear_weight": "no"})[1]
+    assert "y_cannot_bear_weight" in _fires(repo, "ortopedi", {"cannot_bear_weight": "hic"})[1]
 
 
 def test_item_14_the_weight_bearing_label_matches_its_question(repo: PackRegistry) -> None:
     item = repo.pack("ortopedi").items["cannot_bear_weight"]
-    assert item.label_tr == "Basabiliyor ya da kullanabiliyor"
+    # Pack revision 18 (sign-off item 6): a positive label for the three-option question.
+    assert item.label_tr == "Yaralı bölgeyi kullanabilme"
     assert item.text_tr == "Yaralanan bacağınıza basabiliyor ya da kolunuzu kullanabiliyor musunuz?"
 
 

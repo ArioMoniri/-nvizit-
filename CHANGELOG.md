@@ -55,6 +55,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 18 (owner-approved, 2026-12-16).** The 9 items drafted from the simulation review of round 21
+  ("Approve all 9"; item 6 decided as "3 options"), signed by roles only (the clinician and Vivax Teknoloji) on the
+  clinical owner's instruction (docs/review/clinical-signoff-r18-2026-12-16.md, content/packs/SIGNOFF.md). Passing
+  out, drowsiness or confusion, and vomiting after a blow to the head are red flags, each RED (NICE CG176); a
+  reliever that no longer helps is RED with night waking or use every two hours (the YELLOW stays). The injured-limb
+  question has three answers (normal / zor ama / hiç), YELLOW only for "Hiç basamıyorum ya da kullanamıyorum" (help
+  included, as the former "no"); the decision table reads its signed row through the new `yes_codes`. The
+  cardiology cold-sweat and duration story cues name the red flags `cp_cold_sweat` and `cp_rest_20min` (story only).
+  New pack field `staff_lines`: staff-only "Doktor dikkatine" lines for heart-failure signs, a sepsis picture, a
+  blood thinner with a blow to the head, and chest pain with a cold sweat (with diabetes and smoking as risk
+  factors). Staff label "Yakınının sözleri" for a relative's story; the composite pre-alert wording is signed for
+  the r21-flow code. Items 4, 5, 7 and 9 partly built, 8 (gestational weeks in place of the pregnancy question) not
+  built. No RED or YELLOW rule was lowered or removed. The 3 new Turkish clips (123 characters) are not rendered yet.
+
 - **Pack revision 17 (owner-approved, 2026-12-15).** The 18 items drafted from the simulation reviews of rounds 19
   and 20 ("Approve all 18"; item 1 decided as RED), signed by roles only (the clinician and Vivax Teknoloji) on the
   clinical owner's instruction (docs/review/clinical-signoff-r17-2026-12-15.md, content/packs/SIGNOFF.md). A blood

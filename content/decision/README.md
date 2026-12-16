@@ -77,7 +77,11 @@ content is a "no" only for a flag with cues), so a new story cue never changes a
 keeps the reader's "no" (always checked) where it would otherwise abstain (`episodic`); a cue negated by its
 suffix or a following negation does not count, and any `findings` phrase, negated or not, keeps the
 abstention. A cue never turns a "yes" or another abstention into "no". `validate_table` allows them only on a
-yes/no red flag with no alert cue.
+yes/no red flag with no alert cue the reply reader reads (pack revision 18: a `reader: false` row does not count).
+
+`yes_codes` (pack revision 18) on a `p_yes` row lets a single-choice item carry a signed yes/no likelihood: the
+listed options are its "yes" and every other option its "no" (the three-option injured-limb question reads the
+weight-bearing row with "Normal" and "Zor ama …" as the "yes"); no new number.
 
 `dedupe` rules never name a red flag (covered or implied) or an item a RED/YELLOW rule reads (covered);
 `validate_table` checks this and every item, option and value. `when_yes`/`cues` (optional, either is enough):

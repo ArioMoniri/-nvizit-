@@ -42,7 +42,7 @@ scripts:
     department: ortopedi
     narrative: "Dün maçta dizimi burktum"
     facts: {chief_complaint: "diz ağrısı"}
-    answers: {pain_location: knee, recent_injury: "yes", cannot_bear_weight: "no", severity: 5, age_years: 25, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 5, pain_frequency: surekli, pain_sites: [diger], pain_qualities: [keskin]}
+    answers: {pain_location: knee, recent_injury: "yes", cannot_bear_weight: hic, severity: 5, age_years: 25, sex: erkek, allergies: "no", current_medicines: "no", pain_present: "yes", pain_score: 5, pain_frequency: surekli, pain_sites: [diger], pain_qualities: [keskin]}
   - id: kbb_sore_throat
     department: kulak_burun_bogaz
     narrative: "İki gündür boğazım ağrıyor"

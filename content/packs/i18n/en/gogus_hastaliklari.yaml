@@ -1,11 +1,11 @@
-# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of gogus_hastaliklari.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
+# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: en
-source_sha256: b5351401a5589867b666183bb04ceb825f6d93540e2d4473a9dd3349dfd910a9
+source_sha256: 427fc358ffb872573d41453b66772672b0b45cf38f2400ed20f2273d51aa0429
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
 department_name: Chest Diseases
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.

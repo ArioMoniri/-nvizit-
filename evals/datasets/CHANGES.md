@@ -3,6 +3,14 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-16 — pack revision 18 (sign-off item 6)
+
+### Gold changes
+
+- `evals/decision/scripts.yaml`, `orto_knee`: the scripted answer `cannot_bear_weight: "no"` → `hic` ("Hiç basamıyorum
+  ya da kullanamıyorum"). Pack revision 18 (item 6, sim review r21 C6, owner-approved 2026-12-16, "3 options") makes
+  the question a single choice; `hic` is the former "no" (same YELLOW, same signed likelihood row).
+
 ## 2026-12-15 — pack revision 17 (sign-off items 10 and 15)
 
 ### Gold changes

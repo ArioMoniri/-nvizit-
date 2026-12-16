@@ -5,10 +5,14 @@
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim reviews r19 and r20): a head strike on a
 # blood thinner is RED and opens the head-injury questions (item 1), arm and grip options for what makes the
 # pain worse (item 9), and no inflammatory-joint questions after a fall or injury (item 14).
+# Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21): passing out, drowsiness or
+# confusion, or vomiting after a blow to the head is RED (item 1, NICE CG176); the use of the injured limb is
+# a three-option question, YELLOW only for "not at all" (item 6); a staff line for a blood thinner with a
+# blow to the head (item 4).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.7"
+version: "0.1.8"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -111,15 +115,23 @@ items:
     label_tr: "Yaralı uzuvda soğukluk veya his kaybı"
     text_tr: "Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı var mı?"
   - id: cannot_bear_weight
-    kind: yes_no
+    # Pack revision 18 (sign-off item 6, sim review r21 C6; owner decision "3 options"): a three-option
+    # question with a positive label; only "Hiç basamıyorum ya da kullanamıyorum" is YELLOW
+    # (y_cannot_bear_weight), as the "no" was. The question text is unchanged.
+    kind: single_choice
     tier: T1
     module: injury
     section: details
-    # Pack revision 16 (sign-off item 14): the label now matches the question (yes = can bear weight).
-    label_tr: "Basabiliyor ya da kullanabiliyor"
+    label_tr: "Yaralı bölgeyi kullanabilme"
     text_tr: "Yaralanan bacağınıza basabiliyor ya da kolunuzu kullanabiliyor musunuz?"
-    # Pack revision 16 (sign-off item 13, sim review r18 C6): bearing weight only with help is a no.
-    help_tr: "Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hayır diyebilirsiniz."
+    # Pack revision 16 (sign-off item 13, sim review r18 C6): bearing weight only with help is the "not at
+    # all" answer (pack revision 18: its option, no longer "Hayır").
+    help_tr: "Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hiç basamıyorum ya da kullanamıyorum deyin."
+    options:
+      # aliases_tr: reader synonyms only, never shown or spoken.
+      - {code: normal, text_tr: "Normal basabiliyorum ya da kullanabiliyorum", aliases_tr: ["normal", "rahat", "rahatça", "sorunsuz", "rahat basabiliyorum", "rahat kullanabiliyorum"]}
+      - {code: zor, text_tr: "Zor ama basabiliyorum ya da kullanabiliyorum", aliases_tr: ["zor", "zorlanarak", "zor basabiliyorum", "zor kullanabiliyorum", "zor ama basabiliyorum", "zor ama kullanabiliyorum", "zorlanıyorum"]}
+      - {code: hic, text_tr: "Hiç basamıyorum ya da kullanamıyorum", aliases_tr: ["hiç basamıyorum", "hiç kullanamıyorum", "basamıyorum", "kullanamıyorum", "hiç basamıyor", "hiç kullanamıyor"]}
   # Pack revision 16 (sign-off item 13, sim review r18 C6): how the fall happened; record only except
   # fall_head_strike, which y_injury_blood_thinner reads.
   - id: fall_head_strike
@@ -136,11 +148,15 @@ items:
     section: details
     label_tr: "Düşmeden önce bayılma ya da baş dönmesi"
     text_tr: "Düşmeden hemen önce bayıldınız mı, ya da başınız döndü mü?"
-  # Pack revision 17 (sign-off item 1, sim review r20 C3): after a blow to the head; record only (the
-  # blow itself with a blood thinner is RED, r_anticoag_head_strike).
+  # Pack revision 17 (sign-off item 1, sim review r20 C3): after a blow to the head (the blow itself with a
+  # blood thinner is RED, r_anticoag_head_strike).
+  # Pack revision 18 (sign-off item 1, sim review r21 C2; NICE CG176): passing out, drowsiness or confusion
+  # and vomiting after the blow are red flags, each RED on "yes" and YELLOW on "unknown"; the headache and
+  # the hours stay record only.
   - id: head_injury_loc
     kind: yes_no
     tier: T1
+    red_flag: true
     module: head_injury_detail
     section: details
     label_tr: "Başa darbede bayılma"
@@ -148,6 +164,7 @@ items:
   - id: head_injury_drowsy
     kind: yes_no
     tier: T1
+    red_flag: true
     module: head_injury_detail
     section: details
     label_tr: "Başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı"
@@ -155,6 +172,7 @@ items:
   - id: head_injury_vomiting
     kind: yes_no
     tier: T1
+    red_flag: true
     module: head_injury_detail
     section: details
     label_tr: "Başa darbeden sonra kusma"
@@ -394,6 +412,10 @@ precedence:
   - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
   - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
   - {before: weakness_progressive, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  # Pack revision 18 (sign-off item 1): the head-injury red flags, as every red flag of this department.
+  - {before: head_injury_loc, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: head_injury_drowsy, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
+  - {before: head_injury_vomiting, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
 clarify_templates:
   - item_id: bladder_bowel_change
     text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"
@@ -419,9 +441,21 @@ red_rules:
         - {item: on_blood_thinner, eq: "yes"}
         - {item: fall_head_strike, eq: "yes"}
     script_id: s_red_ortho
+  # Pack revision 18 (sign-off item 1, sim review r21 C2; NICE CG176): a danger sign after a blow to the
+  # head, at any age and with or without a blood thinner.
+  - id: r_head_injury_loc
+    when: {item: head_injury_loc, eq: "yes"}
+    script_id: s_red_ortho
+  - id: r_head_injury_drowsy
+    when: {item: head_injury_drowsy, eq: "yes"}
+    script_id: s_red_ortho
+  - id: r_head_injury_vomiting
+    when: {item: head_injury_vomiting, eq: "yes"}
+    script_id: s_red_ortho
 yellow_rules:
+  # Pack revision 18 (sign-off item 6): "not at all", the answer that was "no".
   - id: y_cannot_bear_weight
-    when: {item: cannot_bear_weight, eq: "no"}
+    when: {item: cannot_bear_weight, eq: hic}
   - id: y_hot_swollen_joint
     when: {item: hot_swollen_joint, eq: "yes"}
   # Revision 9 (round-4 A8): fires on either half of the split item (today's escalation kept).
@@ -458,6 +492,10 @@ yellow_rules:
         - {item: bladder_bowel_change, eq: "unknown"}
         - {item: saddle_anaesthesia, eq: "unknown"}
         - {item: weakness_progressive, eq: "unknown"}
+        # Pack revision 18 (sign-off item 1): the head-injury red flags (P6).
+        - {item: head_injury_loc, eq: "unknown"}
+        - {item: head_injury_drowsy, eq: "unknown"}
+        - {item: head_injury_vomiting, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
@@ -465,3 +503,12 @@ red_scripts:
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 # Revision 11, shorten the core (owner decision 2026-12-12): the blood group is held by the hospital
 # system and filled at the visit (doctor_completes in common), no longer asked here.
+# Pack revision 18 (sign-off item 4, sim review r21 C12): a staff-only "Doktor dikkatine" line (Turkish, never
+# shown or spoken to the patient, never translated, never triage); confirmed answers only.
+staff_lines:
+  - id: d_anticoag_head_strike
+    when:
+      all:
+        - {item: on_blood_thinner, eq: "yes"}
+        - {item: fall_head_strike, eq: "yes"}
+    line_tr: "Antikoagülan + başa darbe"

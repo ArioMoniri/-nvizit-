@@ -278,6 +278,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 16  # pack revision 16 (2026-12-15): implies and deny cues; test_signoff_r16
         if path.stem in {"dahiliye", "kardiyoloji", "noroloji", "kadin_dogum", "ortopedi"}:
             want = 17  # pack revision 17 (2026-12-15): alert cues and implies; test_signoff_r17
+        if path.stem in {"kardiyoloji", "ortopedi"}:
+            want = 18  # pack revision 18 (2026-12-16): alert cues and yes codes; test_signoff_r18
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

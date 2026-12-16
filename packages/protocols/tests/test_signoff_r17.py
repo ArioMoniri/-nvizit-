@@ -107,7 +107,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_17_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 17).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (17, 18))  # 18: the 2026-12-16 list
     row = next(line for line in text.splitlines() if line.startswith("| 17 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -142,13 +142,18 @@ def test_review_document_has_one_row_per_item() -> None:
 
 @pytest.mark.parametrize(("name", "version"), sorted(VERSIONS.items()))
 def test_changed_packs_carry_their_revision_17_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 18 bumped some again (test_signoff_r18): at least the revision-17 version.
+    have = tuple(int(x) for x in _raw(name)["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split("."))
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(TABLE_VERSIONS.items()))
 def test_changed_decision_tables_are_signed_in_revision_17(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 18:  # signed again in revision 18 (test_signoff_r18)
+        assert data["signoff"]["at"] == "2026-12-16" and data["version"] > version, name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"]["revision"] == 17 and data["signoff"]["at"] == "2026-12-15"
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
@@ -162,9 +167,12 @@ def test_translations_of_revision_17_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 17 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        if "pack revision 18 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r18)
+            assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-16"}, path
+        else:
+            assert "pack revision 17 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+            assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
     assert status.complete, status.problems
@@ -309,7 +317,8 @@ def test_item_3_breathless_on_exertion_is_no_chest_pain_alert(tables: dict[str, 
     cues = alert_cues(table, "chest_pain_present")
     assert ("nefesim", "kesil") not in cues and ("nefes", "alamiyor") not in cues
     assert "chest_pain_present" not in match_alerts(table, "merdiven cikarken de nefesim kesiliyo")
-    assert "chest_pain_present" in match_alerts(table, "gogsumde agri var, soguk ter dokuyorum")
+    # Pack revision 18 (sign-off item 2): the cold sweat names its red flag, no longer the chest pain.
+    assert "cp_cold_sweat" in match_alerts(table, "gogsumde agri var, soguk ter dokuyorum")
 
 
 # --------------------------------------------------------------------------- 4. kidney infection screen

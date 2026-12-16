@@ -1,11 +1,11 @@
-# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of uroloji.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
+# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ru
-source_sha256: 1b7eafaa2397304e0cc5f925a8d01814127af43fd964614b468265cb5e4abac8
+source_sha256: a5b99747f4f69cd620ed7a282c8012296e45696348fa4de6ea349edfee4b4e44
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
 department_name: Урология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

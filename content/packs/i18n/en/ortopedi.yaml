@@ -1,11 +1,11 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
+# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: d1cc21531a318d1bca0eda13f5ed8dc2e3f3187d39ff8cb260726c6af84f666b
+source_sha256: c642e680f287dfe6ba8c0082f6290de1cfb29d8aad5cee656a4234aa70e25e62
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
 department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -43,9 +43,13 @@ items:
     label: Injured limb cold or numb
     text: Is the injured arm or leg cold, pale or numb?
   cannot_bear_weight:
-    label: Can stand on it or use it
+    label: Use of the injured part
     text: Can you put weight on the injured leg, or use the injured arm?
-    help: "If you can only put weight on it with someone's help or by holding on to something, you can say No."
+    help: "If you can only put weight on it with someone's help or by holding on to something, say I cannot put weight on it or use it at all."
+    options:
+      normal: "I can put weight on it or use it normally"
+      zor: "It is hard, but I can put weight on it or use it"
+      hic: "I cannot put weight on it or use it at all"
   bladder_bowel_change:
     label: New bladder or bowel control problem with back pain
     text: Along with your back pain, have you started having new trouble holding in urine or stool?

@@ -725,6 +725,8 @@ class StaffPrompt(BaseModel):
         # chronic condition ("Doktor dikkatine").
         "medicine_mismatch",
         "medicine_check",
+        # Pack revision 18 (sign-off item 4): a pack's signed "Doktor dikkatine" line (``staff_lines``).
+        "staff_line",
     ]
     text_tr: str
 

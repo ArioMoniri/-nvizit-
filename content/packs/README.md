@@ -57,6 +57,11 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   never changes triage. Pack revision 16: a YELLOW note may hold `{yanitlar}`, filled on the handoff with the
   signed labels of the confirmed answers that made the rule fire (an option's text after a colon,
   "(bilinmiyor)" for an unknown; `triage.matched_items`).
+- **Staff lines.** `staff_lines: [{id, when, line_tr, qualifier_label_tr?, qualifiers?: [{when, word_tr}]}]`
+  (any pack; pack revision 18): a Turkish staff-only "Doktor dikkatine: <line_tr>" on the handoff while `when`
+  holds on confirmed answers, with ", <qualifier_label_tr>: a, b" for the qualifiers that hold
+  (`onvizit_protocols.staff_lines`). Never shown or spoken to the patient (no clip), never translated, never
+  triage. Row ids are unique; a number in `when` is a signed value.
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the
