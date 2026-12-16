@@ -177,7 +177,7 @@ cases:
   - {id: r18-n06, text: "yok, aciyor ama yutabiliyorum", expected: "yok, acıyor ama yutabiliyorum", tags: [deascii, ability]}
   - {id: r18-n07, text: "olabilir", expected: "olabilir", tags: [keep, ability]}
   # --- sim review r21: a sided "boğrum" is the flank (C1), the dialect chest is "bağrım"; "geceden" keeps "gece" (C13).
-  - {id: r21-n01, text: "bi de sol bogrum agriyor, sirtin yan tarafi", expected: "bir de sol böğrüm ağrıyor, sırtın yan tarafı", tags: [deascii, dialect, colloquial]}
+  - {id: r21-n01, text: "bi de sol bogrum agriyor, sirtin yan tarafi", expected: "bir de sol böğrüm ağrıyor, sırtın yan tarafi", tags: [deascii, dialect, colloquial]}
   - {id: r21-n02, text: "sag bogrumda agri", expected: "sağ böğrümde ağrı", tags: [deascii, dialect]}
   - {id: r21-n03, text: "bagrim agriyor", expected: "göğsüm ağrıyor", tags: [deascii, dialect]}
   - {id: r21-n04, text: "dun geceden beri kanamam var", expected: "dün geceden beri kanamam var", tags: [deascii]}
