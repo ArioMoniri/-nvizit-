@@ -53,7 +53,9 @@ RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {"gastroente
 #: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
 #: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into
 #: ``red_core_started`` (``skip_told``) like the slots, so an older log replays as it was (P15).
-RED_CORE_TOLD_LISTS: tuple[str, ...] = ("allergy_list", "medicine_list", "chronic_illness_list")
+#: Sim review r21 C16: the sex too, once told ("annem için yazıyorum", "8 haftalık gebeyim"): the RED
+#: core never asks it again; staff see the told value ("Hasta anlattı (doğrulanmadı)").
+RED_CORE_TOLD_LISTS: tuple[str, ...] = ("allergy_list", "medicine_list", "chronic_illness_list", "sex")
 #: Sim review r20 (major): a yes/no the core passes over once the list it opens is answered with entries
 #: (the medicine list answered before RED: the patient takes medicines; never asked again). Copied into
 #: ``red_core_started`` (``skip_listed``) so an older log replays as it was (P15).

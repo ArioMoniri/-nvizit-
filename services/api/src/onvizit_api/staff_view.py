@@ -644,10 +644,37 @@ def _alert_affirmed(table: Any, item_id: str, turns: list[tuple[int, str]], pedi
     return not cues or any(alert_fact_from_narrative(text, item_id, cues, pediatric) for _, text in turns)
 
 
+def _rejected_facts(loaded: Loaded) -> set[Any]:
+    """Sim review r21 C7: the fact ids the patient rejected at the end check."""
+    return {
+        e.payload.get("fact_id")
+        for e in loaded.events
+        if e.type == "fact_decided" and e.payload.get("decision") == "reject"
+    }
+
+
+def _told_yes_rejected(loaded: Loaded, item_id: str) -> bool:
+    """Sim review r21 C7: every story or reply "yes" told for ``item_id`` was rejected at the end check."""
+    rejected = _rejected_facts(loaded)
+    ids = [
+        f.get("fact_id")
+        for e in loaded.events
+        if e.type == "facts_extracted"
+        for f in e.payload.get("facts") or []
+        if isinstance(f, Mapping) and f.get("item_id") == item_id and f.get("value") == "yes"
+    ]
+    return bool(ids) and all(i in rejected for i in ids)
+
+
 def _told_list(loaded: Loaded, item_id: str) -> bool:
-    """Sim review r18 C1: was the list ``item_id`` told with a value (any extracted fact)?"""
+    """Sim review r18 C1: was the list ``item_id`` told with a value (any extracted fact)? Sim review r21
+    C7: never by a fact the patient rejected at the end check (a told "kullanabiliyorum" taken back)."""
+    rejected = _rejected_facts(loaded)
     return any(
-        isinstance(f, Mapping) and f.get("item_id") == item_id and f.get("value")
+        isinstance(f, Mapping)
+        and f.get("item_id") == item_id
+        and f.get("value")
+        and f.get("fact_id") not in rejected
         for e in loaded.events
         if e.type == "facts_extracted"
         for f in e.payload.get("facts") or []
@@ -721,6 +748,45 @@ def told_span_text(
     return ". ".join(kept)[:_SAID_MAX]
 
 
+def _trigger_module_items(
+    svc: BoothService, dept: str, found: Mapping[str, Any], shown: Mapping[str, Any]
+) -> list[str]:
+    """Sim review r21 C12: the items staff see beside a RED trigger (data only, signed labels and the
+    recorded values): every other answered or told item of the trigger items' modules and of the modules
+    a trigger over those items opens ("Başa darbeden sonra kusma: Evet" beside "Düşme ya da çarpmada
+    başa darbe"), red flags first, then pack order. Never triage."""
+    pack_fn = getattr(svc.s.registry, "pack", None)
+    try:
+        pack = pack_fn(dept) if callable(pack_fn) and dept else None
+        pack_items = pack.items if pack is not None else {}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return []
+    ids = [str(i) for i in found.get("item_ids") or []]
+    modules = {pack_items[i].module for i in ids if i in pack_items and pack_items[i].module}
+    for t in getattr(pack, "triggers", ()) or ():
+        if any(i in ids for i in _predicate_ids(t.when)):
+            modules |= set(t.activate_modules)
+    if not modules:
+        return []
+    out = [
+        i
+        for i, item in pack_items.items()
+        if item.module in modules and i not in ids and i in shown and item.derived_from is None
+    ]
+    return sorted(out, key=lambda i: (not pack_items[i].red_flag, list(pack_items).index(i)))
+
+
+def _predicate_ids(p: Any) -> set[str]:
+    out: set[str] = set()
+    if p is None:
+        return out
+    if getattr(p, "item", None) is not None:
+        out.add(p.item)
+    for sub in (getattr(p, "all_", None) or []) + (getattr(p, "any_", None) or []):
+        out |= _predicate_ids(sub)
+    return out | _predicate_ids(getattr(p, "not_", None))
+
+
 async def handoff(
     svc: BoothService, db: AsyncSession, loaded: Loaded, summary: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -755,6 +821,7 @@ async def handoff(
                 _entry(items[i]) if i in items else {"item_id": i, "label_tr": label(i), "value_tr": None}
                 for i in found.get("item_ids") or []
             ],
+            "module_items": [_entry(shown[i]) for i in _trigger_module_items(svc, dept, found, shown)],
         }
 
     # Red-flag mentions in the story: alerts in the words, "yes" extracted for a red-flag item.
@@ -794,6 +861,8 @@ async def handoff(
         denied_only = how == "alert" and item_id not in {i for _, i in said_yes}
         if denied_only and entry is not None and not _alert_affirmed(entry[0], item_id, turns, pediatric):
             continue  # sim review r18 M2: the story denied it ("bayılma falan da olmadı"), as the answer does
+        if how == "story_yes" and _told_yes_rejected(loaded, item_id):
+            continue  # sim review r21 C7: the patient took the told "yes" back at the end check
         if (answers.get(item_id) or {}).get("value") == "no":
             conflicts.append(
                 {
@@ -948,6 +1017,15 @@ async def handoff(
     # Sim review r10 M3: a possible stroke the words alerted on (speech is never a told fact) is a story
     # red flag too, so staff see it at once, before the patient confirms it.
     told_flags = [i for _, i in said_yes] + [i for _, i in alerted if i in STROKE_RED_FLAGS]
+    # Sim review r21 C2: the inputs of a RED rule the told facts would fire (``story_red_flag_alerted`` with
+    # a ``rule_id``: "kan sulandırıcı" + "başa darbe"), each its own row, as a told red flag's.
+    told_flags += [
+        str(i)
+        for e in loaded.events
+        if e.type == "story_red_flag_alerted" and e.payload.get("rule_id")
+        for i in e.payload.get("item_ids") or []
+        if isinstance(i, str)
+    ]
     story_red_flags = [
         alert_row(i) for i in dict.fromkeys(told_flags) if (answers.get(i) or {}).get("value") != "no"
     ]
