@@ -68,6 +68,11 @@ class Fact(BaseModel):
     #: review r14 m4: or a multi-choice answer, an option the reply named only in part).
     #: Older logs have none.
     appends: StrictBool = False
+    #: Sim review r21 C11: a red flag "yes" that a reply to a sibling question told in plain words, read
+    #: by a booth rule (never the model): "yapıyorum ama çok az geliyo, damla damla" to the urinary
+    #: retention question is the low urine output flag. Pending and urgent: asked next, directly, with its
+    #: signed text (P6, P9); never covers the item and never reaches triage (P2). Older logs have none.
+    flag_check: StrictBool = False
 
 
 class SessionStarted(_Base):
