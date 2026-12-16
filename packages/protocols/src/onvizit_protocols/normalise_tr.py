@@ -139,6 +139,9 @@ sekiz dokuz kırk altmış yüz bin yarım buçuk birkaç uç kaş birşey hiçb
 tır yokuş artık küpe
 """.split()
 
+#: The folded forms of the curated words (sim review r21 C13: a stem the booth knows as a noun).
+_CURATED_KEYS = frozenset(w.translate(_ASCII) for w in _WORDS)
+
 # ASCII words that are valid Turkish as typed: they compete with a restored form and keep a folded
 # form ambiguous ("kas" muscle vs "kaş" eyebrow, "on" ten vs "ön", "don" freeze vs "dön").
 _ASCII_WORDS = """
@@ -415,6 +418,13 @@ _FIXED = {
     "bogrumdan": "göğsümden",
     "bogrumu": "göğsümü",
     "bogrumun": "göğsümün",
+    # Sim review r21 C1: the Karadeniz chest is "bağır" ("bağrım"); a sided "boğrum" is the flank
+    # ("sol böğrüm", ``_SIDED_FLANK``).
+    "bagrim": "göğsüm",
+    "bagrimda": "göğsümde",
+    "bagrimdan": "göğsümden",
+    "bagrimi": "göğsümü",
+    "bagrimin": "göğsümün",
     "dakka": "dakika",
     "dakkada": "dakikada",
     "dakkadir": "dakikadır",
@@ -624,6 +634,14 @@ def _with_stems(
     key: str, table: dict[str, frozenset[str]], first: frozenset[str], then: frozenset[str], min_stem: int
 ) -> str | None:
     """Longest known stem of ``key`` + a suffix chain; None when unknown or the stem is ambiguous."""
+    return _stem_parse(key, table, first, then, min_stem)[1]
+
+
+def _stem_parse(
+    key: str, table: dict[str, frozenset[str]], first: frozenset[str], then: frozenset[str], min_stem: int
+) -> tuple[int, str | None]:
+    """(length of the folded stem, the restored word) of ``_with_stems``; (0, None) when unknown or
+    the stem is ambiguous."""
     vowel_only = _tables()[3]
     for n in range(len(key) - 1, min_stem - 1, -1):
         forms = table.get(key[:n])
@@ -632,15 +650,15 @@ def _with_stems(
             continue
         stem = _unique(forms)
         if stem is None:
-            return None
+            return 0, None
         if stem in vowel_only and rest[0] not in _VOWELS:
             continue  # "çocuğ", "göğs", "çatl" only before a vowel
         if stem.endswith("ç") and rest[0] in _VOWELS and _syllables(stem) >= 2:
             stem = stem[:-1] + "c"  # "ilaç" → "ilac-ım"
         if not _rounding_ok(stem, rest):
-            return None  # "nefes-um", "ded-um": dialect, not an ASCII spelling of a harmonic form
-        return stem + _harmonise(stem, rest)
-    return None
+            return 0, None  # "nefes-um", "ded-um": dialect, not an ASCII spelling of a harmonic form
+        return n, stem + _harmonise(stem, rest)
+    return 0, None
 
 
 _AMBIGUOUS_LETTERS = frozenset("iuocsg")
@@ -654,10 +672,14 @@ def _deascii(key: str) -> str | None:
         return _PREFER[key]
     if key in full:
         return _unique(full[key])
-    verb = _with_stems(key, verbs, _VERBAL, _SUFFIXES, 2)
+    verb_stem, verb = _stem_parse(key, verbs, _VERBAL, _SUFFIXES, 2)
+    noun_stem, noun = _stem_parse(key, stems, _NOUN_CHAIN, _NOUN_CHAIN, 3)
+    if verb is not None and noun is not None and noun_stem > verb_stem and key[:noun_stem] in _CURATED_KEYS:
+        # Sim review r21 C13: a longer curated noun stem wins over a short verb root whose ASCII letters
+        # it shares ("gece-den" is never "geç-eden", "gece-de" never "geç-ede").
+        return noun
     if verb is not None:
         return verb
-    noun = _with_stems(key, stems, _NOUN_CHAIN, _NOUN_CHAIN, 3)
     if noun is not None:
         return noun
     # "-iyor" on a stem whose letters are the same in ASCII ("alam-ıyorum", "gel-iyor").
@@ -728,9 +750,24 @@ _PROTECTED = frozenset(
 )
 
 
+#: Sim review r21 C1: "boğrum" after "sağ"/"sol" is the flank ("sol böğrüm", pack revision 17's sided flank
+#: options), never the chest of the round-3 dialect entries; the unsided form keeps the signed reading.
+_SIDED_FLANK = {
+    "bogrum": "böğrüm",
+    "bogrumda": "böğrümde",
+    "bogrumde": "böğrümde",
+    "bogrumdan": "böğrümden",
+    "bogrumden": "böğrümden",
+    "bogrumu": "böğrümü",
+    "bogrumun": "böğrümün",
+}
+
+
 def _normalise_word(original: str, previous_key: str, next_key: str, final: bool = False) -> str:
     has_tr = bool(_TR_LETTERS & set(original))
     word = _lower(original)
+    if previous_key in ("sag", "sol") and word.translate(_ASCII) in _SIDED_FLANK:
+        return _SIDED_FLANK[word.translate(_ASCII)]
     if word.translate(_ASCII) in _PROTECTED:
         return word
     respelt = _respelt(word)

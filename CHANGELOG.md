@@ -95,6 +95,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r21, story reader and normaliser (rules only):** "sol bogrum" (my left flank) is the sided flank
+  option of pack revision 17 (`sol_yan`/`sag_yan`), never a chest pain or the chest site, and the normaliser
+  shows it "sol böğrüm"; the dialect chest "bagrim" shows "göğsüm" (the unsided "boğrum" keeps its signed chest
+  reading). "geceden"/"gecede" keep the stem "gece". New story cues, pending told facts for the end check: a
+  head strike ("kafamı vurdum", "başımı çarptım"; "kafasını vurmuş" in a story written for the patient; "kafamı
+  çarpmadım" is a told no), waking at night choking (`pnd`, any order within a sentence), weight gain ("kilo
+  aldım", "eteklerim dar geliyo"), a reliever that does not help ("ventolin … işe yaramıyo", "2 saatte bir
+  sıkıyorum") and, as told red flags (only ever "yes", never from a reply), a cold sweat beside a told chest
+  pain and a chest pain told lasting 20 minutes or more with no exertion word. A concern word in the clause of
+  a symptom ("kanamam var korktum çok") is its own clause, so the pregnancy-bleeding red flag is told and the
+  complaint keeps the bleeding. "ateş yok" without a headache is the general fever item, not the headache
+  set's fever. A story written for the mother ("annem için yazıyorum") tells the sex (checked).
 - **Sim review r20, story reader and story close (rules only):** "kanamam var" (my bleeding) is a possessive
   noun, never the negated verb "-mam": a told pregnancy with "bu sabahtan beri kanamam var" (or "pıhtı
   geliyo") tells the pregnancy-bleeding red flag and alerts staff; "kanamam yok", "kanamadı" stay negative
