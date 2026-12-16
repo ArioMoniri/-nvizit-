@@ -118,7 +118,10 @@ async def test_c2_a_told_blood_thinner_is_checked_early_and_the_red_arms_mid_flo
         assert "coumadin" in str(_told(state).get("medicine_list")).lower(), _told(state)
         state, asked = await replay(client, sid, state, R3, limit=30)
         # Live: the medicines waited for the end check and RED came only after it (~20 questions late).
-        assert {"current_medicines", "medicine_list"} <= set(asked[:4]), asked
+        # With the story's own head-strike cue (r21-story), that told red flag is checked first; the
+        # medicines follow straight after it, before the core questions.
+        assert {"current_medicines", "medicine_list"} <= set(asked[:5]), asked
+        assert asked.index("medicine_list") < asked.index("age_years"), asked
         assert state["red"] is not None, asked
         assert state["red"]["staff_handoff"]["trigger"]["rule_id"] == "r_anticoag_head_strike"
         assert asked.index("fall_head_strike") < 8, asked
