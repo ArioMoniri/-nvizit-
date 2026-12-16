@@ -921,7 +921,7 @@ the cold-sweat flag now has story-only cues, so the test builds the reply reader
 (revision N)" line): `test_decision_model.py`, `test_signoff_r8.py`, `test_signoff_r10.py`, `test_signoff_r11.py`,
 `test_signoff_r12.py`, `test_signoff_r13.py` (also the ortopedi table revision in `test_joint_swelling_item`),
 `test_signoff_r15.py`, `test_signoff_r16.py`, `test_signoff_r17.py`, `test_rev14_lexicons.py`. API
-(`services/api/tests`): none.
+(`services/api/tests`): `test_dedupe_questions.py` (record: kardiyoloji table 0.1.6).
 
 ## Packs, decision tables and staff text — revision 17
 
