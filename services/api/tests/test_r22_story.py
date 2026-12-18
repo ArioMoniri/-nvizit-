@@ -21,12 +21,15 @@ pytestmark = pytest.mark.integration
 make_app = redflag.make_app
 
 P8 = [
-    "annem icin yaziyorum, 88 yasinda. 2 gundur sacmaliyo, bizi tanimiyo gibi bazen, anlamsiz seyler konusuyo",
+    "annem icin yaziyorum, 88 yasinda. 2 gundur sacmaliyo, bizi tanimiyo gibi bazen, anlamsiz seyler "
+    "konusuyo",
     "atesi de var dun aksam olctuk 38.4 cikti. bi de tuvalete cok gidiyo yaniyo diyo idrar yaparken",
 ]
 
 
-async def test_c1_the_r22_dialect_confusion_pre_alerts_staff_in_the_story_turn(make_app, staff_headers, inference):
+async def test_c1_the_r22_dialect_confusion_pre_alerts_staff_in_the_story_turn(
+    make_app, staff_headers, inference
+):
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await at_narrative(client, staff_headers, "dahiliye")
         state = await say(client, sid, text=P8[0])
