@@ -2184,6 +2184,27 @@ _NOT_JOINT = (
 )
 
 
+#: Sim review r22 C8: the head ("alnında şişlik", "kafasında", "başımda"): its swelling is no joint's
+#: unless the clause also names a joint ("başımı vurdum ama dizim de şişti").
+_HEAD_WORD = re.compile(
+    r"^(?:aln\w*|alin|alinda|alinim|kafa\w*|bas|basi|basim|basin|basimda|basinda|basimin|basinin|basini|"
+    r"basimi|basina|basima|basindan|basimdan|sakak\w*)$"
+)
+_JOINT_WORDS = (
+    "eklem",
+    "diz",
+    "dirsek",
+    "bilek",
+    "bileg",
+    "omuz",
+    "omz",
+    "kalca",
+    "parmak",
+    "topug",
+    "topuk",
+)
+
+
 #: Sim review r17 M6: conditions with their own yes/no item (hypertension, diabetes), folded word starts.
 _OWN_ITEM_CONDITION = ("tansiyon", "seker", "diyabet")
 
@@ -2196,6 +2217,18 @@ def _own_item_condition(words: list[str]) -> bool:
         and any(_KNOWN.match(x) for x in words)
         and not _idiom_clause(words)
     )
+
+
+def _condition_names(said: str) -> str:
+    """Sim review r22 C6: the conditions lexicon's names of the conditions ``said`` tells ("astımım var 3
+    gündür çok kötü" → "Astım"), joined; empty when the lexicon names none or cannot be read."""
+    from .medicines import LexiconError, parse_conditions
+
+    try:
+        entries = parse_conditions(said)
+    except (LexiconError, OSError):
+        return ""
+    return ", ".join(dict.fromkeys(e.name for e in entries if e.name))
 
 
 def _other_conditions(before: str, pediatric: bool) -> str:
@@ -2305,6 +2338,9 @@ def _story_cues(
             kind("joint_swelling") == "yes_no"
             and any(_SWELL.match(x) for x in words)
             and not any(x.startswith(_NOT_JOINT) for x in words)
+            and (
+                any(x.startswith(_JOINT_WORDS) for x in words) or not any(_HEAD_WORD.match(x) for x in words)
+            )
         ):
             # Sim review r14 M9: "aksam sisiyo dedim. kizarik sicak degil" (to the hot-joint flag) tells
             # the swelling: the joint-swelling item, pending for the end check (P2).
@@ -2331,6 +2367,10 @@ def _story_cues(
                             w for w in re.findall(r"[^\W\d_]+", said) if fold(w).startswith(_OTHER_CONDITION)
                         )
                     )
+                if said and (_symptom_words(words) or parse_duration(text[start:end]) is not None):
+                    # Sim review r22 C6: a clause that tells the complaint or its start beside the condition
+                    # ("astimim var 3 gundur cok kotu") lists the condition by its lexicon name ("Astım").
+                    said = _condition_names(said) or said
                 if said:
                     put(
                         "chronic_illness_list",
@@ -2933,11 +2973,36 @@ _VOMIT_DENIED = re.compile(r"^kus(?:madim|madi|muyorum|muyom|muyo|muyor|mamisim|
 _LOW = ("dusuk", "dustu", "dusme", "dusuy", "dusur")
 
 
-def _uro_nausea(words: list[str]) -> bool:
+#: Sim review r22 C9: own vomiting ("kustum", "kusuyorum", "kusuyom"); the third person ("kustu",
+#: "kusuyor") only in a story written for the patient (``pediatric``: a child's or a proxy story).
+_VOMIT_OWN = re.compile(r"^kus(?:tum|tuk|uyorum|uyom|uyoz|uyoruz|mustum|tugum)$")
+_VOMIT_THIRD = re.compile(r"^kus(?:tu|uyor|uyo|mus|mustu)$")
+#: Sim review r22 C9: a red urine ("çişim pembe gibiydi", "idrarım kırmızı", "kanlı idrar", "idrarımda kan").
+_URINE_WORD = re.compile(r"^(?:idrar|cis)\w*$")
+_RED_WORD = re.compile(r"^(?:pembe|kirmizi|kipkirmizi|kanli)\w*$")
+
+
+def _uro_nausea(words: list[str], pediatric: bool = False) -> bool:
     mide = any(w.startswith("mide") for w in words)
-    return (mide and any(_NAUSEA_VERB.match(w) for w in words)) or any(
-        w.startswith(("bulant", "kusacak")) for w in words
+    vomited = any(_VOMIT_OWN.match(w) or (pediatric and _VOMIT_THIRD.match(w)) for w in words)
+    return (
+        (mide and any(_NAUSEA_VERB.match(w) for w in words))
+        or any(w.startswith(("bulant", "kusacak")) for w in words)
+        or (vomited and not any(_VOMIT_DENIED.match(w) for w in words))
     )
+
+
+def _red_urine(words: list[str]) -> bool:
+    """Sim review r22 C9: a clause that tells a red or pink urine: a red word within two words of a urine
+    word, or blood said right after the urine ("idrarımda kan"); never a hedge or a question (an own
+    clause is never denied, ``_own_words``)."""
+    if any(w.startswith(_NO_HEDGE) or _NO_QUESTION.match(w) for w in words):
+        return False
+    urine = [k for k, w in enumerate(words) if _URINE_WORD.match(w)]
+    red = [k for k, w in enumerate(words) if _RED_WORD.match(w)]
+    if any(abs(u - r) <= 2 for u in urine for r in red):
+        return True
+    return any(k + 1 < len(words) and words[k + 1] == "kan" for k in urine)
 
 
 def _r20_story_cues(
@@ -2953,7 +3018,8 @@ def _r20_story_cues(
       dizziness or a hedge (flow);
     - ``ha_valsalva`` / ``ha_morning_worse`` "yes" with a told headache: "öksürünce … patlıyo",
       "sabahları uyanınca başlıyo" (C8);
-    - ``uro_nausea`` "yes": "midem bulanıyo" (C11)."""
+    - ``uro_nausea`` "yes": "midem bulanıyo" (C11), "kustum" (r22 C9);
+    - ``abd_red_urine`` "yes": "çişim pembe gibiydi", "idrarım kırmızı" (r22 C9)."""
     by_id = {str(c["item_id"]): c for c in specs if not c.get("derived_from") and not c.get("red_flag")}
 
     def kind(item_id: str) -> str | None:
@@ -2990,8 +3056,10 @@ def _r20_story_cues(
         ):
             if any(_STARTS.match(w) for w in words):
                 put("ha_morning_worse", "yes", start, end)
-        if _uro_nausea(words):
+        if _uro_nausea(words, pediatric):
             put("uro_nausea", "yes", start, end)
+        if _red_urine(words):
+            put("abd_red_urine", "yes", start, end)
     # The faint before the fall denied ("bayılmadı, ayağı kaymış galiba"): a told "no", never beside a
     # dizziness the story tells or a hedge.
     if kind("fall_fainted") == "yes_no":
@@ -3399,6 +3467,48 @@ def _alert_said(words: list[str], phrases: list[tuple[str, ...]], pediatric: boo
     return False
 
 
+#: Sim review r22 C6: a rate ("2 saatte bi", "her 4 saatte bir", "yarım saatte bir", "günde 3 kere") is
+#: how often, never a start (folded).
+_RATE = re.compile(
+    r"\b(?:\d+|yarim|bir|iki|uc|dort|bes|alti|yedi|sekiz|on|birkac)\s+(?:saat|dakika|gun|hafta)(?:te|ta|de|da)"
+    r"\s+(?:bir|bi)\b|\b(?:gunde|saatte|haftada)\s+(?:\d+|bir|bi|iki|uc|dort|bes|alti|on)\s*(?:kere|kez|defa)\b"
+)
+#: Sim review r22 C6: words that tell a known condition ("astımım var") before the complaint and its start
+#: in one clause ("astimim var 3 gundur cok kotu").
+_CONDITION_SAID = re.compile(r"\b(?:var|vardi|varmis|hastasiyim|hastasi)\b")
+
+
+def _complaint_after_condition(clause: re.Match[str]) -> re.Match[str] | None:
+    """Sim review r22 C6: the part of a history clause after its known condition ("astimim var | 3 gundur
+    cok kotu", "tansiyonum var | 2 gundur basim agriyor") when that part says a start and more than the
+    start (the complaint), as a match over the same text; None otherwise. "şekerim var 10 senedir" (only
+    the condition's age) and "10 yıldır şekerim var" stay history."""
+    said = clause.group()
+    words = [w for w in tokens(said) if w != "?"]
+    if not _history_piece(words) or has_kin(words) or not any(w.startswith(_CONDITION) for w in words):
+        return None
+    folded = fold(said)
+    cut = None
+    for m in _CONDITION_SAID.finditer(folded):
+        cut = m.end()
+    if cut is None or len(folded) != len(said):
+        return None
+    rest = _CLAUSE.match(clause.string, clause.start() + cut, clause.end())
+    if rest is None or not rest.group().strip():
+        return None
+    rest_words = [w for w in tokens(rest.group()) if w != "?"]
+    duration = parse_duration(rest.group())
+    if duration is None or _history_piece(rest_words):
+        return None
+    content = [
+        w for w in rest_words if not w[:1].isdigit() and parse_duration(w) is None and w not in _NUMBER_WORDS
+    ]
+    return rest if content else None
+
+
+_NUMBER_WORDS = frozenset("bir iki uc dort bes alti yedi sekiz dokuz on yirmi otuz birkac kac".split())
+
+
 def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
     """The single start said in ``text`` (duration, onset code, clause span), or None.
 
@@ -3410,7 +3520,8 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
     Otherwise exactly one clause may say a start. A boundary or two readings are never guessed."""
     found: list[tuple[Duration, str | None, int, int, bool]] = []
     phase = "before"  # the complaint clause not reached yet, then "in" it, then "after" it
-    for clause in _CLAUSE.finditer(text):
+    for whole in _CLAUSE.finditer(text):
+        clause: re.Match[str] = _complaint_after_condition(whole) or whole
         words = [w for w in tokens(clause.group()) if w != "?"]
         if not words:
             continue
@@ -3420,7 +3531,8 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
             or _fear(words, clause.group())
             or _gestation_piece(words)
         )
-        duration = None if other else parse_duration(clause.group())
+        # Sim review r22 C6: a rate ("2 saatte bi sıkıyorum", "günde 3 kere") says how often, not a start.
+        duration = None if other or _RATE.search(fold(clause.group())) else parse_duration(clause.group())
         if phase == "before" and not other:
             phase = "in"
         elif phase == "in" and not (duration is not None and len(words) <= 3):
