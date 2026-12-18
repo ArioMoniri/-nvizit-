@@ -119,6 +119,8 @@ async def test_c2_the_rule_level_pre_alert_stays_beside_the_red_trigger(make_app
         assert [a["rule_id"] for a in alerts] == ["r_anticoag_head_strike"], alerts
         assert alerts[0]["text_tr"].startswith("Doğrulanmamış kırmızı bayrak (hikâyeden): "), alerts
         assert alerts[0]["text_tr"] in str(state["red"].get("staff_text_tr") or state["red"]), state["red"]
+        summary = await staff(client, sid, staff_headers)
+        assert summary["handoff"]["trigger"]["story_alerts"] == alerts
 
 
 P2 = [
