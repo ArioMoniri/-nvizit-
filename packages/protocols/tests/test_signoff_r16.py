@@ -106,7 +106,9 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (16, 17, 18))  # 17: the second 2026-12-15 list
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (16, 17, 18, 19)
+    )  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician, pharmacist and"
@@ -151,6 +153,7 @@ def test_changed_decision_tables_are_signed_in_revision_16(name: str, version: s
         (16, "2026-12-15"),
         (17, "2026-12-15"),
         (18, "2026-12-16"),
+        (19, "2026-12-18"),
     }
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
 
@@ -161,10 +164,14 @@ def test_translations_of_revision_16_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert re.search(r"pack revision 1[678] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(r"pack revision 1[6-9] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         # Pack revision 18 signed some again (test_signoff_r18), dated 2026-12-16.
-        assert doc["draft"] is False and doc["signoff"] in (ROLE, {**ROLE, "at": "2026-12-16"}), path
+        assert doc["draft"] is False and doc["signoff"] in (
+            ROLE,
+            {**ROLE, "at": "2026-12-16"},
+            {**ROLE, "at": "2026-12-18"},
+        ), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
     assert status.complete, status.problems
@@ -679,7 +686,8 @@ def test_item_17_record_only(repo: PackRegistry, engine: SessionEngine) -> None:
         "kulak_burun_bogaz": ["voice_change", "mouth_opening", "one_side_swelling", "antibiotic_course"],
         # Pack revision 17 (sign-off item 2): orthopnoea is read by y_hf_pattern (test_signoff_r17).
         "kardiyoloji": ["palpitation_pattern", "palpitation_dizzy"],
-        "uroloji": ["uro_nausea", "kidney_stone_history"],
+        # Pack revision 19 (sign-off item 2): the nausea is read by y_uncontrolled_colic (test_signoff_r19).
+        "uroloji": ["kidney_stone_history"],
     }
     from onvizit_protocols.engine import _predicate_items
 

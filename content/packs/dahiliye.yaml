@@ -1,10 +1,13 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15): lower-right abdominal pain with fever is
 # YELLOW (sign-off item 12; the fever item lives here).
+# Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C13): a staff-only "Doktor
+# dikkatine" line for a fever with drowsiness or confusion (item 3); the third-person wordings of the
+# confusion and chronic-condition questions (item 7, not yet shown).
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.7"
+version: "0.1.8"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -154,6 +157,8 @@ items:
     section: warning_signs
     label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastada son günlerde aşırı uykululuk ya da kafa karışıklığı oldu mu?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?"
   - id: dka_vomiting
@@ -219,6 +224,8 @@ items:
     section: history
     label_tr: "Önceki sağlık durumları"
     text_tr: "Daha önce size bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Daha önce hastaya bunlardan hangileri söylendi? Birden fazlasını seçebilirsiniz."
     options:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
       - {code: hypertension, text_tr: "Yüksek tansiyon"}
@@ -342,3 +349,12 @@ tier_overrides:
   # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
   # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
   - {item: periods_stopped, tier: T1}
+# Pack revision 19 (sign-off item 3, sim review r22 C13): a staff-only "Doktor dikkatine" line (Turkish, never
+# shown or spoken to the patient, never translated, never triage); confirmed answers only.
+staff_lines:
+  - id: d_fever_confusion
+    when:
+      all:
+        - {item: fever_present, eq: "yes"}
+        - {item: drowsy_confused, eq: "yes"}
+    line_tr: "Ateş + bilinç değişikliği: sepsis/İYE açısından değerlendirin"

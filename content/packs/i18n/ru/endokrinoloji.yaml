@@ -1,11 +1,11 @@
-# Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 8e5ab1519d3e370dbf2ef7da9d2da71f949b229b31023f610a1539c91395bb1c
+source_sha256: 6ce921744db03681f9b57ce0e8c2288f3bf664ecad78a7e194460a9db7c14d72
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Эндокринология и метаболизм
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -26,6 +26,7 @@ items:
   drowsy_confused:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+    proxy: "В последние дни у пациента была сильная сонливость или спутанность мыслей?"
     simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
     clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:

@@ -89,7 +89,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_18_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 18).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (18, 19))  # 19: the 2026-12-18 list
     row = next(line for line in text.splitlines() if line.startswith("| 18 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-16, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -127,13 +127,18 @@ def test_review_document_has_one_row_per_item() -> None:
 
 @pytest.mark.parametrize(("name", "version"), sorted(VERSIONS.items()))
 def test_changed_packs_carry_their_revision_18_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 19 bumped some again (test_signoff_r19): at least the revision-18 version.
+    have = tuple(int(x) for x in _raw(name)["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split("."))
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(TABLE_VERSIONS.items()))
 def test_changed_decision_tables_are_signed_in_revision_18(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 19:  # signed again in revision 19 (test_signoff_r19)
+        assert data["signoff"]["at"] == "2026-12-18" and data["version"] > version, name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"]["revision"] == 18 and data["signoff"]["at"] == "2026-12-16"
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
@@ -146,9 +151,12 @@ def test_translations_of_revision_18_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 18 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
         doc = yaml.safe_load(raw)
-        assert doc["draft"] is False and doc["signoff"] == ROLE, path
+        if "pack revision 19 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r19)
+            assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-18"}, path
+        else:
+            assert "pack revision 18 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+            assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
     assert status.complete, status.problems

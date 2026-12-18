@@ -809,6 +809,11 @@ _DECIMAL_COMMA = frozenset({"tr", "ru"})
 #: stated ("gebe olduğunu belirtiyor"), in place of the "possible pregnancy" label sentence. Staff voice only;
 #: the patient's read-back is unchanged. Signed in content/phrases/SIGNOFF.md.
 STAFF_PREGNANT_STATED = {"tr": "Gebe olduğunu belirtiyor.", "en": "The patient states she is pregnant."}
+#: Pack revision 19 (sign-off item 9, sim review r22 minor): a heart attack in the patient's own heart history
+#: is a past one; the staff sentence names it so ("Geçirilmiş kalp krizi.") in place of "Kalp krizi olduğunu
+#: belirtiyor.", which read as a heart attack now. Staff voice only; the patient's read-back is unchanged.
+#: Signed in content/phrases/SIGNOFF.md.
+STAFF_PRIOR_MI = {"tr": "Geçirilmiş kalp krizi.", "en": "Previous heart attack."}
 
 
 def _pregnancy_stated(answers: Mapping[str, Any]) -> bool:
@@ -1149,6 +1154,10 @@ def story_text(
             picked = words(item_id, value)
             if not picked and any(c in NONE_CODES for c in value):
                 no_step.no.append(_lower_first(label, lang))
+            elif item_id == "heart_history" and voice == "staff" and "heart_attack" in value:
+                # Pack revision 19 (sign-off item 9): staff voice only.
+                step.sentences.append(STAFF_PRIOR_MI.get(lang, STAFF_PRIOR_MI["tr"]))
+                step.yes += words(item_id, [c for c in value if c != "heart_attack"])
             elif item_id in NOUN_LISTS and picked:
                 step.yes += picked
             elif item_id == "cp_character" and picked:

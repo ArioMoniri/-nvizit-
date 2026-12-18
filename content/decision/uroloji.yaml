@@ -6,10 +6,13 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-18, pack revision 19, sign-off item 4, sim review r22 C9): the stone hypothesis cues "bogr"
+# (böğür, böğrüm), "kasiga in", "kasiga vur", "dalga dalga" and "sanci". Orders questions only. No prior,
+# likelihood, alert or dedupe rule changed.
 department: uroloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-18", revision: 19}
 sources:
   - "EAU 2024 Guidelines on the Management of Non-neurogenic Male LUTS"
   - "EAU 2024 Guidelines on Urological Infections"
@@ -34,7 +37,8 @@ hypotheses:
   - id: urolithiasis
     prior: 0.2
     aliases: ["bobrek tasi", "kidney stone", "urolitiyazis", "urolithiasis", "renal kolik"]
-    cues: ["tas", "sanc", "yan agri", "kasiga vuran"]
+    # Pack revision 19 (sign-off item 4): "bogr", "kasiga in", "kasiga vur", "dalga dalga", "sanci".
+    cues: ["tas", "sanc", "yan agri", "kasiga vuran", "bogr", "kasiga in", "kasiga vur", "dalga dalga", "sanci"]
   - id: urologic_malignancy
     prior: 0.08
     aliases: ["mesane kanseri", "bladder cancer", "prostat kanseri", "prostate cancer", "bobrek tumoru"]

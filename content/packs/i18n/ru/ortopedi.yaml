@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: c642e680f287dfe6ba8c0082f6290de1cfb29d8aad5cee656a4234aa70e25e62
+source_sha256: c2a17b2bea051b17f4e06bd1af867d960e9b176ead8cce5608f46d19f455a519
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -122,6 +122,7 @@ items:
   fall_head_strike:
     label: Удар головой при падении или ударе
     text: "Когда Вы упали или ударились, Вы ударились головой обо что-нибудь?"
+    proxy: "Когда пациент упал или ударился, он ударился головой обо что-нибудь?"
   fall_fainted:
     label: Обморок или головокружение перед падением
     text: "Прямо перед падением Вы теряли сознание, или у Вас кружилась голова?"
@@ -140,18 +141,23 @@ items:
   head_injury_loc:
     label: "Потеря сознания при ударе по голове"
     text: "Когда Вы ударились головой, Вы теряли сознание, хотя бы ненадолго?"
+    proxy: "Когда пациент ударился головой, он терял сознание, хотя бы ненадолго?"
   head_injury_drowsy:
     label: "Сильная сонливость или спутанность после удара по голове"
     text: "После удара головой у Вас была сильная сонливость или спутанность сознания?"
+    proxy: "После удара головой у пациента была сильная сонливость или спутанность сознания?"
   head_injury_vomiting:
     label: "Рвота после удара по голове"
     text: "После удара головой у Вас была рвота?"
+    proxy: "После удара головой у пациента была рвота?"
   head_injury_headache:
     label: "Головная боль после удара по голове"
     text: "После удара головой у Вас болела голова?"
+    proxy: "После удара головой у пациента болела голова?"
   head_injury_hours:
     label: "Время после удара по голове (часы)"
     text: "Примерно сколько часов назад Вы ударились головой?"
+    proxy: "Примерно сколько часов назад пациент ударился головой?"
     unit: "часов"
 red_scripts:
   s_red_ortho: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

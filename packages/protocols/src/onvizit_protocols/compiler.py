@@ -254,7 +254,9 @@ def _check_derived(
             raise PackCompileError(
                 f"{pack_id}: item '{item.id}': derived_also_from and staff_only need derived_from"
             )
-        if item.derived_from is not None and (item.text_simple_tr or item.text_variants):
+        if item.derived_from is not None and (
+            item.text_simple_tr or item.text_variants or item.text_proxy_tr
+        ):
             raise PackCompileError(f"{pack_id}: derived item '{item.id}' is never asked: no other wording")
     for item_id in sorted(derived):
         item = items[item_id]
@@ -508,6 +510,9 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:simple"] = _clip(item.text_simple_tr)
         for n, v in enumerate(item.text_variants or ()):
             clips[f"item:{item.id}:variant:{n}"] = _clip(v.text_tr)
+        if item.text_proxy_tr:
+            # Pack revision 19 (sign-off item 7): the relative's wording, signed; not yet selected.
+            clips[f"item:{item.id}:proxy"] = _clip(item.text_proxy_tr)
         for o in item.options:
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)
     for c in clarify_l:

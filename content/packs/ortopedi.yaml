@@ -9,10 +9,12 @@
 # confusion, or vomiting after a blow to the head is RED (item 1, NICE CG176); the use of the injured limb is
 # a three-option question, YELLOW only for "not at all" (item 6); a staff line for a blood thinner with a
 # blow to the head (item 4).
+# Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C12): the third-person
+# wordings of the head-injury questions for a relative who types (item 7, not yet shown).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.8"
+version: "0.1.9"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -141,6 +143,8 @@ items:
     section: details
     label_tr: "Düşme ya da çarpmada başa darbe"
     text_tr: "Düşerken ya da çarparken başınızı bir yere vurdunuz mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hasta düşerken ya da çarparken başını bir yere vurdu mu?"
   - id: fall_fainted
     kind: yes_no
     tier: T1
@@ -161,6 +165,8 @@ items:
     section: details
     label_tr: "Başa darbede bayılma"
     text_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldınız mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hasta başını vurduğunda kısa bir süre de olsa bayıldı mı?"
   - id: head_injury_drowsy
     kind: yes_no
     tier: T1
@@ -169,6 +175,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastada başını vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
   - id: head_injury_vomiting
     kind: yes_no
     tier: T1
@@ -177,6 +185,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra kusma"
     text_tr: "Başınızı vurduktan sonra kustunuz mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hasta başını vurduktan sonra kustu mu?"
   - id: head_injury_headache
     kind: yes_no
     tier: T1
@@ -184,6 +194,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra baş ağrısı"
     text_tr: "Başınızı vurduktan sonra baş ağrınız oldu mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın başını vurduktan sonra baş ağrısı oldu mu?"
   - id: head_injury_hours
     kind: number
     tier: T1
@@ -191,6 +203,8 @@ items:
     section: details
     label_tr: "Başa darbeden bu yana geçen süre (saat)"
     text_tr: "Başınızı vuralı yaklaşık kaç saat oldu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hasta başını vuralı yaklaşık kaç saat oldu?"
     unit: {code: saat, text_tr: "saat"}
     min: 0
     max: 720

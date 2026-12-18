@@ -100,7 +100,7 @@ def _ask(engine: SessionEngine, dept: str, answers: dict[str, Any]) -> list[str]
 def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18)
+        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18, 19)
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
@@ -143,12 +143,13 @@ def test_translations_of_revision_15_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         # Pack revision 16 re-signed some of them (test_signoff_r16).
-        assert re.search(r"pack revision 1[5-8] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(r"pack revision 1[5-9] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] in (
             ROLE,
             {**ROLE, "at": "2026-12-15"},
             {**ROLE, "at": "2026-12-16"},
+            {**ROLE, "at": "2026-12-18"},
         ), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
@@ -244,7 +245,8 @@ def test_item_1_the_clash_marker_reads_the_signed_allergy_groups() -> None:
 
 def test_item_2_a_t1_input_that_completes_a_red_rule_is_asked_first(repo: PackRegistry) -> None:
     pack = repo.pack("kardiyoloji")
-    assert pack.red_completion_tiers == frozenset({"T1"})
+    # Pack revision 19 (sign-off item 1): T2 inputs too (test_signoff_r19).
+    assert pack.red_completion_tiers == frozenset({"T1", "T2"})
     # r_cp_breathless: breathlessness confirmed, pain now (T1) would complete the rule.
     assert pack.items["pain_present"].tier == "T1"
     assert red_completing_items(pack, {"cp_breathless": "yes"}, ["pain_present"]) == {"pain_present"}
@@ -621,7 +623,9 @@ def test_item_26_the_dermatology_table_keeps_the_old_likelihoods() -> None:
 
 
 def test_item_28_gastro_red_core_asks_the_orthostatic_item(repo: PackRegistry) -> None:
-    assert RED_CORE_DEPARTMENT_SLOTS == {"gastroenteroloji": (("abd_faint",),)}
+    # Pack revision 19 (sign-off item 12): kardiyoloji's radiation and nausea slots (test_signoff_r19).
+    assert RED_CORE_DEPARTMENT_SLOTS["gastroenteroloji"] == (("abd_faint",),)
+    assert set(RED_CORE_DEPARTMENT_SLOTS) == {"gastroenteroloji", "kardiyoloji"}
     assert ["abd_faint"] in red_core_plan(repo.pack("gastroenteroloji"))
     assert ["abd_faint"] not in red_core_plan(repo.pack("dahiliye"))
 

@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: f8fa14426c45cdf24bbb1d4231b255ee31236857ba035ee06acea516b8efcfb6
+source_sha256: 9aa0b20e6a6c8ca77204e27f631215f2908a6a5ba43b37e65e34a84af33bab78
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -57,10 +57,12 @@ items:
   age_years:
     label: العمر
     text: كم عمركم؟
+    proxy: "كم عمر المريض؟"
     unit: سنة
   sex:
     label: الجنس
     text: ما جنسكم؟
+    proxy: "ما جنس المريض؟"
     options:
       kadin: أنثى
       erkek: ذكر
@@ -68,21 +70,26 @@ items:
   pregnancy:
     label: احتمال الحمل
     text: هل هناك احتمال أن تكوني حاملًا الآن؟
+    proxy: "هل هناك احتمال أن تكون المريضة حاملًا الآن؟"
     help: نسأل عن ذلك لكي تكون الفحوص التي ستُجرى آمنة لكم.
   allergies:
     label: الحساسية
     text: هل لديكم حساسية من أي دواء أو طعام أو أي شيء آخر؟
+    proxy: "هل لدى المريض حساسية من أي دواء أو طعام أو أي شيء آخر؟"
     clarify: هل سبّب لكم دواء أو طعام في أي وقت حكة أو احمرارًا أو ضيقًا في التنفس؟
   allergy_list:
     label: أنواع الحساسية
     text: ممّ لديكم حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته.
+    proxy: "ممّ لدى المريض حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته."
   current_medicines:
     label: دواء يُستخدم بانتظام
     text: هل تتناولون أي دواء كل يوم أو بانتظام؟
+    proxy: "هل يتناول المريض أي دواء كل يوم أو بانتظام؟"
     clarify: هل هناك دواء تتناولونه كل يوم أو كثيرًا؟
   medicine_list:
     label: الأدوية المستخدمة
     text: ما الأدوية التي تتناولونها؟ يكفي أن تذكروا ما تتذكرونه منها.
+    proxy: "ما الأدوية التي يتناولها المريض؟ يكفي أن تذكروا ما تتذكرونه منها."
     help: إذا كانت علبة الدواء معكم، يمكنكم قراءة اسمه منها.
   severe_bleeding:
     label: نزيف لا يتوقف
@@ -166,6 +173,7 @@ items:
   chronic_illness:
     label: حالة صحية مزمنة معروفة
     text: هل لديكم مشكلة صحية مستمرة منذ مدة طويلة أخبركم بها طبيب من قبل؟
+    proxy: "هل لدى المريض مشكلة صحية مستمرة منذ مدة طويلة أخبره بها طبيب من قبل؟"
   chronic_illness_list:
     label: الحالات الصحية المزمنة
     text: هل يمكنكم ذكر أسماء هذه المشكلات الصحية؟ يكفي ما تتذكرونه.

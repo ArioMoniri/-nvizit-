@@ -1,11 +1,11 @@
-# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
-# 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of endokrinoloji.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: en
-source_sha256: 8e5ab1519d3e370dbf2ef7da9d2da71f949b229b31023f610a1539c91395bb1c
+source_sha256: 6ce921744db03681f9b57ce0e8c2288f3bf664ecad78a7e194460a9db7c14d72
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Endocrinology and Metabolism
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -26,6 +26,7 @@ items:
   drowsy_confused:
     label: Very drowsy or muddled
     text: In the last few days, have you felt very drowsy or muddled?
+    proxy: "In the last few days, has the patient been very drowsy or muddled?"
     simple: In the last few days, have you been very sleepy, or mixed up what you were doing or where you were?
     clarify: Are you confused, or is it very hard for you to stay awake?
   dka_vomiting:
