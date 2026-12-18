@@ -94,6 +94,8 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         # revision 17: alert cues (items 3, 5, 6) and implies (item 16)
         r17 = {"dahiliye", "kardiyoloji", "noroloji", "kadin_dogum", "ortopedi"}
         revision = 17 if code in r17 else revision
+        # revision 18: alert cues (item 2) and the limb question's yes codes (item 6)
+        revision = 18 if code in {"kardiyoloji", "ortopedi"} else revision
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
@@ -104,6 +106,7 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 15: "2026-12-14",
                 16: "2026-12-15",
                 17: "2026-12-15",
+                18: "2026-12-16",
             }.get(revision, "2026-12-12"),
             "revision": revision,
         }, code
@@ -384,7 +387,8 @@ def test_alerts_match_red_flag_mentions_only(tables, repo):
     t = tables["kardiyoloji"]
     assert match_alerts(t, OWNER_NARRATIVE) == ()
     hits = match_alerts(t, "Göğsüm sıkışıyor, soğuk soğuk terliyorum")
-    assert "chest_pain_present" in hits
+    # Pack revision 18 (sign-off item 2): the cold sweat names its own red flag (test_signoff_r18).
+    assert "cp_cold_sweat" in hits
     engine = SessionEngine(repo)
     for table in tables.values():
         urgent = engine.urgent_items(repo.pack(table.department))

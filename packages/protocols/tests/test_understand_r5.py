@@ -145,8 +145,10 @@ def test_r5_c1_p6_a_red_flag_cue_after_a_denial_is_never_no(dept, item_id, cue):
 )
 def test_r5_c1_without_cues_a_mixed_red_flag_reply_abstains(dept, item_id, text):
     """No signed cue for the item: a denial beside other content is no reading (asked again), never a no."""
-    item = term(dept, item_id)
-    assert item.red_flag and not alert_cues(TABLES[dept], item_id)
+    # Pack revision 18 (sign-off item 2): the cold-sweat cues are story only (`reader: false`): the reply
+    # reader, as the booth builds it (``table_terms``), has no cue for the flag.
+    item = replace(term(dept, item_id, cues=False), cues=alert_cues(TABLES[dept], item_id, reader=True))
+    assert item.red_flag and not item.cues
     got = understand(item, text)
     assert got.candidates == () and got.abstain is not None, got
 

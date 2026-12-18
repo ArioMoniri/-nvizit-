@@ -32,6 +32,8 @@ __all__ = [
     "Section",
     "SignOff",
     "Signed",
+    "StaffLine",
+    "StaffQualifier",
     "TextVariant",
     "Tier",
     "TierOverride",
@@ -303,6 +305,29 @@ class YellowRule(_Strict):
     staff_note_tr: TextTr | None = None
 
 
+class StaffQualifier(_Strict):
+    """Pack revision 18 (sign-off item 4): a word added to a :class:`StaffLine` while ``when`` holds over
+    confirmed answers ("diyabet", "sigara" after "risk etkenleri:")."""
+
+    when: Predicate
+    word_tr: TextTr
+
+
+class StaffLine(_Strict):
+    """Pack revision 18 (sign-off item 4, sim review r21 C12): a staff-only "Doktor dikkatine" line shown
+    in the staff handoff while ``when`` holds over confirmed answers ("Kalp yetmezliği bulguları: ödem +
+    ortopne/PND"). Turkish only, never shown or spoken to the patient, never translated, never triage.
+    ``qualifiers``: the words that hold, listed after ``qualifier_label_tr`` ("…, risk etkenleri: diyabet,
+    sigara"); nothing is added when none holds."""
+
+    id: Ident
+    when: Predicate
+    #: Not ``text_tr``: a staff line is never spoken, so it has no clip.
+    line_tr: TextTr
+    qualifier_label_tr: TextTr | None = None
+    qualifiers: list[StaffQualifier] | None = None
+
+
 class RedScript(_Strict):
     id: Ident
     text_tr: TextTr
@@ -369,6 +394,9 @@ class PackSpec(_Strict):
     #: none, so a pack without them keeps its hash.
     red_completion: list[RedCompletion] | None = None
     order_last: list[OrderLast] | None = None
+    #: Pack revision 18 (sign-off item 4): :class:`StaffLine` rows. Absent (None) when there is none, so a
+    #: pack without them keeps its hash.
+    staff_lines: list[StaffLine] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:

@@ -16,10 +16,13 @@
 # 0.1.4 (2026-12-15, pack revision 17, sign-off item 16, sim review r19 M5): a told or answered pain site
 # states the orthopaedic "where" (`pain_location`; pending, checked at the end). No prior, likelihood or
 # alert changed.
+# 0.1.5 (2026-12-16, pack revision 18, sign-off item 6, sim review r21 C6): the use of the injured limb is a
+# three-option question; its signed "yes" row is read with "Normal" and "Zor ama …" as the "yes" and "Hiç …"
+# as the "no" (`yes_codes`). No prior, likelihood, cue or rule changed.
 department: ortopedi
-version: "0.1.4"
+version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-16", revision: 18}
 sources:
   - "NICE NG59 Low back pain and sciatica in over 16s"
   - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
@@ -90,6 +93,8 @@ likelihoods:
     p_yes: {fracture_injury: 0.1, default: 0.01}
   cannot_bear_weight:
     p_yes: {fracture_injury: 0.7, septic_joint: 0.5, osteoarthritis: 0.15, default: 0.1}
+    # Pack revision 18 (sign-off item 6): the options that are the signed "yes".
+    yes_codes: [normal, zor]
   bladder_bowel_change:
     p_yes: {cauda_equina: 0.85, radiculopathy: 0.05, default: 0.02}
   leg_weakness:

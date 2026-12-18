@@ -5848,7 +5848,15 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         # yok galiba": the patient does not know of an allergy; unknown, checked, never a firm no.
         # A "no" the patient still confirms over it waits in the end check (``end_check``).
         found = [replace(found[0], value="unknown", confidence="needs_check", end_check=True)]
-    if item.item_id in _AIDED_ITEMS and [u.value for u in found] in ([], ["yes"]) and _aided(words):
+    if item.item_id in _AIDED_ITEMS and item.kind == "single_choice":
+        # Pack revision 18 (sign-off item 6): the three-option limb question. Only with help, or a bare
+        # "hayır" (the old "no"), is "Hiç basamıyorum ya da kullanamıyorum", checked: never lower than before.
+        values = {u.value for u in found}
+        if (values <= {"normal", "zor", "yes"} and _aided(words)) or (
+            not values and words and set(words) <= _NO_WORDS | {"hic"}
+        ):
+            found = [Understood(_AIDED_NONE, text.strip(), "needs_check", end_check=True)]
+    elif item.item_id in _AIDED_ITEMS and [u.value for u in found] in ([], ["yes"]) and _aided(words):
         # Pack revision 16 (sign-off item 13, sim review r18 C6): bearing weight only with help ("yardımla
         # basabiliyorum", "tutunarak", "bastonla", "biri tutunca") is a no to "can you bear weight",
         # checked; "yardımsız", "tutunmadan" stay what they were.
@@ -5872,6 +5880,8 @@ _ALLERGY_ITEMS = frozenset({"allergies"})
 #: Pack revision 16 (sign-off item 13): the weight-bearing question (yes = can bear weight) and the words
 #: (folded) that say the weight is borne only with help; never their "-sız/-madan" (without) forms.
 _AIDED_ITEMS = frozenset({"cannot_bear_weight"})
+#: Pack revision 18 (sign-off item 6): its "not at all" option.
+_AIDED_NONE = "hic"
 _AIDED_WORD = re.compile(
     r"^(?:yardim(?!s[iu]z)\w*|destek(?!s[iu]z)\w*|tutun(?!m[aeiu])\w*|tutar(?:sa|ak)\w*|baston\w*|"
     r"degnek\w*|degneg\w*|yurutec\w*)$"

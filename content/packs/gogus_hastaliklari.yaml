@@ -4,10 +4,12 @@
 # questions are kept with a wheeze or chest tightness.
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r20 C4): a reliever that no
 # longer helps, or one used every two hours or more often, is YELLOW with a staff line (item 7).
+# Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21 C3): a reliever that no longer
+# helps is RED with night waking or with use every two hours or more often (item 3); the YELLOW stays.
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.6"
+version: "0.1.7"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -201,6 +203,16 @@ red_rules:
   # Pack revision 15 (sign-off item 1): r_breathless_at_rest moved to common with its item.
   - id: r_coughing_blood
     when: {item: coughing_blood, eq: "yes"}
+    script_id: s_red_chest
+  # Pack revision 18 (sign-off item 3, sim review r21 C3): the reliever no longer helps, with night waking
+  # (once a week or more) or with use every two hours or more often (84 a week); y_reliever_failing stays.
+  - id: r_reliever_failing_severe
+    when:
+      all:
+        - {item: reliever_failing, eq: "yes"}
+        - any:
+            - {item: night_waking_per_week, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-16"}}}
+            - {item: reliever_per_week, gte: {value: 84, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-16"}}}
     script_id: s_red_chest
 yellow_rules:
   - id: y_long_cough

@@ -124,6 +124,11 @@ class ItemModel:
     outcomes: tuple[str, ...]
     table: Mapping[str, tuple[float, ...]]
     bins: tuple[tuple[str, float | None, float | None], ...] = ()
+    #: Pack revision 18 (sign-off item 6): a ``p_yes`` row read on a single-choice item. The options listed
+    #: here are its "yes" and every other option its "no" (the use of the injured limb: "Normal" and "Zor
+    #: ama …" are the signed "yes, can bear weight"), so the signed likelihood carries over with no new
+    #: number. Empty for a yes/no item.
+    yes_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -323,7 +328,10 @@ def _item(dept: str, item_id: str, raw: Any, ids: Sequence[str]) -> ItemModel:
         for h in ids:
             y = _prob(dept, f"{item_id}.p_yes.{h}", p.get(h, p.get(DEFAULT)))
             table[h] = (y, 1.0 - y)
-        return ItemModel(item_id, "yes_no", ("yes", "no"), table)
+        yes_codes = raw.get("yes_codes") or ()
+        if not isinstance(yes_codes, list | tuple) or not all(isinstance(c, str) for c in yes_codes):
+            raise _err(dept, f"{item_id}: yes_codes must be a list of option codes")
+        return ItemModel(item_id, "yes_no", ("yes", "no"), table, yes_codes=tuple(yes_codes))
     if "outcomes" in raw and "p" in raw:
         outcomes = tuple(str(o) for o in raw["outcomes"])
         if len(set(outcomes)) != len(outcomes) or len(outcomes) < 2:
@@ -520,6 +528,15 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
         if item is None:
             errors.append(f"{item_id}: not an item of {pack.pack_id}")
             continue
+        if model.yes_codes:
+            # Pack revision 18 (sign-off item 6): a yes/no likelihood read on a single-choice item.
+            codes = {o.code for o in item.options}
+            if item.kind != "single_choice":
+                errors.append(f"{item_id}: yes_codes need a single-choice item, not {item.kind}")
+            for code in model.yes_codes:
+                if code not in codes:
+                    errors.append(f"{item_id}: {code} is not an option of the item")
+            continue
         if item.kind not in kinds[model.kind]:
             errors.append(f"{item_id}: a {item.kind} item cannot take a {model.kind} likelihood")
             continue
@@ -538,7 +555,9 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
             item = pack.items.get(item_id)
             if item is None or item.kind != "yes_no" or not item.red_flag:
                 errors.append(f"deny_cues item {item_id}: must be a yes/no red flag of {pack.pack_id}")
-            elif alert_cues(table, item_id):
+            elif alert_cues(table, item_id, reader=True):
+                # Pack revision 18 (sign-off item 2): a story-only alert row (``reader: false``) never
+                # reaches the reply reader, so the flag keeps its deny cues there.
                 errors.append(f"deny_cues item {item_id}: a red flag with alert cues takes no deny cues")
     errors += _dedupe_errors(table, pack)
     return errors
@@ -683,6 +702,9 @@ def _outcome(model: ItemModel, value: Any) -> int | tuple[bool, ...] | None:
     """Index of the observed outcome, the inclusion pattern of a multi choice, or None (no update)."""
     if value is None or (isinstance(value, str) and value in _NO_UPDATE):
         return None
+    if model.kind == "yes_no" and model.yes_codes and isinstance(value, str) and value not in ("yes", "no"):
+        # Pack revision 18 (sign-off item 6): an option of the three-option limb question.
+        value = "yes" if value in model.yes_codes else "no"
     if model.kind in {"yes_no", "choice"}:
         if value == _YESTERDAY and value not in model.outcomes and _FEW_DAYS in model.outcomes:
             # Pack revision 17 (sign-off item 10): the onset option "Dün" carries the signed likelihood of

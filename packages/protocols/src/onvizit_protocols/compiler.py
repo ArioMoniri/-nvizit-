@@ -25,6 +25,7 @@ from .dsl import (
     RedRule,
     Section,
     Signed,
+    StaffLine,
     TextVariant,
     TriageTexts,
     Trigger,
@@ -112,6 +113,8 @@ class CompiledPack:
     #: Pack revision 15: items asked directly when the story told them, although a closed module holds
     #: them: their module is opened by a trigger on the item itself (the bleeding screen).
     self_opening: frozenset[str] = frozenset()
+    #: Pack revision 18 (sign-off item 4): the staff-only "Doktor dikkatine" lines of every part.
+    staff_lines: tuple[StaffLine, ...] = ()
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -323,6 +326,12 @@ def _collect_unsigned(dept: PackSpec, parts: list[PackSpec]) -> tuple[UnsignedVa
         owners += [(f"yellow_rules.{r.id}.when", r.when) for r in part.yellow_rules]
         owners += [(f"protected.{r.id}.when", r.when) for r in part.protected or ()]
         owners += [(f"order_last.{r.id}.when", r.when) for r in part.order_last or ()]
+        for line in part.staff_lines or ():
+            owners.append((f"staff_lines.{line.id}.when", line.when))
+            owners += [
+                (f"staff_lines.{line.id}.qualifiers[{n}].when", q.when)
+                for n, q in enumerate(line.qualifiers or ())
+            ]
         owners += [
             (f"items.{item.id}.text_variants[{n}].when", v.when)
             for item in part.items
@@ -389,6 +398,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     protections = [r for p in parts for r in p.protected or ()]
     completions = [r for p in parts for r in p.red_completion or ()]
     last_rows = [r for p in parts for r in p.order_last or ()]
+    staff_lines = [r for p in parts for r in p.staff_lines or ()]
 
     _unique(pid, "section", (s.id for s in sections))
     _unique(pid, "group", (g.id for g in groups_l))
@@ -401,6 +411,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
     _unique(pid, "clarify template", (c.item_id for c in clarify_l))
     _unique(pid, "red_completion row", (r.id for r in completions))
     _unique(pid, "order_last row", (r.id for r in last_rows))
+    _unique(pid, "staff line", (r.id for r in staff_lines))
 
     groups = {g.id: g for g in groups_l}
     modules = {m.id: m for m in modules_l}
@@ -424,6 +435,10 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             raise PackCompileError(f"{pid}: red rule '{r.id}' names unknown script '{r.script_id}'")
     for y in yellow_rules:
         _check_predicate(pid, f"yellow rule '{y.id}'", y.when, items)
+    for line in staff_lines:
+        _check_predicate(pid, f"staff line '{line.id}'", line.when, items)
+        for q in line.qualifiers or ():
+            _check_predicate(pid, f"staff line '{line.id}' qualifier", q.when, items)
     rule_inputs = {
         p.item
         for r in [*red_rules, *yellow_rules]
@@ -522,6 +537,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         simple={i.id: i.text_simple_tr for i in items_l if i.text_simple_tr},
         variants={i.id: tuple(i.text_variants) for i in items_l if i.text_variants},
         self_opening=self_opening,
+        staff_lines=tuple(staff_lines),
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),

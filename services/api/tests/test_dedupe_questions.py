@@ -107,7 +107,7 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert ("pain_score", ["severity"]) in [(e["item_id"], e["by"]) for e in covered]
         # one of the two identical "Ağrınızı en iyi hangileri anlatıyor?" questions only
         assert not {"pain_qualities", "cp_character"} <= set(asked)
-        assert covered[0]["rule"].startswith("kardiyoloji@0.1.5:")  # pack revision 17: table 0.1.5
+        assert covered[0]["rule"].startswith("kardiyoloji@0.1.6:")  # pack revision 18: table 0.1.6
         implied = await events(app, sid, "facts_extracted")
         implied = [e for e in implied if e.get("origin") == "implied"]
         implied_items = [f["item_id"] for e in implied for f in e["facts"]]

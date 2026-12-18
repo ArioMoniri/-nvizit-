@@ -5,10 +5,12 @@
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r20 C11): four severity questions
 # with a fever, each RED (item 4), the measured temperature (item 4), and the flank pain sites in the fever
 # rule (item 8).
+# Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21 C12): a staff-only "Doktor
+# dikkatine" line for a fever with chills and flank pain (item 4).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.5"
+version: "0.1.6"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -196,3 +198,16 @@ red_scripts:
 # asked in urology whatever opens its module (optional, inside the question budget).
 tier_overrides:
   - {item: abd_red_urine, tier: T2, ask_always: true}
+# Pack revision 18 (sign-off item 4, sim review r21 C12): a staff-only "Doktor dikkatine" line (Turkish, never
+# shown or spoken to the patient, never translated, never triage); confirmed answers only.
+staff_lines:
+  - id: d_sepsis_signs
+    when:
+      all:
+        - {item: fever_present, eq: "yes"}
+        - {item: chills, eq: "yes"}
+        - any:
+            - {item: pain_sites, contains: sag_yan}
+            - {item: pain_sites, contains: sol_yan}
+            - {item: abd_location, contains: yan_bel}
+    line_tr: "Sepsis şüphesi: ateş + titreme + yan ağrısı"

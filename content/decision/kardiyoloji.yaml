@@ -18,10 +18,15 @@
 # 0.1.5 (2026-12-15, pack revision 17, sign-off item 3, sim review r20 C2): "nefesim kesil" and "nefes
 # alamiyor" are no longer alert cues for `chest_pain_present` (breathlessness on exertion is not chest pain).
 # No prior, likelihood, deny cue or dedupe rule changed.
+# 0.1.6 (2026-12-16, pack revision 18, sign-off item 2, sim review r21 C3): the cold-sweat cues name the red
+# flag `cp_cold_sweat` and the duration cues the red flag `cp_rest_20min`, no longer `chest_pain_present`, so
+# a story that tells them alerts the staff at once. Story only (`reader: false`): the reply readers of the
+# two red flags keep their signed readings (and `cp_rest_20min` its deny cues). No prior, likelihood, deny
+# cue or dedupe rule changed.
 department: kardiyoloji
-version: "0.1.5"
+version: "0.1.6"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-16", revision: 18}
 sources:
   - "ESC 2024 Guidelines for the management of chronic coronary syndromes"
   - "ESC 2023 Guidelines for the management of acute coronary syndromes"
@@ -64,8 +69,13 @@ hypotheses:
     aliases: ["kas iskelet", "musculoskeletal", "reflu", "reflux", "anksiyete", "anxiety", "kalp disi", "non cardiac", "kostokondrit"]
     cues: ["batma", "batiyor", "yanma", "mide", "hareket edince", "bastirinca", "stres", "nefes alinca"]
 alerts:
-  - cues: ["soguk ter", "terle", "20 dakika", "yirmi dakika", "gecmiyor"]
-    items: [chest_pain_present]
+  # Pack revision 18 (sign-off item 2, sim review r21 C3): the existing red flags, story only.
+  - cues: ["soguk ter", "terle"]
+    items: [cp_cold_sweat]
+    reader: false
+  - cues: ["20 dakika", "yirmi dakika", "gecmiyor"]
+    items: [cp_rest_20min]
+    reader: false
   - cues: ["bayil", "kendimden gec", "kendimi kaybet", "yere dustum"]
     items: [syncope]
   - cues: ["cok kan", "kanama durmuyor", "kan kaybi"]

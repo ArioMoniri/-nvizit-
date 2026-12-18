@@ -263,6 +263,18 @@
     "bytes": 15089,
     "audio_sha256": "6b22aa808e4ac4eacec851a0bada1e404aad825144dbe572fbf2229ddced7bd8"
   },
+  "0ee91c3a10c69dc44233c110ed5955b85e1724698163f4a0dfaf6a4c86364f14": {
+    "object_key": "0ee91c3a10c69dc44233c110ed5955b85e1724698163f4a0dfaf6a4c86364f14.mp3",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 53541,
+    "audio_sha256": "a682e7683530be56a34eb4b532155d252bb788c64f100135bdeec2ce683495d0"
+  },
   "0f15c3c63c3de884751d870e10b8af9372da52c92011bc6a7e401bc23ad0ea01": {
     "object_key": "0f15c3c63c3de884751d870e10b8af9372da52c92011bc6a7e401bc23ad0ea01.mp3",
     "voice_id": "NNn9dv8zq2kUo7d3JSGG",
@@ -6683,6 +6695,18 @@
     "bytes": 24284,
     "audio_sha256": "3e07510dcbfed059c662194236a3b7fe301681fdfbc26ad2723b64ad4a9caa26"
   },
+  "e549ed01acd42dcf191d220ab5c7ae0415934f6e52aa43fa4f5f7a11e649077e": {
+    "object_key": "e549ed01acd42dcf191d220ab5c7ae0415934f6e52aa43fa4f5f7a11e649077e.mp3",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 61065,
+    "audio_sha256": "2ca4ec32e79dc0f20f36be839287073182ec20d999233d49d4b38501825bff85"
+  },
   "e56a29eb4be8813c1a7279e3f6b0a94ff55fafa4cf94ceec9664f0424315ae63": {
     "object_key": "e56a29eb4be8813c1a7279e3f6b0a94ff55fafa4cf94ceec9664f0424315ae63.mp3",
     "voice_id": "NNn9dv8zq2kUo7d3JSGG",
@@ -7354,6 +7378,18 @@
     "settings_sha": "008b12e1c85864c4",
     "bytes": 28046,
     "audio_sha256": "6bced093400eb24214e6386a8d7eda1be2a57e0a63fd3f8b0d980fcdd1a73f8a"
+  },
+  "fb815944575a7748d1cab06dcf10e8d4962977a883191a47669e65405810a400": {
+    "object_key": "fb815944575a7748d1cab06dcf10e8d4962977a883191a47669e65405810a400.mp3",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 51034,
+    "audio_sha256": "134b145a48b7b5b209a35c33ac64861ecf3bd998b5b0515ddd7235016207ca0f"
   },
   "fbe8c7c19163cd2c690f8978e83cc594e1ef6df05ac8e7284b265266ede228fb": {
     "object_key": "fbe8c7c19163cd2c690f8978e83cc594e1ef6df05ac8e7284b265266ede228fb.mp3",
