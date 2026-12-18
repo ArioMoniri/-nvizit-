@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from onvizit_protocols.decision_model import alert_cues, fold, load_tables, match_alerts
+from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.narrative_fill import alert_fact_from_narrative
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,3 +56,5 @@ def test_the_story_says_the_alert(dept: str, cue: str, items: tuple[str, ...], f
     for item_id in items:
         found = alert_fact_from_narrative(text, item_id, alert_cues(table, item_id), dept in PEDIATRIC)
         assert found is not None and found[:2] == (item_id, "yes"), (item_id, text)
+        # The booth keeps the told fact only when its clause has a real cue (``item_vocab.YES_CUES``).
+        assert not yes_cue_missing(item_id, "yes", text, [found[2:]]), (item_id, text)

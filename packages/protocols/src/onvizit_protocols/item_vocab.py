@@ -426,6 +426,10 @@ YES_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("kafasi", "karis"),
         ("bilinc", "bulan"),
         ("bilinc", "kapan"),
+        # Sim review r22 C1: the signed dahiliye alert cues (pack revision 17, sign-off item 6) "saçmalıyor"
+        # and "tanımıyor", in any spoken form ("sacmaliyo", "tanimiyo"): the story's told fact is kept.
+        ("sacmal",),
+        ("tanimiyo",),
         ("saskin",),
         ("ne", "yaptig", "bilm"),
         ("ne", "dedig", "bilm"),
