@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .compiler import CompiledPack
+from .red_core import predicate_items
 from .triage import evaluate_predicate
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "protected_items",
     "question_budget",
     "red_completing_items",
+    "red_completing_sources",
     "red_rule_inputs",
     "rank_with_deadline",
     "static_order",
@@ -103,15 +105,41 @@ def red_completing_items(
         return frozenset()
     out: set[str] = set()
     reads = red_rule_inputs(pack)
+    sources = red_completing_sources(pack, answers)
     for i in ids:
         item = pack.items.get(i)
-        if item is None or i in answers or i not in reads or item.tier not in tiers:
+        if item is None or i in answers or item.tier not in tiers:
+            continue
+        if i in sources:
+            out.add(i)  # sim review r22 C3: the source of a derived input the rule needs
+            continue
+        if i not in reads:
             continue
         for rule in pack.red_rules:
             if evaluate_predicate(rule.when, answers):
                 continue
             if any(evaluate_predicate(rule.when, {**answers, i: v}) for v in _trial_values(item)):
                 out.add(i)
+                break
+    return frozenset(out)
+
+
+def red_completing_sources(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset[str]:
+    """Sim review r22 C3: the answer items a derived RED-rule input is filled from (``medicine_list`` →
+    ``on_blood_thinner``) whose derived value alone would make a half-armed RED rule fire (the head
+    strike confirmed, the blood thinner not yet). Ordering only (P2): the derived value is recorded only
+    from the source's confirmed answer."""
+    out: set[str] = set()
+    for d in red_rule_inputs(pack):
+        item = pack.items[d]
+        source = item.derived_from
+        if source is None or d in answers or source in answers or source not in pack.items:
+            continue
+        for rule in pack.red_rules:
+            if evaluate_predicate(rule.when, answers):
+                continue
+            if any(evaluate_predicate(rule.when, {**answers, d: v}) for v in _trial_values(item)):
+                out.add(source)
                 break
     return frozenset(out)
 
@@ -337,9 +365,28 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # urgent: asked first, with what the patient mentioned.
     urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
     first = tuple(i for i in ordered if i in urgent)
+    # Sim review r22 C3: a told source of a derived RED input that alone would complete a half-armed
+    # rule (the told blood-thinner list once the head strike is confirmed) comes before the other urgent
+    # items (the further head-injury flags), so the rule can fire at once.
+    sources = red_completing_sources(pack, inp.answers) if first else frozenset()
+    if sources:
+        # The gate that opens a source's module ("Düzenli kullanılan ilaç" before "Kullanılan ilaçlar").
+        sources |= {
+            i
+            for t in pack.triggers
+            if any(pack.items[src].module in t.activate_modules for src in sources)
+            for i in predicate_items(t.when)
+            if i not in inp.answers
+        }
+    lead = tuple(i for i in first if i in sources and i in inp.urgent)
+    if lead:
+        # A red flag the patient told "yes" still comes first (one answer decides it).
+        flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes")
+        lead = flags + lead
+        first = lead + tuple(i for i in first if i not in lead)
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)
-        candidates = first
+        candidates = lead or first
     pinned = tuple(i for i in ordered if i in inp.pinned)
     if pinned:  # sim review r21 C4: the told red flag that closed the story comes first of all
         ordered = pinned + tuple(i for i in ordered if i not in inp.pinned)

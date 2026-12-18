@@ -899,3 +899,38 @@ cases:
      tags: [regression, exclusive, ascii], expected: {values: [hypertension], confidence: needs_check}}
   - {id: r20r-09, department: dahiliye, item_id: allergies, layer: rules, text: "yok bildigim kadariyla",
      tags: [regression, hedge, ascii], expected: {values: ["no"], confidence: needs_check}}
+  # --- sim review r22 (rules only), the reader: a per-week count said as a rate is converted (rates that
+  # disagree abstain); days to a weeks item ("3 gündür" is 0, "bir haftadan az" never 1); a pain verb beside
+  # "başka yer yok" is a yes; "ayak bileği" is never a wrist; a plain no with the asked verb negated is
+  # confident; a leading yes/no wins over a later negation that agrees; "çok değil" to "çok …?" is a no.
+  - {id: r22r-01, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
+     text: "2 saatte bi sikiyorum", tags: [regression, rate, ascii], expected: {values: [56], confidence: needs_check}}
+  - {id: r22r-02, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "günde 10",
+     tags: [regression, rate], expected: {values: [70], confidence: needs_check}}
+  - {id: r22r-03, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
+     text: "dedim ya 2 saatte bir, gunde 10 kere falan", tags: [regression, rate, conflict, ascii],
+     expected: {abstain: conflicting_options}}
+  - {id: r22r-04, department: gogus_hastaliklari, item_id: cough_weeks, layer: rules, text: "hafta degil 3 gundur",
+     tags: [regression, unit, ascii], expected: {values: [0], confidence: needs_check}}
+  - {id: r22r-05, department: gogus_hastaliklari, item_id: cough_weeks, layer: rules, text: "bir haftadan az",
+     tags: [regression, unit, bound], expected: {values: [0], confidence: needs_check}}
+  - {id: r22r-06, department: ortopedi, item_id: pain_present, layer: rules,
+     text: "bilegim agriyor ya zaten, baska yer yok", tags: [regression, exclusive, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r22r-07, department: ortopedi, item_id: pain_sites, layer: rules, text: "Sag ayak bilegi",
+     tags: [regression, site, ascii], expected: {values: [sag_ayak], confidence: confident}}
+  - {id: r22r-08, department: ortopedi, item_id: head_injury_vomiting, layer: rules, text: "hayır kusmadım",
+     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
+  - {id: r22r-09, department: ortopedi, item_id: severe_bleeding, layer: rules, text: "hayir kanama yok",
+     tags: [regression, negation, ascii], expected: {values: ["no"], confidence: confident}}
+  - {id: r22r-10, department: ortopedi, item_id: head_injury_drowsy, layer: rules,
+     text: "yok uykulu degil, konusuyo normal", tags: [regression, negation, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r22r-11, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules,
+     text: "evet dedim ya ise yaramiyo", tags: [regression, said_before, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r22r-12, department: gogus_hastaliklari, item_id: breathless_at_rest, layer: rules,
+     text: "biraz var, cok degil. konusabiliyorum", tags: [regression, graded, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r22r-13, department: gogus_hastaliklari, item_id: smoking, layer: rules, text: "icmiyorum hic",
+     tags: [regression, word_order, ascii], expected: {values: [never], confidence: confident}}

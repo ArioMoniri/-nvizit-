@@ -33,6 +33,7 @@ from .item_vocab import term_word
 from .understand import (
     RED_FLAG_GUARDS,
     _about_kin,
+    _ankle_text,
     flank_word_spans,
     has_kin,
     kin_at,
@@ -78,6 +79,9 @@ class ChoiceEdit:
     #: Sim review r15 M2 (c): a relative named on an item about relatives ("Babam şeker hastası"): whose
     #: illness it is, which no option holds; the booth keeps the words as a note.
     kin: bool = False
+    #: Sim review r22 C8: one compound ("kol bileği": the wrist of the arm) read as two new options; the
+    #: booth shows the fact again as a check instead of committing more than the words named.
+    ambiguous: bool = False
 
 
 @dataclass(frozen=True)
@@ -213,7 +217,25 @@ def read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit
 _CHEST = "gogus"
 
 
+#: Sim review r22 C8: the possessed head of a Turkish compound ("bileği", "kapağı", "parmağı"), folded.
+_POSSESSED = re.compile(r"^\w{2,}(?:g[iu]|s[iu]|[iu])m?$")
+
+
+def _compound_split(item: ItemTerms, words: Sequence[str], new: Sequence[str]) -> bool:
+    """Sim review r22 C8: two neighbouring words, the second the possessed head of a compound ("kol
+    bileği"), that name two different new options: one place read as two."""
+    for a, b in zip(words, words[1:], strict=False):
+        if not _POSSESSED.match(b):
+            continue
+        left = {c for c in new if _explained_by(item, c, [a])}
+        right = {c for c in new if _explained_by(item, c, [b])}
+        if left and right and not (left & right) and left != right:
+            return True
+    return False
+
+
 def _read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdit:
+    text = _ankle_text(item, text)  # sim review r22 C8: "ayak bileği" is the ankle, never a wrist
     add, remove, text = _whole_options(item, text)
     unmatched: list[str] = []
     kin = False
@@ -241,6 +263,9 @@ def _read_choice_edit(item: ItemTerms, previous: object, text: str) -> ChoiceEdi
             # the words stay the patient's note (``unmatched``).
             codes = [c for c in codes if c not in partial]
             unmatched.append(clause.strip())
+        before_codes = previous if isinstance(previous, list) else []
+        if not removal and _compound_split(item, kept, [c for c in codes if c not in before_codes]):
+            return ChoiceEdit(None, (clause.strip(),), ambiguous=True)
         if removal:
             remove.update(codes)
         else:

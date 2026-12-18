@@ -1428,7 +1428,8 @@ _HEDGES = frozenset("galiba sanirim herhalde belki galibe".split())
 
 def _hedged(toks: Sequence[_Tok], entries: list[Entry]) -> list[Entry]:
     """Sim review r14 M8: each hedge word marks the named entry it follows in its clause (else the
-    first one after it) ``uncertain``; the entry keeps its name and status."""
+    first one after it) ``uncertain``; the entry keeps its name and status. Sim review r22: a class-only
+    entry ("tansiyon hapı") too."""
     if not entries:
         return entries
     clauses = _clauses(toks)
@@ -1441,7 +1442,10 @@ def _hedged(toks: Sequence[_Tok], entries: list[Entry]) -> list[Entry]:
             continue
         c0, c1 = next(c for c in clauses if c[0] <= h < c[1])
         lo, hi = toks[c0].start, toks[c1 - 1].end
-        inside = [n for n, e in enumerate(entries) if lo <= e.start < hi and e.name]
+        # Sim review r22 minor: a class-only entry ("tansiyon hapı var galiba") keeps the hedge too.
+        inside = [
+            n for n, e in enumerate(entries) if lo <= e.start < hi and (e.name or e.reason == "class_only")
+        ]
         before = [n for n in inside if entries[n].end <= t.start]
         after = [n for n in inside if entries[n].start >= t.end]
         if before:

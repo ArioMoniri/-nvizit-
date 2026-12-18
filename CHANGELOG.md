@@ -122,6 +122,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   attack (`heart_history`); the reliever every N hours (about 7 × 16 / N a week) and this week's night
   wakings; a medicine that ran out ("vardı o bitti") is no current medicine and a stopped cortisone inhaler
   is the controller stopped. A reply to the head-strike questions never tells the faint before the fall.
+- **Sim review r22, flow and reader (rules only).** A told medicine list naming a blood thinner, where the
+  department's RED rules or staff lines read `on_blood_thinner`, is asked in the RED core right after age and
+  never passed over as told (`red_core_plan`/`red_core_skip_told`, copied into `red_core_started`, P15), so
+  "Antikoagülan + başa darbe" can show; a rule-level story pre-alert not yet fired stays beside the RED trigger
+  (`trigger.story_alerts`, staff RED text; signed wording). The source of a derived RED input
+  (`medicine_list` → `on_blood_thinner`) completes a half-armed RED rule and, told, is asked (with its gate)
+  before the further head-injury flags; a told "yes" red flag still comes first. A told blood thinner that
+  opens the signed bleeding screen is checked before the end check, so the bleeding question is not asked
+  after it. Reader: per-week counts said as rates ("2 saatte bir" 56, "günde 10" 70, "haftada N" N; rates that
+  disagree abstain, above the maximum the maximum, checked); days to a weeks item (under 7 days 0, "bir
+  haftadan az" never 1); a pain verb beside "başka yer yok" is a yes; "ayak bileği" is never a wrist (reply and
+  end-check edit); an end-check edit whose one compound reads as two new options is held for a check; "hayır
+  kusmadım"/"hayir kanama yok" are confident; a leading yes/no with an agreeing negation, and "çok değil" to a
+  "çok …?" question, are checked readings instead of abstentions; "icmiyorum hic" is never smoking; a hedged
+  class-only medicine keeps `uncertain`; a single dose said with the "no" to regular medicines is no staff
+  conflict.
+
 - **Sim review r21, story reader and normaliser (rules only):** "sol bogrum" (my left flank) is the sided flank
   option of pack revision 17 (`sol_yan`/`sag_yan`), never a chest pain or the chest site, and the normaliser
   shows it "sol böğrüm"; the dialect chest "bagrim" shows "göğsüm" (the unsided "boğrum" keeps its signed chest
