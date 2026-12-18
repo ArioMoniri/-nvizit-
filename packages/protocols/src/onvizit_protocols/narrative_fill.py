@@ -51,6 +51,7 @@ from typing import TYPE_CHECKING, Any
 from .answer_support import TR_AFFIRM_VERB, fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import CONTACT_CODES, CUE_STEMS, RED_FLAG_CUES, fever_simile_spans, term_word
+from .normalise_tr import cue_forms, normalise_tr
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -3346,30 +3347,56 @@ def alert_fact_from_narrative(
     (``_denied``, sim review r18 M2) beside it in the clause and not about someone else. A told fact,
     urgent like every red-flag fact: still asked directly and first (P6/P9), never an answer (P2). None
     when no clause says one."""
-    phrases = [tuple(c) for c in cues if c]
-    for start, end, words in _clauses(text):
-        if not words or any(w in _ALERT_DENY for w in words) or has_kin(words):
+    # Sim review r22 C1: each cue also in the forms a story says it in ("sacmaliyor" → "sacmaliyo").
+    phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
+    for start, end, raw in _clauses(text):
+        clause = text[start:end]
+        if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _fear(words, text[start:end]) or any(_QUESTION.match(w) for w in words):
-            continue  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
-        if reported_speech(words) or (not pediatric and _child_named(words)):
-            continue
-        if item_id in AT_REST_NOW_ITEMS and nocturnal_only(words):
-            continue  # sim review r13 M6: "geceleri nefes alamıyorum … uyanıyorum" is no rest dyspnoea now
-        for phrase in phrases:
-            n = len(phrase)
-            at = [
-                i
-                for i in range(len(words) - n + 1)
-                if all(words[i + k].startswith(phrase[k]) for k in range(n))
-            ]
-            # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but
-            # never the cue's own words ("kanama durmuyor" is the flag): those are left out of the check.
-            # A cue said as an affirmed verb ("bayıldım, kusmadım") is denied by a no word only: the
-            # negated verb beside it is another symptom's.
-            if any(not _cue_denied(words, i, n) for i in at):
+        if _alert_said(raw, phrases, pediatric):
+            return item_id, "yes", start, end
+        # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
+        # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
+        written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
+        if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
+            if _alert_said(written, phrases, pediatric):
                 return item_id, "yes", start, end
     return None
+
+
+def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric: bool) -> bool:
+    """A clause that tells no red flag of the patient (``alert_fact_from_narrative``)."""
+    # Sim review r22 C1: a no word is checked beside the cue (``_cue_denied``), never in the cue's own
+    # words ("gozyasi yok", a signed cue, was never told).
+    if not words or has_kin(words):
+        return True
+    if _fear(words, clause) or any(_QUESTION.match(w) for w in words):
+        return True  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
+    if reported_speech(words):
+        return True
+    # Sim review r13 M6: "geceleri nefes alamıyorum … uyanıyorum" is no rest dyspnoea now.
+    return item_id in AT_REST_NOW_ITEMS and nocturnal_only(words)
+
+
+def _alert_said(words: list[str], phrases: list[tuple[str, ...]], pediatric: bool) -> bool:
+    """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
+    story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
+    pregnant patient's baby) names no other patient."""
+    for phrase in phrases:
+        n = len(phrase)
+        at = [
+            i for i in range(len(words) - n + 1) if all(words[i + k].startswith(phrase[k]) for k in range(n))
+        ]
+        # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
+        # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said
+        # as an affirmed verb ("bayıldım, kusmadım") is denied by a no word only: the negated verb beside
+        # it is another symptom's.
+        for i in at:
+            if not pediatric and _child_named(words[:i] + words[i + n :]):
+                continue
+            if not _cue_denied(words, i, n):
+                return True
+    return False
 
 
 def _one_start(text: str) -> tuple[Duration, str, int, int] | None:

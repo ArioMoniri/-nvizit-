@@ -1,0 +1,168 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Story alert cues (sim review r22 C1): every alert cue of every signed decision table
+# (content/decision/*.yaml `alerts`), said in a story turn typed without Turkish letters (`ascii`) and in a
+# spoken or dialect form (`dialect`: "-iyo", "-iyom", "bi", ...). Pinned by evals/tests/test_story_alerts.py:
+# in every department whose table lists the cue, `match_alerts` names the alert's items and
+# `alert_fact_from_narrative` tells each item "yes" for both forms. Every cue must have a case here.
+cases:
+- {cue: felc, ascii: "sanki felc geldi, sag tarafim", dialect: "felc geciriyom galiba"}
+- {cue: inme, ascii: "inme indi galiba, sag tarafim agirlasti", dialect: "inme indi bana sanki"}
+- {cue: bir tarafim tutmuyor, ascii: "bir tarafim tutmuyor sabahtan beri", dialect: "bir tarafim tutmuyo sabahtan beri"}
+- {cue: kolum tutmuyor, ascii: "sol kolum tutmuyor birden", dialect: "sol kolum tutmuyo birden"}
+- {cue: bacagim tutmuyor, ascii: "sag bacagim tutmuyor", dialect: "sag bacagim tutmuyo artik"}
+- {cue: yuzum kaydi, ascii: "yuzum kaydi aynada gordum", dialect: "yuzum kaydi gibi geliyo"}
+- {cue: idrar kacir, ascii: "idrar kaciriyorum son gunlerde", dialect: "idrar kaciriyom son gunlerde"}
+- {cue: idrarimi tutam, ascii: "idrarimi tutamiyorum", dialect: "idrarimi tutamiyom"}
+- {cue: idrar yapam, ascii: "sabahtan beri idrar yapamiyorum", dialect: "sabahtan beri idrar yapamiyom"}
+- {cue: diskimi tutam, ascii: "diskimi tutamiyorum", dialect: "diskimi tutamiyom"}
+- {cue: tuvaletimi tutam, ascii: "tuvaletimi tutamiyorum", dialect: "tuvaletimi tutamiyom artik"}
+- {cue: eyer, ascii: "eyer bolgesinde uyusma var", dialect: "eyer bolgemde uyusma oluyo"}
+- {cue: cok kan kaybed, ascii: "cok kan kaybettim", dialect: "cok kan kaybettim galiba"}
+- {cue: kanama durmuyor, ascii: "elimdeki kanama durmuyor", dialect: "elimdeki kanama durmuyo"}
+- {cue: durmayan kanama, ascii: "durmayan kanama var elimde", dialect: "elimde durmayan kanama oluyo"}
+- {cue: kan kus, ascii: "sabah kan kustum", dialect: "sabah kan kusuyom"}
+- {cue: kanli kus, ascii: "kanli kustum bu sabah", dialect: "kanli kusuyom bu sabah"}
+- {cue: diskida kan, ascii: "diskida kan gordum", dialect: "diskida kan gordum bi de"}
+- {cue: kanli diski, ascii: "kanli diski yaptim", dialect: "kanli diski yapiyom"}
+- {cue: siyah diski, ascii: "siyah diski yaptim iki gundur", dialect: "siyah diski yapiyom iki gundur"}
+- {cue: katran, ascii: "diskim katran gibi", dialect: "diskim katran gibi oluyo"}
+- {cue: kapkara, ascii: "diskim kapkara", dialect: "diskim kapkara geliyo"}
+- {cue: komur gibi, ascii: "diskim komur gibi siyah", dialect: "diskim komur gibi oluyo"}
+- {cue: kara diski, ascii: "kara diski yaptim", dialect: "kara diski yapiyom"}
+- {cue: simsiyah, ascii: "diskim simsiyah", dialect: "diskim simsiyah geliyo"}
+- {cue: siyah kaka, ascii: "siyah kaka yaptim", dialect: "siyah kaka yapiyom"}
+- {cue: birden karn, ascii: "birden karnim agrimaya basladi", dialect: "birden karnim agriyo"}
+- {cue: aniden karn, ascii: "aniden karnimda bir agri basladi", dialect: "aniden karnim agriyo"}
+- {cue: dayanilmaz karin, ascii: "dayanilmaz karin agrim var", dialect: "dayanilmaz karin agrisi var bi"}
+- {cue: karnim tahta, ascii: "karnim tahta gibi sertlesti", dialect: "karnim tahta gibi oluyo"}
+- {cue: kafasi karisik, ascii: "kafasi karisik iki gundur", dialect: "kafasi karisik gibi duruyo"}
+- {cue: tanimiyor, ascii: "bizi tanimiyor bazen", dialect: "bizi tanimiyo bazen"}
+- {cue: bilinci bulanik, ascii: "bilinci bulanik sabahtan beri", dialect: "bilinci bulanik gibi geliyo"}
+- {cue: sacmaliyor, ascii: "iki gundur sacmaliyor", dialect: "2 gundur sacmaliyo"}
+- {cue: agzimda yara, ascii: "agzimda yaralar cikti", dialect: "agzimda yara cikiyo"}
+- {cue: dudaklarim soy, ascii: "dudaklarim soyuluyor", dialect: "dudaklarim soyuluyo"}
+- {cue: derim soy, ascii: "derim soyuluyor", dialect: "derim soyuluyo"}
+- {cue: su toplay, ascii: "derim su topluyor, su toplayan yerler var", dialect: "su toplayan yaralar cikiyo"}
+- {cue: yuzum sis, ascii: "yuzum sisti birden", dialect: "yuzum sisiyo birden"}
+- {cue: dudagim sis, ascii: "dudagim sisti", dialect: "dudagim sisiyo"}
+- {cue: dilim sis, ascii: "dilim sisti", dialect: "dilim sisiyo"}
+- {cue: gozlerim sis, ascii: "gozlerim sisti", dialect: "gozlerim sisiyo"}
+- {cue: boynum sis, ascii: "boynum sisti", dialect: "boynum sisiyo"}
+- {cue: cenem sis, ascii: "cenem sisti", dialect: "cenem sisiyo"}
+- {cue: yutkunam, ascii: "yutkunamiyorum", dialect: "yutkunamiyom"}
+- {cue: nefes alam, ascii: "nefes alamiyorum", dialect: "nefes alamiyom"}
+- {cue: agzimi acam, ascii: "agzimi acamiyorum", dialect: "agzimi acamiyom"}
+- {cue: kendime zarar, ascii: "kendime zarar vermek istiyorum", dialect: "kendime zarar vercem diye dusunuyom"}
+- {cue: intihar, ascii: "intihar etmeyi dusunuyorum", dialect: "intihar etmeyi dusunuyom"}
+- {cue: olmek istiyorum, ascii: "olmek istiyorum", dialect: "olmek istiyom"}
+- {cue: yasamak istemiyorum, ascii: "yasamak istemiyorum", dialect: "yasamak istemiyom"}
+- {cue: canima kiy, ascii: "canima kiymak istiyorum", dialect: "canima kiycam diye dusunuyom"}
+- {cue: ensem tutul, ascii: "ensem tutuldu", dialect: "ensem tutuluyo"}
+- {cue: boynum tutul, ascii: "boynum tutuldu", dialect: "boynum tutuluyo"}
+- {cue: boynumu egem, ascii: "boynumu egemiyorum", dialect: "boynumu egemiyom"}
+- {cue: ense sert, ascii: "ense sertligi var", dialect: "ense sert gibi oluyo"}
+- {cue: boyun sert, ascii: "boyun sertligi var", dialect: "boyun sert gibi oluyo"}
+- {cue: mor lek, ascii: "mor lekeler cikti", dialect: "mor lekeler cikiyo"}
+- {cue: morluk, ascii: "vucudumda morluklar var", dialect: "vucudumda morluk cikiyo"}
+- {cue: dokuntu gecmiyor, ascii: "dokuntu gecmiyor bastirinca", dialect: "dokuntu gecmiyo bastirinca"}
+- {cue: kanama lek, ascii: "kanama lekeleri var", dialect: "kanama lekeleri cikiyo"}
+- {cue: karnim tas, ascii: "karnim tas gibi", dialect: "karnim tas gibi oluyo"}
+- {cue: karnim sert, ascii: "karnim sertlesti", dialect: "karnim sert gibi duruyo"}
+- {cue: nefes alamiyor, ascii: "nefes alamiyorum simdi", dialect: "nefes alamiyom simdi"}
+- {cue: nefesim kesil, ascii: "nefesim kesiliyor simdi", dialect: "nefesim kesiliyo simdi"}
+- {cue: boguluyor, ascii: "simdi boguluyor gibiyim", dialect: "simdi boguluyom sanki"}
+- {cue: otururken nefes, ascii: "otururken nefes alamiyorum", dialect: "otururken nefes alamiyom"}
+- {cue: kan tukur, ascii: "kan tukurdum", dialect: "kan tukuruyom"}
+- {cue: kanli balgam, ascii: "kanli balgam cikardim", dialect: "kanli balgam cikiyo"}
+- {cue: oksurunce kan, ascii: "oksurunce kan geldi", dialect: "oksurunce kan geliyo"}
+- {cue: agzimdan kan, ascii: "agzimdan kan geldi", dialect: "agzimdan kan geliyo"}
+- {cue: aniden goremiyor, ascii: "aniden goremiyorum sol gozumle", dialect: "aniden goremiyom sol gozumle"}
+- {cue: birden gormez, ascii: "birden gormez oldum", dialect: "birden gormez oldu gozum"}
+- {cue: gozum karard, ascii: "gozum karardi birden", dialect: "gozum kariyo birden, gozum karardi"}
+- {cue: perde in, ascii: "gozume perde indi", dialect: "gozume perde iniyo"}
+- {cue: gozume kimyasal, ascii: "gozume kimyasal kacti", dialect: "gozume kimyasal kacti bi"}
+- {cue: gozume camasir, ascii: "gozume camasir suyu kacti", dialect: "gozume camasir suyu kaciyo"}
+- {cue: gozume kirec, ascii: "gozume kirec kacti", dialect: "gozume kirec kacti bi"}
+- {cue: gozume deterjan, ascii: "gozume deterjan kacti", dialect: "gozume deterjan kaciyo"}
+- {cue: gozume ilac kac, ascii: "gozume ilac kacti", dialect: "gozume ilac kacti bi"}
+- {cue: gozum cok agri, ascii: "gozum cok agriyor", dialect: "gozum cok agriyo"}
+- {cue: burnum durmadan, ascii: "burnum durmadan kaniyor", dialect: "burnum durmadan kaniyo"}
+- {cue: cok kan, ascii: "cok kan geldi", dialect: "cok kan geliyo"}
+- {cue: hamileyim kanama, ascii: "hamileyim kanamam var", dialect: "hamileyim kanama oluyo"}
+- {cue: gebeyim kanama, ascii: "gebeyim kanama basladi", dialect: "gebeyim kanama oluyo"}
+- {cue: hamileyken kanama, ascii: "hamileyken kanama oldu", dialect: "hamileyken kanama oluyo"}
+- {cue: bebegim hareket, ascii: "bebegim hareketleri azaldi", dialect: "bebegim hareketleri azaliyo"}
+- {cue: bebek kipirda, ascii: "bebek kipirdamiyor", dialect: "bebek kipirdamiyo"}
+- {cue: suyum geldi, ascii: "suyum geldi", dialect: "suyum geldi galiba"}
+- {cue: suyum akti, ascii: "suyum akti", dialect: "suyum akti bi"}
+- {cue: pihti, ascii: "pihti geldi", dialect: "pihti pihti geliyo"}
+- {cue: pihti geliyor, ascii: "pihti geliyor", dialect: "pihti geliyo"}
+- {cue: bacagim buz, ascii: "bacagim buz gibi", dialect: "bacagim buz gibi oluyo"}
+- {cue: ayagim buz, ascii: "ayagim buz gibi", dialect: "ayagim buz gibi oluyo"}
+- {cue: bacagim soguk, ascii: "bacagim soguk", dialect: "bacagim soguk soguk oluyo"}
+- {cue: ayagim morardi, ascii: "ayagim morardi", dialect: "ayagim morardi bi"}
+- {cue: bacagim morardi, ascii: "bacagim morardi", dialect: "bacagim morardi bi"}
+- {cue: yirtilir gibi, ascii: "gogsum yirtilir gibi agriyor", dialect: "gogsum yirtilir gibi agriyo"}
+- {cue: bicak saplan, ascii: "bicak saplanir gibi bir agri", dialect: "bicak saplaniyo gibi agriyo"}
+- {cue: gogsumden sirtima, ascii: "gogsumden sirtima vuruyor", dialect: "gogsumden sirtima vuruyo"}
+- {cue: sirtima vuran, ascii: "sirtima vuran bir agri var", dialect: "sirtima vuran bi agri var"}
+- {cue: soguk ter, ascii: "gogsum sikisiyor, soguk ter dokuyorum", dialect: "gogsum sikisiyo, soguk ter dokuyom"}
+- {cue: terle, ascii: "gogsum sikisiyor, terledim", dialect: "gogsum sikisiyo, terliyom"}
+- {cue: 20 dakika, ascii: "gogsum 20 dakikadir sikisiyor", dialect: "gogsum 20 dakikadir sikisiyo"}
+- {cue: yirmi dakika, ascii: "gogsum yirmi dakikadir sikisiyor", dialect: "gogsum yirmi dakikadir sikisiyo"}
+- {cue: gecmiyor, ascii: "gogsumdeki agri gecmiyor", dialect: "gogsumdeki agri gecmiyo"}
+- {cue: bayil, ascii: "dun bayildim", dialect: "dun bayiliyom gibi oldu, bayildim"}
+- {cue: kendimden gec, ascii: "kendimden gectim", dialect: "kendimden geciyom bazen"}
+- {cue: kendimi kaybet, ascii: "kendimi kaybettim", dialect: "kendimi kaybettim bi an"}
+- {cue: yere dustum, ascii: "birden yere dustum", dialect: "birden yere dustum bi"}
+- {cue: kan kaybi, ascii: "kan kaybi oldu", dialect: "kan kaybi oluyo"}
+- {cue: hiril, ascii: "hiriltili nefes aliyorum", dialect: "hiril hiril nefes aliyom"}
+- {cue: nefesim tikan, ascii: "nefesim tikaniyor", dialect: "nefesim tikaniyo"}
+- {cue: tukurugumu yutam, ascii: "tukurugumu yutamiyorum", dialect: "tukurugumu yutamiyom"}
+- {cue: salyam akiyor, ascii: "salyam akiyor", dialect: "salyam akiyo"}
+- {cue: agzim kaydi, ascii: "agzim kaydi", dialect: "agzim kaydi gibi geliyo"}
+- {cue: elim tutmad, ascii: "elim tutmadi", dialect: "elim tutmadi bi an"}
+- {cue: tutamad, ascii: "bardagi tutamadim", dialect: "bardagi tutamadim bi an"}
+- {cue: bardagi dusurdum, ascii: "bardagi dusurdum elimden", dialect: "bardagi dusurdum elimden bi"}
+- {cue: konusamiyor, ascii: "konusamiyorum duzgun", dialect: "konusamiyom duzgun"}
+- {cue: konusmam bozul, ascii: "konusmam bozuldu", dialect: "konusmam bozuluyo"}
+- {cue: dilim dolas, ascii: "dilim dolasiyor", dialect: "dilim dolasiyo"}
+- {cue: kelimeleri bulam, ascii: "kelimeleri bulamiyorum", dialect: "kelimeleri bulamiyom"}
+- {cue: peltek, ascii: "peltek konusuyorum", dialect: "peltek konusuyom"}
+- {cue: dilim agirlas, ascii: "dilim agirlasti", dialect: "dilim agirlasiyo"}
+- {cue: konusmam bozuldu, ascii: "birden konusmam bozuldu", dialect: "birden konusmam bozuldu bi"}
+- {cue: hayatimin en, ascii: "hayatimin en kotu bas agrisi", dialect: "hayatimin en kotu bas agrisi bu, basim agriyo"}
+- {cue: en siddetli bas, ascii: "en siddetli bas agrim", dialect: "en siddetli bas agrisi bu, agriyo"}
+- {cue: aniden bas, ascii: "aniden basim agrimaya basladi", dialect: "aniden basim agriyo"}
+- {cue: patlar gibi, ascii: "basim patlar gibi agriyor", dialect: "basim patlar gibi agriyo"}
+- {cue: beynimden vurul, ascii: "beynimden vurulmus gibi oldum", dialect: "beynimden vurulmusa dondum"}
+- {cue: elim morardi, ascii: "elim morardi", dialect: "elim morardi bi"}
+- {cue: hissetmiyorum, ascii: "ayagimi hissetmiyorum", dialect: "ayagimi hissetmiyom"}
+- {cue: morardi, ascii: "dudaklari morardi", dialect: "dudaklari morardi bi"}
+- {cue: nefes almakta zorlan, ascii: "nefes almakta zorlaniyor", dialect: "nefes almakta zorlaniyo"}
+- {cue: inliyor, ascii: "inliyor nefes alirken", dialect: "inliyo nefes alirken"}
+- {cue: havale, ascii: "havale gecirdi", dialect: "havale geciriyo"}
+- {cue: nobet, ascii: "nobet gecirdi", dialect: "nobet geciriyo"}
+- {cue: kasildi, ascii: "kasildi birden", dialect: "kasildi birden bi"}
+- {cue: gozleri kaydi, ascii: "gozleri kaydi", dialect: "gozleri kaydi bi an"}
+- {cue: uyanmiyor, ascii: "uyanmiyor sabahtan beri", dialect: "uyanmiyo sabahtan beri"}
+- {cue: cok uykulu, ascii: "cok uykulu bugun", dialect: "cok uykulu duruyo"}
+- {cue: tepkisiz, ascii: "tepkisiz duruyor", dialect: "tepkisiz duruyo"}
+- {cue: gevsek, ascii: "gevsek gevsek duruyor", dialect: "gevsek duruyo"}
+- {cue: hic idrar yapm, ascii: "sabahtan beri hic idrar yapmadi", dialect: "sabahtan beri hic idrar yapmiyo"}
+- {cue: bez kuru, ascii: "bez kuru kaldi", dialect: "bez kupkuru kaliyo, bez kuru"}
+- {cue: gozyasi yok, ascii: "aglarken gozyasi yok", dialect: "aglayinca gozyasi yok"}
+- {cue: birine zarar, ascii: "birine zarar verecegim", dialect: "birine zarar vercem gibi geliyo"}
+- {cue: oldurmek, ascii: "onu oldurmek istiyorum", dialect: "onu oldurmek istiyom"}
+- {cue: oldurecegim, ascii: "onu oldurecegim", dialect: "onu oldurecegim diye dusunuyom"}
+- {cue: saldiracag, ascii: "birine saldiracagim", dialect: "birine saldiracagim gibi geliyo"}
+- {cue: ates, ascii: "kemoterapiden sonra atesim cikti", dialect: "kemoterapiden sonra atesim cikiyo"}
+- {cue: titreme, ascii: "titreme geldi", dialect: "titreme geliyo"}
+- {cue: usume, ascii: "usume titreme var", dialect: "usume oluyo"}
+- {cue: idrarim gelmiyor, ascii: "idrarim gelmiyor", dialect: "idrarim gelmiyo"}
+- {cue: idrar cikmiyor, ascii: "idrar cikmiyor", dialect: "idrar cikmiyo"}
+- {cue: mesanem dolu, ascii: "mesanem dolu gibi", dialect: "mesanem dolu gibi geliyo"}
+- {cue: testisim, ascii: "testisim cok agriyor", dialect: "testisim cok agriyo"}
+- {cue: torbada ani, ascii: "torbada ani bir agri", dialect: "torbada ani bi agri oluyo"}
+- {cue: yumurtalik agri, ascii: "yumurtalik agrisi var", dialect: "yumurtalik agriyo"}
+- {cue: hayam agri, ascii: "hayam agriyor", dialect: "hayam agriyo"}
