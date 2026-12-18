@@ -109,6 +109,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r22, cue matching and story reader (rules only):** the decision tables' alert, hypothesis and
+  cover cues are matched on the folded text and on its written form (`normalise_tr`), each cue also in its
+  spoken forms ("sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo", "kaybed" → "kaybettim"); deny
+  cues are unchanged. A no word or a child word inside a signed alert cue ("gozyasi yok", "bebegim hareket")
+  no longer hides it. The confusion told "2 gundur sacmaliyo, bizi tanimiyo" pre-alerts staff in the story
+  turn (the `drowsy_confused` cue guard knows the signed stems). A story eval covers every alert cue of every
+  table in an ASCII and a dialect form. Story reader: the start told after a known condition ("astimim var 3
+  gundur cok kotu") and never a rate ("2 saatte bi"); the told illness list by its lexicon name ("Astım");
+  no joint swelling from a head swelling ("alninda sislik"); own vomiting (`uro_nausea`) and a pink or red
+  urine (`abd_red_urine`); orthopnoea ("oturarak uyuyorum", "geceleri yatamıyom") and an own past heart
+  attack (`heart_history`); the reliever every N hours (about 7 × 16 / N a week) and this week's night
+  wakings; a medicine that ran out ("vardı o bitti") is no current medicine and a stopped cortisone inhaler
+  is the controller stopped. A reply to the head-strike questions never tells the faint before the fall.
 - **Sim review r21, story reader and normaliser (rules only):** "sol bogrum" (my left flank) is the sided flank
   option of pack revision 17 (`sol_yan`/`sag_yan`), never a chest pain or the chest site, and the normaliser
   shows it "sol böğrüm"; the dialect chest "bagrim" shows "göğsüm" (the unsided "boğrum" keeps its signed chest

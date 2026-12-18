@@ -233,3 +233,29 @@ cases:
     turns: ["annem icin yaziyorum, 82 yasinda. dunden beri kafasi karisik, bi an beni tanimadi bile. cok korktuk"]
     expect: {told: {sex: kadin}}
     tags: [story_cue, colloquial]
+  # Sim review r22 (C6, C8, C9, C10, C14, C15): story facts the rules dropped or misread.
+  - id: r22-01
+    department: uroloji
+    turns: ["dunden beri sol bogrum cok agriyo, dalga dalga geliyo, durup durup tutuyo", "agri asagi kasiga dogru iniyo. iki kere de kustum", "bi de bu sabah cisim pembe gibiydi, ates yok"]
+    expect: {told: {pain_sites: [sol_yan], uro_nausea: "yes", abd_red_urine: "yes", fever_present: "no"}}
+    tags: [story_cue, later, colloquial]
+  - id: r22-02
+    department: gogus_hastaliklari
+    turns: ["astimim var 3 gundur cok kotu, nefes alamiyorum gibi. ventolin ise yaramiyo artik", "2 saatte bi sikiyorum ventolini gecmiyo. bu hafta 3 kere gece nefessiz uyandim", "bi de oksuruk var. kortizonlu bi spreyim vardi o bitti 2 hafta once"]
+    expect: {told: {chronic_illness_list: "Astım", reliever_failing: "yes", reliever_per_week: 56, night_waking_per_week: 3, controller_inhaler: "no", cough_present: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r22-03
+    department: kardiyoloji
+    turns: ["3 haftadır bacaklarım şişti, biraz yürüyünce nefesim daralıyo", "geceleri yatamıyom, oturarak uyuyorum. bazen gece bogulur gibi uyaniyom, kalkıp pencereyi açıyom", "4 kilo aldim bu arada. 5 sene önce kalp krizi geçirdim, aspirin, lasix kullanıyom"]
+    expect: {told: {leg_swelling: "yes", orthopnea: "yes", pnd: "yes", weight_gain: "yes", heart_history: [heart_attack]}}
+    tags: [story_cue, later, colloquial]
+  - id: r22-04
+    department: ortopedi
+    turns: ["merhaba annem icin yaziyorum, 78 yasinda. bu sabah halıya takilip dustu, bilegi agriyo sol bilegi", "bi de dusunce kafasini masaya carpti, alninda sislik var biraz. kan sulandirici kullaniyo coumadin"]
+    expect: {told: {recent_injury: "yes", fall_head_strike: "yes"}, not_told: [joint_swelling]}
+    tags: [story_cue, later, colloquial]
+  - id: r22-05
+    department: ortopedi
+    turns: ["dun basketbol oynarken sag bilegimi burktum, ayagim ters dondu sanki", "simdi baya sisti, biraz da morardi. basabiliyorum ama zor, topallayarak yuruyorum. dun aksam buz koydum"]
+    expect: {told: {recent_injury: "yes", joint_swelling: "yes"}}
+    tags: [story_cue, later, colloquial]

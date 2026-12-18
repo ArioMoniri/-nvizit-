@@ -577,7 +577,10 @@ def is_medicine_item(item_id: str, labels: Iterable[str] = ()) -> bool:
 #: A clause about an allergy ("penisilin alerjim var", "aspirin dokunuyor"), never a medicine taken.
 _ALLERGY = ("alerj", "dokun")
 #: A medicine no longer taken ("eskiden … içerdim", "bıraktım", "doktor kesti").
-_STOPPED = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden|kesti\w*|kestim\w*|kesildi\w*)$")
+#: Sim review r22 C15: a medicine that ran out ("spreyim vardı o bitti", "ilacım bitmişti") is stopped too.
+_STOPPED = re.compile(
+    r"^(?:birak\w*|eskiden|eskden|onceden|kesti\w*|kestim\w*|kesildi\w*|bitti\w*|bitmis\w*)$"
+)
 #: A use verb in the rules fill (R7-M2): "ilaç kullanıyorum" without a named drug is still a medicine.
 _USE = "kullan"
 
@@ -1787,6 +1790,8 @@ def cue_facts_from_narrative(
         out.setdefault(item_id, found)
     for item_id, found in _r21_story_cues(text, specs, pediatric, before, reply, said).items():
         out.setdefault(item_id, found)
+    for item_id, found in _r22_story_cues(text, specs, pediatric).items():
+        out.setdefault(item_id, found)
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
@@ -2481,17 +2486,39 @@ def _reliever_count(words: list[str]) -> int | None:
         words = words[now[-1] + 1 :]  # "eskiden ayda bir iki kere … şimdi haftada 4 5 kere": the now part
     if any(w in _LONG_AGO for w in words):
         return None
+    rate = _reliever_rate(words)
     period = next((_PER_WEEK[w] for w in words if w in _PER_WEEK), None)
     if period is None:
-        return None
+        return rate
     nums = [n for n in _numbers(words) if not n.typo and float(n.value).is_integer()]
     counted = [n for n in nums if n.end < len(words) and words[n.end] in _TIMES]
     if not counted:
-        return None
+        return rate
     last = counted[0]
     before = next((n for n in nums if n.end == last.start), None)  # "4 5 kere": the range's low end
     value = int(max(last.value, before.value if before else 0)) * period
-    return value if 0 <= value <= _RELIEVER_MAX else None
+    if not 0 <= value <= _RELIEVER_MAX:
+        return rate
+    return max(value, rate or 0)  # sim review r22 C14: "2 saatte bir, günde 10 kere": the higher count
+
+
+#: Sim review r22 C14: the waking hours of a day, for a reliever used "every N hours".
+_WAKING_HOURS = 16
+
+
+def _reliever_rate(words: list[str]) -> int | None:
+    """Sim review r22 C14: the puffs a week of a reliever used "every N hours" ("2 saatte bi sıkıyorum":
+    7 × 16 / 2 = 56, over the waking hours), or None; None too above the item's bound ("saatte bir":
+    asked, never guessed)."""
+    for k, w in enumerate(words):
+        if w != "saatte" or k == 0 or k + 1 >= len(words) or words[k + 1] not in ("bir", "bi", "1"):
+            continue
+        hours = next((n.value for n in _numbers(words[:k]) if n.end == k and not n.typo), None)
+        if hours is None or hours <= 0:
+            return None
+        value = round(7 * _WAKING_HOURS / hours)
+        return value if value <= _RELIEVER_MAX else None
+    return None
 
 
 def _inhaler_named(words: list[str]) -> bool:
@@ -2525,6 +2552,7 @@ def _r17_story_cues(
     inhaler_told = any(_inhaler_named(w) for w in context)
     activities: list[str] = []
     span: tuple[int, int] | None = None
+    reliever: tuple[int, int, int] | None = None
     for start, end, words in own:
         night = any(x.startswith(_NIGHT) for x in words)
         if kind("nocturia") == "yes_no" and night and not any(tr_negative_verb(x) for x in words):
@@ -2541,8 +2569,8 @@ def _r17_story_cues(
             _inhaler_named(words) or (inhaler_told and any(x.startswith(_INHALER_USE) for x in words))
         ):
             count = _reliever_count(words)
-            if count is not None:
-                put("reliever_per_week", count, start, end)
+            if count is not None and (reliever is None or count > reliever[0]):
+                reliever = (count, start, end)  # sim review r22 C14: the higher count said in the story
         if kind("aggravating_activity") == "multi_choice" and any(_WORSE.match(x) for x in words):
             codes = _codes(wanted["aggravating_activity"])
             named = [
@@ -2554,6 +2582,8 @@ def _r17_story_cues(
                 if code not in activities:
                     activities.append(code)
                     span = (span[0], end) if span else (start, end)
+    if reliever is not None:
+        put("reliever_per_week", *reliever)
     if activities and span:
         put("aggravating_activity", activities, *span)
 
@@ -2576,7 +2606,9 @@ _CONTROLLER = (
     "seroflo",
 )
 _CONTROLLER_COLOUR = ("turuncu", "mor", "kirmizi", "pembe", "kahverengi", "beyaz")
-_STOPPED_USE = re.compile(r"^birak(?:t|m|ti|tim|mis|iyor|tik)\w*$")
+_STOPPED_USE = re.compile(r"^(?:birak(?:t|m|ti|tim|mis|iyor|tik)\w*|bitti\w*|bitmis\w*)$")
+#: Sim review r22 C15: a cortisone inhaler ("kortizonlu sprey") is a controller; cortisone tablets are not.
+_SPRAY = ("sprey", "spirey", "ispirey", "inhaler", "pompa", "fisfis")
 _RELIEVER_NAMED = ("ventol", "vental", "salbutamol", "mavi")
 #: An emergency visit ("acile gittim", "acile kaldırdılar", "acilde yattım").
 _EMERGENCY = ("acil",)
@@ -2610,6 +2642,28 @@ def _sentences(text: str) -> Iterable[tuple[int, int, str]]:
             yield pos, end, text[pos:end]
         if m:
             pos = m.end()
+
+
+def _this_week_nights(words: list[str]) -> int | None:
+    """Sim review r22 C14: the nights this week the patient woke breathless or coughing ("bu hafta 3 kere
+    gece nefessiz uyandım", "bu hafta 2 gece öksürükten uyandım"): a count of 0 to 7 said with "bu hafta",
+    a night word and a night symptom in the clause; None otherwise."""
+    at = next((k for k in range(len(words) - 1) if words[k] == "bu" and words[k + 1] == "hafta"), None)
+    if at is None or not any(x.startswith(_NIGHT_SYMPTOM) for x in words):
+        return None
+    if not any(x.startswith("gece") for x in words):
+        return None
+    rest = words[at + 2 :]
+    counts = [
+        n
+        for n in _numbers(rest)
+        if not n.typo and float(n.value).is_integer() and n.end < len(rest)
+        if rest[n.end] in _TIMES or rest[n.end].startswith("gece")
+    ]
+    if not counts:
+        return None
+    count = int(counts[0].value)
+    return count if 0 <= count <= 7 else None
 
 
 def _r18_story_cues(
@@ -2652,6 +2706,10 @@ def _r18_story_cues(
                 put("ha_valsalva", "yes", start, end)
         if headache_told and kind("ha_nausea") == "yes_no" and _any(words, (*_NAUSEA, ("bulaniy",))):
             put("ha_nausea", "yes", start, end)
+        this_week = _this_week_nights(words)
+        if kind("night_waking_per_week") == "number" and this_week is not None:
+            # Sim review r22 C14: "bu hafta 3 kere gece nefessiz uyandım" (this week's nights).
+            put("night_waking_per_week", this_week, start, end)
         if kind("night_waking_per_week") == "number" and "haftada" in words:
             at = words.index("haftada")
             nights = [
@@ -2667,7 +2725,9 @@ def _r18_story_cues(
                 if 0 <= count <= 7:
                     put("night_waking_per_week", count, start, end)
         if kind("controller_inhaler") == "yes_no" and any(_STOPPED_USE.match(x) for x in words):
-            controller = any(x.startswith(_CONTROLLER) or x in _CONTROLLER_COLOUR for x in words)
+            controller = any(x.startswith(_CONTROLLER) or x in _CONTROLLER_COLOUR for x in words) or (
+                any(x.startswith("kortizon") for x in words) and any(x.startswith(_SPRAY) for x in words)
+            )
             reliever = any(x.startswith(_RELIEVER_NAMED) for x in words)
             if controller and not reliever and not any(x.startswith("sigara") for x in words):
                 if inhaler_told or _inhaler_named(words) or any(x.startswith(_CONTROLLER) for x in words):
@@ -3171,6 +3231,58 @@ def _rest_minutes(words: list[str]) -> int | None:
     if any(w.startswith(("saatlerdir", "saatlerce")) for w in words):
         return 60
     return _minutes(words)
+
+
+#: Sim review r22 C10: orthopnoea in other words: "oturarak uyuyorum", "geceleri yatamıyom", "kalkıp
+#: pencereyi açıyom" (the review's cue; a sign of breathlessness lying down, checked by the patient, P2).
+_SITTING = re.compile(r"^oturarak$")
+_SLEEP = re.compile(r"^uyu(?:y|yo|r|dum|rum)\w*$")
+_UP_TO_WINDOW = re.compile(r"^kalk(?:ip|iyo|ar|ip)\w*$")
+#: Sim review r22 C10: an own heart attack in the past ("kalp krizi geçirdim", "kalp krizim oldu"); the
+#: third person ("geçirdi") only in a story written for the patient. Never now ("geçiriyorum"), denied
+#: (``_own_words``), feared or asked.
+_HAD_OWN = re.compile(r"^gecir(?:dim|mistim|misim|dik)$")
+_HAD_THIRD = re.compile(r"^gecir(?:di|mis|misti)$")
+
+
+def _r22_story_cues(
+    text: str, specs: list[Mapping[str, Any]], pediatric: bool
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r22 C10: told facts the rules dropped, from the patient's own clauses (never denied,
+    someone else's or reported), only for items of the department's pack (``specs``), pending told facts
+    for the patient's check (P2):
+
+    - ``orthopnea`` "yes": "oturarak uyuyorum", a night word with "yatamıyom", "kalkıp pencere…";
+    - ``heart_history`` ["heart_attack"]: "5 sene önce kalp krizi geçirdim" (the told words keep the
+      timing), where the option is the pack's."""
+    by_id = {str(c["item_id"]): c for c in specs if not c.get("derived_from") and not c.get("red_flag")}
+    out: dict[str, tuple[str, Any, int, int]] = {}
+    for start, end, words in _clauses(text):
+        if not _own_words(words, pediatric) or _fear(words, text[start:end]):
+            continue
+        if any(_QUESTION.match(w) or _NO_QUESTION.match(w) for w in words):
+            continue
+        sitting = any(
+            _SITTING.match(w) and k + 1 < len(words) and _SLEEP.match(words[k + 1])
+            for k, w in enumerate(words)
+        )
+        night_flat = any(_NIGHT_WORD.match(w) for w in words) and any(_LIE_FLAT_NOT.match(w) for w in words)
+        window = any(
+            _UP_TO_WINDOW.match(w) and k + 1 < len(words) and words[k + 1].startswith("pencere")
+            for k, w in enumerate(words)
+        )
+        if (sitting or night_flat or window) and by_id.get("orthopnea", {}).get("kind") == "yes_no":
+            out.setdefault("orthopnea", ("orthopnea", "yes", start, end))
+        spec = by_id.get("heart_history")
+        if spec is not None and spec.get("kind") == "multi_choice" and "heart_attack" in _codes(spec):
+            heart = _has(words, ("kalp", "kriz"))
+            had = any(_HAD_OWN.match(w) or (pediatric and _HAD_THIRD.match(w)) for w in words) or any(
+                w == "krizim" and k + 1 < len(words) and words[k + 1] in ("oldu", "olmustu")
+                for k, w in enumerate(words)
+            )
+            if heart and had and not any(w.startswith(_NO_HEDGE) for w in words):
+                out.setdefault("heart_history", ("heart_history", ["heart_attack"], start, end))
+    return out
 
 
 def _r21_story_cues(
@@ -3737,6 +3849,23 @@ def peak_from_reply(text: str, answered: Any, low: float = 0, high: float = 10) 
     return int(best) if float(best).is_integer() else best
 
 
+#: Sim review r22 C11: the faint *before* the fall (``fall_fainted``) and the head-strike questions whose
+#: "bayılmadı" is about the blow, never about the fall's cause; a reply's words for the fall's cause.
+FALL_FAINTED_ITEM = "fall_fainted"
+_HEAD_STRIKE_ITEMS = frozenset(
+    {
+        "fall_head_strike",
+        "head_injury_loc",
+        "head_injury_drowsy",
+        "head_injury_vomiting",
+        "head_injury_headache",
+    }
+)
+_FAINT_BEFORE_FALL = re.compile(
+    r"\bdusmeden\b|\b(?:ondan|bu yuzden|o yuzden|bundan)(?: dolayi)? dus|\bdolayi dus"
+)
+
+
 def reply_facts_from_text(
     text: str,
     specs: Iterable[Mapping[str, Any]],
@@ -3763,6 +3892,12 @@ def reply_facts_from_text(
     for item_id, value, start, end in cue_facts_from_narrative(text, specs, pediatric, story, reply=True):
         if item_id not in CUE_RED_FLAGS:
             out[item_id] = (item_id, value, [(start, end)])
+    if FALL_FAINTED_ITEM in out and (
+        answered in _HEAD_STRIKE_ITEMS or not _FAINT_BEFORE_FALL.search(fold(text))
+    ):
+        # Sim review r22 C11: "hayır bayılmadı" to the head-strike questions (fainting after the blow) says
+        # nothing of a faint before the fall; a reply tells that one only in its own words ("düşmeden önce").
+        del out[FALL_FAINTED_ITEM]
     if answered != MEDICINES_ITEM and not is_medicine_item(answered):
         for item_id, value, spans in medicine_facts_from_narrative(text, specs, pediatric, lexicon):
             out.setdefault(item_id, (item_id, value, spans))

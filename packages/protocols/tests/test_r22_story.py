@@ -5,6 +5,14 @@ decision tables.
 - C1: the decision tables' alert and hypothesis cues are matched on the folded text and on the folded
   normalised text (``normalise_tr``: "sacmaliyo" → "sacmaliyor"), and a hypothesis cue written as a
   participle ("kasiga vuran") also matches its progressive ("kasiga vuruyo"). Deny cues are untouched.
+- C6: the start told after a known condition ("astimim var 3 gundur cok kotu") is the complaint's; a rate
+  ("2 saatte bi") is no start; the told illness list is the lexicon's name ("Astım").
+- C8: a head swelling ("alninda sislik") is no joint swelling; "ayak bileği" is the foot, never a wrist.
+- C9: own vomiting is ``uro_nausea``; a pink or red urine is ``abd_red_urine``.
+- C10: orthopnoea in other words; an own past heart attack is ``heart_history`` ["heart_attack"].
+- C11: a reply to the head-strike questions never tells the faint before the fall (``fall_fainted``).
+- C14: the reliever every N hours and this week's night wakings are told numbers.
+- C15: a medicine that ran out or was stopped is no current medicine.
 """
 
 from __future__ import annotations
@@ -16,11 +24,14 @@ from conftest import REPO_PACKS
 from test_r14_facts import _specs
 
 from onvizit_protocols.decision_model import alert_cues, load_tables, match_alerts, match_cues
+from onvizit_protocols.medicines import load_lexicons
 from onvizit_protocols.narrative_fill import (
     alert_fact_from_narrative,
     cue_facts_from_narrative,
+    medicine_facts_from_narrative,
     onset_facts_from_narrative,
     proxy_story,
+    reply_facts_from_text,
     site_facts_from_text,
 )
 
@@ -46,6 +57,13 @@ def told_story(dept: str, turns: list[str], pediatric: bool | None = None) -> di
             out.setdefault(item, value)
         before = f"{before}\n{text}"
     return out
+
+
+def reply_items(dept: str, story: str, answered: str, text: str) -> dict[str, Any]:
+    """What a question-phase reply volunteers for other items, as the API reads it."""
+    specs = [s for s in _specs(dept) if s["item_id"] != answered and not s.get("red_flag")]
+    found = reply_facts_from_text(text, specs, proxy_story(story), story, None, answered)
+    return {item: value for item, value, _ in found}
 
 
 # --------------------------------------------------------------------------- C1
@@ -277,3 +295,177 @@ def test_c9_no_red_urine_when_denied_unsure_or_not_the_urine(text: str) -> None:
 
 def test_c9_no_red_urine_outside_the_packs_that_have_it() -> None:
     assert "abd_red_urine" not in told_story("pediatri", ["idrari kirmizi geldi"], pediatric=True)
+
+
+# --------------------------------------------------------------------------- C10
+
+P6 = [
+    "3 haftadır bacaklarım şişti, biraz yürüyünce nefesim daralıyo",
+    "geceleri yatamıyom, oturarak uyuyorum. bazen gece bogulur gibi uyaniyom, kalkıp pencereyi açıyom",
+    "4 kilo aldim bu arada. 5 sene önce kalp krizi geçirdim, aspirin, lasix kullanıyom",
+]
+
+
+def test_c10_the_r22_heart_failure_story_tells_orthopnea_and_the_old_heart_attack() -> None:
+    found = told_story("kardiyoloji", P6)
+    # Live: orthopnea asked again ("dedim ya oturarak uyuyorum"), the heart attack asked again.
+    assert found.get("orthopnea") == "yes", found
+    assert found.get("pnd") == "yes"
+    assert found.get("heart_history") == ["heart_attack"], found
+
+
+def test_c10_the_heart_attack_keeps_its_timing_in_the_told_words() -> None:
+    facts = {
+        f[0]: f for f in cue_facts_from_narrative(P6[2], _specs("kardiyoloji"), False, "\n".join(P6[:2]))
+    }
+    _, value, start, end = facts["heart_history"]
+    assert value == ["heart_attack"] and "5 sene önce" in P6[2][start:end]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["oturarak uyuyorum artik", "geceleri yatamiyorum", "gece yatamiyom nefesim daraliyo", "oturarak uyuyom"],
+)
+def test_c10_orthopnea_wordings(text: str) -> None:
+    assert told_story("kardiyoloji", [text], pediatric=False).get("orthopnea") == "yes"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "oturarak calisiyorum",
+        "gece uyuyamiyorum stresten",
+        "yatamiyorum degil, rahat yatiyorum",
+        "esim oturarak uyuyor",
+    ],
+)
+def test_c10_no_orthopnea_without_its_words(text: str) -> None:
+    assert told_story("kardiyoloji", [text], pediatric=False).get("orthopnea") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["5 sene once kalp krizi gecirdim", "kalp krizi gecirmistim 2019da", "bir kere kalp krizim oldu"],
+)
+def test_c10_an_own_heart_attack_is_the_history(text: str) -> None:
+    assert told_story("kardiyoloji", [text], pediatric=False).get("heart_history") == ["heart_attack"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "babam kalp krizi gecirdi",
+        "kalp krizi geciriyorum galiba",
+        "kalp krizi mi geciriyorum",
+        "kalp krizi gecirmedim",
+        "kalp krizi gecirmekten korkuyorum",
+    ],
+)
+def test_c10_no_heart_attack_history_from_a_relative_a_fear_or_now(text: str) -> None:
+    assert told_story("kardiyoloji", [text], pediatric=False).get("heart_history") is None
+
+
+def test_c10_no_heart_history_outside_the_packs_that_have_it() -> None:
+    assert "heart_history" not in told_story("ortopedi", ["5 sene once kalp krizi gecirdim"], pediatric=False)
+
+
+# --------------------------------------------------------------------------- C11
+
+P1_STORY = "\n".join(P1)
+
+
+def test_c11_the_r22_loc_reply_tells_nothing_of_the_faint_before_the_fall() -> None:
+    # Live: "hayir bayilmadi" to the head-strike LOC question became "Düşmeden önce bayılma: Hayır".
+    assert "fall_fainted" not in reply_items("ortopedi", P1_STORY, "head_injury_loc", "hayir bayilmadi")
+    assert "fall_fainted" not in reply_items("ortopedi", P1_STORY, "head_injury_loc", "hayir bayilmadim")
+
+
+def test_c11_a_reply_tells_the_faint_before_the_fall_only_in_its_own_words() -> None:
+    got = reply_items("ortopedi", P1_STORY, "pain_sites", "dusmeden once bayilmadi, ayagi takildi")
+    assert got.get("fall_fainted") == "no", got
+    assert "fall_fainted" not in reply_items("ortopedi", P1_STORY, "pain_sites", "bayilmadi ama agriyo")
+
+
+def test_c11_the_story_still_tells_it() -> None:
+    assert told_story("ortopedi", ["merdivenden dustum, bayilmadim ayagim kaydi"]).get("fall_fainted") == "no"
+
+
+# --------------------------------------------------------------------------- C14
+
+
+def test_c14_the_r22_reliever_and_night_counts_are_told() -> None:
+    found = told_story("gogus_hastaliklari", P5)
+    # Live: both asked again; the reliever read as "2 kez".
+    assert found.get("night_waking_per_week") == 3, found
+    assert found.get("reliever_per_week") == 56, found
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("ventolini 2 saatte bi sikiyorum", 56),
+        ("ventolin gunde 10 kere sikiyorum", 70),
+        ("ventolini 4 saatte bir kullaniyorum", 28),
+        ("ventolini haftada 3 kere sikiyorum", 3),
+        ("ventolini 2 saatte bir, gunde 10 kere falan sikiyorum", 70),
+    ],
+)
+def test_c14_reliever_rates_are_counts_a_week(text: str, count: int) -> None:
+    assert told_story("gogus_hastaliklari", [text], pediatric=False).get("reliever_per_week") == count
+
+
+@pytest.mark.parametrize("text", ["ventolini saatte bir sikiyorum", "ventolini yarim saatte bir sikiyorum"])
+def test_c14_a_rate_beyond_the_items_bounds_is_asked(text: str) -> None:
+    assert told_story("gogus_hastaliklari", [text], pediatric=False).get("reliever_per_week") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("bu hafta 3 kere gece nefessiz uyandim", 3),
+        ("bu hafta 2 gece oksurukten uyandim", 2),
+        ("haftada 3 gece hiriltiyla uyaniyorum", 3),
+    ],
+)
+def test_c14_night_waking_counts(text: str, count: int) -> None:
+    assert told_story("gogus_hastaliklari", [text], pediatric=False).get("night_waking_per_week") == count
+
+
+@pytest.mark.parametrize(
+    "text", ["bu hafta 3 kere doktora gittim", "gecen ay 3 kere gece uyandim", "bu hafta 9 kere gece uyandim"]
+)
+def test_c14_no_night_count_without_this_week_a_night_or_in_bounds(text: str) -> None:
+    assert told_story("gogus_hastaliklari", [text], pediatric=False).get("night_waking_per_week") is None
+
+
+# --------------------------------------------------------------------------- C15
+
+
+def test_c15_the_r22_steroid_inhaler_that_ran_out_is_no_current_medicine() -> None:
+    lex = load_lexicons()
+    facts = medicine_facts_from_narrative(P5[2], _specs("gogus_hastaliklari"), False, lex)
+    assert facts == [], facts
+    # It is told as the controller stopped instead (pending, P2).
+    assert told_story("gogus_hastaliklari", [P5[2]], pediatric=False).get("controller_inhaler") == "no"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "tansiyon ilacim bitti, alamadim",
+        "coraspin kullaniyordum doktor kesti",
+        "aspirini biraktim",
+        "ilacim bitmisti",
+    ],
+)
+def test_c15_a_stopped_medicine_is_no_current_medicine(text: str) -> None:
+    lex = load_lexicons()
+    assert medicine_facts_from_narrative(text, _specs("dahiliye"), False, lex) == []
+
+
+def test_c15_a_current_medicine_beside_a_stopped_one_is_kept() -> None:
+    lex = load_lexicons()
+    facts = {
+        i: v for i, v, _ in medicine_facts_from_narrative(P5[0], _specs("gogus_hastaliklari"), False, lex)
+    }
+    assert facts.get("current_medicines") == "yes" and "ventolin" in str(facts.get("medicine_list")).lower()
