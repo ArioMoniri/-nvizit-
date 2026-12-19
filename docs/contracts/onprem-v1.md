@@ -9,7 +9,10 @@ The owner decisions of 2026-12-19 are applied throughout:
 - Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
 - The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
   questions.
-- The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet.
+- The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet. It is a GPU pod under the
+  owner's control: root and a service manager are there, and nothing here needs either. The database is handed
+  over empty; our migrations create every object, so the login the pod runs as owns the tables. The C library is
+  not known in advance: `onvizitctl preflight` detects it and compares it with what the installed wheels need.
 - The pre-visit row has plain readable columns. The owner's service reads it with SQL. Protection is database
   roles and disk encryption on the pod, not per-record sealing.
 - Onboarding asks for the TC number only.

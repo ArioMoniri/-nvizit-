@@ -148,6 +148,11 @@ The append-only trigger on `previsit_revision` is switched off inside the transa
 ends. That needs the owner of the table and locks the table against every other writer for the length of the
 run. A user that is not the owner is refused and nothing changes.
 
+On the pod the owner is the login the pod runs as: the database is handed over empty and `onvizitctl migrate`
+creates every object in it (owner decision 67). That login needs to be neither a superuser nor allowed to create
+roles. `onvizitctl migrate` and the health check `database.owner` fail when a pre-visit table belongs to another
+login.
+
 Limits of the procedure, stated plainly:
 
 - The sessions' own tables (`events`, `pii_vault`, the consent ledger) are write-once and are not changed. After
