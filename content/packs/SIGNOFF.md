@@ -1018,7 +1018,10 @@ checks file is 1.3.0 of revision 20). Item 4, the 16-waking-hours expectations t
 "4 saatte bir" 28 → 42; "her saat" stays the item's maximum, 100),
 `test_r22_story.py::test_c14_the_r22_reliever_and_night_counts_are_told` (56 → 84) and
 `test_r22_story.py::test_c14_reliever_rates_are_counts_a_week` ("2 saatte bi" 56 → 84, "4 saatte bir" 28 → 42,
-"2 saatte bir, gunde 10 kere" 70 → 84, the higher of the two). Item 5: the reply helper of `test_r23_flow.py`
+"2 saatte bir, gunde 10 kere" 70 → 84, the higher of the two), and
+`services/api/tests/test_r23_ops.py::test_m9_a_trigger_item_shows_the_patients_words_once` (its story says "3
+saatte bir", 56 a week, the count the live session had for "2 saatte bir": with 84 the session is RED before the
+night-waking question whose words the case checks; every assertion is kept). Item 5: the reply helper of `test_r23_flow.py`
 answers the new weight-bearing slot with one of its options, and
 `test_red_core.py::test_core_plan_uses_only_signed_non_red_flag_items_of_the_pack` allows the department's slot
 after its follow-ups. Item 6: `services/api/tests/test_red_core.py::test_core_questions_then_red_screen_with_core_answers`

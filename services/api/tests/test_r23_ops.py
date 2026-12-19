@@ -183,8 +183,14 @@ def test_m9_said_groups_reads_the_live_duplicate() -> None:
 
 
 async def test_m9_a_trigger_item_shows_the_patients_words_once(make_app, staff_headers, inference):
+    # Pack revision 20 (sign-off item 4, owner-approved): live, "2 saatte bir" was counted as 56 a week
+    # (16 waking hours), below the signed 84, so the night waking was asked and became the trigger item.
+    # Counted over 24 hours it is 84 and RED comes before the night question
+    # (test_signoff_r20_wiring_api.py). This case keeps its trigger item with the count the live session
+    # had: every three hours is 56 a week.
+    story = [P3[0].replace("2 saatte bir", "3 saatte bir"), P3[1]]
     async with client_for(make_app(decision_model=True)) as client:
-        sid, state = await _story(client, staff_headers, "gogus_hastaliklari", P3)
+        sid, state = await _story(client, staff_headers, "gogus_hastaliklari", story)
         state, asked = await replay(client, sid, state, R3, stop="age_years", limit=30)
         assert "night_waking_per_week" in asked, asked
         summary = await staff(client, sid, staff_headers)
