@@ -26,6 +26,8 @@ __all__ = [
     "OTHER_TOPIC_WORDS",
     "REASSURE_CUES",
     "RED_FLAG_CUES",
+    "REPLY_SYMPTOM_CUES",
+    "STORY_SYMPTOM_CONTEXT",
     "RED_FLAG_GUARDS",
     "RELIEF_CONTEXT_STEMS",
     "RELIEF_NO_ITEMS",
@@ -331,21 +333,67 @@ RED_FLAG_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
 #: other readings are unchanged.
 NEGATED_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
     "preg_reduced_movements": (
-        *((f"{verb}{neg}",) for verb in ("kipirdam", "oynam") for neg in ("iyo", "iyi", "ad", "az", "iy")),
+        # Pack revision 20 (review of the build): "kımıldamıyor" beside "kıpırdamıyor" and "oynamıyor".
+        *(
+            (f"{verb}{neg}",)
+            for verb in ("kipirdam", "oynam", "kimildam")
+            for neg in ("iyo", "iyi", "ad", "az", "iy")
+        ),
         *(("hareket", f"etm{neg}") for neg in ("iyo", "ed", "ez", "iy")),
         *(("tekme", f"atm{neg}") for neg in ("iyo", "ad", "az", "iy")),
         *(("bebe", f"hisse{neg}") for neg in ("tmiyo", "tmed", "demiyo", "demed", "tmiy", "demiy")),
+        # Pack revision 20 (review of the build): the movements said to be fewer or gone, in any tense
+        # ("hareketleri çok azaldı", "hareketlerinde azalma var", "hareketleri azalmış"; the signed cue is
+        # the two words side by side in the past only) and "hareketsiz". A negated "azal-" ("azalmadı",
+        # "azalmıyor") and "azalma yok" deny it (``understand._cue_reading``).
+        ("hareket", "azal"),
+        ("hareketsiz",),
     ),
 }
 
 #: The same said with "yok" ("hareket yok", "bebeğin hareketi yok", "kıpırtı yok"): the exact word, then a
 #: "yok" form right after it. Never the question's own words denied ("hareketlerinde azalma yok",
 #: "hareket var azalma yok") nor a leading no ("yok hareket ediyor", "yok hareketleri aynı"): those read
-#: as they did (review of round 23).
+#: as they did (review of round 23). Pack revision 20 (review of the build): "az" right before the verb
+#: of movement ("az kıpırdıyor", "çok az oynuyor", "az hareket ediyor"): the exact word, so "biraz" and
+#: "azalmadı" are none.
 NEGATED_SYMPTOM_PHRASES: dict[str, tuple[tuple[frozenset[str], str], ...]] = {
     "preg_reduced_movements": (
         (frozenset({"hareket", "hareketi", "hareketleri"}), "yok"),
         (frozenset({"kipirti", "kipirtisi"}), "yok"),
+        (frozenset({"az"}), "kipird"),
+        (frozenset({"az"}), "kimild"),
+        (frozenset({"az"}), "oynu"),
+        (frozenset({"az"}), "hareket"),
+    ),
+}
+
+#: Pack revision 20 (review of the build): what only a reply to the item's own question says. The question
+#: names the baby, so the reply need not: "hissetmiyorum", "hissetmedim bugün", "durdu tamamen", "yok
+#: azaldı" (a no word before it is no denial of it), "oynuyor ama eskisi gibi değil". Read like
+#: :data:`NEGATED_SYMPTOM_CUES` (a checked yes), never in a story.
+REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "preg_reduced_movements": (
+        *((f"hisse{neg}",) for neg in ("tmiyo", "tmed", "demiyo", "demed", "tmiy", "demiy")),
+        ("durdu",),
+        ("azaldi",),
+        ("azalmis",),
+        ("azaliyo",),
+        ("eskisi", "gibi", "degil"),
+    ),
+}
+
+#: Pack revision 20 (review of the build): the story's own second layer for a red flag whose signed table
+#: cues are verb stems of one tense (kadın doğum's movement row: "kipirdami", "hareket etmi"). A story
+#: clause that says one of :data:`NEGATED_SYMPTOM_CUES` / :data:`NEGATED_SYMPTOM_PHRASES` tells the flag
+#: (a pending "yes": asked first, staff alerted, never triage) when the clause names the unborn baby (a
+#: word that starts with one of the first stems) or the story says the pregnancy (the second), and the
+#: verb of movement is not the patient's own ("yerimden kıpırdamadım": the third, first-person endings).
+STORY_SYMPTOM_CONTEXT: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+    "preg_reduced_movements": (
+        ("bebe",),
+        ("hamile", "gebe"),
+        ("kipirdam", "oynam", "kimildam", "etm", "atm"),
     ),
 }
 

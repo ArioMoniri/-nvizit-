@@ -140,7 +140,8 @@ def test_r5_c1_p6_a_red_flag_cue_after_a_denial_is_never_no(dept, item_id, cue):
         ("enfeksiyon_hastaliklari", "fever_stiff_neck", "ateşim yok, ama boynum kaskatı"),
         ("kardiyoloji", "cp_cold_sweat", "terleme yok. nefesim daralıyor biraz"),
         ("noroloji", "worst_headache", "hayır, ama başım çatlıyor"),
-        ("kadin_dogum", "preg_reduced_movements", "yok, bebek az oynuyor bugün"),
+        # Pack revision 20 (sign-off item 1): the reduced-movements flag has reader cues now; its reply
+        # "yok, bebek az oynuyor bugün" is a checked yes (test_signoff_r20, test_r23_reader).
     ],
 )
 def test_r5_c1_without_cues_a_mixed_red_flag_reply_abstains(dept, item_id, text):

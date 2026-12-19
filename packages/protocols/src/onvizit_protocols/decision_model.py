@@ -42,7 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
-from .normalise_tr import cue_forms, normalise_tr
+from .normalise_tr import cue_forms, normalise_tr, stem_said
 from .told_derivations import PAIN_ITEMS
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "CORE_DESCRIPTORS",
     "MODEL",
+    "STORY_CLOSE_ONLY_ROWS",
     "SIGNOFF_FIELDS",
     "STATUS",
     "Alert",
@@ -567,6 +568,8 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
             item = pack.items.get(item_id)
             if item is None or item.kind != "yes_no":
                 errors.append(f"alert item {item_id}: must be a yes/no item of {pack.pack_id}")
+    # Pack revision 20 (sim review r23 C1): a row that alerts nobody is rejected.
+    errors += _alert_row_errors(table, pack)
     for d in table.deny:
         for item_id in d.items:
             item = pack.items.get(item_id)
@@ -578,6 +581,39 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
                 errors.append(f"deny_cues item {item_id}: a red flag with alert cues takes no deny cues")
     errors += _dedupe_errors(table, pack)
     return errors
+
+
+#: Pack revision 20 (sim review r23 C1): the signed alert rows that name a gate item only (its "yes"
+#: opens the department's red-flag questions; neither a red flag nor a RED-rule input), as
+#: ``(department, the row's items)``. They close the story and alert no staff, as they always have;
+#: rejecting them would drop four signed tables, and with them the alert cues that end an AI wait. Each
+#: stays exempt until its table's next sign-off names the red flag; the list only ever shrinks (a test
+#: pins it), and a new row of this kind is rejected.
+STORY_CLOSE_ONLY_ROWS: frozenset[tuple[str, tuple[str, ...]]] = frozenset(
+    {
+        ("dahiliye", ("abdominal_pain",)),
+        ("enfeksiyon_hastaliklari", ("fever_present",)),
+        ("noroloji", ("headache_present",)),
+        ("tibbi_onkoloji", ("recent_chemotherapy",)),
+    }
+)
+
+
+def _alert_row_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:
+    """Pack revision 20 (sim review r23 C1, P8: "bebek kipirda" mapped to ``pregnancy`` alone closed the
+    story and alerted nobody): an alert row must name a red-flag item or an input of a RED rule (item
+    2's ``reliever_failing``). One error per row: its index and items (table content only)."""
+    from .frontier import red_rule_inputs
+
+    reads = red_rule_inputs(pack)
+    out: list[str] = []
+    for n, alert in enumerate(table.alerts):
+        if any(i in pack.items and (pack.items[i].red_flag or i in reads) for i in alert.items):
+            continue
+        if (table.department, tuple(alert.items)) in STORY_CLOSE_ONLY_ROWS:
+            continue
+        out.append(f"alerts[{n}] ({', '.join(alert.items)}): names no red-flag item and no RED-rule input")
+    return out
 
 
 def table_warnings(table: DecisionTable, pack: CompiledPack) -> list[str]:
@@ -706,7 +742,7 @@ def _denied_after(tok: str) -> bool:
 
 def _stem_hit(tok: str, stem: str) -> bool:
     """``tok`` starts with the cue ``stem`` and does not go on with a negative verb ending."""
-    return tok.startswith(stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
+    return stem_said(tok, stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
 
 
 def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
@@ -718,7 +754,7 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs
         n = len(phrase)
         for i in range(len(toks) - n + 1):
             if all(
-                _stem_hit(toks[i + k], phrase[k]) if deny_verbs else toks[i + k].startswith(phrase[k])
+                _stem_hit(toks[i + k], phrase[k]) if deny_verbs else stem_said(toks[i + k], phrase[k])
                 for k in range(n)
             ):
                 after = toks[i + n] if i + n < len(toks) else ""

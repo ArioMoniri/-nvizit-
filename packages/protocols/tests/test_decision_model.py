@@ -98,6 +98,8 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 18 if code in {"kardiyoloji", "ortopedi"} else revision
         # revision 19: dialect alert cues (item 5), stone cues (item 4) and covers (item 11)
         revision = 19 if code in {"dahiliye", "ortopedi", "uroloji"} else revision
+        # revision 20: the obstetric alert rows (item 1) and the reliever alert row (item 2)
+        revision = 20 if code in {"kadin_dogum", "gogus_hastaliklari"} else revision
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
@@ -110,6 +112,7 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 17: "2026-12-15",
                 18: "2026-12-16",
                 19: "2026-12-18",
+                20: "2026-12-19",
             }.get(revision, "2026-12-12"),
             "revision": revision,
         }, code

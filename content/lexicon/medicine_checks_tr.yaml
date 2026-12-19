@@ -20,11 +20,15 @@
 # 1.2.0 (2026-12-15, revision 16; sign-off item 3, sim review r17 M8): ``symptom_checks``: a yes to blood in
 # vomit or stool (pack items ``blood_vomit_stool``, ``vomiting_blood``) with an antiplatelet, an NSAID or an
 # anticoagulant is a staff-only "Doktor dikkatine" line. Never triage, never shown to the patient.
+#
+# 1.3.0 (2026-12-19, revision 20; sign-off item 9, sim review r23 m8): a second symptom check: a yes to a
+# weight gain in a short time (kardiyoloji pack item ``weight_gain``) with a diuretic is a staff-only "Doktor
+# dikkatine" line. Never triage, never shown to the patient.
 schema: onvizit.lexicon.medicine_checks/1
 lexicon: medicine_checks_tr
-version: "1.2.0"
+version: "1.3.0"
 status: signed
-signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 16}
+signoff: {role: "pharmacist and clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 20}
 language: tr
 # Option codes are fixed (the booth words them in each language); each lists lexicon classes.
 indications:
@@ -94,3 +98,8 @@ symptom_checks:
     items: [blood_vomit_stool, vomiting_blood]
     classes: [antiplatelet, nsaid, anticoagulant]
     text_tr: "GİS kanama + kanama riskini artıran ilaç"
+  # Revision 20 (sign-off item 9, sim review r23 m8): weight gain in a short time on a diuretic.
+  - id: hf_weight_gain_diuretic
+    items: [weight_gain]
+    classes: [diuretic]
+    text_tr: "Diüretik kullanırken kısa sürede kilo artışı: kalp yetmezliği açısından değerlendirin"

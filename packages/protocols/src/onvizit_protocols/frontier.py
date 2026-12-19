@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .compiler import CompiledPack
-from .red_core import predicate_items
+from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
 __all__ = [
@@ -269,6 +269,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         for i in pack.item_order
         if pack.items[i].derived_from is None
         and (not pack.items[i].doctor_completes or i in inp.answers)
+        # Pack revision 20 (sign-off item 6): an item of the RED core alone is never asked outside it.
+        and (i not in RED_CORE_ONLY_ITEMS or i in inp.answers)
         and (i not in inp.waived or i in inp.answers)
         and (
             pack.items[i].module is None

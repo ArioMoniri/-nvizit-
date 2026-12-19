@@ -88,12 +88,18 @@ def test_c2_a_moving_baby_stays_a_no(text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["azalmadı, normal oynuyor", "yok, hareket ediyor", "yok, bebek az oynuyor bugün"]
+    ("text", "value"),
+    [
+        ("azalmadı, normal oynuyor", "no"),
+        ("yok, hareket ediyor", "no"),
+        ("yok, bebek az oynuyor bugün", "yes"),
+    ],
 )
-def test_c2_a_denial_beside_other_words_is_unchanged(text: str) -> None:
-    # As before round 23: no cue of the flag, so a denial beside other content is asked again.
-    got = understand(MOVEMENTS, text, lexicon=LEX)
-    assert (got.candidates, got.abstain) == ((), "episodic")
+def test_c2_a_denial_beside_other_words_is_read_with_the_flags_cues(text: str, value: str) -> None:
+    # Before pack revision 20 the flag had no cue, so a denial beside other content was asked again
+    # ("episodic"). Sign-off item 1 (kadin_dogum table 0.1.3) gives it its own reader cues: a baby said to
+    # move is a checked no, and "az oynuyor" (a signed cue, reduced movement) a checked yes, never a no.
+    assert read(MOVEMENTS, text) == [(value, N)]
 
 
 @pytest.mark.parametrize(

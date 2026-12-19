@@ -5,6 +5,7 @@ import { departmentName } from "@/lib/localize";
 import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState, SiteAsk } from "@/lib/schemas";
 import { toldConfirm } from "./answer";
 import { replyName, type EntryDraft } from "./entries";
+import { READBACK_OLD_FORM } from "./readback";
 
 /**
  * The conversation as a pure state machine. Server states and patient turns go in; the transcript, the
@@ -212,6 +213,24 @@ export function readBackAnswer(q: Question, candidate: Candidate, lang: Lang): s
   const label = q.label_tr?.trim();
   if (q.kind !== "yes_no" || !label) return lowerFirst(candidate.label, lang);
   return `${lowerFirst(label, lang)} — ${candidate.label}`;
+}
+
+/**
+ * The read-back sentence of an answer (pack revision 20, sign-off item 10; sim review r23 m6: "Yani Hayır,
+ * doğru mu?" on "… azaldı mı?" could be confirmed with the opposite meaning). A yes or no to a yes/no
+ * question names the fact: the signed prefix, the item's signed label (first letter in lower case) and the
+ * signed ending, "Yani bebek hareketlerinde azalma yok, doğru mu?". The approved frame is Turkish. Every
+ * other case keeps the form it had: another question kind, "Bilmiyorum", no signed label, another session
+ * language, and the labels that do not read as a sentence in the frame (`READBACK_OLD_FORM`).
+ */
+export function readBack(q: Question, candidate: Candidate, copy: Pick<Copy, "t" | "p" | "lang">): string {
+  const { t, p, lang } = copy;
+  const label = q.label_tr?.trim();
+  const ending = (candidate.value === "yes" ? p.confirm_present_ending : candidate.value === "no" ? p.confirm_absent_ending : "")?.trim();
+  if (lang === "tr" && q.kind === "yes_no" && label && ending && !READBACK_OLD_FORM.has(q.item_id)) {
+    return `${p.confirm_prefix} ${lowerFirst(label, lang)} ${ending}`;
+  }
+  return t.chat.confirmAnswer(p.confirm_prefix, readBackAnswer(q, candidate, lang));
 }
 
 function bubble(st: ChatState, text: string, extra: Partial<Extract<Msg, { from: "assistant" }>> = {}): [ChatState, Msg] {
@@ -465,7 +484,9 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const noted = s.msgs.length + s.queue.length > before;
       if (red) {
         // RED core: staff are already on the way (the banner stays up); said once, never any cheering.
-        if (prev !== "red_core") s = say(s, t.redCore.banner);
+        // Pack revision 20 (sign-off item 11): then the signed bridging sentence, once, before the first
+        // core question: why the questions go on, and that stopping is allowed.
+        if (prev !== "red_core") s = say(s, t.redCore.banner, ...(p.red_core_bridge?.trim() ? [p.red_core_bridge.trim()] : []));
       } else if (corrected) {
         // No cheer or acknowledgement right after the apology.
       } else if (prev && prev !== "question") {
@@ -621,10 +642,10 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // The told value is not confirmed: the question as itself, answered like any other (F7).
       return { ...questionBubble(st, e.q, true), waiting: false, held: null, ask: questionAsk(e.q, true) };
     case "whyCheck": {
-      // "yok. ne alakası var": the reason, then the answer read back ("Yani hayır, doğru mu?") instead
+      // "yok. ne alakası var": the reason, then the answer read back (`readBack`: "Yani … yok, doğru mu?") instead
       // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
-      const { t, p, lang } = e.copy;
-      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, t.chat.confirmAnswer(p.confirm_prefix, readBackAnswer(e.q, e.candidate, lang)));
+      const { t } = e.copy;
+      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, readBack(e.q, e.candidate, e.copy));
       return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
     }
     case "toldCheck": {

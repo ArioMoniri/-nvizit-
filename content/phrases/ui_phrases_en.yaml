@@ -1,10 +1,11 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
-# 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md) on the instruction of the
+# 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md; red_core_bridge and confirm_*_ending:
+# 2026-12-19, pack revision 20) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: en
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
-source_sha256: "e6768de062f3d5f439e0a569ceece3b6191a7662bd3c5042181fa81b645f0352"
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
+source_sha256: "1d60000155373892cc88cdcaecd7d00f0ac9b2e64cbb7e26d874a6734b8b3dd2"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -74,3 +75,9 @@ phrases:
     text: "I will skip this question."
   - id: correction_still_ask
     text: "Still, for your safety, please answer this question."
+  - id: red_core_bridge
+    text: "Until the staff member arrives, I will ask you a few short questions. Your answers help you get help faster. You can stop if you do not want to continue."
+  - id: confirm_absent_ending
+    text: "no, is that right?"
+  - id: confirm_present_ending
+    text: "yes, is that right?"
