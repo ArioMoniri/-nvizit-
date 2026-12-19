@@ -107,7 +107,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (16, 17, 18, 19)
+        f"**Signed (revision {n}).**" in text for n in (16, 17, 18, 19, 20)
     )  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
@@ -164,13 +164,16 @@ def test_translations_of_revision_16_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert re.search(r"pack revision 1[6-9] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(
+            r"pack revision (1[6-9]|20) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+        ), path
         doc = yaml.safe_load(raw)
         # Pack revision 18 signed some again (test_signoff_r18), dated 2026-12-16.
         assert doc["draft"] is False and doc["signoff"] in (
             ROLE,
             {**ROLE, "at": "2026-12-16"},
             {**ROLE, "at": "2026-12-18"},
+            {**ROLE, "at": "2026-12-19"},
         ), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)
@@ -295,9 +298,11 @@ def test_item_10_round_18_p2_progressive_headache_is_yellow(repo: PackRegistry) 
 def test_item_3_gi_bleeding_with_a_bleeding_risk_medicine_is_a_staff_line() -> None:
     lex = load_lexicons()
     checks = mc.load_checks(lex)
-    assert checks.version == "1.2.0" and checks.signoff is not None
-    assert checks.signoff["revision"] == 16 and checks.signoff["at"] == "2026-12-15"
-    assert checks.sha256 in _section()  # the signed file, recorded in the revision-16 section
+    # Pack revision 20 (sign-off item 9) signed the file again as 1.3.0 with a second symptom check
+    # (test_signoff_r20, where its hash is recorded); this check is unchanged.
+    assert checks.version == "1.3.0" and checks.signoff is not None
+    assert checks.signoff["revision"] == 20 and checks.signoff["at"] == "2026-12-19"
+    assert "`content/lexicon/medicine_checks_tr.yaml` v1.2.0" in _section()  # the revision-16 file
     (check,) = [c for c in checks.symptom_checks if c.id == "gi_bleed_bleeding_risk"]
     assert check.classes == frozenset({"antiplatelet", "nsaid", "anticoagulant"})
     assert {"blood_vomit_stool", "vomiting_blood"} <= check.items

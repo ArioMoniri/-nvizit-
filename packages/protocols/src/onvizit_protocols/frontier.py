@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .compiler import CompiledPack
-from .red_core import predicate_items
+from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
 __all__ = [
@@ -269,6 +269,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         for i in pack.item_order
         if pack.items[i].derived_from is None
         and (not pack.items[i].doctor_completes or i in inp.answers)
+        # Pack revision 20 (sign-off item 6): an item of the RED core alone is never asked outside it.
+        and (i not in RED_CORE_ONLY_ITEMS or i in inp.answers)
         and (i not in inp.waived or i in inp.answers)
         and (
             pack.items[i].module is None
@@ -469,7 +471,7 @@ def rank_with_deadline(
     def run() -> None:
         try:
             result.append(fn())
-        except Exception:  # noqa: BLE001 - any ranker failure falls back to static order
+        except Exception:  # any ranker failure falls back to static order
             result.append(None)
 
     worker = threading.Thread(target=run, name="onvizit-ranker", daemon=True)
@@ -486,6 +488,6 @@ async def arank_with_deadline(
     """Async twin of :func:`rank_with_deadline` for the FastAPI service."""
     try:
         value = await asyncio.wait_for(fn(), timeout=deadline_ms / 1000)
-    except Exception:  # noqa: BLE001 - includes TimeoutError
+    except Exception:  # includes TimeoutError
         return None
     return value if isinstance(value, str) else None

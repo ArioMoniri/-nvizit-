@@ -27,10 +27,8 @@ from .spoken_i18n import to_spoken
 
 __all__ = [
     "LANGUAGES",
-    "LANGUAGE_NAMES",
     "RED_OPENING",
     "RED_SCRIPT_OPENING",
-    "RTL_LANGUAGES",
     "TRANSLATED_LANGUAGES",
     "ItemTranslation",
     "LanguageStatus",
@@ -46,8 +44,6 @@ __all__ = [
 
 LANGUAGES = ("tr", "en", "ar", "ru")
 TRANSLATED_LANGUAGES = ("en", "ar", "ru")
-LANGUAGE_NAMES = {"tr": "Türkçe", "en": "English", "ar": "العربية", "ru": "Русский"}
-RTL_LANGUAGES = frozenset({"ar"})
 #: Fixed opening of every RED triage text, one phrase per language (until pack revision 13 also of every
 #: RED script).
 RED_OPENING = {

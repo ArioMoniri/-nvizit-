@@ -147,7 +147,7 @@ is there; it refuses an allergen alias the medicine lexicon already reads); the 
 | `max_times_per_day` | a class taken at most N times a day (statin: 1) |
 | `allergy_groups` | a drug allergy group (penicillin, NSAID): its drug allergens by their `allergens_tr.yaml` code (the allergen lexicon is the one source of drug allergens; the loader refuses an ingredient it already gives), plus the further ingredients or classes of the group |
 | `condition_checks` | a class against a told chronic condition (NSAID with gastritis/ulcer, kidney disease, heart failure) |
-| `symptom_checks` | (1.2.0, pack revision 16) pack items answered or told yes (blood in vomit or stool) against classes (antiplatelet, NSAID, anticoagulant) |
+| `symptom_checks` | (1.2.0, pack revision 16) pack items answered or told yes (blood in vomit or stool) against classes (antiplatelet, NSAID, anticoagulant); (1.3.0, pack revision 20) a weight gain in a short time (`weight_gain`) against the class diuretic |
 
 Uses: a pick the patient's answers do not fit (use, department, times a day, form) is never confirmed;
 the medicine is re-offered or stored unconfirmed with a staff note ("... uyuşmuyor — doğrulayınız").

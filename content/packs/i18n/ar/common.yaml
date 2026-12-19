@@ -1,11 +1,11 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 9aa0b20e6a6c8ca77204e27f631215f2908a6a5ba43b37e65e34a84af33bab78
+source_sha256: ced77dc09884885a5cdb03951303fe577f35b72d68275c348cbcdba35368f198
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: شكواكم
   pain: الألم لديكم
@@ -33,6 +33,7 @@ modules:
   bleeding_screen: النزيف
   severity_worst: الشكوى في أسوأ حالاتها
   allergy_more: حساسيات أخرى
+  severity_verbal: "شدة الشكوى"
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -51,6 +52,13 @@ items:
   severity:
     label: شدة الشكوى
     text: إلى أي حد تزعجكم شكواكم الآن؟ صفر يعني لا تزعجكم أبدًا، وعشرة تعني أسوأ ما يمكن.
+  severity_verbal:
+    label: "شدة الشكوى (بالكلمات)"
+    text: "إذا كان إعطاء رقم صعبًا، فسأسأل بهذه الطريقة: هل تزعجكم شكواكم قليلًا، أم بدرجة متوسطة، أم كثيرًا؟"
+    options:
+      az: "قليلًا"
+      orta: "بدرجة متوسطة"
+      cok: "كثيرًا"
   severity_peak:
     label: الشدة في أسوأ حالاتها
     text: ما مدى شدة شكواكم عندما تكون في أسوأ حالاتها؟ صفر يعني لا شيء، وعشرة تعني أسوأ ما يمكن.
@@ -363,6 +371,10 @@ items:
     label: "أسبوع الحمل"
     text: "في أي أسبوع من الحمل أنتم؟"
     unit: "أسبوع"
+  red_core_anything_else:
+    label: "ما أضافه المريض"
+    text: "هل هناك أي شيء آخر تودّون إضافته؟"
+    proxy: "هل هناك أي شيء آخر تودّون إضافته عن المريض؟"
 red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

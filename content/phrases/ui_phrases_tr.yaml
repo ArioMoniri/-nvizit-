@@ -131,3 +131,21 @@ phrases:
     kind: clarify
     review: pending
     text_tr: "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum."
+  # Pack revision 20 (clinical owner approval of 2026-12-19; content/phrases/SIGNOFF.md). Signed; like the
+  # other signed phrases spoken as clips they keep review: pending until their clips are rendered.
+  # Sign-off item 11 (sim review r23 m10): said once after the RED script, before the first RED-core question.
+  - id: red_core_bridge
+    kind: transition
+    review: pending
+    text_tr: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz."
+  # Sign-off item 10 (sim review r23 m6): the two fixed endings of the read-back of a yes/no answer, after
+  # `confirm_prefix` and the item's signed label, first letter in lower case ("Yani bebek hareketlerinde azalma
+  # yok, doğru mu?"). Other question kinds keep "Yani {answer}, doğru mu?".
+  - id: confirm_absent_ending
+    kind: confirm
+    review: pending
+    text_tr: "yok, doğru mu?"
+  - id: confirm_present_ending
+    kind: confirm
+    review: pending
+    text_tr: "var, doğru mu?"

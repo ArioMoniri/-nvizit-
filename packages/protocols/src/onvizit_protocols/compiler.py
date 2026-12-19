@@ -511,7 +511,8 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         for n, v in enumerate(item.text_variants or ()):
             clips[f"item:{item.id}:variant:{n}"] = _clip(v.text_tr)
         if item.text_proxy_tr:
-            # Pack revision 19 (sign-off item 7): the relative's wording, signed; not yet selected.
+            # Pack revision 19 (sign-off item 7): the relative's wording; pack revision 20 (sign-off item
+            # 7): asked in a relative's session (``SessionEngine._text_key``).
             clips[f"item:{item.id}:proxy"] = _clip(item.text_proxy_tr)
         for o in item.options:
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)

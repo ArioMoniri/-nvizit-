@@ -470,7 +470,12 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
     from onvizit_protocols.answer_support import item_terms
     from onvizit_protocols.body_sites import load_body_sites
     from onvizit_protocols.decision_model import load_tables, table_terms
-    from onvizit_protocols.narrative_fill import cue_facts_from_narrative, proxy_story, site_facts_from_text
+    from onvizit_protocols.narrative_fill import (
+        cue_facts_from_narrative,
+        proxy_story,
+        site_facts_from_text,
+        story_symptom_fact,
+    )
     from onvizit_protocols.understand import understand
 
     content = Path(__file__).resolve().parents[2] / "content"
@@ -502,6 +507,13 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
             proxy = proxy_story(f"{before}\n{turn}")
             for item_id, value, _a, _b in cue_facts_from_narrative(turn, free, proxy, before=before):
                 told.setdefault(item_id, value)
+            # Pack revision 20 (review of the build): a red flag told in the reader's own forms, as the
+            # API's cue fill reads it ("bebek hiç kıpırdamadı", ``story_symptom_fact``).
+            for spec in free:
+                if spec["red_flag"] and spec["kind"] == "yes_no" and spec["item_id"] not in told:
+                    fact = story_symptom_fact(turn, spec["item_id"], before, proxy)
+                    if fact is not None:
+                        told[fact[0]] = fact[1]
             reading = site_facts_from_text(turn, specs, pending, localised, told)
             for item_id, value, _a, _b, _r in reading.facts:
                 told.setdefault(item_id, value)

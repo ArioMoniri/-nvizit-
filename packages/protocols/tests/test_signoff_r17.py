@@ -107,7 +107,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_17_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (17, 18, 19))  # 18, 19: the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (17, 18, 19, 20))  # 18, 19, 20: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 17 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -151,8 +151,8 @@ def test_changed_packs_carry_their_revision_17_version(name: str, version: str) 
 def test_changed_decision_tables_are_signed_in_revision_17(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if data["signoff"]["revision"] in (18, 19):  # signed again (test_signoff_r18, test_signoff_r19)
-        at = {18: "2026-12-16", 19: "2026-12-18"}[data["signoff"]["revision"]]
+    if data["signoff"]["revision"] in (18, 19, 20):  # signed again (test_signoff_r18, r19, r20)
+        at = {18: "2026-12-16", 19: "2026-12-18", 20: "2026-12-19"}[data["signoff"]["revision"]]
         assert data["signoff"]["at"] == at and data["version"] > version, name
         return
     assert data["version"] == version and data["status"] == "signed"
@@ -173,6 +173,8 @@ def test_translations_of_revision_17_are_signed(repo: PackRegistry, lang: str) -
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-16"}, path
         elif "pack revision 19 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r19)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-18"}, path
+        elif "pack revision 20 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r20)
+            assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-19"}, path
         else:
             assert "pack revision 17 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
             assert doc["draft"] is False and doc["signoff"] == ROLE, path
@@ -354,11 +356,13 @@ def test_item_5_a_clot_is_a_pregnancy_bleeding_cue(tables: dict[str, Any]) -> No
     table = tables["kadin_dogum"]
     assert "preg_vaginal_bleeding" in match_alerts(table, "7 haftalik gebeyim, pihti da geliyo")
     assert "preg_vaginal_bleeding" in match_alerts(table, "pıhtı geliyor")
-    # Story only: the reply reader of the red flag keeps its signed reading (no cues).
-    assert alert_cues(table, "preg_vaginal_bleeding") and not alert_cues(
-        table, "preg_vaginal_bleeding", reader=True
-    )
-    assert term("kadin_dogum", "preg_vaginal_bleeding").cues == ()
+    # Story only: the reply reader never reads the clot cues.
+    # Pack revision 20 (sign-off item 1, owner choice A): the flag's own "kanama" row is read by the reply
+    # reader (test_signoff_r20); it had no reader cue while that row named `pregnancy` alone.
+    kanama = (("hamileyim", "kanama"), ("gebeyim", "kanama"), ("hamileyken", "kanama"))
+    assert set(alert_cues(table, "preg_vaginal_bleeding")) == {*kanama, ("pihti",), ("pihti", "geliyor")}
+    assert alert_cues(table, "preg_vaginal_bleeding", reader=True) == kanama
+    assert term("kadin_dogum", "preg_vaginal_bleeding").cues == kanama
 
 
 @pytest.mark.parametrize(

@@ -86,7 +86,7 @@ class SecretSource:
         if not token:
             log.warning("openbao token file unreadable; keeping current provider keys")
             return set()
-        assert self._client is not None  # noqa: S101 - enabled checked above
+        assert self._client is not None  # enabled checked above
         changed: set[str] = set()
         for name, (path, field) in KV_REFS.items():
             try:

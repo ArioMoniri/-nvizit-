@@ -479,11 +479,6 @@ async def panel_entries(
     return out
 
 
-async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str]]:
-    """``(seq, text)`` of every story turn, from the vault."""
-    return [(seq, text) for seq, _, text in await _turns(svc, db, loaded)]
-
-
 async def _turns(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str, str]]:
     """``(seq, text_ref, text)`` of every story turn, from the vault."""
     out = []
@@ -766,11 +761,6 @@ def _told_list(loaded: Loaded, item_id: str, not_reply_to: str | None = None) ->
         )
         for f in e.payload.get("facts") or []
     )
-
-
-def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
-    """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
-    return [(seq, item_id) for seq, item_id, _, _ in _story_yes_facts(loaded, red_flags)]
 
 
 def _story_yes_facts(
@@ -1095,6 +1085,11 @@ async def handoff(
             core_rows.append(
                 {"item_id": todo, "label_tr": label(todo), "value_tr": NOT_ASKED_TR, "status": "not_asked"}
             )
+    # Pack revision 20 (sign-off item 6): what the patient (or the relative) added to the open closing
+    # question, word for word, under its signed label; no row while it is not answered.
+    closing_item = (core or {}).get("closing_item")
+    if isinstance(closing_item, str) and (shown.get(closing_item) or {}).get("status") == "answered":
+        core_rows.append(_entry(shown[closing_item]))
     core_status = None
     if core is not None:
         core_status = "asking" if core.get("item_id") else (core.get("closed_reason") or "done")

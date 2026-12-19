@@ -44,10 +44,6 @@ def always_required_red_flags(department: str) -> list[str]:
     return [i for i in red_flag_items(department) if pack.items[i].module is None]
 
 
-def item_text(department: str, item_id: str) -> str:
-    return registry().pack(department).items[item_id].text_tr
-
-
 def item_label(department: str, item_id: str) -> str:
     return registry().pack(department).items[item_id].label_tr
 

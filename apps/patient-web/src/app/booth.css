@@ -295,10 +295,6 @@ textarea,
   align-self: flex-start;
   margin-inline-start: calc(var(--s-6) * -1);
 }
-.ov-answer[data-suggested] {
-  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 2px;
-}
 
 /* Readback recorder */
 .pw-call {
@@ -485,17 +481,6 @@ textarea,
 }
 .pw-done .pw-title {
   font-size: 52px;
-}
-/* Visit time and place: one calm glass card, the two facts side by side. */
-.pw-done__visit {
-  align-self: stretch;
-  text-align: start;
-}
-.pw-done__visit .pw-dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--s-4) var(--s-8);
 }
 .pw-done .pw-actions {
   justify-content: center;
@@ -801,11 +786,6 @@ textarea,
 .pw-legend li.is-done {
   color: var(--c-text);
 }
-@keyframes pw-seg-glow {
-  40% {
-    filter: drop-shadow(0 0 6px var(--seg));
-  }
-}
 
 /* Milestone moment: a one-line pill in the header row (between the brand and the controls),
    so it never covers a screen title. The body line is for screen readers only. */
@@ -950,23 +930,11 @@ textarea,
     visibility: hidden;
   }
 }
-@keyframes pw-pulse {
-  50% {
-    transform: scale(1.5);
-    opacity: 0.55;
-  }
-}
 
 @keyframes pw-fade-up {
   from {
     opacity: 0;
     transform: translateY(6px);
-  }
-}
-@keyframes pw-check-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.4) rotate(-20deg);
   }
 }
 
@@ -1003,8 +971,6 @@ textarea,
 .pw-shell .ov-check__desc,
 .pw-shell .ov-inline-error__title,
 .pw-shell .ov-inline-error__reason,
-.pw-shell .ov-answer__desc,
-.pw-shell .ov-mode__opt,
 .pw-shell .ov-btn--lg,
 .pw-shell .ov-badge,
 .pw-shell .ov-bubble__time {
@@ -1135,11 +1101,6 @@ textarea,
 .pw-actionbar .ov-btn--booth {
   flex: 1 1 auto;
 }
-.pw-actionbar .ov-answer {
-  min-height: var(--hit-booth);
-  border-radius: var(--r-pill);
-  box-shadow: none;
-}
 
 .pw-done__countdown {
   font-size: var(--pw-fs-min);
@@ -1258,19 +1219,6 @@ textarea,
 .pw-fieldset > legend {
   padding-bottom: var(--s-3);
 }
-.pw-done__visit.ov-card {
-  padding: var(--s-6) var(--s-8);
-}
-.pw-done__visit .pw-dl dd {
-  font: 800 26px/1.25 var(--font-sans);
-  letter-spacing: -0.02em;
-  color: var(--c-text);
-}
-.pw-done__visit .pw-figure__sub {
-  font: 600 22px/1.25 var(--font-sans);
-  color: var(--c-text-2);
-  letter-spacing: 0;
-}
 .pw-shell .ov-field--lg .ov-field__control {
   border-radius: 20px;
 }
@@ -1327,10 +1275,6 @@ textarea,
 }
 .pw-legend--header li {
   min-width: 96px;
-}
-.pw-legend__count {
-  font-variant-numeric: tabular-nums;
-  color: var(--c-text);
 }
 .pw-progress__few {
   margin: 0;

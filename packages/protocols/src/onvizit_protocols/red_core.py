@@ -23,20 +23,25 @@ from __future__ import annotations
 from typing import Any
 
 __all__ = [
+    "RED_CORE_AFTER_FOLLOW_UP_SLOTS",
+    "RED_CORE_CLOSING_ITEM",
     "RED_CORE_DEPARTMENT_SLOTS",
     "RED_CORE_END_REASONS",
     "RED_CORE_FOLLOW_UP_SLOTS",
     "RED_CORE_LISTED",
     "RED_CORE_MAX_QUESTIONS",
+    "RED_CORE_ONLY_ITEMS",
     "RED_CORE_SLOTS",
     "RED_CORE_TOLD_LISTS",
     "RED_CORE_THINNER_SLOTS",
     "reads_blood_thinner",
     "predicate_items",
     "thinner_rule_open",
+    "red_core_closing",
     "red_core_flag_slots",
     "red_core_plan",
     "red_core_skip_told",
+    "red_core_told_open",
 ]
 
 #: Ordered slots; a slot holds alternatives (the first one the pack has is asked, and the slot is done
@@ -78,6 +83,14 @@ RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
 RED_CORE_FOLLOW_UP_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "ortopedi": (("head_injury_vomiting",), ("head_injury_loc",), ("head_injury_drowsy",)),
 }
+#: Pack revision 20 (sign-off item 5, sim review r23 M7; P2: hip pain with no weight bearing after a fall,
+#: never asked once RED ended the questions): a department's signed slot asked after its follow-up slots.
+#: In ortopedi the signed weight-bearing question (``cannot_bear_weight``, not a red flag), with its signed
+#: text, once its module is open (a confirmed injury), so the staff line ``d_fall_hip_no_weight`` can show
+#: in a RED session. It counts against :data:`RED_CORE_MAX_QUESTIONS` like every slot.
+RED_CORE_AFTER_FOLLOW_UP_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ortopedi": (("cannot_bear_weight",),),
+}
 #: Sim review r12 M8: list slots passed over while the patient's own words already name the list (a
 #: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
 #: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into
@@ -94,6 +107,20 @@ RED_CORE_LISTED: dict[str, str] = {"current_medicines": "medicine_list"}
 RED_CORE_THINNER_SLOTS: tuple[str, ...] = ("current_medicines", "medicine_list")
 #: The derived staff-only marker a told blood thinner confirms (common pack).
 _THINNER = "on_blood_thinner"
+#: Pack revision 20 (sign-off item 6, sim review r23 M6): signed items that belong to the RED core alone (the
+#: open closing question "Eklemek istediğiniz başka bir şey var mı?"). Outside the core they are never
+#: active, eligible or planned, and never shown as "not asked"
+#: (:func:`onvizit_protocols.frontier.compute_frontier`), and no story or reply fact fills them (the engine
+#: drops it); an answered one is kept.
+RED_CORE_ONLY_ITEMS: frozenset[str] = frozenset({"red_core_anything_else"})
+#: Pack revision 20 (sign-off item 6): the open closing question, the core's last slot as approved: asked
+#: once after the other slots are done, inside :data:`RED_CORE_MAX_QUESTIONS` like every core question (a
+#: core that used its six questions on the slots does not ask it; a seventh question was not approved),
+#: never once the core ended early (:data:`RED_CORE_END_REASONS`). Kept out of ``slots``: the API names it in
+#: ``red_core_started.closing_item`` (:func:`red_core_closing`), so replay never reads this file (P15) and
+#: an older log, which names none, replays as it was. The reply goes to staff word for word; no rule,
+#: trigger or staff line reads it.
+RED_CORE_CLOSING_ITEM = "red_core_anything_else"
 #: At most this many core questions are answered (told facts confirmed count too).
 RED_CORE_MAX_QUESTIONS = 6
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over
@@ -146,15 +173,37 @@ def red_core_flag_slots(pack: Any, plan: list[list[str]]) -> list[str]:
     return [i for slot in plan for i in slot if i in pack.items and pack.items[i].red_flag]
 
 
+def red_core_told_open(pack: Any, plan: list[list[str]]) -> list[str]:
+    """Pack revision 20 (sign-off item 5): the slot items of ``plan`` asked once what the story told
+    opens their module (``red_core_started.told_open_slots``): the department's
+    :data:`RED_CORE_AFTER_FOLLOW_UP_SLOTS`, never a red flag. A RED reached from the story has the fall
+    told, not yet checked; the weight-bearing question is asked all the same."""
+    code = str(getattr(pack, "department_code", "") or "")
+    late = {i for slot in RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(code, ()) for i in slot}
+    return [i for slot in plan for i in slot if i in late and not pack.items[i].red_flag]
+
+
+def red_core_closing(pack: Any) -> str | None:
+    """Pack revision 20 (sign-off item 6): the closing question of this pack's RED core
+    (``red_core_started.closing_item``), or None when the pack does not have the signed item."""
+    item = getattr(pack, "items", {}).get(RED_CORE_CLOSING_ITEM)
+    if item is None or item.kind != "free_text" or item.red_flag or item.derived_from is not None:
+        return None
+    return RED_CORE_CLOSING_ITEM
+
+
 def red_core_plan(pack: Any, blood_thinner_told: bool = False, follow_ups: bool = False) -> list[list[str]]:
     """The core slots this pack can ask: its own items only, never a red flag (but a department slot's)
     or a derived item. Sim review r22 C2: with ``blood_thinner_told`` (a told medicine list names a blood
     thinner and :func:`reads_blood_thinner`) the medicine slots come right after age. Sim review r23 M6:
-    with ``follow_ups`` the department's :data:`RED_CORE_FOLLOW_UP_SLOTS` follow its own slots."""
+    with ``follow_ups`` the department's :data:`RED_CORE_FOLLOW_UP_SLOTS` follow its own slots. Pack
+    revision 20 (sign-off item 5): the department's :data:`RED_CORE_AFTER_FOLLOW_UP_SLOTS` come after
+    them (with or without the follow-ups). The closing question is never a slot (:func:`red_core_closing`)."""
     code = str(getattr(pack, "department_code", "") or "")
     own = RED_CORE_DEPARTMENT_SLOTS.get(code, ())
     if follow_ups:
         own = (*own, *RED_CORE_FOLLOW_UP_SLOTS.get(code, ()))
+    own = (*own, *RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(code, ()))
     common = list(RED_CORE_SLOTS)
     if blood_thinner_told and reads_blood_thinner(pack):
         meds = [s for s in common if any(i in RED_CORE_THINNER_SLOTS for i in s)]
@@ -168,6 +217,7 @@ def red_core_plan(pack: Any, blood_thinner_told: bool = False, follow_ups: bool 
             i
             for i in slot
             if i in pack.items
+            and i not in RED_CORE_ONLY_ITEMS
             and (flags_ok or not pack.items[i].red_flag)
             and pack.items[i].derived_from is None
         ]

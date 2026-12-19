@@ -100,9 +100,10 @@ class Settings(BaseSettings):
     # Site questions (ONVIZIT_SITE_ASK=on|off, default off): a complaint still without a body site when
     # the questions start is asked "where" first (the pack's signed location item when it can take it,
     # else a body-site choice question), an ambiguous site word ("kalçam", "arkam", "midem") is settled
-    # with options, and a "Diğer" site fact shows the site's neutral label. The wording is a draft
-    # (apps/patient-web i18n ``siteAsk``, content/lexicon/body_sites_tr.yaml labels) is signed (revision
-    # 15, sign-off item 34); the switch stays a deployment choice because it changes every session's flow.
+    # with options, and a "Diğer" site fact shows the site's neutral label. The question wording
+    # (apps/patient-web i18n ``siteAsk``) is signed (revision 15, sign-off item 34); the body-site labels
+    # (content/lexicon/body_sites_tr.yaml) are still a draft. The switch stays a deployment choice
+    # because it changes every session's flow.
     # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
     # Sim review r10 M2: a red flag asked again after the patient denied its premise ("Bel ağrınızla

@@ -12,7 +12,7 @@ const preview: Preview = {
   globalTypes: {
     module: {
       description: "Module accent",
-      toolbar: { title: "Modül", items: ["patient", "clinician", "ops"], dynamicTitle: true },
+      toolbar: { title: "Modül", items: ["patient", "ops"], dynamicTitle: true },
     },
   },
   initialGlobals: { module: "patient" },

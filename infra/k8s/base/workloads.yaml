@@ -597,8 +597,6 @@ spec:
           value: http://api:8000/api/v1
         - name: INFERENCE_BASE_URL
           value: http://inference:8000
-        - name: SESSION_COOKIE_NAME
-          value: __Host-onvizit_bff
         - name: BOOTH_CLIENT_ID
           value: booth-device
         - name: STAFF_CLIENT_ID

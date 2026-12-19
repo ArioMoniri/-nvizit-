@@ -26,7 +26,6 @@ class LlmError(Exception):
 class LlmResult:
     text: str
     model: str
-    finish_reason: str | None
     # Output tokens as the server counted them (vLLM ``usage.completion_tokens``), when reported.
     completion_tokens: int | None = None
 
@@ -81,7 +80,6 @@ class LlmClient:
             return LlmResult(
                 text=str(choice["message"]["content"] or ""),
                 model=str(data.get("model", lane.config.model)),
-                finish_reason=choice.get("finish_reason"),
                 completion_tokens=tokens
                 if isinstance(tokens, int) and not isinstance(tokens, bool)
                 else None,

@@ -2,14 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–14: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 14 (lexicons and one UI string) by the pharmacist and the clinician (roles only) on the clinical owner's instruction; revision 15 by the clinician, the pharmacist (medicine and allergen items) and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 16 by the clinician, the pharmacist (medicine items 3, 13 and 15) and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 17 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 18 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 19 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction |
-| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–14); 2026-12-14 (revision 15); 2026-12-15 (revisions 16–17); 2026-12-16 (revision 18); 2026-12-18 (revision 19) |
+| Signed by | Revisions 1–2: `ArioMoniri` (clinician, clinical owner). Revisions 3–14: `Vivax Teknoloji` (organisation), on the clinical owner's instruction; revision 7 with clinician review; revisions 8 and 9 signed by the pharmacist, the clinician and Vivax Teknoloji; revision 11 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the owner's explicit instruction; revision 12 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 13 by the clinician, the pharmacist and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 14 (lexicons and one UI string) by the pharmacist and the clinician (roles only) on the clinical owner's instruction; revision 15 by the clinician, the pharmacist (medicine and allergen items) and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 16 by the clinician, the pharmacist (medicine items 3, 13 and 15) and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 17 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 18 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 19 by the clinician and Vivax Teknoloji (roles only) on the clinical owner's instruction; revision 20 by the clinician, the pharmacist (the medicine check of item 9) and Vivax Teknoloji (roles only) on the clinical owner's instruction |
+| Date | 2026-12-10 (revisions 1–6, same day); 2026-12-11 (revisions 7–8); 2026-12-12 (revisions 9–11); 2026-12-13 (revisions 12–14); 2026-12-14 (revision 15); 2026-12-15 (revisions 16–17); 2026-12-16 (revision 18); 2026-12-18 (revision 19); 2026-12-19 (revision 20) |
 | Scope | The packs at the hashes under *Signed pack hashes*: patient-facing wording (`text_tr`, `help_tr`, options, clarify templates, RED scripts, triage texts), every triage rule, every cap, weight and threshold |
 | Record | Every `Signed` value carries `signoff: {by, role, at}`; `PackRegistry.unsigned_values()` is empty and CI fails if any value is unsigned |
 
 ## Status
 
-**Signed (revision 19).** Every shipped pack hash is in the signed table, signed off by
+**Signed (revision 20).** Every shipped pack hash is in the signed table, signed off by
 `Vivax Teknoloji` on the instruction of the clinical owner (`ArioMoniri`): revisions 3–6 on 2026-12-10,
 revision 7 on 2026-12-11 with clinician review, revision 8 on 2026-12-11 (the round-4 rows signed by the
 pharmacist, the clinician and Vivax Teknoloji, see
@@ -39,6 +39,7 @@ Revision 16 (2026-12-15) builds the list of 18 items the clinical owner approved
 Revision 17 (2026-12-15) builds the list of 18 items the clinical owner approved on 2026-12-15 ("Approve all 18"; item 1 as RED, the owner's choice), drafted from the simulation reviews of rounds 19 and 20, in the roles of the clinician and Vivax Teknoloji; items 1, 11 and 16 partly built, items 13 and 18 not built (reasons in the record); see [docs/review/clinical-signoff-r17-2026-12-15.md](../../docs/review/clinical-signoff-r17-2026-12-15.md) and "Packs, decision tables and staff text — revision 17" below.
 Revision 18 (2026-12-16) builds the list of 9 items the clinical owner approved on 2026-12-16 ("Approve all 9"; item 6 as "3 options", the owner's choice), drafted from the simulation review of round 21, in the roles of the clinician and Vivax Teknoloji; items 4, 5, 7 and 9 partly built, item 8 not built (reasons in the record); see [docs/review/clinical-signoff-r18-2026-12-16.md](../../docs/review/clinical-signoff-r18-2026-12-16.md) and "Packs, decision tables and staff text — revision 18" below.
 Revision 19 (2026-12-18) builds the list of 12 items the clinical owner approved on 2026-12-18 ("Approve all 12"; item 2 as "YELLOW + staff line", the owner's choice), drafted from the simulation review of round 22, in the roles of the clinician and Vivax Teknoloji; items 6, 7 and 8 partly built, item 10 not built (reasons in the record); see [docs/review/clinical-signoff-r19-2026-12-18.md](../../docs/review/clinical-signoff-r19-2026-12-18.md) and "Packs, decision tables and staff text — revision 19" below.
+Revision 20 (2026-12-19) builds the list of 11 items the clinical owner approved on 2026-12-19 (all 11 items, each at its default recommendation; item 1 as option A, item 4 as "do not lower 84", the owner's choices), drafted from the simulation review of round 23, in the roles of the clinician, the pharmacist (the medicine check of item 9) and Vivax Teknoloji; items 5, 6 and 10 partly built (reasons in the record, with the review of the build and the new sign-off items it proposes); see [docs/review/clinical-signoff-r20-2026-12-19.md](../../docs/review/clinical-signoff-r20-2026-12-19.md) and "Packs, lexicons, decision tables, staff text and UI phrases — revision 20" below.
 
 ## Signed pack hashes
 
@@ -387,6 +388,31 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `3ded3ed1135c98d3e00cda70392aff2a5fc773d052a87fe2ef4a4d114e8b5524` |
 | `tibbi_onkoloji` | `b7f8d3f0d21ae224426a80e4e953acc32e8b3b4469a29ed24f4970d6d70fbe6e` |
 | `uroloji` | `b0f099806c78a93f025d816491bf367dc6d59784f472a1fcdc60e48ec428c61c` |
+| `beyin_cerrahisi` | `09bbcc863860fa6fc65217c85975010f6fbca0457ac7ec8b2833abdafd0d62ae` |
+| `dahiliye` | `f0f73eeb21b014d63706ae649264cecba3220387a5dd49cc41eec310d42522a7` |
+| `dermatoloji` | `ea17869f86eaecdfaf13b7220529eb72a30665c6241c43ac23080252e69be90d` |
+| `dis_hekimligi` | `c68492d6f3d9c5057888e945b8d0000ff7087d861b84dce24aebc407790be446` |
+| `endokrinoloji` | `527a6d08e3dc49e49ca72a193529e4b7250706ade7f6a88814c9cb6347814da2` |
+| `enfeksiyon_hastaliklari` | `22320a460806c983563df2139d79e3cfb962b7bd563e030847cf300997571585` |
+| `fiziksel_tip_rehabilitasyon` | `ddab253621e007c2b7d74c492f3c0f7b247c398fdfc7113e521867df102fa2c6` |
+| `gastroenteroloji` | `22893432e6da337719864255be0d5f6fca152d4a2d3e8cb6e19be91c1aee5a78` |
+| `genel` | `25b14ae6fbe85b856ba40253d3a39a0ccd69ac6a3cc935c0caf448c1888d37b9` |
+| `genel_cerrahi` | `e3ecd7dd695156645a34066fa07a7d37333b3998e6f8a24b7100d82076a357e7` |
+| `gogus_hastaliklari` | `d4e94b0b621427587f767b557050137ac86060d87ca611be9ab09a785215df9a` |
+| `goz_hastaliklari` | `b47f0c9009e5b817438b634fcc1857040fa7962cedc2599c8f9d1222a32ab407` |
+| `hematoloji` | `e7e2841c6cdd975f0dea1eb9f004a9c9414b6d1234813b61708f81aeb2a9e691` |
+| `kadin_dogum` | `f1ac3550c7bc2202f71645b54db530315b24314b1d3ff41df31abf10ddd7ff78` |
+| `kalp_damar_cerrahisi` | `33695d346c52bc844080e1fbb8a6d8ff1e323bd4674cdb2a69affb09e2af09e1` |
+| `kardiyoloji` | `e1450c68dd0ea665d0f0b9706d7aae6b8a12522bf291ca5f61928beebb1e86a8` |
+| `kulak_burun_bogaz` | `df68e21ddc957a6e7dbf24020017386f1980b711e65eb358c6cd19beae117edc` |
+| `nefroloji` | `e4fd7ec299b183c6fe54f68a56854136dea752adf39ff4b545b65f0464b1a3ff` |
+| `noroloji` | `4572f2a510e25dfa3deac35f9113d6823837ba4223a7c3ef4c892a9d7bbc76df` |
+| `ortopedi` | `315472ead221c02e593325464a297b042a376613fb2aae6c1bc331e4444605f9` |
+| `plastik_cerrahi` | `b67e226f3ac5875fbe3283e8f54df0b6a6560b1bb79bb7aea472b06fc5d2dc07` |
+| `psikiyatri` | `f5dd89263f457d61cc7b1f9139ff9d27237b3d4f7373c86f2699f8697ea7df70` |
+| `romatoloji` | `e03fb6bdbfdf5c9c43bb7d0865cb315a1d3fc7c90567ffbd61006604712841b8` |
+| `tibbi_onkoloji` | `db900036bf298140241d024b83b8afc6a45308f1332b6da2ecf1a131d421b9a6` |
+| `uroloji` | `d3c07464576cb24a18feeee925d99f369cd9777c2bb01411abd4012b393173c3` |
 
 ## Pending re-signoff
 
@@ -419,6 +445,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 17 | The list of 18 items approved by the clinical owner on 2026-12-15 ("Approve all 18"; item 1 decided as RED; docs/review/clinical-signoff-r17-2026-12-15.md, one row per item, old → new), drafted from the simulation reviews of rounds 19 and 20. Escalation only: RED `r_anticoag_head_strike` (a blood thinner with a blow to the head), RED on each of the four urology fever severity questions (`uro_confused`, `uro_faint_standing`, `uro_no_fluids`, `uro_low_urine`, each a new red flag with its unknown in `y_red_flag_unknown`), RED on each half of the split genel_cerrahi and noroloji questions (`rigid_abdomen` new; `worst_headache` now the worst-ever half), YELLOW `y_hf_pattern`, `y_reliever_failing`, `y_pregnancy_known` (a stated pregnancy, the level kept); `y_uro_fever_flank` also on the sided flank sites. New questions: the head-injury questions, `pnd`, `weight_gain`, `breathless_at_rest` in kardiyoloji, `reliever_failing`, `fever_max` in uroloji, `gestation_weeks`, `aggravating_activity_arm`. Order: `leg_swelling` T1 in kardiyoloji, a told pregnancy before age and sex, no inflammatory-joint questions after an injury, stairs and walking only for a non-arm site. Options: onset "Dün", flank sites, wrist aliases, arm and grip options. Decision tables: alert cues (kardiyoloji, kadin_dogum, dahiliye), implies (noroloji, ortopedi). Staff text: "Gebe olduğunu belirtiyor.". Items 1, 11 and 16 partly built, 13 and 18 not built. No RED or YELLOW rule was lowered or removed; every new red flag has a RED rule, a script and an unknown-answer YELLOW (P6) | `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician and Vivax Teknoloji, roles only) |
 | 18 | The list of 9 items approved by the clinical owner on 2026-12-16 ("Approve all 9"; item 6 decided as "3 options"; docs/review/clinical-signoff-r18-2026-12-16.md, one row per item, old → new), drafted from the simulation review of round 21. Escalation only: RED on each of the three head-injury danger signs (`head_injury_loc`, `head_injury_drowsy`, `head_injury_vomiting`, now red flags, each unknown in `y_red_flag_unknown`), RED `r_reliever_failing_severe` (a reliever that no longer helps with night waking or use every two hours; `y_reliever_failing` kept). Options: the injured-limb question has three answers, YELLOW only on "Hiç basamıyorum ya da kullanamıyorum" (the former "no", help included). Decision tables: kardiyoloji cold-sweat and duration cues name `cp_cold_sweat` and `cp_rest_20min` (story only); ortopedi reads its signed weight-bearing row through `yes_codes`. Staff text: four pack "Doktor dikkatine" lines (`staff_lines`), "Yakınının sözleri", the composite pre-alert wording. Items 4, 5, 7 and 9 partly built, 8 not built. No RED or YELLOW rule was lowered or removed; every new red flag has a RED rule, a script and an unknown-answer YELLOW (P6) | `Vivax Teknoloji`, 2026-12-16, on the clinical owner's instruction (clinician and Vivax Teknoloji, roles only) |
 | 19 | The list of 12 items approved by the clinical owner on 2026-12-18 ("Approve all 12"; item 2 decided as "YELLOW + staff line"; docs/review/clinical-signoff-r19-2026-12-18.md, one row per item, old → new), drafted from the simulation review of round 22. Escalation only: YELLOW `y_uncontrolled_colic` (uroloji: the worst pain 8 or more with nausea or vomiting). Order: a T2 input that would complete a half-armed RED rule is asked first too (`red_completion` `rc_t2_too`; a failing reliever opens the asthma-control questions); the kardiyoloji RED core asks the signed radiation and nausea items after age and sex. Options: the sided ankle aliases of the foot sites. Wording: the relative's (third-person) wordings `text_proxy_tr` of the RED-core, head-injury and confusion questions, signed and translated, not yet shown. Decision tables: uroloji stone cues, dahiliye dialect confusion cues (story only), ortopedi `aggravating_activity` / `daily_limits` covers. Staff text: "Doktor dikkatine" lines for an uncontrolled colic (uroloji) and a fever with confusion (dahiliye), "Geçirilmiş kalp krizi.", the stopped-controller wording (not wired). Items 6, 7 and 8 partly built, 10 not built. No RED or YELLOW rule was lowered or removed; no red flag was added | `Vivax Teknoloji`, 2026-12-18, on the clinical owner's instruction (clinician and Vivax Teknoloji, roles only) |
+| 20 | The list of 11 items approved by the clinical owner on 2026-12-19 (all 11 items, each at its default recommendation; item 1 as option A; item 4 as "do not lower 84"; docs/review/clinical-signoff-r20-2026-12-19.md, one row per item, old → new), drafted from the simulation review of round 23. Escalation only: YELLOW `y_high_severity_verbal` ("Çok" to the verbal severity question); uroloji `y_uncontrolled_colic` also on the current severity of 8 or more. Decision tables: the kadin_dogum obstetric alert row is three rows, each naming its own red flag (`preg_vaginal_bleeding`, `preg_reduced_movements`, `preg_fluid_leak`; read by the reply reader too), and a gogus_hastaliklari row for a reliever that no longer helps (`reliever_failing`, asked first). New questions: the verbal severity question `severity_verbal` (asked only when the 0–10 answer is "Bilmiyorum") and the open closing question of the RED core `red_core_anything_else`. Wording: the relative's wordings `text_proxy_tr` are shown in a relative's session; the read-back of a yes/no answer names the fact with the item's label ("yok, doğru mu?" / "var, doğru mu?"); one bridging sentence before the RED-core questions. Staff text: "Doktor dikkatine" lines for hip pain with no weight bearing after an injury (ortopedi) and a weight gain on a diuretic (`medicine_checks_tr.yaml` 1.3.0); the colic line also on the current severity. The reliever threshold of 84 a week is kept ("N saatte bir" is read over 24 hours in code). Items 5, 6 and 10 partly built (the hip line needs the injury and the hip confirmed, so it does not show in a RED session reached from the story; the closing question is inside the six questions, so a core that uses them all does not ask it; 28 yes/no labels, 10 of them red flags, keep the old read-back by the build's choice until the owner's read-through of the 198 labels). Four gate-only alert rows of other tables stay exempt from the new table check. No RED or YELLOW rule was lowered or removed; no red flag was added | `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and Vivax Teknoloji, roles only) |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -879,6 +906,163 @@ by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of t
 
 **Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
+
+## Packs, lexicons, decision tables, staff text and UI phrases — revision 20
+
+Recorded by `Vivax Teknoloji` (organisation) on 2026-12-19 on the clinical owner's instruction. After seeing the
+list of 11 items drafted from the simulation review of round 23, the clinical owner approved all 11 items on
+2026-12-19, each at its default recommendation: item 1 as option A (all three obstetric alert rows are read by the
+reply reader), item 3 as the added line, item 4 as "do not lower 84" (the number stays; "N saatte bir" is read over
+24 hours in code, and the tests that fix 16 waking hours change with the owner's approval), item 5 as the line as
+worded with the ortopedi RED-core slot for the weight-bearing question, item 8 with the YELLOW for "Çok", and item
+11 as the bridging sentence only (the RED scripts are unchanged). Signed in the roles of the clinician, the
+pharmacist (the medicine check of item 9, a file signed in both roles) and Vivax Teknoloji (the translations). No
+person's name is recorded on anyone's behalf, and no review beyond this approval is claimed. Every new
+patient-facing text is in the files below and signed here; no text is generated by a model. The old and new text of
+every item, one row per item, with its status, is in
+[docs/review/clinical-signoff-r20-2026-12-19.md](../../docs/review/clinical-signoff-r20-2026-12-19.md). Items 4, 5,
+6, 7, 10 and 11 have a code part beside their signed content: it is built with this revision and listed under
+"Code built with the items" below, with the build decisions and limits the owner should check. Items 5, 6 and 10
+are partly built. The build was reviewed on 2026-12-19; what the review fixed (code and records only, no signed
+content), the open points for the owner and the new sign-off items it proposes (not built, not signed) are under
+"Review of the build" below and in the record.
+
+**Packs.** `common` 0.1.11, `ortopedi` 0.1.10, `uroloji` 0.1.8. Every new number carries
+`signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}`: the current severity of 8 in the colic
+YELLOW and its staff line (two signed values). Every department pack that includes `common` has a new hash (the
+two new questions, the trigger and the YELLOW rule); `pediatri` is unchanged. `dahiliye` and `endokrinoloji` change
+in comments only (item 7): their versions and their own content are unchanged.
+
+**1. Decision tables (items 1, 2).** `content/decision/kadin_dogum.yaml` v0.1.3 (sha256 `feb5721bdf3e6817e22e4ed57e8422ab750dcb7b2ce7a3046b2d019105ca1c0a`):
+the alert row that named `pregnancy` alone is three rows: "hamileyim kanama", "gebeyim kanama", "hamileyken kanama"
+→ `pregnancy`, `preg_vaginal_bleeding`; the 19 negated or reduced movement cues ("kipirdami", "hic kipirdami",
+"oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi", "hareketi yok",
+"hareketleri yok", "hareketi azaldi", "hareketleri azaldi", "hareketi azaliyo", "hareketleri azaliyo", "hareketini
+hissetmi", "hareketlerini hissetmi", "az kipirda", "az oynuyo", "az hareket ed") → `pregnancy`,
+`preg_reduced_movements`; "suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo" → `pregnancy`,
+`preg_fluid_leak`. Owner choice A: all three rows are read by the reply reader. The positive stems "bebegim
+hareket" and "bebek kipirda" are removed. Known cost, accepted: the verb stems carry no "bebek" word, so a story
+such as "çocuk parkta oynamıyo" closes the story in this department. `content/decision/gogus_hastaliklari.yaml`
+v0.1.2 (sha256 `d140832331c69bb3a0ef58d2d5db8159514454c35570fddfd4f468f87f27e3f0`): one alert row of 45 cues ("sprey", "ventolin" or "nefes acici" with
+a negated "ise yara", "etki et", "fayda et", "ac" or "yet", with or without "pek" or "artik") → `reliever_failing`
+(a RED-rule input, not a red flag: asked first, no staff pre-alert of its own; the staff view lists the told item). No prior, likelihood or dedupe rule
+changed. With item 1, in code: "bebeğim" beside a fetal-movement cue is the patient's own baby
+(`onvizit_protocols.narrative_fill`), so the told red flag reaches the staff pre-alert.
+
+**2. Rules and staff lines (items 3, 4, 5, 9).** uroloji YELLOW `y_uncontrolled_colic` and staff line
+`d_uncontrolled_colic`: also `severity` ≥ 8 (beside `severity_peak` ≥ 8 and `severity_worst` ≥ 8), with `uro_nausea`
+"yes". gogus_hastaliklari `reliever_per_week` ≥ 84 in `r_reliever_failing_severe` and `y_reliever_failing`:
+unchanged (item 4; the 24-hour reading of "N saatte bir" is code, built). ortopedi staff line `d_fall_hip_no_weight`
+"Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin" (`recent_injury` "yes"; `pain_location` `hip` or
+`pain_sites` `sag_kalca` or `sol_kalca`; `cannot_bear_weight` `hic`); also approved, flow policy in code (built): an ortopedi
+RED-core slot for the signed `cannot_bear_weight` question after the head-injury slots.
+`content/lexicon/medicine_checks_tr.yaml` v1.3.0 (sha256 `5eb4725b67a93232a842d9f1fe65ae2705d0c5a0a3f15609525968d0a4f6a15e`; it replaces the
+revision-16 file v1.2.0, sha256 `817b955ce228d79be6daf670b6d644ff3c5a318721bc767ea29e5844f98aabe9`): symptom
+check `hf_weight_gain_diuretic` (`weight_gain` "yes" with a medicine of class `diuretic`) "Diüretik kullanırken kısa
+sürede kilo artışı: kalp yetmezliği açısından değerlendirin". Staff lines are Turkish staff text, shown as "Doktor
+dikkatine: …": never shown or spoken to the patient, never translated, never triage.
+
+**3. New questions (items 6, 8).** common `red_core_anything_else` (free text, T2, label "Hastanın eklediği"):
+"Eklemek istediğiniz başka bir şey var mı?", relative's wording "Hasta hakkında eklemek istediğiniz başka bir şey
+var mı?"; an item of the RED core alone (`onvizit_protocols.red_core.RED_CORE_ONLY_ITEMS`: never asked, planned,
+filled from the story or shown as "not asked" outside it); no rule reads it. common module `severity_verbal` "Şikâyetin şiddeti" and item
+`severity_verbal` (single choice, T1, label "Şikâyetin şiddeti (sözle)"): "Sayı vermek zor gelirse şöyle sorayım:
+şikâyetiniz sizi az mı, orta derecede mi, yoksa çok mu rahatsız ediyor?" with "Az", "Orta", "Çok" (reader aliases
+"biraz", "hafif", "çok değil"; "orta derecede", "idare eder"; "epey", "çok fazla", "fena", "dayanılmaz"; never
+shown or spoken); trigger `t_severity_verbal` (`severity` "unknown"); YELLOW `y_high_severity_verbal` (`cok`). No
+number is invented: the verbal answer is never turned into 0–10.
+
+**4. Wording (items 7, 10, 11).** The relative's wordings `text_proxy_tr` (17 of revision 19 and item 6's) are
+shown and spoken in a relative's session; no wording changed (the pack comments say so; the selector is code, built).
+`content/phrases/ui_phrases_tr.yaml` (sha256 `45eac936551a99df88864babc2021bbda3d9879987919911ef3fd30db5083622`): `red_core_bridge` "Görevli gelene kadar
+size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz
+durabilirsiniz."; `confirm_absent_ending` "yok, doğru mu?" and `confirm_present_ending` "var, doğru mu?", the two
+fixed endings of the read-back of a yes/no answer after `confirm_prefix` "Yani" and the item's signed label, first
+letter in lower case (content/phrases/SIGNOFF.md). The RED scripts are unchanged.
+
+**Translations.** The English, Arabic and Russian translations of every pack revision 20 changed were drafted by an
+AI and signed off by Vivax Teknoloji on 2026-12-19 on the instruction of the clinical owner: `i18n/ar/common.yaml`, `i18n/ar/ortopedi.yaml`, `i18n/ar/uroloji.yaml`, `i18n/en/common.yaml`, `i18n/en/ortopedi.yaml`, `i18n/en/uroloji.yaml`, `i18n/ru/common.yaml`, `i18n/ru/ortopedi.yaml`, `i18n/ru/uroloji.yaml`. The new wording is the two questions of items 6 and 8 (with the module title and the relative's wording of item 6); the rest is rehashed for the rules and staff lines. The three new phrases are translated in `ui_phrases_en.yaml`, `ui_phrases_ar.yaml` and `ui_phrases_ru.yaml`. The approved read-back frame of item 10 is the Turkish one; the English, Arabic and Russian endings are "no" / "yes" forms of the current read-back.
+
+**Code built with the items.** Item 4: a rate said per hours ("N saatte bir") is counted over the 24 hours of a
+day in the reply reader and in the story (`onvizit_protocols.understand`, `narrative_fill`): "2 saatte bir" is 84 a
+week. Item 5: `red_core.RED_CORE_AFTER_FOLLOW_UP_SLOTS` (ortopedi `cannot_bear_weight`, after the head-injury slots,
+inside the six questions; asked once an injury is confirmed or told, or the item itself is told:
+`red_core_started.told_open_slots`). Limit: the line reads confirmed answers only, so in a RED session reached from
+the story it shows only where the injury and the hip are confirmed too; the weight-bearing answer itself always
+reaches the staff (partly built). Item 6: `red_core_started.closing_item`: asked once after the core's slots are
+done, as its last question and inside its six questions, as approved; never after the core ended early; the reply
+is stored and shown to the staff word for word. Limit: a core that uses its six questions on the slots (round-23
+P1 as typed) does not ask it; asking it always needs the owner's decision (partly built). Item 7: `narrative_submitted.informant`
+(written by the API when the story reads as a relative typing, outside pediatri); the engine then asks every item
+with its `text_proxy_tr`; the clip build and the manifest gate read `text_proxy_tr`. Item 10: patient-web
+`readBack`, Turkish; 28 of the 198 yes/no labels (10 of them red flags) keep the old form by the build's own
+choice, because they do not read as a sentence in the frame. The owner's read-through of the labels, which the
+approved item asks for, has not happened: the record lists all 198 in the frame for it (partly built). Item 11:
+said once on entering the RED core. With item 1 (sim review r23 C1): `decision_model.validate_table` rejects an
+alert row that names no red-flag item and no RED-rule input; four signed gate-only rows of other tables (dahiliye
+`abdominal_pain`, enfeksiyon_hastaliklari `fever_present`, noroloji `headache_present`, tibbi_onkoloji
+`recent_chemotherapy`) are exempt by name until their next sign-off (`decision_model.STORY_CLOSE_ONLY_ROWS`); no
+signed table was changed for it. Older session logs carry none of the new event fields and replay as they were.
+
+**Voice clips.** No clip was generated. Texts to render, as written: the 9 new Turkish texts of 381 characters
+(item 6: 41 + 56; item 8: 110 + 2 + 4 + 3; item 10: 14 + 14; item 11: 137) and the 17 relative's wordings of
+revision 19 (1011 characters), 1392 characters in all. Until they are rendered, the three new phrases carry
+`review: pending` (the clip gate waits for them, as for the other signed phrases), and
+`uv run python services/inference/scripts/verify_manifest.py` lists the 23 pack texts as missing (the 5 texts of
+items 6 and 8 and the 18 relative's wordings, which the gate reads since this revision).
+
+**Existing tests changed.** Where an approved item changes the expected value:
+`test_r23_reader.py::test_c2_a_denial_beside_other_words_is_unchanged` and
+`test_understand_r5.py::test_r5_c1_without_cues_a_mixed_red_flag_reply_abstains` (item 1: the reduced-movements
+flag has reader cues now, so "azalmadı, normal oynuyor" and "yok, hareket ediyor" are a checked no and "yok, bebek
+az oynuyor bugün" a checked yes; each was "asked again" while the flag had no cue),
+`test_signoff_r17.py::test_item_5_a_clot_is_a_pregnancy_bleeding_cue` (item 1, option A: the three "kanama" cues of
+`preg_vaginal_bleeding` are read by the reply reader; "pihti" stays story only),
+`test_signoff_r16.py::test_item_3_gi_bleeding_with_a_bleeding_risk_medicine_is_a_staff_line` (item 9: the medicine
+checks file is 1.3.0 of revision 20). Item 4, the 16-waking-hours expectations the owner approved changing:
+`test_r22_reader.py::test_c4_a_rate_is_read_as_a_weekly_count` ("2 saatte bir" and "2 saatte bi sikiyorum" 56 → 84,
+"4 saatte bir" 28 → 42; "her saat" stays the item's maximum, 100),
+`test_r22_story.py::test_c14_the_r22_reliever_and_night_counts_are_told` (56 → 84) and
+`test_r22_story.py::test_c14_reliever_rates_are_counts_a_week` ("2 saatte bi" 56 → 84, "4 saatte bir" 28 → 42,
+"2 saatte bir, gunde 10 kere" 70 → 84, the higher of the two), and
+`services/api/tests/test_r23_ops.py::test_m9_a_trigger_item_shows_the_patients_words_once` (its story says "3
+saatte bir", 56 a week, the count the live session had for "2 saatte bir": with 84 the session is RED before the
+night-waking question whose words the case checks; every assertion is kept). Item 5: the reply helper of `test_r23_flow.py`
+answers the new weight-bearing slot with one of its options, and
+`test_red_core.py::test_core_plan_uses_only_signed_non_red_flag_items_of_the_pack` allows the department's slot
+after its follow-ups. Item 10:
+`apps/patient-web/tests/unit/guide.test.tsx`, the Turkish case of "the yes/no read-back names the item" ("Yani
+aşırı uyku hâli ya da kafa karışıklığı — Hayır, doğru mu?" → "… yok, doğru mu?"). The table check:
+`test_r23_flow.py::test_c1_an_alert_row_without_a_red_flag_red_rule_input_is_a_warning`, renamed `…_and_now_an_error`
+(the row that names `pregnancy` alone was accepted with a warning; it is rejected). Eval rows:
+`evals/datasets/CHANGES.md`. Record bookkeeping only (revision
+numbers, versions, dates and the "Signed (revision N)" line): `test_decision_model.py` (the tables of revision 20),
+`test_signoff_r8.py`, `test_signoff_r9.py`, `test_signoff_r10.py`, `test_signoff_r11.py`, `test_signoff_r12.py`, `test_signoff_r13.py`,
+`test_signoff_r15.py`, `test_signoff_r16.py`, `test_signoff_r17.py`, `test_signoff_r18.py`, `test_signoff_r19.py`,
+`test_rev14_lexicons.py`.
+
+**Review of the build (2026-12-19).** Two reviewers read the build; the fixes below are code and records only,
+inside the 11 approved items. No signed cue, question, rule, number or wording changed: the decision tables keep the
+hashes above and the pack hashes are unchanged. Tested with the reviewers' sentences in
+`packages/protocols/tests/test_signoff_r20_review.py` and `services/api/tests/test_signoff_r20_review_api.py`.
+Item 1: the fetal-movement forms the signed present-tense cues do not say ("bebek hiç kıpırdamadı", "bebeğin
+hareketleri çok azaldı", "bebekte hareket yok", "bebek kımıldamıyor", "bebeğim hareketsiz") are read by the reader's
+own second layer in the story (`narrative_fill.story_symptom_fact`: the clause names the baby or the story says the
+pregnancy; never the patient's own movement) and in the reply (`item_vocab.NEGATED_SYMPTOM_CUES`,
+`REPLY_SYMPTOM_CUES`: "kımıldamıyor", "hissetmiyorum", "durdu", "yok azaldı" are a checked yes, each was a "no"); an
+affirmative "-mış" past ("oynamış", "hareket etmişti", "işe yaramıştı") matches no cue stem that ends in the
+negative "mi" (`normalise_tr.stem_said`, every table). Item 4: only the patient's use now is a rate (a doctor's
+advice, the past, a condition or the relief said with "N saatte bir" tells no count, no failing reliever and no
+staff pre-alert); a range is read on its frequent end ("2-3 saatte bir" is 84); hours with no "bir" are no rate.
+Item 6: the closing question is inside the six questions (it was a seventh; the contracts say at most six). The
+records: item 10 claims no owner read-through; `signoff.at` of `ui_phrases_en.yaml`, `ui_phrases_ar.yaml` and
+`ui_phrases_ru.yaml` is 2026-12-19, the date of their newest signed phrases. No test was weakened or deleted for the
+review: `services/api/tests/test_red_core.py` is as it was before revision 20 (six questions, no seventh), and the
+item-6 cases of `test_signoff_r20_wiring.py` and `test_signoff_r20_wiring_api.py`, written with this revision, now
+expect the closing question inside the six. Proposed as new sign-off items, not built and not signed (texts in the
+record): N1 the fluid-leak cues of kadin_dogum ("sularım geldi", "suyum patladı", …), N2 the reliever row's coverage
+and a deny list for sprays that are no inhaler, N3 a flank premise or a wording without "kolik" for the colic rule
+and line, N4 the movement cues and the patient's own movement ("yerimden kıpırdamıyorum").
 
 ## Packs, decision tables and staff text — revision 19
 

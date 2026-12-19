@@ -1,6 +1,6 @@
 # @onvizit/ui
 
-Design system for the three Önvizit apps (booth, clinician, ops): tokens, React 19 components, visx charts and
+Design system for the two Önvizit apps (booth, ops): tokens, React 19 components, visx charts and
 tr-TR formatting. Turkish-first, WCAG 2.2 AA, reduced-motion aware. Contract: `docs/contracts/ui.md`.
 
 ## Use in a Next.js 16 app
@@ -19,7 +19,7 @@ export default nextConfig;
 import "@onvizit/ui/tokens.css"; // fonts (self-hosted Manrope), tokens, component + chart styles
 export default function RootLayout({ children }) {
   return (
-    <html lang="tr" data-module="ops"> {/* patient | clinician | ops sets --accent + header wash */}
+    <html lang="tr" data-module="ops"> {/* patient | ops sets --accent + header wash */}
       <body>{children}</body>
     </html>
   );
