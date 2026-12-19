@@ -285,6 +285,20 @@ async def test_m3_a_rule_over_a_told_yes_and_a_told_number_alerts_from_the_story
         assert alerts[0]["text_tr"].startswith("Doğrulanmamış kırmızı bayrak (hikâyeden): "), alerts
 
 
+async def test_m3_the_two_hourly_reliever_count_alerts_once_it_is_told_as_84(
+    make_app, staff_headers, inference
+):
+    """P3: "2 saatte bir ventolin cekiyorum … sprey pek ise yaramiyo artik". The signed threshold is 84 a
+    week; the count the story tells for "2 saatte bir" is the reader's (56 live, M2)."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, _ = await at_narrative(client, staff_headers, "gogus_hastaliklari")
+        inference.extract_facts = [fact("reliever_failing", "yes"), fact("reliever_per_week", 84)]
+        await say(client, sid, text="2 saatte bir ventolin cekiyorum. sprey pek ise yaramiyo artik")
+        alerts = await _safety(client, sid)
+        assert [a["rule_id"] for a in alerts] == ["r_reliever_failing_severe"], alerts
+        assert set(alerts[0]["item_ids"]) == {"reliever_failing", "reliever_per_week"}, alerts
+
+
 async def test_m3_a_told_number_below_the_threshold_alerts_nobody(make_app, staff_headers, inference):
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await at_narrative(client, staff_headers, "gogus_hastaliklari")
