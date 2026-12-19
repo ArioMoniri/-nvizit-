@@ -100,7 +100,7 @@ def _ask(engine: SessionEngine, dept: str, answers: dict[str, Any]) -> list[str]
 def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18, 19)
+        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18, 19, 20)
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
@@ -143,13 +143,16 @@ def test_translations_of_revision_15_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         # Pack revision 16 re-signed some of them (test_signoff_r16).
-        assert re.search(r"pack revision 1[5-9] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(
+            r"pack revision (1[5-9]|20) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+        ), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] in (
             ROLE,
             {**ROLE, "at": "2026-12-15"},
             {**ROLE, "at": "2026-12-16"},
             {**ROLE, "at": "2026-12-18"},
+            {**ROLE, "at": "2026-12-19"},
         ), path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     status = repo.language_status(lang)

@@ -64,8 +64,12 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   triage. Row ids are unique; a number in `when` is a signed value.
 - **Relative's wording.** `text_proxy_tr` on an item (pack revision 19): the signed third-person wording of the
   same question for a relative who types for the patient ("Hastanın yaşı kaç?"), translated as `proxy` (clip key
-  `item:<id>:proxy`). Same meaning, answers and rules. Not on a derived item. Not yet shown: the booth's relative
-  signal is not in the session log the engine replays, so the selector is pending.
+  `item:<id>:proxy`). Same meaning, answers and rules. Not on a derived item. Pack revision 20 (sign-off item 7):
+  approved to be shown and spoken in a relative's session for every item that has one; the other questions keep
+  the "siz" wording.
+- **RED-core only items.** `red_core_anything_else` (pack revision 20, sign-off item 6): the open closing question
+  of the RED core. An item named in `onvizit_protocols.red_core.RED_CORE_ONLY_ITEMS` is never asked, planned,
+  filled from the story or shown as "not asked" outside the RED core; no rule reads it.
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the

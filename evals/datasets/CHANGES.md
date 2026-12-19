@@ -3,6 +3,30 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 20 (sign-off items 1, 2 and 8)
+
+### Gold changes
+
+- `answers_tr.yaml`, `r23r-07` ("azalmadı, normal oynuyor" to the reduced-movements red flag): `abstain: episodic` →
+  `values: ["no"], confidence: needs_check`. Pack revision 20 (item 1, sim review r23 C1 and C2, owner-approved
+  2026-12-19, option A) gives the flag its own reader cues in the kadin_dogum decision table 0.1.3; with them a
+  denial beside "normal oynuyor" is a checked no (it was asked again while the flag had no cue).
+- `story_alerts_tr.yaml`: the rows of the cues "bebegim hareket" and "bebek kipirda" are removed with their cues
+  (item 1: the positive stems are no longer alert cues, so a moving baby does not alert; the dataset holds exactly
+  the signed cues). Their sentences live on under the new cues ("hareketleri azaldi", "kipirdami").
+
+### New rows (no gold label changed)
+
+- `story_alerts_tr.yaml`: one row for each of the 19 movement cues and the 2 new fluid cues of kadin_dogum, each
+  with `alerted` (`preg_reduced_movements`, `preg_fluid_leak`); `alerted` added to the three "kanama" rows
+  (`preg_vaginal_bleeding`) and to "suyum geldi" and "suyum akti" (`preg_fluid_leak`): the staff pre-alert must
+  name the red flag, not only match the cue. One row for each of the 45 reliever cues of gogus_hastaliklari
+  (item 2), without `alerted`: `reliever_failing` is a RED-rule input, not a red flag.
+- `answers_tr.yaml`: `s20-01`–`s20-05` (item 1: the reply reader with the obstetric flags' own cues: "yok iyi
+  hareket ediyor" is a no, "yok, bebek az oynuyor bugün" a checked yes, "hamileyim kanamam var" a checked yes
+  under option A, "suyum geldi" / "suyum gelmedi") and `s20-06`–`s20-08` (item 8: "epey rahatsız ediyo" is "Çok",
+  "idare eder" is "Orta", "biraz" is "Az" on the verbal severity question).
+
 ## 2026-12-19 — sim review r23, reply reader and normaliser
 
 New rules-layer cases from the round-23 transcripts (`answers_tr.yaml`, no gold label changed): `r23r-01`–`r23r-05`

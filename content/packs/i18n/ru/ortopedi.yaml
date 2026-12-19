@@ -1,11 +1,11 @@
-# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ortopedi.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ru
-source_sha256: c2a17b2bea051b17f4e06bd1af867d960e9b176ead8cce5608f46d19f455a519
+source_sha256: 3d408467e8af4a453f9381fe1406a0e844b37788e5d45799d0000c2297d308c6
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Ортопедия и травматология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.

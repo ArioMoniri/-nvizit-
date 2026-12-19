@@ -28,6 +28,7 @@ from .frontier import (
 )
 from .i18n import LocalizedPack
 from .phrases import told_confirm_text
+from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
 from .summary import (
     TOLD_PATIENT_TEXT,
@@ -653,6 +654,9 @@ class SessionEngine:
                 for f in e.facts:
                     if pack.is_derived(f.item_id):
                         self._reject(acc, e, "derived_item")  # filled only from an answer's words
+                    elif f.item_id in RED_CORE_ONLY_ITEMS:
+                        # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                        self._reject(acc, e, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice)
@@ -1250,6 +1254,9 @@ class SessionEngine:
                 self._reject(acc, e, "fact_dropped")
             elif item.derived_from is not None:
                 self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+            elif f.item_id in RED_CORE_ONLY_ITEMS:
+                # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                self._reject(acc, e, "fact_dropped")
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
                 self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
@@ -1302,6 +1309,9 @@ class SessionEngine:
                 self._reject(acc, e, "fact_dropped")
             elif item.derived_from is not None:
                 self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+            elif f.item_id in RED_CORE_ONLY_ITEMS:
+                # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
+                self._reject(acc, e, "fact_dropped")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
                 self._reject(acc, e, "item_covered")
             elif f.item_id == acc.open_presentation:

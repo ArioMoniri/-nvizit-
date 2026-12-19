@@ -3676,17 +3676,18 @@ def alert_fact_from_narrative(
     when no clause says one."""
     # Sim review r22 C1: each cue also in the forms a story says it in ("sacmaliyor" → "sacmaliyo").
     phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
+    unborn = item_id in _UNBORN_ALERT_ITEMS
     for start, end, raw in _clauses(text):
         clause = text[start:end]
         if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _alert_said(raw, phrases, pediatric):
+        if _alert_said(raw, phrases, pediatric, unborn):
             return item_id, "yes", start, end
         # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
         # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
         written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
         if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
-            if _alert_said(written, phrases, pediatric):
+            if _alert_said(written, phrases, pediatric, unborn):
                 return item_id, "yes", start, end
     return None
 
@@ -3705,10 +3706,20 @@ def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric
     return item_id in AT_REST_NOW_ITEMS and nocturnal_only(words)
 
 
-def _alert_said(words: list[str], phrases: list[tuple[str, ...]], pediatric: bool) -> bool:
+#: Pack revision 20 (sign-off item 1): the fetal-movement cues are verb stems with no "bebek" word
+#: ("kipirdami", "hareket etmi"), so "bebeğim" stands beside the cue, not in it. For the items of that
+#: alert row it is the pregnant patient's own baby, never another patient ("bebeğim hiç hareket etmiyor").
+_UNBORN_ALERT_ITEMS = frozenset({"pregnancy", "preg_reduced_movements"})
+_OWN_BABY = re.compile(r"^bebegim\w*$")
+
+
+def _alert_said(
+    words: list[str], phrases: list[tuple[str, ...]], pediatric: bool, unborn: bool = False
+) -> bool:
     """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
     story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
-    pregnant patient's baby) names no other patient."""
+    pregnant patient's baby) names no other patient. ``unborn`` (pack revision 20, sign-off item 1):
+    "bebeğim" beside the cue names no other patient either (another child word still does)."""
     for phrase in phrases:
         n = len(phrase)
         at = [
@@ -3719,7 +3730,10 @@ def _alert_said(words: list[str], phrases: list[tuple[str, ...]], pediatric: boo
         # as an affirmed verb ("bayıldım, kusmadım") is denied by a no word only: the negated verb beside
         # it is another symptom's.
         for i in at:
-            if not pediatric and _child_named(words[:i] + words[i + n :]):
+            rest = words[:i] + words[i + n :]
+            if unborn:
+                rest = [w for w in rest if not _OWN_BABY.match(w)]
+            if not pediatric and _child_named(rest):
                 continue
             if not _cue_denied(words, i, n):
                 return True
