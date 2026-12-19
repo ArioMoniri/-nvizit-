@@ -185,7 +185,7 @@ def build_services(
     deps = LaneDeps(
         settings=settings,
         registry=registry,
-        llm=ModelGateway(http, settings, metrics),
+        llm=ModelGateway(http, settings, metrics, on_usage=ops.record_model),
         metrics=metrics,
         gpu=gpu,
     )
@@ -362,6 +362,11 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def models() -> dict[str, Any]:
         lanes = await svc.registry.lanes()
         return {"lanes": [cfg.public() for cfg in lanes.values()], "gpu": svc.gpu.status()["state"]}
+
+    @app.get("/internal/models/live", dependencies=callers(STATUS_CALLERS))
+    async def models_live() -> dict[str, Any]:
+        """The model pool now: calls in flight, queue depth per priority class, breaker state."""
+        return svc.deps.llm.live()
 
     @app.post("/internal/probe/{lane}", dependencies=callers(STATUS_CALLERS))
     async def probe_ep(lane: str) -> JSONResponse:

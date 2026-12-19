@@ -62,7 +62,14 @@ def env_lanes(settings: Settings) -> dict[str, LaneConfig]:
     provider = MANAGED if settings.gpu_enabled else settings.llm_provider
     endpoint = "managed:lambda" if settings.gpu_enabled else settings.llm_base_url
     lanes = {
-        lane: LaneConfig(lane, provider, endpoint, settings.llm_model, settings.llm_timeout_ms)
+        lane: LaneConfig(
+            lane,
+            provider,
+            endpoint,
+            settings.llm_model,
+            settings.llm_timeout_ms,
+            enabled=settings.ranker_enabled or lane != "ranker",
+        )
         for lane in LLM_LANES
     }
     lanes["tts"] = LaneConfig(

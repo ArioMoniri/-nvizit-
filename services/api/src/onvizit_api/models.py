@@ -241,7 +241,8 @@ class ModelLine(Base):
 
 
 class UsageEvent(Base):
-    """Per-call usage of a line MEDLOG does not record (text-to-speech). Counts only, no content."""
+    """Per-call usage: text-to-speech (``line = 'tts'``) and, from the inference model pool, one row
+    per model call (``line = 'model'``, the job in ``purpose``). Counts only, no content."""
 
     __tablename__ = "usage_event"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -249,6 +250,10 @@ class UsageEvent(Base):
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     characters: Mapped[int | None] = mapped_column(Integer)
+    purpose: Mapped[str | None] = mapped_column(String(32))
+    queue_ms: Mapped[int | None] = mapped_column(Integer)
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

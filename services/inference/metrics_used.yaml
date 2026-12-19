@@ -53,7 +53,7 @@ metrics:
   - name: onvizit_inference_model_requests_total
     type: counter
     labels: [lane, outcome]
-    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, error)
+    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, error)
   - name: onvizit_inference_model_latency_seconds
     type: histogram
     labels: [lane, stage]
@@ -66,10 +66,18 @@ metrics:
     type: gauge
     labels: []
     help: Model calls in flight (bounded by the configured parallelism, 1 to 256)
+  - name: onvizit_inference_model_queue_depth
+    type: gauge
+    labels: [kind]
+    help: Model calls waiting for a slot by priority class (kind is interactive or background)
+  - name: onvizit_inference_model_breaker_open
+    type: gauge
+    labels: []
+    help: 1 while the circuit breaker of a model endpoint is open, else 0
   - name: onvizit_inference_model_retries_total
     type: counter
     labels: [lane, reason]
-    help: Model call retries by job and reason (unreachable, http_429, http_502, http_503)
+    help: Model call retries by job and reason (unreachable, http_429, http_502, http_503, timeout)
   - name: onvizit_inference_model_repairs_total
     type: counter
     labels: [lane, outcome]
