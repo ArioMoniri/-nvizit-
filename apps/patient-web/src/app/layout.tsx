@@ -26,7 +26,8 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading request headers keeps every page dynamic so the per-request CSP nonce is applied.
-  await headers();
+  // The static build has no request: its inline scripts are allowed by hash (scripts/bundle/csp_hashes.py).
+  if (process.env.ONVIZIT_STATIC_EXPORT !== "1") await headers();
   return (
     <html lang="tr" data-module="patient" data-theme="light">
       <body>{children}</body>

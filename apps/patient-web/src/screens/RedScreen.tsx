@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { AlarmTakeover, Button } from "@onvizit/ui";
+import { apiUrl } from "@onvizit/ui/runtime";
 import { useI18n } from "@/i18n/context";
 import { tr } from "@/i18n/tr";
 import { redTexts } from "@/lib/localize";
@@ -142,7 +143,7 @@ export default function RedScreen({ state }: ScreenProps) {
                 {t.red.replay}
               </Button>
             ) : null}
-            <a className="ov-btn ov-btn--secondary ov-btn--booth" href="/bff/auth/login?intent=red_ack" lang="tr" dir="ltr">
+            <a className="ov-btn ov-btn--secondary ov-btn--booth" href={apiUrl("/bff/auth/login?intent=red_ack")} lang="tr" dir="ltr">
               <span className="ov-btn__label">{tr.staff.redAck}</span>
             </a>
           </>

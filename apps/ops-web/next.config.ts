@@ -14,15 +14,36 @@ const securityHeaders = [
   { key: "Cache-Control", value: "no-store" },
 ];
 
-const nextConfig: NextConfig = {
-  output: "standalone",
+const shared: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ["@onvizit/ui"],
+};
+
+/** Cloud default: a Node server (BFF routes, server-side session check, per-request CSP nonce). */
+const standalone: NextConfig = {
+  ...shared,
+  output: "standalone",
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
+
+/**
+ * `ONVIZIT_STATIC_EXPORT=1` (pod, no Node at runtime): plain files in `out/`.
+ * Only `.tsx` files are routes here, so every `route.ts`, `proxy.ts` and `instrumentation.ts` stays out
+ * of the build; the gateway answers those paths and sets the headers (docs/static-export.md).
+ */
+const staticExport: NextConfig = {
+  ...shared,
+  output: "export",
+  distDir: "out",
+  pageExtensions: ["tsx"],
+  trailingSlash: true,
+  images: { unoptimized: true },
+};
+
+const nextConfig = process.env.ONVIZIT_STATIC_EXPORT === "1" ? staticExport : standalone;
 
 export default nextConfig;

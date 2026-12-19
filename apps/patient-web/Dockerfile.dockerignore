@@ -1,5 +1,7 @@
 **/node_modules
 **/.next
+**/.next.server
+**/out
 **/test-results
 apps/patient-web/tests/screenshots
 .git
