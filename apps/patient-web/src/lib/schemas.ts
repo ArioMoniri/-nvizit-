@@ -1,6 +1,14 @@
+import { apiUrl } from "@onvizit/ui/runtime";
 import { z } from "zod";
 
 /** Schemas mirror docs/contracts/api.md (API contract v1). */
+
+// The booth's Content-Security-Policy has no 'unsafe-eval', so zod can never compile its fast path there.
+// Saying so up front stops it from probing `new Function`, which the browser reports as a CSP violation.
+z.config({ jitless: true });
+
+/** A clip address from the api (`/api/v1/clips/…`), resolved under the runtime API base (static build). */
+const ClipUrl = z.string().transform(apiUrl);
 
 export const Department = z.object({
   code: z.string(),
@@ -57,7 +65,7 @@ export const Question = z.object({
   allow_skip: z.boolean().default(false),
   allow_unknown: z.boolean().default(true),
   tier: z.enum(["T0", "T1", "T2"]),
-  clip_url: z.string().nullable().optional().default(null),
+  clip_url: ClipUrl.nullable().optional().default(null),
   /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
   clip_sha256: z.string().nullable().optional(),
   /** Language of the patient texts (the session language). */
@@ -477,7 +485,7 @@ export const RedScript = z
     text_tr: z.string().optional(),
     staff_text_tr: z.string().optional(),
     language: z.string().optional(),
-    clip_url: z.string().nullable().optional().default(null),
+    clip_url: ClipUrl.nullable().optional().default(null),
     staff_handoff: StaffHandoff.nullable().optional().catch(null),
   })
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
@@ -654,7 +662,7 @@ export const SummarySection = z.object({
   title_tr: z.string(),
   items: z.array(SummaryItem),
   approved: z.boolean(),
-  clip_url: z.string().nullable().optional().default(null),
+  clip_url: ClipUrl.nullable().optional().default(null),
 });
 export type SummarySection = z.infer<typeof SummarySection>;
 
@@ -710,7 +718,7 @@ export const SttMessage = z.object({
 });
 export type SttMessage = z.infer<typeof SttMessage>;
 
-export const TtsResponse = z.object({ clip_url: z.string() });
+export const TtsResponse = z.object({ clip_url: ClipUrl });
 
 export const ApiErrorBody = z.object({
   error: z.object({

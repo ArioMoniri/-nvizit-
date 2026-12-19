@@ -1,5 +1,6 @@
 "use client";
 import { VoiceOrb } from "@onvizit/ui";
+import { apiUrl } from "@onvizit/ui/runtime";
 import { tr } from "@/i18n/tr";
 import { Shell } from "@/components/Shell";
 
@@ -51,7 +52,7 @@ export default function SignInScreen({ notice }: { notice: string | null }) {
           </p>
         ) : null}
         {/* A plain link: the BFF answers with a redirect to the staff identity provider. */}
-        <a className="ov-btn ov-btn--primary ov-btn--booth" href="/bff/auth/login">
+        <a className="ov-btn ov-btn--primary ov-btn--booth" href={apiUrl("/bff/auth/login")}>
           <span className="ov-btn__label">{tr.signin.button}</span>
         </a>
       </section>

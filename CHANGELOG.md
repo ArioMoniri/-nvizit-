@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Static export of both frontends (RB-08):** `scripts/bundle/build_static.sh` builds `apps/patient-web` and
+  `apps/ops-web` as plain files (`ONVIZIT_STATIC_EXPORT=1`, output in `out/`) that need no Node runtime; the
+  server build stays the default and is unchanged. The static build leaves out every route handler, `proxy.ts`
+  and `instrumentation.ts`; the console's session check and login reason move to the browser
+  (`GET /bff/session`, to be answered by the gateway). Each app reads `/runtime-config.json`
+  (`api_base`, `api_port`; same origin by default) before its first API call, so one build runs behind any
+  address and port. `scripts/bundle/csp_hashes.py` writes `csp.json` for a hash-only Content-Security-Policy.
+  CI: `scripts/ci/no_new_route_handlers.sh`, export checks (no absolute host, no server route) and a browser
+  run of the exported files with zero CSP violations. Contract: `docs/static-export.md`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
