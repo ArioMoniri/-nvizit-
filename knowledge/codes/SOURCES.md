@@ -4,16 +4,23 @@ Checked on 2026-12-19. This is a reading of the published licence texts, not leg
 
 | Part | Source | In this repository | At install time |
 | --- | --- | --- | --- |
-| ICD-11 codes, Turkish and English titles, URIs | WHO, ICD-11 MMS release 2026-01, Turkish file | **Yes**: `who-icd11-mms-2026-01/` | nothing to fetch |
-| ICD-10 codes with Turkish titles | the national list of the Ministry of Health coding reference server | **No** | the hospital supplies its export |
-| ICD-10 to ICD-11 map | WHO, mapping tables 2026-01 | **No** | fetched from WHO, sha256 pinned |
-| Which codes ask for a side | this project's derivation (`side/`), not reviewed by a clinician | **Yes**: codes, tier and counts only | not applied unless `--side-tiers` is given |
+| ICD-11 codes, Turkish and English titles, URIs | WHO, ICD-11 MMS release 2026-01, Turkish file | **Yes**: `who-icd11-mms-2026-01/` | nothing to do: it is the built-in table set |
+| ICD-10 codes with Turkish titles | the national list of the Ministry of Health coding reference server | **No** | the hospital uploads its export in the admin panel |
+| ICD-10 to ICD-11 map | WHO, mapping tables 2026-01 | **No** | fetched from WHO in the admin panel (sha256 pinned), or uploaded |
+| Which codes ask for a side | this project's derivation (`side/`), approved by the owner on 2026-12-19 after seven categories were removed | **Yes**: codes, tier and counts only | tier A is applied to an imported ICD-10 list |
 
-`knowledge/codes/icd10.tsv`, `icd11.tsv`, `map_10_11.tsv` and `MANIFEST.json` are still the small synthetic
-fixture the tests use. A real table directory is built outside the repository and the service is pointed at it
-with `ONVIZIT_ICD_TABLES_DIR`.
+`knowledge/codes/icd10.tsv`, `icd11.tsv`, `map_10_11.tsv`, `icd11_uri.tsv` and `MANIFEST.json` are the small
+synthetic fixture the tests use.
 
-## The one command
+## In the admin panel
+
+Page "ICD tabloları" (`docs/ops/icd-import.md`; API in `docs/contracts/onprem-v1.md`, section 11.1). Each
+upload carries a source statement: publisher, release, the licence or written permission, and the unit that
+supplied the list (a role, never a person). The statement is stored with the version, written into the
+manifest's `source` field and into the audit log. The panel and the command line share one importer
+(`onvizit_protocols.icd_import`), so what is said below about each source holds for both.
+
+## The one command (development and evals)
 
 ```
 uv run python scripts/fetch_icd_sources.py tables \
@@ -32,15 +39,16 @@ uv run python scripts/build_icd_tables.py --check <table directory>
   is not the reviewed one.
 - Without `--icd10-permission` the tables are marked test-only (`"synthetic": true`): the service will not
   show them to a doctor and `can_enable` stays false.
-- Without `--side-tiers` no code asks for a side. `--side-tiers A --side-review "<where the clinician's review
-  of the side list is on record>"` applies the marks; with a tier and no `--side-review` the tables are marked
-  test-only as well, and the manifest's ICD-10 `source` says which tiers were applied and under which review.
+- Without `--side-tiers` no code asks for a side. `--side-tiers A --side-review "<where the review of the side
+  list is on record>"` applies the marks; marks applied with no `--side-review` leave the tables test-only,
+  and the manifest's ICD-10 `source` says which tiers were applied and under which review.
 - An export in the Windows Turkish code page: add `--encoding cp1254`. An old `.xls` file: save it as `.xlsx`.
 - The command prints row counts, the map coverage and hashes, never a title. The manifest it writes follows
   `MANIFEST.template.json`.
 
-The directory holds `icd10.tsv`, `icd11.tsv`, `map_10_11.tsv`, `MANIFEST.json`, and three attachments pinned in
-the manifest: `icd11_uri.tsv` (the URI of every ICD-11 code), `NOTICE.md` and `icd11-license.pdf`.
+The directory holds `icd10.tsv`, `icd11.tsv`, `map_10_11.tsv`, `MANIFEST.json`, and the attachments pinned in
+the manifest: `icd11_uri.tsv` (the URI of every ICD-11 code), `NOTICE.md`, `icd11-license.pdf`, `map_pairs.tsv`
+(every link of the map source) and `PARTS.json` (what each part came from).
 
 ## ICD-11 (committed)
 
@@ -76,18 +84,19 @@ these language version and cannot authorize the use of these language versions. 
 these language versions, you need to contact the relevant authorities."
 (<https://cdn.who.int/media/docs/default-source/publishing-policies/copyright/who-faq-licensing-icd-10.pdf>)
 
-So the list is never committed and never bundled until two written permissions exist:
+So the list is never committed and never bundled. An installation uploads its own copy in the admin panel
+and records the permission in the upload's source statement. What the permission should cover:
 
 1. from the Ministry of Health directorate that runs the coding reference server, for the Turkish titles;
 2. from WHO (licensing@who.int), for ICD-10 inside a commercial software product, or proof that an existing
    licence covers this product.
 
-What the installer does: on a network that reaches it, download the ICD-10 list as an Excel export from the
+What the operator does: on a network that reaches it, download the ICD-10 list as an Excel export from the
 coding reference server (<https://skrs.saglik.gov.tr/>, ICD-10 list, "Excel" export; the address reported
 for the export is <https://skrs.saglik.gov.tr/Anasayfa/ICD10ExportExcel>, not confirmed), keep a copy of the
-site's terms of use, and pass the file to the command above. The server did not answer from the build
+site's terms of use, and upload the file in the panel. The server did not answer from the build
 network, so its column names are not known here: open the file, read the header row, and name the code and
-title columns in `--columns10`. Rows that are not a code by form (block headings) are skipped and counted; a
+title columns in the upload's column mapping (`--columns10` on the command line). Rows that are not a code by form (block headings) are skipped and counted; a
 code listed twice with different titles stops the import and names the line.
 
 ## ICD-10 to ICD-11 map (fetched, not committed)
@@ -99,7 +108,8 @@ code listed twice with different titles stops the import and names the line.
   classifications and terminologies and Classifications and producing translations are not covered by the
   Classifications License and are subject to a separate written agreement from WHO."
   (<https://icd.who.int/en/docs/icd11-license.pdf>). Bundling it needs WHO's written confirmation (icd@who.int);
-  until then each installation fetches its own copy.
+  until then each installation fetches its own copy: "WHO eşlemesini indir" in the panel downloads it from the
+  address above and refuses any other sha256; a pod without internet access gets the file uploaded instead.
 - Kept: a link when the ICD-10 code is in the hospital's list and the target is one stem code of the ICD-11
   list. Left out and counted: ICD-10 codes the list does not hold, rows with no ICD-11 code, and targets that
   are several codes joined together.
@@ -112,12 +122,14 @@ See `side/NOTICE.md`. The side is a separate field next to the code (Sağ / Sol 
 suffix. In ICD-11 the matching extension codes are XK9K (Sağ), XK8G (Sol), XK9J (İki taraflı) and XK70 (Tek
 taraflı, belirtilmemiş); they are extension codes and are not in the stem-code list.
 
-No mark is applied by default. The list is a count over the US modification laid on whole WHO categories and
-no clinician has reviewed it; a table built with tier A marks codes that have no side (examples in
-`side/NOTICE.md`), and the lane holds a code back when it asks for a side and none is known. When
-`--side-tiers` is given, an ICD-10 code asks for a side when its category is in a named tier; an ICD-11 code
-does when every ICD-10 code the map links to it (or to its whole four-character category) does. Both rules
-are additions of this project. Tables with marks stay test-only until `--side-review` records the review.
+The list is a count over the US modification laid on whole WHO categories. An earlier review found codes
+marked that have no side; their seven categories were taken out of tier A (`side/NOTICE.md`, "Removed after
+review"), and the owner then approved the draft list on 2026-12-19 in the clinician and pharmacist roles. On
+that approval tier A is applied to an ICD-10 list imported from the panel. An ICD-10 code asks for a side
+when its category is in tier A; an ICD-11 code does when every ICD-10 code the map links to it (or to its
+whole four-character category) does. Both rules are additions of this project. The lane holds a code back
+when it asks for a side and none is known. On the command line no mark is applied unless `--side-tiers` is
+given, and marks without `--side-review` leave the tables test-only.
 
 ## Measured on 2026-12-19 (ICD-10 side: an unlicensed test booklet, used for the importer test only)
 
@@ -126,7 +138,8 @@ are additions of this project. Tables with marks stay test-only until `--side-re
 - Map: 12,301 coded rows; 10,774 links kept; 95.1 % of the ICD-10 test list has a link. Not kept: 1,040 rows
   whose ICD-10 code the test list does not hold, 78 without an ICD-11 code, 406 joined targets, 3 extension-code
   targets.
-- Side: with `--side-tiers A`, 1,613 ICD-10 codes and 1,962 ICD-11 codes ask for one; with the default, none.
+- Side: with tier A as it was then (231 categories), 1,613 ICD-10 codes and 1,962 ICD-11 codes asked for one.
+  Not measured again after the seven categories were removed (the test booklet is not in the repository).
 - Eval set (`evals/datasets/icd_tr.yaml`): every code it names exists in these tables. Scripted on the real
   tables, 8 of 10 cases store what the set expects and no forbidden code is stored. Two differ because the
   scripted seat titles were written for the synthetic titles: `icd-abdomen-04` (MD81.4) and `icd-knee-07`
@@ -135,14 +148,19 @@ are additions of this project. Tables with marks stay test-only until `--side-re
 
 ## Before `icd.enabled` is switched on
 
-1. The two ICD-10 permissions above are on record and named in `--icd10-permission`.
+Done in the product:
+
+- Every stored and sent ICD-11 suggestion carries code, title and the WHO URI (section 1.2.3 quoted above).
+- The WHO citation and the licence link are shown where ICD-11 content is shown; no WHO emblem.
+- The switch is refused unless the active tables are loaded and their self-check has passed.
+- The owner approved the two editions, the instruction files, the scope rule, the expected codes of the eval
+  set and the side list on 2026-12-19, by role (`docs/review/icd-signoff-2026-12-19.md`).
+
+Still for the installation:
+
+1. The permissions for the ICD-10 list are on record and named in the upload's source statement.
 2. A decision on the map: fetch per installation (as now) or WHO's written confirmation to bundle.
-3. Side marks stay off, or a clinician has reviewed the side list and the review is named in `--side-review`
-   (a mark holds a suggestion back when no side is known).
-4. The stored suggestion carries the ICD-11 URI next to code and title (section 1.2.3 quoted above). The
-   block of the contract has code and title only today; `icd11_uri.tsv` holds the URIs for that change.
-5. The WHO citation and the licence link are shown where ICD-11 codes are shown; no WHO emblem.
-6. The eval set is run live against the built tables and its seat titles are reviewed against the real ones.
-7. Whether reimbursement still requires ICD-10 is confirmed, so an ICD-11 suggestion is not taken for the code
+3. The eval set is run live against the imported tables and its seat titles are checked against the real
+   ones (they were written for the synthetic titles).
+4. Whether reimbursement still requires ICD-10 is confirmed, so an ICD-11 suggestion is not taken for the code
    the doctor must enter.
-8. The medical officer has approved the editions; `POST /internal/icd/self-check` has passed on the pod.

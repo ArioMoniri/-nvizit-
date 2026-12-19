@@ -1,0 +1,249 @@
+{
+  "active": "v2",
+  "active_manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "versions": [
+    {
+      "id": "v2",
+      "builtin": false,
+      "state": "active",
+      "created_at": "2026-12-19T09:20:00Z",
+      "created_by": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f",
+      "base": "v1",
+      "changed": "map",
+      "manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "synthetic": false,
+      "editions": {
+        "icd10": "Deneme 10",
+        "icd11": "ICD-11 MMS 2026-01 (WHO, Türkçe)"
+      },
+      "rows": {
+        "icd10": 11735,
+        "icd11": 18375
+      },
+      "map": {
+        "pairs": 12000,
+        "links": 10774,
+        "icd10_codes": 11735,
+        "icd10_codes_with_a_link": 11160,
+        "coverage": 0.951,
+        "icd10_not_in_list": 1040,
+        "icd11_not_in_list": 3
+      },
+      "needs_side": {
+        "icd10": 1500,
+        "icd11": 1800
+      },
+      "parts": {
+        "icd10": {
+          "edition": "Deneme 10",
+          "statement": {
+            "publisher": "Deneme Yayıncı",
+            "release": "deneme sürümü 2099",
+            "licence": "yazılı izin: deneme, 2099-01-01",
+            "supplied_by": "hospital_information_systems"
+          },
+          "counts": {
+            "rows": 12000,
+            "not_a_code": 260,
+            "no_title": 3,
+            "repeated": 2,
+            "kept": 11735
+          },
+          "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "rows": 11735
+        },
+        "icd11": {
+          "edition": "ICD-11 MMS 2026-01 (WHO, Türkçe)",
+          "statement": {
+            "publisher": "World Health Organization",
+            "release": "ICD-11 MMS, Turkish titles; release 2026-01",
+            "licence": "CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf)",
+            "supplied_by": "publisher"
+          },
+          "counts": {
+            "categories": 35664,
+            "not_stem": 17289,
+            "kept": 18375
+          },
+          "source_sha256": "c96fba63ea3fb36de63e151ce375b3081870485137c046a75c01f7eae0348168",
+          "rows": 18375
+        },
+        "map": {
+          "edition": "",
+          "statement": {
+            "publisher": "World Health Organization",
+            "release": "ICD-11 mapping tables 2026-01 (10To11MapToOneCategory)",
+            "licence": "no licence text in the file; fetched per installation",
+            "supplied_by": "publisher"
+          },
+          "counts": {
+            "rows": 12301,
+            "not_a_code": 0,
+            "no_icd11_code": 78,
+            "cluster": 409,
+            "kept": 12000
+          },
+          "source_sha256": "2eb158cf2a0d53690d6e9baf0956f7617e1315e4f2a44dfc3db3be8f49193a1d",
+          "rows": 12000
+        }
+      }
+    },
+    {
+      "id": "v1",
+      "builtin": false,
+      "state": "ready",
+      "created_at": "2026-12-19T09:10:00Z",
+      "created_by": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f",
+      "base": "builtin",
+      "changed": "icd10",
+      "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "synthetic": false,
+      "editions": {
+        "icd10": "Deneme 10",
+        "icd11": "ICD-11 MMS 2026-01 (WHO, Türkçe)"
+      },
+      "rows": {
+        "icd10": 11735,
+        "icd11": 18375
+      },
+      "map": null,
+      "needs_side": {
+        "icd10": 1500,
+        "icd11": 0
+      },
+      "parts": {
+        "icd10": {
+          "edition": "Deneme 10",
+          "statement": {
+            "publisher": "Deneme Yayıncı",
+            "release": "deneme sürümü 2099",
+            "licence": "yazılı izin: deneme, 2099-01-01",
+            "supplied_by": "hospital_information_systems"
+          },
+          "counts": {
+            "rows": 12000,
+            "not_a_code": 260,
+            "no_title": 3,
+            "repeated": 2,
+            "kept": 11735
+          },
+          "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "rows": 11735
+        },
+        "icd11": {
+          "edition": "ICD-11 MMS 2026-01 (WHO, Türkçe)",
+          "statement": {
+            "publisher": "World Health Organization",
+            "release": "ICD-11 MMS, Turkish titles; release 2026-01",
+            "licence": "CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf)",
+            "supplied_by": "publisher"
+          },
+          "counts": {
+            "categories": 35664,
+            "not_stem": 17289,
+            "kept": 18375
+          },
+          "source_sha256": "c96fba63ea3fb36de63e151ce375b3081870485137c046a75c01f7eae0348168",
+          "rows": 18375
+        }
+      }
+    },
+    {
+      "id": "builtin",
+      "builtin": true,
+      "state": "ready",
+      "created_at": null,
+      "created_by": null,
+      "base": null,
+      "changed": null,
+      "manifest_sha256": "a3b0079ddb309d2f9bf6886611614bd51ce3460b91f3aa8e178fe89cce3bca1f",
+      "synthetic": false,
+      "editions": {
+        "icd11": "ICD-11 MMS 2026-01 (WHO, Türkçe)"
+      },
+      "rows": {
+        "icd11": 18375
+      },
+      "map": null,
+      "needs_side": {
+        "icd10": 0,
+        "icd11": 0
+      },
+      "parts": {
+        "icd11": {
+          "edition": "ICD-11 MMS 2026-01 (WHO, Türkçe)",
+          "statement": {
+            "publisher": "World Health Organization",
+            "release": "ICD-11 MMS, Turkish titles; release 2026-01",
+            "licence": "CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf)",
+            "supplied_by": "publisher"
+          },
+          "counts": {
+            "categories": 35664,
+            "not_stem": 17289,
+            "kept": 18375
+          },
+          "source_sha256": "c96fba63ea3fb36de63e151ce375b3081870485137c046a75c01f7eae0348168",
+          "rows": 18375
+        }
+      }
+    }
+  ],
+  "enabled": true,
+  "settings_version": 7,
+  "inference": {
+    "reachable": true,
+    "in_sync": true,
+    "can_enable": true,
+    "status": {
+      "tables": "ready",
+      "error": null,
+      "self_check": {
+        "state": "passed",
+        "code": null
+      }
+    }
+  },
+  "limits": {
+    "upload_bytes": 67108864,
+    "rows": 400000,
+    "versions": 20
+  },
+  "supplier_roles": [
+    "hospital_information_systems",
+    "medical_records_and_coding",
+    "medical_officer",
+    "platform_operator",
+    "publisher"
+  ],
+  "encodings": [
+    "utf-8-sig",
+    "cp1254",
+    "iso-8859-9",
+    "utf-16"
+  ],
+  "columns": {
+    "icd10": [
+      "code",
+      "title_tr",
+      "title_en"
+    ],
+    "icd11": [
+      "code",
+      "title_tr",
+      "title_en",
+      "uri",
+      "chapter"
+    ],
+    "map": [
+      "icd10",
+      "icd11"
+    ]
+  },
+  "who": {
+    "citation": "International Classification of Diseases, Eleventh Revision (ICD-11), World Health Organization (WHO) 2019, https://icd.who.int/browse11. Licensed under CC BY-ND 3.0 IGO.",
+    "licence_url": "https://icd.who.int/en/docs/icd11-license.pdf",
+    "map_url": "https://icdcdn.who.int/static/releasefiles/2026-01/mapping.zip",
+    "map_sha256": "2eb158cf2a0d53690d6e9baf0956f7617e1315e4f2a44dfc3db3be8f49193a1d"
+  }
+}

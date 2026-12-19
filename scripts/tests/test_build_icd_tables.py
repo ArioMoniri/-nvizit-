@@ -134,8 +134,8 @@ def test_the_shipped_fixture_is_what_the_script_builds_from_it(tmp_path):
     done = run(
         "--icd10", CODES / "icd10.tsv", "--icd11", CODES / "icd11.tsv", "--map", CODES / "map_10_11.tsv",
         "--edition10", t["icd10"]["edition"], "--edition11", t["icd11"]["edition"],
-        "--source", t["icd10"]["source"], "--synthetic", "--out", out,
+        "--source", t["icd10"]["source"], "--synthetic", "--attach", CODES / "icd11_uri.tsv", "--out", out,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
-    for name in ("MANIFEST.json", "icd10.tsv", "icd11.tsv", "map_10_11.tsv"):
+    for name in ("MANIFEST.json", "icd10.tsv", "icd11.tsv", "map_10_11.tsv", "icd11_uri.tsv"):
         assert (out / name).read_bytes() == (CODES / name).read_bytes(), name

@@ -137,3 +137,11 @@ onvizit-admin device-revoke --id <device id>
 Enrol the kiosk by posting the token once to `POST /api/v1/booth/device/enrol` from the kiosk browser (it
 keeps it as a cookie), then switch the setting on. An unenrolled browser then gets `401 device_not_enrolled`
 on every booth route.
+
+## ICD code tables
+
+A fresh install runs the ICD suggestion lane on the built-in WHO ICD-11 list alone, with the suggestions
+off. Importing the hospital's ICD-10 list, another ICD-11 release and the ICD-10 to ICD-11 map, activating a
+version, rolling back and switching the suggestions on are all done from the admin panel, page "ICD
+tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
+restarted. The versions are in PostgreSQL, so the database backup carries them.
