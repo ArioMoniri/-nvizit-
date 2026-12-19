@@ -2,7 +2,8 @@
 
 The admin panel edits the settings; this service pulls them every ``runtime_settings_interval_s`` (15 s)
 and hands the keys it owns to the parts that use them: the model pool (parallelism, reserve, queue
-timeouts, breaker, retries) and speech (voice, format, timeouts, silence commit, live deadline).
+timeouts, breaker, retries), speech (voice, format, timeouts, silence commit, live deadline) and the
+ICD suggestion lane (on or off, seats, quorum, how many suggestions).
 
 * Only keys **set from the panel** are applied (``changed`` in the answer). A key nobody has changed keeps
   the value this process was started with.
@@ -30,13 +31,17 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Key:
-    """An integer in ``low..high``, or one of ``options``, or (neither given) a string of 1..64 chars."""
+    """An integer in ``low..high``, one of ``options``, a boolean (``flag``), or (none of these given)
+    a string of 1..64 chars."""
 
     low: int | None = None
     high: int | None = None
     options: tuple[str, ...] = ()
+    flag: bool = False
 
     def fits(self, value: Any) -> bool:
+        if self.flag:
+            return type(value) is bool
         if self.options:
             return isinstance(value, str) and value in self.options
         if self.low is not None and self.high is not None:
@@ -60,7 +65,12 @@ KEYS: dict[str, Key] = {
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
+    "icd.enabled": Key(flag=True),
+    "icd.seats": Key(3, 9),
+    "icd.quorum": Key(2, 9),
+    "icd.max_suggestions": Key(1, 3),
 }
+ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
 
 
 def parse(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -77,12 +87,17 @@ def parse(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
     return good, bad
 
 
-def apply_settings(values: Mapping[str, Any], *, gateway: Any, relay: Any, live: Any) -> None:
-    """Hand ``values`` (checked, set from the panel) to the model pool and the speech parts.
+def apply_settings(
+    values: Mapping[str, Any], *, gateway: Any, relay: Any, live: Any, icd: Any = None
+) -> None:
+    """Hand ``values`` (checked, set from the panel) to the model pool, the speech parts and the ICD lane.
 
     ``gateway`` is the :class:`~onvizit_inference.model.gateway.ModelGateway`, ``relay`` the speech-to-text
-    relay and ``live`` the live speech store. A key that is absent changes nothing."""
+    relay, ``live`` the live speech store and ``icd`` the lane's
+    :class:`~onvizit_inference.lanes.icd.IcdRuntime`. A key that is absent changes nothing."""
     get = values.get
+    if icd is not None:
+        icd.live = {name: values[name] for name in ICD_KEYS if name in values}
     if (limit := get("model.max_parallel")) is not None:
         gateway.set_max_parallel(limit)
     if (reserve := get("model.background_reserve")) is not None:

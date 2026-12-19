@@ -27,6 +27,7 @@ from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import LlmError, ModelRequest, ModelResult
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.registry import ModelRegistry, ResolvedLane
+from onvizit_protocols import icd_import
 from prometheus_client import generate_latest
 
 from tests.conftest import AUTH, LLM, chat_response, medlog_bodies
@@ -38,6 +39,7 @@ SCHEMA = json.loads(
 )
 SEATS = lane.SEAT_PROMPTS
 SESSION = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f"
+WHO = "http://id.who.int/icd/release/11/mms/"
 
 FACTS: list[dict[str, Any]] = [
     {"id": "main_complaint", "role": "complaint", "label": "Ana şikâyet", "value": "göğüs ağrım var"},
@@ -184,7 +186,11 @@ async def test_agreeing_seats_give_a_paired_suggestion_with_the_table_titles(dep
     assert block["items"] == [
         {
             "icd10": {"code": "R07.4", "title": "Göğüs ağrısı, tanımlanmamış"},
-            "icd11": {"code": "MD30.Z", "title": "Göğüs ağrısı, tanımlanmamış"},
+            "icd11": {
+                "code": "MD30.Z",
+                "title": "Göğüs ağrısı, tanımlanmamış",
+                "uri": runtime.tables()[0].lookup("icd11", "MD30.Z").uri,
+            },
             "mapped": True,
             "group": "symptom",
             "level": "leaf",
@@ -495,6 +501,106 @@ async def test_what_the_model_is_sent(deps, runtime):
     assert all(SESSION not in r.input and "merdiven" not in r.input for r in model.requests)
     verify = json.loads(model.requests[-1].input)
     assert verify["kod"] == {"sistem": "icd10", "kod": "R07.4", "baslik": "Göğüs ağrısı, tanımlanmamış"}
+
+
+# ---- ICD-11 alone (the WHO list, before a hospital imports its ICD-10 list)
+
+
+def icd11_only(out: Path) -> Path:
+    """A real (not test-only) table directory with ICD-11 alone, built by the importer from made-up rows."""
+    rows = [
+        ["MD30", "Uydurma göğüs ağrısı", "Made-up chest pain", "", "21", WHO + "1"],
+        ["MD30.Z", "Uydurma göğüs ağrısı, tanımlanmamış", "Made-up chest pain, NOS", "MD30", "21", WHO + "2"],
+        ["MB48.0", "Uydurma baş dönmesi", "Made-up vertigo", "", "21", WHO + "3"],
+        ["8A80", "Uydurma baş ağrısı hastalığı", "Made-up headache disorder", "", "08", WHO + "4"],
+        ["BA00", "Uydurma hipertansiyon", "Made-up hypertension", "", "11", WHO + "5"],
+    ]  # fmt: skip
+    statement = icd_import.Statement("made up", "for a test", "none needed: made up", "publisher")
+    icd_import.compose(out, icd11=icd_import.Part("icd11", rows, statement, "Deneme 11"))
+    return out
+
+
+async def test_icd11_alone_gives_unpaired_suggestions_with_their_uri(deps, tmp_path):
+    runtime = IcdRuntime(str(icd11_only(tmp_path / "codes")))
+    tables, state = runtime.tables()
+    assert state == "ready" and tables.systems == ("icd11",)
+    chest11 = c("icd11", "MD30.Z", "göğüs ağrısı", *COMPLAINT)
+    pressure = c("icd11", "BA00", "hipertansiyon", "hypertension")
+    # The seats still propose ICD-10 codes: there is no table to check them against, so none is kept.
+    model = Scripted([[CHEST10, chest11, pressure], [CHEST10, chest11, pressure], [chest11]])
+    block = await run(deps, runtime, model)
+    assert block["status"] == "ok" and block["tables"] == {"icd11": "Deneme 11"}
+    assert [(i["icd10"], i["icd11"]["code"], i["mapped"], i["group"]) for i in block["items"]] == [
+        (None, "MD30.Z", False, "symptom"),
+        (None, "BA00", False, "stated_condition"),
+    ]
+    assert block["items"][0]["icd11"] == {
+        "code": "MD30.Z",
+        "title": "Uydurma göğüs ağrısı, tanımlanmamış",
+        "uri": WHO + "2",
+    }
+    assert {t["system"] for t in block["council"]["tally"]} == {"icd11"}
+    seat = json.loads(model.requests[0].input)
+    assert seat["aday_kodlar"]["icd10"] == [] and "MD30.Z" in [k["kod"] for k in seat["aday_kodlar"]["icd11"]]
+    status = runtime.status()
+    assert status["systems"] == ["icd11"] and status["rows"] == {"icd11": 5} and status["map_links"] == 0
+
+
+async def test_the_self_check_passes_on_icd11_alone_and_the_lane_can_then_be_enabled(deps, tmp_path):
+    runtime = IcdRuntime(str(icd11_only(tmp_path / "codes")))
+    head = {"system": "icd11", "code": "8A80", "title": "baş ağrısı hastalığı", "fact_ids": ["c1"]}
+    deps.llm = Scripted([[head]] * 3)  # type: ignore[assignment]
+    assert runtime.status()["can_enable"] is False
+    # 8A80 is a disease code and the made-up case states none: out of scope, so nothing valid.
+    assert await lane.self_check(deps, runtime) == {"state": "failed", "code": "no_valid_code"}
+    sign = {"system": "icd11", "code": "MB48.0", "title": "baş dönmesi", "fact_ids": ["c1"]}
+    deps.llm = Scripted([[sign]] * 3)  # type: ignore[assignment]
+    assert await lane.self_check(deps, runtime) == {"state": "passed", "code": None}
+    assert runtime.status()["can_enable"] is True
+
+
+async def test_an_icd11_code_without_a_uri_is_never_stored(deps, tmp_path):
+    target = tmp_path / "codes"
+    shutil.copytree(CODES, target)
+    manifest = json.loads((target / "MANIFEST.json").read_text(encoding="utf-8"))
+    del manifest["attachments"]  # test tables may come without the URI list
+    (target / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    runtime = IcdRuntime(str(target), allow_synthetic=True)
+    block = await run(deps, runtime, Scripted([[CHEST10, CHEST11]] * 3))
+    assert codes(block, "icd10") == ["R07.4"] and codes(block, "icd11") == []
+    # Real tables do not load at all without it.
+    manifest["synthetic"] = False
+    (target / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert runtime.status()["tables"] == "invalid" and runtime.status()["error"] == "uri_invalid"
+
+
+async def test_settings_from_the_panel_win_over_the_ones_the_process_started_with(deps, runtime):
+    model = Scripted([[CHEST10]] * 3)  # the three instruction files answer for every seat
+    runtime.live = {"icd.enabled": True, "icd.seats": 5, "icd.quorum": 4, "icd.max_suggestions": 1}
+    block = await run(deps, runtime, model, enabled=None)
+    assert block["status"] == "ok"
+    assert (block["council"]["seats"], block["council"]["quorum"]) == (5, 4)
+    runtime.live = {"icd.enabled": False}
+    assert (await run(deps, runtime, model, enabled=None))["status"] == "disabled"
+    # A quorum left above fewer seats is brought down to them.
+    runtime.live = {"icd.enabled": True, "icd.quorum": 9}
+    assert (await run(deps, runtime, model, enabled=None))["council"]["quorum"] == 3
+
+
+def test_another_directory_is_used_without_a_restart(tmp_path):
+    runtime = IcdRuntime("")
+    assert runtime.status()["tables"] == "missing" and runtime.status()["version"] is None
+    runtime.use(str(icd11_only(tmp_path / "a")), "v1")
+    status = runtime.status()
+    assert (status["tables"], status["version"], status["systems"]) == ("ready", "v1", ["icd11"])
+    runtime.record_self_check(True, None)
+    assert runtime.status()["can_enable"] is True
+    runtime.use(str(CODES), "v2")  # other tables: the self-check does not carry over
+    status = runtime.status()
+    assert (status["tables"], status["version"], status["can_enable"]) == ("synthetic", "v2", False)
+    assert status["self_check"]["state"] == "not_run"
+    runtime.use("", None)
+    assert runtime.status()["tables"] == "missing"
 
 
 # ---- self-check and status

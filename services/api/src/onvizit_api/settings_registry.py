@@ -549,7 +549,7 @@ _SPECS = (
     _spec(
         "icd.enabled",
         "boolean",
-        "true or false; true only with tables present and a passed self-check",
+        "true or false; true only with the active tables loaded and a passed self-check (section 11.1)",
         "Settings › Features",
         "live",
         INFERENCE,

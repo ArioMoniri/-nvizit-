@@ -248,3 +248,27 @@ def test_the_puller_runs_only_in_the_onprem_profile(make_client, monkeypatch):
     assert svc.live.deadline_ms == 900
     monkeypatch.setenv("ONVIZIT_DEPLOYMENT", "onprem")
     assert load_settings().runtime_settings_interval_s == 15.0
+
+
+# --- the ICD lane -------------------------------------------------------------------------------------
+
+
+def test_the_icd_keys_are_applied_to_the_lane_and_checked_against_their_bounds():
+    good, bad = parse(
+        {
+            "icd.enabled": True,
+            "icd.seats": 5,
+            "icd.quorum": 1,
+            "icd.max_suggestions": "3",
+            "tts.format": "mp3",
+        }
+    )
+    assert good == {"icd.enabled": True, "icd.seats": 5, "tts.format": "mp3"}
+    assert sorted(bad) == ["icd.max_suggestions", "icd.quorum"]
+    assert parse({"icd.enabled": 1})[1] == ["icd.enabled"]  # a number is not a switch
+    lane = SimpleNamespace(live={})
+    gateway = SimpleNamespace(set_queue_timeouts=lambda **kw: None)
+    apply_settings(good, gateway=gateway, relay=SimpleNamespace(), live=SimpleNamespace(), icd=lane)
+    assert lane.live == {"icd.enabled": True, "icd.seats": 5}
+    apply_settings({}, gateway=gateway, relay=SimpleNamespace(), live=SimpleNamespace(), icd=lane)
+    assert lane.live == {}

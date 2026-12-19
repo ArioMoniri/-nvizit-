@@ -1,6 +1,6 @@
 /** Shapes returned by services/metrics under /ops/v1. Nullable fields stay null when there is no data. */
 
-export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "openbao" | "glitchtip";
+export type Source = "prometheus" | "loki" | "tempo" | "event_store" | "medlog" | "openbao" | "glitchtip" | "api";
 export type Envelope<T> = { source: Source; updated_at: string; data: T };
 export type RangeName = "day" | "week" | "month" | "6m";
 
