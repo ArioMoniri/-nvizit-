@@ -190,6 +190,11 @@ class Item(_Strict):
     text_simple_tr: TextTr | None = None
     #: Pack revision 15 (sign-off item 16): conditional wordings of the question (:class:`TextVariant`).
     text_variants: list[TextVariant] | None = None
+    #: Pack revision 19 (sign-off item 7, sim review r21 C10 and r22 C12): the third-person wording of the
+    #: same question for a relative who types for the patient ("Hastanın yaşı kaç?"). Same meaning, same
+    #: answers, same rules: only the words change. Signed wording; not yet shown: the booth's relative signal
+    #: (the API's ``proxy_story``) is not in the session log the engine replays, so the selector is pending.
+    text_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a

@@ -19,10 +19,13 @@
 # 0.1.5 (2026-12-16, pack revision 18, sign-off item 6, sim review r21 C6): the use of the injured limb is a
 # three-option question; its signed "yes" row is read with "Normal" and "Zor ama …" as the "yes" and "Hiç …"
 # as the "no" (`yes_codes`). No prior, likelihood, cue or rule changed.
+# 0.1.6 (2026-12-18, pack revision 19, sign-off item 11, sim review r22 minor): what makes the pain worse
+# (`aggravating_activity`) and the daily tasks that are hard (`daily_limits`) cover each other: the one
+# answered first, the other is not asked. No prior, likelihood, cue or alert changed.
 department: ortopedi
-version: "0.1.5"
+version: "0.1.6"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-16", revision: 18}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-18", revision: 19}
 sources:
   - "NICE NG59 Low back pain and sciatica in over 16s"
   - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
@@ -139,6 +142,10 @@ dedupe:
     - item: pain_score
       by: [severity]
       cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
+    # Pack revision 19 (sign-off item 11, sim review r22 minor): near-duplicates asked back to back; the
+    # one answered first covers the other (record only items, never a red flag or a triage input).
+    - {item: daily_limits, by: [aggravating_activity]}
+    - {item: aggravating_activity, by: [daily_limits]}
   implies:
     # R7-2 (revision 9): pain told at a body site → there is pain (pending, checked at the end).
     - {when: {item: pain_sites, nonempty: true}, item: pain_present, value: "yes"}

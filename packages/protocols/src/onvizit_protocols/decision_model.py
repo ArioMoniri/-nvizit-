@@ -639,10 +639,10 @@ def _token_forms(text: str) -> tuple[tuple[str, ...], ...]:
     return (raw, written) if written and written != raw else (raw,)
 
 
-def _said_any(text: str, phrases: Iterable[tuple[str, ...]]) -> bool:
+def _said_any(text: str, phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
     """``_said`` on any form of ``text`` (``_token_forms``)."""
     phrases = tuple(phrases)
-    return any(toks and _said(toks, phrases) for toks in _token_forms(text or ""))
+    return any(toks and _said(toks, phrases, deny_verbs=deny_verbs) for toks in _token_forms(text or ""))
 
 
 def _with_forms(phrases: Iterable[tuple[str, ...]]) -> tuple[tuple[str, ...], ...]:
@@ -652,12 +652,28 @@ def _with_forms(phrases: Iterable[tuple[str, ...]]) -> tuple[tuple[str, ...], ..
     return tuple(dict.fromkeys(f for phrase in phrases for f in cue_forms(tuple(phrase))))
 
 
-def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]]) -> bool:
-    """A phrase said and not negated: consecutive tokens starting with each stem."""
+#: A negative verb ending right after a hypothesis cue stem ("vur" + "muyo", "in" + "medi", "gel" + "mez"):
+#: the cue's verb is denied. Never the verbal noun ("terle" + "me", "terle" + "mesi"), which says the
+#: finding. Hypothesis cues only (``_said(deny_verbs=True)``).
+_NEG_VERB_TAIL = re.compile(r"^m(?:[iu]y|[ae](?:d[ie]|z|m$))")
+
+
+def _stem_hit(tok: str, stem: str) -> bool:
+    """``tok`` starts with the cue ``stem`` and does not go on with a negative verb ending."""
+    return tok.startswith(stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
+
+
+def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
+    """A phrase said and not negated: consecutive tokens starting with each stem. ``deny_verbs``
+    (hypothesis cues only): a stem that goes on with a negative verb ending is not said ("kasiga vur" in
+    "kasiga vurmuyo"). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
     for phrase in phrases:
         n = len(phrase)
         for i in range(len(toks) - n + 1):
-            if all(toks[i + k].startswith(phrase[k]) for k in range(n)):
+            if all(
+                _stem_hit(toks[i + k], phrase[k]) if deny_verbs else toks[i + k].startswith(phrase[k])
+                for k in range(n)
+            ):
                 after = toks[i + n] if i + n < len(toks) else ""
                 before = toks[i - 1] if i > 0 else ""
                 if after not in _NEGATIONS and before not in _NEGATION_BEFORE:
@@ -669,7 +685,9 @@ def match_cues(table: DecisionTable, text: str) -> frozenset[str]:
     """Hypotheses whose narrative cues the patient's words contain."""
     if not _tokens(text):
         return frozenset()
-    return frozenset(h.id for h in table.hypotheses if h.cues and _said_any(text, _with_forms(h.cues)))
+    return frozenset(
+        h.id for h in table.hypotheses if h.cues and _said_any(text, _with_forms(h.cues), deny_verbs=True)
+    )
 
 
 def alert_cues(table: DecisionTable, item_id: str, *, reader: bool = False) -> tuple[tuple[str, ...], ...]:

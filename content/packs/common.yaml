@@ -12,10 +12,13 @@
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; roles only): the onset option "Dün" (item
 # 10), wrist aliases and the sided flank sites (item 8), "Kaç haftalık gebesiniz?" and the known-pregnancy
 # rule (item 11), and a told pregnancy asked before age and sex (item 17).
+# Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; roles only): T2 RED-completing inputs asked
+# first too (item 1), the sided ankle aliases of the foot sites (item 6), and the signed third-person wordings
+# for a relative who types (item 7; not yet shown).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.9"
+version: "0.1.10"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -107,6 +110,8 @@ items:
     section: history
     label_tr: "Yaş"
     text_tr: "Kaç yaşındasınız?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın yaşı kaç?"
     unit: {code: yil, text_tr: "yaş"}
     min: 0
     max: 120
@@ -116,6 +121,8 @@ items:
     section: history
     label_tr: "Cinsiyet"
     text_tr: "Cinsiyetiniz nedir?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın cinsiyeti nedir?"
     options:
       - {code: kadin, text_tr: "Kadın"}
       - {code: erkek, text_tr: "Erkek"}
@@ -127,6 +134,8 @@ items:
     section: history
     label_tr: "Gebelik olasılığı"
     text_tr: "Şu anda hamile olma ihtimaliniz var mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın şu anda hamile olma ihtimali var mı?"
     help_tr: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
   - id: allergies
     kind: yes_no
@@ -134,6 +143,8 @@ items:
     section: medications
     label_tr: "Alerji"
     text_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
   - id: allergy_list
     kind: free_text
     tier: T1
@@ -141,6 +152,8 @@ items:
     section: medications
     label_tr: "Alerjiler"
     text_tr: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
     cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
   # Pack revision 15 (sign-off item 13): asked once after the first allergy answer (T1, as the allergy
@@ -159,6 +172,8 @@ items:
     section: medications
     label_tr: "Düzenli kullanılan ilaç"
     text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastanın her gün ya da düzenli kullandığı bir ilaç var mı?"
   - id: medicine_list
     kind: free_text
     tier: T1
@@ -166,6 +181,8 @@ items:
     section: medications
     label_tr: "Kullanılan ilaçlar"
     text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladığınız kadarını söylemeniz yeterli."
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hasta hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
     help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -324,8 +341,10 @@ items:
       - {code: sol_diz, text_tr: "Sol diz"}
       - {code: sag_bacak, text_tr: "Sağ bacak"}
       - {code: sol_bacak, text_tr: "Sol bacak"}
-      - {code: sag_ayak, text_tr: "Sağ ayak"}
-      - {code: sol_ayak, text_tr: "Sol ayak"}
+      # Pack revision 19 (sign-off item 6, sim review r22 C8): the sided ankle is the foot site (reader
+      # synonyms only, never shown or spoken); an unsided "ayak bileği" names no side, so neither option.
+      - {code: sag_ayak, text_tr: "Sağ ayak", aliases_tr: ["sağ ayak bileği", "sağ ayak bileğim", "sağ ayak bileğimde"]}
+      - {code: sol_ayak, text_tr: "Sol ayak", aliases_tr: ["sol ayak bileği", "sol ayak bileğim", "sol ayak bileğimde"]}
       - {code: tum_vucut, text_tr: "Tüm vücut"}
       - {code: ameliyat_yeri, text_tr: "Ameliyat yeri"}
       - {code: diger, text_tr: "Diğer"}
@@ -361,6 +380,8 @@ items:
     section: history
     label_tr: "Bilinen uzun süreli hastalık"
     text_tr: "Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Daha önce bir doktorun hastaya söylediği, uzun süredir devam eden bir sağlık sorunu var mı?"
   - id: chronic_illness_list
     kind: free_text
     tier: T1
@@ -866,6 +887,9 @@ protected:
 # is half armed on the confirmed answers is asked first (the urgent pool).
 red_completion:
   - {id: rc_t1_first, tiers: [T1]}
+  # Pack revision 19 (sign-off item 1, sim review r22 C3): T2 inputs too (a failing reliever asks the night
+  # waking and the reliever uses next, not 20 questions later).
+  - {id: rc_t2_too, tiers: [T2]}
 # Pack revision 15 (sign-off item 5): high cholesterol, high blood pressure and diabetes after the
 # department's own questions for a patient under 40, outside kardiyoloji, endokrinoloji and nefroloji.
 order_last:

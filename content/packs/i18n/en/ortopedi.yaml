@@ -1,11 +1,11 @@
-# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of ortopedi.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: c642e680f287dfe6ba8c0082f6290de1cfb29d8aad5cee656a4234aa70e25e62
+source_sha256: c2a17b2bea051b17f4e06bd1af867d960e9b176ead8cce5608f46d19f455a519
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Orthopaedics and Traumatology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -122,6 +122,7 @@ items:
   fall_head_strike:
     label: Head hit in the fall or knock
     text: "When you fell or were knocked, did you hit your head on anything?"
+    proxy: "When the patient fell or bumped into something, did they hit their head?"
   fall_fainted:
     label: Fainting or dizziness before the fall
     text: "Just before you fell, did you faint, or did you feel dizzy?"
@@ -140,18 +141,23 @@ items:
   head_injury_loc:
     label: "Fainted with the blow to the head"
     text: "When you hit your head, did you faint, even for a short time?"
+    proxy: "When the patient hit their head, did they faint, even for a short time?"
   head_injury_drowsy:
     label: "Very sleepy or confused after the blow to the head"
     text: "After you hit your head, were you very sleepy or confused?"
+    proxy: "After the patient hit their head, were they very sleepy or confused?"
   head_injury_vomiting:
     label: "Vomiting after the blow to the head"
     text: "After you hit your head, did you vomit?"
+    proxy: "After the patient hit their head, did they vomit?"
   head_injury_headache:
     label: "Headache after the blow to the head"
     text: "After you hit your head, did you have a headache?"
+    proxy: "After the patient hit their head, did they have a headache?"
   head_injury_hours:
     label: "Time since the blow to the head (hours)"
     text: "About how many hours ago did you hit your head?"
+    proxy: "About how many hours ago did the patient hit their head?"
     unit: "hours"
 red_scripts:
   s_red_ortho: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

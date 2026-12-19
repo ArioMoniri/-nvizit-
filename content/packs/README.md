@@ -62,6 +62,10 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   holds on confirmed answers, with ", <qualifier_label_tr>: a, b" for the qualifiers that hold
   (`onvizit_protocols.staff_lines`). Never shown or spoken to the patient (no clip), never translated, never
   triage. Row ids are unique; a number in `when` is a signed value.
+- **Relative's wording.** `text_proxy_tr` on an item (pack revision 19): the signed third-person wording of the
+  same question for a relative who types for the patient ("Hastanın yaşı kaç?"), translated as `proxy` (clip key
+  `item:<id>:proxy`). Same meaning, answers and rules. Not on a derived item. Not yet shown: the booth's relative
+  signal is not in the session log the engine replays, so the selector is pending.
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the
