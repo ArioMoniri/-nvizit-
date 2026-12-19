@@ -132,7 +132,7 @@ function applyLens(el: HTMLElement & { _lensKey?: string; _lensId?: string }, ca
   pass("b", 0.92, "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0", "b");
   add("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" });
   add("feBlend", { in: "rg", in2: "b", mode: "screen" });
-  el.style.setProperty("--lens", `blur(var(--blur)) url(#${id}) saturate(1.35)`);
+  el.style.setProperty("--lens", `blur(var(--blur)) url(#${id}) saturate(1.35) brightness(var(--bright, 1))`);
 }
 
 export interface GlassSize {

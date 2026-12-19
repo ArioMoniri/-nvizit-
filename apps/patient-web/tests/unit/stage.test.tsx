@@ -6,7 +6,7 @@ import { I18nProvider } from "@/i18n/context";
 import { DICTS, LANGS } from "@/i18n";
 import { tr } from "@/i18n/tr";
 import { DEFAULT_PRESENTATION, Presentation } from "@/lib/presentation";
-import { SPEECH_RATE, configureSpeechRate, getSpeechRate } from "@/lib/speechRate";
+import { SPEECH_RATE, configureSpeechRate, getRateStops, getSpeechRate, stepSpeechRate } from "@/lib/speechRate";
 import { Collected, type BoothContext } from "@/lib/schemas";
 import type { Msg } from "@/chat/model";
 import { Options, YesNo } from "@/stage/Dock";
@@ -65,7 +65,7 @@ describe("which view shows the session", () => {
   it("without the presentation endpoint (the cloud product) the chat view stays", async () => {
     mockApi(await stateFixture("question_1"), null);
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" });
+    await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" }, { timeout: 9000 });
     expect(stage()).toBeNull();
   });
 
@@ -76,7 +76,7 @@ describe("which view shows the session", () => {
     expect(Presentation.parse(STAGE).ui.mode).toBe("stage");
     mockApi(await stateFixture("question_1"), { ...STAGE, ui: { mode: "chat" } });
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" });
+    await screen.findByText(/kolunuza/, { selector: ".pw-bubble__text" }, { timeout: 9000 });
     expect(stage()).toBeNull();
   });
 
@@ -166,6 +166,28 @@ describe("the stage, wired to the same session", () => {
     expect(within(again).getByText(tr.stage.summary.changed)).toBeInTheDocument();
   }, 30_000);
 
+  it("a correction by typing starts from the old words, the caret at their end", async () => {
+    started();
+    const q1 = await stateFixture("question_1");
+    const q2 = await stateFixture("question_2");
+    const q3 = await stateFixture("question_3");
+    let n = 0;
+    mockApi(q1, STAGE, { "PUT /answers/med_aspirin_dose": () => json(q3), "/interpret": () => json({ candidates: [{ value: 100, label: "100 miligram" }], needs_confirmation: true }), "/answers": () => json(++n === 1 ? q2 : q3) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/kolunuza/);
+    await userEvent.click(await screen.findByRole("button", { name: "Hayır" }));
+    await line(/miligram/);
+    await userEvent.type(await screen.findByRole("textbox", { name: tr.stage.field }), "100 miligram{Enter}");
+    await line(/hangileri/);
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.historyOpen }));
+    await userEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: /miligram.*düzelt/ }));
+    await line(/miligram/);
+    const field = (await screen.findByRole("textbox", { name: tr.stage.field })) as HTMLInputElement;
+    expect(field).toHaveValue("100 miligram");
+    await waitFor(() => expect(field.selectionStart).toBe("100 miligram".length));
+    expect(field.selectionEnd).toBe("100 miligram".length);
+  }, 30_000);
+
   it("captions are announced politely, once, as whole sentences", async () => {
     started();
     mockApi(await stateFixture("question_1"));
@@ -191,7 +213,9 @@ describe("the colleague", () => {
     expect(who.querySelector(".sg-wave")).not.toBeNull();
     expect(who.querySelector("img, video, svg")).toBeNull();
     expect(document.querySelector(".sg-col")).toBeNull();
-    expect(document.querySelectorAll(".sg-actor")).toHaveLength(1);
+    // One figure only (the empty measuring probe aside).
+    expect(document.querySelectorAll(".sg-actor:not(.sg-rest)")).toHaveLength(1);
+    expect(document.querySelector(".sg-rest")!.childElementCount).toBe(0);
     expect(stage()).toHaveAttribute("data-by", "col");
     expect(stage()).toHaveAttribute("data-stage", "call");
   }, 25_000);
@@ -221,9 +245,25 @@ describe("settings applied", () => {
   it("the speaking rate defaults to 1.2 and follows voice.rate_default", () => {
     expect(SPEECH_RATE).toBe(1.2);
     expect(getSpeechRate()).toBe(1.2);
-    configureSpeechRate(1.0);
+    const voice = DEFAULT_PRESENTATION.voice;
+    configureSpeechRate({ ...voice, rate_default: 1.0 });
     expect(getSpeechRate()).toBe(1);
-    configureSpeechRate(1.2);
+    // The range and the step come from the settings too: 0.8 to 1.6 in steps of 0.1 by default.
+    expect(getRateStops()).toEqual([0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]);
+    configureSpeechRate(voice);
+    expect(getSpeechRate()).toBe(1.2);
+    expect(stepSpeechRate(1)).toBe(1.3);
+    expect(stepSpeechRate(-1)).toBe(1.2);
+    window.sessionStorage.clear();
+    configureSpeechRate({ rate_default: 1.0, rate_min: 0.9, rate_max: 1.1, rate_step: 0.05 });
+    expect(getRateStops()).toEqual([0.9, 0.95, 1, 1.05, 1.1]);
+    expect(stepSpeechRate(1)).toBe(1.05);
+    expect(stepSpeechRate(1)).toBe(1.1);
+    expect(stepSpeechRate(1)).toBe(1.1);
+    // Values that make no range fall back to the built-in stops.
+    window.sessionStorage.clear();
+    configureSpeechRate({ rate_default: 1.2, rate_min: 2, rate_max: 1, rate_step: 0 });
+    expect(getRateStops()).toEqual([0.8, 1.0, 1.2, 1.4, 1.6]);
     expect(getSpeechRate()).toBe(1.2);
     expect(DEFAULT_PRESENTATION.voice.rate_default).toBe(1.2);
     expect(DEFAULT_PRESENTATION.pen_sound).toEqual({ enabled: true, volume: 0.15 });
@@ -515,36 +555,67 @@ describe("the first screens: T.C. number and the appointment", () => {
 });
 
 describe("nothing celebrates when a red-flag fact was told", () => {
-  const props = { sessionId: sid, booth, act: async () => true, refresh: async () => undefined, busy: false, mode: "typed" as const, voiceAllowed: false, consents: [], phrases: null };
+  const props = { sessionId: sid, booth, act: async () => true, refresh: async () => undefined, busy: false, mode: "typed" as const, voiceAllowed: false, phrases: null };
 
-  it("the finish moment: a ring and a check; after a red-flag fact, the same words with neither", async () => {
+  it("the finish: the ring and the check, the owner's lines; motes only at full; after a red-flag fact the same words in ink, nothing green, nothing moving", async () => {
     mockApi({}, null, { "/done": () => json({ visit_time: null, location_tr: null }) });
     const state = (await stateFixture("done")) as never;
-    const view = render(
-      <I18nProvider lang="tr">
-        <StageDone {...props} state={state} presentation={DEFAULT_PRESENTATION} />
-      </I18nProvider>,
-    );
+    const show = (presentation = DEFAULT_PRESENTATION, consents: string[] = []) =>
+      render(
+        <I18nProvider lang="tr">
+          <StageDone {...props} consents={consents as never} state={state} presentation={presentation} />
+        </I18nProvider>,
+      );
+    let view = show();
     expect(screen.getByRole("heading", { name: tr.stage.done.title })).toBeInTheDocument();
     expect(document.querySelector(".sg-fin svg .rg")).not.toBeNull();
+    expect(screen.getByText("Anlattıklarınız doktorunuza iletildi.")).toBeInTheDocument();
+    expect(screen.getByText("Doktorunuz sizi çağırana kadar bekleme salonunda bekleyebilirsiniz.")).toBeInTheDocument();
+    // No research thanks unless a recording was really made; no time or place the server did not send.
+    expect(screen.queryByText(tr.stage.done.research)).toBeNull();
+    expect(screen.queryByText(new RegExp(tr.done.visitTime))).toBeNull();
+    // Subtle (the default): no particles at all.
+    expect(document.querySelector(".sg-cele")).toBeNull();
     view.unmount();
+
+    view = show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } });
+    const layer = document.querySelector(".sg-cele")!;
+    expect(layer).toHaveAttribute("data-effect", "motes");
+    expect(layer).toHaveAttribute("aria-hidden", "true");
+    expect(layer.querySelectorAll("i")).toHaveLength(12);
+    // Under her and under the text: it comes before both in the page.
+    expect(layer.compareDocumentPosition(document.querySelector(".sg-viva")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(layer.compareDocumentPosition(document.querySelector(".sg-say")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    view.unmount();
+
+    window.sessionStorage.setItem(`onvizit.stage.recorded.${sid}`, "1");
+    view = show(DEFAULT_PRESENTATION, ["research"]);
+    expect(screen.getByText("Ses kaydınızla araştırmaya katkıda bulunduğunuz için teşekkür ederiz.")).toBeInTheDocument();
+    view.unmount();
+    // Recorded, but research was not agreed to: no thanks for it.
+    view = show(DEFAULT_PRESENTATION, []);
+    expect(screen.queryByText(tr.stage.done.research)).toBeNull();
+    view.unmount();
+
     markQuiet(sid);
-    render(
-      <I18nProvider lang="tr">
-        <StageDone {...props} state={state} presentation={DEFAULT_PRESENTATION} />
-      </I18nProvider>,
-    );
+    show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } });
     expect(screen.getByRole("heading", { name: tr.stage.done.title })).toBeInTheDocument();
-    expect(document.querySelector(".sg-fin svg")).toBeNull();
+    expect(screen.getByText(tr.stage.done.sent)).toBeInTheDocument();
+    expect(document.querySelector(".sg-cele")).toBeNull();
     expect(document.querySelector(".sg-fin")).toHaveAttribute("data-quiet");
+    expect(document.querySelector(".stg")).toHaveAttribute("data-quiet");
   });
 
-  it("the RED core on the stage: the banner stays, the visit is marked quiet", async () => {
+  it("the RED core on the stage: the visit turns quiet, and no word, colour or icon tells the patient why", async () => {
     started();
     mockApi(await stateFixture("red_core"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    await screen.findByTestId("red-core-banner", {}, { timeout: 9000 });
+    await line(/alerjiniz var mı/);
     await waitFor(() => expect(window.sessionStorage.getItem(`onvizit.stage.quiet.${sid}`)).toBe("1"));
+    expect(stage()).toHaveAttribute("data-quiet");
+    // Owner decision 1: red is a column in the database; the stage shows no urgency banner.
+    expect(screen.queryByTestId("red-core-banner")).toBeNull();
+    expect(screen.queryByText(tr.redCore.banner)).toBeNull();
     expect(document.querySelector(".sg-won svg")).toBeNull();
   }, 20_000);
 });

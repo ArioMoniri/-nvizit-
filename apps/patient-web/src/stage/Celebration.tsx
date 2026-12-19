@@ -9,17 +9,41 @@ import { motes } from "./celebrate";
  * the text in the page, so it is never over her face, the question or a control; it takes no input,
  * makes no sound, and leaves at once when the patient starts to speak, type or touch. Decorative.
  */
-export function CelebrationLayer({ kind = "motes", count, ms, id, paused, origin }: { kind?: "motes"; count: number; /** How long it may stay, ms. */ ms: number; /** A new id plays it again. */ id: number | string; paused?: boolean; origin: "say" | "page" }) {
+export function CelebrationLayer({
+  kind = "motes",
+  count,
+  ms,
+  id,
+  paused,
+  origin,
+  delay = 0,
+}: {
+  kind?: "motes";
+  count: number;
+  /** How long it may stay once it starts, ms. */
+  ms: number;
+  /** A new id plays it again. */
+  id: number | string;
+  paused?: boolean;
+  origin: "say" | "page";
+  /** When it starts, ms after it is asked for (the finish: once the tick has drawn). */
+  delay?: number;
+}) {
   const [done, setDone] = useState<number | string | null>(null);
+  const [started, setStarted] = useState<number | string | null>(delay > 0 ? null : id);
   useEffect(() => {
     if (count === 0) return;
-    const t = window.setTimeout(() => setDone(id), ms);
-    return () => window.clearTimeout(t);
-  }, [id, count, ms]);
+    const a = window.setTimeout(() => setStarted(id), delay);
+    const t = window.setTimeout(() => setDone(id), delay + ms);
+    return () => {
+      window.clearTimeout(a);
+      window.clearTimeout(t);
+    };
+  }, [id, count, ms, delay]);
   // Cancelled by the patient: gone for good, never replayed.
   const [cancelled, setCancelled] = useState<number | string | null>(null);
   if (paused && cancelled !== id && count > 0) setCancelled(id);
-  if (count === 0 || done === id || cancelled === id) return null;
+  if (count === 0 || started !== id || done === id || cancelled === id) return null;
   return (
     <div className="sg-cele" aria-hidden="true" data-effect={kind} data-origin={origin} key={id}>
       {motes(count).map((m, i) => (

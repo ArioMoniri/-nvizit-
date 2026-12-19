@@ -175,7 +175,12 @@ export function TypeTray({
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    own.current?.focus({ preventScroll: true });
+    const el = own.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Words already in the field (a correction): the caret goes to their end.
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
   }, [focusKey]);
   return (
     <>

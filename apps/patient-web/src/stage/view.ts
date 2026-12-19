@@ -16,6 +16,8 @@ export interface Station {
   state: StationState;
   /** Share of the section's items told, 0..100. */
   fill: number;
+  /** Planned items still to settle in the section. */
+  left: number;
 }
 
 const complete = (s: CollectedSection) => s.progress.total > 0 && s.progress.done >= s.progress.total;
@@ -29,6 +31,7 @@ export function journeyOf(collected: Collected | null | undefined): Station[] {
     title: s.title_tr,
     state: complete(s) ? "done" : i === cur ? "cur" : "next",
     fill: s.progress.total > 0 ? Math.round((Math.min(s.progress.done, s.progress.total) / s.progress.total) * 100) : 0,
+    left: Math.max(0, s.progress.total - s.progress.done),
   }));
 }
 
@@ -146,4 +149,16 @@ export function readingMs(text: string): number {
 /** Words lit so far for a line `fraction` (0..1) said. */
 export function litWords(count: number, fraction: number): number {
   return Math.max(0, Math.min(count, Math.ceil(count * fraction)));
+}
+
+/**
+ * How the answer that completed a section was given, read from what changed in it: skipped, "I do not
+ * know" (one of `unknownLabels`), or a real answer. A section finished by a non-answer is not celebrated.
+ */
+export function completingAnswer(before: Collected | null | undefined, section: CollectedSection, unknownLabels: readonly string[]): "given" | "unknown" | "skipped" {
+  const was = new Map((before?.sections.find((s) => s.section_id === section.section_id)?.items ?? []).map((it) => [it.item_id, it]));
+  const changed = section.items.filter((it) => was.get(it.item_id)?.status !== it.status);
+  if (changed.some((it) => it.status === "skipped")) return "skipped";
+  if (changed.some((it) => it.status === "done" && unknownLabels.includes(it.value_tr?.trim() ?? ""))) return "unknown";
+  return "given";
 }

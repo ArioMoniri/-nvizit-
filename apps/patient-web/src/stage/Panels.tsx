@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useI18n } from "@/i18n/context";
 import type { CollectedItem } from "@/lib/schemas";
 import type { FixFor } from "@/chat/CollectedPanel";
-import { Glass, type GlassSize } from "./Glass";
+import { Glass } from "./Glass";
 import { Ico, Tick } from "./icons";
 import { itemValue, type HistoryTurn, type Station, type SummarySection } from "./view";
 
@@ -17,42 +17,49 @@ export function Journey({
   stations,
   fresh,
   bump,
+  pulse,
+  headStart,
   fallback,
   lens,
   expanded,
   onOpen,
-  onSize,
 }: {
   stations: readonly Station[];
   /** Stations that completed just now: they stamp. */
   fresh: ReadonlySet<string>;
-  /** Bumped when a note lands on the current station. */
+  /** Bumped when a settled item is answered by the capsule (one small bump, one glint on the ring). */
   bump: number;
+  /** Bumped at "past half way" and "almost there": the coming stations pulse once, in order. */
+  pulse: number;
+  /** Steps the patient really finished before the first question (identity, appointment): small ink ticks. */
+  headStart: number;
   /** The name shown before the sections are known. */
   fallback: string;
   lens: boolean;
   expanded: boolean;
   onOpen: () => void;
-  onSize: (s: GlassSize) => void;
 }) {
   const { t } = useI18n();
   const cur = stations.findIndex((s) => s.state === "cur");
   const at = cur >= 0 ? cur : stations.length - 1;
   const name = stations[at]?.title ?? fallback;
-  const [bumping, setBumping] = useState(false);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setBumping(true);
-    const id = window.setTimeout(() => setBumping(false), 540);
-    return () => window.clearTimeout(id);
-  }, [bump]);
+  const [moving, setMoving] = useState<{ bump: number; pulse: number; kind: "is-bump" | "is-pulse" | "" }>({ bump, pulse, kind: "" });
+  if (moving.bump !== bump || moving.pulse !== pulse) setMoving({ bump, pulse, kind: moving.pulse !== pulse ? "is-pulse" : "is-bump" });
+  let coming = 0;
+  // After "past half way" / "almost there" the last station to come keeps a thin accent ring (P7).
+  const lastNext = stations.findLast((s) => s.state === "next")?.id;
   return (
-    <Glass as="nav" fit lens={lens} className={bumping ? "sg-bar is-bump" : "sg-bar"} onSize={onSize} aria-label={t.chat.progress}>
+    <Glass as="nav" fit lens={lens} className={["sg-bar", moving.kind].filter(Boolean).join(" ")} aria-label={t.chat.progress} key={`${bump}:${pulse}`}>
       <button type="button" aria-expanded={expanded} aria-label={t.stage.summaryOpen(name, Math.max(1, at + 1), Math.max(1, stations.length))} onClick={onOpen}>
+        {headStart > 0 ? (
+          <span className="sg-head" role="img" aria-label={t.stage.headStart}>
+            {Array.from({ length: headStart }, (_, i) => (
+              <svg key={i} viewBox="0 0 24 24" style={{ "--i": i } as CSSProperties} aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} />
+              </svg>
+            ))}
+          </span>
+        ) : null}
         {stations.length === 0 ? (
           <>
             <i className="sg-s is-c" style={{ "--f": 0 } as CSSProperties} />
@@ -66,13 +73,15 @@ export function Journey({
               </i>
             ) : s.state === "cur" ? (
               <span key={s.id} style={{ display: "contents" }} data-station="current">
-                <i className="sg-s is-c" style={{ "--f": s.fill } as CSSProperties} />
+                {/* Near the end of a section (2 items or fewer, decision 79 P8): the open part of the ring is a
+                    track with one gap per item left; it goes back to plain when follow-ups raise the count. */}
+                <i className="sg-s is-c" style={{ "--f": s.fill, "--left": s.left } as CSSProperties} data-fill={s.fill} data-near={s.left > 0 && s.left <= 2 ? s.left : undefined} />
                 <span className="nm" key={s.id}>
                   {s.title}
                 </span>
               </span>
             ) : (
-              <i key={s.id} className="sg-s is-n" data-station="next" />
+              <i key={s.id} className="sg-s is-n" data-station="next" data-last={pulse > 0 && s.id === lastNext ? "" : undefined} style={{ "--i": coming++ } as CSSProperties} />
             ),
           )
         )}
@@ -246,11 +255,23 @@ export function Sheet({ open, lens, onClose, children }: { open: boolean; lens: 
   );
 }
 
+export interface Note {
+  id: number;
+  title: string;
+  label: string;
+  /** `fly`: via her notepad to the journey; `stay`: shown in place, then gone; `skip`: the quiet "left empty" chip. */
+  mode: "fly" | "stay" | "skip";
+  /** How long it is on screen, ms. */
+  ms: number;
+}
+
 /**
- * The note she just took: a stamped card that rises from the patient's words, holds, then flies to the
- * current station. Decorative (the same words are announced once through the live region).
+ * The note she just took: a card that rises from the patient's words, goes into her notepad (the clip's
+ * own anchor; the edge she peeks over when she is behind a sheet) and on, as a dot, to the current
+ * station. Where nothing may travel it shows in place and fades; a non-answer gets a smaller quiet chip
+ * with a dash, never a tick or a cross. Decorative (the same words are announced through the live region).
  */
-export function NoteChip({ note, from, to }: { note: { id: number; title: string; label: string } | null; from: () => DOMRect | null; to: () => DOMRect | null }) {
+export function NoteChip({ note, from, pad, to }: { note: Note | null; from: () => DOMRect | null; pad: () => { x: number; y: number } | null; to: () => DOMRect | null }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const c = el.current;
@@ -261,20 +282,43 @@ export function NoteChip({ note, from, to }: { note: { id: number; title: string
     const w = c.offsetWidth;
     const h = c.offsetHeight;
     const x0 = Math.max(8, Math.min(window.innerWidth - w - 8, a.left + 12));
-    const y0 = a.top - h - 6;
-    c.style.setProperty("--x0", `${x0}px`);
-    c.style.setProperty("--y0", `${y0}px`);
-    c.style.setProperty("--x1", `${b.left + b.width / 2}px`);
-    c.style.setProperty("--y1", `${b.top + b.height / 2 - h / 2}px`);
-    c.classList.remove("is-fly");
-    void c.offsetWidth;
-    c.classList.add("is-fly");
-  }, [note, from, to]);
+    const y0 = Math.max(8, a.top - h - 6);
+    c.classList.remove("is-stay");
+    if (note.mode !== "fly" || typeof c.animate !== "function") {
+      c.style.transform = `translate(${x0}px, ${y0}px)`;
+      c.style.setProperty("--stay", `${note.ms}ms`);
+      void c.offsetWidth;
+      c.classList.add("is-stay");
+      return;
+    }
+    const p = pad() ?? { x: x0, y: y0 + h };
+    const x1 = b.left + b.width / 2;
+    const y1 = b.top + b.height / 2 - h / 2;
+    const at = (x: number, y: number, scale: number) => `translate(${x}px, ${y}px) scale(${scale})`;
+    // Rise 210 ms, hold, shrink into the notepad, then a dot to the station: 1500 ms in all.
+    const anim = c.animate(
+      [
+        { opacity: 0, transform: at(x0, y0 + 18, 0.85), offset: 0 },
+        { opacity: 1, transform: at(x0, y0, 1), offset: 0.14 },
+        { opacity: 1, transform: at(x0, y0, 1), offset: 0.4 },
+        { opacity: 1, transform: at(p.x - w * 0.21, p.y - h * 0.21, 0.42), offset: 0.62, easing: "cubic-bezier(.22,1,.36,1)" },
+        { opacity: 0.9, transform: at(p.x, p.y, 0.12), offset: 0.7 },
+        { opacity: 0.9, transform: at(x1, y1, 0.12), offset: 0.97 },
+        { opacity: 0, transform: at(x1, y1, 0.08), offset: 1 },
+      ],
+      { duration: note.ms, easing: "cubic-bezier(.4,0,.2,1)", fill: "both" },
+    );
+    return () => anim.cancel();
+  }, [note, from, pad, to]);
   return (
-    <div className="sg-chip" ref={el} aria-hidden="true" dir="ltr" style={{ transformOrigin: "0 50%" }}>
-      <span className="tk">
-        <Tick className="" color={INK} />
-      </span>
+    <div className={note?.mode === "skip" ? "sg-chip sg-chip--skip" : "sg-chip"} ref={el} aria-hidden="true" dir="ltr" style={{ transformOrigin: "0 0" }} data-note={note?.mode}>
+      {note?.mode === "skip" ? (
+        <span className="dash" />
+      ) : (
+        <span className="tk">
+          <Tick className="" color={INK} />
+        </span>
+      )}
       <span>
         <b>{note?.title}</b>
         {note?.label ? <small>{note.label}</small> : null}

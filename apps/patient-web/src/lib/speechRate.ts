@@ -15,14 +15,17 @@ export const SPEECH_RATE_KEY = "onvizit.speech_rate";
 const SETTLED_KEY = "onvizit.speech_rate_settled";
 const EVENT = "onvizit:speech-rate";
 
-const MIN = RATE_STEPS[0];
-const MAX = RATE_STEPS[RATE_STEPS.length - 1] ?? SPEECH_RATE;
+/** The stops in force: the constants above until the booth's settings give a range and a step. */
+let stops: readonly number[] = RATE_STEPS;
+
+export function getRateStops(): readonly number[] {
+  return stops;
+}
 
 /** The nearest stop inside the range; anything that is not a number is the default. */
 function toStop(rate: number): number {
-  if (!Number.isFinite(rate)) return SPEECH_RATE;
-  const clamped = Math.min(MAX, Math.max(MIN, rate));
-  return RATE_STEPS.reduce<number>((best, s) => (Math.abs(s - clamped) < Math.abs(best - clamped) ? s : best), SPEECH_RATE);
+  if (!Number.isFinite(rate)) return base;
+  return stops.reduce<number>((best, s) => (Math.abs(s - rate) < Math.abs(best - rate) ? s : best), stops[0] ?? SPEECH_RATE);
 }
 
 function stored(key: string): string | null {
@@ -44,14 +47,30 @@ function store(key: string, value: string): void {
 /** The rate before the patient picks one: 1.2 unless the booth's settings say otherwise (`voice.rate_default`). */
 let base: number = SPEECH_RATE;
 
+export interface RateSettings {
+  rate_default: number;
+  rate_min: number;
+  rate_max: number;
+  rate_step: number;
+}
+
+/** Stops from `min` to `max` in steps of `step` (two decimals); null when the three do not make a range. */
+function stopsOf(min: number, max: number, step: number): number[] | null {
+  if (![min, max, step].every(Number.isFinite) || min <= 0 || max < min || step <= 0) return null;
+  const n = Math.min(64, Math.floor((max - min) / step + 1e-9));
+  const out = Array.from({ length: n + 1 }, (_, i) => Math.round((min + i * step) * 100) / 100);
+  return out.length ? out : null;
+}
+
 /**
- * The default speaking rate from the booth's settings (`GET /booth/presentation`), as the nearest stop.
- * A rate the patient already picked stays; what is playing follows at once.
+ * The speaking rate as the booth's settings give it (`GET /booth/presentation`, `voice.rate_*`): the range
+ * and step the patient moves in, and the default as its nearest stop. A rate the patient already picked
+ * stays (moved to the nearest stop); what is playing follows at once.
  */
-export function configureSpeechRate(rateDefault: number): void {
-  const next = toStop(rateDefault);
-  if (next === base) return;
-  base = next;
+export function configureSpeechRate(v: RateSettings): void {
+  stops = stopsOf(v.rate_min, v.rate_max, v.rate_step) ?? RATE_STEPS;
+  base = SPEECH_RATE;
+  base = toStop(v.rate_default);
   if (typeof window === "undefined") return;
   for (const ref of live) {
     const a = ref.deref();
@@ -114,8 +133,9 @@ export function setSpeechRate(rate: number, opts: { chosen?: boolean } = {}): nu
 
 /** One stop slower (-1) or faster (+1), as the patient's own pick. */
 export function stepSpeechRate(dir: -1 | 1): number {
-  const at = RATE_STEPS.indexOf(getSpeechRate() as (typeof RATE_STEPS)[number]);
-  const to = RATE_STEPS[Math.min(RATE_STEPS.length - 1, Math.max(0, at + dir))] ?? SPEECH_RATE;
+  const now = getSpeechRate();
+  const at = stops.indexOf(toStop(now));
+  const to = stops[Math.min(stops.length - 1, Math.max(0, at + dir))] ?? now;
   return setSpeechRate(to, { chosen: true });
 }
 
@@ -127,8 +147,10 @@ export function slowDownOnce(): boolean {
   if (typeof window === "undefined" || stored(SETTLED_KEY) !== null) return false;
   store(SETTLED_KEY, "1");
   const now = getSpeechRate();
-  if (now <= MIN) return false;
-  setSpeechRate(now - 0.2);
+  // One stop of the default scale (0.2) slower, as the nearest stop of the range in force.
+  const to = toStop(now - 0.2);
+  if (to >= now) return false;
+  setSpeechRate(to);
   return true;
 }
 

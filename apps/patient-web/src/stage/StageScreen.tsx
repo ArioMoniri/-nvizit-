@@ -16,32 +16,40 @@ import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLab
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
 import { ListReplyCard } from "@/chat/ListReplyCard";
-import { RedCoreBanner } from "@/chat/RedCoreBanner";
 import { forFixing, hasVague, listKind } from "@/chat/entries";
 import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
 import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
+import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
-import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody } from "./Panels";
+import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody, type Note } from "./Panels";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
-import { HOST_CLIPS, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
-import { markQuiet, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, notepadPoint, type MascotSettings } from "./mascot";
+import { faceBox } from "./place";
+import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, type Line, type TurnSettings } from "./turn";
-import { historyOf, journeyOf, litWords, minutesLeft, newlyComplete, readingMs, summaryOf } from "./view";
+import { useStageLayout } from "./useStageLayout";
+import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
 
 /** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
 const STEP_MS = { check: 950, lookaway: 1300, lookback: 600 } as const;
 /** A line with a voice is never on screen for less than this share of its reading time. */
 const MIN_SHOWN = 0.6;
-/** How long the section-complete moment stays. */
+/** The section-complete moment: its motion is over by 1.2 s; it then stands still until this, or until the patient speaks or touches. */
 const MOMENT_MS = 2600;
+/** A wait for the server shorter than this shows nothing; past the second she says it took long. */
+const THINK_MS = 600;
+const THINK_LONG_MS = 12_000;
 /** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
 const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
+/** She nods at the first settled item and then at most once every this many. */
+const NOD_EVERY = 3;
 
 type Sheets = "summary" | "history" | null;
 interface DockSpec {
@@ -81,7 +89,7 @@ export default function StageScreen({
   const speechAllowed = consents.includes("ai_processing_cross_border");
   const speech = useSpeech(speechAllowed, lang, false);
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
-  useEffect(() => configureSpeechRate(presentation.voice.rate_default), [presentation.voice.rate_default]);
+  useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   const rate = useSpeechRate();
 
   const settings = useMemo<TurnSettings>(
@@ -101,7 +109,7 @@ export default function StageScreen({
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
   const [staffAsk, setStaffAsk] = useState(0);
-  const [size, setSize] = useState({ dh: 0, dkw: 0, bw: 0 });
+  const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
   // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
@@ -141,7 +149,10 @@ export default function StageScreen({
   /** Item ids the colleague asked (the history names him). */
   const [byColleague, setByColleague] = useState<ReadonlySet<string>>(new Set());
   const followup = state.utterance?.source === "followup" && settings.colleagueMode !== "off";
-  const opening = useMemo(() => new Set(copy && introLines.length ? [copy.p.greeting, copy.p.how_it_works, copy.p.voice_or_type, copy.t.chat.typeOnly] : []), [copy, introLines.length]);
+  // Lines of the shared conversation the stage does not say: its opening (she has introduced herself), and
+  // the notice that staff are on their way (owner decision 1: on the stage red is a database column only;
+  // no word, colour or icon tells the patient).
+  const opening = useMemo(() => new Set(copy ? [...(introLines.length ? [copy.p.greeting, copy.p.how_it_works, copy.p.voice_or_type, copy.t.chat.typeOnly] : []), copy.t.redCore.banner] : []), [copy, introLines.length]);
   useEffect(() => {
     if (!copy || holding) return;
     if (inIntro) {
@@ -273,6 +284,8 @@ export default function StageScreen({
       if (yes) window.setTimeout(begin, 0);
       return;
     }
+    // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
+    if (convo.recordIntake) markRecorded(sessionId);
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
   }, [outbox]);
@@ -317,8 +330,10 @@ export default function StageScreen({
   usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
 
   // ── notes, moments, the journey ──
+  // ── the motivation layer: every moving reward goes through ONE gate (stage/celebrate.ts) ──
   const quietRef = useRef(false);
   const [quiet, setQuiet] = useState(() => toldQuiet(sessionId));
+  // In the RED core or after RED (and after any red-flag answer) nothing celebrates for the rest of the visit.
   const red = state.screen === "red_core" || !!state.red;
   useEffect(() => {
     if (!red || quietRef.current) return;
@@ -326,37 +341,137 @@ export default function StageScreen({
     markQuiet(sessionId);
     setQuiet(true);
   }, [red, sessionId]);
-  const [note, setNote] = useState<{ id: number; title: string; label: string } | null>(null);
+  const hushRewards = () => {
+    markQuiet(sessionId);
+    setQuiet(true);
+  };
+  // No smile and no nod from then on: the serious loop where that clip is bundled.
+  useEffect(() => {
+    if (quiet) toMascot({ type: "serious" });
+  }, [quiet]);
+  // The RED core ends by the api's clock: one second after its limit the state is read again.
+  const coreLeft = state.screen === "red_core" ? (state.red_core?.time_left_s ?? null) : null;
+  useEffect(() => {
+    if (coreLeft === null) return;
+    const id = window.setTimeout(() => void refresh(), (coreLeft + 1) * 1000);
+    return () => window.clearTimeout(id);
+  }, [coreLeft, refresh, state]);
+
+  const level = presentation.celebrations.level;
+  const gate: Gate = { level, quiet, still: reduced };
+  const unknownLabels = useMemo(() => [t.chat.unknown, t.chat.dontRemember], [t]);
+  const [note, setNote] = useState<Note | null>(null);
   const [bump, setBump] = useState(0);
   const [previous, setPrevious] = useState<ReadonlyMap<number, string>>(new Map());
-  const seen = useRef(new Map<number, string>());
-  useEffect(() => {
+  /** Receipts already handled, by message. */
+  const [noteSeen, setNoteSeen] = useState<ReadonlyMap<number, string>>(new Map());
+  {
+    const seen = new Map(noteSeen);
+    let show: Note | null = null;
+    let bumps = false;
     for (const m of chat.msgs) {
       if (m.from !== "patient" || m.noted == null) continue;
       const key = `${m.noted}|${m.card?.corrected ? "c" : ""}`;
-      if (seen.current.get(m.id) === key) continue;
-      const first = !seen.current.has(m.id);
-      seen.current.set(m.id, key);
-      if (!first && !m.card?.corrected) continue;
-      setNote({ id: m.id * 2 + (m.card?.corrected ? 1 : 0), title: m.card?.corrected ? s.corrected : s.noted, label: m.card?.q?.label_tr?.trim() ?? "" });
-      setBump((n) => n + 1);
+      if (seen.get(m.id) === key) continue;
+      const first = !seen.has(m.id);
+      seen.set(m.id, key);
+      const label = m.card?.q?.label_tr?.trim() ?? "";
+      if (m.card?.corrected) {
+        const r = reward("corrected", gate);
+        show = { id: m.id * 2 + 1, title: s.corrected, label, mode: r.card === "fly" ? "fly" : "stay", ms: r.ms };
+        bumps = bumps || r.bump;
+        continue;
+      }
+      if (!first) continue;
+      // A passed question (no value) or "I do not know": acknowledged in place, never rewarded.
+      const passed = !m.card && m.text === t.chat.skip;
+      if (!m.card && !passed) continue;
+      const kind = passed ? "skipped" : answerKind(m.noted, m.card?.value, unknownLabels);
+      const r = reward(kind === "given" ? "itemSettled" : "itemSkipped", gate);
+      if (r.skipChip) show = { id: m.id * 2, title: s.skipped, label: "", mode: "skip", ms: r.ms };
+      else if (r.card !== "none") show = { id: m.id * 2, title: s.noted, label, mode: r.card, ms: r.ms };
+      bumps = bumps || r.bump;
     }
-  }, [chat.msgs, s.corrected, s.noted]);
+    if (seen.size !== noteSeen.size || [...seen].some(([k, v]) => noteSeen.get(k) !== v)) {
+      setNoteSeen(seen);
+      if (show) setNote(show);
+      if (bumps) setBump((n) => n + 1);
+    }
+  }
+  // A small nod to a settled answer, where that clip is bundled (never a moved or scaled video): at most
+  // once every third settled item, so it stays a reaction and never becomes a tic.
+  const noteId = note?.mode === "fly" ? note.id : 0;
+  const settledCount = useRef(0);
+  useEffect(() => {
+    if (!noteId) return;
+    settledCount.current += 1;
+    if (settledCount.current % NOD_EVERY === 1) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
+  }, [noteId]);
+
   const collected = state.collected ?? null;
   const [was, setWas] = useState(collected);
-  const [moment, setMoment] = useState<{ title: string; ids: string[] } | null>(null);
+  const [moment, setMoment] = useState<{ title: string; ids: string[]; reward: Reward; n: number } | null>(null);
+  /** The ring as shown per section: it never moves backwards when an answer opens follow-ups. */
+  const [ring, setRing] = useState<Readonly<Record<string, number>>>({});
   if (collected !== was) {
     const done = newlyComplete(was, collected);
     setWas(collected);
-    if (done.length) setMoment({ title: done.at(-1)!.title_tr, ids: done.map((d) => d.section_id) });
+    const next = { ...ring };
+    for (const sec of collected?.sections ?? []) next[sec.section_id] = ringFill(sec.progress.done, sec.progress.total, ring[sec.section_id] ?? 0);
+    setRing(next);
+    const last = done.at(-1);
+    // A section closed by a non-answer, or after a red flag, is only named; its station still ticks.
+    if (last) setMoment({ title: last.title_tr, ids: done.map((d) => d.section_id), reward: reward("sectionDone", { ...gate, completedBy: completingAnswer(was, last, unknownLabels) }), n: (moment?.n ?? 0) + 1 });
   }
   useEffect(() => {
     if (!moment) return;
     const id = window.setTimeout(() => setMoment(null), MOMENT_MS);
     return () => window.clearTimeout(id);
   }, [moment]);
-  const stations = useMemo(() => journeyOf(collected), [collected]);
+  // The patient speaks, types or touches: the moment ends at once and is not replayed.
+  const [ended, setEnded] = useState(0);
+  const busyPatient = turn.voiced || hearing || kb;
+  if (moment && busyPatient && ended !== moment.n) setEnded(moment.n);
+  const shownMoment = moment && ended !== moment.n ? moment : null;
+  // One particle effect per section, and none within 20 s of the last.
+  const motesAt = useRef<number | null>(null);
+  const [motes, setMotes] = useState<{ n: number; count: number }>({ n: 0, count: 0 });
+  const momentN = moment?.n ?? 0;
+  const wantMotes = moment?.reward.motes ?? 0;
+  useEffect(() => {
+    if (!momentN || !wantMotes) return;
+    const now = performance.now();
+    if (motesAt.current !== null && now - motesAt.current < PARTICLE_GAP_MS) return;
+    motesAt.current = now;
+    const id = window.setTimeout(() => setMotes({ n: momentN, count: wantMotes }), 0);
+    return () => window.clearTimeout(id);
+  }, [momentN, wantMotes]);
+  const stations = useMemo(() => journeyOf(collected).map((st) => (st.state === "cur" ? { ...st, fill: Math.max(ring[st.id] ?? 0, 0) } : st)), [collected, ring]);
   const fresh = useMemo(() => new Set(moment?.ids ?? []), [moment]);
+  const rewarded = !!shownMoment && shownMoment.reward.disc === "green";
+  // Steps the patient really finished before the first question: the terms, and the appointment once confirmed.
+  const headStart = 1 + (state.department && state.screen !== "department" ? 1 : 0);
+  // Minutes left: whole minutes, and the figure only ever falls.
+  const [mins, setMins] = useState<number | null>(null);
+  const nextMins = minutesShown(mins, state.time_left_s);
+  if (nextMins !== mins) setMins(nextMins);
+  // "Past half way" and "almost there" (the conversation's own signed lines): the coming stations pulse, once each.
+  const [pulse, setPulse] = useState<{ n: number; said: readonly string[] }>({ n: 0, said: [] });
+  const cheer = shown && (shown.line.text === t.chat.cheer.half || shown.line.text === t.chat.cheer.almost) ? shown.line.text : null;
+  if (cheer && !pulse.said.includes(cheer)) setPulse({ n: quiet || level === "off" ? pulse.n : pulse.n + 1, said: [...pulse.said, cheer] });
+  // While the next question is on its way she reads her notes; a quiet line, never a spinner.
+  const [thinking, setThinking] = useState<"" | "short" | "long">("");
+  const waitingNow = phase === "thinking";
+  useEffect(() => {
+    if (!waitingNow) return;
+    const a = window.setTimeout(() => setThinking("short"), THINK_MS);
+    const b = window.setTimeout(() => setThinking("long"), THINK_LONG_MS);
+    return () => {
+      window.clearTimeout(a);
+      window.clearTimeout(b);
+      setThinking("");
+    };
+  }, [waitingNow]);
 
   // ── sheets ──
   const reopenAfter = useRef<Sheets>(null);
@@ -382,6 +497,13 @@ export default function StageScreen({
     hush();
     run();
   };
+  // A correction by typing starts from the old words (the caret at their end), not from an empty field.
+  const [fixSeen, setFixSeen] = useState<number | null>(null);
+  if ((fixing?.id ?? null) !== fixSeen) {
+    setFixSeen(fixing?.id ?? null);
+    const before = fixing ? chat.msgs.find((m) => m.id === fixing.id) : null;
+    if (before?.from === "patient") setTyped(before.via === "chip" ? (before.card?.value ?? before.text) : before.text);
+  }
   const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, byColleague), [chat.msgs, collected, previous, byColleague]);
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -398,9 +520,14 @@ export default function StageScreen({
       <Ico name="kbd" />
     </Key>
   );
-  const typeDock = (): DockSpec => ({
+  const typeDock = (extra?: ReactNode): DockSpec => ({
     kind: "type",
-    node: <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />,
+    node: (
+      <>
+        {extra}
+        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+      </>
+    ),
   });
   // Without the microphone the patient's own words are typed: the field is there at once.
   const listenDock = (extra?: ReactNode): DockSpec => voiceAllowed ? ({
@@ -417,7 +544,7 @@ export default function StageScreen({
         </div>
       </>
     ),
-  }) : typeDock();
+  }) : typeDock(extra);
   const card = (node: ReactNode): DockSpec => ({ kind: "card", node: <div className="sg-card">{node}</div> });
   const keys = (list: { label: string; primary?: boolean; onClick: () => void }[]): DockSpec => ({
     kind: "keys",
@@ -481,7 +608,16 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            <YesNo yes={t.chat.yes} no={t.chat.no} pressed={pressed} onPick={(v) => tapAnswer(v === "yes" ? t.chat.yes : t.chat.no, () => convo.pick(q, v, v === "yes" ? t.chat.yes : t.chat.no))} />
+            <YesNo
+              yes={t.chat.yes}
+              no={t.chat.no}
+              pressed={pressed}
+              onPick={(v) => {
+                // A red-flag fact told: from here on nothing celebrates.
+                if (v === "yes" && q.red_flag) hushRewards();
+                tapAnswer(v === "yes" ? t.chat.yes : t.chat.no, () => convo.pick(q, v, v === "yes" ? t.chat.yes : t.chat.no));
+              }}
+            />
             {quietRow(2)}
           </>
         ),
@@ -710,29 +846,61 @@ export default function StageScreen({
   const byCol = shown?.by === "colleague";
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "");
+  // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
+  const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
+  const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const from = useCallback(() => (heardRef.current?.querySelector(".sg-heard:not(.is-gone)") ?? dockRef.current?.querySelector(".sg-dock"))?.getBoundingClientRect() ?? null, []);
+  // Where the note rises from: the patient's words, else the answer tray; while the tray is away between two
+  // questions, where it last stood (so the note never lands on the next tray as it comes in).
+  const lastFrom = useRef<DOMRect | null>(null);
+  const from = useCallback(() => {
+    const el = heardRef.current?.querySelector(".sg-heard:not(.is-gone)") ?? dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
+    if (el) lastFrom.current = el.getBoundingClientRect();
+    return lastFrom.current;
+  }, []);
+  useEffect(() => {
+    const el = dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
+    if (el && el.getBoundingClientRect().height > 0) lastFrom.current = el.getBoundingClientRect();
+  });
   const to = useCallback(() => (barRef.current?.querySelector(".sg-s.is-c") ?? barRef.current)?.getBoundingClientRect() ?? null, []);
-  const left = minutesLeft(state.time_left_s);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
+
+  // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
+  const osk = dock.kind === "type" && wide;
+  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, sheet ?? "", size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
+
+  // Where the note goes on its way: her notepad in the clip, or the edge she peeks over when she is behind something.
+  const pad = useCallback(() => {
+    const root = rootRef.current;
+    const viva = root?.querySelector<HTMLElement>(".sg-viva");
+    if (!root || !viva) return null;
+    const box = viva.getBoundingClientRect();
+    const peeking = root.dataset.peek === "above" || root.dataset.peek === "side" || root.dataset.peek === "corner";
+    if (!peeking) return notepadPoint(box, "idle");
+    const face = faceBox({ x: box.left + box.width / 2, y: box.top, size: box.width }, MANIFEST.characters.host);
+    return { x: face.left, y: face.bottom + 8 };
+  }, [rootRef]);
 
   return (
     <StageRoot
+      rootRef={rootRef}
       stage={withHim ? "hv" : "call"}
       m="call"
       by={byCol ? "col" : null}
       sheet={sheet}
-      kb={dock.kind === "type"}
-      alt={!!dock.alt}
+      kb={osk}
+      alt={!!dock.alt && !osk}
       col={withHim && phase !== "lookaway"}
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
-      vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px`, "--bw": `${size.bw}px` }}
+      vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined }}
     >
-      {({ lens }) => (
+      {({ lens, still }) => (
         <>
+          {!still && motes.count > 0 ? <CelebrationLayer count={motes.count} ms={1500} id={motes.n} origin="say" paused={busyPatient || quiet} /> : null}
           {presentation.mascot.enabled ? (
             <Mascot
               className="sg-viva"
@@ -749,17 +917,16 @@ export default function StageScreen({
           ) : null}
 
           <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
-            {state.screen === "red_core" ? <RedCoreBanner sessionId={sessionId} state={state} act={act} refresh={refresh} /> : null}
-            {moment ? (
-              <p className="sg-won" data-quiet={quiet || undefined}>
-                {quiet ? null : (
+            {shownMoment ? (
+              <p className="sg-won" data-quiet={!rewarded || undefined} data-ripple={shownMoment.reward.ripple ? undefined : "off"}>
+                {!rewarded ? null : (
                   <svg viewBox="0 0 48 48" aria-hidden="true">
                     <circle className="hl" cx="24" cy="24" r="22" />
                     <circle className="dc" cx="24" cy="24" r="20" />
                     <path className="ck" d="m15 24.6 6 6 12.2-12.8" pathLength={1} />
                   </svg>
                 )}
-                <span>{s.sectionDone(moment.title)}</span>
+                <span>{s.sectionDone(shownMoment.title)}</span>
               </p>
             ) : null}
             {holding ? (
@@ -768,7 +935,7 @@ export default function StageScreen({
                 <h1 className="sg-line">{t.chatx.hold.title}</h1>
               </div>
             ) : line ? (
-              <div className="sg-say__turn" key={line.id}>
+              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
                   <p className="sg-who" data-colleague>
                     <span className={phase === "colleague" ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
@@ -789,11 +956,22 @@ export default function StageScreen({
                 </h1>
               </div>
             ) : null}
+            {thinking && !holding ? (
+              <p className="sg-think" role="status">
+                {thinking === "long" ? s.thinkingLong : s.thinking}
+              </p>
+            ) : null}
+            {/* Beside the keyboard sheet the way out stands under her words, not under the keys. */}
+            {dock.alt && osk ? (
+              <button type="button" className="sg-alt sg-alt--inline" onClick={dock.alt.onClick}>
+                {dock.alt.label}
+              </button>
+            ) : null}
           </main>
 
-          <div ref={barRef}>
-            <Journey stations={stations} fresh={fresh} bump={bump} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => setSheet((x) => (x === "summary" ? null : "summary"))} onSize={(z) => setSize((p) => (p.bw === z.w ? p : { ...p, bw: z.w }))} />
-          </div>
+          {/* The top band: the journey, then the round controls; they share one row, so a wider capsule moves them. */}
+          <div ref={barRef} className="sg-top">
+            <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => setSheet((x) => (x === "summary" ? null : "summary"))} />
           <Glass lens={lens} className="sg-hist">
             <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
               <Ico name="history" />
@@ -806,9 +984,10 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          </div>
 
           <div ref={heardRef}>
-            <Glass lens={lens} className="sg-heard" gone={!heard || dock.kind === "type"} aria-label={s.heard}>
+            <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
               <p>
                 <Ico name="mic" />
                 <span className="t">{heard}</span>
@@ -830,7 +1009,7 @@ export default function StageScreen({
               {dock.node}
             </Glass>
           </div>
-          {dock.alt ? (
+          {dock.alt && !osk ? (
             <button type="button" className="sg-alt" onClick={dock.alt.onClick}>
               {dock.alt.label}
             </button>
@@ -840,7 +1019,7 @@ export default function StageScreen({
             {sheet === "summary" ? (
               <SummaryBody
                 sections={summaryOf(collected)}
-                sub={allDone ? s.summary.allDone : left != null ? s.summary.left(left) : null}
+                sub={allDone ? s.summary.allDone : mins != null ? s.summary.left(Math.max(1, mins)) : null}
                 fixFor={convo.fixFor}
                 onFix={(run) => editFrom("summary", run)}
                 onClose={closeSheet}
@@ -882,7 +1061,7 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteChip note={note} from={from} to={to} />
+          <NoteChip note={note} from={from} pad={pad} to={to} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>

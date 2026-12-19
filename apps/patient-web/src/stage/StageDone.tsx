@@ -11,6 +11,9 @@ import type { Presentation } from "@/lib/presentation";
 import { DONE_LEAD_MS, DONE_RESET_S, doneAnnouncement } from "@/screens/DoneScreen";
 import { CelebrationLayer } from "./Celebration";
 import { reward } from "./celebrate";
+
+/** The finish sequence (MOTIVATION P12): the light motes rise from the tick as it finishes drawing; with their 1.5 s the whole finish stays within 3 s. */
+const FINISH_MOTES_AT = 1400;
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
@@ -73,7 +76,7 @@ export default function StageDone({ sessionId, presentation, consents }: ScreenP
     <StageRoot rootRef={rootRef} stage="done" m="done" label={s.title} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ quiet: quiet ? "" : undefined, level: presentation.celebrations.level }}>
       {({ lens, still }) => (
         <>
-          {still ? null : <CelebrationLayer count={end.motes} ms={1500} id="finish" origin="page" />}
+          {still ? null : <CelebrationLayer count={end.motes} ms={1500} delay={FINISH_MOTES_AT} id="finish" origin="page" />}
           {presentation.mascot.enabled ? (
             <Mascot
               className="sg-viva"

@@ -54,6 +54,8 @@ async function shot(page: Page, layout: string, name: string): Promise<void> {
 }
 
 const line = (page: Page) => page.locator(".sg-line");
+/** The note shown in place after a red-flag answer (it does not fly). */
+const settleNote = (page: Page) => page.waitForTimeout(450);
 const dock = (page: Page) => page.locator(".sg-dock");
 
 for (const layout of LAYOUTS) {
@@ -134,17 +136,58 @@ for (const layout of LAYOUTS) {
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `${DIR}/${layout.name}-hvo.png` });
     // The patient answers by voice: the tile over her torso, the tray listening.
-    await expect(page.locator(".sg-heard:not(.is-gone)")).toBeVisible({ timeout: 60_000 });
-    await page.waitForTimeout(900);
+    await expect(page.locator(".sg-heard:not(.is-gone) .t")).toContainText("miligram", { timeout: 60_000 });
+    await page.waitForTimeout(500);
     await page.screenshot({ path: `${DIR}/${layout.name}-open.png` });
     await page.context().close();
   });
 
   test(`stage done, ${layout.name}`, async ({ browser }) => {
-    const api = new FixtureApi({ resumeAt: "done", presentation: {} });
+    // The finish at the `full` level: one frame while the light motes rise, then the still end.
+    const api = new FixtureApi({ resumeAt: "done", presentation: { celebrations: { level: "full" } } });
     const page = await open(browser, layout, api);
     await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible();
-    await shot(page, layout.name, "done");
+    await page.waitForTimeout(1950);
+    await page.screenshot({ path: `${DIR}/${layout.name}-done-motes.png` });
+    await page.waitForTimeout(2000);
+    await page.screenshot({ path: `${DIR}/${layout.name}-done.png` });
+    await page.context().close();
+  });
+
+  test(`stage right-to-left, colleague on video, the RED path, ${layout.name}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const rtl = await open(browser, layout, new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, language: "ar" }));
+    await expect(dock(rtl).locator(".sg-yes")).toBeVisible({ timeout: 30_000 });
+    await shot(rtl, layout.name, "rtl-yn");
+    await rtl.locator(".sg-bar button").click();
+    await shot(rtl, layout.name, "rtl-panel");
+    await rtl.context().close();
+
+    const colleague = { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." };
+    const hv = await open(browser, layout, new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, colleague }, collected: true, followupAt: "question_1" }));
+    await expect(hv.locator(".sg-who")).toBeVisible({ timeout: 30_000 });
+    await expect(hv.locator('.stg[data-stage="hv"][data-col]')).toBeVisible({ timeout: 30_000 });
+    await shot(hv, layout.name, "hv");
+    await hv.context().close();
+
+    // A red-flag answer: the visit turns quiet (no word, colour or icon tells the patient why).
+    const red = await open(browser, layout, new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, celebrations: { level: "full" } }, collected: true, redOnFirstYes: true, firstQuestion: { red_flag: true } }));
+    await expect(line(red)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
+    await dock(red).getByRole("button", { name: "Evet" }).click();
+    await settleNote(red);
+    await red.screenshot({ path: `${DIR}/${layout.name}-red-noted.png` });
+    await expect(line(red)).toContainText("alerjiniz var mı", { timeout: 30_000 });
+    await shot(red, layout.name, "red-next");
+    await red.context().close();
+  });
+
+  test(`stage peek over a tall generated list, ${layout.name}`, async ({ browser }) => {
+    const options = Array.from({ length: 16 }, (_, i) => ({ code: `gen_${i}`, text_tr: `Üretilmiş seçenek ${i + 1}` }));
+    const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, firstQuestion: { kind: "single_choice", options } });
+    const page = await open(browser, layout, api);
+    await expect(page.locator(".sg-dock .sg-opt")).toHaveCount(17, { timeout: 30_000 });
+    await expect(line(page)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
+    await shot(page, layout.name, "peek-tall");
     await page.context().close();
   });
 }

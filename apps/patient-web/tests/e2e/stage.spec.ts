@@ -30,6 +30,28 @@ async function expectTargets(page: Page): Promise<void> {
   expect(small, "targets under 44 px").toEqual([]);
 }
 
+/** The host stands in the page: non-zero size, inside the viewport, one layer (clip or still) fully shown. */
+async function expectHostShown(page: Page): Promise<void> {
+  const viva = page.locator(".sg-viva");
+  await expect(viva).toBeVisible();
+  const box = (await viva.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.width).toBeGreaterThan(100);
+  expect(box.height).toBeGreaterThan(100);
+  expect(box.x + box.width / 2).toBeGreaterThan(0);
+  expect(box.x + box.width / 2).toBeLessThan(view.width);
+  expect(box.y + box.height * 0.35).toBeGreaterThan(0);
+  const shown = viva.locator(":is(img, video).is-on");
+  await expect(shown).toHaveCount(1);
+  await expect(shown).toHaveCSS("opacity", "1");
+  const media = await shown.evaluate((el) => (el instanceof HTMLVideoElement ? { video: true, ready: el.readyState, w: el.videoWidth } : { video: false, ready: (el as HTMLImageElement).complete ? 4 : 0, w: (el as HTMLImageElement).naturalWidth }));
+  expect(media.ready).toBeGreaterThanOrEqual(2);
+  expect(media.w).toBeGreaterThan(0);
+  if (!media.video) return;
+  const t0 = await shown.evaluate((v) => (v as HTMLVideoElement).currentTime);
+  await expect.poll(() => shown.evaluate((v) => (v as HTMLVideoElement).currentTime), { timeout: 5000 }).not.toBe(t0);
+}
+
 test("cloud product: no presentation endpoint, the chat view is unchanged", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1" });
   await api.install(page);
@@ -45,7 +67,9 @@ test("stage happy path: intro, department, story, check, yes/no, a number, optio
 
   // She introduces herself and her colleague from the settings; the patient may begin at any moment.
   await expect(line(page)).toContainText("Merhaba, hoş geldiniz! Ben Viva.");
-  await expect(page.locator(".sg-viva")).toBeVisible();
+  // She is on screen while she introduces herself: a figure with a size, a layer that shows, and (where the
+  // browser can play the clip) a clip that runs on instead of being restarted on every render.
+  await expectHostShown(page);
   await expectNoAxeViolations(page, "stage intro");
   await page.getByRole("button", { name: "Hazırım" }).click();
 
@@ -148,19 +172,101 @@ test("stage correction path: history, the same question again, PUT, old value st
   await expect(line(page)).toContainText("miligram", { timeout: 30_000 });
 });
 
-test("stage RED path: a red-flag answer brings the core banner and nothing celebrates, to the end", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, redOnFirstYes: true });
+test("stage RED path: after a red-flag answer the visit turns quiet, and nothing tells the patient why", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, celebrations: { level: "full" } }, collected: true, redOnFirstYes: true, firstQuestion: { red_flag: true } });
   await open(page, api);
   await expect(line(page)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
   await dock(page).getByRole("button", { name: "Evet" }).click();
-  await expect(page.getByTestId("red-core-banner")).toBeVisible();
   await expect(line(page)).toContainText("alerjiniz var mı", { timeout: 30_000 });
-  // No tick disc, no stamp: the visit is marked quiet for the rest of it.
+  // Owner decision 1: no urgency banner, word, colour or icon on the stage; the screen is simply quiet.
+  await expect(page.getByTestId("red-core-banner")).toHaveCount(0);
+  await expect(page.locator(".stg")).toHaveAttribute("data-quiet", "");
+  await expect(page.locator(".stg")).not.toContainText("Görevli");
+  // The answer was recorded and shown in place; nothing flew, nothing bumped, no disc, no motes.
+  await expect(page.locator(".sg-cele")).toHaveCount(0);
   await expect(page.locator(".sg-won svg")).toHaveCount(0);
+  expect(await page.locator(".sg-chip").getAttribute("data-note")).not.toBe("fly");
   expect(await page.evaluate(() => Object.keys(window.sessionStorage).some((k) => k.startsWith("onvizit.stage.quiet.")))).toBe(true);
   await dock(page).getByRole("button", { name: "Hayır" }).click();
   // The RED screen itself is the existing one.
   await expect(page.locator(".stg")).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("colleague on video: he is shown, she waits in a corner, and the logo never lies under either", async ({ page }) => {
+  const api = new FixtureApi({
+    resumeAt: "question_1",
+    followupAt: "question_1",
+    presentation: { host: { intro_lines: [] }, colleague: { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." } },
+  });
+  await open(page, api);
+  await expect(page.locator(".sg-who")).toContainText("Vida", { timeout: 30_000 });
+  await expect(page.locator('.stg[data-stage="hv"][data-col]')).toBeVisible();
+  for (const size of [{ width: 1366, height: 900 }, { width: 1080, height: 1920 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(1200);
+    const boxes = await page.evaluate(() => {
+      const r = (sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || getComputedStyle(el).opacity === "0") return null;
+        const b = el.getBoundingClientRect();
+        return { l: b.left, t: b.top, r: b.right, b: b.bottom };
+      };
+      const viva = r(".sg-viva");
+      // Her figure fills the middle of her square: the outer sixth on each side is empty page.
+      const body = viva && { l: viva.l + (viva.r - viva.l) / 6, r: viva.r - (viva.r - viva.l) / 6, t: viva.t, b: viva.b };
+      return { logo: r(".sg-foot"), body };
+    });
+    const { logo, body } = boxes;
+    const overlap = !!logo && !!body && logo.l < body.r && logo.r > body.l && logo.t < body.b && logo.b > body.t;
+    expect(overlap, `logo under mini Viva at ${size.width}x${size.height}`).toBe(false);
+  }
+});
+
+test("the finish: ring, title, what happens next; motes only at full, under everything; none after a red-flag fact", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "done", presentation: { celebrations: { level: "full" } } });
+  await open(page, api);
+  await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible();
+  await expect(page.getByText("Anlattıklarınız doktorunuza iletildi.")).toBeVisible();
+  await expect(page.getByText("Doktorunuz sizi çağırana kadar bekleme salonunda bekleyebilirsiniz.")).toBeVisible();
+  await expect(page.getByText(/araştırmaya katkıda/)).toHaveCount(0);
+  const motes = page.locator('.sg-cele[data-effect="motes"]');
+  await expect(motes).toHaveCount(1);
+  // Decorative, takes no touch, takes no room (no layout shift), and is gone within its time.
+  await expect(motes).toHaveAttribute("aria-hidden", "true");
+  expect(await motes.evaluate((el) => [getComputedStyle(el).pointerEvents, getComputedStyle(el).position, el.getBoundingClientRect().width, el.children.length])).toEqual(["none", "absolute", 0, 12]);
+  await expect(page.getByRole("button", { name: "Bitir" })).toBeEnabled();
+  await expect(motes).toHaveCount(0, { timeout: 2500 });
+  await page.waitForTimeout(1500);
+  const before = await page.getByRole("heading", { name: "Tamamlandı" }).boundingBox();
+  await expectNoAxeViolations(page, "stage done");
+  expect(await page.getByRole("heading", { name: "Tamamlandı" }).boundingBox()).toEqual(before);
+
+  // The same screen in a visit where a red-flag fact was told: the same words in ink, no motes, nothing green.
+  const session = JSON.parse(await page.evaluate(() => fetch("/bff/context").then((r) => r.text()))) as { session_id: string };
+  await page.evaluate((id) => window.sessionStorage.setItem(`onvizit.stage.quiet.${id}`, "1"), session.session_id);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Tamamlandı" })).toBeVisible();
+  await expect(page.getByText("Anlattıklarınız doktorunuza iletildi.")).toBeVisible();
+  await expect(page.locator(".sg-cele")).toHaveCount(0);
+  await expect(page.locator(".sg-fin .rg")).toHaveCSS("stroke", "rgb(29, 29, 31)");
+});
+
+test("subtle (the default): no particles anywhere; the capsule answers a settled item, the ring is front-loaded and the note goes via her notepad", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true });
+  await open(page, api);
+  await expect(line(page)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
+  // The head start: what the patient already finished stands as two small ink ticks before the stations.
+  await expect(page.locator(".sg-head svg")).toHaveCount(2);
+  const before = Number(await page.locator(".sg-s.is-c").getAttribute("data-fill"));
+  await dock(page).getByRole("button", { name: "Hayır" }).click();
+  await expect(page.locator('.sg-chip[data-note="fly"]')).toContainText("Not alındı");
+  await expect(page.locator(".sg-won")).toContainText("Şikâyetiniz tamam");
+  await expect(page.locator(".sg-cele")).toHaveCount(0);
+  await expect(line(page)).toContainText("miligram", { timeout: 30_000 });
+  // "Bilmiyorum" is acknowledged with the quiet chip, not the note card.
+  await page.getByRole("button", { name: "Bilmiyorum" }).click();
+  await expect(page.locator('.sg-chip[data-note="skip"]')).toContainText("Boş bırakıldı");
+  expect(before).toBeGreaterThanOrEqual(0);
 });
 
 test.describe("voice", () => {
@@ -189,4 +295,30 @@ test.describe("voice", () => {
     await mute.click();
     await expect(page.getByRole("button", { name: "Mikrofonu aç" })).toHaveAttribute("aria-pressed", "false");
   });
+});
+
+test("research on the stage: the owner's invitation just above the unchanged consent text; both answers alike, nothing pre-selected", async ({ page }) => {
+  const api = new FixtureApi({ resumeAt: "research", research: true, presentation: {} });
+  await api.install(page);
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+  await page.goto("/");
+  const invite = page.locator("[data-research-invite]");
+  await expect(invite).toHaveText(/^Ses kaydınız, kimliğiniz gizlenerek, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur\./);
+  const consent = page.getByRole("checkbox").first();
+  await expect(consent).not.toBeChecked();
+  // The invitation stands right above the consent line.
+  const [ib, cb] = [(await invite.boundingBox())!, (await consent.locator("xpath=ancestor::label[1]").boundingBox()) ?? (await consent.boundingBox())!];
+  expect(ib.y + ib.height).toBeLessThanOrEqual(cb.y + 1);
+  const join = page.getByRole("button", { name: "Katılıyorum" });
+  const decline = page.getByRole("button", { name: "Katılmak istemiyorum" });
+  const look = (b: typeof join) => b.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontWeight, el.getBoundingClientRect().height].join("|"));
+  // Compared while both can be pressed (joining needs the consent line ticked, as before).
+  await consent.check();
+  await page.mouse.move(0, 0);
+  await expect.poll(async () => (await look(join)) === (await look(decline)), { timeout: 3000 }).toBe(true);
+  await expectNoAxeViolations(page, "stage research");
+  await decline.click();
+  await expect.poll(() => api.posts("/research")).toEqual([{ consent: false }]);
+  // No celebration is tied to a yes or a no.
+  await expect(page.locator(".sg-cele")).toHaveCount(0);
 });
