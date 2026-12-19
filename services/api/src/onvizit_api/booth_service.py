@@ -129,6 +129,7 @@ from onvizit_protocols.told_derivations import (
     site_covers,
     told_derivations,
 )
+from onvizit_protocols.told_list_reply import told_list_restated
 from onvizit_protocols.triage import evaluate_predicate, matched_items
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
@@ -1592,12 +1593,15 @@ class BoothService:
     @staticmethod
     def _list_check_confirmed(text: str | None) -> bool:
         """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
-        tap or a bare yes ("evet", "he", "evet doğru") only. A reply with any other words ("evet coumadin
-        kullanıyo", "evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its
-        own check, as before (the r21 C2 and r22 C2 cases)."""
+        tap or a bare yes ("evet", "he", "evet doğru"); sim review r24 F2: a yes that only names the told
+        medicines is read by ``told_list_restated`` in :meth:`_confirm_told_list`. A reply with any other
+        words ("evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its own
+        check, as before."""
         return not isinstance(text, str) or not text.strip() or yes_no_reply(text) == "yes"
 
-    async def _confirm_told_list(self, db: AsyncSession, loaded: Loaded, item_id: str) -> None:
+    async def _confirm_told_list(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None = None
+    ) -> None:
         """Sim review r23 M8: the told medicine list the patient just confirmed through the gate's check
         ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?" → "Evet") is decided like a told
         fact confirmed at the end check (``fact_decided`` ``confirm``, with its lexicon entries and the
@@ -1606,13 +1610,28 @@ class BoothService:
         found = await self._told_exact_list(db, loaded, item_id)
         if found is None:
             return
+        added: list[str] | None = []
+        if not self._list_check_confirmed(text):
+            added = told_list_restated(text, found[2], self.lexicons)
+            if added is None:
+                return  # the gate alone: the list is asked next as its own check
         fact = dict(found[0])
-        decision = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
-        payload: dict[str, Any] = dict(decision)
+        decision: dict[str, Any] = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
+        payload: dict[str, Any] = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
+        if added:
+            # Sim review r24 F2: the told list with the new names the same reply named, recorded as an
+            # edit of the told list (the lexicon's own names, read like an end-check edit's words).
+            decision = {**decision, "decision": "edit", "value": {"text": ", ".join([*found[2], *added])}}
+            edit = await self.fact_edit(db, loaded, fact, decision["value"])
+            if edit.value is None:
+                return
+            payload = {"fact_id": fact.get("fact_id"), "decision": "edit", "value": edit.value}
+            if edit.related:
+                payload["related"] = list(edit.related)
         payload |= await self._decided_list(db, loaded, fact, decision)
         markers = await self._decided_markers(db, loaded, fact, decision)
         if markers:
-            payload["related"] = markers
+            payload["related"] = [*(payload.get("related") or []), *markers]
         await self.append(db, loaded, "fact_decided", payload)
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
@@ -4358,16 +4377,12 @@ class BoothService:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
-        if (
-            checked
-            and checked.get("told_list_gate")
-            and not skipped
-            and stored == "yes"
-            and self._list_check_confirmed(text)
-        ):
+        if checked and checked.get("told_list_gate") and not skipped and stored == "yes":
             # Sim review r23 M8: "Evet" to the gate put as the check of the told medicine list confirms
-            # that list too (the blood-thinner marker with it), so RED is not one question later.
-            await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]))
+            # that list too (the blood-thinner marker with it), so RED is not one question later. Sim
+            # review r24 F2: so does a yes that only names the told medicines ("evet coumadin iciyorum
+            # her aksam"); a new exact name beside them is added to the list.
+            await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]), text)
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         if item_id == "allergy_more" and not skipped and isinstance(text, str):
             await self._allergy_more_append(db, loaded, text, mode)
