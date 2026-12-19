@@ -13,6 +13,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `docs/GOALS.md`, `docs/DEFINITION_OF_DONE.md` and `docs/ROADMAP.md` point to the plan and mark what it
   supersedes; `docs/contracts/safety-properties.md` is unchanged apart from a pointer. Documents only: no code,
   content pack or test behaviour changes. Checked by `scripts/tests/test_rebuild_docs.py`.
+- **Clip store preserved for the on-prem move (RB-03).** `scripts/bundle/collect_clips.py` (standard library
+  only, no network, read-only on the source store) checks every entry of `content/clips/manifest.json` against a
+  clip folder by size and `audio_sha256`, writes a `sha256sum`-compatible hash index, and moves the store as
+  plain folders: `export` writes `clips/<sha>.mp3` (+ voice fingerprint sidecars), the manifest and
+  `SHA256SUMS`; `import` checks that folder and rebuilds the filesystem clip store layout. Only manifest clips
+  are copied, so on-demand session clips never leave the store; a missing or changed clip exits non-zero and
+  nothing is written. Steps in `docs/RUNBOOK-onprem.md`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
