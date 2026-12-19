@@ -18,7 +18,8 @@ marked synthetic (`ONVIZIT_ICD_ALLOW_SYNTHETIC=true` lifts that for development 
 real table directory. In short: the WHO ICD-11 list with Turkish titles is committed under
 `who-icd11-mms-2026-01/` (CC BY-ND 3.0 IGO: code, title and URI stay together, with attribution); the ICD-10
 list with Turkish titles is supplied by the hospital at install time; the WHO map is fetched, not committed;
-`side/` is this project's own list of categories that ask for a side.
+`side/` is this project's own list of categories that may ask for a side; no clinician has reviewed it and it
+is not applied unless the build is told to (`--side-tiers`, `--side-review`).
 
 ## What the owner must supply
 
