@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Admin panel (on-prem): sign-in with password and one-time code (authenticator app, QR enrolment at first sign-in) against local accounts; sign-out; return to the open page after a session ends; Turkish and English.
+- Admin panel (on-prem): Accounts page (add, reset, close and reopen, roles, end sessions, optional two-person approval), My account page, and a Settings page generated from the runtime settings registry with Turkish/English names, help and plain-language bounds for every setting.
+- Admin panel (on-prem): read-only "Kayıtlar" page to check the pre-visit rows written to the database (form JSON, stored page in a locked frame, patient story, ICD block, revisions); TC masked in the list, full identity on request for one row, limited and audited; new role `records_viewer`; no export.
+- API (on-prem): `/admin/v1/accounts*`, `/admin/v1/auth/password`, `/admin/v1/auth/totp/*`, `GET /admin/v1/previsit`, `GET /admin/v1/previsit/{id}`, `POST /admin/v1/previsit/{id}/reveal`; every change and view audited with ids only.
+- ops-web: one typed `/admin/v1` client and a page registry for further on-prem panel pages; the cloud console is unchanged.
 - Removed dead code across the repo (no behaviour change): unused helpers, constants and superseded ops queries in the API; unread fields, an unused method and a duplicate probe script in inference; unused helpers, constants and root re-exports in the protocols and observability packages.
 - Metrics service: removed four unused catalogue queries (catalogue version 4), their metric declarations, fixtures and test doubles, an unused upstream method, the unused `python -m onvizit_metrics` start module and an ignore file Docker never read.
 - `metrics_catalog.yaml`: removed 19 entries that no service emits and nothing queries (117 to 98 metrics).
