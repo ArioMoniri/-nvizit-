@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 from dataclasses import dataclass
@@ -255,6 +256,25 @@ class Internal:
         if r.status_code >= 400:
             raise _refusal(self._name, r)
         return r.content, r.headers.get("content-type", "application/octet-stream")
+
+    async def post_stream(self, path: str, *, json: Any, user_token: str | None = None) -> httpx.Response:
+        """A POST whose (large) answer is passed on as it arrives. Returns the open response: the caller
+        iterates ``aiter_raw`` and closes it. Refusals are read whole and raised like :meth:`send`'s."""
+        request = self._c.build_request(
+            "POST", f"{self._base}{path}", json=json, headers=self._headers(user_token)
+        )
+        try:
+            r = await self._c.send(request, stream=True)
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"{self._name}_unreachable", f"{self._name} kaynağına ulaşılamadı.") from exc
+        if r.status_code >= 400:
+            try:
+                with contextlib.suppress(httpx.HTTPError):
+                    await r.aread()  # the refusal's code and message
+            finally:
+                await r.aclose()
+            raise _refusal(self._name, r)
+        return r
 
     async def get_checked(self, path: str, *, user_token: str | None = None) -> Any:
         """A JSON GET whose refusal (4xx code and message) is passed on to the operator."""
