@@ -8,6 +8,7 @@ the active text. Accounts are work aliases made up for the tests; no patient dat
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 from contextlib import aclosing
@@ -478,6 +479,31 @@ async def test_a_job_left_unfinished_by_the_last_process_is_marked_failed(pod):
         assert await services.media.recover() == 0
     async with services.sessionmaker() as db:
         assert (await db.get(MediaJob, job["id"])).finished_at is not None
+
+
+async def test_shutdown_cancels_a_running_job_and_the_next_start_marks_it(pod):
+    app, clock = pod
+    key = f"item:{first_question(app)['item_id']}:text"
+    services = app.state.services
+    entered, never = asyncio.Event(), asyncio.Event()
+
+    async def hang(kind: str, provider: str, **_: Any) -> Rendered:
+        entered.set()
+        await never.wait()
+        return Rendered.failed("internal")
+
+    backend(app).render = hang  # a provider that does not answer before the service stops
+    operator, oh = await signed_in(app, clock, "operator-y", "platform_operator")
+    async with aclosing(operator):
+        token = (await ask_quote(operator, oh, keys=[key])).json()["confirm_token"]
+        r = await operator.post(f"{BASE}/media/regenerate", json={"confirm_token": token}, headers=oh)
+        await asyncio.wait_for(entered.wait(), 5)
+        running = (await operator.get(f"{BASE}/media/jobs/{r.json()['id']}")).json()
+        assert running["status"] == "running" and running["started_at"]
+        await asyncio.wait_for(services.media.stop(), 5)
+        assert await services.media.recover() == 1
+        job = (await operator.get(f"{BASE}/media/jobs/{r.json()['id']}")).json()
+        assert (job["status"], job["failure_reason"]) == ("failed", "interrupted")
 
 
 # --- video ------------------------------------------------------------------------------------------------

@@ -485,6 +485,21 @@ async def test_an_overlay_clip_is_offered_to_the_booth_only_once_rendered():
     assert wording.clip_offered("a" * 64, shipped=False) is True
 
 
+async def test_the_service_loads_approved_overlays_when_it_starts(db_url, tmp_path, issuer, inference):
+    app, clock, net = make_pod(db_url, tmp_path, issuer, inference)
+    before = first_question(app)
+    await approved_overlay(app, clock, f"item:{before['item_id']}:text")
+    await app.state.services.db_engine.dispose()
+    await net.aclose()
+    app, _, net = make_pod(db_url, tmp_path, issuer, inference)
+    try:
+        assert first_question(app) == before
+        async with app.router.lifespan_context(app):
+            assert first_question(app)["text_tr"] == NEW_TEXT
+    finally:
+        await net.aclose()
+
+
 async def test_another_process_picks_an_approval_up_on_its_timer(db_url, tmp_path, issuer, inference):
     first, clock, net = make_pod(db_url, tmp_path, issuer, inference)
     second, _, net2 = make_pod(db_url, tmp_path, issuer, inference)  # its own registry, the same database

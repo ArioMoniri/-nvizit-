@@ -268,7 +268,7 @@ def create_app(
             if refresher is not None:
                 refresher.cancel()
             if services.media is not None:
-                await services.media.wait()
+                await services.media.stop()
             await checkpoint_job.stop()
             if openbao is not None:
                 await openbao.stop()

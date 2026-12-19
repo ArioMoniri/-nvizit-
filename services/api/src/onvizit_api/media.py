@@ -487,9 +487,17 @@ class MediaRunner:
         task.add_done_callback(self._tasks.discard)
 
     async def wait(self) -> None:
-        """Until every started job has ended (shutdown, and tests)."""
+        """Until every started job has ended, for a caller that needs the outcome."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def stop(self) -> None:
+        """Shutdown: running jobs are cancelled, not waited for (a video can take minutes). What they
+        leave unfinished is marked ``interrupted`` by :meth:`recover` at the next start."""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def recover(self) -> int:
         """At start: a job the last process left queued or running will never finish; mark it failed."""

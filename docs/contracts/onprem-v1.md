@@ -1287,7 +1287,8 @@ cloud profile none of these routes, tables or behaviours exist.
   replace these wordings and nothing else: the question text, help, why, plain wording, relative's wording,
   conditional wordings, option labels and the clarify text. RED scripts, triage texts, labels, units and titles
   are not editable. An overlay whose signed text has changed since (the pack was re-signed) no longer applies.
-- How an answer is read (the reader's evidence words) always uses the signed texts.
+- How an answer is read (the reader's evidence words) always uses the signed texts. An approved option label is
+  also the wording the summary and the doctor note show for that answer; codes and form fields do not change.
 - The clip key of an overlaid text is the hash of the new text. A clip rendered for other wording is never
   played for it: until a clip for the new text is rendered on the pod the line is spoken through live speech.
 
