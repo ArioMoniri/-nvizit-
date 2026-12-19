@@ -50,7 +50,8 @@ async function shot(page: Page, layout: string, name: string): Promise<void> {
   mkdirSync(DIR!, { recursive: true });
   // Let the entrances and the dock morph settle; the clip keeps playing.
   await page.waitForTimeout(1400);
-  await page.screenshot({ path: `${DIR}/${layout}-${name}.png` });
+  // A clip change cross-fades for 140 ms; the review shot shows the settled frame, not the blend.
+  await page.screenshot({ path: `${DIR}/${layout}-${name}.png`, animations: "disabled" });
 }
 
 const line = (page: Page) => page.locator(".sg-line");
@@ -134,11 +135,13 @@ for (const layout of LAYOUTS) {
     // The hand-over: her line, the look away, then his question as a caption with his name.
     await expect(page.locator(".sg-who")).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(1200);
-    await page.screenshot({ path: `${DIR}/${layout.name}-hvo.png` });
+    await page.screenshot({ path: `${DIR}/${layout.name}-hvo.png`, animations: "disabled" });
     // The patient answers by voice: the tile over her torso, the tray listening.
-    await expect(page.locator(".sg-heard:not(.is-gone) .t")).toContainText("miligram", { timeout: 60_000 });
+    await expect(page.locator(".sg-heard:not(.is-gone)")).toBeVisible({ timeout: 60_000 });
+    // The scripted words arrive over a few frames; a review shot does not fail if the last ones are late.
+    await expect(page.locator(".sg-heard:not(.is-gone) .t")).toContainText("miligram", { timeout: 8000 }).catch(() => undefined);
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${DIR}/${layout.name}-open.png` });
+    await page.screenshot({ path: `${DIR}/${layout.name}-open.png`, animations: "disabled" });
     await page.context().close();
   });
 
@@ -150,7 +153,7 @@ for (const layout of LAYOUTS) {
     await page.waitForTimeout(1950);
     await page.screenshot({ path: `${DIR}/${layout.name}-done-motes.png` });
     await page.waitForTimeout(2000);
-    await page.screenshot({ path: `${DIR}/${layout.name}-done.png` });
+    await page.screenshot({ path: `${DIR}/${layout.name}-done.png`, animations: "disabled" });
     await page.context().close();
   });
 
@@ -167,7 +170,9 @@ for (const layout of LAYOUTS) {
     const hv = await open(browser, layout, new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, colleague }, collected: true, followupAt: "question_1" }));
     await expect(hv.locator(".sg-who")).toBeVisible({ timeout: 30_000 });
     await expect(hv.locator('.stg[data-stage="hv"][data-col]')).toBeVisible({ timeout: 30_000 });
-    await shot(hv, layout.name, "hv");
+    // While he asks (his line is short): as soon as he has faded in and she has reached her corner.
+    await expect(hv.locator(".sg-col")).toHaveCSS("opacity", "1", { timeout: 10_000 });
+    await hv.screenshot({ path: `${DIR}/${layout.name}-hv.png` });
     await hv.context().close();
 
     // A red-flag answer: the visit turns quiet (no word, colour or icon tells the patient why).

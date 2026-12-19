@@ -579,7 +579,16 @@ describe("nothing celebrates when a red-flag fact was told", () => {
     view.unmount();
 
     view = show({ ...DEFAULT_PRESENTATION, celebrations: { level: "full" } });
-    const layer = document.querySelector(".sg-cele")!;
+    // The motes rise once the tick has drawn (1.4 s in), so the whole finish stays within 3 s.
+    expect(document.querySelector(".sg-cele")).toBeNull();
+    const layer = await waitFor(
+      () => {
+        const el = document.querySelector(".sg-cele");
+        if (!el) throw new Error("no motes yet");
+        return el;
+      },
+      { timeout: 2500 },
+    );
     expect(layer).toHaveAttribute("data-effect", "motes");
     expect(layer).toHaveAttribute("aria-hidden", "true");
     expect(layer.querySelectorAll("i")).toHaveLength(12);
