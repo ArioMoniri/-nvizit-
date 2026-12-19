@@ -140,6 +140,18 @@ def test_icd_item_needs_a_code_and_carries_no_confidence() -> None:
     assert _invalid(name, lambda d: d["items"].extend([d["items"][0]] * 6))
 
 
+def test_an_icd11_code_travels_with_its_who_uri_and_icd10_may_be_absent() -> None:
+    name = "icd-suggestions.schema.json"
+    assert _invalid(name, lambda d: d["items"][0]["icd11"].pop("uri"))
+    assert _invalid(name, lambda d: d["items"][0]["icd11"].update({"uri": "http://127.0.0.1/icd/1"}))
+    assert _invalid(name, lambda d: d["tables"].pop("icd11"))
+    # ICD-11 only (no ICD-10 list imported yet): one code per item, never paired.
+    doc = copy.deepcopy(_example(name))
+    doc["tables"].pop("icd10")
+    doc["items"] = [doc["items"][0] | {"icd10": None, "mapped": False}]
+    assert _validator(name).is_valid(doc)
+
+
 def test_lookup_response_needs_an_appointment_id() -> None:
     name = "appointment-lookup-response.schema.json"
     assert _invalid(name, lambda d: d["appointments"][0].pop("appointment_id"))
@@ -218,7 +230,9 @@ def test_only_loopback_addresses() -> None:
     ips = set(re.findall(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text))
     assert ips <= {"127.0.0.1", "0.0.0.0"}, "an address other than loopback is committed"  # noqa: S104
     hosts = set(re.findall(r"https?://([^/:\s\"`]+)", text))
-    assert hosts <= {"127.0.0.1", "<pod-ip>", "json-schema.org", "onvizit.invalid"}
+    # WHO's own addresses: the URI every ICD-11 code carries and the citation shown with it (section 11).
+    who = {"id.who.int", "icd.who.int", r"id\\.who\\.int"}
+    assert hosts <= {"127.0.0.1", "<pod-ip>", "json-schema.org", "onvizit.invalid"} | who
     assert "http://127.0.0.1:8790/v1/responses" in text
 
 
