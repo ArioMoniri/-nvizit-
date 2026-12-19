@@ -48,7 +48,7 @@ services:
     <<: *hardening
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
     # Schema first, then serve: one api replica per host, so no migration race.
-    command: ["sh", "-c", "python -m onvizit_api.migrate && exec uvicorn onvizit_api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+    command: ["sh", "-c", "python -m onvizit_api.migrate && exec uvicorn onvizit_api.main:app --host 0.0.0.0 --port 8000 --proxy-headers --no-access-log"]
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: api
@@ -133,7 +133,7 @@ services:
     image: ${ONVIZIT_IMAGE_PREFIX:-onvizit}/onvizit-inference:${ONVIZIT_IMAGE_TAG:-dev}
     <<: *hardening
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
-    command: ["uvicorn", "onvizit_inference.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    command: ["uvicorn", "onvizit_inference.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-access-log"]
     environment:
       <<: *otel-env
       OTEL_SERVICE_NAME: inference
@@ -212,7 +212,7 @@ services:
       OPENBAO_TOKEN_FILE: /run/secrets/openbao/token
       OPENBAO_KV_ENV: GLITCHTIP_API_TOKEN=secret/onvizit/glitchtip#api_token
     entrypoint: ["python", "/opt/onvizit-shim/exec_with_secrets.py"]
-    command: ["uvicorn", "onvizit_metrics.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    command: ["uvicorn", "onvizit_metrics.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-access-log"]
     volumes:
       - ./infra/openbao/exec_with_secrets.py:/opt/onvizit-shim/exec_with_secrets.py:ro
       - openbao-token-metrics:/run/secrets/openbao:ro

@@ -207,6 +207,8 @@ class PiiLogFilter(logging.Filter):
             message = str(record.msg)
         record.msg = redact_text(message)
         record.args = None
+        # uvicorn's coloured copy of the message, which its formatter prefers on a terminal.
+        vars(record).pop("color_message", None)
         if record.exc_info:
             exc_type, _, tb = record.exc_info
             record.exc_text = safe_traceback(exc_type, tb)

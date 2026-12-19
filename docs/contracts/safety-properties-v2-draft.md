@@ -62,6 +62,59 @@ Each gets a test before the code that it guards is merged. Test locations are fi
 | N10 | Settings: every runtime setting has a type and bounds, every change is audited with its previous value kept, a secret is never returned or logged, and a rejected value leaves the last good one in use. | D5 |
 | N11 | Lookup limits: lookups per kiosk and in total stay under the configured ceilings, and every lookup leaves one audit row without the TC. | D3 |
 
+## Property index
+
+Where each property is tested. `scripts/tests/test_property_index.py` (RB-06) fails when an id above has no row
+here, when a row names a file that does not match its state, or when a property test file is not listed.
+
+- `enforced`: the file exists and its tests run in CI.
+- `planned`: the file does not exist yet. The issue in the last column writes it, at this path, before the code
+  it guards, and changes the row to `enforced` in the same change. A planned row whose file exists fails the test.
+- A rule that `changes` keeps its flow 1 file and gets a flow 2 file. A `retired` rule keeps only its flow 1 file.
+- A file named `test_pNN_*.py` or `test_nNN_*.py` anywhere in the repository, and every test file in
+  `packages/protocols/tests/properties/`, must be listed.
+
+| Id | Test file | State | Runs on, or owner |
+|---|---|---|---|
+| `P1` | `packages/protocols/tests/properties/test_p01_llm_cannot_raise_triage.py` | enforced | flow 1 |
+| `P1` | `packages/protocols/tests/properties/test_p01_v2_red_from_rules_only.py` | planned | RB-24 |
+| `P2` | `packages/protocols/tests/properties/test_p02_confirmed_answers_only.py` | enforced | flow 1 |
+| `P2` | `packages/protocols/tests/properties/test_p02_v2_red_reads_confirmed_only.py` | planned | RB-24 |
+| `P3` | `packages/protocols/tests/properties/test_p03_ranker_membership.py` | enforced | flow 1 and flow 2 |
+| `P4` | `packages/protocols/tests/properties/test_p04_ranker_deadline.py` | enforced | flow 1 and flow 2 |
+| `P5` | `packages/protocols/tests/properties/test_p05_planner_add_only.py` | enforced | flow 1 and flow 2 |
+| `P6` | `packages/protocols/tests/properties/test_p06_red_flag_coverage.py` | enforced | flow 1 |
+| `P6` | `packages/protocols/tests/properties/test_p06_red_flag_keyword_fallback.py` | enforced | flow 1 |
+| `P6` | `packages/protocols/tests/properties/test_p06_red_flag_reply_reading.py` | enforced | flow 1 |
+| `P6` | `packages/protocols/tests/properties/test_p06_v2_red_flag_coverage_after_red.py` | planned | RB-24 |
+| `P7` | `packages/protocols/tests/properties/test_p07_stop_rule_deterministic.py` | enforced | flow 1 and flow 2 |
+| `P8` | `packages/protocols/tests/properties/test_p08_fatigue_keeps_required.py` | enforced | flow 1 and flow 2 |
+| `P9` | `packages/protocols/tests/properties/test_p09_not_asked_is_not_negative.py` | enforced | flow 1 and flow 2 |
+| `P10` | `packages/protocols/tests/properties/test_p10_red_same_turn.py` | enforced | flow 1 |
+| `P11` | `packages/protocols/tests/properties/test_p11_verbatim_text.py` | enforced | flow 1 |
+| `P11` | `packages/protocols/tests/properties/test_p11_v2_spoken_text_sources.py` | planned | RB-41 |
+| `P12` | `packages/protocols/tests/properties/test_p12_no_numerals_to_tts.py` | enforced | flow 1 and flow 2 |
+| `P13` | `packages/protocols/tests/properties/test_p13_progress_monotone.py` | enforced | flow 1 and flow 2 |
+| `P14` | `packages/protocols/tests/properties/test_p14_red_flags_never_multi_select.py` | enforced | flow 1 and flow 2 |
+| `P15` | `packages/protocols/tests/properties/test_p15_replay_equality.py` | enforced | flow 1 |
+| `P15` | `packages/protocols/tests/properties/test_p15_v2_replay_equality.py` | planned | RB-20 |
+| `N1` | `services/api/tests/test_n01_one_row_per_appointment.py` | planned | RB-18 |
+| `N2` | `services/api/tests/test_n02_appointment_isolation.py` | planned | RB-18 |
+| `N3` | `services/inference/tests/test_n03_model_text_containment.py` | planned | RB-27 |
+| `N4` | `services/inference/tests/test_n04_followup_guard.py` | planned | RB-41 |
+| `N5` | `services/inference/tests/test_n05_code_suggestions.py` | planned | RB-28 |
+| `N6` | `services/api/tests/test_n06_red_latch.py` | planned | RB-24 |
+| `N7` | `services/api/tests/test_n07_patient_facing_containment.py` | planned | RB-24 |
+| `N8` | `packages/protocols/tests/properties/test_n08_previous_context.py` | planned | RB-22 |
+| `N9` | `services/api/tests/test_phi_canary.py` | enforced | RB-06 |
+| `N10` | `services/api/tests/test_n10_settings.py` | planned | RB-11 |
+| `N11` | `services/api/tests/test_n11_lookup_limits.py` | planned | RB-19 |
+| `other` | `packages/protocols/tests/properties/test_ddx_scorer_properties.py` | enforced | flow 1 and flow 2 |
+
+N9 is enforced by the PHI canary: the closed list of columns that may hold a TC number, a name or the patient's
+words is `ALLOWED_COLUMNS` in `services/api/tests/phi_canary.py`. Issues that add a table, a process or a file tree
+run their own visit through the same scan; a place that is not on the list is a finding by default.
+
 ## Controls that are weaker than before
 
 These are not properties; they are listed so nobody assumes the old protection still exists.

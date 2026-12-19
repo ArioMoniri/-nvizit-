@@ -515,4 +515,4 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host="0.0.0.0", port=8080, proxy_headers=True)  # noqa: S104
+    uvicorn.run(create_app(), host="0.0.0.0", port=8080, proxy_headers=True, access_log=False)  # noqa: S104
