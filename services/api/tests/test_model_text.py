@@ -388,6 +388,28 @@ async def test_an_identity_or_phone_number_said_in_a_reply_is_not_kept_in_any_te
     assert story["text"] == " ".join(s["text"] for s in story["sentences"])
 
 
+@pytest.mark.parametrize("status", [200, 503])
+async def test_a_dose_in_a_medicine_or_allergy_fact_is_never_masked(status: int) -> None:
+    doses = {
+        "medicine_list": "D vitamini 300000 ünite ayda bir, heparin 100000 ünite",
+        "allergy_list": "penisilin 1200000 ünite iğne",
+    }
+    answers = {**ANSWERS, "current_medicines": "yes", "allergies": "yes", **doses}
+    out = await run(Inference(status=status), sheets=sheets_of(answers))
+    for text in (out["note"]["oyku"], out["story"]["text"]):
+        assert all(dose in text for dose in doses.values()) and "[KİMLİK]" not in text
+
+
+@pytest.mark.parametrize("said", ["100 000 001 46", "1 0 0 0 0 0 0 0 1 4 6", "100.000.001.46"])
+async def test_an_identity_number_said_in_groups_or_digit_by_digit_is_not_kept(said: str) -> None:
+    complaint = f"TC {said} başım ağrıyor"
+    out = await run(Inference(status=503), sheets=sheets_of({**ANSWERS, "chief_complaint": complaint}))
+    note, story = out["note"], out["story"]
+    assert note["yakinma"]["text"] == "TC [KİMLİK] başım ağrıyor"
+    assert said not in note["oyku"] and said not in story["text"]
+    assert all(said not in s["text"] for s in [*note["sentences"], *story["sentences"]])
+
+
 async def test_the_complaint_keeps_capitalised_words_and_a_date_the_patient_gave() -> None:
     said = "Sol Bacak ağrısı ve Varis var, 05.03.2021 tarihinden beri"
     out = await run(Inference(status=503), sheets=sheets_of({**ANSWERS, "chief_complaint": said}))

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .form_map import EXTRAS_KEY, SCHEMA_ID, SOURCE_STATUSES, Field, FieldMap
+from .form_map import EXTRAS_KEY, SCHEMA_ID, SOURCE_STATUSES, Field, FieldMap, text_limit
 
 __all__ = ["EXTRAS_SCHEMA", "content_schema"]
 
@@ -163,7 +163,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
 }
 
 
-def _field_schema(field: Field) -> dict[str, Any]:
+def _field_schema(field: Field, field_map: FieldMap) -> dict[str, Any]:
     values = [option.value for option in field.options]
     if field.kind == "multi":
         if field.fill == "never":
@@ -176,8 +176,9 @@ def _field_schema(field: Field) -> dict[str, Any]:
     if field.kind == "date":
         return {"type": "string", "pattern": _DATE}
     out: dict[str, Any] = {"type": "string"}
-    if field.max_length is not None:
-        out["maxLength"] = field.max_length
+    limit = text_limit(field, field_map)
+    if limit is not None:
+        out["maxLength"] = limit
     if field.source is not None and field.source.rule in ("number", "onset"):
         out["pattern"] = "^[0-9]*$"
     return out
@@ -192,7 +193,7 @@ def content_schema(field_map: FieldMap) -> dict[str, Any]:
             "type": "object",
             "required": [field.id for field in part.fields],
             "additionalProperties": False,
-            "properties": {field.id: _field_schema(field) for field in part.fields},
+            "properties": {field.id: _field_schema(field, field_map) for field in part.fields},
         }
         for part in field_map.parts
     }

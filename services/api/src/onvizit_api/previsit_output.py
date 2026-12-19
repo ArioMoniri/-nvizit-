@@ -26,6 +26,7 @@ from onvizit_protocols.form_map import FieldMap, Problem
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import previsit_store
+from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import canonical_json, sha256_hex
 
 __all__ = ["Output", "OutputRefused", "build", "header", "page_content_sha256", "write_output"]
@@ -75,6 +76,23 @@ def header(
     }
 
 
+def _for_record(inputs: previsit.Inputs, field_map: FieldMap, identifiers: Sequence[str]) -> previsit.Inputs:
+    """``inputs`` with the patient's own words scrubbed as the sentences are: the words for an "other"
+    answer and every reply a map places as free text reach a form field directly, so they get the scrub
+    of the record before a field is filled. A medicine or allergy reply keeps its numbers (a dose)."""
+
+    def kept(item: str, text: str) -> str:
+        return scrub_for_record(text, identifiers, keep_numbers=previsit.states_a_dose([item]))
+
+    free = {f.source.item for f in field_map.fields() if f.source is not None and f.source.free_text}
+    values = {
+        item: kept(item, value) if item in free and isinstance(value, str) else value
+        for item, value in inputs.values.items()
+    }
+    other = {item: kept(item, text) for item, text in inputs.other_texts.items()}
+    return previsit.Inputs(values, inputs.statuses, other)
+
+
 def build(
     *,
     pack: CompiledPack,
@@ -94,27 +112,31 @@ def build(
     followups: Sequence[Mapping[str, Any]] = (),
     icd_suggestions: Mapping[str, Any] | None = None,
     icd_version: str = "11",
+    identifiers: Sequence[str] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
     ``sheets`` are ``previsit.sheets`` of the same ``answers`` and ``texts`` the result of
     ``model_text.note_and_story`` for them. ``red`` holds the red sources recorded when a rule fired;
-    left out, they are read from the signed RED rules on the confirmed answers. Raises
+    left out, they are read from the signed RED rules on the confirmed answers. ``identifiers`` are the
+    patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
+    masked in the patient's own words before they fill a field. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
+    placed = _for_record(inputs, field_map, identifiers)
     built = form_map.build_form(
-        inputs.values,
+        placed.values,
         visit_date=visit_date,
         field_map=field_map,
         complaint=str(note["yakinma"]["text"]),
         story=str(note["oyku"]),
         obstetric=form_map.obstetric_visit(inputs.values, pack.department_code, field_map),
-        statuses=inputs.statuses,
+        statuses=placed.statuses,
         placed_status="template" if note["yakinma"].get("origin") == "template" else "model",
         icd_version=icd_version,
         stated={item for sentence in note["sentences"] for item in sentence["fact_ids"]},
-        other_texts=inputs.other_texts,
+        other_texts=placed.other_texts,
     )
     sources = list(red) if red is not None else previsit.red_sources(pack, inputs.values, written_at)
     content = previsit.content(

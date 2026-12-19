@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Iterable
 
 from onvizit_obs.redaction import _EMAIL, _NAME_LIKE, _PHONE, _TC_KIMLIK, REDACTED
+from onvizit_protocols import identity_number
 
 #: Bumped whenever a rule below changes; stored with each research record (ops "Araştırma" screen).
 ANONYMISER_VERSION = "text-anon.v1"
@@ -47,6 +48,10 @@ _ADDRESS_WORDS = (
 )
 _ADDRESS = re.compile(rf"(?:\b[\wçğıöşüÇĞİÖŞÜ.]+\s+)?(?:{_ADDRESS_WORDS})\s*[\w/.:-]*", re.IGNORECASE)
 _LONG_NUMBER = re.compile(r"\b\d{6,}\b")
+#: A long number that is an amount of something ("300000 ünite", "1200000 IU") is a dose, not a number
+#: of the patient's: the record keeps it.
+_DOSE_UNIT = r"(?:ünite|unite|iü|iu|ü|u|mcg|µg|mikrogram|mg|ml)"
+_LONG_NUMBER_NO_DOSE = re.compile(rf"\b\d{{6,}}\b(?!\s*{_DOSE_UNIT}\b)", re.IGNORECASE)
 
 
 # Turkish-aware lowercasing plus ASCII folding, one character in, one character out, so offsets in the
@@ -106,19 +111,25 @@ def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
     return anonymise_report(text, known_identifiers)[0]
 
 
-def scrub_for_record(text: str, known_identifiers: Iterable[str] = ()) -> str:
+def scrub_for_record(text: str, known_identifiers: Iterable[str] = (), *, keep_numbers: bool = False) -> str:
     """``text`` as the pre-visit row keeps it: no identity number, phone number, e-mail address or other
     long number, and none of the patient's identifiers that carry a digit (a protocol or patient number).
 
     The row stays in the hospital and its page shows the patient's name, so this is not the cross-border
     scrub of :func:`anonymise`: capitalised words, clinical terms and a date the patient gave are kept
-    ("Sol Bacak ağrısı", "05.03.2021 tarihinden beri"). The page must never show a TC number."""
+    ("Sol Bacak ağrısı", "05.03.2021 tarihinden beri"). The page must never show a TC number, so one
+    said in groups or digit by digit is masked as well (``identity_number``).
+
+    A dose is never masked: a long number followed by a unit is kept in every text, and with
+    ``keep_numbers`` (a medicine or allergy fact, ``previsit.states_a_dose``) the long-number rule does
+    not run at all. The other rules always run."""
     numbered = [
         token for i in known_identifiers if i for token in i.split() if any(c.isdigit() for c in token)
     ]
     out = text
     for token in sorted(numbered, key=len, reverse=True):
         out = re.sub(rf"(?<!\w){re.escape(token)}(?!\w)", PLACEHOLDERS["id"], out, flags=re.IGNORECASE)
-    for pattern in (_EMAIL, _TC_KIMLIK, _PHONE, _LONG_NUMBER):
-        out = pattern.sub(PLACEHOLDERS["id"], out)
-    return out
+    out = _EMAIL.sub(PLACEHOLDERS["id"], out)
+    out = identity_number.mask(out, PLACEHOLDERS["id"])
+    out = _PHONE.sub(PLACEHOLDERS["id"], out)
+    return out if keep_numbers else _LONG_NUMBER_NO_DOSE.sub(PLACEHOLDERS["id"], out)

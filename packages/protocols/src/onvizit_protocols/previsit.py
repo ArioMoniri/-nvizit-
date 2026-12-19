@@ -18,17 +18,17 @@ The steps, in order:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from . import form_map
+from . import form_map, identity_number
 from .compiler import CompiledPack
 from .form_map import EXTRAS_KEY, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
-from .story import NOTE_HEADINGS, fact_sheet
+from .narrative_fill import is_medicine_item
+from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary
 from .triage import evaluate_predicate, matched_items
 
@@ -40,12 +40,13 @@ __all__ = [
     "problems",
     "red_sources",
     "sheets",
+    "states_a_dose",
 ]
 
 #: Option codes that mean "something else", for which the patient's own words are kept.
 _OTHER_CODES = frozenset({"diger", "other"})
-#: Eleven digits in a row not starting with zero: the shape of an identity number.
-_IDENTITY = re.compile(r"(?<![0-9])[1-9][0-9]{10}(?![0-9])")
+#: The topics whose facts may state a dose: a number in them is the patient's, never a number to mask.
+_DOSE_TOPICS = frozenset({"medicines", "allergies"})
 _NO_ICD = {"status": "disabled", "kind": "suggestion", "items": []}
 _REQUIRED = (
     "red",
@@ -149,6 +150,17 @@ def build_inputs(answers: Mapping[str, Mapping[str, Any]]) -> Inputs:
             if said:
                 other[item] = said[-1]
     return Inputs(values, statuses, other)
+
+
+def states_a_dose(item_ids: Iterable[str]) -> bool:
+    """Whether one of ``item_ids`` is a medicine or allergy fact. Such a fact may hold a dose ("300000
+    ünite"), and a confirmed medicine or allergy is never altered: the rule that masks any long number
+    in a stored text does not run on it. An identity number, a phone number and an e-mail address are
+    masked there as everywhere."""
+    return any(
+        is_medicine_item(item) or item.startswith("allerg") or CATEGORY.get(item) in _DOSE_TOPICS
+        for item in item_ids
+    )
 
 
 def red_sources(pack: CompiledPack, values: Mapping[str, Any], at: datetime) -> list[dict[str, Any]]:
@@ -290,7 +302,7 @@ def _text_problems(body: Mapping[str, Any], field_map: FieldMap) -> list[Problem
             if not isinstance(value, str) or not value:
                 continue
             path = f"{part.id}.{field.id}"
-            if _IDENTITY.search(value):
+            if identity_number.found(value):
                 out.append(Problem("identifier_in_text", path))
             if field.source is not None and field.source.rule == "story":
                 out += _story_problems(value, path)
@@ -312,8 +324,8 @@ def problems(
     ``form_map.validate`` first; then the ``_onvizit`` block: every key the contract requires, a red
     block that agrees with itself and, when given, with the row's ``red`` column, the pack that was
     used (and that it is ``pack``), a time of writing, a known language; then the text fields: none
-    holds something shaped like an identity number, none but the story field holds a line break, and
-    the story field is one line per fixed sub-heading."""
+    holds an identity number (``identity_number``: in a row, in groups or digit by digit), none but the
+    story field holds a line break, and the story field is one line per fixed sub-heading."""
     out = form_map.validate(body, field_map, visit_date=visit_date)
     if not isinstance(body, Mapping) or not isinstance(body.get(EXTRAS_KEY), Mapping):
         return out

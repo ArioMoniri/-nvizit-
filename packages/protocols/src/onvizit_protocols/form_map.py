@@ -43,6 +43,9 @@ EXTRAS_KEY = "_onvizit"
 SOURCE_STATUSES = frozenset({"answered", "told_confirmed", "derived", "model", "template"})
 #: A "don't know" is an answer, not an option code: it fills nothing and is not a gap of the map.
 NOT_OPTIONS = frozenset({"unknown"})
+#: The length of a field that takes the patient's own words for an "other" answer, where the map gives
+#: the field none: what a patient said is never written whole into a field without a bound.
+OTHER_TEXT_MAX = 200
 
 _CODE = re.compile(r"[a-z0-9_]{1,48}")
 _VERSION = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
@@ -190,6 +193,15 @@ class FieldMap(_Model):
     def fields(self) -> Iterator[Field]:
         for part in self.parts:
             yield from part.fields
+
+
+def text_limit(field: Field, field_map: FieldMap) -> int | None:
+    """The most characters ``field`` may hold: the map's own ``max_length``, or :data:`OTHER_TEXT_MAX`
+    for a field that takes the patient's words for an "other" answer; None for no bound."""
+    if field.max_length is not None:
+        return field.max_length
+    takes_words = any(f.source is not None and f.source.other_field == field.id for f in field_map.fields())
+    return OTHER_TEXT_MAX if takes_words else None
 
 
 @dataclass(frozen=True)
@@ -586,7 +598,7 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
     source = field.source
     if source is None:
         text, item = ctx.pending.get(field.id, ("", ""))
-        return _Cell(text, item)
+        return _Cell(text[: field.max_length or OTHER_TEXT_MAX].rstrip(), item)
     answer = ctx.answers.get(source.item)
     if source.rule == "complaint":
         return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
@@ -766,7 +778,9 @@ def build_form(
 # ---------------------------------------------------------------- validating
 
 
-def _value_problems(field: Field, value: Any, flat: dict[str, Any], visit: date | None) -> list[str]:
+def _value_problems(
+    field: Field, value: Any, flat: dict[str, Any], visit: date | None, limit: int | None
+) -> list[str]:
     if field.kind == "multi":
         if not (isinstance(value, list) and all(isinstance(entry, str) for entry in value)):
             return ["wrong_type"]
@@ -798,7 +812,7 @@ def _value_problems(field: Field, value: Any, flat: dict[str, Any], visit: date 
         elif visit is not None and day > visit:
             out.append("future_date")
     else:
-        if field.max_length is not None and len(value) > field.max_length:
+        if limit is not None and len(value) > limit:
             out.append("too_long")
         if _rule(field)[0] == "number" and not _DIGITS.fullmatch(value):
             out.append("not_a_number")
@@ -917,7 +931,11 @@ def validate(
             if field.id not in block:
                 out.append(Problem("missing_field", path))
                 continue
-            out += [Problem(code, path) for code in _value_problems(field, block[field.id], flat, visit_date)]
+            limit = text_limit(field, field_map)
+            out += [
+                Problem(code, path)
+                for code in _value_problems(field, block[field.id], flat, visit_date, limit)
+            ]
     out += _onset_problems(field_map, flat, visit_date)
     out += _diagnosis_problems(content.get(field_map.diagnosis.part), field_map.diagnosis)
     out += _extras_problems(content.get(EXTRAS_KEY), flat, field_map)
