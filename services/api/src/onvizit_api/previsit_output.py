@@ -113,6 +113,7 @@ def build(
     icd_suggestions: Mapping[str, Any] | None = None,
     icd_version: str = "11",
     identifiers: Sequence[str] = (),
+    selectors: Mapping[str, Any] | None = None,
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -120,7 +121,8 @@ def build(
     ``model_text.note_and_story`` for them. ``red`` holds the red sources recorded when a rule fired;
     left out, they are read from the signed RED rules on the confirmed answers. ``identifiers`` are the
     patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
-    masked in the patient's own words before they fill a field. Raises
+    masked in the patient's own words before they fill a field. ``selectors`` is the filler's map of
+    the department's form (``forms_admin.FormChoice``). Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -154,6 +156,19 @@ def build(
         used_previous_context=used_previous_context,
         followups=followups,
         icd_suggestions=icd_suggestions,
+        facts=[
+            {
+                **fact,
+                "value_tr": scrub_for_record(
+                    str(fact.get("value_tr") or ""),
+                    identifiers,
+                    keep_numbers=previsit.states_a_dose([str(fact.get("id") or "")]),
+                ),
+            }
+            for fact in sheets.note.get("facts") or ()
+        ],
+        selectors=selectors,
+        diagnosis=field_map.diagnosis,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

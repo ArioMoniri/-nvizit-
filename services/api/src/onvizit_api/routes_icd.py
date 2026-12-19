@@ -30,7 +30,7 @@ from onvizit_api.deps import admin_principal, services, tx
 router = APIRouter(prefix="/admin/v1/icd", tags=["admin"])
 
 WRITERS = ("platform_operator",)
-SUFFIXES = frozenset({".xlsx", ".csv", ".tsv", ".txt", ".zip"})
+SUFFIXES = frozenset({".xlsx", ".csv", ".tsv", ".txt", ".zip", ".json"})
 ENCODINGS = ("utf-8-sig", "cp1254", "iso-8859-9", "utf-16")
 #: Our column names per upload; the request maps each to the column name of the uploaded file.
 COLUMNS = {

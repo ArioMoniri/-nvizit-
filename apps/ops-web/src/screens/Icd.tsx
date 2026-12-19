@@ -339,9 +339,11 @@ function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
 }
 
 const FILE_HINT: Record<IcdKind, string> = {
-  icd10: "Hastane sisteminin kabul ettiği ICD-10 listesi (xlsx, csv ya da tsv). Sütun adlarını dosyanın başlık satırından yazın.",
-  icd11: "WHO ICD-11 MMS dosyası (SimpleTabulation zip ya da xlsx) olduğu gibi yüklenir; sütun eşlemesi gerekmez. Başka bir listede kod, başlık ve WHO URI sütunlarını yazın.",
-  map: "WHO eşleme dosyası (mapping.zip) olduğu gibi yüklenir; sütun eşlemesi gerekmez. Başka bir listede iki kod sütununu yazın.",
+  icd10:
+    "Hastane sisteminin kabul ettiği ICD-10 listesi (xlsx, csv ya da tsv; sütun adlarını başlık satırından yazın) ya da hastanenin ICD-10 dışa aktarımı / bölüm formları dosyasının ICD kataloğu (json; taraf ve bildirim işaretleri korunur, sütun eşlemesi gerekmez).",
+  icd11:
+    "WHO ICD-11 MMS dosyası (SimpleTabulation zip ya da xlsx) olduğu gibi yüklenir; sütun eşlemesi gerekmez. Başka bir listede kod, başlık ve WHO URI sütunlarını yazın. Bölüm formları dosyasının ICD kataloğu (json) da yüklenebilir.",
+  map: "WHO eşleme dosyası (mapping.zip) olduğu gibi yüklenir; sütun eşlemesi gerekmez. Başka bir listede iki kod sütununu yazın. Bölüm formları dosyasındaki eşlemeler (json) denklik ve bölüm kapsamıyla alınır.",
 };
 
 function ImportCard({ page, onDone }: { page: IcdPage; onDone: () => void }) {
@@ -417,7 +419,7 @@ function ImportCard({ page, onDone }: { page: IcdPage; onDone: () => void }) {
         <p className="ops-sub">{FILE_HINT[kind]}</p>
         <label>
           Dosya
-          <input name="file" type="file" accept=".xlsx,.csv,.tsv,.txt,.zip" required />
+          <input name="file" type="file" accept=".xlsx,.csv,.tsv,.txt,.zip,.json" required />
         </label>
         <fieldset className="ops-form">
           <legend className="ops-sub">Sütun eşlemesi (dosyadaki sütun adları)</legend>

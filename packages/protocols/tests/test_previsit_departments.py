@@ -196,12 +196,18 @@ def test_the_page_shows_exactly_the_facts_of_the_json_in_the_forms_order(departm
         if run.content[part.id][field.id]
     }
     assert page.fields == filled
-    assert list(page.fields) == [f.id for f in run.map.fields() if f.id in filled]
+    # The form's order, with the story field last (decision 89).
+    story = next(f.id for f in run.map.fields() if f.source is not None and f.source.rule == "story")
+    order = [f.id for f in run.map.fields() if f.id in filled and f.id != story]
+    assert list(page.fields) == order + ([story] if story in filled else [])
     by_id = {field.id: field for field in run.map.fields()}
     assert page.labels == {field_id: by_id[field_id].label for field_id in filled}
     for (field_id, value), shown in page.shown.items():
         assert shown == {o.value: o.label for o in by_id[field_id].options}[value]
-    assert page.parts == [p.id for p in run.map.parts if any(run.content[p.id][f.id] for f in p.fields)]
+    assert page.parts == [
+        p.id for p in run.map.parts if any(run.content[p.id][f.id] for f in p.fields if f.id != story)
+    ]
+    assert page.order[-1] == "block" and 'data-block="story"' in run.html
     assert page.owed == run.content["_onvizit"]["unfilled_required"]
     assert page.header == HEADER
     red = run.content["_onvizit"]["red"]["value"]

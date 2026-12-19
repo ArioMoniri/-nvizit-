@@ -23,6 +23,14 @@ given on the command line.
         --option-label-key KEY --children-key KEY [--hidden-key KEY] [--max-length-key KEY] \\
         [--multi-type WORD ...] [--date-type WORD ...]
 
+The owner's department-forms export (schema 1.2, ``onvizit_protocols.ehr_forms``) needs no key names:
+``--service CODE`` picks the department and the result is that department's whole map (the general
+fields its form has, then its own fields), as the admin panel's import makes it, but as a draft:
+
+    uv run --no-sync python scripts/form_to_field_map.py /path/outside/repo/export.json --service 33 \\
+        --department kardiyoloji --version muayene-kardiyoloji-1 \\
+        --base content/forms/muayene.yaml --out content/forms/kardiyoloji.yaml
+
 The result is a draft. It prints counts only. Exit 0 when the file was written and loads with its base.
 """
 
@@ -40,14 +48,14 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from onvizit_protocols import form_map, form_maps
+from onvizit_protocols import ehr_forms, form_map, form_maps
 
 ROOT = Path(__file__).resolve().parents[1]
 _ID = re.compile(r"[A-Za-z0-9_]{1,64}")
 _TAG = re.compile(r"<[^>]*>")
 HEADER = (
-    "# DRAFT department extension of the examination-form map. Made by scripts/form_to_field_map.py\n"
-    "# from a form the owner handed over; the form itself is not in this repository. Every field is\n"
+    "# DRAFT department map of the examination form. Made by scripts/form_to_field_map.py from a form\n"
+    "# the owner handed over; the form itself is not in this repository. A department field is\n"
     "# fill: never until a person decides which booth item feeds it and the map is signed.\n"
 )
 
@@ -211,16 +219,32 @@ def render(data: dict[str, Any], base: form_map.FieldMap) -> str:
     guards find nothing of the raw form in it."""
     text = HEADER + yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)
     try:
-        extension = form_maps.read(text)
-        if not isinstance(extension, form_maps.Extension):
-            raise ConversionError("the result is not a department extension")
-        form_maps.compose(base, extension)
+        found = form_maps.read(text)
+        if isinstance(found, form_maps.Extension):
+            form_maps.compose(base, found)
+        elif not found.departments:
+            raise ConversionError("the result names no department")
     except form_map.FieldMapError as exc:
         # The map's own message names ids and rules of the neutral shape, never a value of the form.
         raise ConversionError(f"the result is not a neutral map: {exc}") from None
     if _guard("check_field_map").scan_text(text):
         raise ConversionError("the result still carries a marker of the raw form")
     return text
+
+
+def convert_export(
+    raw: Any, service: str, *, department: str, version: str, base: form_map.FieldMap
+) -> dict[str, Any]:
+    """The whole draft map of one department of the owner's export, as the admin panel's import makes it."""
+    try:
+        form = next((f for f in ehr_forms.parse(raw) if f.service_code == service), None)
+        if form is None:
+            raise ConversionError("the export has no department with that service code")
+        mapped = ehr_forms.field_map(form, base, version=version)
+    except ehr_forms.FormsError as exc:
+        raise ConversionError(str(exc)) from None
+    data = mapped.model_dump(mode="json", exclude_defaults=True)
+    return {**data, "status": "draft", "departments": [department]}
 
 
 def _inside_repository(path: Path) -> bool:
@@ -234,8 +258,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", required=True, help="version of the new map, e.g. muayene-kardiyoloji-1")
     parser.add_argument("--base", required=True, type=Path, help="the general map this one extends")
     parser.add_argument("--out", required=True, type=Path, help="the .yaml file to write")
+    parser.add_argument("--service", default="", help="service code, for the owner's department-forms export")
     for name in ("id", "label", "type", "options", "value", "option-label", "children"):
-        parser.add_argument(f"--{name}-key", required=True)
+        parser.add_argument(f"--{name}-key", default="")
     parser.add_argument("--hidden-key", default="")
     parser.add_argument("--max-length-key", default="")
     parser.add_argument("--multi-type", action="append", default=[], help="a word of a multi-choice type")
@@ -246,6 +271,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.out.suffix != ".yaml":
         print("form_to_field_map: the result is a .yaml field map", file=sys.stderr)
+        return 2
+    named = (args.id_key, args.label_key, args.type_key, args.options_key, args.value_key)
+    if not args.service and not all((*named, args.option_label_key, args.children_key)):
+        print("form_to_field_map: give the key names, or --service for the owner's export", file=sys.stderr)
         return 2
     keys = Keys(
         id=args.id_key,
@@ -263,7 +292,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         base = form_map.load(args.base)
         raw = json.loads(args.raw.read_text(encoding="utf-8"))
-        data, report = convert(raw, keys, department=args.department, version=args.version, base=base)
+        if args.service:
+            data = convert_export(
+                raw, args.service, department=args.department, version=args.version, base=base
+            )
+            report = Report(parts=len(data["parts"]), fields=sum(len(p["fields"]) for p in data["parts"]))
+        else:
+            data, report = convert(raw, keys, department=args.department, version=args.version, base=base)
         text = render(data, base)
     except (OSError, json.JSONDecodeError):
         print("form_to_field_map: the raw form or the base map cannot be read", file=sys.stderr)
@@ -272,7 +307,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"form_to_field_map: {exc}", file=sys.stderr)
         return 2
     args.out.write_text(text, encoding="utf-8")
-    print(f"form_to_field_map: wrote {report.parts} parts, {report.fields} fields, all fill: never (draft)")
+    filled = "general rules kept" if args.service else "all fill: never"
+    print(f"form_to_field_map: wrote {report.parts} parts, {report.fields} fields, {filled} (draft)")
     for why, count in sorted(report.skipped.items()):
         print(f"  left out: {count} x {why}")
     return 0

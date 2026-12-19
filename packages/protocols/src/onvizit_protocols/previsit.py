@@ -25,7 +25,7 @@ from typing import Any
 
 from . import form_map, identity_number
 from .compiler import CompiledPack
-from .form_map import EXTRAS_KEY, FieldMap, FormBuild, Problem
+from .form_map import EXTRAS_KEY, Diagnosis, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
 from .narrative_fill import is_medicine_item
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
@@ -37,7 +37,9 @@ __all__ = [
     "Sheets",
     "build_inputs",
     "content",
+    "diagnosis_entries",
     "icd_problems",
+    "important",
     "problems",
     "red_sources",
     "sheets",
@@ -60,7 +62,13 @@ _REQUIRED = (
     "written_at",
     "pack",
     "language",
+    "important",
+    "filler",
 )
+#: The kinds of :func:`important`, in the order the page shows them.
+IMPORTANT_KINDS = ("red_flag", "blood_thinner", "allergy", "medicine", "pregnancy", "child_reported")
+_BLOOD_THINNER = frozenset({"on_blood_thinner"})
+_SAID = frozenset({"yes", "value"})
 
 
 @dataclass(frozen=True)
@@ -189,6 +197,76 @@ def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     }
 
 
+def important(facts: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """What the doctor sees first, from the note sheet's confirmed facts: a red-flag answer said yes,
+    a blood thinner, an allergy, a medicine, a pregnancy, and every answer a child gave that is marked
+    child-reported. One entry per kind and item, in :data:`IMPORTANT_KINDS` order."""
+    found: dict[str, list[dict[str, str]]] = {kind: [] for kind in IMPORTANT_KINDS}
+    for fact in facts:
+        classes, said = set(fact.get("classes") or ()), fact.get("polarity") in _SAID
+        item = str(fact.get("id") or "")
+        kinds = [
+            kind
+            for kind, holds in (
+                ("red_flag", "red_flag" in classes and fact.get("polarity") == "yes"),
+                ("blood_thinner", item in _BLOOD_THINNER and said),
+                ("allergy", "allergy" in classes and said),
+                ("medicine", "medicine_dose" in classes and said and item not in _BLOOD_THINNER),
+                ("pregnancy", "pregnancy" in classes and said),
+                ("child_reported", fact.get("reported_by") == "child"),
+            )
+            if holds
+        ]
+        for kind in kinds:
+            found[kind].append(
+                {
+                    "kind": kind,
+                    "item_id": item,
+                    "label_tr": str(fact.get("label_tr") or ""),
+                    "value_tr": str(fact.get("value_tr") or ""),
+                }
+            )
+    return [entry for kind in IMPORTANT_KINDS for entry in found[kind]]
+
+
+def diagnosis_entries(icd: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """The ICD suggestions as the rows of a department form's diagnosis list: each marked
+    ``suggestion``, the ICD-10 and ICD-11 codes in the form's own terms and, where the map pairs them,
+    the mapping (``relatedto``: the WHO map links categories, it does not state an equivalence)."""
+    if not (isinstance(icd, Mapping) and icd.get("status") == "ok"):
+        return []
+    out = []
+    for item in icd.get("items") or []:
+        ten, eleven = item.get("icd10"), item.get("icd11")
+        entry10 = {"code": ten["code"], "title": ten["title"]} if ten else None
+        entry11 = (
+            {"code": eleven["code"], "title": eleven["title"], "foundationUri": eleven["uri"]}
+            if eleven
+            else None
+        )
+        mapping = (
+            {
+                "sourceSystem": "ICD-10",
+                "sourceCode": ten["code"],
+                "targetSystem": "ICD-11",
+                "targetCode": eleven["code"],
+                "equivalence": "relatedto",
+            }
+            if ten and eleven
+            else None
+        )
+        out.append(
+            {
+                "status": "suggestion",
+                "icd10": entry10,
+                "icd11": entry11,
+                "mapping": mapping,
+                "side": item.get("side") or "",
+            }
+        )
+    return out
+
+
 def content(
     build: FormBuild,
     *,
@@ -206,6 +284,9 @@ def content(
     followups: Sequence[Mapping[str, Any]] = (),
     icd_suggestions: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
+    facts: Iterable[Mapping[str, Any]] = (),
+    selectors: Mapping[str, Any] | None = None,
+    diagnosis: Diagnosis | None = None,
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -213,7 +294,10 @@ def content(
     rows of :func:`sheets`, from which the questions left unanswered and the facts told but not
     confirmed are listed, so the doctor can tell "not asked" from "nothing to report".
     ``requested_department`` is the department code of the appointment; it is recorded only when it
-    is not the pack's own, i.e. when the department had no pack and the fallback pack was used."""
+    is not the pack's own, i.e. when the department had no pack and the fallback pack was used.
+    ``facts`` are the note sheet's facts (:func:`important` is made from them); ``selectors`` the
+    filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
+    ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list."""
     rows = list(rows)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
@@ -238,12 +322,20 @@ def content(
         "written_at": written_at.isoformat(),
         "pack": {"department": pack.department_code, "hash": pack.hash},
         "language": language,
+        "important": important(facts),
+        "filler": {key: dict(value) for key, value in (selectors or {}).items()},
     }
+    body = dict(build.content)
+    if diagnosis is not None and diagnosis.kind == "list":
+        body[diagnosis.part] = {
+            **body[diagnosis.part],
+            diagnosis.rows_field: diagnosis_entries(extras["icd_suggestions"]),
+        }
     if note is not None:
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
-    return {**build.content, EXTRAS_KEY: extras}
+    return {**body, EXTRAS_KEY: extras}
 
 
 # ---------------------------------------------------------------- the last check before a write

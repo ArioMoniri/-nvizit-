@@ -62,6 +62,8 @@ ONVIZIT_BLOCKS = (
     "written_at",
     "pack",
     "language",
+    "important",
+    "filler",
 )
 
 
@@ -117,8 +119,11 @@ def icd_present(content: Any) -> bool:
     block = icd_block(content)
     if block is not None and isinstance(block.get("items"), list) and block["items"]:
         return True
-    rows = _dict(_dict(content).get("diagnosisPopup_TaniEkle")).get("rows")
-    return isinstance(rows, list) and bool(rows)
+    # The general form's popup rows, or a department form's diagnosis list (its ``entries``).
+    found = _dict(content)
+    rows = _dict(found.get("diagnosisPopup_TaniEkle")).get("rows")
+    listed = [_dict(v).get("entries") for v in found.values() if isinstance(v, dict) and "entries" in v]
+    return (isinstance(rows, list) and bool(rows)) or any(isinstance(e, list) and e for e in listed)
 
 
 def red_rule_ids(content: Any) -> list[str]:
@@ -132,16 +137,28 @@ def red_rule_ids(content: Any) -> list[str]:
     return found
 
 
-def structure(content: Any) -> dict[str, Any] | None:
-    """Which parts of the content document are there. Not a full schema check: names of missing parts
-    only, never a value."""
+def structure(content: Any, field_map: FieldMap | None = None) -> dict[str, Any] | None:
+    """Which parts of the content document are there: the general form's (:data:`CONTENT_PARTS`), or
+    those of the map the content names when it is known (a department's form). Not a full schema
+    check: names of missing parts only, never a value."""
     if not isinstance(content, dict):
         return None
-    missing = [p for p in CONTENT_PARTS if p not in content]
+    parts = (
+        CONTENT_PARTS
+        if field_map is None
+        else (
+            "schema",
+            "form_map_version",
+            *(p.id for p in field_map.parts),
+            field_map.diagnosis.part,
+            "_onvizit",
+        )
+    )
+    missing = [p for p in parts if p not in content]
     block = content.get("_onvizit")
     if isinstance(block, dict):
         missing += [f"_onvizit.{b}" for b in ONVIZIT_BLOCKS if b not in block]
-    unknown = sorted(str(k)[:64] for k in content if k not in CONTENT_PARTS)
+    unknown = sorted(str(k)[:64] for k in content if k not in parts)
     return {"complete": not missing and not unknown, "missing": missing, "unknown": unknown[:10]}
 
 
@@ -291,6 +308,13 @@ async def _row(db: AsyncSession, record_id: str) -> PrevisitRecord:
     return row
 
 
+def _map_of(content: Any, field_map: Callable[[str], FieldMap | None]) -> FieldMap | None:
+    try:
+        return field_map(str(_dict(content).get("form_map_version") or ""))
+    except (KeyError, FieldMapError, OSError):
+        return None
+
+
 def _check(name: str, problems: list[str]) -> dict[str, Any]:
     return {"check": name, "ok": not problems, "problems": problems}
 
@@ -381,7 +405,7 @@ async def open_row(
             "rule_ids": red_rule_ids(row.content_json),
         },
         "icd": icd_block(row.content_json),
-        "structure": structure(row.content_json),
+        "structure": structure(row.content_json, _map_of(row.content_json, field_map)),
         "checks": checks(row, chain, field_map),
         "revisions": [
             {

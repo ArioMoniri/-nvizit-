@@ -1,0 +1,708 @@
+{
+ "schemaVersion": "1.2",
+ "sourceSystem": {
+  "origin": "https://his.example.invalid",
+  "diagnosisEndpoint": "/ornek/tani/ekle",
+  "triggerSelector": "#AddDiagnosis",
+  "hiddenStateFields": [
+   "ornekGizli1"
+  ],
+  "probeStatus": {
+   "/ornek/tani/ekle": 200
+  },
+  "siteDumpNote": "made-up export for the tests"
+ },
+ "icdCatalog": {
+  "icd10": {
+   "version": "Uydurma ICD-10",
+   "codes": {
+    "R07.4": {
+     "code": "R07.4",
+     "title": "Uydurma göğüs ağrısı",
+     "billable": true
+    },
+    "N20.0": {
+     "code": "N20.0",
+     "title": "Uydurma böbrek taşı",
+     "billable": true
+    }
+   }
+  },
+  "icd11": {
+   "release": "MMS",
+   "codes": {
+    "MD30.Z": {
+     "code": "MD30.Z",
+     "foundationUri": "http://id.who.int/icd/entity/900001",
+     "title": "Made-up chest pain",
+     "postcoordination": []
+    },
+    "GB70.Z": {
+     "code": "GB70.Z",
+     "foundationUri": "http://id.who.int/icd/entity/900002",
+     "title": "Made-up kidney stone",
+     "postcoordination": []
+    }
+   }
+  },
+  "mappings": [
+   {
+    "sourceSystem": "ICD-10",
+    "sourceCode": "R07.4",
+    "targetSystem": "ICD-11",
+    "targetCode": "MD30.Z",
+    "equivalence": "equivalent",
+    "departmentScope": [
+     "33"
+    ]
+   },
+   {
+    "sourceSystem": "ICD-10",
+    "sourceCode": "N20.0",
+    "targetSystem": "ICD-11",
+    "targetCode": "GB70.Z",
+    "equivalence": "wider",
+    "departmentScope": [
+     "35"
+    ]
+   },
+   {
+    "sourceSystem": "ICD-11",
+    "sourceCode": "GB70.Z",
+    "targetSystem": "ICD-10",
+    "targetCode": "N20.0",
+    "equivalence": "narrower",
+    "departmentScope": []
+   }
+  ]
+ },
+ "departments": {
+  "33": {
+   "serviceName": "Kardiyoloji",
+   "medicalServiceId": "910",
+   "fieldCount": 20,
+   "muayeneFormu": {
+    "formTitle": "Muayene Formu",
+    "medicalActions": [
+     {
+      "text": "Hasta Notları",
+      "href": "/ornek/not?ID=0&patientId=1",
+      "cssSelector": "#ornekNot"
+     }
+    ],
+    "fields": {
+     "complaintdefination": {
+      "question": "Yakınma",
+      "type": "textarea",
+      "id": "complaintdefination",
+      "name": "complaintdefination",
+      "selector": "#complaintdefination",
+      "answer": null
+     },
+     "checkIsSecretComplaint": {
+      "question": "Yakınmayı Gizle",
+      "type": "checkbox",
+      "id": "checkIsSecretComplaint",
+      "name": "checkIsSecretComplaint",
+      "selector": "#checkIsSecretComplaint",
+      "answer": null
+     },
+     "calcDate": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "text",
+      "id": "calcDate",
+      "name": "calcDate",
+      "selector": "#calcDate",
+      "answer": null
+     },
+     "chkTime": {
+      "question": "Yakınma Başlangıç Birimi",
+      "type": "radio_group",
+      "id": null,
+      "name": "chkTime",
+      "selector": "input[name=\"chkTime\"]",
+      "options": [
+       {
+        "value": "G",
+        "label": "Gün",
+        "selector": "input[name=\"chkTime\"][value=\"G\"]"
+       },
+       {
+        "value": "W",
+        "label": "Hafta",
+        "selector": "input[name=\"chkTime\"][value=\"W\"]"
+       },
+       {
+        "value": "M",
+        "label": "Ay",
+        "selector": "input[name=\"chkTime\"][value=\"M\"]"
+       },
+       {
+        "value": "Y",
+        "label": "Yıl",
+        "selector": "input[name=\"chkTime\"][value=\"Y\"]"
+       }
+      ],
+      "answer": null
+     },
+     "dtStartTime": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "calendar",
+      "id": "dtStartTime",
+      "name": "dtStartTime",
+      "selector": "#dtStartTime",
+      "dateFormat": "dd.mm.yyyy",
+      "answer": null
+     },
+     "9900_TC": {
+      "question": "Öykü",
+      "type": "textarea",
+      "id": "9900_TC",
+      "name": "9900_TC",
+      "selector": "#9900_TC",
+      "answer": null
+     },
+     "281008_LS": {
+      "question": "Düşme riski var mı?",
+      "type": "radio_group",
+      "id": "281008_LS",
+      "name": "281008_LS",
+      "selector": "input[name=\"281008_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"281008_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"281008_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "633_LS": {
+      "question": "Ağrısı var mı?",
+      "type": "radio_group",
+      "id": "633_LS",
+      "name": "633_LS",
+      "selector": "input[name=\"633_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"633_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"633_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "337_TC": {
+      "question": "Muayene Notu",
+      "type": "textarea",
+      "id": "337_TC",
+      "name": "337_TC",
+      "selector": "#337_TC",
+      "answer": null
+     },
+     "momBlood": {
+      "question": "Beyan edilen kan grubu (Anne)",
+      "type": "select",
+      "id": "momBlood",
+      "name": "momBlood",
+      "selector": "#momBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "dadBlood": {
+      "question": "Baba Kan Grubu",
+      "type": "select",
+      "id": "dadBlood",
+      "name": "dadBlood",
+      "selector": "#dadBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "ornekRitim": {
+      "question": "Ritim (örnek)",
+      "type": "radio_group",
+      "id": "ornekRitim",
+      "name": "ornekRitim",
+      "selector": "input[name=\"ornekRitim\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Düzenli",
+        "selector": "input[name=\"ornekRitim\"][value=\"1\"]"
+       },
+       {
+        "value": "2",
+        "label": "Düzensiz",
+        "selector": "input[name=\"ornekRitim\"][value=\"2\"]"
+       }
+      ],
+      "answer": null
+     },
+     "ornekBulgu_LM": {
+      "question": "Bulgular (örnek)",
+      "type": "checkbox_group",
+      "id": null,
+      "name": "ornekBulgu_LM",
+      "selector": "input[name=\"ornekBulgu_LM\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Ödem",
+        "selector": "input[name=\"ornekBulgu_LM\"][value=\"1\"]"
+       },
+       {
+        "value": "2",
+        "label": "Üfürüm",
+        "selector": "input[name=\"ornekBulgu_LM\"][value=\"2\"]"
+       }
+      ],
+      "answer": []
+     },
+     "ornekKontrol": {
+      "question": "Kontrol önerildi (örnek)",
+      "type": "checkbox",
+      "id": "ornekKontrol",
+      "name": "ornekKontrol",
+      "selector": "#ornekKontrol",
+      "answer": null
+     },
+     "ornekKontrolTarihi": {
+      "question": "Kontrol tarihi (örnek)",
+      "type": "calendar",
+      "id": "ornekKontrolTarihi",
+      "name": "ornekKontrolTarihi",
+      "selector": "#ornekKontrolTarihi",
+      "dateFormat": "dd.mm.yyyy",
+      "answer": null
+     },
+     "ornekSoygecmis": {
+      "question": "Soygeçmiş",
+      "type": "textarea",
+      "id": "ornekSoygecmis",
+      "name": "ornekSoygecmis",
+      "selector": "#ornekSoygecmis",
+      "answer": null
+     },
+     "ornekOzgecmis": {
+      "question": "Özgeçmiş",
+      "type": "textarea",
+      "id": "ornekOzgecmis",
+      "name": "ornekOzgecmis",
+      "selector": "#ornekOzgecmis",
+      "answer": null
+     },
+     "ornekServis": {
+      "question": "Tetkik servisi (örnek)",
+      "type": "select",
+      "id": "ornekServis",
+      "name": "ornekServis",
+      "selector": "#ornekServis",
+      "options": {},
+      "answer": null
+     },
+     "anon18": {
+      "question": "Adsız alan",
+      "type": "text",
+      "id": null,
+      "name": null,
+      "selector": null,
+      "answer": null
+     },
+     "AddDiagnosis": {
+      "question": "Tanı (ICD-10 / ICD-11)",
+      "type": "icd_diagnosis_list",
+      "id": "AddDiagnosis",
+      "name": "diagnosisList",
+      "selector": "#AddDiagnosis",
+      "endpoint": "/ornek/tani/ekle",
+      "triggerText": "Tanı Ekle",
+      "relatedHiddenFields": [
+       "ornekGizli1"
+      ],
+      "supportedSystems": [
+       "ICD-10",
+       "ICD-11"
+      ],
+      "crosswalkRef": "#/icdCatalog/mappings",
+      "activeSystem": "ICD-10",
+      "entries": []
+     }
+    }
+   }
+  },
+  "35": {
+   "serviceName": "Üroloji",
+   "medicalServiceId": "911",
+   "fieldCount": 13,
+   "muayeneFormu": {
+    "formTitle": "Muayene Formu",
+    "medicalActions": [
+     {
+      "text": "Hasta Notları",
+      "href": "/ornek/not?ID=0&patientId=1",
+      "cssSelector": "#ornekNot"
+     }
+    ],
+    "fields": {
+     "complaintdefination": {
+      "question": "Yakınma",
+      "type": "textarea",
+      "id": "complaintdefination",
+      "name": "complaintdefination",
+      "selector": "#complaintdefination",
+      "answer": null
+     },
+     "checkIsSecretComplaint": {
+      "question": "Yakınmayı Gizle",
+      "type": "checkbox",
+      "id": "checkIsSecretComplaint",
+      "name": "checkIsSecretComplaint",
+      "selector": "#checkIsSecretComplaint",
+      "answer": null
+     },
+     "calcDate": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "text",
+      "id": "calcDate",
+      "name": "calcDate",
+      "selector": "#calcDate",
+      "answer": null
+     },
+     "chkTime": {
+      "question": "Yakınma Başlangıç Birimi",
+      "type": "radio_group",
+      "id": null,
+      "name": "chkTime",
+      "selector": "input[name=\"chkTime\"]",
+      "options": [
+       {
+        "value": "G",
+        "label": "Gün",
+        "selector": "input[name=\"chkTime\"][value=\"G\"]"
+       },
+       {
+        "value": "W",
+        "label": "Hafta",
+        "selector": "input[name=\"chkTime\"][value=\"W\"]"
+       },
+       {
+        "value": "M",
+        "label": "Ay",
+        "selector": "input[name=\"chkTime\"][value=\"M\"]"
+       },
+       {
+        "value": "Y",
+        "label": "Yıl",
+        "selector": "input[name=\"chkTime\"][value=\"Y\"]"
+       }
+      ],
+      "answer": null
+     },
+     "dtStartTime": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "calendar",
+      "id": "dtStartTime",
+      "name": "dtStartTime",
+      "selector": "#dtStartTime",
+      "dateFormat": "dd.mm.yyyy",
+      "answer": null
+     },
+     "9900_TC": {
+      "question": "Öykü",
+      "type": "textarea",
+      "id": "9900_TC",
+      "name": "9900_TC",
+      "selector": "#9900_TC",
+      "answer": null
+     },
+     "281008_LS": {
+      "question": "Düşme riski var mı?",
+      "type": "radio_group",
+      "id": "281008_LS",
+      "name": "281008_LS",
+      "selector": "input[name=\"281008_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"281008_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"281008_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "633_LS": {
+      "question": "Ağrısı var mı?",
+      "type": "radio_group",
+      "id": "633_LS",
+      "name": "633_LS",
+      "selector": "input[name=\"633_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"633_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"633_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "337_TC": {
+      "question": "Muayene Notu",
+      "type": "textarea",
+      "id": "337_TC",
+      "name": "337_TC",
+      "selector": "#337_TC",
+      "answer": null
+     },
+     "momBlood": {
+      "question": "Beyan edilen kan grubu (Anne)",
+      "type": "select",
+      "id": "momBlood",
+      "name": "momBlood",
+      "selector": "#momBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "dadBlood": {
+      "question": "Baba Kan Grubu",
+      "type": "select",
+      "id": "dadBlood",
+      "name": "dadBlood",
+      "selector": "#dadBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "ornekTasOyku": {
+      "question": "Taş öyküsü (örnek)",
+      "type": "select",
+      "id": "ornekTasOyku",
+      "name": "ornekTasOyku",
+      "selector": "#ornekTasOyku",
+      "options": {
+       "1": "Var",
+       "2": "Yok",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "AddDiagnosis": {
+      "question": "Tanı (ICD-10 / ICD-11)",
+      "type": "icd_diagnosis_list",
+      "id": "AddDiagnosis",
+      "name": "diagnosisList",
+      "selector": "#AddDiagnosis",
+      "endpoint": "/ornek/tani/ekle",
+      "triggerText": "Tanı Ekle",
+      "relatedHiddenFields": [
+       "ornekGizli1"
+      ],
+      "supportedSystems": [
+       "ICD-10",
+       "ICD-11"
+      ],
+      "crosswalkRef": "#/icdCatalog/mappings",
+      "activeSystem": "ICD-10",
+      "entries": []
+     }
+    }
+   }
+  },
+  "A5": {
+   "serviceName": "Uydurma Nakil Merkezi",
+   "medicalServiceId": "912",
+   "fieldCount": 11,
+   "muayeneFormu": {
+    "formTitle": "Muayene Formu",
+    "medicalActions": [
+     {
+      "text": "Hasta Notları",
+      "href": "/ornek/not?ID=0&patientId=1",
+      "cssSelector": "#ornekNot"
+     }
+    ],
+    "fields": {
+     "complaintdefination": {
+      "question": "Yakınma",
+      "type": "textarea",
+      "id": "complaintdefination",
+      "name": "complaintdefination",
+      "selector": "#complaintdefination",
+      "answer": null
+     },
+     "checkIsSecretComplaint": {
+      "question": "Yakınmayı Gizle",
+      "type": "checkbox",
+      "id": "checkIsSecretComplaint",
+      "name": "checkIsSecretComplaint",
+      "selector": "#checkIsSecretComplaint",
+      "answer": null
+     },
+     "calcDate": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "text",
+      "id": "calcDate",
+      "name": "calcDate",
+      "selector": "#calcDate",
+      "answer": null
+     },
+     "chkTime": {
+      "question": "Yakınma Başlangıç Birimi",
+      "type": "radio_group",
+      "id": null,
+      "name": "chkTime",
+      "selector": "input[name=\"chkTime\"]",
+      "options": [
+       {
+        "value": "G",
+        "label": "Gün",
+        "selector": "input[name=\"chkTime\"][value=\"G\"]"
+       },
+       {
+        "value": "W",
+        "label": "Hafta",
+        "selector": "input[name=\"chkTime\"][value=\"W\"]"
+       },
+       {
+        "value": "M",
+        "label": "Ay",
+        "selector": "input[name=\"chkTime\"][value=\"M\"]"
+       },
+       {
+        "value": "Y",
+        "label": "Yıl",
+        "selector": "input[name=\"chkTime\"][value=\"Y\"]"
+       }
+      ],
+      "answer": null
+     },
+     "dtStartTime": {
+      "question": "Yakınma Başlangıç Zamanı",
+      "type": "calendar",
+      "id": "dtStartTime",
+      "name": "dtStartTime",
+      "selector": "#dtStartTime",
+      "dateFormat": "dd.mm.yyyy",
+      "answer": null
+     },
+     "9900_TC": {
+      "question": "Öykü",
+      "type": "textarea",
+      "id": "9900_TC",
+      "name": "9900_TC",
+      "selector": "#9900_TC",
+      "answer": null
+     },
+     "281008_LS": {
+      "question": "Düşme riski var mı?",
+      "type": "radio_group",
+      "id": "281008_LS",
+      "name": "281008_LS",
+      "selector": "input[name=\"281008_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"281008_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"281008_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "633_LS": {
+      "question": "Ağrısı var mı?",
+      "type": "radio_group",
+      "id": "633_LS",
+      "name": "633_LS",
+      "selector": "input[name=\"633_LS\"]",
+      "options": [
+       {
+        "value": "1",
+        "label": "Evet",
+        "selector": "input[name=\"633_LS\"][value=\"1\"]"
+       },
+       {
+        "value": "0",
+        "label": "Hayır",
+        "selector": "input[name=\"633_LS\"][value=\"0\"]"
+       }
+      ],
+      "answer": null
+     },
+     "337_TC": {
+      "question": "Muayene Notu",
+      "type": "textarea",
+      "id": "337_TC",
+      "name": "337_TC",
+      "selector": "#337_TC",
+      "answer": null
+     },
+     "momBlood": {
+      "question": "Beyan edilen kan grubu (Anne)",
+      "type": "select",
+      "id": "momBlood",
+      "name": "momBlood",
+      "selector": "#momBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     },
+     "dadBlood": {
+      "question": "Baba Kan Grubu",
+      "type": "select",
+      "id": "dadBlood",
+      "name": "dadBlood",
+      "selector": "#dadBlood",
+      "options": {
+       "1": "A Rh Pozitif",
+       "9": "Bilinmiyor",
+       "-1": "Seçiniz"
+      },
+      "answer": null
+     }
+    }
+   }
+  }
+ }
+}

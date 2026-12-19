@@ -357,3 +357,61 @@ def test_a_map_without_an_icd10_table_is_no_manifest(tmp_path):
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(icd_tables.IcdTableError):
         icd_tables.load(tmp_path / "t")
+
+
+# ---- the owner's JSON exports (made up in the owner's shapes: fixtures/ehr)
+
+EHR = Path(__file__).parent / "fixtures" / "ehr"
+
+
+def test_the_hospitals_icd10_export_keeps_its_side_and_notifiable_marks(tmp_path: Path) -> None:
+    data = (EHR / "icd10_export.sample.json").read_bytes()
+    ten = icd_import.icd10_part(data, "icd10.json", columns={}, edition="Uydurma ICD-10", statement=STATEMENT)
+    assert [row[0] for row in ten.rows] == ["A00", "M17.9", "R07", "R07.4"]
+    marks = ten.extra[icd_import.MARKS_FILE].decode().splitlines()
+    assert marks[0] == "code\tneeds_side\tnotifiable"
+    assert "M17.9\t1\t0" in marks and "A00\t0\t1" in marks
+    eleven = icd_import.icd11_part(
+        (EHR / "departments_export.sample.json").read_bytes(),
+        "icd11.json",
+        statement=STATEMENT,
+        edition="MMS",
+    )
+    summary = icd_import.compose(tmp_path / "t", icd11=eleven, icd10=ten, side_review="deneme")
+    assert summary["needs_side"]["icd10"] == 1  # M17.9, from its own mark
+    tables = icd_tables.load(tmp_path / "t")
+    assert [e.code for e in tables.entries("icd10") if e.needs_side] == ["M17.9"]
+    assert icd_import.parts_of(tmp_path / "t")["icd10"].extra == ten.extra  # the marks travel with it
+
+
+def test_the_icd_catalogue_of_a_forms_export_is_three_parts_with_its_mapping_terms(tmp_path: Path) -> None:
+    data = (EHR / "departments_export.sample.json").read_bytes()
+    ten = icd_import.icd10_part(data, "c.json", columns={}, edition="Uydurma", statement=STATEMENT)
+    eleven = icd_import.icd11_part(data, "c.json", statement=STATEMENT, edition="MMS")
+    links = icd_import.map_part(data, "c.json", statement=STATEMENT)
+    assert [row[0] for row in ten.rows] == ["N20.0", "R07.4"]
+    assert [(row[0], row[5]) for row in eleven.rows] == [
+        ("GB70.Z", "http://id.who.int/icd/entity/900002"),
+        ("MD30.Z", "http://id.who.int/icd/entity/900001"),
+    ]
+    assert links.rows == [["N20.0", "GB70.Z"], ["R07.4", "MD30.Z"]]  # the ICD-11 to ICD-10 row is not a link
+    terms = links.extra[icd_import.MAP_TERMS_FILE].decode().splitlines()
+    assert terms == [
+        "icd10\ticd11\tequivalence\tdepartment_scope",
+        "R07.4\tMD30.Z\tequivalent\t33",
+        "N20.0\tGB70.Z\twider\t35",
+    ]
+    summary = icd_import.compose(tmp_path / "t", icd11=eleven, icd10=ten, links=links)
+    assert summary["map"]["links"] == 2 and summary["map"]["coverage"] == 1.0
+    assert "his.example.invalid" not in "".join(
+        p.read_text() for p in (tmp_path / "t").iterdir() if p.suffix in (".tsv", ".json")
+    )
+
+
+def test_a_json_file_that_is_not_an_export_is_refused() -> None:
+    with pytest.raises(SourceError, match="not an export"):
+        icd_import.icd10_part(
+            b'{"schemaVersion": "9"}', "x.json", columns={}, edition="e", statement=STATEMENT
+        )
+    with pytest.raises(SourceError, match="not a JSON file"):
+        icd_import.map_part(b"\xff", "x.json", statement=STATEMENT)

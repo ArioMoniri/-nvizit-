@@ -470,10 +470,101 @@
         "used_previous_context",
         "written_at",
         "pack",
-        "language"
+        "language",
+        "important",
+        "filler"
       ],
       "additionalProperties": false,
       "properties": {
+        "important": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item_id",
+              "kind",
+              "label_tr",
+              "value_tr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "red_flag",
+                  "blood_thinner",
+                  "allergy",
+                  "medicine",
+                  "pregnancy",
+                  "child_reported"
+                ]
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label_tr": {
+                "type": "string"
+              },
+              "value_tr": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "filler": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "css",
+              "id",
+              "name",
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "css": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_#.\\[\\]=\\\"' :()-]*$"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "options": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_#.\\[\\]=\\\"' :()-]*$"
+                }
+              },
+              "dateFormat": {
+                "enum": [
+                  "dd.mm.yyyy"
+                ]
+              },
+              "systems": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "ICD-10",
+                    "ICD-11"
+                  ]
+                }
+              }
+            }
+          }
+        },
         "red": {
           "type": "object",
           "required": [

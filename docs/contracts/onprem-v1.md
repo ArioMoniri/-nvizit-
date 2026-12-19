@@ -1291,8 +1291,15 @@ Required by the form on approval and left to the doctor when the booth could not
 
 ### 10.3 `diagnosisPopup_TaniEkle` and `_onvizit`
 
-The booth never writes a diagnosis row: `rows` is always empty and `hdnPatientDiagnosisCode` is always `""`.
-Suggestions are in `_onvizit.icd_suggestions` (section 11) for the doctor to accept or ignore.
+With the general form the booth never writes a diagnosis row: `rows` is always empty and
+`hdnPatientDiagnosisCode` is always `""`. Suggestions are in `_onvizit.icd_suggestions` (section 11) for the doctor
+to accept or ignore. A department form imported with a diagnosis list (section 10.5) has its own block instead.
+
+`_onvizit.important` lists what the doctor reads first: a red-flag answer said yes, a blood thinner, allergies,
+medicines, a pregnancy, and every answer a child gave that is marked child-reported (`kind`, `item_id`, `label_tr`,
+`value_tr`). `_onvizit.filler` is the owner's filler's map of the form the row was written with: field key to its
+`type`, `id`, `name` and CSS path (`css`), each option value's CSS path (`options`), a calendar's `dateFormat` and a
+diagnosis list's `systems` (only the general fields' entries when the row used the general map).
 
 Keys under `_onvizit` are ours; a form filler ignores them.
 
@@ -1398,7 +1405,16 @@ Keys under `_onvizit` are ours; a form filler ignores them.
     "written_at": "2026-12-19T09:41:10+03:00",
     "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"},
     "language": "tr",
-    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}]
+    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}],
+    "important": [
+      {"kind": "medicine", "item_id": "current_medicines", "label_tr": "Kullandığı ilaçlar", "value_tr": "Ramipril"}
+    ],
+    "filler": {
+      "chkTime": {"type": "radio_group", "css": "input[name=\"chkTime\"]", "id": "", "name": "chkTime",
+                  "options": {"G": "input[name=\"chkTime\"][value=\"G\"]"}},
+      "dtStartTime": {"type": "calendar", "css": "#dtStartTime", "id": "dtStartTime", "name": "dtStartTime",
+                      "dateFormat": "dd.mm.yyyy"}
+    }
   }
 }
 ```
@@ -1418,11 +1434,11 @@ nothing else. Its structure is fixed, so it can be read back and compared with t
 | Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
 | Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. Nothing on the page is loaded or followed: the only addresses are WHO's (the URI of an ICD-11 code, the citation, the licence), printed as text inside the suggestions section. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
-| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then, when there is a suggestion to show, `data-block="icd"`. Then `<footer>`. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then `data-block="important"` (`_onvizit.important`) when it has items. Then one `<section data-part="…">` per form part that has a filled field other than the story, parts and fields in the field map's order (the general parts, then the department's). Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then, when there is a suggestion to show, `data-block="icd"`. Then the story field in `data-block="story"`. Then `<footer>`. The look is the booth's (neutral page, white cards); red or not red is the only mark: no colour code, no level. |
 | Suggestions | `<section class="icd" data-block="icd">`, titled "Tanı kodu önerileri (ICD-10 ve ICD-11)", only when `_onvizit.icd_suggestions.status` is `ok` and it has items. First a notice (`data-icd="notice"`): suggestions, not a diagnosis, made from what the patient confirmed in this interview, not shown to the patient. Then one `<li data-icd-item="n" data-mapped="true|false" data-group="…">` per item, in the JSON's order: the ICD-10 code and title (`<span data-system="icd10" data-code="…">`) beside the ICD-11 code, title and WHO URI (`data-system="icd11"`) when the item pairs them, else the one code; under them the group, "üst kategori" for a category, the side when given, and "Öneri: hekim onayı gerekir". Then the editions of the tables (`data-icd="tables"`). When an ICD-11 code is shown, the WHO citation and the licence address (`data-icd="citation"`). |
 | Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
 | Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
-| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), the council's tally. |
+| Not shown | The TC, the row id, the session id, the diagnosis block (empty, or the suggestions already shown in `data-block="icd"`), never-fill fields (always empty), `_onvizit.filler`, the council's tally. |
 
 The page prints without any network access.
 
@@ -1447,7 +1463,26 @@ of a converted form starts that way (docs/ops/department-form-maps.md).
 
 `docs/contracts/schemas/previsit-content.schema.json` is the schema of a row built with the general map. The
 schema of a department's rows is the same envelope with that department's parts and is made from its map:
-`scripts/form_map_report.py --schema <department>`.
+`scripts/form_map_report.py --schema <department>`, or `GET /admin/v1/forms/<service code>/schema` for an
+imported form.
+
+**Imported from the admin panel (the pod).** The owner's department-forms export (`schemaVersion` 1.2) is uploaded
+on the panel's "Bölüm formları" page (`POST /admin/v1/forms/import`). Each department becomes a whole map in
+the database (`department_form_versions`, version `form-<service code>-<n>`): the general form's fields that the
+department's page has, with their signed rules, then the page's own fields in its order (`text`/`textarea` →
+text, `radio_group`/`select`/`checkbox` → one choice, `checkbox_group` → several, `calendar` → a `dd.mm.yyyy`
+date), all `fill: never` except a structured history field (Özgeçmiş, Soygeçmiş, allergies, medicines, habits),
+which takes the story's line of that heading whole (rule `section`). The page's `icd_diagnosis_list` becomes the
+diagnosis block `{"activeSystem": "ICD-10", "entries": [...]}`: one entry per ICD suggestion, `status:
+"suggestion"`, with `icd10` `{code, title}`, `icd11` `{code, title, foundationUri}` and, when both, `mapping`
+`{sourceSystem, sourceCode, targetSystem, targetCode, equivalence: "relatedto"}`. The source system's origin,
+endpoints, hidden fields, action links and answers are dropped on import. A version is used only once activated
+(`department_form_activations`, append-only; roll-back returns to the previous one or to the general map). The
+appointment's department code is the service code: it selects the active form, and the panel's route table
+(`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
+general pack and the general map. Activating a form plans the voice clips and videos its pack still lacks with
+the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
+one.
 
 ### 10.6 When the row is written, and the story read-back
 
