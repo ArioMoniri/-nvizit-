@@ -99,7 +99,6 @@ ERASED_SESSION = uuid.UUID(int=0)
 #: Top-level keys of the form JSON that are not parts of the form.
 _NOT_PARTS = frozenset({"schema", "form_map_version"})
 _RESEARCH_ROOT = "research/"
-_REVISION_TRIGGER = "previsit_revision_append_only"
 
 
 class PrevisitError(Exception):
