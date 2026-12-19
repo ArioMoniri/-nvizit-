@@ -42,9 +42,15 @@ def sources(tmp_path: Path) -> tuple[Path, Path, Path]:
     return ten, eleven, links
 
 
-def build(tmp_path: Path, *extra: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+def build(tmp_path: Path, *extra: str, uris: bool = True) -> tuple[subprocess.CompletedProcess[str], Path]:
+    tmp_path.mkdir(exist_ok=True)
     ten, eleven, links = sources(tmp_path)
     out = tmp_path / "out"
+    if uris:  # the URI of every ICD-11 code travels with real tables (made-up numbers here)
+        listed = tmp_path / "icd11_uri.tsv"
+        base = "http://id.who.int/icd/release/11/mms/"
+        listed.write_text(f"code\turi\nMD30\t{base}1\nMD30.Z\t{base}2\nBA00\t{base}3\n", encoding="utf-8")
+        extra = (*extra, "--attach", listed)
     done = run(
         "--icd10", ten, "--columns10", "code=KOD,title_tr=TANIM,title_en=TITLE",
         "--icd11", eleven, "--map", links,
@@ -71,6 +77,17 @@ def test_it_builds_tables_that_load_and_derives_what_the_lists_leave_out(tmp_pat
     assert tables.is_symptom(leaf) and tables.is_symptom(eleven)
     assert tables.mapped("R07.4") == ("MD30.Z",)
     assert "3" in done.stdout and "Göğüs" not in done.stdout  # counts, never titles
+
+
+def test_real_tables_carry_the_uri_of_every_icd11_code(tmp_path):
+    done, out = build(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert icd_tables.load(out).lookup("icd11", "MD30.Z").uri == "http://id.who.int/icd/release/11/mms/2"
+    # Without the URI list only test tables build: the WHO licence asks for code, title and URI together.
+    done, _ = build(tmp_path / "bare", uris=False)
+    assert done.returncode == 2 and "uri_invalid" in done.stderr
+    done, out = build(tmp_path / "test-only", "--synthetic", uris=False)
+    assert done.returncode == 0 and icd_tables.load(out).lookup("icd11", "MD30.Z").uri == ""
 
 
 def test_the_synthetic_mark_is_only_set_on_request(tmp_path):

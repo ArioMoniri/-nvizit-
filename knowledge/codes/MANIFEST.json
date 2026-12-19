@@ -27,5 +27,11 @@
       "sha256": "c272b81886aea5f3507e016709907b12c5c901c84de53e0bf04dfe68d01de470",
       "rows": 22
     }
-  }
+  },
+  "attachments": [
+    {
+      "file": "icd11_uri.tsv",
+      "sha256": "1bd563b36276ed09c957fc337d5e9a75fface2dbbf7a8875dbec5857a7d3155e"
+    }
+  ]
 }

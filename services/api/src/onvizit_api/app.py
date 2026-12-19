@@ -41,6 +41,7 @@ from onvizit_api.routes_admin import presentation_router as booth_presentation_r
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_documents import router as documents_router
+from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
@@ -285,6 +286,7 @@ def create_app(
         # The guard passes everyone unless booth_require_device_token is on.
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
+        app.include_router(admin_icd_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
     else:

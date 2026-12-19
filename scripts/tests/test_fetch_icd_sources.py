@@ -20,7 +20,7 @@ from xml.sax.saxutils import escape
 
 import pytest
 import yaml
-from onvizit_protocols import icd_tables
+from onvizit_protocols import icd_import, icd_tables
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "fetch_icd_sources.py"
@@ -167,7 +167,7 @@ def tables(made_up: dict[str, Path], out: Path, *extra: str) -> subprocess.Compl
 def test_the_icd11_list_keeps_stem_codes_with_code_title_and_uri(made_up, tmp_path):
     done = run("icd11", "--source", made_up["icd11"], "--fetched", "2099-01-02", "--out", tmp_path / "o")
     assert done.returncode == 0, done.stderr
-    rows = {r["code"]: r for r in fetch._read_list(tmp_path / "o" / "icd11.list.tsv", fetch.LIST11)}
+    rows = {r["code"]: r for r in icd_import.read_list(tmp_path / "o" / "icd11.list.tsv", icd_import.LIST11)}
     # Chapters, blocks, the extension chapter and the functioning chapter hold no stem code.
     assert sorted(rows) == ["FA01", "FA01.Z", "FA02", "MB48.0", "MD12", "MD30", "MD30.Z", "MD30.ZZ"]
     assert rows["MD12"]["title_tr"] == "Uydurma öksürük" and rows["MD12"]["title_en"] == "Made-up cough"
@@ -180,7 +180,7 @@ def test_the_icd11_list_keeps_stem_codes_with_code_title_and_uri(made_up, tmp_pa
 
 def test_a_code_without_a_turkish_title_of_its_own_keeps_the_english_one_only(made_up, tmp_path):
     done = run("icd11", "--source", made_up["icd11"], "--out", tmp_path / "o")
-    rows = {r["code"]: r for r in fetch._read_list(tmp_path / "o" / "icd11.list.tsv", fetch.LIST11)}
+    rows = {r["code"]: r for r in icd_import.read_list(tmp_path / "o" / "icd11.list.tsv", icd_import.LIST11)}
     assert rows["FA02"]["title_tr"] == "" and rows["FA02"]["title_en"] == "Made-up hip"  # no translation
     assert rows["MB48.0"]["title_tr"] == "" and rows["MB48.0"]["title_en"] == "Vertigo"  # the same word
     assert "no_turkish: 1" in done.stdout and "same_as_english: 1" in done.stdout
@@ -204,7 +204,7 @@ def test_an_english_tabulation_gives_english_titles_and_no_turkish_ones(tmp_path
     rows = [header, ["", URI + "1", "MD12", "", "- - Made-up cough", "category", "1", "False", "21"]]
     path = tmp_path / "en.xlsx"
     path.write_bytes(xlsx(rows))
-    listed, counts = fetch.icd11_list(path)
+    listed, counts = icd_import.icd11_list(path)
     assert listed == [["MD12", "", "Made-up cough", "", "21", URI + "1"]] and counts["kept"] == 1
 
 
@@ -231,7 +231,7 @@ def test_an_icd10_export_in_its_own_layout_becomes_the_list(made_up, tmp_path):
         "icd10", "--source", made_up["icd10"], "--columns", "code=ICD KODU,title_tr=TANI", "--out", out
     )
     assert done.returncode == 0, done.stderr
-    rows = {r["code"]: r for r in fetch._read_list(out, fetch.LIST10)}
+    rows = {r["code"]: r for r in icd_import.read_list(out, icd_import.LIST10)}
     assert sorted(rows) == ["I10", "M17", "M17.9", "R05", "R07", "R07.4", "R09.8", "R10.4"]
     assert rows["R07.4"]["title_tr"] == "Uydurma göğüs ağrısı, tanımlanmamış"  # r074 → R07.4, blanks joined
     # The block heading is no code, R06 has no title, R05 is there twice with the same title.
@@ -242,8 +242,8 @@ def test_an_icd10_export_in_its_own_layout_becomes_the_list(made_up, tmp_path):
 def test_an_xlsx_export_reads_the_same_as_the_csv(made_up, tmp_path):
     book = tmp_path / "export.xlsx"
     book.write_bytes(xlsx([line.split(";") for line in ICD10_CSV.splitlines()]))
-    from_book, _ = fetch.icd10_list(book, "code=ICD KODU,title_tr=TANI", "utf-8-sig")
-    from_csv, _ = fetch.icd10_list(made_up["icd10"], "code=ICD KODU,title_tr=TANI", "utf-8-sig")
+    from_book, _ = icd_import.icd10_list(book, "code=ICD KODU,title_tr=TANI", "utf-8-sig")
+    from_csv, _ = icd_import.icd10_list(made_up["icd10"], "code=ICD KODU,title_tr=TANI", "utf-8-sig")
     assert from_book == from_csv
 
 
@@ -260,7 +260,7 @@ def test_another_encoding_is_named_not_guessed(tmp_path):
     args = ("icd10", "--source", path, "--columns", "code=KOD,title_tr=TANIM", "--out", tmp_path / "o.tsv")
     assert run(*args).returncode == 2
     assert run(*args, "--encoding", "cp1254").returncode == 0
-    assert fetch._read_list(tmp_path / "o.tsv", fetch.LIST10)[0]["title_tr"] == "Uydurma öksürük"
+    assert icd_import.read_list(tmp_path / "o.tsv", icd_import.LIST10)[0]["title_tr"] == "Uydurma öksürük"
 
 
 # ---- the map and the side list
@@ -389,10 +389,11 @@ def test_the_uris_travel_with_the_tables_and_a_changed_attachment_fails_the_chec
     lines = (out / "icd11_uri.tsv").read_text(encoding="utf-8").splitlines()
     assert lines[0] == "code\turi" and len(lines) == 9 and all(URI in line for line in lines[1:])
     manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))
-    assert [a["file"] for a in manifest["attachments"]] == ["icd11_uri.tsv"]
+    # The URI list, every link of the map source and the record of the parts (read back on a rebuild).
+    assert [a["file"] for a in manifest["attachments"]] == ["icd11_uri.tsv", "map_pairs.tsv", "PARTS.json"]
     check = [sys.executable, str(BUILD), "--check", str(out)]
     done = subprocess.run(check, capture_output=True, text=True, check=False)  # noqa: S603
-    assert done.returncode == 0 and "attachments: 1" in done.stdout
+    assert done.returncode == 0 and "attachments: 3" in done.stdout
     (out / "icd11_uri.tsv").write_text("code\turi\n", encoding="utf-8")
     done = subprocess.run(check, capture_output=True, text=True, check=False)  # noqa: S603
     assert done.returncode == 2 and "icd11_uri.tsv" in done.stderr
@@ -424,34 +425,37 @@ class _Response(io.BytesIO):
 
 
 def test_a_download_with_another_sha256_is_refused_and_not_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: _Response(b"not the reviewed file"))
-    with pytest.raises(fetch.SourceError, match="not the reviewed one"):
-        fetch.download("map", tmp_path)
+    monkeypatch.setattr(
+        icd_import.urllib.request, "urlopen", lambda *a, **k: _Response(b"not the reviewed file")
+    )
+    with pytest.raises(icd_import.SourceError, match="not the reviewed one"):
+        icd_import.download("map", tmp_path)
     assert list(tmp_path.iterdir()) == []
 
 
 def test_a_download_with_the_pinned_sha256_lands_in_a_new_directory(tmp_path, monkeypatch):
     data = b"made-up release file"
-    monkeypatch.setitem(fetch.WHO_FILES["map"], "sha256", hashlib.sha256(data).hexdigest())
+    monkeypatch.setitem(icd_import.WHO_FILES["map"], "sha256", hashlib.sha256(data).hexdigest())
     asked = []
     monkeypatch.setattr(
-        fetch.urllib.request,
+        icd_import.urllib.request,
         "urlopen",
         lambda request, **k: asked.append(request.full_url) or _Response(data),
     )
-    path = fetch.download("map", tmp_path)
+    path = icd_import.download("map", tmp_path)
     assert path.read_bytes() == data and path.parent.name == "who-icd11-mapping-2026-01"
     assert asked == ["https://icdcdn.who.int/static/releasefiles/2026-01/mapping.zip"]
-    with pytest.raises(fetch.SourceError, match="exists already"):
-        fetch.download("map", tmp_path)
+    with pytest.raises(icd_import.SourceError, match="exists already"):
+        icd_import.download("map", tmp_path)
 
 
 # ---- what is committed
 
 
 def test_the_committed_icd11_list_is_the_one_its_source_record_names():
-    listed, record = fetch.who11()
-    assert record["source_sha256"] == fetch.WHO_FILES["icd11"]["sha256"] and record["source_sha256_reviewed"]
+    listed, record = icd_import.who11(fetch.WHO11)
+    assert record["source_sha256"] == icd_import.WHO_FILES["icd11"]["sha256"]
+    assert record["source_sha256_reviewed"]
     assert len(listed) == record["counts"]["kept"] == 18375
     assert all(row["code"] and row["title_en"] and row["uri"].startswith(URI) for row in listed)
     assert all(icd_tables.normalise("icd11", row["code"]) == row["code"] for row in listed)
@@ -462,26 +466,27 @@ def test_the_committed_icd11_list_is_the_one_its_source_record_names():
     assert all((row["chapter"] == "21") == row["code"].startswith("M") for row in listed)
     for name in ("NOTICE.md", "icd11-license.pdf"):
         assert (fetch.WHO11 / name).is_file()
-    assert "World Health Organization" in fetch.source11(record) and "CC BY-ND 3.0 IGO" in fetch.source11(
-        record
-    )
+    text = icd_import.source11(record)
+    assert "World Health Organization" in text and "CC BY-ND 3.0 IGO" in text
 
 
 def test_every_icd11_code_of_the_eval_set_is_in_the_committed_list():
-    by_code = {row["code"] for row in fetch.who11()[0]}
+    by_code = {row["code"] for row in icd_import.who11(fetch.WHO11)[0]}
     cases = yaml.safe_load((ROOT / "evals" / "datasets" / "icd_tr.yaml").read_text(encoding="utf-8"))["cases"]
     expected = {code for case in cases for code in case["expect"].get("icd11", [])}
     assert expected and expected <= by_code
 
 
 def test_the_committed_side_list_has_the_reviewed_counts_and_no_titles():
-    rows = fetch._read_list(fetch.SIDE, fetch.SIDE_COLUMNS)
-    assert [sum(1 for r in rows if r["tier"] == t) for t in "AB"] == [231, 87]
-    assert (
-        len(fetch.side_categories(fetch.SIDE, "A")) == 231
-        and len(fetch.side_categories(fetch.SIDE, "AB")) == 318
-    )
-    assert "M17" in fetch.side_categories(fetch.SIDE, "A")
+    rows = icd_import.read_list(fetch.SIDE, icd_import.SIDE_COLUMNS)
+    assert [sum(1 for r in rows if r["tier"] == t) for t in "AB"] == [224, 87]
+    tier_a = icd_import.side_categories(fetch.SIDE, "A")
+    assert len(tier_a) == 224 and len(icd_import.side_categories(fetch.SIDE, "AB")) == 311
+    assert "M17" in tier_a
+    # Taken out after review (side/NOTICE.md): categories whose codes mostly have no side.
+    assert not tier_a & {"G81", "H52", "H81", "I70", "M06", "M10", "M80"}
+    notice = (fetch.SIDE.parent / "NOTICE.md").read_text(encoding="utf-8")
+    assert all(category in notice for category in ("G81", "H52", "H81", "I70", "M06", "M10", "M80"))
 
 
 def test_the_manifest_template_names_every_part_of_a_built_directory():
@@ -489,7 +494,13 @@ def test_the_manifest_template_names_every_part_of_a_built_directory():
         (ROOT / "knowledge" / "codes" / "MANIFEST.template.json").read_text(encoding="utf-8")
     )
     assert set(template["tables"]) == {"icd10", "icd11", "map_10_11"}
-    assert [a["file"] for a in template["attachments"]] == ["icd11_uri.tsv", "NOTICE.md", "icd11-license.pdf"]
+    assert [a["file"] for a in template["attachments"]] == [
+        "icd11_uri.tsv",
+        "NOTICE.md",
+        "icd11-license.pdf",
+        "map_pairs.tsv",
+        "PARTS.json",
+    ]
     for system in icd_tables.SYSTEMS:
         assert {"file", "edition", "source", "sha256", "rows", "symptom_chapters"} <= set(
             template["tables"][system]
