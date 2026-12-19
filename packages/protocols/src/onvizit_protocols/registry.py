@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,14 @@ __all__ = ["FALLBACK_DEPARTMENT", "DepartmentInfo", "PackRegistry"]
 
 #: Department used when a session names a department that has no pack.
 FALLBACK_DEPARTMENT = "genel"
+
+
+_FOLD = str.maketrans("İIıÇçĞğÖöŞşÜüÂâÎîÛû", "iiiccggoossuuaaiiuu")
+
+
+def _fold(name: str) -> str:
+    """A department code or name as a pack code is spelled: lower case, plain letters, underscores."""
+    return re.sub(r"[^a-z0-9]+", "_", name.translate(_FOLD).lower()).strip("_")
 
 
 @dataclass(frozen=True)
@@ -86,9 +95,16 @@ class PackRegistry:
         return department in self._packs
 
     def resolve(self, department: str) -> str | None:
-        """The department code a session uses: the code itself, else the fallback pack, else None."""
+        """The department code a session uses: the code itself, or the pack whose code or Turkish
+        name is ``department`` in another spelling (capitals, spaces, Turkish letters), else the
+        fallback pack, else None. The caller that falls back keeps the code it asked for
+        (``_onvizit.pack.requested``), so the fallback is never silent in the record."""
         if department in self._packs:
             return department
+        wanted = _fold(department)
+        for code, pack in self._packs.items():
+            if wanted and wanted in (code, _fold(pack.name_tr)):
+                return code
         return FALLBACK_DEPARTMENT if FALLBACK_DEPARTMENT in self._packs else None
 
     def pack(self, department: str) -> CompiledPack:

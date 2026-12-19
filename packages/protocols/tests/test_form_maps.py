@@ -236,3 +236,12 @@ def test_the_guard_refuses_anything_but_maps_under_content_forms(tmp_path: Path)
     assert GUARD.check_maps(tmp_path) == [
         "content/forms/bolum_formu.json: only neutral field maps (.yaml) and a README belong here"
     ]
+
+
+def test_coverage_names_the_fields_whose_items_the_booth_never_asks() -> None:
+    pack = PackRegistry.load(REPO_PACKS).pack("genel")
+    never = {item_id for item_id, item in pack.items.items() if item.doctor_completes}
+    report = form_maps.coverage(registry().general, pack.items, never)
+    # the general pack leaves fall risk, the blood groups and three obstetric counts to the doctor
+    assert set(report.unasked) == {"281008_LS", "5432_LS", "8319_LS", "4552_LS", "momBlood", "dadBlood"}
+    assert form_maps.coverage(registry().general, pack.items).unasked == ()

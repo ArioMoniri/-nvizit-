@@ -150,6 +150,9 @@ class Coverage:
     absent: tuple[str, ...]
     #: Fields the booth is meant to fill that no item of this pack can reach.
     unreachable: tuple[str, ...]
+    #: Fields whose every item in this pack is one the booth never asks: they fill only when the
+    #: patient tells the fact unasked.
+    unasked: tuple[str, ...] = ()
 
 
 def _feeds(field: Field, field_map: FieldMap) -> list[str]:
@@ -180,15 +183,18 @@ def source_items(field_map: FieldMap) -> dict[str, tuple[str, ...]]:
     return {item: tuple(ids) for item, ids in out.items()}
 
 
-def coverage(field_map: FieldMap, pack_items: Collection[str]) -> Coverage:
-    """Where each item of a pack goes with this map, and what of the map the pack cannot reach."""
+def coverage(field_map: FieldMap, pack_items: Collection[str], never_asked: Collection[str] = ()) -> Coverage:
+    """Where each item of a pack goes with this map, and what of the map the pack cannot reach.
+    ``never_asked`` are the pack's items the booth does not ask (the doctor completes them)."""
     feeds = source_items(field_map)
     placed = {item: feeds[item] for item in pack_items if item in feeds}
     reached = {field for ids in placed.values() for field in ids}
+    asked = {field for item, ids in placed.items() if item not in never_asked for field in ids}
     wanted = [f.id for f in field_map.fields() if f.fill != "never" and _feeds(f, field_map)]
     return Coverage(
         placed=placed,
         text_only=tuple(item for item in pack_items if item not in feeds),
         absent=tuple(sorted(set(feeds) - set(pack_items))),
         unreachable=tuple(f for f in wanted if f not in reached),
+        unasked=tuple(f for f in wanted if f in reached and f not in asked),
     )

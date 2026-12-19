@@ -1,0 +1,36 @@
+{
+  "_aciklama": "MADE-UP form for the tests of scripts/form_to_field_map.py. No hospital form was read to write it: every key name, id, label and value is invented.",
+  "formAdi": "Örnek Bölüm Formu",
+  "bolumler": [
+    {
+      "alanKodu": "ornekBolumFormu",
+      "alanAdi": "Örnek bölüm bulguları",
+      "altAlanlar": [
+        {"alanKodu": "ob_001_TC", "alanAdi": "  Öksürük süresi <b>(hafta)</b> ", "tur": "metin", "enFazla": 3},
+        {"alanKodu": "ob_002_LS", "alanAdi": "Balgam", "tur": "acilir liste",
+         "secenekler": [{"deger": 1, "etiket": "Yok"}, {"deger": 2, "etiket": "Renksiz"}, {"deger": "3", "etiket": "Sarı ya da yeşil"}]},
+        {"alanKodu": "ob_003_LM", "alanAdi": "Solunum belirtileri", "tur": "coklu secim",
+         "secenekler": [{"deger": "1", "etiket": "Hışıltı"}, {"deger": "2", "etiket": "Gece terlemesi"}]},
+        {"alanKodu": "ob_004_TC", "alanAdi": "Son tetkik tarihi", "tur": "tarih"},
+        {"alanKodu": "ob_005_TC", "alanAdi": "Gizli sistem alanı", "tur": "metin", "gizli": true},
+        {"alanKodu": "337_TC", "alanAdi": "Muayene Notu (Fizik muayene)", "tur": "metin"},
+        {"alanKodu": "ob 006", "alanAdi": "Kodu bozuk alan", "tur": "metin"},
+        {
+          "alanAdi": "Alt grup",
+          "altAlanlar": [
+            {"alanKodu": "ob_007_LS", "alanAdi": "Oskültasyon", "tur": "radyo",
+             "secenekler": [{"deger": "1", "etiket": "Doğal"}, {"deger": "2", "etiket": "Ral"}, {"deger": "2", "etiket": "Yinelenen"}]}
+          ]
+        }
+      ]
+    },
+    {
+      "alanKodu": "ornekEkFormu",
+      "alanAdi": "Ek bilgiler",
+      "altAlanlar": [
+        {"alanKodu": "oe_001_TC", "alanAdi": "Sigara (paket/yıl)", "tur": "sayi"}
+      ]
+    }
+  ],
+  "olaylar": {"yuklenince": "ornekIslev()", "adres": "ornek-sunucu.invalid/yol"}
+}
