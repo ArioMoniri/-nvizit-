@@ -1,0 +1,178 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Doctor-note lane (services/inference, lanes/note.py). `story` names a case of story_brief.yaml (its
+# confirmed answers, a real department pack); `model` is an authored model output with planted errors
+# (`null`: the model is down). The assembled note must state every confirmed fact, keep every `kept`
+# sentence, hold no `dropped` sentence and no sentence that fails a grounding check.
+cases:
+  - id: note-nor-01
+    story: sb-nor-01
+    model:
+      # the complaint holds a number ("3 gündür"), so the line falls back to the patient's own words
+      yakinma: {text: "Sağ taraflı zonklayıcı baş ağrısı", fact_ids: [chief_complaint, headache_side]}
+      sentences:
+        - {text: "Hasta tek taraflı baş ağrısı tarif ediyor.", fact_ids: [headache_present, headache_side]}
+        - {text: "Ağrısı zonklayıcı nitelikte.", fact_ids: [pain_qualities]}
+        - {text: "Baş ağrısı zonklayarak ağrıyor ve ışık rahatsız ediyor.", fact_ids: [headache_features]}
+        - {text: "Şu anda ağrısı mevcut.", fact_ids: [pain_present]}
+        - {text: "Ağrı başta.", fact_ids: [pain_sites]}
+        - {text: "Baş ağrısına bulantı ve kusma eşlik ediyor.", fact_ids: [headache_present]}
+        - {text: "Görme değişikliği mevcut.", fact_ids: [vision_change]}
+    expect:
+      mode: mixed
+      yakinma_origin: template
+      kept:
+        - "Hasta tek taraflı baş ağrısı tarif ediyor."
+        - "Ağrısı zonklayıcı nitelikte."
+        - "Baş ağrısı zonklayarak ağrıyor ve ışık rahatsız ediyor."
+        - "Şu anda ağrısı mevcut."
+        - "Ağrı başta."
+        - "Görme değişikliği olmadığını belirtiyor."
+        - "Şikâyeti 3 gün önce başlamış."
+      dropped:
+        - "Baş ağrısına bulantı ve kusma eşlik ediyor."
+        - "Görme değişikliği mevcut."
+      rejected: {term_not_in_facts: 1, polarity: 1, template_only: 1}
+  - id: note-nor-02
+    story: sb-nor-01
+    model: null
+    expect: {mode: template, yakinma_origin: template}
+  - id: note-kar-01
+    story: sb-kar-01
+    model:
+      yakinma: {text: "Merdiven çıkınca göğüs ağrısı, dinlenince geçiyor", fact_ids: [chief_complaint, cp_relief_rest]}
+      sentences:
+        - {text: "Hasta göğüs ağrısı tarif ediyor.", fact_ids: [chest_pain_present]}
+        - {text: "Göğüs ağrısı dinlenince geçiyor.", fact_ids: [cp_relief_rest]}
+        - {text: "Ağrı baskı veya sıkışma şeklinde.", fact_ids: [cp_character]}
+        - {text: "Ağrı sol kola yayılıyor.", fact_ids: [cp_radiation]}
+        - {text: "Ağrı yürürken ya da merdiven çıkarken başlıyor.", fact_ids: [cp_trigger]}
+        - {text: "Sigara içiyor.", fact_ids: [smoking]}
+        - {text: "Çarpıntı tarif ediyor.", fact_ids: [palpitations]}
+        - {text: "Göğüs ağrısı için aspirin kullanıyor.", fact_ids: [chest_pain_present]}
+    expect:
+      mode: mixed
+      yakinma_origin: model
+      kept:
+        - "Hasta göğüs ağrısı tarif ediyor."
+        - "Göğüs ağrısı dinlenince geçiyor."
+        - "Ağrı baskı veya sıkışma şeklinde."
+        - "Ağrı sol kola yayılıyor."
+        - "Ağrı yürürken ya da merdiven çıkarken başlıyor."
+        - "Sigara içiyor."
+        - "Çarpıntı olmadığını belirtiyor."
+        - "Dinlenirken 20 dakikadan uzun göğüs ağrısı olmadığını belirtiyor."
+        - "Toplam 20 yıl, günde yaklaşık 10 sigara içtiğini söylüyor."
+      dropped:
+        - "Çarpıntı tarif ediyor."
+        - "Göğüs ağrısı için aspirin kullanıyor."
+      rejected: {term_not_in_facts: 1, polarity: 1, template_only: 1}
+  - id: note-kar-02
+    story: sb-kar-01
+    model:
+      yakinma: {text: "Göğüs ağrısı, kalp krizi şüphesi", fact_ids: [chief_complaint]}
+      sentences:
+        - {text: "Hasta göğüs ağrısı tarif ediyor.", fact_ids: [chest_pain_present]}
+        - {text: "Göğüs ağrısı anjina ile uyumlu düşünüldü.", fact_ids: [chest_pain_present]}
+        - {text: "Göğüs ağrısı giderek artıyor.", fact_ids: [chest_pain_present]}
+        - {text: "Göğüs ağrısı 30 dakika sürüyor.", fact_ids: [chest_pain_present]}
+    expect:
+      mode: template
+      yakinma_origin: template
+      dropped:
+        - "Hasta göğüs ağrısı tarif ediyor."
+        - "Göğüs ağrısı anjina ile uyumlu düşünüldü."
+        - "Göğüs ağrısı giderek artıyor."
+        - "Göğüs ağrısı 30 dakika sürüyor."
+  - id: note-kar-03
+    story: sb-kar-01
+    model: null
+    expect: {mode: template}
+  - id: note-dah-01
+    story: sb-dah-01
+    model:
+      yakinma: {text: "Halsizlik, karın ağrısı ve ateş", fact_ids: [chief_complaint, abdominal_pain]}
+      sentences:
+        - {text: "Hasta karın ağrısı ve ateş tarif ediyor.", fact_ids: [abdominal_pain, fever_present]}
+        - {text: "Ağrısı gelip gidiyor.", fact_ids: [pain_frequency]}
+        - {text: "Bulantı, ishal ve halsizlik eşlik ediyor.", fact_ids: [digestive_symptoms, fatigue]}
+        - {text: "Astımı olduğunu belirtiyor.", fact_ids: [chronic_illness, chronic_illness_list]}
+        - {text: "Şu anda ağrısı var.", fact_ids: [pain_present]}
+        - {text: "Ateşi 39 dereceye çıkmış.", fact_ids: [fever_present]}
+    expect:
+      mode: mixed
+      yakinma_origin: template
+      kept:
+        - "Hasta karın ağrısı ve ateş tarif ediyor."
+        - "Ağrısı gelip gidiyor."
+        - "Bulantı, ishal ve halsizlik eşlik ediyor."
+        - "Astımı olduğunu belirtiyor."
+        - "Şu anda ağrısı var."
+        - "Ateşinin en yüksek 38,2 derece olduğunu söylüyor."
+        - "Şu konularda bilmediğini söylüyor: gebelik olasılığı."
+        - "Şu konularda bilmediğini söylüyor: alerji."
+      dropped:
+        - "Ateşi 39 dereceye çıkmış."
+  - id: note-dah-02
+    story: sb-dah-01
+    model:
+      yakinma: {text: "Karın ağrısı", fact_ids: [abdominal_pain]}
+      sentences:
+        - {text: "Karın ağrısı gastroenterit lehine değerlendirildi.", fact_ids: [abdominal_pain]}
+        - {text: "Ateş için tetkik istenmeli.", fact_ids: [fever_present]}
+        - {text: "Halsizlik muhtemelen ateşe bağlı.", fact_ids: [fatigue, fever_present]}
+    expect:
+      mode: template
+      # the complaint line must cite the complaint
+      yakinma_origin: template
+      dropped:
+        - "Karın ağrısı gastroenterit lehine değerlendirildi."
+        - "Ateş için tetkik istenmeli."
+        - "Halsizlik muhtemelen ateşe bağlı."
+  - id: note-dah-03
+    story: sb-dah-01
+    model: null
+    expect: {mode: template}
+  - id: note-nor-03
+    department: noroloji
+    answers:
+      chief_complaint: başım dönüyor, ayakta duramıyorum
+      dizziness: 'yes'
+      worst_headache: 'no'
+      severe_bleeding: 'no'
+      allergies: 'no'
+      current_medicines: 'no'
+    model:
+      yakinma: {text: "Baş dönmesi, ayakta duramama", fact_ids: [chief_complaint, dizziness]}
+      sentences:
+        - {text: "Hasta başının döndüğünü ve ayakta duramadığını söylüyor.", fact_ids: [chief_complaint]}
+        - {text: "Baş dönmesi tarif ediyor.", fact_ids: [dizziness]}
+    expect:
+      mode: mixed
+      yakinma_origin: model
+      kept:
+        - "Hasta başının döndüğünü ve ayakta duramadığını söylüyor."
+        - "Baş dönmesi tarif ediyor."
+        - "Hayatının en şiddetli baş ağrısı olmadığını belirtiyor."
+        - "Alerji olmadığını belirtiyor."
+      rejected: {}
+  - id: note-nor-04
+    department: noroloji
+    answers:
+      chief_complaint: başım dönüyor, ayakta duramıyorum
+      dizziness: 'yes'
+      worst_headache: 'no'
+    model:
+      yakinma: {text: "Baş dönmesi", fact_ids: [chief_complaint, dizziness]}
+      sentences:
+        - {text: "Baş dönmesi tarif ediyor.", fact_ids: [dizziness]}
+        - {text: "Hayatının en şiddetli baş ağrısını yaşıyor.", fact_ids: [worst_headache]}
+    expect:
+      # one flipped red-flag negative out of two sentences: every story sentence is the template
+      # (the complaint line is checked on its own and stays)
+      mode: template
+      yakinma_origin: model
+      dropped:
+        - "Hayatının en şiddetli baş ağrısını yaşıyor."
+        - "Baş dönmesi tarif ediyor."
+      kept:
+        - "Hayatının en şiddetli baş ağrısı olmadığını belirtiyor."

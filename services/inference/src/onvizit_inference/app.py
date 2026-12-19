@@ -31,12 +31,14 @@ from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_f
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.list_name import ListNameRequest, list_name
+from onvizit_inference.lanes.note import NoteRequest, note
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.red_check import JOB as RED_CHECK_PROMPT
 from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
+from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
@@ -433,6 +435,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await summarise(svc.deps, req), background)
+
+    @app.post("/internal/note", dependencies=internal)
+    async def note_ep(req: NoteRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await note(svc.deps, req), background)
+
+    @app.post("/internal/story", dependencies=internal)
+    async def story_ep(req: StoryRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await patient_story(svc.deps, req), background)
 
     @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))
     async def models() -> dict[str, Any]:
