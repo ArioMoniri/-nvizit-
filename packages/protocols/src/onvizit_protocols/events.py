@@ -321,9 +321,9 @@ class RedCoreStarted(_Base):
     #: red flag, the head-injury flags after a confirmed head strike), each with its signed text once its
     #: module is open. Every other red flag in ``slots`` is dropped as before. Old logs: none.
     flag_slots: list[StrictStr] = Field(default_factory=list)
-    #: Pack revision 20 (sign-off item 6): the open closing question, asked once after the slots are done
-    #: or ``max_questions`` is reached (never after ``red_core_ended``). The engine keeps it only when it
-    #: is a signed RED-core-only free-text item of the pack. Old logs: none.
+    #: Pack revision 20 (sign-off item 6): the open closing question, asked once after the slots are done,
+    #: within ``max_questions`` (never beyond it, never after ``red_core_ended``). The engine keeps it only
+    #: when it is a signed RED-core-only free-text item of the pack. Old logs: none.
     closing_item: StrictStr | None = None
     #: Pack revision 20 (sign-off item 5): slot items asked once their module is open by the answers
     #: or by what the story told and the patient has not yet checked (a fall told in the story opens the

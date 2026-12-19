@@ -102,7 +102,7 @@ describe("sign-off item 10: the read-back of a yes/no answer", () => {
     }
   });
 
-  it("the marked labels are the 28 of the owner's read-through, as the sign-off record lists them", () => {
+  it("the labels the build left in the old form are the 28 the sign-off record lists for the owner", () => {
     const record = readFileSync(resolve(root, "docs/review/clinical-signoff-r20-2026-12-19.md"), "utf8");
     const line = record.split("\n").find((l) => l.startsWith("Read-back, old form kept (28):"));
     expect(line).toBeDefined();

@@ -113,13 +113,14 @@ from .item_vocab import (
     RED_FLAG_GUARDS,
     RELIEF_CONTEXT_STEMS,
     RELIEF_NO_ITEMS,
+    REPLY_SYMPTOM_CUES,
     YES_CUES,
     fever_simile_spans,
     yes_cue_missing,
 )
 from .item_vocab import term_score as _term_score
 from .item_vocab import term_word as _term_word
-from .normalise_tr import collapse_repeats, respell_folded
+from .normalise_tr import collapse_repeats, respell_folded, stem_said
 
 __all__ = [
     "partial_options",
@@ -136,6 +137,7 @@ __all__ = [
     "flank_word_spans",
     "low_urine_said",
     "negated_symptom_said",
+    "symptom_clause_said",
     "number_words_kept",
     "detect_intent",
     "edit_distance",
@@ -4488,9 +4490,9 @@ def _cue_spans(clause: Sequence[str], stems: Sequence[str], ordered: bool) -> li
         return [
             list(range(i, i + n))
             for i in range(len(clause) - n + 1)
-            if all(clause[i + k].startswith(stems[k]) for k in range(n))
+            if all(stem_said(clause[i + k], stems[k]) for k in range(n))
         ]
-    span = [next((k for k, w in enumerate(clause) if w.startswith(s)), -1) for s in stems]
+    span = [next((k for k, w in enumerate(clause) if stem_said(w, s)), -1) for s in stems]
     return [span] if -1 not in span else []
 
 
@@ -5681,27 +5683,45 @@ def _premise_denied_no(c: _Ctx) -> bool:
     return not (item.cues and _cue_reading(list(toks), _flag_cues(item), labels)[0])
 
 
-def _negated_symptom_said(c: _Ctx) -> bool:
+def symptom_clause_said(
+    item_id: str,
+    clause: Sequence[str],
+    labels: Sequence[str] = (),
+    *,
+    reply: bool = False,
+    ends_asked: bool = False,
+) -> bool:
+    """Does the clause say one of the item's negated-symptom cues (``item_vocab.NEGATED_SYMPTOM_CUES``,
+    ``NEGATED_SYMPTOM_PHRASES``; ``reply``: also what only a reply to the item's own question says,
+    ``REPLY_SYMPTOM_CUES``), not denied after it, asked about or feared (``_cue_reading``)?"""
+    stems = NEGATED_SYMPTOM_CUES.get(item_id, ())
+    phrases = NEGATED_SYMPTOM_PHRASES.get(item_id, ())
+    extra = REPLY_SYMPTOM_CUES.get(item_id, ()) if reply else ()
+    if not stems and not phrases and not extra:
+        return False
+    cues = [(cue, False) for cue in stems] + [(cue, len(cue) > 1) for cue in extra]
+    # "hareket yok": the exact word with "yok" right after it, never "hareketlerinde azalma yok".
+    cues += [
+        ((a, b), True)
+        for words, tail in phrases
+        for a, b in itertools.pairwise(clause)
+        if a in words and b.startswith(tail)
+    ]
+    return _cue_reading(clause, cues, labels, ends_asked)[0]
+
+
+def _negated_symptom_said(c: _Ctx, *, reply: bool = False) -> bool:
     """Sim review r23 C2: a clause of the patient's own says one of the item's negated-verb cues
     (``item_vocab.NEGATED_SYMPTOM_CUES``: "hiç kıpırdamıyo", "bebek oynamıyor") and does not deny it after
-    ("kıpırdamıyor değil"), ask about it or fear it (``_cue_reading``)."""
-    stems = NEGATED_SYMPTOM_CUES.get(c.item.item_id, ())
-    phrases = NEGATED_SYMPTOM_PHRASES.get(c.item.item_id, ())
-    if not stems and not phrases:
-        return False
+    ("kıpırdamıyor değil"), ask about it or fear it (``_cue_reading``). ``reply``: the words are the reply
+    to the item's own question (``symptom_clause_said``)."""
     segments = _question_segments(c.text)
     for cl in _clauses(_marked(c.toks, c.text)):
         if _other_voice(cl):
             continue
-        cues = [(cue, False) for cue in stems]
-        # "hareket yok": the exact word with "yok" right after it, never "hareketlerinde azalma yok".
-        cues += [
-            ((a, b), True)
-            for words, tail in phrases
-            for a, b in itertools.pairwise(cl)
-            if a in words and b.startswith(tail)
-        ]
-        if _cue_reading(cl, cues, c.item.labels, _ends_asked(cl, segments))[0]:
+        if symptom_clause_said(
+            c.item.item_id, cl, c.item.labels, reply=reply, ends_asked=_ends_asked(cl, segments)
+        ):
             return True
     return False
 
@@ -5743,7 +5763,11 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
         and _content_beside_unknown(c)
     ):
         found = [replace(found[0], confidence="needs_check")]
-    if item.kind == "yes_no" and abstain not in ("question", "mixed_parts") and _negated_symptom_said(c):
+    if (
+        item.kind == "yes_no"
+        and abstain not in ("question", "mixed_parts")
+        and _negated_symptom_said(c, reply=True)
+    ):
         # C2: the negated verb is the symptom ("hiç kıpırdamıyo"): a checked yes, never the "no" it read.
         if [u.value for u in found] != ["yes"]:
             found, abstain = [Understood("yes", text.strip(), "needs_check")], None
@@ -6309,13 +6333,22 @@ def _weekly_count(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
         return [n.value] + ([m.value] if m is not None and m.value > n.value else [])
 
     phrases: list[tuple[list[float], bool]] = []
+    hours_only = False
     for k, w in enumerate(toks):
         prev = toks[k - 1] if k else ""
         if w in _PER_HOUR_WORDS or (w == "saat" and prev == "her"):
             n = at_end.get(k)
+            one = k + 1 < len(toks) and (toks[k + 1] in _ONE_WORDS or toks[k + 1] == "1")
             if n is not None:
-                hours = n.value
-            elif prev == "her" or (k + 1 < len(toks) and toks[k + 1] in _ONE_WORDS):
+                # Pack revision 20 (review of the build): hours are a rate only as "N saatte bir" or "her
+                # N saatte" ("2 saatte geçiyor etkisi" says how long it lasts); a range is read on its
+                # frequent end ("2-3 saatte bir": every two hours, the higher count).
+                if not one and not (n.start > 0 and toks[n.start - 1] == "her"):
+                    hours_only = True  # the number is of hours, never a count of uses
+                    continue
+                low = at_end.get(n.start)
+                hours = low.value if low is not None and 0 < low.value < n.value else n.value
+            elif prev == "her" or one:
                 hours = 1.0
             else:
                 continue
@@ -6329,7 +6362,9 @@ def _weekly_count(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
         elif w == "gece" and prev == "her" and (item.unit or "") == "gece":
             phrases.append(([7.0], True))
     if not phrases:
-        return None
+        # Pack revision 20 (review of the build): "2 saatte geçiyor etkisi": hours with no rate say no
+        # count, so the 2 is not read as two uses a week; the question is asked again.
+        return ([], "episodic") if hours_only and len(nums) == 1 else None
     if len({p[0][0] for p in phrases}) > 1:
         return [], "conflicting_options"
     values, converted = phrases[0]

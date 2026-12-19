@@ -3,6 +3,19 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 20, the review of the build
+
+New rules-layer rows, no gold label changed. `answers_tr.yaml`: `s20-12`–`s20-18` (item 1: a reply that says the
+baby moves less or not at all, "kımıldamıyor", "hayır hissetmiyorum", "hayır durdu tamamen", "yok azaldı", "yok az
+kıpırdıyor", "… bilmiyorum ama bugün hissetmedim", "oynuyor ama eskisi gibi değil", is a checked yes; each was read
+"no"), `s20-19`–`s20-20` (an affirmative "-mış" past after a no word, "yok sabah hareket etmişti", is a checked no,
+never the yes the negated cue stem gave it), `s20-21` (item 4: "2-3 saatte bir" is 84, the range's frequent end) and
+`s20-22` ("ventolin 2 saatte geçiyor etkisi": hours with no "bir" are no rate and no count). `localise_tr.yaml`:
+`s20-02`–`s20-06` (a baby that does not move, told in the forms the signed present-tense cues do not say), `s20-07`–
+`s20-09` (a baby that moved, and the patient's own movement, tell nothing) and `s20-10`–`s20-13` (item 4: a reported,
+past or conditional rate is not the use now; a range of hours). The localise runner (`onvizit_evals.data`) reads a
+red flag told in the reader's own forms as the API's cue fill does (`narrative_fill.story_symptom_fact`).
+
 ## 2026-12-19 — pack revision 20, the code of sign-off item 4 (24-hour count)
 
 ### Gold changes (owner-approved with item 4)

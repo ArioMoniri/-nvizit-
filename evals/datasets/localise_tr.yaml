@@ -293,3 +293,67 @@ cases:
     turns: ["astımım var. 2 gündür kötü. 2 saatte bir ventolin cekiyorum"]
     expect: {told: {reliever_per_week: 84}}
     tags: [story_cue, colloquial]
+  # --- pack revision 20, the review of the build (rules only). Item 1: a baby that does not move, told in
+  # the forms the signed present-tense cues do not say (read by code); an affirmative "-mış" past tells
+  # nothing. Item 4: a rate that is advice, the past or a condition is not the use now; a range is read on
+  # its frequent end.
+  - id: s20-02
+    department: kadin_dogum
+    turns: ["hamileyim. bebek sabahtan beri hiç hareket etmedi"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag]
+  - id: s20-03
+    department: kadin_dogum
+    turns: ["34 haftalık hamileyim, bebek dünden beri hiç kıpırdamadı"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag]
+  - id: s20-04
+    department: kadin_dogum
+    turns: ["hamileyim bebeğin hareketleri çok azaldı"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag]
+  - id: s20-05
+    department: kadin_dogum
+    turns: ["hamileyim", "bebekte hareket yok"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag, later]
+  - id: s20-06
+    department: kadin_dogum
+    turns: ["bebek bugun hic tekme atmadi"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag, colloquial]
+  - id: s20-07
+    department: kadin_dogum
+    turns: ["hamileyim. bebek sabah hareket etmişti, kontrol için geldim"]
+    expect: {not_told: [preg_reduced_movements]}
+    tags: [story_cue, red_flag, negation]
+  - id: s20-08
+    department: kadin_dogum
+    turns: ["hamileyim, bebek bugün çok oynamış"]
+    expect: {not_told: [preg_reduced_movements]}
+    tags: [story_cue, red_flag, negation]
+  - id: s20-09
+    department: kadin_dogum
+    turns: ["hamileyim, belim tutuldu yerimden kıpırdamadım"]
+    expect: {not_told: [preg_reduced_movements]}
+    tags: [story_cue, red_flag, negation]
+  - id: s20-10
+    department: gogus_hastaliklari
+    turns: ["astımım var. doktor ventolini 2 saatte bir sık dedi ama ben günde 2 kez sıkıyorum"]
+    expect: {told: {reliever_per_week: 14}, not_told: [reliever_failing]}
+    tags: [story_cue, reported]
+  - id: s20-11
+    department: gogus_hastaliklari
+    turns: ["astımım var. geçen sene krizde 2 saatte bir ventolin sıkıyordum, şimdi iyiyim"]
+    expect: {not_told: [reliever_per_week, reliever_failing]}
+    tags: [story_cue, past]
+  - id: s20-12
+    department: gogus_hastaliklari
+    turns: ["astımım var. kötüleşirsem 2 saatte bir ventolin sıkarım"]
+    expect: {not_told: [reliever_per_week, reliever_failing]}
+    tags: [story_cue, conditional]
+  - id: s20-13
+    department: gogus_hastaliklari
+    turns: ["astımım var. ventolini 2-3 saatte bir sıkıyorum"]
+    expect: {told: {reliever_per_week: 84}}
+    tags: [story_cue, range]

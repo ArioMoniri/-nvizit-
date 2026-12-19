@@ -94,6 +94,7 @@ from onvizit_protocols.narrative_fill import (
     proxy_story,
     reply_facts_from_text,
     reply_residue,
+    story_symptom_fact,
     tightness_named,
     weight_plausible,
 )
@@ -2385,13 +2386,16 @@ class BoothService:
         dept = department_code(loaded.state) or ""
         entry = self.s.decision.get(dept) if terms.red_flag else None
         alert = False
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
         if entry is not None and terms.item_id in match_alerts(entry[0], story):
             # Only a cue the story affirms (sim review r18 M2: "bayılma falan da olmadı" is none), or one
             # whose finding is the negated verb itself ("bebek kıpırdamıyo").
             cues = alert_cues(entry[0], terms.item_id)
-            pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
             affirmed = bool(cues) and alert_fact_from_narrative(story, terms.item_id, cues, pediatric)
             alert = bool(affirmed) or negated_symptom_said(terms, story)
+        if entry is not None and not alert:
+            # Pack revision 20 (review of the build): the story told it in the reader's own forms.
+            alert = story_symptom_fact(story, terms.item_id, "", pediatric) is not None
         return replace(terms, proxy=proxied_relative(story), story_alert=alert)
 
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
@@ -2404,6 +2408,15 @@ class BoothService:
         if entry is None:
             return ()
         said = match_alerts(entry[0], text)
+        # Pack revision 20 (review of the build): a red flag of the table's alerts told in the forms its
+        # signed cues do not say ("bebek hiç kıpırdamadı"), read by code (``story_symptom_fact``).
+        dept = department_code(loaded.state) or ""
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text)
+        said += tuple(
+            i
+            for i in dict.fromkeys(i for alert in entry[0].alerts for i in alert.items)
+            if i not in said and story_symptom_fact(text, i, "", pediatric) is not None
+        )
         # Sim review r13 M6: breathlessness at rest said only of the night ("geceleri nefes alamıyorum,
         # uyanıyorum") is an episode, not a rest symptom now: it does not end the story (the question
         # is still asked in its turn).
@@ -3050,6 +3063,10 @@ class BoothService:
                     continue
                 cues = alert_cues(entry[0], item_id)
                 told = alert_fact_from_narrative(text, item_id, cues, pediatric) if cues else None
+                if told is None and cues:
+                    # Pack revision 20 (review of the build): the forms the signed cues do not say
+                    # ("bebek hiç kıpırdamadı", "bebeğin hareketleri çok azaldı"), read by code.
+                    told = story_symptom_fact(text, item_id, before, pediatric)
                 if told is not None:
                     found = [*found, told]
         return [

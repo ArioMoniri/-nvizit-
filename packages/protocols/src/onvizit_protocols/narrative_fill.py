@@ -50,8 +50,15 @@ from typing import TYPE_CHECKING, Any
 
 from .answer_support import TR_AFFIRM_VERB, fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CONTACT_CODES, CUE_STEMS, RED_FLAG_CUES, fever_simile_spans, term_word
-from .normalise_tr import cue_forms, normalise_tr
+from .item_vocab import (
+    CONTACT_CODES,
+    CUE_STEMS,
+    RED_FLAG_CUES,
+    STORY_SYMPTOM_CONTEXT,
+    fever_simile_spans,
+    term_word,
+)
+from .normalise_tr import cue_forms, normalise_tr, stem_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -64,6 +71,7 @@ from .understand import (
     parse_duration,
     reported_speech,
     strip_said_words,
+    symptom_clause_said,
     symptom_negative,
     tokens,
     yes_no_reply,
@@ -100,6 +108,7 @@ __all__ = [
     "MEDICINES_ITEM",
     "age_from_narrative",
     "alert_fact_from_narrative",
+    "story_symptom_fact",
     "medicine_facts_from_narrative",
     "medicine_list_from_reply",
     "medicine_names_from_reply",
@@ -2515,16 +2524,55 @@ def _reliever_rate(words: list[str]) -> int | None:
     """Sim review r22 C14: the puffs a week of a reliever used "every N hours", or None; None too above
     the item's bound ("saatte bir": asked, never guessed). Pack revision 20 (sign-off item 4): counted
     over 24 hours ("2 saatte bi sıkıyorum": 7 × 24 / 2 = 84, the signed threshold as its comment
-    defines it)."""
+    defines it). Review of the build: a range is read on its frequent end ("2-3 saatte bir": every two
+    hours, as a count is read on its higher end), and only the patient's use now is a rate
+    (``_rate_not_now``)."""
+    if _rate_not_now(words):
+        return None
     for k, w in enumerate(words):
         if w != "saatte" or k == 0 or k + 1 >= len(words) or words[k + 1] not in ("bir", "bi", "1"):
             continue
-        hours = next((n.value for n in _numbers(words[:k]) if n.end == k and not n.typo), None)
-        if hours is None or hours <= 0:
+        nums = [n for n in _numbers(words[:k]) if not n.typo]
+        last = next((n for n in nums if n.end == k), None)
+        if last is None or last.value <= 0:
             return None
+        low = next((n for n in nums if n.end == last.start and 0 < n.value < last.value), None)
+        hours = low.value if low is not None else last.value
         value = round(7 * _RATE_HOURS / hours)
         return value if value <= _RELIEVER_MAX else None
     return None
+
+
+#: Pack revision 20 (review of the build): a rate that is not what the patient does now. Someone's advice
+#: ("doktor 2 saatte bir sık dedi"): a prescriber word with a verb of saying or prescribing.
+_PRESCRIBER = ("doktor", "doktur", "hekim", "hoca", "eczaci", "hemsire")
+_SAID_SO = re.compile(r"^(?:de(?:di|mis|r)\w*|diyo\w*|soyle\w*|oner\w*|yaz(?:di|mis)\w*|tembih\w*)$")
+#: The past ("geçen sene krizde … sıkıyordum", "sıkardım o zaman").
+_LAST = frozenset({"gecen", "gecenlerde", "evvelki", "onceki"})
+_PAST_SPAN = ("sene", "yil", "ay", "kis", "yaz", "bahar", "sonbahar", "kriz", "atak")
+_PAST_HABIT = re.compile(r"^\w{2,}(?:[iu]yor|[iu]yo)(?:d[iu]|mus|mis)\w*$")
+#: A condition ("kötüleşirsem … sıkarım", "nefesim daralırsa", "gerekirse").
+_IF_VERB = re.compile(r"^\w{3,}(?:[aeiu]?rs[ae]|[dt][iu]ys[ae]|m[ae]zs[ae])(?:m|n|k|niz|lar|ler)?$")
+#: The relief, not the use ("sıkınca 2 saatte bir rahatlıyorum", "2 saatte bir açılıyor").
+_RELIEF_VERB = ("rahatl", "ferahl", "duzel")
+
+
+def _rate_not_now(words: list[str]) -> bool:
+    """Pack revision 20 (review of the build): is the rate of this clause ("2 saatte bir") someone's
+    advice ("doktor … sık dedi"), the past ("geçen sene … sıkıyordum"), a condition ("kötüleşirsem …
+    sıkarım") or the relief ("sıkınca … rahatlıyorum") and so no count of the reliever used now? With
+    84 a week for "2 saatte bir" (sign-off item 4) such a clause would pre-alert the staff for a patient
+    who uses it twice a day."""
+    if any(w.startswith(_PRESCRIBER) for w in words) and any(_SAID_SO.match(w) for w in words):
+        return True
+    past = any(
+        a in _LAST and b.startswith(_PAST_SPAN) for a, b in zip(words, words[1:], strict=False)
+    ) or any(_PAST_HABIT.match(w) for w in words)
+    if past and not any(w in _NOW_WORDS for w in words):
+        return True
+    if any(_IF_VERB.match(w) for w in words):
+        return True
+    return any(w.startswith(_RELIEF_VERB) and not tr_negative_verb(w) for w in words)
 
 
 def _inhaler_named(words: list[str]) -> bool:
@@ -3220,8 +3268,8 @@ def _weight_gain_words(words: list[str]) -> bool:
 
 def _reliever_often(words: list[str]) -> bool:
     """The reliever used every 4 hours or more often ("2 saatte bir sıkıyorum"), sim review r21 C3."""
-    if not any(w.startswith(_INHALER_USE) for w in words):
-        return False
+    if not any(w.startswith(_INHALER_USE) for w in words) or _rate_not_now(words):
+        return False  # pack revision 20 (review of the build): advice, the past or a condition is no use now
     for k, w in enumerate(words):
         if w == "saatte" and k + 1 < len(words) and words[k + 1] in ("bir", "1"):
             return k == 0 or words[k - 1] in _HOURS_BACK or not words[k - 1].isdigit()
@@ -3727,7 +3775,7 @@ def _alert_said(
     for phrase in phrases:
         n = len(phrase)
         at = [
-            i for i in range(len(words) - n + 1) if all(words[i + k].startswith(phrase[k]) for k in range(n))
+            i for i in range(len(words) - n + 1) if all(stem_said(words[i + k], phrase[k]) for k in range(n))
         ]
         # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
         # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said
@@ -3742,6 +3790,45 @@ def _alert_said(
             if not _cue_denied(words, i, n):
                 return True
     return False
+
+
+def story_symptom_fact(
+    text: str, item_id: str, before: str = "", pediatric: bool = False
+) -> tuple[str, str, int, int] | None:
+    """Pack revision 20 (review of the build), the story's second layer beside the signed table cues:
+    ``(item_id, "yes", start, end)`` for the first own clause of ``text`` that says the red flag's
+    symptom in the reader's own forms (``item_vocab.NEGATED_SYMPTOM_CUES``: "bebek hiç kıpırdamadı",
+    "bebeğin hareketleri çok azaldı", "bebekte hareket yok", "bebek az kıpırdıyor"), not denied, asked
+    about, feared or reported. Only where the words name whose symptom it is
+    (``item_vocab.STORY_SYMPTOM_CONTEXT``): the baby in the clause, or the pregnancy anywhere in the story
+    (``before`` and ``text``); never the patient's own movement ("yerimden kıpırdamadım"). A told fact
+    like the table's (``alert_fact_from_narrative``): asked first, never an answer (P2). None for an item
+    with no such context."""
+    context = STORY_SYMPTOM_CONTEXT.get(item_id)
+    if context is None:
+        return None
+    subject, condition, own_verbs = context
+    told = any(w.startswith(condition) for w in tokens(f"{before}\n{text}"))
+    for start, end, raw in _clauses(text):
+        clause = text[start:end]
+        named = any(w.startswith(subject) for w in raw)
+        if not named and not told:
+            continue
+        rest = [w for w in raw if not w.startswith(subject)]
+        if rest and _alert_clause_skipped(rest, clause, item_id, pediatric):
+            continue
+        if not pediatric and _child_named(rest):
+            continue
+        if any(w.startswith(own_verbs) and _FIRST_PERSON.search(w) for w in raw):
+            continue
+        ends_asked = clause.rstrip().endswith("?") or text[end : end + 3].lstrip().startswith("?")
+        if symptom_clause_said(item_id, raw, ends_asked=ends_asked):
+            return item_id, "yes", start, end
+    return None
+
+
+#: A first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket etmiyom", "oynamıyoruz".
+_FIRST_PERSON = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
 
 
 #: Sim review r22 C6: a rate ("2 saatte bi", "her 4 saatte bir", "yarım saatte bir", "günde 3 kere") is

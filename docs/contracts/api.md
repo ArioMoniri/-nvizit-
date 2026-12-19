@@ -196,9 +196,9 @@ the same request that recorded the deciding answer. The API then appends the eng
 `medicine_list` is answered with entries; `flag_slots` (sim review r23 M6): the red-flag items among the slots
 the core may ask, in ortopedi the signed head-injury flags after a confirmed head strike; absent in older
 logs; pack revision 20, absent in older logs: `closing_item`, the open closing question
-`red_core_anything_else`, asked once after the slots are done or `max_questions` is reached, one question
-beyond that limit, never after `red_core_ended`, its reply stored word for word and shown under
-`handoff.core`; `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
+`red_core_anything_else`, asked once after the slots are done, as the core's last question and within
+`max_questions` like every core question (a core that used the limit on its slots does not ask it), never
+after `red_core_ended`, its reply stored word for word and shown under `handoff.core`; `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
 head-injury slots once an injury is confirmed or told, or the item itself is told) and the screen becomes
 `red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,

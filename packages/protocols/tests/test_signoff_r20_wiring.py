@@ -264,20 +264,25 @@ def test_item_6_the_closing_item_is_the_signed_one_in_every_department() -> None
     assert without == {"pediatri"}
 
 
-def test_item_6_asked_once_as_the_last_core_question() -> None:
+def test_item_6_asked_once_as_the_last_core_question_inside_the_six() -> None:
+    """As approved: the last slot of the RED core. It counts against the six questions like every core
+    question; a seventh question was not approved (review of the build)."""
     log = _red(closing_item=RED_CORE_CLOSING_ITEM)
-    asked = _core(log, FULL)
-    # The six core questions as before (the limit reached), then the closing question, once.
-    assert asked[-1] == RED_CORE_CLOSING_ITEM and asked.count(RED_CORE_CLOSING_ITEM) == 1, asked
-    assert len(asked) == RED_CORE_MAX_QUESTIONS + 1, asked
-    assert asked[:-1] == _core(_red(), FULL), asked
-    # With the slots done below the limit it is the last question too.
-    short = _core(_red(closing_item=RED_CORE_CLOSING_ITEM))
-    assert short == [*_core(_red()), RED_CORE_CLOSING_ITEM] and len(short) < RED_CORE_MAX_QUESTIONS + 1
+    asked = _core(log)
+    # The slots done below the limit: the closing question is the last, once.
+    assert asked == [*_core(_red()), RED_CORE_CLOSING_ITEM], asked
+    assert asked.count(RED_CORE_CLOSING_ITEM) == 1 and len(asked) <= RED_CORE_MAX_QUESTIONS, asked
     state = ENGINE.replay(log.events)
     assert state.screen == "red" and state.rejected_events == []
     assert state.answers[RED_CORE_CLOSING_ITEM]["value"] == CORE_VALUES[RED_CORE_CLOSING_ITEM]
     assert state.red_core["asked"][-1] == RED_CORE_CLOSING_ITEM and state.red_core["item_id"] is None
+
+
+def test_item_6_never_a_seventh_question() -> None:
+    """A core that used its six questions on the slots (the lists asked too) does not ask it."""
+    full = _core(_red(closing_item=RED_CORE_CLOSING_ITEM), FULL)
+    assert full == _core(_red(), FULL) and len(full) == RED_CORE_MAX_QUESTIONS, full
+    assert RED_CORE_CLOSING_ITEM not in full
 
 
 def test_item_6_the_question_is_the_signed_text() -> None:
@@ -285,7 +290,9 @@ def test_item_6_the_question_is_the_signed_text() -> None:
     for _ in range(RED_CORE_MAX_QUESTIONS):
         state = ENGINE.replay(log.events)
         item = state.question["item_id"]
-        log.answer(item, {**CORE_VALUES, **FULL}.get(item, "no"))
+        if item == RED_CORE_CLOSING_ITEM:
+            break
+        log.answer(item, CORE_VALUES.get(item, "no"))
     q = ENGINE.replay(log.events).question
     assert (q["item_id"], q["kind"], q["text_tr"]) == (RED_CORE_CLOSING_ITEM, "free_text", CLOSING)
     assert q["clip_sha256"] == REG.pack("dahiliye").clips[f"item:{RED_CORE_CLOSING_ITEM}:text"].sha256
@@ -327,7 +334,7 @@ def test_item_6_a_log_that_names_no_closing_item_replays_as_it_was() -> None:
 
 @pytest.mark.parametrize("named", ["severe_bleeding", "age_years", "no_such_item", "on_blood_thinner"])
 def test_item_6_only_a_core_only_item_can_close_the_core(named: str) -> None:
-    """The event cannot make any other item (a red flag, a derived marker) a seventh question."""
+    """The event cannot make any other item (a red flag, a derived marker) the closing question."""
     assert _core(_red(closing_item=named), FULL) == _core(_red(), FULL)
     assert _core(_red(closing_item=named)) == _core(_red())
 
@@ -556,8 +563,9 @@ def test_c1_a_red_rule_input_that_is_no_red_flag_is_allowed() -> None:
 
 def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_packs() -> None:
     """The booth (apps/patient-web) reads a yes/no answer back with the item's signed label and the signed
-    ending, but for the 28 labels the owner's read-through marked: those keep the old form. Every id of
-    that list is a yes/no item of a pack, and the sign-off record lists the same 28."""
+    ending, but for the 28 labels the build left in the old form (its own choice: the owner's read-through
+    of the labels has not happened yet). Every id of that list is a yes/no item of a pack, and the sign-off
+    record lists the same 28 and, for the owner, all 198 labels in the frame."""
     import re
 
     root = Path(__file__).resolve().parents[3]
@@ -573,3 +581,16 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     assert set(re.findall(r"`([a-z0-9_]+)`", line)) == set(ids)
     # The round-23 flag reads in the new frame.
     assert "preg_reduced_movements" not in ids and "preg_reduced_movements" in yes_no
+    # The record claims no owner read-through and gives the owner every yes/no label in the frame.
+    assert "owner check found" not in record and "has not happened" in record
+    rows = [ln for ln in record.splitlines() if re.match(r"^\| `[a-z0-9_]+` \| (?:red flag)? ?\| Yani ", ln)]
+    labelled = {
+        (i, item.label_tr)
+        for d in REG.departments()
+        for i, item in REG.pack(d.code).items.items()
+        if item.kind == "yes_no"
+    }
+    assert len(rows) == len(labelled) == 198
+    assert {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows} == {i for i, _ in labelled}  # type: ignore[union-attr]
+    kept = {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows if "old form kept by the build" in ln}  # type: ignore[union-attr]
+    assert kept == set(ids)
