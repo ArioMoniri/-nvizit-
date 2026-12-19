@@ -12,7 +12,8 @@ machine with PostgreSQL and nothing else. The cloud profile (`cloud`, the defaul
 
 ## Configuration
 
-`onvizit.example.toml` is the example. Environment variables win over the file. Keep the database
+`onvizit.example.toml` is the example (the `[access]`, `[gateway]` and `[tls]` sections are for the two
+gateways, see `services/gateway/README.md`). Environment variables win over the file. Keep the database
 password (`ONVIZIT_DATABASE_PASSWORD`) and the internal tokens in a separate owner-only environment file.
 
 ## Key files
