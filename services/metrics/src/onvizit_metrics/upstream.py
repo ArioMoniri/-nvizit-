@@ -233,20 +233,6 @@ class Internal:
             self._c, f"{self._base}{path}", self._name, params=params or {}, headers=self._headers(user_token)
         )
 
-    async def get_text(self, path: str, *, user_token: str | None = None) -> str:
-        try:
-            r = await self._c.get(f"{self._base}{path}", headers=self._headers(user_token))
-        except httpx.HTTPError as exc:
-            raise UpstreamError(
-                f"{self._name}_unreachable",
-                f"{_LABEL_TR.get(self._name, self._name)} kaynağına ulaşılamadı.",
-                source=self._name,
-                reason="unreachable",
-            ) from exc
-        if r.status_code >= 400:
-            raise _http_error(self._name, r)
-        return r.text
-
     async def get_bytes(self, path: str, *, user_token: str | None = None) -> tuple[bytes, str]:
         """(body, content type) of a binary GET; refusals are raised like :meth:`send`'s."""
         try:
