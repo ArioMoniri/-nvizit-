@@ -66,6 +66,7 @@ __all__ = [
     "note_text",
     "sentence_for",
     "sentence_record",
+    "sheet_lines",
     "story_text",
     "template_sentences",
     "tidy_story_text",
@@ -1468,6 +1469,22 @@ def fact_sheet(
         for line in lines
     ]
     return {"facts": facts, "templates": templates}
+
+
+def sheet_lines(sheet: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The signed template sentences of a :func:`fact_sheet`, plus the generic signed
+    "<label>: <value>." for a fact none of them states: every confirmed fact has a sentence."""
+    stated = {i for t in sheet["templates"] for i in t["fact_ids"]}
+    generic = [
+        {
+            "fact_ids": [f["id"]],
+            "step": "other",
+            "text": f"{f['label_tr'].strip().rstrip('.:') or 'Bilgi'}: {f['value_tr'].strip().rstrip('.')}.",
+        }
+        for f in sheet["facts"]
+        if f["id"] not in stated
+    ]
+    return [*sheet["templates"], *generic]
 
 
 def sentence_record(

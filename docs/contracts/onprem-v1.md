@@ -1163,7 +1163,9 @@ Keys under `_onvizit` are ours; a form filler ignores them.
     },
     "used_previous_context": true,
     "written_at": "2026-12-19T09:41:10+03:00",
-    "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"}
+    "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"},
+    "language": "tr",
+    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}]
   }
 }
 ```
