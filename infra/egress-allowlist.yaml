@@ -60,3 +60,7 @@ identifiers:
     reason: SIL Open Font License text shipped with bundled fonts.
   - host: github.com
     reason: Licence attribution in bundled font files.
+  - host: json-schema.org
+    reason: JSON Schema dialect identifier ($schema) in generated schemas; never fetched.
+  - host: onvizit.invalid
+    reason: Reserved-TLD identifier ($id) of the generated pre-visit content schema; never fetched.

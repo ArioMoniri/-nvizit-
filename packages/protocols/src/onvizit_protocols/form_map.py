@@ -13,7 +13,11 @@ Rules the builder keeps and the validator enforces:
 * an onset without a count leaves the start date empty and lists it as owed: a date is never
   invented. The one exception is the same-day category ("today"), where the start date is the visit
   date itself and nothing else;
-* the diagnosis rows and the diagnosis code field are always empty.
+* the diagnosis rows and the diagnosis code field are always empty;
+* a multi-choice value is in the form's own option order, so the same answers always give the same
+  JSON whatever order the patient named them in;
+* what the form has no place for is a sentence under one of the story field's fixed sub-headings,
+  and only when the story does not state that fact already.
 
 Nothing here logs, and a :class:`Problem` carries a code and a path, never a value.
 """
@@ -23,7 +27,7 @@ from __future__ import annotations
 import calendar
 import math
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -32,11 +36,19 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from .story import CATEGORY, NOTE_HEADINGS
+
 SCHEMA_ID = "onvizit.previsit/1"
 EXTRAS_KEY = "_onvizit"
-SOURCE_STATUSES = frozenset({"answered", "told_confirmed", "derived", "model"})
+SOURCE_STATUSES = frozenset({"answered", "told_confirmed", "derived", "model", "template"})
+#: A "don't know" is an answer, not an option code: it fills nothing and is not a gap of the map.
+NOT_OPTIONS = frozenset({"unknown"})
+#: The length of a field that takes the patient's own words for an "other" answer, where the map gives
+#: the field none: what a patient said is never written whole into a field without a bound.
+OTHER_TEXT_MAX = 200
 
 _CODE = re.compile(r"[a-z0-9_]{1,48}")
+_VERSION = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 _DIGITS = re.compile(r"[0-9]{1,6}")
 _COUNT = re.compile(r"[1-9][0-9]{0,4}")
 _DECIMAL = re.compile(r"[0-9]{1,3}(?:[.,][0-9])?")
@@ -77,7 +89,16 @@ class Condition(_Model):
 
 
 class Source(_Model):
-    rule: Literal["complaint", "story", "onset", "choice", "number", "multi", "days_ago"]
+    """Where a field's value comes from.
+
+    Besides the general form's rules, three serve department forms: ``text`` writes a text field from
+    an option code through ``values`` (the map's own text per code) or, with ``free_text``, from the
+    patient's reply on one line; ``flags`` ticks the option of every yes/no item of ``options`` that
+    was answered "yes"; ``date`` writes a date the patient gave, never one after the visit."""
+
+    rule: Literal[
+        "complaint", "story", "onset", "choice", "number", "multi", "days_ago", "text", "flags", "date"
+    ]
     item: str = ""
     slot: Literal["", "count", "unit", "date"] = ""
     values: dict[str, str] = {}
@@ -85,6 +106,9 @@ class Source(_Model):
     options: dict[str, Translation] = {}
     other_field: str = ""
     max: int = 0
+    free_text: bool = False
+    #: The story sub-heading a note of this field is filed under; empty: the item's own, else symptoms.
+    heading: Literal["", "complaint", "symptoms", "past", "medicines", "allergies", "family", "social"] = ""
 
 
 class Field(_Model):
@@ -144,17 +168,40 @@ class Declared(_Model):
     items: list[DeclaredItem]
 
 
+class Obstetric(_Model):
+    """When a visit is obstetric, so the ``fill: obstetric`` fields are filled: the department is one
+    of ``departments`` or an answer is one of ``when``, and no answer is one of ``never``."""
+
+    departments: list[str] = []
+    when: dict[str, list[str]] = {}
+    never: dict[str, list[str]] = {}
+
+
 class FieldMap(_Model):
     version: str
     status: Literal["draft", "signed"]
+    #: Department codes this map is for; empty: the general map every other department uses.
+    departments: list[str] = []
+    #: The version of the map this one was composed on (``form_maps.compose``); empty for a whole map.
+    base: str = ""
     parts: list[Part]
     onset: Onset
     diagnosis: Diagnosis
     declared: Declared
+    obstetric: Obstetric | None = None
 
     def fields(self) -> Iterator[Field]:
         for part in self.parts:
             yield from part.fields
+
+
+def text_limit(field: Field, field_map: FieldMap) -> int | None:
+    """The most characters ``field`` may hold: the map's own ``max_length``, or :data:`OTHER_TEXT_MAX`
+    for a field that takes the patient's words for an "other" answer; None for no bound."""
+    if field.max_length is not None:
+        return field.max_length
+    takes_words = any(f.source is not None and f.source.other_field == field.id for f in field_map.fields())
+    return OTHER_TEXT_MAX if takes_words else None
 
 
 @dataclass(frozen=True)
@@ -187,14 +234,23 @@ def loads(text: str) -> FieldMap:
     except yaml.YAMLError:
         raise FieldMapError("the field map is not YAML") from None
     except ValidationError as exc:
-        where = sorted(
-            {".".join(str(step) for step in error["loc"]) + ": " + error["type"] for error in exc.errors()}
-        )
-        raise FieldMapError("the field map does not have the neutral shape: " + "; ".join(where)) from None
+        raise shape_error(exc) from None
+    return check(field_map)
+
+
+def check(field_map: FieldMap) -> FieldMap:
+    """``field_map`` itself when it is a consistent neutral map; :class:`FieldMapError` otherwise."""
     problems = _map_problems(field_map)
     if problems:
         raise FieldMapError("; ".join(problems))
     return field_map
+
+
+def shape_error(exc: ValidationError) -> FieldMapError:
+    where = sorted(
+        {".".join(str(step) for step in error["loc"]) + ": " + error["type"] for error in exc.errors()}
+    )
+    return FieldMapError("the field map does not have the neutral shape: " + "; ".join(where))
 
 
 def _strings(node: Any) -> Iterator[str]:
@@ -237,6 +293,15 @@ _RULE_FITS: dict[str, _RuleCheck] = {
         and _other_ok(s.other_field, by_id)
     ),
     "days_ago": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item) and s.max > 0,
+    "text": lambda f, s, allowed, by_id: f.kind == "text" and bool(s.item) and s.free_text != bool(s.values),
+    "flags": lambda f, s, allowed, by_id: (
+        f.kind == "multi"
+        and not s.item
+        and bool(s.options)
+        and {t.value for t in s.options.values()} <= allowed
+        and not any(t.text for t in s.options.values())
+    ),
+    "date": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item),
 }
 
 
@@ -316,6 +381,11 @@ def _map_problems(field_map: FieldMap) -> list[str]:
         out.append("onset categories: each is a count (with its unit unless zero) or a text")
     if not field_map.diagnosis.versions:
         out.append("diagnosis: no ICD version listed")
+    if not _VERSION.fullmatch(field_map.version):
+        out.append("version must be a short name of lower-case letters, digits, dash and dot")
+    codes = field_map.departments
+    if not all(_CODE.fullmatch(code) for code in codes) or len(set(codes)) != len(codes):
+        out.append("departments must be department codes, each once")
     return out
 
 
@@ -324,7 +394,9 @@ def _map_problems(field_map: FieldMap) -> list[str]:
 
 def _codes(value: Any) -> list[str]:
     raw = [value] if isinstance(value, str) else value if isinstance(value, list | tuple) else []
-    return [code for code in raw if isinstance(code, str) and _CODE.fullmatch(code)]
+    return [
+        code for code in raw if isinstance(code, str) and _CODE.fullmatch(code) and code not in NOT_OPTIONS
+    ]
 
 
 def _first(value: Any) -> str:
@@ -334,6 +406,8 @@ def _first(value: Any) -> str:
 def _as_int(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)  # the pack's number kind may hand a whole number over as 3.0
     if isinstance(value, int):
         return value if value >= 0 else None
     if isinstance(value, str) and _DIGITS.fullmatch(value):
@@ -345,8 +419,22 @@ def _declared_number(value: Any) -> str:
     if isinstance(value, bool):
         return ""
     if isinstance(value, int | float):
-        return format(value, "g") if math.isfinite(value) and 0 <= value < 1000 else ""
-    return value if isinstance(value, str) and _DECIMAL.fullmatch(value) else ""
+        return format(value, "g").replace(".", ",") if math.isfinite(value) and 0 <= value < 1000 else ""
+    return value.replace(".", ",") if isinstance(value, str) and _DECIMAL.fullmatch(value) else ""
+
+
+def _given_date(value: Any) -> date | None:
+    """A date the patient gave, as ``DD.MM.YYYY`` or ``YYYY-MM-DD``; anything else is no date."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return _parse(value) or date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _one_line(value: Any) -> str:
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 def _fold(text: str) -> str:
@@ -389,12 +477,22 @@ def _unfilled(flat: Mapping[str, Any], field_map: FieldMap) -> list[str]:
 
 
 @dataclass(frozen=True)
+class _Note:
+    step: str
+    label: str
+    text: str
+    item: str
+
+
+@dataclass(frozen=True)
 class _Onset:
     count: str = ""
     unit: str = ""
     start: str = ""
     item: str = ""
     note: str = ""
+    #: The item the unit was read from (the unit question, or the count item that implies it).
+    unit_item: str = ""
 
 
 def _resolve_onset(answers: Mapping[str, Any], field_map: FieldMap, visit: date) -> _Onset:
@@ -404,21 +502,29 @@ def _resolve_onset(answers: Mapping[str, Any], field_map: FieldMap, visit: date)
     }
     amount_unit = onset.units.get(_first(answers.get(onset.unit_item)), "")
     for item, unit in [(onset.amount_item, amount_unit), *onset.count_items.items()]:
-        count = _as_int(answers.get(item))
+        given = answers.get(item)
+        count = _as_int(given)
+        if unit and count is None and (part := _declared_number(given)):
+            # "1,5 hafta": not a count the form takes, and not to be replaced by a vaguer phrase.
+            return _Onset(note=f"{part} {labels[unit]}", item=item)
         if not count or not unit:
             continue
         if count > onset.limits[unit]:
-            return _Onset(note=f"{count} {labels[unit]}")
-        return _Onset(str(count), unit, _fmt(_back(visit, count, onset.steps[unit])), item)
+            return _Onset(note=f"{count} {labels[unit]}", item=item)
+        unit_item = onset.unit_item if item == onset.amount_item else item
+        return _Onset(
+            str(count), unit, _fmt(_back(visit, count, onset.steps[unit])), item, unit_item=unit_item
+        )
     category = onset.categories.get(_first(answers.get(onset.category_item)))
     if category is None:
         return _Onset()
+    item = onset.category_item
     if category.count is None:
-        return _Onset(note=category.text)
+        return _Onset(note=category.text, item=item)
     if not category.unit:
-        return _Onset(start=_fmt(visit), item=onset.category_item)
+        return _Onset(start=_fmt(visit), item=item)
     start = _fmt(_back(visit, category.count, onset.steps[category.unit]))
-    return _Onset(str(category.count), category.unit, start, onset.category_item)
+    return _Onset(str(category.count), category.unit, start, item, unit_item=item)
 
 
 @dataclass(frozen=True)
@@ -426,7 +532,7 @@ class _Cell:
     value: Any
     item: str = ""
     status: str = ""
-    notes: tuple[tuple[str, str], ...] = ()
+    notes: tuple[_Note, ...] = ()
     unmapped: tuple[tuple[str, str], ...] = ()
     other: tuple[str, str] = ("", "")
 
@@ -439,13 +545,60 @@ class _Context:
     placed_status: str
     onset: _Onset
     pending: dict[str, tuple[str, str]]
+    other_texts: Mapping[str, str]
+
+
+def _note(field: Field, source: Source, text: str) -> _Note:
+    return _Note(source.heading or CATEGORY.get(source.item, "symptoms"), field.label, text, source.item)
+
+
+def _in_form_order(values: Collection[str], field: Field) -> list[str]:
+    return [option.value for option in field.options if option.value in values]
+
+
+def _fill_text(field: Field, source: Source, answer: Any) -> _Cell:
+    if source.free_text:
+        text = _one_line(answer)
+        return _Cell("" if text in NOT_OPTIONS else text[: field.max_length].rstrip(), source.item)
+    codes = _codes(answer)
+    texts = dict.fromkeys(source.values[code] for code in codes if code in source.values)
+    unknown = tuple(
+        (source.item, code) for code in codes if code not in source.values and code not in source.not_written
+    )
+    return _Cell("; ".join(texts)[: field.max_length].rstrip(), source.item, unmapped=unknown)
+
+
+def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
+    values: set[str] = set()
+    texts: list[str] = []
+    unmapped: list[tuple[str, str]] = []
+    for code in _codes(ctx.answers.get(source.item)):
+        translation = source.options.get(code)
+        if translation is None:
+            if code not in source.not_written:
+                unmapped.append((source.item, code))
+            continue
+        values.add(translation.value)
+        if translation.text and translation.text not in texts:
+            texts.append(translation.text)
+    # The patient's own words for an "other" answer go beside the option, where the form has a field.
+    spoken = _one_line(ctx.other_texts.get(source.item)) if source.other_field and values else ""
+    joined = ", ".join([*texts, *([spoken] if spoken else [])])
+    notes = (_note(field, source, joined),) if joined and not source.other_field else ()
+    return _Cell(
+        _in_form_order(values, field),
+        source.item,
+        notes=notes,
+        unmapped=tuple(unmapped),
+        other=(source.other_field, joined),
+    )
 
 
 def _fill(field: Field, ctx: _Context) -> _Cell:
     source = field.source
     if source is None:
         text, item = ctx.pending.get(field.id, ("", ""))
-        return _Cell(text, item)
+        return _Cell(text[: field.max_length or OTHER_TEXT_MAX].rstrip(), item)
     answer = ctx.answers.get(source.item)
     if source.rule == "complaint":
         return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
@@ -453,7 +606,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
         return _Cell("")
     if source.rule == "onset":
         value = {"count": ctx.onset.count, "unit": ctx.onset.unit, "date": ctx.onset.start}[source.slot]
-        return _Cell(value, ctx.onset.item, "derived" if source.slot == "date" else "")
+        item = ctx.onset.unit_item if source.slot == "unit" else ctx.onset.item
+        return _Cell(value, item, "derived" if source.slot == "date" else "")
     if source.rule == "choice":
         codes = _codes(answer)
         found = {source.values[code] for code in codes if code in source.values}
@@ -468,30 +622,68 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
         if number is None:
             return _Cell("")
         if number > source.max:
-            return _Cell("", notes=((field.label, str(number)),))
+            return _Cell("", notes=(_note(field, source, str(number)),))
         return _Cell(str(number), source.item)
     if source.rule == "days_ago":
         days = _as_int(answer)
         if days is None or days > source.max:
             return _Cell("")
         return _Cell(_fmt(ctx.visit - timedelta(days=days)), source.item)
-    values: list[str] = []
-    texts: list[str] = []
-    unmapped: list[tuple[str, str]] = []
-    for code in _codes(answer):
-        translation = source.options.get(code)
-        if translation is None:
-            unmapped.append((source.item, code))
-            continue
-        if translation.value not in values:
-            values.append(translation.value)
-        if translation.text and translation.text not in texts:
-            texts.append(translation.text)
-    joined = ", ".join(texts)
-    notes = ((field.label, joined),) if joined and not source.other_field else ()
-    return _Cell(
-        values, source.item, notes=notes, unmapped=tuple(unmapped), other=(source.other_field, joined)
+    if source.rule == "text":
+        return _fill_text(field, source, answer)
+    if source.rule == "date":
+        day = _given_date(answer)
+        return _Cell("" if day is None or day > ctx.visit else _fmt(day), source.item)
+    if source.rule == "flags":
+        said = [(item, t.value) for item, t in source.options.items() if ctx.answers.get(item) == "yes"]
+        return _Cell(_in_form_order({value for _, value in said}, field), said[0][0] if said else "")
+    return _fill_multi(field, source, ctx)
+
+
+def _carried(story: str, sentence: str) -> bool:
+    """Whether a line of ``story`` holds ``sentence`` as a whole sentence. Looking for the bare text
+    would let any story that happens to hold the same digits or word swallow the answer."""
+    wanted = re.escape(_fold(sentence.rstrip(".")))
+    return re.search(rf"(?m)(?:^|\s){wanted}\s*(?:\.|$)", _fold(story)) is not None
+
+
+def _file(story: str, heading: str, sentence: str) -> str:
+    """``story`` with ``sentence`` under ``heading``: on that heading's line, or on a new line at the
+    heading's place in the fixed order when the story has none."""
+    order = list(dict.fromkeys(NOTE_HEADINGS.values()))
+    lines = story.splitlines()
+
+    def head(line: str) -> str:
+        return line.split(":", 1)[0].strip() if ":" in line else ""
+
+    for n, line in enumerate(lines):
+        if head(line) == heading:
+            lines[n] = f"{line.rstrip()} {sentence}"
+            return "\n".join(lines)
+    rank = order.index(heading) if heading in order else len(order)
+    at = max(
+        (
+            n + 1
+            for n, line in enumerate(lines)
+            if (order.index(head(line)) if head(line) in order else -1) <= rank
+        ),
+        default=0,
     )
+    lines.insert(at, f"{heading}: {sentence}")
+    return "\n".join(lines)
+
+
+def obstetric_visit(answers: Mapping[str, Any], department: str, field_map: FieldMap) -> bool:
+    """Whether the ``fill: obstetric`` fields are filled for this visit, by the map's own rule. A map
+    without the rule never fills them."""
+    rule = field_map.obstetric
+    if rule is None:
+        return False
+
+    def holds(table: Mapping[str, list[str]]) -> bool:
+        return any(set(_codes(answers.get(item))) & set(codes) for item, codes in table.items())
+
+    return not holds(rule.never) and (department in rule.departments or holds(rule.when))
 
 
 def build_form(
@@ -505,22 +697,26 @@ def build_form(
     statuses: Mapping[str, str] | None = None,
     placed_status: str = "model",
     icd_version: str = "11",
+    stated: Collection[str] = (),
+    other_texts: Mapping[str, str] | None = None,
 ) -> FormBuild:
     """Form JSON from confirmed answers.
 
     `answers` maps a booth item id to its confirmed coded value: an option code, a list of option
     codes, ``"yes"``/``"no"`` or a number. `complaint` and `story` are the two written texts, already
     validated by their own stage; they are only placed. `obstetric` says the obstetric module ran.
-    `statuses` says how an item was confirmed (default ``answered``).
+    `statuses` says how an item was confirmed (default ``answered``). `stated` names the items the
+    story text already states: nothing is added to the story for them. `other_texts` holds the
+    patient's own words for an item's "other" answer.
     """
     if icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
     onset = _resolve_onset(answers, field_map, visit_date)
-    ctx = _Context(answers, visit_date, complaint, placed_status, onset, {})
+    ctx = _Context(answers, visit_date, complaint, placed_status, onset, {}, other_texts or {})
     flat: dict[str, Any] = {}
     sources: dict[str, dict[str, str]] = {}
-    notes: list[tuple[str, str]] = [(field_map.onset.note_label, onset.note)] if onset.note else []
+    notes = [_Note("complaint", field_map.onset.note_label, onset.note, onset.item)] if onset.note else []
     unmapped: set[tuple[str, str]] = set()
     content: dict[str, Any] = {"schema": SCHEMA_ID, "form_map_version": field_map.version}
     for part in field_map.parts:
@@ -544,22 +740,30 @@ def build_form(
                     "status": cell.status or how.get(cell.item, "answered"),
                 }
 
-    # A note is left out only when the story already carries that whole line. Looking for the bare
-    # text would let any story that happens to hold the same digits or word swallow the answer.
-    carried = {_fold(row.strip()) for row in story.splitlines()}
-    added = [row for label, text in notes if _fold(row := f"{label}: {text}") not in carried]
+    # What the form has no place for is a sentence under its fixed sub-heading, unless the story states
+    # that fact already (`stated`) or carries the very sentence.
+    text = story.strip()
+    added: list[str] = []
+    for note in notes:
+        sentence = f"{note.label}: {note.text}."
+        if note.item not in stated and not _carried(text, sentence):
+            text = _file(text, NOTE_HEADINGS[note.step], sentence)
+            added.append(sentence)
     declared = [
         f"{entry.label} {number} {entry.unit}"
         for entry in field_map.declared.items
-        if (number := _declared_number(answers.get(entry.item)))
+        if entry.item not in stated and (number := _declared_number(answers.get(entry.item)))
     ]
-    line = f"{field_map.declared.heading}: {', '.join(declared)} {field_map.declared.suffix}."
-    if declared and line not in story:
-        added.append(line)
+    if declared:
+        sentence = f"{', '.join(declared)} {field_map.declared.suffix}."
+        sentence = ("İ" if sentence[0] == "i" else sentence[0].upper()) + sentence[1:]
+        if not _carried(text, sentence):
+            text = _file(text, field_map.declared.heading, sentence)
+            added.append(sentence)
     story_part, story_field = next(
         (p.id, f.id) for p in field_map.parts for f in p.fields if _rule(f)[0] == "story"
     )
-    content[story_part][story_field] = "\n".join(filter(None, [story.strip(), *added]))
+    content[story_part][story_field] = text
 
     diagnosis = field_map.diagnosis
     content[diagnosis.part] = {
@@ -574,7 +778,9 @@ def build_form(
 # ---------------------------------------------------------------- validating
 
 
-def _value_problems(field: Field, value: Any, flat: dict[str, Any], visit: date | None) -> list[str]:
+def _value_problems(
+    field: Field, value: Any, flat: dict[str, Any], visit: date | None, limit: int | None
+) -> list[str]:
     if field.kind == "multi":
         if not (isinstance(value, list) and all(isinstance(entry, str) for entry in value)):
             return ["wrong_type"]
@@ -606,7 +812,7 @@ def _value_problems(field: Field, value: Any, flat: dict[str, Any], visit: date 
         elif visit is not None and day > visit:
             out.append("future_date")
     else:
-        if field.max_length is not None and len(value) > field.max_length:
+        if limit is not None and len(value) > limit:
             out.append("too_long")
         if _rule(field)[0] == "number" and not _DIGITS.fullmatch(value):
             out.append("not_a_number")
@@ -725,7 +931,11 @@ def validate(
             if field.id not in block:
                 out.append(Problem("missing_field", path))
                 continue
-            out += [Problem(code, path) for code in _value_problems(field, block[field.id], flat, visit_date)]
+            limit = text_limit(field, field_map)
+            out += [
+                Problem(code, path)
+                for code in _value_problems(field, block[field.id], flat, visit_date, limit)
+            ]
     out += _onset_problems(field_map, flat, visit_date)
     out += _diagnosis_problems(content.get(field_map.diagnosis.part), field_map.diagnosis)
     out += _extras_problems(content.get(EXTRAS_KEY), flat, field_map)

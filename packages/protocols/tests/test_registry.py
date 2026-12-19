@@ -54,3 +54,19 @@ def test_duplicate_department_code_rejected(tmp_path: Path) -> None:
 def test_empty_directory_rejected(tmp_path: Path) -> None:
     with pytest.raises(PackCompileError, match="no department packs"):
         PackRegistry.load(tmp_path)
+
+
+def test_a_department_code_or_name_in_another_spelling_finds_its_own_pack() -> None:
+    """A department written in capitals, with a stray space or by its display name must not silently
+    get the general question set; only a department that has no pack does."""
+    from conftest import REPO_PACKS
+
+    repo = PackRegistry.load(REPO_PACKS)
+    for spelling in ("kardiyoloji", "KARDIYOLOJI", "Kardiyoloji", " kardiyoloji ", "KARDİYOLOJİ"):
+        assert repo.resolve(spelling) == "kardiyoloji"
+    assert repo.resolve("Göğüs Hastalıkları") == "gogus_hastaliklari"
+    assert repo.resolve("gogus-hastaliklari") == "gogus_hastaliklari"
+    assert repo.resolve("Kulak Burun Boğaz") == "kulak_burun_bogaz"
+    for unknown in ("Nükleer Tıp", "4700", "", "kardiyo"):
+        assert repo.resolve(unknown) == "genel"
+    assert not repo.has("KARDIYOLOJI")  # has() stays exact: it is the pack code that is stored

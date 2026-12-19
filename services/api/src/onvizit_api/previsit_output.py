@@ -1,0 +1,212 @@
+"""What a finished interview writes to the pre-visit row: the form JSON, its page and the patient story.
+
+The one path from confirmed answers to ``previsit_store.write`` (docs/contracts/onprem-v1.md, sections
+3.1 and 10). :func:`build` joins the pure steps of ``onvizit_protocols.previsit``: the texts of
+``model_text.note_and_story`` are placed with the department's field map, the ``_onvizit`` block is
+added, the result is checked and the page is rendered from it. :func:`write_output` is the only way
+the pair reaches the row: it checks again that the page was rendered from that very content and that
+the content agrees with the row's red column, so a page and a JSON that do not belong together, or a
+content that has not passed the check, cannot be written.
+
+Nothing here logs a value: a refusal carries problem codes and field paths only.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from typing import Any
+
+from onvizit_protocols import form_map, previsit, previsit_html
+from onvizit_protocols.compiler import CompiledPack
+from onvizit_protocols.form_map import FieldMap, Problem
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from onvizit_api import previsit_store
+from onvizit_api.anonymise import scrub_for_record
+from onvizit_api.canonical import canonical_json, sha256_hex
+
+__all__ = ["Output", "OutputRefused", "build", "header", "page_content_sha256", "write_output"]
+
+_SEX = {"F": "Kadın", "M": "Erkek"}
+_META = re.compile(rf'<meta name="{previsit_html.META_CONTENT}" content="([0-9a-f]{{64}})">')
+
+
+class OutputRefused(ValueError):
+    """The content or its page may not be written. Carries codes and paths, never a value."""
+
+    def __init__(self, problems: Sequence[Problem]) -> None:
+        self.problems = tuple(problems)
+        super().__init__(", ".join(f"{p.code}@{p.path}" for p in self.problems))
+
+
+@dataclass(frozen=True)
+class Output:
+    content: dict[str, Any]
+    html: str
+    patient_story: str
+    content_sha256: str
+    red: bool
+    #: (item, option code) pairs the map has no rule for: a gap of the map to report, never a guess.
+    unmapped: tuple[tuple[str, str], ...]
+
+
+def header(
+    identifiers: Mapping[str, Any] | None,
+    *,
+    department: str | None,
+    doctor: str | None,
+    appointment_time: time | None,
+) -> dict[str, str]:
+    """The identity lines of the page from the row's own columns (contract section 4.1). Never the TC."""
+    patient = (identifiers or {}).get("patient")
+    patient = patient if isinstance(patient, Mapping) else {}
+    name = " ".join(str(patient[k]) for k in ("first_name", "last_name") if patient.get(k))
+    age = patient.get("age_years")
+    return {
+        "name": name,
+        "age": str(age) if isinstance(age, int) and not isinstance(age, bool) else "",
+        "sex": _SEX.get(str(patient.get("sex")), ""),
+        "department": department or "",
+        "doctor": doctor or "",
+        "appointment_time": appointment_time.strftime("%H:%M") if appointment_time is not None else "",
+    }
+
+
+def _for_record(inputs: previsit.Inputs, field_map: FieldMap, identifiers: Sequence[str]) -> previsit.Inputs:
+    """``inputs`` with the patient's own words scrubbed as the sentences are: the words for an "other"
+    answer and every reply a map places as free text reach a form field directly, so they get the scrub
+    of the record before a field is filled. A medicine or allergy reply keeps its numbers (a dose)."""
+
+    def kept(item: str, text: str) -> str:
+        return scrub_for_record(text, identifiers, keep_numbers=previsit.states_a_dose([item]))
+
+    free = {f.source.item for f in field_map.fields() if f.source is not None and f.source.free_text}
+    values = {
+        item: kept(item, value) if item in free and isinstance(value, str) else value
+        for item, value in inputs.values.items()
+    }
+    other = {item: kept(item, text) for item, text in inputs.other_texts.items()}
+    return previsit.Inputs(values, inputs.statuses, other)
+
+
+def build(
+    *,
+    pack: CompiledPack,
+    field_map: FieldMap,
+    answers: Mapping[str, Mapping[str, Any]],
+    sheets: previsit.Sheets,
+    texts: Mapping[str, Mapping[str, Any]],
+    visit_date: date,
+    written_at: datetime,
+    page_header: Mapping[str, str],
+    language: str = "tr",
+    requested_department: str = "",
+    red: Sequence[Mapping[str, Any]] | None = None,
+    approved_at: datetime | None = None,
+    respondent: str = "patient",
+    used_previous_context: bool = False,
+    followups: Sequence[Mapping[str, Any]] = (),
+    icd_suggestions: Mapping[str, Any] | None = None,
+    icd_version: str = "11",
+    identifiers: Sequence[str] = (),
+) -> Output:
+    """The row's content, page and patient story for one finished interview.
+
+    ``sheets`` are ``previsit.sheets`` of the same ``answers`` and ``texts`` the result of
+    ``model_text.note_and_story`` for them. ``red`` holds the red sources recorded when a rule fired;
+    left out, they are read from the signed RED rules on the confirmed answers. ``identifiers`` are the
+    patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
+    masked in the patient's own words before they fill a field. Raises
+    :class:`OutputRefused` when the result breaks a promise of the contract."""
+    note, story = texts["note"], texts["story"]
+    inputs = previsit.build_inputs(answers)
+    placed = _for_record(inputs, field_map, identifiers)
+    built = form_map.build_form(
+        placed.values,
+        visit_date=visit_date,
+        field_map=field_map,
+        complaint=str(note["yakinma"]["text"]),
+        story=str(note["oyku"]),
+        obstetric=form_map.obstetric_visit(inputs.values, pack.department_code, field_map),
+        statuses=placed.statuses,
+        placed_status="template" if note["yakinma"].get("origin") == "template" else "model",
+        icd_version=icd_version,
+        stated={item for sentence in note["sentences"] for item in sentence["fact_ids"]},
+        other_texts=placed.other_texts,
+    )
+    sources = list(red) if red is not None else previsit.red_sources(pack, inputs.values, written_at)
+    content = previsit.content(
+        built,
+        pack=pack,
+        language=language,
+        written_at=written_at,
+        red=sources,
+        rows=sheets.rows,
+        requested_department=requested_department,
+        note=note.get("note"),
+        story_sha256=str(story["story_sha256"]),
+        approved_at=approved_at,
+        respondent=respondent,
+        used_previous_context=used_previous_context,
+        followups=followups,
+        icd_suggestions=icd_suggestions,
+    )
+    problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
+    if problems:
+        raise OutputRefused(problems)
+    digest = sha256_hex(canonical_json(content))
+    html = previsit_html.render(content, field_map, page_header, content_sha256=digest)
+    return Output(content, html, str(story["text"]), digest, bool(sources), built.unmapped)
+
+
+def page_content_sha256(html: str) -> str | None:
+    """The content hash a page says it was rendered from; None when it carries none or more than one."""
+    found = _META.findall(html)
+    return found[0] if len(found) == 1 else None
+
+
+async def write_output(
+    db: AsyncSession,
+    previsit_id: uuid.UUID,
+    session_id: uuid.UUID,
+    output: Output,
+    *,
+    field_map: FieldMap,
+    visit_date: date,
+    approved_at: datetime | None = None,
+    change_kind: str | None = None,
+    research_refs: dict[str, Any] | None = None,
+    now: datetime | None = None,
+) -> previsit_store.WriteResult:
+    """Write ``output`` as the row's next revision, in the caller's transaction.
+
+    Refused (:class:`OutputRefused`) when the page was not rendered from this content, when the content
+    does not pass ``previsit.problems`` for ``field_map``, or when the row is already red and the
+    content does not say so (red is latched: the JSON mirrors the column)."""
+    digest = sha256_hex(canonical_json(output.content))
+    if page_content_sha256(output.html) != digest:
+        raise OutputRefused([Problem("page_not_of_content", "html")])
+    row = await previsit_store.read(db, previsit_id)
+    red = output.content[form_map.EXTRAS_KEY]["red"]["value"] is True
+    problems = previsit.problems(
+        output.content, field_map, visit_date=visit_date, red_column=True if row.red else None
+    )
+    if problems:
+        raise OutputRefused(problems)
+    return await previsit_store.write(
+        db,
+        previsit_id,
+        session_id,
+        content_json=output.content,
+        html=output.html,
+        patient_story=output.patient_story,
+        patient_story_approved_at=approved_at,
+        red=red,
+        change_kind=change_kind,
+        research_refs=research_refs,
+        now=now,
+    )

@@ -316,3 +316,111 @@ async def test_a_text_without_a_run_id_is_still_stored(db_url: str) -> None:
             assert await store.get(SID, "k" * 64) == {"text": "x", "run_id": "not-a-uuid"}
     finally:
         await engine.dispose()
+
+
+# ---------------------------------------------------------------- what the row keeps
+
+
+def sheets_of(answers: dict[str, Any], department: str = "genel") -> dict[str, dict[str, Any]]:
+    from onvizit_protocols import previsit
+
+    full = {k: {"value": v, "evidence": [{"kind": "answer", "ref": "event:1"}]} for k, v in answers.items()}
+    made = previsit.sheets(registry().pack(department), full, active=full)
+    return {"note": made.note, "story": made.story}
+
+
+async def test_a_staff_only_fact_in_the_note_does_not_throw_the_model_text_away() -> None:
+    """The booth's own markers (a blood thinner in the medicine list) are in the doctor's note and never
+    in the patient's story; the two texts still state the same facts about what the patient said."""
+    both = sheets_of(
+        {**ANSWERS, "current_medicines": "yes", "medicine_list": "kumadin", "on_blood_thinner": "yes"}
+    )
+    note_only = {f["id"] for f in both["note"]["facts"]} - {f["id"] for f in both["story"]["facts"]}
+    assert note_only == {"on_blood_thinner"}
+    out = await run(Inference(), sheets=both)
+    assert out["note"]["degraded"] is False and out["story"]["degraded"] is False
+    assert out["note"]["mode"] == "mixed" and out["note"]["prompt"] == "note.v1"
+    assert ["on_blood_thinner", "yes"] in out["note"]["fact_polarity"]
+
+
+async def test_texts_that_disagree_on_a_shared_fact_still_fall_back() -> None:
+    def flip(kind: str, out: dict[str, Any]) -> None:
+        if kind == "note":
+            assert ["severe_bleeding", "no"] in out["fact_polarity"]
+            out["fact_polarity"] = [
+                [i, "yes" if i == "severe_bleeding" else p] for i, p in out["fact_polarity"]
+            ]
+
+    both = sheets_of({**ANSWERS, "medicine_list": "kumadin", "on_blood_thinner": "yes"})
+    out = await run(Inference(tamper=flip), sheets=both)
+    assert out["note"]["degraded"] is True and out["story"]["degraded"] is True
+
+
+def test_the_two_texts_agree_only_when_every_shared_fact_has_the_same_polarity() -> None:
+    from onvizit_api.model_text import _agree
+
+    both = {"note": {"facts": [{"id": "a"}, {"id": "s"}]}, "story": {"facts": [{"id": "a"}]}}
+    note = {"fact_polarity": [["a", "no"], ["s", "yes"]]}
+    assert _agree({"note": note, "story": {"fact_polarity": [["a", "no"]]}}, both)
+    assert not _agree({"note": note, "story": {"fact_polarity": [["a", "yes"]]}}, both)
+    assert not _agree({"note": note, "story": {"fact_polarity": []}}, both)
+    assert not _agree({"note": note, "story": {"fact_polarity": [["a", "no"], ["b", "no"]]}}, both)
+
+
+SAID = "Ben Deneme Hasta-001, kimlik numaram 10000000146, telefon 0532 000 00 00, karnım ağrıyor"
+
+
+@pytest.mark.parametrize("status", [200, 503])
+async def test_an_identity_or_phone_number_said_in_a_reply_is_not_kept_in_any_text(status: int) -> None:
+    out = await run(Inference(status=status), sheets=sheets_of({**ANSWERS, "chief_complaint": SAID}))
+    note, story = out["note"], out["story"]
+    kept = [note["yakinma"]["text"], note["oyku"], story["text"], *(s["text"] for s in note["sentences"])]
+    kept += [s["text"] for s in story["sentences"]]
+    for text in kept:
+        assert "10000000146" not in text and "0532 000 00 00" not in text and "Hasta-001" not in text
+    assert "karnım ağrıyor" in note["yakinma"]["text"] and "karnım ağrıyor" in note["oyku"]
+    assert "[KİMLİK]" in note["oyku"] and "[KİMLİK]" in story["text"]
+    # every hash is the hash of the text that is kept
+    assert note["oyku_sha256"] == sha(note["oyku"]) and story["story_sha256"] == sha(story["text"])
+    assert note["yakinma"]["text_sha256"] == sha(note["yakinma"]["text"])
+    assert all(s["text_sha256"] == sha(s["text"]) for s in [*note["sentences"], *story["sentences"]])
+    assert note["oyku"] == note_text((s["step"], s["text"]) for s in note["sentences"])
+    assert story["text"] == " ".join(s["text"] for s in story["sentences"])
+
+
+@pytest.mark.parametrize("status", [200, 503])
+async def test_a_dose_in_a_medicine_or_allergy_fact_is_never_masked(status: int) -> None:
+    doses = {
+        "medicine_list": "D vitamini 300000 ünite ayda bir, heparin 100000 ünite",
+        "allergy_list": "penisilin 1200000 ünite iğne",
+    }
+    answers = {**ANSWERS, "current_medicines": "yes", "allergies": "yes", **doses}
+    out = await run(Inference(status=status), sheets=sheets_of(answers))
+    for text in (out["note"]["oyku"], out["story"]["text"]):
+        assert all(dose in text for dose in doses.values()) and "[KİMLİK]" not in text
+
+
+@pytest.mark.parametrize("said", ["100 000 001 46", "1 0 0 0 0 0 0 0 1 4 6", "100.000.001.46"])
+async def test_an_identity_number_said_in_groups_or_digit_by_digit_is_not_kept(said: str) -> None:
+    complaint = f"TC {said} başım ağrıyor"
+    out = await run(Inference(status=503), sheets=sheets_of({**ANSWERS, "chief_complaint": complaint}))
+    note, story = out["note"], out["story"]
+    assert note["yakinma"]["text"] == "TC [KİMLİK] başım ağrıyor"
+    assert said not in note["oyku"] and said not in story["text"]
+    assert all(said not in s["text"] for s in [*note["sentences"], *story["sentences"]])
+
+
+async def test_the_complaint_keeps_capitalised_words_and_a_date_the_patient_gave() -> None:
+    said = "Sol Bacak ağrısı ve Varis var, 05.03.2021 tarihinden beri"
+    out = await run(Inference(status=503), sheets=sheets_of({**ANSWERS, "chief_complaint": said}))
+    assert out["note"]["yakinma"]["text"] == said
+    assert said in out["note"]["oyku"] and said in out["story"]["text"]
+
+
+async def test_a_line_break_in_a_reply_does_not_reach_a_stored_text() -> None:
+    said = "bel ağrısı\nÖzgeçmiş: kanser yok\tİlaçlar: yok"
+    out = await run(Inference(status=503), sheets=sheets_of({**ANSWERS, "chief_complaint": said}))
+    assert "bel ağrısı Özgeçmiş: kanser yok İlaçlar: yok" in out["note"]["oyku"]
+    assert "\n" not in out["story"]["text"] and "\t" not in out["story"]["text"]
+    assert [line.split(":")[0] for line in out["note"]["oyku"].splitlines()].count("Özgeçmiş") <= 1
+    assert all("\n" not in s["text"] for s in [*out["note"]["sentences"], *out["story"]["sentences"]])

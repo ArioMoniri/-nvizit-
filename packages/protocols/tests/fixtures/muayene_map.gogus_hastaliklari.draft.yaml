@@ -1,0 +1,72 @@
+# MADE-UP department extension, for tests only. No form of any hospital was read to write it: the part
+# id, the field ids and the option values are invented. It shows the shape of a department file: what a
+# department's examination form adds to the general map, and which booth item feeds each added field.
+version: muayene-gogus-ornek-1
+status: draft
+extends: muayene-draft-1
+departments: [gogus_hastaliklari]
+
+parts:
+  - id: ornekGogusFormu
+    label: Göğüs hastalıkları (örnek)
+    fields:
+      - id: ornek_oksuruk_hafta
+        label: Öksürük süresi (hafta)
+        kind: text
+        max_length: 3
+        fill: always
+        source: {rule: number, item: cough_weeks, max: 999}
+      - id: ornek_balgam
+        label: Balgam
+        kind: text
+        max_length: 40
+        fill: always
+        source:
+          rule: text
+          item: sputum
+          values: {none: Balgam yok, clear: Beyaz ya da renksiz, coloured: Sarı ya da yeşil}
+      - id: ornek_belirtiler
+        label: Solunum belirtileri
+        kind: multi
+        fill: always
+        options:
+          - {value: "1", label: Hışıltı}
+          - {value: "2", label: Göğüste sıkışma}
+          - {value: "3", label: Gece terlemesi}
+          - {value: "4", label: Kilo kaybı}
+        source:
+          rule: flags
+          options:
+            wheeze: {value: "1"}
+            chest_tightness: {value: "2"}
+            night_sweats: {value: "3"}
+            weight_loss: {value: "4"}
+      - id: ornek_maruziyet
+        label: Maruziyet
+        kind: multi
+        fill: always
+        options:
+          - {value: "1", label: Toz}
+          - {value: "2", label: Kimyasal}
+          - {value: "3", label: Hayvan}
+          - {value: "999", label: Diğer}
+        source:
+          rule: multi
+          item: exposure
+          not_written: [none]
+          options:
+            dust: {value: "1"}
+            chemicals: {value: "2"}
+            animals: {value: "3"}
+      - id: ornek_sft
+        label: Solunum fonksiyon testi sonucu
+        kind: text
+        fill: never
+      - id: ornek_oskultasyon
+        label: Oskültasyon bulgusu
+        kind: single
+        fill: never
+        options:
+          - {value: "1", label: Doğal}
+          - {value: "2", label: Ral}
+          - {value: "3", label: Ronküs}
