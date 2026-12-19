@@ -157,7 +157,7 @@ class RuntimeSettings:
         if merged != self.values or self.version is None:
             try:
                 self.apply(dict(merged))
-            except Exception as exc:  # noqa: BLE001 - a bad applier must not end the loop
+            except Exception as exc:  # a bad applier must not end the loop
                 log.warning("runtime_settings_apply_failed", extra={"error": type(exc).__name__})
                 return False
             if merged != self.values:

@@ -26,12 +26,11 @@ from onvizit_inference.voice.adapters.elevenlabs import (
     TtsError,
     Voice,
     VoiceSettings,
-    is_v4,
 )
 from onvizit_inference.voice.spoken import SpokenFn
 from onvizit_inference.voice.storage import ClipStore
 
-__all__ = ["ClipService", "ElevenLabsTts", "TtsError", "Voice", "VoiceSettings", "is_v4"]
+__all__ = ["ClipService", "ElevenLabsTts", "TtsError", "Voice", "VoiceSettings"]
 
 _DIGIT = re.compile(r"\d")
 
@@ -68,9 +67,6 @@ class ClipService:
     def _usage(self, outcome: str, characters: int, started: float) -> None:
         if self.on_synth is not None:
             self.on_synth(outcome, characters, int((time.perf_counter() - started) * 1000))
-
-    def key_for(self, text: str, language: str = "tr") -> str:
-        return clip_key(self.spoken_text(text, language), language)
 
     async def ensure(self, text_tr: str, voice: Voice, language: str = "tr") -> tuple[str, bool]:
         """Returns (sha256 key, cache_hit). Synthesises and stores on a miss, or when the stored clip

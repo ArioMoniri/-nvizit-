@@ -33,7 +33,6 @@ class CatalogueItem(BaseModel):
     options: list[Option] = Field(default_factory=list)
     unit: Unit | None = None
     red_flag: bool = False
-    tier: str | None = None
 
     def terms(self) -> ItemTerms:
         """Every wording of the label and options, for ``onvizit_protocols.answer_support``."""

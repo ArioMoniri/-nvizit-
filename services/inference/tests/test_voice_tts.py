@@ -213,7 +213,7 @@ async def test_fs_store_roundtrip(tmp_path):
 class S3Client:
     """Minimal in-memory stand-in for a boto3 S3 client."""
 
-    class exceptions:  # noqa: N801
+    class exceptions:
         class NoSuchKey(Exception):
             pass
 
@@ -228,7 +228,7 @@ class S3Client:
         self.modified: dict[str, datetime] = {}
         self.fail_head = False
 
-    def get_object(self, Bucket, Key):  # noqa: N803
+    def get_object(self, Bucket, Key):
         if Key not in self.objects:
             raise self.exceptions.NoSuchKey()
 
@@ -241,21 +241,21 @@ class S3Client:
 
         return {"Body": Body(self.objects[Key])}
 
-    def head_object(self, Bucket, Key):  # noqa: N803
+    def head_object(self, Bucket, Key):
         if self.fail_head:
             raise self.exceptions.ClientError("403")
         if Key not in self.objects:
             raise self.exceptions.ClientError("404")
         return {"Metadata": self.metadata.get(Key, {})}
 
-    def put_object(self, Bucket, Key, Body, ContentType, CacheControl, Metadata):  # noqa: N803
+    def put_object(self, Bucket, Key, Body, ContentType, CacheControl, Metadata):
         assert ContentType == "audio/mpeg"
         self.objects[Key] = Body
         self.metadata[Key] = Metadata
         self.cache_control[Key] = CacheControl
         self.modified[Key] = datetime.now(UTC)
 
-    def list_objects_v2(self, Bucket, Prefix, **kwargs):  # noqa: N803
+    def list_objects_v2(self, Bucket, Prefix, **kwargs):
         # One key per page, so the store must follow continuation tokens.
         keys = sorted(k for k in self.objects if k.startswith(Prefix))
         start = int(kwargs.get("ContinuationToken", "0"))
@@ -265,7 +265,7 @@ class S3Client:
             out |= {"IsTruncated": True, "NextContinuationToken": str(start + 1)}
         return out
 
-    def delete_object(self, Bucket, Key):  # noqa: N803
+    def delete_object(self, Bucket, Key):
         for d in (self.objects, self.metadata, self.cache_control, self.modified):
             d.pop(Key, None)
 
