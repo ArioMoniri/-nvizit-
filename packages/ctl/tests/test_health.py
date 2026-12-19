@@ -192,7 +192,7 @@ def test_database_check_is_skipped_without_a_driver(pod, monkeypatch: pytest.Mon
 
 def test_database_check_reports_unreachable_without_the_address(pod) -> None:
     cfg = pod()
-    cfg.path.write_text(cfg.path.read_text().replace("127.0.0.1:5432", f"127.0.0.1:{free_port()}"))
+    cfg.path.write_text(re.sub(r"127\.0\.0\.1:5432(?!\d)", f"127.0.0.1:{free_port()}", cfg.path.read_text()))
     report = health.collect(config.load(cfg.path), timeout=1.0)
     check = by_name(report)["database"]
     assert (check["status"], check["code"]) == ("fail", "unreachable")
@@ -292,7 +292,7 @@ def test_table_owner_check_is_skipped_without_a_driver_or_a_server(
     pod, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = pod()
-    cfg.path.write_text(cfg.path.read_text().replace("127.0.0.1:5432", f"127.0.0.1:{free_port()}"))
+    cfg.path.write_text(re.sub(r"127\.0\.0\.1:5432(?!\d)", f"127.0.0.1:{free_port()}", cfg.path.read_text()))
     cfg = config.load(cfg.path)
     check = health.check_table_owner(cfg, "", 1.0)
     assert (check["name"], check["status"], check["code"], check["required"]) == (
