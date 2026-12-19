@@ -18,4 +18,3 @@ settings.register_profile(
     verbosity=Verbosity.normal,
     suppress_health_check=[HealthCheck.too_slow],
 )
-settings.register_profile("nightly", parent=settings.get_profile("ci"), max_examples=2000, derandomize=False)
