@@ -508,7 +508,7 @@ class SessionState(BaseModel):
     # left before the API ends it, the question budget and why it ended early; null without a core.
     red_core: dict[str, Any] | None = None
     # ONVIZIT_SITE_ASK (default off; live bug 2026-12-12): the booth's own site question, as keys only
-    # (``ask``, option ``options``, ``multiple``); its texts are the booth's draft i18n. Null otherwise.
+    # (``ask``, option ``options``, ``multiple``); its texts are the booth's i18n. Null otherwise.
     site_ask: SiteAsk | None = None
 
 
