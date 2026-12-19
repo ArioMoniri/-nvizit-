@@ -99,7 +99,8 @@ async def test_c2_a_told_blood_thinner_is_confirmed_in_the_red_core_after_anothe
         state, core = await replay(client, sid, state, R1, limit=10)
         # P1 live: age, allergies, the medicine gate, chronic illness; the told Coumadin list was passed
         # over and the blood thinner never confirmed.
-        assert core[:3] == ["age_years", "current_medicines", "medicine_list"], core
+        # Sim review r24 F2: "evet coumadin" to the gate put as the told-list check confirms the list.
+        assert core[:2] == ["age_years", "current_medicines"] and "medicine_list" not in core, core
         rows = {
             r["item_id"]: r
             for sec in (await staff(client, sid, staff_headers))["sections"]

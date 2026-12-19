@@ -230,6 +230,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "told": [StaffEntry],
   "core": [StaffEntry], "core_status": "asking|done|patient_stop|staff_arrived|time_limit|null",
   "doctor_completes": [StaffEntry],
+  "told_lines": [ { "item_ids": ["string"], "said_tr": "string", "core": true, "text_tr": "string" } ],
   "narrative_alert": [ StaffAlert ],
   "story_red_flags": [ StaffAlert ],
   "priority": "high|null",
@@ -274,6 +275,11 @@ when the session never entered the core.
 examination-page items the booth never asks (DSL `doctor_completes`; a module item only when its module is
 open), each with its answer if one exists (a value the patient volunteers in the story or a reply is kept
 and confirmed at the end check, never asked), else `value_tr` "Doktor tamamlar" and `status: "doctor_completes"`.
+`told_lines` (sim review r24 F4; absent on older servers): on a RED, what a RED-core reply told beside its
+answer and the patient has not confirmed, one line per reply sentence with the patient's words: `text_tr`
+"Hasta anlattı (doğrulanmadı): Baş ağrısı; Ağrının yeri: “…”". Empty otherwise. No rule reads it: the staff
+lines and triage read confirmed answers only. The staff RED text (`red.staff_text_tr`) puts the core's closing
+reply ("Hastanın eklediği: “…”", word for word) and these lines right after the fired rule's items.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),

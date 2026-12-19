@@ -751,6 +751,16 @@ class StaffPrompt(BaseModel):
     text_tr: str
 
 
+class StaffToldLine(BaseModel):
+    """Sim review r24 F4: facts a RED-core reply told beside its answer, not confirmed, with the patient's
+    own words: "Hasta anlattı (doğrulanmadı): <labels>: “<words>”". Staff only; never triage."""
+
+    item_ids: list[str]
+    said_tr: str
+    core: bool = True
+    text_tr: str
+
+
 class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
@@ -778,6 +788,9 @@ class StaffHandoff(BaseModel):
     #: Pack revision 11, "shorten the core": examination-page items the booth never asks, each with its
     #: answer if one was given, else "Doktor tamamlar" (status ``doctor_completes``).
     doctor_completes: list[StaffEntry] = []
+    #: Sim review r24 F4: on a RED, what the RED-core replies told beside their answers, unconfirmed, in
+    #: the patient's words (one line per reply sentence). Empty otherwise.
+    told_lines: list[StaffToldLine] = []
 
 
 class StaffSummary(BaseModel):
