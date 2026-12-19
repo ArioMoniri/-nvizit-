@@ -1197,7 +1197,11 @@ and never in the patient story, a log line, a metric label or a trace.
   "items": [
     {
       "icd10": {"code": "R07.4", "title": "Göğüs ağrısı, tanımlanmamış"},
-      "icd11": {"code": "MD30.Z", "title": "Göğüs ağrısı, tanımlanmamış"},
+      "icd11": {
+        "code": "MD30.Z",
+        "title": "Göğüs ağrısı, tanımlanmamış",
+        "uri": "http://id.who.int/icd/release/11/mms/1069360837"
+      },
       "mapped": true,
       "group": "symptom",
       "level": "leaf",
@@ -1221,8 +1225,16 @@ and never in the patient story, a log line, a metric label or a trace.
   (`icd.enabled` is false). For the last two `items` is empty and `tables` and `council` may be absent. There is
   no template fallback: no suggestion is the safe default.
 - `kind` is always `suggestion`. The page marks every item "Öneri: hekim onayı gerekir".
+- `tables`: the edition of each code system the active tables hold. `icd11` is always there; `icd10` is
+  absent until an ICD-10 list has been imported (section 11.1), and every item then carries an ICD-11 code
+  only, with `mapped: false`.
 - `items`: at most `icd.max_suggestions` per code system. An item pairs an ICD-10 and an ICD-11 code when the
   shipped map links them (`mapped: true`); otherwise it carries one code and the other is null.
+- `icd11.uri` is the WHO URI of the code. The WHO licence (CC BY-ND 3.0 IGO, section 1.2.3) asks for code,
+  title and URI together wherever an ICD-11 code is stored or sent, so an ICD-11 code without a URI is never
+  stored. Where ICD-11 content is shown, the page carries the citation "International Classification of
+  Diseases, Eleventh Revision (ICD-11), World Health Organization (WHO) 2019, https://icd.who.int/browse11.
+  Licensed under CC BY-ND 3.0 IGO." and a link to the licence; no WHO emblem.
 - `group`: `symptom` (sign and symptom codes for this visit) or `stated_condition` (a condition the patient
   said they have). A stated past condition is never offered as this visit's diagnosis.
 - `level`: `leaf`, or `category` when only the less specific code reached quorum.

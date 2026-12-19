@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import local_auth, settings_store
+from onvizit_api import local_auth, routes_icd, settings_store
 from onvizit_api import settings_registry as reg
 from onvizit_api.canonical import iso
 from onvizit_api.config import Settings
@@ -209,6 +209,8 @@ async def settings_read(request: Request, response: Response) -> dict[str, Any]:
 async def settings_write(key: str, body: SettingBody, request: Request) -> dict[str, Any]:
     who = await admin_principal(request, *SETTINGS_WRITERS)
     expected = _expected_version(request)
+    if key == "icd.enabled" and body.value is True:
+        await routes_icd.require_can_enable(request)
     async with tx(request) as db:
         snap = await settings_store.put(
             db, key, body.value, expected_version=expected, actor=who, force=body.force

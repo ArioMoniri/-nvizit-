@@ -498,3 +498,41 @@ class RuntimeSettingChange(Base):
     forced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     changed_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class IcdTableVersion(Base):
+    """One ICD table set imported from the admin panel (``icd_admin``). No patient data."""
+
+    __tablename__ = "icd_table_versions"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    # The version this one was built on ("builtin" or "v<seq>"); None for a first ICD-11 list.
+    base: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    changed: Mapped[str] = mapped_column(String(8), nullable=False)  # icd10 | icd11 | map
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Row counts, editions, map coverage and the source statement of every part; never a title.
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
+
+
+class IcdTableFile(Base):
+    """One file of an imported table set: a table, the manifest, or what travels with them."""
+
+    __tablename__ = "icd_table_files"
+    version_seq: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("icd_table_versions.seq", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class IcdTableActivation(Base):
+    """Write-once: which table version was made active, when and by whom. The last row is in use."""
+
+    __tablename__ = "icd_table_activations"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    version: Mapped[str] = mapped_column(String(40), nullable=False)
+    reason: Mapped[str] = mapped_column(String(16), nullable=False)  # activate | rollback
+    activated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    activated_by: Mapped[str] = mapped_column(String(128), nullable=False)

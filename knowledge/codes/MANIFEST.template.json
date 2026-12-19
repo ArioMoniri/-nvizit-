@@ -40,6 +40,14 @@
     {
       "file": "icd11-license.pdf",
       "sha256": "<written by the build>"
+    },
+    {
+      "file": "map_pairs.tsv",
+      "sha256": "<written by the build>"
+    },
+    {
+      "file": "PARTS.json",
+      "sha256": "<written by the build>"
     }
   ]
 }

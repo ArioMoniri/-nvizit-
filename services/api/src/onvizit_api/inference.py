@@ -511,6 +511,30 @@ class InferenceClient:
         ).inc()
         return body if isinstance(body, dict) else None
 
+    async def icd_status(self) -> dict[str, Any] | None:
+        """``GET /internal/icd/status`` (table state, editions, row counts, the last self-check); None
+        when unreachable. The inference service fetches the active tables before it answers."""
+        return await self._icd("GET", "/internal/icd/status", 30.0)
+
+    async def icd_self_check(self) -> dict[str, Any] | None:
+        """``POST /internal/icd/self-check``: one council on a made-up case; None when unreachable."""
+        return await self._icd("POST", "/internal/icd/self-check", 150.0)
+
+    async def _icd(self, method: str, path: str, timeout: float) -> dict[str, Any] | None:
+        lane = "icd_status" if method == "GET" else "icd_self_check"
+        try:
+            resp = await self._client.request(
+                method, f"{self.base_url}{path}", headers=self._headers(), timeout=timeout
+            )
+        except httpx.HTTPError:
+            INFERENCE_CALLS.labels(lane=lane, outcome="error").inc()
+            return None
+        body = _json_or_none(resp) if resp.status_code < 400 else None
+        INFERENCE_CALLS.labels(
+            lane=lane, outcome="ok" if isinstance(body, dict) else f"http_{resp.status_code // 100}xx"
+        ).inc()
+        return body if isinstance(body, dict) else None
+
     async def gpu_warm(self) -> bool:
         """``POST /internal/gpu/warm`` (idempotent on the inference side). Best effort: True when the
         controller accepted it; a refusal (disabled controller, daily cap) or an error is False."""

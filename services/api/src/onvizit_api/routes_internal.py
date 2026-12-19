@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from onvizit_api import (
     audit,
     checkpoints,
+    icd_admin,
     medlog,
     ops_control,
     ops_service,
@@ -249,6 +250,25 @@ async def runtime_settings(request: Request) -> dict[str, Any]:
     require_internal(request, "inference", "ops")
     async with tx(request) as db:
         return (await settings_store.snapshot(db)).as_dict()
+
+
+@router.get("/icd/active")
+async def icd_active(request: Request) -> dict[str, Any]:
+    """The ICD table version in use (activated in the admin panel): its name, the sha256 of its manifest
+    and its files. The inference service pulls this and fetches a version it does not hold yet."""
+    require_internal(request, "inference", "ops")
+    async with tx(request) as db:
+        return await icd_admin.descriptor(db, services(request).settings)
+
+
+@router.get("/icd/files/{version}/{name}")
+async def icd_file(version: str, name: str, request: Request) -> Response:
+    require_internal(request, "inference")
+    async with tx(request) as db:
+        data = await icd_admin.file_of(db, services(request).settings, version, name)
+    if data is None:
+        raise icd_admin.not_found()
+    return Response(data, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/ops/models")

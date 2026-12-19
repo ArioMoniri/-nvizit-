@@ -24,6 +24,7 @@ from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.icd_sync import IcdSync
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.context_flags import JOB as CONTEXT_FLAGS_PROMPT
@@ -162,6 +163,8 @@ class Services:
     account: ElevenLabsAccount | None = None
     # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
     runtime: RuntimeSettings | None = None
+    #: Fetches the tables activated in the admin panel; None where a table directory is configured.
+    icd_sync: IcdSync | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -268,14 +271,18 @@ def build_services(
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
-    runtime = None
+    icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
+    runtime = icd_sync = None
     if settings.deployment == "onprem":
         runtime = RuntimeSettings(
             settings,
             http,
-            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live),
+            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime),
             interval_s=settings.runtime_settings_interval_s,
         )
+        if not settings.icd_tables_dir:
+            # No directory named at start: the tables are the version activated in the admin panel.
+            icd_sync = IcdSync(settings, http, icd_runtime, interval_s=settings.runtime_settings_interval_s)
     return Services(
         settings,
         metrics,
@@ -290,11 +297,12 @@ def build_services(
         voice_changer,
         live,
         [http.aclose],
-        icd=IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic),
+        icd=icd_runtime,
         secrets=secrets,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
         runtime=runtime,
+        icd_sync=icd_sync,
     )
 
 
@@ -340,6 +348,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             tasks.append(asyncio.create_task(svc.ops.run()))
         if run_gpu_loop and svc.runtime is not None:
             tasks.append(asyncio.create_task(svc.runtime.run()))
+        if run_gpu_loop and svc.icd_sync is not None:
+            tasks.append(asyncio.create_task(svc.icd_sync.run()))
         await purge_clips()
         tasks.append(asyncio.create_task(purge_loop()))
         tasks.append(asyncio.create_task(live_speech_sweep()))
@@ -455,10 +465,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # May icd.enabled be switched on? Table state, editions, row counts, the last self-check.
     @app.get("/internal/icd/status", dependencies=callers(STATUS_CALLERS))
     async def icd_status() -> dict[str, Any]:
-        return svc.icd.status()
+        if svc.icd_sync is not None:
+            await svc.icd_sync.pull()  # the panel asks right after an activation
+        return await asyncio.to_thread(svc.icd.status)
 
     @app.post("/internal/icd/self-check", dependencies=internal)
     async def icd_self_check() -> dict[str, Any]:
+        if svc.icd_sync is not None:
+            await svc.icd_sync.pull()
         return await self_check(svc.deps, svc.icd)
 
     @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))

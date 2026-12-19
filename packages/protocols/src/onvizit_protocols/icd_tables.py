@@ -4,13 +4,16 @@ The tables are reference data, not authored clinical content: they live outside 
 come from the owner (edition and the right to ship it). One directory holds::
 
     MANIFEST.json   format, the synthetic mark, and per file: name, edition, source, sha256, rows
-    icd10.tsv       code, title_tr, title_en, parent, is_leaf, chapter, needs_side
-    icd11.tsv       the same columns; stem codes only (no post-coordination)
-    map_10_11.tsv   icd10, icd11 (optional file; one row per link)
+    icd11.tsv       code, title_tr, title_en, parent, is_leaf, chapter, needs_side; stem codes only
+    icd10.tsv       the same columns (optional file: without it the directory is ICD-11 only)
+    map_10_11.tsv   icd10, icd11 (optional file; one row per link; needs icd10.tsv)
+    icd11_uri.tsv   code, uri (an attachment of the manifest: the WHO URI of every ICD-11 code)
 
 :func:`load` refuses a file whose sha256 differs from the manifest, a malformed row, a duplicate
-code, a parent that is not in the table and a map row to an unknown code. Everything is then held in
-memory. There is no network and no model here; nothing in this module logs.
+code, a parent that is not in the table and a map row to an unknown code. Tables that are not marked
+as test data must give a URI for every ICD-11 code: the WHO licence asks for code, title and URI
+together wherever a code is stored or sent. Everything is then held in memory. There is no network
+and no model here; nothing in this module logs.
 
 What the suggestion lane uses: :meth:`IcdTables.lookup` (a code exists, with the table's title),
 :func:`title_matches` (the model named the thing it coded), :meth:`IcdTables.search` (a deterministic
@@ -38,6 +41,8 @@ __all__ = [
     "MANIFEST",
     "MAP_COLUMNS",
     "SYSTEMS",
+    "URI_COLUMNS",
+    "URI_FILE",
     "Entry",
     "IcdTableError",
     "IcdTables",
@@ -54,6 +59,8 @@ FORMAT = 1
 MAP_KEY = "map_10_11"
 COLUMNS = ("code", "title_tr", "title_en", "parent", "is_leaf", "chapter", "needs_side")
 MAP_COLUMNS = ("icd10", "icd11")
+URI_FILE = "icd11_uri.tsv"
+URI_COLUMNS = ("code", "uri")
 MAX_TITLE = 300
 ERROR_CODES = frozenset(
     {
@@ -64,6 +71,7 @@ ERROR_CODES = frozenset(
         "duplicate_code",
         "unknown_parent",
         "map_unknown_code",
+        "uri_invalid",
     }
 )
 
@@ -77,6 +85,7 @@ _ICD11 = re.compile(rf"^[{_C11}][A-HJ-NP-Z][0-9][{_C11}](?:\.[{_C11}]{{1,2}})?$"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _CHAPTER = re.compile(r"^[0-9A-Z]{1,4}$")
+_URI = re.compile(r"^https?://id\.who\.int/icd/[A-Za-z0-9/._-]{1,200}$")
 _WORD = re.compile(r"[a-z0-9]+")
 _FOLD = str.maketrans(
     {"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u"}
@@ -111,6 +120,7 @@ class Entry:
     is_leaf: bool
     chapter: str
     needs_side: bool  # the examination form wants Sağ / Sol / Bilateral with this code
+    uri: str = ""  # ICD-11 only: the WHO URI that travels with code and title
 
     @property
     def title(self) -> str:
@@ -221,7 +231,8 @@ class IcdTables:
             self._lengths[system] = tuple(lengths)
             self._postings[system] = postings
             self._buckets[system] = buckets
-        self.editions = dict(editions)
+        self.editions = dict(editions)  # of the systems this directory holds
+        self.systems = tuple(system for system in SYSTEMS if system in editions)
         self.synthetic = synthetic
         self.digest = digest  # sha256 of the manifest: which tables these are
 
@@ -310,10 +321,12 @@ def _manifest(directory: Path) -> tuple[dict[str, Any], str]:
     if not ok:
         raise IcdTableError("manifest_invalid", MANIFEST)
     tables = data["tables"]
+    if tables.get(MAP_KEY) is not None and tables.get("icd10") is None:
+        raise IcdTableError("manifest_invalid", f"{MANIFEST} tables.{MAP_KEY}")
     for key in (*SYSTEMS, MAP_KEY):
         spec = tables.get(key)
-        if spec is None and key == MAP_KEY:
-            continue
+        if spec is None and key != "icd11":
+            continue  # ICD-11 is always there; ICD-10 and the map are optional
         good = (
             isinstance(spec, dict)
             and isinstance(spec.get("file"), str)
@@ -334,6 +347,16 @@ def _manifest(directory: Path) -> tuple[dict[str, Any], str]:
             )
         if not good:
             raise IcdTableError("manifest_invalid", f"{MANIFEST} tables.{key}")
+    attached = data.get("attachments", [])
+    if not isinstance(attached, list) or not all(
+        isinstance(item, dict)
+        and isinstance(item.get("file"), str)
+        and _FILE_NAME.match(item["file"]) is not None
+        and isinstance(item.get("sha256"), str)
+        and _SHA256.match(item["sha256"]) is not None
+        for item in attached
+    ):
+        raise IcdTableError("manifest_invalid", f"{MANIFEST} attachments")
     return data, hashlib.sha256(raw).hexdigest()
 
 
@@ -362,8 +385,24 @@ def _clean(title: str) -> bool:
     return len(title) <= MAX_TITLE and title == title.strip() and all(ch.isprintable() for ch in title)
 
 
-def _table(directory: Path, system: str, spec: dict[str, Any]) -> dict[str, Entry]:
+def _uris(directory: Path, manifest: dict[str, Any]) -> dict[str, str]:
+    """Code → URI from the attached URI list; empty when the manifest names none."""
+    spec = next((a for a in manifest.get("attachments", []) if a["file"] == URI_FILE), None)
+    if spec is None:
+        return {}
+    out: dict[str, str] = {}
+    for number, cells in _lines(directory, spec, URI_COLUMNS):
+        if len(cells) != 2 or cells[0] in out or _URI.match(cells[1]) is None:
+            raise IcdTableError("uri_invalid", f"{URI_FILE}:{number}")
+        out[cells[0]] = cells[1]
+    return out
+
+
+def _table(
+    directory: Path, system: str, spec: dict[str, Any], uris: dict[str, str] | None = None
+) -> dict[str, Entry]:
     name = spec["file"]
+    uris = uris or {}
     out: dict[str, Entry] = {}
     for number, cells in _lines(directory, spec, COLUMNS):
         where = f"{name}:{number}"
@@ -385,8 +424,9 @@ def _table(directory: Path, system: str, spec: dict[str, Any]) -> dict[str, Entr
         if code in out:
             raise IcdTableError("duplicate_code", where)
         out[code] = Entry(
-            system, code, title_tr, title_en, parent, is_leaf == "1", chapter, needs_side == "1"
-        )
+            system, code, title_tr, title_en, parent, is_leaf == "1", chapter, needs_side == "1",
+            uris.get(code, ""),
+        )  # fmt: skip
     for entry in out.values():
         if entry.parent:
             parent_entry = out.get(entry.parent)
@@ -425,12 +465,26 @@ def load(directory: str | Path) -> IcdTables:
         raise IcdTableError("missing", "directory")
     manifest, digest = _manifest(root)
     specs = manifest["tables"]
-    entries = {system: _table(root, system, specs[system]) for system in SYSTEMS}
+    held = [system for system in SYSTEMS if specs.get(system) is not None]
+    uris = _uris(root, manifest)
+    entries = {
+        system: _table(root, system, specs[system], uris if system == "icd11" else None)
+        if system in held
+        else {}
+        for system in SYSTEMS
+    }
+    if not uris.keys() <= entries["icd11"].keys():
+        raise IcdTableError("uri_invalid", URI_FILE)
+    if not manifest["synthetic"] and any(not entry.uri for entry in entries["icd11"].values()):
+        raise IcdTableError("uri_invalid", f"{URI_FILE}: a code has no URI")
     return IcdTables(
         entries=entries,
         links=_links(root, specs.get(MAP_KEY), entries),
-        editions={system: specs[system]["edition"].strip() for system in SYSTEMS},
-        symptom_chapters={system: frozenset(specs[system]["symptom_chapters"]) for system in SYSTEMS},
+        editions={system: specs[system]["edition"].strip() for system in held},
+        symptom_chapters={
+            system: frozenset(specs[system]["symptom_chapters"]) if system in held else frozenset()
+            for system in SYSTEMS
+        },
         synthetic=manifest["synthetic"],
         digest=digest,
     )

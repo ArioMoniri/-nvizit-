@@ -237,6 +237,12 @@ class Settings(BaseSettings):
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
+    # ICD code tables in the admin panel (ONVIZIT_ICD_CODES_DIR): the directory that holds the committed
+    # WHO ICD-11 list (``who-icd11-mms-2026-01``) and the side list (``side``). Empty: the checkout's
+    # ``knowledge/codes``. Without the list there is no built-in table set.
+    icd_codes_dir: str = ""
+    # Largest file one ICD upload may be (ONVIZIT_ICD_UPLOAD_MAX_BYTES); the importer's own bound is 64 MiB.
+    icd_upload_max_bytes: int = Field(default=64 << 20, ge=1 << 10, le=64 << 20)
     # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.
