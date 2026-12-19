@@ -50,7 +50,7 @@ class FakeResponsesServer:
             def log_message(self, *args: Any) -> None:  # silence the default stderr access log
                 return
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 length = int(self.headers.get("content-length") or 0)
                 raw = self.rfile.read(length)
                 with outer._lock:

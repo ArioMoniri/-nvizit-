@@ -417,7 +417,7 @@ class ModelGateway:
             )
             # The lanes parse the text themselves; give them the extracted object when there is one.
             text = json.dumps(result.data, ensure_ascii=False) if result.data is not None else result.text
-            return LlmResult(text, result.model, None, result.output_tokens)
+            return LlmResult(text, result.model, result.output_tokens)
         messages = [
             m if m.get("role") == "system" else {**m, "content": self._guard(m.get("content", ""))}
             for m in messages

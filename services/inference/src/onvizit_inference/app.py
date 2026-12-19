@@ -143,9 +143,7 @@ class ActivityRequest(BaseModel):
 
 @dataclass
 class Services:
-    settings: Settings
     metrics: Metrics
-    policy: EgressPolicy
     deps: LaneDeps
     registry: ModelRegistry
     medlog: MedlogWriter
@@ -157,7 +155,6 @@ class Services:
     live: LiveSpeech
     closers: list[Callable[[], Any]]
     icd: IcdRuntime
-    secrets: SecretSource | None = None
     ops: OpsSync | None = None
     account: ElevenLabsAccount | None = None
     # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
@@ -277,9 +274,7 @@ def build_services(
             interval_s=settings.runtime_settings_interval_s,
         )
     return Services(
-        settings,
         metrics,
-        policy,
         deps,
         registry,
         medlog,
@@ -291,7 +286,6 @@ def build_services(
         live,
         [http.aclose],
         icd=IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic),
-        secrets=secrets,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
         runtime=runtime,
@@ -307,7 +301,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         (count and error class only) and retried at the next interval."""
         try:
             n = await purge_session_clips(svc.store, settings.session_clip_retention_days)
-        except Exception as exc:  # noqa: BLE001 - storage errors must not stop the service
+        except Exception as exc:  # storage errors must not stop the service
             log.warning("session_clip_purge_failed", extra={"error": type(exc).__name__})
             return
         if n:
@@ -511,7 +505,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/internal/voice/subscription", dependencies=callers(STATUS_CALLERS))
     async def voice_subscription() -> JSONResponse:
         """ElevenLabs tier, character usage vs. limit and reset date (read-only; never the key)."""
-        assert svc.account is not None  # noqa: S101 - built with the services
+        assert svc.account is not None  # built with the services
         try:
             return JSONResponse(await svc.account.subscription())
         except AccountError as exc:

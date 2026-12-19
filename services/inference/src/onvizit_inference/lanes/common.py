@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from onvizit_inference.config import Settings
@@ -17,9 +17,6 @@ from onvizit_inference.registry import ModelRegistry, ResolvedLane
 
 class GpuActivity(Protocol):
     def touch(self) -> None: ...
-
-    @property
-    def state_name(self) -> str: ...
 
     def model_version(self) -> str | None: ...
 
@@ -39,7 +36,6 @@ class LaneOutcome:
     status_code: int
     body: dict[str, Any]
     record: MedlogRecord
-    extra_headers: dict[str, str] = field(default_factory=dict)
 
 
 class Timer:

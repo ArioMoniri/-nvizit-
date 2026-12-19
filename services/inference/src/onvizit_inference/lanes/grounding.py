@@ -546,7 +546,7 @@ def lexicon_index() -> LexiconIndex:
         from onvizit_protocols.medicines import load_lexicons
 
         lex = load_lexicons()
-    except Exception:  # noqa: BLE001  a missing or unreadable lexicon must not take the lane down
+    except Exception:  # a missing or unreadable lexicon must not take the lane down
         return _EMPTY_INDEX
     names: set[tuple[str, ...]] = {n.words for n in lex.medicines.names}
     names.update(w for c in lex.conditions.conditions for w in c.words)
