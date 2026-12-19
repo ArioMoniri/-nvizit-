@@ -26,6 +26,8 @@ from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
+from onvizit_inference.lanes.context_flags import JOB as CONTEXT_FLAGS_PROMPT
+from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_flags
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.list_name import ListNameRequest, list_name
@@ -33,6 +35,8 @@ from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
+from onvizit_inference.lanes.red_check import JOB as RED_CHECK_PROMPT
+from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
@@ -70,6 +74,8 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
 log = logging.getLogger("onvizit.inference")
 
+# Prompt families that must load for the service to be ready (and are listed by /version).
+PROMPT_LANES = (*LLM_LANES, RANK_PLAN_PROMPT, RED_CHECK_PROMPT, CONTEXT_FLAGS_PROMPT)
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
@@ -373,7 +379,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/readyz")
     async def readyz() -> JSONResponse:
         try:
-            for lane in (*LLM_LANES, RANK_PLAN_PROMPT):
+            for lane in PROMPT_LANES:
                 load_prompt(lane)
         except FileNotFoundError:
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
@@ -388,7 +394,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return {
             "service": "onvizit-inference",
             "version": __version__,
-            "prompts": {lane: load_prompt(lane).tag for lane in (*LLM_LANES, RANK_PLAN_PROMPT)},
+            "prompts": {lane: load_prompt(lane).tag for lane in PROMPT_LANES},
         }
 
     # ---- lanes
@@ -415,6 +421,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/extract", dependencies=internal)
     async def extract_ep(req: ExtractRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await extract(svc.deps, req), background)
+
+    @app.post("/internal/red-check", dependencies=internal)
+    async def red_check_ep(req: RedCheckRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await red_check(svc.deps, req), background)
+
+    @app.post("/internal/context-flags", dependencies=internal)
+    async def context_flags_ep(req: ContextFlagsRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await context_flags(svc.deps, req), background)
 
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:

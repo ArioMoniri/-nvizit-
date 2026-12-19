@@ -1363,6 +1363,27 @@ pack revision 11). No applicable plan, or no
     `{ "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic", "candidates": [], "run_id" }`
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
+  - `POST /internal/red-check` `{ "session_id", "text", "department", "catalogue": [item spec], "identifiers",
+    "language", "deadline_ms" }` → `{ "items": [ { "item_id", "spans": [{start, end}] } ], "degraded", "run_id" }`
+    (RB-23). Only items marked `red_flag` are read; an id outside them, a quote that is not in the text or lies
+    on a removed identifier, and a relative's symptom are dropped. The answer only moves signed red-flag
+    questions to the front. It carries no level and never sets or clears the red column: red is latched by
+    the rules over confirmed answers. Always 200: no consent, no model or a missed deadline is
+    `{ "items": [], "degraded": true }`. `InferenceClient.red_check` (own short deadline, no call when the
+    catalogue has no red-flag item).
+  - `POST /internal/context-flags` `{ "session_id", "context_text", "topics": [{topic_id, label_tr}],
+    "identifiers", "deadline_ms" }` → `{ "flags": [ { "topic_id", "spans": [{start, end}] } ], "degraded",
+    "run_id" }` (RB-23). The previous-visit text mapped onto the signed topic list; a flag without a quote found
+    in the context, or with an id outside the list, is dropped. An empty context or topic list makes no model
+    call. `InferenceClient.context_flags`.
+  - Both lanes and `/internal/extract` scrub the text with `identifiers` (name tokens and the TC of the lookup)
+    before the model call; a TC is also removed when read out in groups, digit by digit, as digit words or
+    as a mix of these (split by spaces, line breaks, dashes, dots, commas or slashes; recognised by its
+    check digits, so a number said with a wrong digit is only removed when it is in `identifiers`), and the
+    model gateway applies the same TC check to every lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0
+    (60 in the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
+    chunks behind the same gates; an item two chunks disagree on is dropped (`chunk_conflict`), and a chunk that
+    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` is left out (`"partial": true`).
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
     The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
     is the deterministic story brief only.

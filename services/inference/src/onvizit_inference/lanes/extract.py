@@ -18,15 +18,22 @@
   value is the normalised quote unless the model's value is the patient's own words.
 * A weight lost or gained ("altı kilo vermek") is never the body weight, and "başım dönüyo" (dizziness)
   is never the head as a pain site (sim review r5, R5-M4 and R5-m12).
+* A catalogue longer than ``extract_fanout_items`` (off in the cloud profile) is read in parallel
+  chunks against the same text, each call naming only the items it was shown; the answers are merged
+  before the gates above run. An item named by a chunk that was not shown it is dropped, and so is an
+  item two chunks give different values for (``chunk_conflict``). A chunk that fails or is late is
+  left out and the result is marked ``partial``; the booth then asks those questions as usual.
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
   levels are produced exclusively by the rules engine over confirmed answers.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -321,12 +328,76 @@ def _one_no_per_span(
     return [f for f in facts if f["fact_id"] not in losers]
 
 
+def fanout_chunks(catalogue: list[CatalogueItem], max_items: int) -> list[list[CatalogueItem]]:
+    """The catalogue in order, as evenly sized chunks of at most ``max_items`` (0 = one chunk)."""
+    if max_items <= 0 or len(catalogue) <= max_items:
+        return [catalogue]
+    count = math.ceil(len(catalogue) / max_items)
+    size, extra = divmod(len(catalogue), count)
+    chunks: list[list[CatalogueItem]] = []
+    start = 0
+    for i in range(count):
+        end = start + size + (1 if i < extra else 0)
+        chunks.append(catalogue[start:end])
+        start = end
+    return chunks
+
+
+@dataclass
+class Merged:
+    parsed: dict[str, Any]
+    dropped: dict[str, int]
+    schema_valid: bool
+
+
+def merge_chunks(outputs: Sequence[tuple[list[CatalogueItem], dict[str, Any] | None]]) -> Merged:
+    """One model output from the outputs of the chunks, for ``validate_output``.
+
+    A fact is kept only for an item its own chunk was shown. An item that chunks give different
+    values for is dropped altogether; the same value twice is kept once.
+    """
+    dropped: dict[str, int] = {}
+    schema_valid = True
+    by_item: dict[str, list[dict[str, Any]]] = {}
+    review: list[Any] = []
+    for chunk, parsed in outputs:
+        if parsed is None or not isinstance(parsed.get("facts"), list):
+            dropped["unparseable"] = dropped.get("unparseable", 0) + 1
+            schema_valid = False
+            continue
+        shown = {c.item_id for c in chunk}
+        for raw in parsed["facts"][:MAX_FACTS]:
+            if not isinstance(raw, dict):
+                schema_valid = False
+                continue
+            item_id = raw.get("item_id")
+            if not isinstance(item_id, str) or item_id not in shown:
+                dropped["unknown_item"] = dropped.get("unknown_item", 0) + 1
+                schema_valid = False
+                continue
+            by_item.setdefault(item_id, []).append(raw)
+        candidates = parsed.get("yellow_review_candidates", [])
+        if isinstance(candidates, list):
+            review.extend(candidates[:MAX_REVIEW])
+        else:
+            schema_valid = False
+    facts: list[Any] = []
+    for raws in by_item.values():
+        values = {json.dumps(r.get("value"), ensure_ascii=False, sort_keys=True) for r in raws}
+        if len(values) > 1:
+            dropped["chunk_conflict"] = dropped.get("chunk_conflict", 0) + len(raws)
+            continue
+        facts.append(raws[0])
+    return Merged({"facts": facts, "yellow_review_candidates": review}, dropped, schema_valid)
+
+
 def validate_output(
     parsed: dict[str, Any] | None,
     catalogue: list[CatalogueItem],
     scrubbed: ScrubResult,
     language: str = "tr",
     department: str | None = None,
+    max_facts: int = MAX_FACTS,
 ) -> Validated:
     dropped: dict[str, int] = {}
     replaced: dict[str, int] = {}
@@ -343,7 +414,7 @@ def validate_output(
     by_id = {c.item_id: c for c in catalogue}
     facts: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for raw in parsed["facts"][:MAX_FACTS]:
+    for raw in parsed["facts"][:max_facts]:
         if not isinstance(raw, dict) or set(raw) - {"item_id", "value", "quote", "value_tr"}:
             schema_valid = False
         item = by_id.get(raw.get("item_id")) if isinstance(raw, dict) else None
@@ -503,23 +574,67 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
         return done({**empty, "degraded": True}, "degraded", True)
     if deps.gpu is not None and resolved.managed:
         deps.gpu.touch()
-    item_ids = list(dict.fromkeys(c.item_id for c in req.catalogue))
-    try:
+    chunks = fanout_chunks(req.catalogue, deps.settings.extract_fanout_items)
+
+    async def ask(chunk: list[CatalogueItem]) -> dict[str, Any] | None:
+        item_ids = list(dict.fromkeys(c.item_id for c in chunk))
         result = await deps.llm.chat(
             resolved,
-            build_messages(prompt.text, scrubbed.text, req.department, req.catalogue, req.language),
+            build_messages(prompt.text, scrubbed.text, req.department, chunk, req.language),
             structured={"json": extraction_schema(item_ids)},
             max_tokens=1500,
         )
-    except LlmError as exc:
-        outcome = "timeout" if exc.code == "timeout" else "error"
+        return parse_json_object(result.text)
+
+    def record(validated: Validated) -> dict[str, Any]:
+        for reason, count in validated.dropped.items():
+            deps.metrics.extraction_dropped.labels(reason=reason).inc(count)
+        for reason, count in validated.replaced.items():
+            deps.metrics.extraction_replaced.labels(reason=reason).inc(count)
+        return {"facts": validated.facts, "yellow_review_candidates": validated.review}
+
+    if len(chunks) == 1:
+        try:
+            parsed = await ask(req.catalogue)
+        except LlmError as exc:
+            outcome = "timeout" if exc.code == "timeout" else "error"
+            return done({**empty, "degraded": True}, outcome, True, resolved)
+        validated = validate_output(parsed, req.catalogue, scrubbed, req.language, req.department)
+        body = record(validated)
+        return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)
+
+    # Fan-out: every chunk reads the same text at once. Whatever has answered by the deadline is
+    # used; the rest is cancelled (its pool slot is given back) and never waited for.
+    tasks = [asyncio.create_task(ask(chunk)) for chunk in chunks]
+    deadline_ms = deps.settings.extract_fanout_deadline_ms
+    finished, late = await asyncio.wait(tasks, timeout=deadline_ms / 1000.0 if deadline_ms > 0 else None)
+    for task in late:
+        task.cancel()
+    if late:
+        await asyncio.gather(*late, return_exceptions=True)
+    outputs: list[tuple[list[CatalogueItem], dict[str, Any] | None]] = []
+    codes: list[str] = ["timeout"] * len(late)
+    for chunk, task in zip(chunks, tasks, strict=True):
+        if task not in finished:
+            continue
+        failure = task.exception()
+        if failure is None:
+            outputs.append((chunk, task.result()))
+        elif isinstance(failure, LlmError):
+            codes.append(failure.code)
+        else:
+            raise failure
+    if not outputs:
+        outcome = "timeout" if codes and all(code == "timeout" for code in codes) else "error"
         return done({**empty, "degraded": True}, outcome, True, resolved)
-    validated = validate_output(
-        parse_json_object(result.text), req.catalogue, scrubbed, req.language, req.department
-    )
-    for reason, count in validated.dropped.items():
+    merged = merge_chunks(outputs)
+    for reason, count in merged.dropped.items():
         deps.metrics.extraction_dropped.labels(reason=reason).inc(count)
-    for reason, count in validated.replaced.items():
-        deps.metrics.extraction_replaced.labels(reason=reason).inc(count)
-    body = {"facts": validated.facts, "yellow_review_candidates": validated.review}
-    return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)
+    validated = validate_output(
+        merged.parsed, req.catalogue, scrubbed, req.language, req.department, MAX_FACTS * len(chunks)
+    )
+    body = record(validated)
+    valid = validated.schema_valid and merged.schema_valid
+    if codes:
+        return done({**body, "partial": True}, "partial", valid, resolved)
+    return done(body, "ok" if valid else "invalid", valid, resolved)
