@@ -1,10 +1,12 @@
 """The one place every model call goes through.
 
 :class:`ModelGateway` implements :class:`~onvizit_inference.model.base.ModelClient`. It picks the
-provider adapter from the lane (``openai_responses`` or ``openai_compatible``), holds calls to a
-configurable number in flight (1–256, changeable while running), checks structured output on our
-side with one repair call, and records telemetry: counters and latency histograms labelled with the
-job name and a closed outcome code, never with prompt or response text, ids, hosts or model names.
+provider adapter from the lane (``openai_responses`` or ``openai_compatible``), takes a slot in the
+endpoint's :class:`~onvizit_inference.model.pool.ModelPool` (1–256 in flight, priority classes,
+bounded waits, circuit breaker; all changeable while running), checks structured output on our side
+with one repair call, and records telemetry: counters and latency histograms labelled with the job
+name and a closed outcome code, and (when switched on) one usage row per call. Never prompt or
+response text, ids, hosts or model names.
 
 Existing lanes keep calling :meth:`chat`; for an ``openai_compatible`` lane that is the unchanged
 chat client (same request, same answer), now counted and limited like every other call.
@@ -14,8 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import time
-from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -25,75 +30,42 @@ from onvizit_inference.llm import LlmClient, LlmError, LlmResult
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model.base import (
     ERROR_CODES,
-    MAX_PARALLEL_LIMIT,
+    JOBS,
+    MAX_RETRIES_LIMIT,
+    POOL_CODES,
     ModelRequest,
     ModelResult,
     ProviderAdapter,
 )
 from onvizit_inference.model.chat import ChatAdapter
 from onvizit_inference.model.jsonout import check, first_object, strip_reasoning
+from onvizit_inference.model.pool import (
+    BREAKER_STATES,
+    PRIORITIES,
+    Breaker,
+    ModelPool,
+    Priority,
+    Slot,
+    priority_of,
+)
 from onvizit_inference.model.responses import ResponsesAdapter
 from onvizit_inference.registry import OPENAI_RESPONSES, ResolvedLane
 
 
-class ConcurrencyLimit:
-    """A first-come-first-served limit on calls in flight; the limit can change while calls wait."""
-
-    def __init__(self, limit: int) -> None:
-        self._limit = self.clamp(limit)
-        self._in_flight = 0
-        self._waiters: deque[asyncio.Future[None]] = deque()
-
-    @staticmethod
-    def clamp(limit: int) -> int:
-        return max(1, min(int(limit), MAX_PARALLEL_LIMIT))
-
-    @property
-    def limit(self) -> int:
-        return self._limit
-
-    @property
-    def in_flight(self) -> int:
-        return self._in_flight
-
-    def set_limit(self, limit: int) -> None:
-        self._limit = self.clamp(limit)
-        self._wake()
-
-    def _wake(self) -> None:
-        while self._waiters and self._in_flight < self._limit:
-            waiter = self._waiters.popleft()
-            if not waiter.done():
-                self._in_flight += 1
-                waiter.set_result(None)
-
-    async def acquire(self) -> None:
-        if self._in_flight < self._limit and not self._waiters:
-            self._in_flight += 1
-            return
-        waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        self._waiters.append(waiter)
-        try:
-            await waiter
-        except asyncio.CancelledError:
-            if waiter.done() and not waiter.cancelled():
-                self.release()  # the slot was granted just as the caller gave up
-            raise
-
-    def release(self) -> None:
-        self._in_flight -= 1
-        self._wake()
-
-
 def outcome_of(code: str) -> str:
     """A closed metric label for an error code (the chat client raises exact ``http_<status>``)."""
-    if code in ERROR_CODES:
+    if code in ERROR_CODES or code in POOL_CODES:
         return code
     if code.startswith("http_4"):
         return "http_4xx"
     if code.startswith("http_5"):
         return "http_5xx"
     return "error"
+
+
+def job_label(job: str) -> str:
+    """The job as a metric label and usage-row value: a name from the closed set, or ``other``."""
+    return job if job in JOBS else "other"
 
 
 def _split_messages(messages: list[dict[str, str]]) -> tuple[str, str]:
@@ -105,8 +77,34 @@ def _split_messages(messages: list[dict[str, str]]) -> tuple[str, str]:
     return "\n\n".join(system), "\n\n".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in rest)
 
 
+#: A usage row: job, outcome code, times and token counts. Never text.
+UsageSink = Callable[[dict[str, Any]], None]
+MAX_POOLS = 16
+# Failures that count against an endpoint's breaker; any other outcome means it answered.
+BREAKER_FAILURES = frozenset({"timeout", "unreachable", "http_5xx"})
+
+
+@dataclass
+class _Ticket:
+    """One admitted call: its slot, and what was measured so far."""
+
+    pool: ModelPool
+    slot: Slot
+    job: str
+    queue_s: float
+    started: float
+
+
 class ModelGateway:
-    def __init__(self, client: httpx.AsyncClient, settings: Settings, metrics: Metrics) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        settings: Settings,
+        metrics: Metrics,
+        *,
+        on_usage: UsageSink | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.metrics = metrics
         self.repair = settings.llm_repair
         self._chat = LlmClient(client)
@@ -117,24 +115,99 @@ class ModelGateway:
             OPENAI_RESPONSES: self.responses,
         }
         self._default: ProviderAdapter = ChatAdapter(self._chat, retries=settings.llm_retries)
-        self._limit = ConcurrencyLimit(settings.llm_max_parallel)
+        # None = a background call retries like any other (the adapter's own count).
+        self.retries_background: int | None = None
+        if settings.llm_retries_background is not None:
+            self.retries_background = max(0, min(int(settings.llm_retries_background), MAX_RETRIES_LIMIT))
+        self.timeout_retry_background = settings.llm_timeout_retry_background
+        self._clock = clock
+        self._on_usage = on_usage if settings.llm_usage_rows else None
+        # The limits every pool starts with; the setters below change these and every live pool.
+        self._template = ModelPool(
+            max_parallel=settings.llm_max_parallel,
+            reserve=settings.llm_background_reserve,
+            queue_timeout_ms={
+                "interactive": settings.llm_queue_timeout_ms_interactive,
+                "background": settings.llm_queue_timeout_ms_background,
+            },
+            breaker=Breaker(settings.llm_breaker_failures, settings.llm_breaker_open_s),
+        )
+        self._pools: dict[str, ModelPool] = {}
+        # Gauges are read when scraped, so they are right however a call ends.
+        metrics.model_in_flight.set_function(lambda: self.in_flight)
+        metrics.model_breaker_open.set_function(lambda: 1 if self.live()["breaker"] == "open" else 0)
+        for priority in PRIORITIES:
+            metrics.model_queue_depth.labels(kind=priority).set_function(
+                lambda p=priority: sum(pool.queued[p] for pool in self._pools.values())
+            )
 
-    # ---- limits (later set from the admin panel's runtime settings)
+    # ---- pools: one per endpoint
+    def pool(self, lane: ResolvedLane) -> ModelPool:
+        key = lane.base_url.rstrip("/")
+        pool = self._pools.get(key)
+        if pool is None:
+            if len(self._pools) >= MAX_POOLS:  # endpoints that are no longer configured
+                for old in [k for k, p in self._pools.items() if p.idle]:
+                    del self._pools[old]
+            t = self._template
+            pool = ModelPool(
+                max_parallel=t.max_parallel,
+                reserve=t.reserve,
+                queue_timeout_ms=t.queue_timeout_ms,
+                breaker=Breaker(t.breaker.failures, t.breaker.open_s, clock=self._clock),
+            )
+            self._pools[key] = pool
+        return pool
+
+    def _all(self) -> list[ModelPool]:
+        return [self._template, *self._pools.values()]
+
+    def live(self) -> dict[str, Any]:
+        """In flight, queue depth and breaker now, over every endpoint (the worst breaker state)."""
+        pools = list(self._pools.values())
+        states = [p.breaker.state for p in pools] or ["closed"]
+        return {
+            "in_flight": sum(p.in_flight for p in pools),
+            "queue": {pr: sum(p.queued[pr] for p in pools) for pr in PRIORITIES},
+            "breaker": max(states, key=BREAKER_STATES.index),
+            "max_parallel": self._template.max_parallel,
+        }
+
+    # ---- limits (later set from the admin panel's runtime settings); all apply without a restart
     @property
     def max_parallel(self) -> int:
-        return self._limit.limit
+        return self._template.max_parallel
 
     @property
     def in_flight(self) -> int:
-        return self._limit.in_flight
+        return sum(p.in_flight for p in self._pools.values())
 
     def set_max_parallel(self, limit: int) -> None:
-        self._limit.set_limit(limit)
+        for pool in self._all():
+            pool.set_limit(limit)
 
-    def set_retries(self, retries: int, backoff_ms: int | None = None) -> None:
-        self.responses.retries = max(0, min(int(retries), 5))
+    def set_background_reserve(self, reserve: int) -> None:
+        for pool in self._all():
+            pool.set_reserve(reserve)
+
+    def set_queue_timeouts(
+        self, *, interactive_ms: int | None = None, background_ms: int | None = None
+    ) -> None:
+        for pool in self._all():
+            pool.set_queue_timeouts(interactive_ms=interactive_ms, background_ms=background_ms)
+
+    def set_breaker(self, *, failures: int, open_s: float) -> None:
+        for pool in self._all():
+            pool.breaker.configure(failures, open_s)
+
+    def set_retries(
+        self, retries: int, backoff_ms: int | None = None, *, background: int | None = None
+    ) -> None:
+        self.responses.retries = max(0, min(int(retries), MAX_RETRIES_LIMIT))
         if backoff_ms is not None:
             self.responses.backoff_s = max(0, int(backoff_ms)) / 1000.0
+        if background is not None:
+            self.retries_background = max(0, min(int(background), MAX_RETRIES_LIMIT))
 
     def adapter(self, lane: ResolvedLane) -> ProviderAdapter:
         return self._adapters.get(lane.config.provider, self._default)
@@ -149,39 +222,101 @@ class ModelGateway:
         if tokens_out:
             self.metrics.model_tokens.labels(lane=job, kind="output").inc(tokens_out)
 
-    async def _enter(self, job: str) -> float:
-        waited = time.perf_counter()
-        await self._limit.acquire()
-        queue_s = time.perf_counter() - waited
-        self.metrics.model_in_flight.set(self._limit.in_flight)
-        self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
-        return queue_s
+    def _usage(
+        self,
+        job: str,
+        outcome: str,
+        queue_s: float,
+        upstream_s: float | None,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
+    ) -> None:
+        """One row per call for the admin panel: closed-set words and numbers only."""
+        if self._on_usage is None:
+            return
+        self._on_usage(
+            {
+                "line": "model",
+                "purpose": job_label(job),
+                "outcome": outcome,
+                "latency_ms": None if upstream_s is None else int(upstream_s * 1000),
+                "queue_ms": int(queue_s * 1000),
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "at": datetime.now(UTC).isoformat(),
+            }
+        )
 
-    def _leave(self, job: str, started: float) -> float:
-        upstream_s = time.perf_counter() - started
-        self._limit.release()
-        self.metrics.model_in_flight.set(self._limit.in_flight)
+    async def _enter(self, lane: ResolvedLane, job: str, priority: Priority) -> _Ticket:
+        """Wait for a slot in the endpoint's pool. A refusal (``queue_timeout``, ``breaker_open``)
+        is counted and recorded here; a caller that gives up while waiting leaves no trace."""
+        pool = self.pool(lane)
+        waited = time.perf_counter()
+        try:
+            slot = await pool.acquire(priority)
+        except LlmError as exc:
+            queue_s = time.perf_counter() - waited
+            self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
+            self._count(job, outcome_of(exc.code))
+            self._usage(job, outcome_of(exc.code), queue_s, None)
+            raise
+        queue_s = time.perf_counter() - waited
+        self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
+        return _Ticket(pool, slot, job, queue_s, time.perf_counter())
+
+    def _leave(
+        self,
+        ticket: _Ticket,
+        outcome: str,
+        tokens_in: int | None = None,
+        tokens_out: int | None = None,
+        *,
+        cancelled: bool = False,
+    ) -> float:
+        """Give the slot back and record the call once. A cancelled call (a lane deadline) is no
+        verdict on the endpoint, so the breaker is not told anything."""
+        upstream_s = time.perf_counter() - ticket.started
+        ticket.pool.release(ticket.slot, ok=None if cancelled else outcome not in BREAKER_FAILURES)
+        job = ticket.job
         self.metrics.model_latency.labels(lane=job, stage="upstream").observe(upstream_s)
+        self._tokens(job, tokens_in, tokens_out)
+        self._count(job, outcome)
+        self._usage(job, outcome, ticket.queue_s, upstream_s, tokens_in, tokens_out)
         return upstream_s
 
     # ---- the seam
     async def complete(self, lane: ResolvedLane, req: ModelRequest) -> ModelResult:
-        job = req.job
+        job = job_label(req.job)
         adapter = self.adapter(lane)
+        priority: Priority = req.priority or priority_of(req.job)
+        background = priority == "background"
+        if background and req.retries is None and self.retries_background is not None:
+            req = replace(req, retries=self.retries_background)
+        timeout_retry = background and self.timeout_retry_background and req.retries != 0
 
         def on_retry(reason: str) -> None:
             self.metrics.model_retries.labels(lane=job, reason=reason).inc()
 
-        queue_s = await self._enter(job)
-        started = time.perf_counter()
+        ticket = await self._enter(lane, job, priority)
         attempts = 0
         tokens_in: int | None = None
         tokens_out: int | None = None
         try:
             reject: str | None = None
             repaired = False
+            timeout_retried = False
             while True:
-                out = await adapter.send(lane, req, reject=reject, on_retry=on_retry)
+                try:
+                    out = await adapter.send(lane, req, reject=reject, on_retry=on_retry)
+                except LlmError as exc:
+                    # Report writing can wait: one more try after a timeout. A patient cannot.
+                    if exc.code != "timeout" or not timeout_retry or timeout_retried:
+                        raise
+                    timeout_retried = True
+                    attempts += 1
+                    on_retry("timeout")
+                    await asyncio.sleep(self.responses.backoff_s * random.random())  # noqa: S311
+                    continue
                 attempts += out.attempts
                 if out.input_tokens is not None:
                     tokens_in = (tokens_in or 0) + out.input_tokens
@@ -205,18 +340,13 @@ class ModelGateway:
                     break
                 repaired = True
         except LlmError as exc:
-            self._leave(job, started)
-            self._tokens(job, tokens_in, tokens_out)
-            self._count(job, outcome_of(exc.code))
+            self._leave(ticket, outcome_of(exc.code), tokens_in, tokens_out)
             raise
-        except BaseException:
+        except BaseException as exc:
             # Cancelled (a lane deadline) or an unexpected failure: give the slot back, count once.
-            self._leave(job, started)
-            self._count(job, "error")
+            self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
-        upstream_s = self._leave(job, started)
-        self._tokens(job, tokens_in, tokens_out)
-        self._count(job, "ok" if reject is None else "schema_invalid")
+        upstream_s = self._leave(ticket, "ok" if reject is None else "schema_invalid", tokens_in, tokens_out)
         return ModelResult(
             text=text,
             data=data,
@@ -224,7 +354,7 @@ class ModelGateway:
             model=out.model,
             input_tokens=tokens_in,
             output_tokens=tokens_out,
-            queue_ms=int(queue_s * 1000),
+            queue_ms=int(ticket.queue_s * 1000),
             upstream_ms=int(upstream_s * 1000),
             attempts=attempts,
         )
@@ -238,14 +368,16 @@ class ModelGateway:
         max_tokens: int = 512,
         timeout_s: float | None = None,
         retries: int | None = None,
+        priority: Priority | None = None,
     ) -> LlmResult:
         """The call the existing lanes make. Same arguments and result as ``LlmClient.chat``.
 
         ``retries=None`` means the default: on ``openai_responses`` the configured count
         (``ONVIZIT_LLM_RETRIES`` / :meth:`set_retries`), on ``openai_compatible`` the old client's
         one retry, so today's lanes behave exactly as before. A lane that passes a number keeps it.
+        ``priority=None`` means the class of the lane's name (see ``pool.priority_of``).
         """
-        job = lane.config.lane
+        job = job_label(lane.config.lane)
         if lane.config.provider in self._adapters:
             instructions, user = _split_messages(messages)
             schema = structured.get("json") if structured else None
@@ -261,13 +393,13 @@ class ModelGateway:
                     max_output_tokens=max_tokens,
                     timeout_s=timeout_s,
                     retries=retries,
+                    priority=priority,
                 ),
             )
             # The lanes parse the text themselves; give them the extracted object when there is one.
             text = json.dumps(result.data, ensure_ascii=False) if result.data is not None else result.text
             return LlmResult(text, result.model, None, result.output_tokens)
-        await self._enter(job)
-        started = time.perf_counter()
+        ticket = await self._enter(lane, job, priority or priority_of(job))
         try:
             answer = await self._chat.chat(
                 lane,
@@ -278,14 +410,10 @@ class ModelGateway:
                 retries=1 if retries is None else retries,
             )
         except LlmError as exc:
-            self._leave(job, started)
-            self._count(job, outcome_of(exc.code))
+            self._leave(ticket, outcome_of(exc.code))
             raise
-        except BaseException:
-            self._leave(job, started)
-            self._count(job, "error")
+        except BaseException as exc:
+            self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
-        self._leave(job, started)
-        self._tokens(job, None, answer.completion_tokens)
-        self._count(job, "ok")
+        self._leave(ticket, "ok", None, answer.completion_tokens)
         return answer

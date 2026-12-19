@@ -2,8 +2,9 @@
 
 * registers the model lines this service is configured with (provider, endpoint host, model, timeout)
   at startup and again every ``register_every_s``, so the panel's registry reflects the real config;
-* sends TTS usage (outcome, characters, latency; no text) and GPU runtime/cost deltas, so the panel's
-  stats live in Postgres and survive a GPU shutdown, a restart or the host stopping;
+* sends TTS usage (outcome, characters, latency; no text), model usage when switched on (one row per
+  call: job, outcome code, queue and upstream time, tokens; no text) and GPU runtime/cost deltas, so
+  the panel's stats live in Postgres and survive a GPU shutdown, a restart or the host stopping;
 * reads the panel's GPU policy (schedule, idle minutes, daily cost cap) and approved start/stop
   commands, and hands them to the GPU controller;
 * refreshes provider keys from OpenBao (short cache) so a key rotated in the panel applies without a
@@ -31,7 +32,7 @@ from onvizit_inference.registry import MANAGED, LaneConfig, env_lanes
 
 log = logging.getLogger(__name__)
 
-#: TTS usage records kept while services/api is unreachable (oldest dropped beyond this).
+#: Usage records kept while services/api is unreachable (oldest dropped beyond this).
 USAGE_BUFFER_MAX = 5000
 USAGE_BATCH = 500
 
@@ -93,6 +94,13 @@ class OpsSync:
                 "at": self.clock().isoformat(),
             }
         )
+        if len(self._usage) > USAGE_BUFFER_MAX:
+            del self._usage[: len(self._usage) - USAGE_BUFFER_MAX]
+
+    def record_model(self, row: dict[str, Any]) -> None:
+        """One model call, as the model pool measured it (``ModelGateway`` builds the row: closed-set
+        words and numbers only)."""
+        self._usage.append(row)
         if len(self._usage) > USAGE_BUFFER_MAX:
             del self._usage[: len(self._usage) - USAGE_BUFFER_MAX]
 

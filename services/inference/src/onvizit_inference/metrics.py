@@ -96,6 +96,17 @@ class Metrics:
             "Model calls in flight (bounded by the configured parallelism)",
             registry=r,
         )
+        self.model_queue_depth = Gauge(
+            "onvizit_inference_model_queue_depth",
+            "Model calls waiting for a slot, by priority class (kind: interactive, background)",
+            ["kind"],
+            registry=r,
+        )
+        self.model_breaker_open = Gauge(
+            "onvizit_inference_model_breaker_open",
+            "1 while the circuit breaker of a model endpoint is open, else 0",
+            registry=r,
+        )
         self.model_retries = Counter(
             "onvizit_inference_model_retries_total",
             "Model call retries by job and reason code",

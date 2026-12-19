@@ -92,6 +92,9 @@ def _default_user_data_template() -> Path:
 
 @dataclass(frozen=True)
 class Settings:
+    # Runtime profile (ONVIZIT_DEPLOYMENT, the same variable services/api reads): ``cloud`` or
+    # ``onprem``. Here it only picks the defaults of the model pool settings below and of the ranker.
+    deployment: str = "cloud"
     # services/api
     api_base_url: str = "http://api:8000"
     # This service's own token, presented to services/api (MEDLOG writes, model registry).
@@ -116,6 +119,27 @@ class Settings:
     llm_backoff_ms: int = 200
     # One repair call when a structured answer fails validation (openai_responses and new jobs).
     llm_repair: bool = True
+    # The model pool (onvizit_inference.model.pool). The defaults here are the cloud profile's and
+    # change nothing: background calls retry like every other call, no reserve, no bound on the wait,
+    # no breaker, no usage rows. The on-prem profile takes the contract defaults in load_settings
+    # (2 retries and a timeout retry, 16, 1500/30000 ms, 5 failures/15 s, on).
+    # Retries of a background call (report writing); None = llm_retries.
+    llm_retries_background: int | None = None
+    # A background call is tried once more after a timeout. An interactive call never is.
+    llm_timeout_retry_background: bool = False
+    # Slots background work may not take (0..64, kept below llm_max_parallel).
+    llm_background_reserve: int = 0
+    # Longest wait for a slot per priority class in ms; 0 = no bound.
+    llm_queue_timeout_ms_interactive: int = 0
+    llm_queue_timeout_ms_background: int = 0
+    # Consecutive transport, 5xx or timeout failures that open an endpoint's breaker (0 = off), and
+    # how long it stays open.
+    llm_breaker_failures: int = 0
+    llm_breaker_open_s: int = 15
+    # One usage row per model call to services/api (job, outcome, times, tokens; never text).
+    llm_usage_rows: bool = False
+    # The ranker lane. Off by default in the on-prem profile.
+    ranker_enabled: bool = True
     registry_ttl_s: float = 15.0
     # ElevenLabs
     elevenlabs_api_key: str = ""
@@ -219,6 +243,7 @@ class Settings:
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+DEPLOYMENTS = ("cloud", "onprem")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
 TTS_SEED_MAX = 4294967295
@@ -235,7 +260,10 @@ def booth_languages(raw: str) -> tuple[str, ...]:
 
 
 def load_settings() -> Settings:
+    deployment = _env_choice("ONVIZIT_DEPLOYMENT", "cloud", DEPLOYMENTS)
+    onprem = deployment == "onprem"
     return Settings(
+        deployment=deployment,
         api_base_url=_env("ONVIZIT_API_BASE_URL", "http://api:8000"),
         internal_token=_env("ONVIZIT_INTERNAL_TOKEN"),
         internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
@@ -249,6 +277,25 @@ def load_settings() -> Settings:
         llm_retries=int(_env_bounded("ONVIZIT_LLM_RETRIES", 1, 0, 5)),
         llm_backoff_ms=int(_env_bounded("ONVIZIT_LLM_BACKOFF_MS", 200, 0, 5000)),
         llm_repair=_env_bool("ONVIZIT_LLM_REPAIR", True),
+        llm_retries_background=(
+            int(_env_bounded("ONVIZIT_LLM_RETRIES_BACKGROUND", 2, 0, 5))
+            if onprem or _env("ONVIZIT_LLM_RETRIES_BACKGROUND")
+            else None
+        ),
+        llm_timeout_retry_background=_env_bool("ONVIZIT_LLM_TIMEOUT_RETRY_BACKGROUND", onprem),
+        llm_background_reserve=int(
+            _env_bounded("ONVIZIT_LLM_BACKGROUND_RESERVE", 16 if onprem else 0, 0, 64)
+        ),
+        llm_queue_timeout_ms_interactive=int(
+            _env_bounded("ONVIZIT_LLM_QUEUE_TIMEOUT_MS_INTERACTIVE", 1500 if onprem else 0, 0, 60000)
+        ),
+        llm_queue_timeout_ms_background=int(
+            _env_bounded("ONVIZIT_LLM_QUEUE_TIMEOUT_MS_BACKGROUND", 30000 if onprem else 0, 0, 60000)
+        ),
+        llm_breaker_failures=int(_env_bounded("ONVIZIT_LLM_BREAKER_FAILURES", 5 if onprem else 0, 0, 50)),
+        llm_breaker_open_s=int(_env_bounded("ONVIZIT_LLM_BREAKER_OPEN_S", 15, 1, 300)),
+        llm_usage_rows=_env_bool("ONVIZIT_LLM_USAGE_ROWS", onprem),
+        ranker_enabled=_env_bool("ONVIZIT_RANKER_ENABLED", not onprem),
         registry_ttl_s=_env_float("ONVIZIT_REGISTRY_TTL_S", 15.0),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),
