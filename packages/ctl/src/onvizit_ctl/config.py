@@ -364,6 +364,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
             "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
             "ONVIZIT_CLIPS_MANIFEST": str(cfg.knowledge / "content" / "clips" / "manifest.json"),
+            # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
+            "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
             # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
             "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",
@@ -388,6 +390,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_CLIP_STORE": "fs",
         "ONVIZIT_CLIP_FS_ROOT": str(cfg.clips),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
+        # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
+        "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
     }
     if used["model"].url:
         env["ONVIZIT_LLM_BASE_URL"] = used["model"].url + "/v1"

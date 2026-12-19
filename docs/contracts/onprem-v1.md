@@ -43,8 +43,9 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+| `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
 
-Both are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -825,7 +826,7 @@ and the database connection are needed before the table can be read.
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
-| `icd.enabled` | boolean | true or false; true only with tables present and a passed self-check | `false` | Settings › Features | live |
+| `icd.enabled` | boolean | true or false; true only with the active tables loaded and a passed self-check (section 11.1) | `false` | Settings › Features | live |
 | `icd.seats` | integer | 3–9 | `3` | Settings › Features | live |
 | `icd.quorum` | integer | 2–9, not above `icd.seats` | `2` | Settings › Features | live |
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
@@ -1250,6 +1251,56 @@ and never in the patient story, a log line, a metric label or a trace.
 To accept a suggestion the doctor's side adds a form row with the ICD-10 code, type `F` (Ön tanı), the side when
 given, and appends `"<code>, "` to `hdnPatientDiagnosisCode`. The form refuses a row without an ICD-10 code, so
 an item whose `icd10` is null cannot become a row until the doctor picks a counterpart.
+
+### 11.1 Code tables: import, versions, activation
+
+The tables the suggestions are checked against are imported from the admin panel (page "ICD tabloları";
+operator guide: `docs/ops/icd-import.md`). A table set has three parts: the ICD-10 list, the ICD-11 list and
+the ICD-10 to ICD-11 map. An upload replaces one part of an existing version and gives a new version, which is
+not in use until it is activated. The built-in version (`builtin`) is the WHO ICD-11 list with Turkish titles
+that travels with the bundle: ICD-11 only, in use on a fresh install, never deleted.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/icd` | none | `{active, active_manifest_sha256, versions: [...], enabled, settings_version, inference: {reachable, in_sync, can_enable, status}, limits, supplier_roles, encodings, columns, who: {citation, licence_url, map_url, map_sha256}}` |
+| `POST /admin/v1/icd/icd10` | multipart: `file`, `columns`, `edition`, `encoding?`, `base?`, `publisher`, `release`, `licence`, `supplied_by` | `201` the new version; `413 file_too_large`, `422 icd_source_refused` (with `reason`), `422 icd_form_invalid`, `404 icd_version_not_found`, `409 icd_too_many_versions` |
+| `POST /admin/v1/icd/icd11` | multipart as above; `columns` and `edition` only for a list that is not a WHO release | the same |
+| `POST /admin/v1/icd/map` | multipart as above, without `edition`; `columns` only for a list that is not WHO's `mapping.zip` | the same |
+| `POST /admin/v1/icd/map/fetch` | `{base?}` | `201` the new version; `502 icd_fetch_failed` (WHO not reachable), `422 icd_source_refused` (another sha256) |
+| `POST /admin/v1/icd/versions/{id}/activate` | none | `{active, previous, enabled_switched_off}`; `404 icd_version_not_found` |
+| `POST /admin/v1/icd/rollback` | none | the same; `409 icd_nothing_to_roll_back` |
+| `DELETE /admin/v1/icd/versions/{id}` | none | `204`; `409 icd_version_active`, `409 icd_builtin_version` |
+| `POST /admin/v1/icd/self-check` | none | `{self_check: {state, code}, inference}`; `502 inference_unreachable` |
+| `GET /internal/icd/active` | none (internal token of the inference service or the metrics service) | `{version_id, manifest_sha256, files: [{name, sha256, bytes}]}`; `version_id` null when there is no table set |
+| `GET /internal/icd/files/{version_id}/{name}` | none (internal token of the inference service) | the file; `404` |
+
+- Reading needs a signed-in admin; every change needs the role `platform_operator`, the panel's origin and the
+  session's CSRF header, and is one audit row (`icd.import`, `icd.activate`, `icd.rollback`, `icd.delete`,
+  `icd.self_check`) with counts, hashes and the source statement. No code title and no file content is logged.
+- A version: `{id, builtin, state: "active" | "ready", created_at, created_by, base, changed: "icd10" | "icd11" |
+  "map", manifest_sha256, synthetic, editions, rows, map: {pairs, links, icd10_codes, icd10_codes_with_a_link,
+  coverage, icd10_not_in_list, icd11_not_in_list} | null, needs_side, parts}`. `parts.<kind>` carries the
+  edition, the source statement (`publisher`, `release`, `licence`, `supplied_by`), the import counts and the
+  sha256 of the uploaded file. `supplied_by` is a role from `supplier_roles`, never a person.
+- `columns` maps our names to the column names of the uploaded file, as a JSON object: `code`, `title_tr`,
+  `title_en` for ICD-10; also `uri` and `chapter` for a plain ICD-11 list; `icd10`, `icd11` for a plain map.
+- Limits: 64 MiB per file, 400,000 rows per list, 20 versions. Accepted: xlsx, csv, tsv, txt, and a zip that
+  holds one of them. Refused: any other type, a workbook with macros or a document type declaration, an
+  encrypted zip or one that unpacks out of proportion, a title that begins like a formula. A formula cell reads
+  as empty; nothing is evaluated. The upload's own file name is never used.
+- An ICD-11 code without a WHO URI is refused at import, and tables that are not test data do not load without
+  a URI for every ICD-11 code.
+- `base` names the version the other parts are taken from: the newest version when left out.
+- Activating another version switches `icd.enabled` off (`enabled_switched_off: true`), because the self-check
+  belongs to one set of tables. `PUT /admin/v1/settings/icd.enabled` with `true` is refused with
+  `409 icd_not_ready` unless the inference service has the active tables loaded (`in_sync`) and their
+  self-check has passed.
+- The inference service asks `GET /internal/icd/active` every 15 s and before it answers a status or
+  self-check call, fetches a version it does not hold, checks the sha256 of every file and of the manifest,
+  loads the tables and only then uses them; no restart. A fetch that fails a check is thrown away and the
+  tables in use stay. A service started with a table directory of its own (`ONVIZIT_ICD_TABLES_DIR`) keeps
+  that directory and does not fetch. It applies `icd.enabled`, `icd.seats`, `icd.quorum` and
+  `icd.max_suggestions` from the settings pull.
 
 ## 12 Changing this document
 

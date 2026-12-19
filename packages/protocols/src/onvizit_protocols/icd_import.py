@@ -157,7 +157,7 @@ def _member(archive: zipfile.ZipFile, name: str, label: str) -> bytes:
     try:
         with archive.open(info) as handle:  # the sizes in the header are a claim: read with a bound
             data = handle.read(MAX_MEMBER_BYTES + 1)
-    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
+    except (zipfile.BadZipFile, OSError, RuntimeError):  # RuntimeError: a password or an unknown method
         raise SourceError(f"{label}: not a readable zip") from None
     if len(data) > MAX_MEMBER_BYTES:
         raise SourceError(f"{label}: a file in it is larger than this importer reads")

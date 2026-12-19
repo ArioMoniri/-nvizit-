@@ -514,7 +514,7 @@ class InferenceClient:
     async def icd_status(self) -> dict[str, Any] | None:
         """``GET /internal/icd/status`` (table state, editions, row counts, the last self-check); None
         when unreachable. The inference service fetches the active tables before it answers."""
-        return await self._icd("GET", "/internal/icd/status", 30.0)
+        return await self._icd("GET", "/internal/icd/status", 20.0)
 
     async def icd_self_check(self) -> dict[str, Any] | None:
         """``POST /internal/icd/self-check``: one council on a made-up case; None when unreachable."""
