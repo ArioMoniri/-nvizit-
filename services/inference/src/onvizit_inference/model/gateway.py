@@ -8,6 +8,9 @@ with one repair call, and records telemetry: counters and latency histograms lab
 name and a closed outcome code, and (when switched on) one usage row per call. Never prompt or
 response text, ids, hosts or model names.
 
+It is also the last line before text leaves: a TC identity number still in a lane's payload is
+replaced by a tag here (``pii.scrub_tc``), whatever the lane did or did not scrub.
+
 Existing lanes keep calling :meth:`chat`; for an ``openai_compatible`` lane that is the unchanged
 chat client (same request, same answer), now counted and limited like every other call.
 """
@@ -49,6 +52,7 @@ from onvizit_inference.model.pool import (
     priority_of,
 )
 from onvizit_inference.model.responses import ResponsesAdapter
+from onvizit_inference.pii import scrub_tc
 from onvizit_inference.registry import OPENAI_RESPONSES, ResolvedLane
 
 
@@ -173,7 +177,7 @@ class ModelGateway:
             "max_parallel": self._template.max_parallel,
         }
 
-    # ---- limits (later set from the admin panel's runtime settings); all apply without a restart
+    # ---- limits, set from the admin panel's runtime settings (runtime_settings.py); no restart needed
     @property
     def max_parallel(self) -> int:
         return self._template.max_parallel
@@ -195,6 +199,11 @@ class ModelGateway:
     ) -> None:
         for pool in self._all():
             pool.set_queue_timeouts(interactive_ms=interactive_ms, background_ms=background_ms)
+
+    @property
+    def breaker_limits(self) -> tuple[int, int]:
+        """(failures before it opens, seconds it stays open) as every pool has them now."""
+        return self._template.breaker.failures, self._template.breaker.open_s
 
     def set_breaker(self, *, failures: int, open_s: float) -> None:
         for pool in self._all():
@@ -284,9 +293,19 @@ class ModelGateway:
         self._usage(job, outcome, ticket.queue_s, upstream_s, tokens_in, tokens_out)
         return upstream_s
 
+    def _guard(self, text: str) -> str:
+        """The payload without TC numbers (counted; a payload without one is returned as it is)."""
+        clean, removed = scrub_tc(text)
+        if removed:
+            self.metrics.pii_redactions.inc(removed)
+        return clean
+
     # ---- the seam
     async def complete(self, lane: ResolvedLane, req: ModelRequest) -> ModelResult:
         job = job_label(req.job)
+        guarded = self._guard(req.input)
+        if guarded != req.input:
+            req = replace(req, input=guarded)
         adapter = self.adapter(lane)
         priority: Priority = req.priority or priority_of(req.job)
         background = priority == "background"
@@ -399,6 +418,10 @@ class ModelGateway:
             # The lanes parse the text themselves; give them the extracted object when there is one.
             text = json.dumps(result.data, ensure_ascii=False) if result.data is not None else result.text
             return LlmResult(text, result.model, None, result.output_tokens)
+        messages = [
+            m if m.get("role") == "system" else {**m, "content": self._guard(m.get("content", ""))}
+            for m in messages
+        ]
         ticket = await self._enter(lane, job, priority or priority_of(job))
         try:
             answer = await self._chat.chat(

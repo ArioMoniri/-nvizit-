@@ -1,7 +1,9 @@
-"""``/admin/v1/auth``: login for the admin panel in the on-prem profile, and kiosk enrolment.
+"""``/admin/v1``: login for the admin panel in the on-prem profile, kiosk enrolment and runtime settings.
 
-Mounted only when the profile has local accounts. The rest of ``/admin/v1`` (settings, health, lists)
-is built on :func:`onvizit_api.deps.admin_principal`.
+Mounted only when the profile has local accounts. Everything but the login itself is built on
+:func:`onvizit_api.deps.admin_principal`. The settings routes read and change the keys of
+:mod:`onvizit_api.settings_registry`; ``/api/v1/booth/presentation`` hands the booth screen the few of
+them it shows (host lines, colleague, speaking rate, mascot and pen sound).
 """
 
 from __future__ import annotations
@@ -13,11 +15,13 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import local_auth
+from onvizit_api import local_auth, settings_store
+from onvizit_api import settings_registry as reg
 from onvizit_api.canonical import iso
 from onvizit_api.config import Settings
 from onvizit_api.deps import (
     admin_cookie_name,
+    admin_principal,
     admin_session,
     check_origin,
     clear_admin_cookie,
@@ -30,6 +34,10 @@ from onvizit_api.deps import (
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
 device_router = APIRouter(prefix="/api/v1/booth/device", tags=["booth"])
+presentation_router = APIRouter(prefix="/api/v1/booth", tags=["booth"])
+
+#: Who may change a setting. Every signed-in admin may read them.
+SETTINGS_WRITERS = ("platform_operator",)
 
 PLAIN_HTTP_WARNING = {
     "code": "plain_http",
@@ -51,6 +59,12 @@ class LoginBody(BaseModel):
 class FirstLoginBody(BaseModel):
     new_password: str = Field(min_length=1, max_length=1024)
     code: str = Field(min_length=1, max_length=16)
+
+
+class SettingBody(BaseModel):
+    value: Any
+    # Save although the probe failed. Recorded with the change; there is no probe on save yet.
+    force: bool = False
 
 
 class DeviceBody(BaseModel):
@@ -155,3 +169,58 @@ async def enrol_device(body: DeviceBody, request: Request) -> Response:
     response = Response(status_code=204)
     set_device_cookie(response, svc.settings, body.token)
     return response
+
+
+# --- runtime settings -------------------------------------------------------------------------------
+
+
+def bootstrap_values(settings: Settings) -> dict[str, Any]:
+    """Registry keys this process was started with (bootstrap file). They win over the table."""
+    return {"access.scheme": settings.access_scheme}
+
+
+def _expected_version(request: Request) -> int:
+    given = request.headers.get("if-match", "").strip().strip('"')
+    if not given.isascii() or not given.isdigit() or len(given) > 18:
+        raise SafeError(
+            "version_required",
+            "Ayarın hangi sürüm üzerinde değiştirildiği belirtilmeli. Sayfayı yenileyin.",
+            status_code=428,
+        )
+    return int(given)
+
+
+@router.get("/settings")
+async def settings_read(request: Request, response: Response) -> dict[str, Any]:
+    """Every key with its value, and what the panel needs to build its field (the pages are generated
+    from this list, so a new key needs no page code)."""
+    await admin_principal(request)
+    async with tx(request) as db:
+        snap = await settings_store.snapshot(db, bootstrap_values(services(request).settings))
+    response.headers["Cache-Control"] = "no-store"
+    items = [
+        spec.public() | {"editable": key not in reg.RESTART_KEYS, "last_probe": None}
+        for key, spec in reg.REGISTRY.items()
+    ]
+    return {**snap.as_dict(), "items": items}
+
+
+@router.put("/settings/{key}")
+async def settings_write(key: str, body: SettingBody, request: Request) -> dict[str, Any]:
+    who = await admin_principal(request, *SETTINGS_WRITERS)
+    expected = _expected_version(request)
+    async with tx(request) as db:
+        snap = await settings_store.put(
+            db, key, body.value, expected_version=expected, actor=who, force=body.force
+        )
+    return {"key": key, "value": snap.values[key], "version": snap.version}
+
+
+@presentation_router.get("/presentation")
+async def booth_presentation(request: Request, response: Response) -> dict[str, Any]:
+    """What the booth screen shows and plays by setting: the host's lines, the colleague, the speaking
+    rate, mascot clips and the pen sound. No address, limit or model setting is in it."""
+    async with tx(request) as db:
+        snap = await settings_store.snapshot(db)
+    response.headers["Cache-Control"] = "no-store"
+    return {"version": snap.version, **reg.presentation(snap.values)}

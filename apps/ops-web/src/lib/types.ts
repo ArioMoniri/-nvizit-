@@ -276,6 +276,8 @@ export type Research = {
   research_available: boolean;
   ethics_approval_ref_set: boolean;
   retention_days: number | null;
+  /** Most records one batch download may hold (services/api research_batch_max_records). */
+  batch_max_records?: number;
   active_consents: number;
   totals: { records: number; with_audio: number; with_passage: number };
   by_day: Array<{ day: string; count: number }>;

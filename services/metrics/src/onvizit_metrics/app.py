@@ -8,12 +8,12 @@ import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from onvizit_obs import (
     SafeError,
     health_router,
@@ -49,6 +49,16 @@ Provider = Literal["elevenlabs", "llm", "lambda", "glitchtip"]
 GPU_TARGET = "llm_gpu"
 PanelName = Literal["api_latency", "error_rate", "sessions"]
 PanelRange = Literal["1h", "24h", "7d"]
+
+
+class ResearchBatchBody(BaseModel):
+    """The selection of a research batch download: records, or a span of days. services/api decides
+    whether it is allowed, empty or too large, and audits it."""
+
+    model_config = {"extra": "forbid"}
+    research_ids: list[Annotated[str, Field(pattern=_UUID)]] | None = Field(default=None, max_length=5000)
+    date_from: date | None = None
+    date_to: date | None = None
 
 
 class PromoteBody(BaseModel):
@@ -433,6 +443,32 @@ def create_app(
             raise _err(exc) from exc
         # Only voice-converted MP3 is ever served (services/api checks the key shape).
         return Response(body, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+    @r.post("/research/batch")
+    async def research_batch(
+        p: Annotated[Principal, Depends(require(*RESEARCH_READER))], body: ResearchBatchBody
+    ) -> StreamingResponse:
+        try:
+            upstream = await ctx.api.post_stream(
+                "/internal/ops/research/batch",
+                json=body.model_dump(mode="json", exclude_none=True),
+                user_token=p.token,
+            )
+        except UpstreamError as exc:
+            raise _err(exc) from exc
+
+        async def pieces():
+            # passed on as it arrives: the archive is never held whole here
+            try:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+
+        headers = {"Cache-Control": "no-store"}
+        if "content-disposition" in upstream.headers:
+            headers["Content-Disposition"] = upstream.headers["content-disposition"]
+        return StreamingResponse(pieces(), media_type="application/zip", headers=headers)
 
     @r.get("/actions/pending")
     async def pending(p: Reader) -> dict:

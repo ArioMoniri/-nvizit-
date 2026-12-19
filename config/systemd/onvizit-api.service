@@ -1,0 +1,23 @@
+[Unit]
+Description=Önvizit API
+After=network-online.target
+PartOf=onvizit.target
+
+[Service]
+Type=exec
+User=@USER@
+WorkingDirectory=@PREFIX@
+ExecStart=@ONVIZITCTL@ --config @PREFIX@/etc/onvizit.toml exec api
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=30
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=@PREFIX@/var @PREFIX@/etc
+
+[Install]
+WantedBy=onvizit.target

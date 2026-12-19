@@ -60,6 +60,11 @@ metrics:
     help: "Patient calls for a staff member"
     labels: [outcome]
     service: api
+  - name: onvizit_api_appointment_lookups_total
+    type: counter
+    help: "Booth appointment lookups by outcome"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_red_core_total
     type: counter
     help: "RED core questions after a RED: started and how they ended early"

@@ -285,6 +285,11 @@ metrics:
     help: Patient calls for a staff member (outcome raised or rate_limited).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_appointment_lookups_total
+    type: counter
+    help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_red_core_total
     type: counter
     help: RED core questions after a RED (outcome started, patient_stop, staff_arrived or time_limit).
@@ -513,6 +518,11 @@ metrics:
     type: counter
     help: STT relay sessions by outcome.
     labels: [outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_icd_codes_total
+    type: counter
+    help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.
+    labels: [stage]   # proposed|kept|unknown_code|title_mismatch|no_fact|out_of_scope|below_quorum|covered|side_unknown|verify_failed|over_limit
     emitted_by: [inference]
   - name: onvizit_inference_model_requests_total
     type: counter

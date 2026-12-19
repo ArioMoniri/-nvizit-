@@ -1,0 +1,144 @@
+"""systemd units from the process table, for a pod whose operator has a service manager.
+
+Nothing in a unit is a setting or a secret: each unit runs ``onvizitctl exec <process>``, which renders
+the environment from the bootstrap file and the secrets file at start. ``config/systemd/`` holds the
+templates (``@PREFIX@``, ``@USER@``, ``@ONVIZITCTL@``); :func:`render` fills them for one machine.
+Where there is no systemd, ``onvizitctl run`` does the same job in the foreground.
+"""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+from onvizit_ctl import processes
+from onvizit_ctl.config import Bootstrap
+
+TARGET = "onvizit.target"
+RUNTIME_DIR = Path("/run/systemd/system")
+_DESCRIPTIONS = {
+    "api": "Önvizit API",
+    "inference": "Önvizit inference service",
+    "gateway-booth": "Önvizit patient booth gateway",
+    "gateway-admin": "Önvizit admin panel gateway",
+}
+
+
+def unit_name(process: str) -> str:
+    return f"onvizit-{process}.service"
+
+
+def _service(
+    spec: processes.ProcessSpec,
+    *,
+    prefix: str,
+    config_path: str,
+    ctl: str,
+    user: str | None,
+    user_units: bool,
+) -> str:
+    after = " ".join(["network-online.target", *(unit_name(a) for a in spec.after)])
+    lines = [
+        "[Unit]",
+        f"Description={_DESCRIPTIONS.get(spec.name, 'Önvizit stand-in server (' + spec.name + ')')}",
+        f"After={after}",
+        f"PartOf={TARGET}",
+        "",
+        "[Service]",
+        "Type=exec",
+    ]
+    if not user_units:
+        lines.append(f"User={user}")
+    lines += [
+        f"WorkingDirectory={prefix}",
+        f"ExecStart={ctl} --config {config_path} exec {spec.name}",
+        "Restart=always",
+        "RestartSec=2",
+        "KillSignal=SIGTERM",
+        "TimeoutStopSec=30",
+        "LimitCORE=0",
+        "UMask=0077",
+        "NoNewPrivileges=true",
+    ]
+    if not user_units:
+        # Root-managed units only: a user manager cannot set up these namespaces everywhere.
+        lines += [
+            "ProtectSystem=strict",
+            "PrivateTmp=true",
+            f"ReadWritePaths={prefix}/var {prefix}/etc",
+        ]
+    lines += ["", "[Install]", f"WantedBy={TARGET}", ""]
+    return "\n".join(lines)
+
+
+def _target(specs: tuple[processes.ProcessSpec, ...], *, user_units: bool) -> str:
+    return "\n".join(
+        [
+            "[Unit]",
+            "Description=Önvizit (all processes)",
+            "Wants=" + " ".join(unit_name(s.name) for s in specs),
+            "After=network-online.target",
+            "",
+            "[Install]",
+            f"WantedBy={'default.target' if user_units else 'multi-user.target'}",
+            "",
+        ]
+    )
+
+
+def _units(cfg: Bootstrap, **fields: object) -> dict[str, str]:
+    specs = processes.table(cfg)
+    user_units = bool(fields["user_units"])
+    units = {unit_name(spec.name): _service(spec, **fields) for spec in specs}  # type: ignore[arg-type]
+    units[TARGET] = _target(specs, user_units=user_units)
+    return units
+
+
+def templates(cfg: Bootstrap) -> dict[str, str]:
+    """The files of ``config/systemd/``: root-managed units with the three fields left open."""
+    return _units(
+        cfg,
+        prefix="@PREFIX@",
+        config_path="@PREFIX@/etc/onvizit.toml",
+        ctl="@ONVIZITCTL@",
+        user="@USER@",
+        user_units=False,
+    )
+
+
+def render(
+    cfg: Bootstrap, *, ctl: Path, service_user: str | None = None, user_units: bool = False
+) -> dict[str, str]:
+    """Units for this machine. ``user_units`` is for an operator without root (``systemctl --user``)."""
+    if not user_units and not service_user:
+        raise ValueError("root-managed units need the service user's name")
+    return _units(
+        cfg,
+        prefix=str(cfg.prefix),
+        config_path=str(cfg.path),
+        ctl=str(ctl),
+        user=service_user,
+        user_units=user_units,
+    )
+
+
+def available(*, runtime: Path = RUNTIME_DIR, which: Callable[[str], str | None] = shutil.which) -> bool:
+    """True when this machine was started by systemd and its tool is installed."""
+    return runtime.is_dir() and which("systemctl") is not None
+
+
+def _systemctl(user_units: bool) -> list[str]:
+    return ["systemctl", "--user"] if user_units else ["systemctl"]
+
+
+def restart_command(process: str | None, *, user_units: bool) -> list[str]:
+    return [*_systemctl(user_units), "restart", unit_name(process) if process else TARGET]
+
+
+def stop_command(*, user_units: bool) -> list[str]:
+    return [*_systemctl(user_units), "stop", TARGET]
+
+
+def status_command(*, user_units: bool) -> list[str]:
+    return [*_systemctl(user_units), "--no-pager", "status", "onvizit-*"]

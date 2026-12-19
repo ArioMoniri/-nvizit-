@@ -1,0 +1,171 @@
+"""Runtime settings pulled from services/api (``GET /internal/settings``) and applied with no restart.
+
+The admin panel edits the settings; this service pulls them every ``runtime_settings_interval_s`` (15 s)
+and hands the keys it owns to the parts that use them: the model pool (parallelism, reserve, queue
+timeouts, breaker, retries) and speech (voice, format, timeouts, silence commit, live deadline).
+
+* Only keys **set from the panel** are applied (``changed`` in the answer). A key nobody has changed keeps
+  the value this process was started with.
+* A value outside its bounds is passed over and the value in use stays (the key is logged, never the
+  value). A failed pull keeps every last good value.
+
+The bounds here are the contract's (``docs/contracts/onprem-v1.md`` section 8); services/api checks them
+on save, and they are checked again here so a bad row can never reach the pool.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from onvizit_inference.config import Settings
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Key:
+    """An integer in ``low..high``, or one of ``options``, or (neither given) a string of 1..64 chars."""
+
+    low: int | None = None
+    high: int | None = None
+    options: tuple[str, ...] = ()
+
+    def fits(self, value: Any) -> bool:
+        if self.options:
+            return isinstance(value, str) and value in self.options
+        if self.low is not None and self.high is not None:
+            return type(value) is int and self.low <= value <= self.high
+        return isinstance(value, str) and 1 <= len(value) <= 64
+
+
+#: The keys this service applies. Every other key in the answer belongs to another process.
+KEYS: dict[str, Key] = {
+    "model.max_parallel": Key(1, 256),
+    "model.background_reserve": Key(0, 64),
+    "model.queue_timeout_ms.interactive": Key(100, 60000),
+    "model.queue_timeout_ms.background": Key(100, 60000),
+    "model.breaker.failures": Key(1, 50),
+    "model.breaker.open_s": Key(1, 300),
+    "model.retries.interactive": Key(0, 3),
+    "model.retries.background": Key(0, 3),
+    "stt.timeout_ms": Key(500, 30000),
+    "stt.silence_commit_ms": Key(300, 2000),
+    "tts.voice": Key(),
+    "tts.format": Key(options=("mp3", "wav")),
+    "tts.timeout_ms": Key(500, 30000),
+    "tts.live_deadline_ms": Key(300, 10000),
+}
+
+
+def parse(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """(the keys of ours that fit their bounds, the names of ours that do not)."""
+    good: dict[str, Any] = {}
+    bad: list[str] = []
+    for name, key in KEYS.items():
+        if name not in values:
+            continue
+        if key.fits(values[name]):
+            good[name] = values[name]
+        else:
+            bad.append(name)
+    return good, bad
+
+
+def apply_settings(values: Mapping[str, Any], *, gateway: Any, relay: Any, live: Any) -> None:
+    """Hand ``values`` (checked, set from the panel) to the model pool and the speech parts.
+
+    ``gateway`` is the :class:`~onvizit_inference.model.gateway.ModelGateway`, ``relay`` the speech-to-text
+    relay and ``live`` the live speech store. A key that is absent changes nothing."""
+    get = values.get
+    if (limit := get("model.max_parallel")) is not None:
+        gateway.set_max_parallel(limit)
+    if (reserve := get("model.background_reserve")) is not None:
+        gateway.set_background_reserve(reserve)
+    gateway.set_queue_timeouts(
+        interactive_ms=get("model.queue_timeout_ms.interactive"),
+        background_ms=get("model.queue_timeout_ms.background"),
+    )
+    failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
+    if failures is not None or open_s is not None:
+        breaker = gateway.breaker_limits
+        gateway.set_breaker(
+            failures=breaker[0] if failures is None else failures,
+            open_s=breaker[1] if open_s is None else open_s,
+        )
+    retries, background = get("model.retries.interactive"), get("model.retries.background")
+    if retries is not None or background is not None:
+        gateway.set_retries(gateway.responses.retries if retries is None else retries, background=background)
+    if (silence := get("stt.silence_commit_ms")) is not None:
+        relay.silence_commit_ms = silence
+    if (voice := get("tts.voice")) is not None:
+        live.voice = voice
+    if (fmt := get("tts.format")) is not None:
+        live.fmt = fmt
+    if (deadline := get("tts.live_deadline_ms")) is not None:
+        live.deadline_ms = deadline
+    # Only the endpoint adapters have a timeout of their own to set.
+    for part, name in ((relay, "stt.timeout_ms"), (live, "tts.timeout_ms")):
+        set_timeout = getattr(getattr(part, "adapter", None), "set_timeout", None)
+        if set_timeout is not None and (timeout_ms := get(name)) is not None:
+            set_timeout(timeout_ms / 1000)
+
+
+class RuntimeSettings:
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.AsyncClient,
+        apply: Callable[[dict[str, Any]], None],
+        *,
+        interval_s: float = 15.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self.client = client
+        self.apply = apply
+        self.interval_s = interval_s
+        self.sleep = sleep
+        self._url = settings.api_base_url.rstrip("/") + "/internal/settings"
+        self._headers = (
+            {"Authorization": f"Bearer {settings.internal_token}"} if settings.internal_token else {}
+        )
+        #: The last good value of every key of ours that was set from the panel.
+        self.values: dict[str, Any] = {}
+        self.version: int | None = None
+
+    async def pull(self) -> bool:
+        """One pull. False when the answer could not be used; the settings in use then stay."""
+        try:
+            resp = await self.client.get(self._url, headers=self._headers, timeout=2.0)
+            resp.raise_for_status()
+            body = resp.json()
+            values, changed, version = body["values"], body["changed"], body["version"]
+            if not isinstance(values, dict) or not isinstance(changed, list) or type(version) is not int:
+                raise ValueError("shape")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            log.warning("runtime_settings_pull_failed", extra={"error": type(exc).__name__})
+            return False
+        good, bad = parse({k: values[k] for k in changed if isinstance(k, str) and k in values})
+        if bad:
+            log.warning("runtime_settings_out_of_bounds", extra={"keys": bad})
+        merged = {**self.values, **good}
+        if merged != self.values or self.version is None:
+            try:
+                self.apply(dict(merged))
+            except Exception as exc:  # noqa: BLE001 - a bad applier must not end the loop
+                log.warning("runtime_settings_apply_failed", extra={"error": type(exc).__name__})
+                return False
+            if merged != self.values:
+                log.info("runtime_settings_applied", extra={"keys": sorted(good), "version": version})
+        self.values, self.version = merged, version
+        return True
+
+    async def run(self) -> None:
+        while True:
+            await self.pull()
+            await self.sleep(self.interval_s)

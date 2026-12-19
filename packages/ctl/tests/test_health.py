@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import http.server
+import json
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+import jsonschema
+import pytest
+from conftest import free_port
+
+from onvizit_ctl import config, health, keys
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802
+        server: _Server = self.server  # type: ignore[assignment]
+        status, headers, body = server.answers.get(self.path, (404, {}, b"{}"))
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        return None
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    answers: dict[str, tuple[int, dict[str, str], bytes]]
+
+
+@pytest.fixture
+def serve() -> Iterator:
+    servers: list[_Server] = []
+
+    def start(answers: dict[str, tuple[int, dict[str, str], bytes]], port: int | None = None) -> int:
+        server = _Server(("127.0.0.1", port or 0), _Handler)
+        server.answers = answers
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return int(server.server_address[1])
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+READY = {"/readyz": (200, {}, b'{"status":"ready"}')}
+STUB = {"/_stub": (200, {"x-onvizit-stub": "model"}, b'{"stub":"model"}')}
+
+
+@pytest.fixture
+def pod(tree, serve):
+    """A tree whose four processes are answered by local test servers over plain HTTP."""
+
+    def build(*, ready: bool = True, **options) -> config.Bootstrap:
+        ports = {name: free_port() for name in ("api", "inference", "booth", "admin")}
+        path = tree(
+            scheme="http",
+            ports={
+                '"127.0.0.1:8000"': f'"127.0.0.1:{ports["api"]}"',
+                '"127.0.0.1:8001"': f'"127.0.0.1:{ports["inference"]}"',
+                "booth_port = 8443": f"booth_port = {ports['booth']}",
+                "admin_port = 8444": f"admin_port = {ports['admin']}",
+            },
+            **options,
+        )
+        cfg = config.load(path)
+        keys.init(cfg)
+        if ready:
+            for port in ports.values():
+                serve(READY, port)
+        return cfg
+
+    return build
+
+
+def by_name(report: dict) -> dict[str, dict]:
+    return {c["name"]: c for c in report["checks"]}
+
+
+def test_report_matches_the_schema_and_passes_against_stand_ins(pod) -> None:
+    cfg = pod()
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    jsonschema.Draft202012Validator.check_schema(health.schema())
+    checks = by_name(report)
+    assert report["phase"] == "commissioning"
+    assert {n for n in checks if n.startswith("process.")} == {
+        "process.api", "process.inference", "process.gateway-booth", "process.gateway-admin",
+    }  # fmt: skip
+    assert all(checks[n]["status"] == "ok" for n in checks if n.startswith("process."))
+    assert checks["keys"]["status"] == "ok"
+    assert checks["knowledge"]["status"] == "ok"
+    # adapter "fake" and an unreachable example model address: warnings while commissioning.
+    assert checks["endpoint.stt"] == {**checks["endpoint.stt"], "status": "warn", "code": "stand_in"}
+    assert checks["endpoint.model"]["status"] == "warn"
+    assert report["status"] == "warn"
+    assert health.exit_code(report) == 0
+
+
+def test_stand_in_server_is_recognised(pod, serve) -> None:
+    port = serve(STUB)
+    cfg = pod(extra="")
+    path = cfg.path
+    path.write_text(path.read_text().replace("http://127.0.0.1:8790", f"http://127.0.0.1:{port}"))
+    report = health.collect(config.load(path), database=False)
+    assert by_name(report)["endpoint.model"]["code"] == "stand_in"
+    assert by_name(report)["endpoint.model"]["status"] == "warn"
+    assert health.exit_code(report) == 0
+
+
+def test_production_fails_on_any_stand_in(pod, serve) -> None:
+    port = serve(STUB)
+    cfg = pod(phase="production")
+    cfg.path.write_text(cfg.path.read_text().replace("http://127.0.0.1:8790", f"http://127.0.0.1:{port}"))
+    report = health.collect(config.load(cfg.path), database=False)
+    jsonschema.validate(report, health.schema())
+    checks = by_name(report)
+    assert checks["endpoint.model"] == {**checks["endpoint.model"], "status": "fail", "code": "stand_in"}
+    assert checks["endpoint.stt"]["status"] == "fail"
+    assert checks["endpoint.appointments"]["status"] == "fail"
+    assert report["status"] == "fail"
+    assert health.exit_code(report) == 1
+
+
+def test_real_endpoint_passes_in_production(pod, serve) -> None:
+    port = serve({"/": (404, {}, b"{}")})  # answers, and is not a stand-in
+    cfg = pod(phase="production")
+    text = cfg.path.read_text().replace("http://127.0.0.1:8790", f"http://127.0.0.1:{port}")
+    for name, route in (
+        ("stt", "/v1/audio/transcriptions"),
+        ("tts", "/v1/audio/speech"),
+        ("appointments", "/v1/x"),
+    ):
+        text = text.replace(
+            f'[defaults.{name}]\nadapter = "fake"   # fake | http\nurl = ""',
+            f'[defaults.{name}]\nadapter = "http"\nurl = "http://127.0.0.1:{port}{route}"',
+        )
+    cfg.path.write_text(text)
+    report = health.collect(config.load(cfg.path), database=False)
+    checks = by_name(report)
+    for name in ("model", "stt", "tts", "appointments"):
+        assert checks[f"endpoint.{name}"] == {
+            **checks[f"endpoint.{name}"],
+            "status": "ok",
+            "code": "reachable",
+        }
+    assert health.exit_code(report) == 0
+
+
+def test_a_process_that_does_not_answer_fails(pod) -> None:
+    report = health.collect(pod(ready=False), database=False, timeout=0.5)
+    checks = by_name(report)
+    assert checks["process.api"] == {**checks["process.api"], "status": "fail", "code": "unreachable"}
+    assert health.exit_code(report) == 1
+
+
+def test_a_process_that_is_not_ready_fails(pod, serve) -> None:
+    cfg = pod(ready=False)
+    serve({"/readyz": (503, {}, b'{"status":"not_ready"}')}, cfg.api.port)
+    checks = by_name(health.collect(cfg, database=False, timeout=0.5))
+    assert checks["process.api"]["code"] == "not_ready"
+
+
+def test_wrong_key_file_mode_fails(pod) -> None:
+    cfg = pod()
+    cfg.kek_file.chmod(0o644)
+    report = health.collect(cfg, database=False)
+    assert by_name(report)["keys"] == {**by_name(report)["keys"], "status": "fail", "code": "key_file_mode"}
+    assert health.exit_code(report) == 1
+
+
+def test_changed_knowledge_fails(pod) -> None:
+    cfg = pod()
+    (cfg.knowledge / "content/packs/genel.yaml").write_text("id: genel\nrevision: 9\n")
+    check = by_name(health.collect(cfg, database=False))["knowledge"]
+    assert (check["status"], check["code"]) == ("fail", "file_changed")
+    assert check["detail"]["findings"] == 1
+
+
+def test_database_check_is_skipped_without_a_driver(pod, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(health, "_load_driver", lambda: None)
+    check = by_name(health.collect(pod()))["database"]
+    assert (check["status"], check["code"], check["required"]) == ("skipped", "driver_missing", False)
+
+
+def test_database_check_reports_unreachable_without_the_address(pod) -> None:
+    cfg = pod()
+    cfg.path.write_text(cfg.path.read_text().replace("127.0.0.1:5432", f"127.0.0.1:{free_port()}"))
+    report = health.collect(config.load(cfg.path), timeout=1.0)
+    check = by_name(report)["database"]
+    assert (check["status"], check["code"]) == ("fail", "unreachable")
+    assert "db-pass-canary" not in json.dumps(report)
+
+
+def test_report_never_holds_a_secret_or_an_address(pod, serve) -> None:
+    cfg = pod()
+    text = json.dumps(health.collect(cfg, database=False))
+    for value in config.read_secrets(cfg).values():
+        assert value not in text
+    assert "127.0.0.1" not in text and str(cfg.prefix) not in text
+
+
+def test_text_form_is_one_line_per_check(pod) -> None:
+    report = health.collect(pod(), database=False)
+    lines = health.format_text(report).splitlines()
+    assert lines[0].startswith("health: warn (commissioning)")
+    assert len(lines) == 1 + len(report["checks"])
+    assert any(line.split()[:2] == ["ok", "process.api"] for line in lines)
+
+
+def test_low_disk_space_is_a_warning(pod, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda _p: usage(1000, 950, 50))
+    check = by_name(health.collect(pod(), database=False))["disk"]
+    assert (check["status"], check["code"], check["required"]) == ("warn", "low_space", False)
+
+
+def test_certificate_close_to_expiry_is_a_warning(tree, tmp_path: Path) -> None:
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    cfg = config.load(tree())
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+
+    def write(days: int) -> None:
+        now = dt.datetime.now(dt.UTC)
+        cert = (
+            x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - dt.timedelta(days=1))
+            .not_valid_after(now + dt.timedelta(days=days)).sign(key, hashes.SHA256())
+        )  # fmt: skip
+        cfg.tls_cert.parent.mkdir(parents=True, exist_ok=True)
+        cfg.tls_cert.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+
+    assert health.check_tls(cfg)["code"] == "not_created"
+    write(5)
+    check = health.check_tls(cfg)
+    assert (check["status"], check["code"], check["detail"]["days_left"]) == ("warn", "expires_soon", 4)
+    write(100)
+    assert health.check_tls(cfg)["status"] == "ok"
+    cfg.tls_cert.write_text("not a certificate")
+    assert health.check_tls(cfg)["code"] == "unreadable"

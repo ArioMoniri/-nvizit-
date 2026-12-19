@@ -1,0 +1,362 @@
+"""TC-only appointment lookup for the booth (docs/contracts/onprem-v1.md section 5.3).
+
+One lookup: check the limits, validate the number, read the existing pre-visit rows of that person and
+day, call the appointment service once, keep the result in a ``lookup_ticket`` for the verification
+screen, and write one ``data_access`` audit row with the kiosk and the outcome. No session and no
+pre-visit row is created here; that happens when the patient confirms the verification screen.
+
+The TC number lives in ``lookup_ticket`` and ``previsit_record`` only. It is not logged, not a metric
+label, not in an audit row, and never part of an answer.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+import uuid
+from collections import deque
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from onvizit_obs import SafeError
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from onvizit_api import audit, tc
+from onvizit_api.appointments import (
+    AppointmentLookup,
+    LookupNoMatch,
+    LookupResult,
+    LookupUnavailable,
+    identifiers_document,
+)
+from onvizit_api.canonical import utcnow
+from onvizit_api.metrics import APPOINTMENT_LOOKUPS
+from onvizit_api.models import LookupTicket, PrevisitRecord
+
+__all__ = ["LookupLimits", "LookupService", "RateLimiter", "Ticket", "lookup_limits"]
+
+TICKET_SCHEMA = "onvizit.lookup-ticket/1"
+#: Türkiye keeps one offset all year; "today" and the times shown to the booth are in it.
+ISTANBUL = dt.timezone(dt.timedelta(hours=3))
+ACTION_LOOKUP = "appointment.lookup"
+ACTION_REJECTED = "appointment.lookup_rejected"
+_MINUTE, _HOUR = 60.0, 3600.0
+#: Top-level keys of the form JSON that are not parts of the form.
+_NOT_PARTS = frozenset({"schema", "form_map_version"})
+
+
+def _no_result() -> SafeError:
+    # One answer for "no such person", "no appointment today" and "the service is down": the screen
+    # cannot be used to learn which, and the audit row records it.
+    return SafeError("lookup_no_result", "Randevunuzu bulamadık. Lütfen danışmaya başvurun.", status_code=404)
+
+
+@dataclass(frozen=True)
+class LookupLimits:
+    ticket_ttl_s: int
+    per_kiosk_per_min: int
+    per_kiosk_per_hour: int
+    global_per_min: int
+
+
+def lookup_limits(settings: Any) -> LookupLimits:
+    """The limits as they are set now; read on every lookup, so a changed setting applies at once."""
+    return LookupLimits(
+        ticket_ttl_s=settings.lookup_ticket_ttl_s,
+        per_kiosk_per_min=settings.lookup_rate_per_kiosk_per_min,
+        per_kiosk_per_hour=settings.lookup_rate_per_kiosk_per_hour,
+        global_per_min=settings.lookup_rate_global_per_min,
+    )
+
+
+class RateLimiter:
+    """Sliding windows in memory: per kiosk per minute and per hour, and all kiosks per minute.
+
+    The time is passed in, so a test moves it. A refused attempt is not counted, so a limit releases
+    exactly one window after the attempts that filled it. The state is this process's own: the pod runs
+    one API process; with several, each would count separately.
+    """
+
+    def __init__(self) -> None:
+        self._kiosks: dict[str, deque[float]] = {}
+        self._all: deque[float] = deque()
+
+    def acquire(self, kiosk: str, now: float, limits: LookupLimits) -> float | None:
+        """Count one lookup for ``kiosk``. None when allowed, else the seconds until it would be."""
+        self._forget(now)
+        hits = self._kiosks.get(kiosk, deque())
+        waits = [
+            self._wait(self._all, now, _MINUTE, limits.global_per_min),
+            self._wait(hits, now, _MINUTE, limits.per_kiosk_per_min),
+            self._wait(hits, now, _HOUR, limits.per_kiosk_per_hour),
+        ]
+        wait = max(waits)
+        if wait > 0:
+            return wait
+        hits.append(now)
+        self._kiosks[kiosk] = hits
+        self._all.append(now)
+        return None
+
+    def tracked(self) -> int:
+        return len(self._kiosks)
+
+    @staticmethod
+    def _wait(hits: deque[float], now: float, window: float, limit: int) -> float:
+        inside = [t for t in hits if t > now - window]
+        if len(inside) < limit:
+            return 0.0
+        # Allowed again when enough of the oldest attempts have left the window.
+        return inside[len(inside) - limit] + window - now
+
+    def _forget(self, now: float) -> None:
+        while self._all and self._all[0] <= now - _MINUTE:
+            self._all.popleft()
+        for kiosk in list(self._kiosks):
+            hits = self._kiosks[kiosk]
+            while hits and hits[0] <= now - _HOUR:
+                hits.popleft()
+            if not hits:
+                del self._kiosks[kiosk]
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """An open lookup ticket: what a session is created from once the patient has confirmed."""
+
+    id: uuid.UUID
+    kiosk_id: str
+    tc: str
+    visit_date: dt.date
+    choices: tuple[Mapping[str, Any], ...]
+    expires_at: dt.datetime
+
+    def choice(self, choice_id: str) -> Mapping[str, Any] | None:
+        """One appointment of the ticket: ``appointment_id``, ``identifiers`` (section 4.1) and the
+        display copies. None for an id the ticket does not hold."""
+        return next((c for c in self.choices if c.get("choice_id") == choice_id), None)
+
+
+class LookupService:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        settings: Any,
+        adapter: AppointmentLookup,
+        *,
+        now: Callable[[], dt.datetime] = utcnow,
+    ) -> None:
+        self.sessionmaker = sessionmaker
+        self.settings = settings
+        self.adapter = adapter
+        self.now = now
+        self.limiter = RateLimiter()
+        self.last_outcome = "none"
+        # Today's cloud deployment has no appointment lookup: unless a service is set there, the route
+        # answers "no result" without reading or writing anything.
+        self.enabled = settings.deployment == "onprem" or settings.appointments_adapter == "http"
+
+    def status(self) -> dict[str, str]:
+        """For the health profile: ``appointments`` is ``http``, ``fake`` (the in-process double, or an
+        http address answered by the stand-in server) or ``not_configured``; ``appointments_last`` is the
+        outcome code of the latest call (``unauthorized`` and ``bad_response`` are configuration faults)."""
+        name = "fake" if getattr(self.adapter, "stand_in", False) else self.adapter.name
+        return {"appointments": name, "appointments_last": self.last_outcome}
+
+    # ── lookup ──────────────────────────────────────────────────────────────────────────────────────
+
+    async def lookup(self, kiosk: str, number: str) -> dict[str, Any]:
+        """The body of ``200``; raises the ``SafeError`` of section 5.3 otherwise."""
+        limits = lookup_limits(self.settings)
+        now = self.now()
+        wait = self.limiter.acquire(kiosk, now.timestamp(), limits)
+        if wait is not None:
+            APPOINTMENT_LOOKUPS.labels(outcome="rate_limited").inc()
+            raise SafeError(
+                "lookup_rate_limited",
+                "Çok fazla deneme yapıldı. Lütfen biraz bekleyip yeniden deneyin.",
+                status_code=429,
+                retryable=True,
+                headers={"Retry-After": str(max(1, math.ceil(wait)))},
+            )
+        if not tc.is_valid(number):
+            APPOINTMENT_LOOKUPS.labels(outcome="tc_invalid").inc()
+            raise SafeError("tc_invalid", "T.C. kimlik numarası geçersiz.", status_code=422)
+        if not self.enabled:
+            APPOINTMENT_LOOKUPS.labels(outcome="disabled").inc()
+            raise _no_result()
+        today = now.astimezone(ISTANBUL).date()
+
+        # The rows first (a short read), then the service with no transaction held open.
+        async with self.sessionmaker() as db, db.begin():
+            existing = await self._existing(db, number, today)
+        outcome, result = await self._ask(number, today)
+        self.last_outcome = outcome
+
+        body: dict[str, Any] | None = None
+        async with self.sessionmaker() as db, db.begin():
+            # Same effect as onvizit_sweep_lookup_tickets(), on this service's own clock.
+            await db.execute(delete(LookupTicket).where(LookupTicket.expires_at <= now))
+            details: dict[str, Any] = {"outcome": outcome}
+            if result is not None:
+                body = await self._issue(db, kiosk, number, today, result, existing, now, limits)
+                details["appointments"] = len(body["appointments"])
+                details["existing"] = sum(1 for a in body["appointments"] if a["existing"] is not None)
+            await audit.write(
+                db,
+                audit.DATA_ACCESS,
+                actor_sub=kiosk,
+                actor_realm="booth",
+                action=ACTION_LOOKUP,
+                target_type="kiosk",
+                target_id=kiosk,
+                details=details,
+            )
+        APPOINTMENT_LOOKUPS.labels(outcome=outcome).inc()
+        if body is None:
+            raise _no_result()
+        return body
+
+    async def _ask(self, number: str, today: dt.date) -> tuple[str, LookupResult | None]:
+        try:
+            return "found", await self.adapter.find(number, today)
+        except LookupNoMatch:
+            return "no_match", None
+        except LookupUnavailable as exc:
+            return exc.reason, None
+
+    @staticmethod
+    async def _existing(db: AsyncSession, number: str, today: dt.date) -> dict[str, dict[str, Any]]:
+        rows = (
+            await db.execute(
+                select(
+                    PrevisitRecord.appointment_id,
+                    PrevisitRecord.status,
+                    PrevisitRecord.revision,
+                    PrevisitRecord.written_at,
+                    PrevisitRecord.content_json,
+                ).where(PrevisitRecord.tc == number, PrevisitRecord.visit_date == today)
+            )
+        ).all()
+        out: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            if row.status == "empty":
+                continue  # identifiers or context only: nothing the patient filled
+            written = row.written_at.astimezone(ISTANBUL).isoformat() if row.written_at else None
+            out[row.appointment_id] = {
+                "status": row.status,
+                "written_at": written,
+                "revision": row.revision,
+                "parts": _filled_parts(row.content_json),
+            }
+        return out
+
+    async def _issue(
+        self,
+        db: AsyncSession,
+        kiosk: str,
+        number: str,
+        today: dt.date,
+        result: LookupResult,
+        existing: Mapping[str, dict[str, Any]],
+        now: dt.datetime,
+        limits: LookupLimits,
+    ) -> dict[str, Any]:
+        expires = now + dt.timedelta(seconds=limits.ticket_ttl_s)
+        choices = [
+            {
+                "choice_id": f"c{n}",
+                "appointment_id": appt.appointment_id,
+                "identifiers": identifiers_document(result, appt),
+            }
+            for n, appt in enumerate(result.appointments, start=1)
+        ]
+        ticket = LookupTicket(
+            id=uuid.uuid4(),
+            kiosk_id=kiosk,
+            tc=number,
+            result={"schema": TICKET_SCHEMA, "date": today.isoformat(), "choices": choices},
+            created_at=now,
+            expires_at=expires,
+        )
+        db.add(ticket)
+        await db.flush()
+        return {
+            "lookup_id": str(ticket.id),
+            "expires_at": expires.astimezone(ISTANBUL).isoformat(),
+            "appointments": [_display(choice, existing.get(choice["appointment_id"])) for choice in choices],
+        }
+
+    # ── ticket ──────────────────────────────────────────────────────────────────────────────────────
+
+    async def open_ticket(self, db: AsyncSession, lookup_id: uuid.UUID, kiosk: str) -> Ticket | None:
+        """The live ticket ``lookup_id`` of this kiosk; None when it is unknown, expired or another
+        kiosk's. Session creation from a ticket reads it through here."""
+        row = (
+            await db.execute(select(LookupTicket).where(LookupTicket.id == lookup_id))
+        ).scalar_one_or_none()
+        if row is None or row.kiosk_id != kiosk or row.expires_at <= self.now():
+            return None
+        return Ticket(
+            id=row.id,
+            kiosk_id=row.kiosk_id,
+            tc=row.tc,
+            visit_date=dt.date.fromisoformat(row.result["date"]),
+            choices=tuple(row.result.get("choices", ())),
+            expires_at=row.expires_at,
+        )
+
+    async def reject(self, kiosk: str, lookup_id: uuid.UUID) -> None:
+        """ "This is not me": the ticket is deleted and nothing is created. The answer is the same
+        whether or not there was a ticket, so the route tells nothing about other kiosks' lookups."""
+        if not self.enabled:
+            return
+        async with self.sessionmaker() as db, db.begin():
+            done = await db.execute(
+                delete(LookupTicket).where(LookupTicket.id == lookup_id, LookupTicket.kiosk_id == kiosk)
+            )
+            if not getattr(done, "rowcount", 0):
+                return
+            await audit.write(
+                db,
+                audit.DATA_ACCESS,
+                actor_sub=kiosk,
+                actor_realm="booth",
+                action=ACTION_REJECTED,
+                target_type="kiosk",
+                target_id=kiosk,
+            )
+        APPOINTMENT_LOOKUPS.labels(outcome="rejected").inc()
+
+
+def _display(choice: Mapping[str, Any], existing: dict[str, Any] | None) -> dict[str, Any]:
+    """What the verification screen shows for one appointment: no TC, no row id, no appointment id."""
+    doc = choice["identifiers"]
+    patient = doc["patient"]
+    return {
+        "choice_id": choice["choice_id"],
+        "display_name": f"{patient['first_name']} {patient['last_name']}",
+        "sex": patient["sex"],
+        "age_years": patient["age_years"],
+        "department": doc["department"]["name"],
+        "doctor": doc["doctor"]["name"],
+        "date": doc["appointment"]["date"],
+        "time": doc["appointment"]["time"],
+        "existing": existing,
+    }
+
+
+def _filled_parts(content: Any) -> list[str]:
+    """Ids of the form parts that hold at least one value, sorted (jsonb keeps no order). Ids only."""
+    if not isinstance(content, Mapping):
+        return []
+    return sorted(
+        str(key)
+        for key, part in content.items()
+        if not str(key).startswith("_")
+        and key not in _NOT_PARTS
+        and isinstance(part, Mapping)
+        and any(value not in (None, "", [], {}) for value in part.values())
+    )

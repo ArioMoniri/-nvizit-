@@ -1,0 +1,23 @@
+[Unit]
+Description=Önvizit admin panel gateway
+After=network-online.target onvizit-api.service onvizit-inference.service
+PartOf=onvizit.target
+
+[Service]
+Type=exec
+User=@USER@
+WorkingDirectory=@PREFIX@
+ExecStart=@ONVIZITCTL@ --config @PREFIX@/etc/onvizit.toml exec gateway-admin
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=30
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=@PREFIX@/var @PREFIX@/etc
+
+[Install]
+WantedBy=onvizit.target

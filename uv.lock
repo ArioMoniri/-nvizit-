@@ -15,6 +15,7 @@ resolution-markers = [
 [manifest]
 members = [
     "onvizit-api",
+    "onvizit-ctl",
     "onvizit-devtools",
     "onvizit-gateway",
     "onvizit-inference",
@@ -1677,6 +1678,44 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "pytest-cov", specifier = ">=5" },
     { name = "schemathesis", specifier = ">=3.34" },
+]
+
+[[package]]
+name = "onvizit-ctl"
+version = "0.1.0"
+source = { editable = "packages/ctl" }
+dependencies = [
+    { name = "cryptography" },
+]
+
+[package.optional-dependencies]
+db = [
+    { name = "asyncpg" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "asyncpg" },
+    { name = "jsonschema" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncpg", marker = "extra == 'db'", specifier = ">=0.29" },
+    { name = "cryptography", specifier = ">=43" },
+]
+provides-extras = ["db"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "asyncpg", specifier = ">=0.29" },
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-cov", specifier = ">=5" },
+    { name = "ruff", specifier = ">=0.6" },
 ]
 
 [[package]]

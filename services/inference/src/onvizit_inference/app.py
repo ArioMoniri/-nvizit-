@@ -26,13 +26,20 @@ from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
+from onvizit_inference.lanes.context_flags import JOB as CONTEXT_FLAGS_PROMPT
+from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_flags
 from onvizit_inference.lanes.extract import ExtractRequest, extract
+from onvizit_inference.lanes.icd import IcdRequest, IcdRuntime, icd, self_check
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.list_name import ListNameRequest, list_name
+from onvizit_inference.lanes.note import NoteRequest, note
 from onvizit_inference.lanes.plan import PlanRequest, plan
 from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
+from onvizit_inference.lanes.red_check import JOB as RED_CHECK_PROMPT
+from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
+from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
@@ -43,6 +50,7 @@ from onvizit_inference.ops_sync import OpsSync
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
+from onvizit_inference.runtime_settings import RuntimeSettings, apply_settings
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.adapters import build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
@@ -69,6 +77,8 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
 log = logging.getLogger("onvizit.inference")
 
+# Prompt families that must load for the service to be ready (and are listed by /version).
+PROMPT_LANES = (*LLM_LANES, RANK_PLAN_PROMPT, RED_CHECK_PROMPT, CONTEXT_FLAGS_PROMPT)
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
@@ -146,9 +156,12 @@ class Services:
     voice_changer: ElevenLabsVoiceChanger
     live: LiveSpeech
     closers: list[Callable[[], Any]]
+    icd: IcdRuntime
     secrets: SecretSource | None = None
     ops: OpsSync | None = None
     account: ElevenLabsAccount | None = None
+    # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
+    runtime: RuntimeSettings | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -255,6 +268,14 @@ def build_services(
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
+    runtime = None
+    if settings.deployment == "onprem":
+        runtime = RuntimeSettings(
+            settings,
+            http,
+            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live),
+            interval_s=settings.runtime_settings_interval_s,
+        )
     return Services(
         settings,
         metrics,
@@ -269,9 +290,11 @@ def build_services(
         voice_changer,
         live,
         [http.aclose],
+        icd=IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic),
         secrets=secrets,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
+        runtime=runtime,
     )
 
 
@@ -315,6 +338,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if run_gpu_loop and svc.ops is not None:
             # Registers the configured lines at startup, then usage, GPU ledger, policy, key refresh.
             tasks.append(asyncio.create_task(svc.ops.run()))
+        if run_gpu_loop and svc.runtime is not None:
+            tasks.append(asyncio.create_task(svc.runtime.run()))
         await purge_clips()
         tasks.append(asyncio.create_task(purge_loop()))
         tasks.append(asyncio.create_task(live_speech_sweep()))
@@ -359,7 +384,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/readyz")
     async def readyz() -> JSONResponse:
         try:
-            for lane in (*LLM_LANES, RANK_PLAN_PROMPT):
+            for lane in PROMPT_LANES:
                 load_prompt(lane)
         except FileNotFoundError:
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
@@ -374,7 +399,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return {
             "service": "onvizit-inference",
             "version": __version__,
-            "prompts": {lane: load_prompt(lane).tag for lane in (*LLM_LANES, RANK_PLAN_PROMPT)},
+            "prompts": {lane: load_prompt(lane).tag for lane in PROMPT_LANES},
         }
 
     # ---- lanes
@@ -402,9 +427,39 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def extract_ep(req: ExtractRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await extract(svc.deps, req), background)
 
+    @app.post("/internal/red-check", dependencies=internal)
+    async def red_check_ep(req: RedCheckRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await red_check(svc.deps, req), background)
+
+    @app.post("/internal/context-flags", dependencies=internal)
+    async def context_flags_ep(req: ContextFlagsRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await context_flags(svc.deps, req), background)
+
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await summarise(svc.deps, req), background)
+
+    @app.post("/internal/note", dependencies=internal)
+    async def note_ep(req: NoteRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await note(svc.deps, req), background)
+
+    @app.post("/internal/story", dependencies=internal)
+    async def story_ep(req: StoryRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await patient_story(svc.deps, req), background)
+
+    # ICD suggestions for the doctor's column: always 200; "disabled" / "unavailable" are answers.
+    @app.post("/internal/icd", dependencies=internal)
+    async def icd_ep(req: IcdRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await icd(svc.deps, req, svc.icd), background)
+
+    # May icd.enabled be switched on? Table state, editions, row counts, the last self-check.
+    @app.get("/internal/icd/status", dependencies=callers(STATUS_CALLERS))
+    async def icd_status() -> dict[str, Any]:
+        return svc.icd.status()
+
+    @app.post("/internal/icd/self-check", dependencies=internal)
+    async def icd_self_check() -> dict[str, Any]:
+        return await self_check(svc.deps, svc.icd)
 
     @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))
     async def models() -> dict[str, Any]:

@@ -1,0 +1,241 @@
+"""RB-11: the runtime settings registry. Every changeable value is one typed key with bounds, a default,
+the process that applies it and its admin page; the contract document, its schema and this registry agree."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from onvizit_api import settings_registry as reg
+
+REPO = Path(__file__).resolve().parents[3]
+CONTRACT = REPO / "docs" / "contracts" / "onprem-v1.md"
+SCHEMA = REPO / "docs" / "contracts" / "schemas" / "runtime-settings.schema.json"
+INFERENCE_CONFIG = REPO / "services" / "inference" / "src" / "onvizit_inference" / "config.py"
+_ROW = re.compile(r"^\| `(?P<key>[a-z0-9_.]+)` \|(?P<rest>.*)\|$", re.M)
+
+
+def _contract_rows() -> dict[str, list[str]]:
+    doc = CONTRACT.read_text(encoding="utf-8")
+    section = doc[doc.index("## 8 Runtime settings") : doc.index("## 9 Secrets")]
+    return {m["key"]: [c.strip() for c in m["rest"].split("|")] for m in _ROW.finditer(section)}
+
+
+def _refused(key: str, value: Any, **kwargs: Any) -> str:
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate(key, value, **kwargs)
+    return refused.value.code
+
+
+# --- the registry is the contract ---------------------------------------------------------------------
+
+
+def test_registry_schema_and_contract_table_agree():
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]
+    rows = _contract_rows()
+    assert set(reg.REGISTRY) == set(schema) == set(rows)
+    for key, spec in reg.REGISTRY.items():
+        assert spec.schema == schema[key], key
+        type_, bounds, default, page, takes_effect = rows[key]
+        assert (spec.type, spec.bounds, spec.page, spec.takes_effect) == (type_, bounds, page, takes_effect)
+        assert spec.default == json.loads(default.strip("`")) == schema[key]["default"], key
+
+
+def test_every_key_names_what_applies_it_and_when():
+    for key, spec in reg.REGISTRY.items():
+        assert spec.applied_by in reg.PROCESSES, key
+        assert spec.takes_effect in reg.TAKES_EFFECT, key
+        assert spec.page and spec.bounds, key
+        assert spec.public()["key"] == key
+        assert set(spec.public()) == {
+            "key",
+            "type",
+            "bounds",
+            "default",
+            "page",
+            "takes_effect",
+            "applied_by",
+        }
+
+
+def test_defaults_are_valid_and_form_a_valid_whole():
+    values = reg.defaults()
+    for key, value in values.items():
+        assert reg.validate(key, value, current=values) == value
+    reg.check_rules(values)
+
+
+def test_no_secret_is_a_setting():
+    assert not [k for k in reg.REGISTRY if re.search(r"password|api_key|secret|token|_key$", k)]
+    assert not set(reg.SECRET_NAMES) & set(reg.REGISTRY)
+
+
+# --- bounds -------------------------------------------------------------------------------------------
+
+
+def test_unknown_key_is_refused():
+    assert _refused("model.temperature", 1) == "unknown_key"
+    assert _refused("", 1) == "unknown_key"
+
+
+@pytest.mark.parametrize("key", [k for k, s in reg.REGISTRY.items() if "minimum" in s.schema])
+def test_numeric_bounds_per_key(key: str):
+    schema = reg.REGISTRY[key].schema
+    low, high = schema["minimum"], schema["maximum"]
+    step = 1 if reg.REGISTRY[key].type.startswith("integer") else 0.01
+    assert _refused(key, low - step, rules=False) == "out_of_bounds"
+    assert _refused(key, high + step, rules=False) == "out_of_bounds"
+    assert reg.validate(key, low, rules=False) == low
+    assert reg.validate(key, high, rules=False) == high
+    assert _refused(key, str(low), rules=False) == "out_of_bounds"
+    assert _refused(key, True, rules=False) == "out_of_bounds"  # a boolean is never a number
+
+
+@pytest.mark.parametrize("key", [k for k, s in reg.REGISTRY.items() if "enum" in s.schema])
+def test_enum_per_key(key: str):
+    for option in reg.REGISTRY[key].schema["enum"]:
+        assert reg.validate(key, option, rules=False) == option
+    assert _refused(key, "something-else", rules=False) == "out_of_bounds"
+    assert _refused(key, None, rules=False) == "out_of_bounds"
+
+
+@pytest.mark.parametrize("key", [k for k, s in reg.REGISTRY.items() if s.type == "boolean"])
+def test_boolean_per_key(key: str):
+    for bad in (0, 1, "true", None):
+        assert _refused(key, bad, rules=False) == "out_of_bounds"
+    assert reg.validate(key, False, rules=False) is False
+
+
+def test_integer_keys_refuse_fractions_and_number_keys_take_whole_numbers():
+    assert _refused("model.max_parallel", 8.5) == "out_of_bounds"
+    assert reg.validate("voice.rate_default", 1) == 1
+    assert reg.validate("model.max_parallel", 256) == 256
+    assert _refused("model.max_parallel", 257) == "out_of_bounds"
+    assert _refused("model.max_parallel", 0) == "out_of_bounds"
+
+
+def test_nullable_keys():
+    assert reg.validate("previsit.retention_days", None) is None
+    assert reg.validate("previsit.retention_days", 30) == 30
+    assert _refused("previsit.retention_days", 29) == "out_of_bounds"
+    assert _refused("model.max_parallel", None) == "out_of_bounds"
+
+
+def test_strings_lists_and_objects():
+    assert _refused("model.name", "") == "out_of_bounds"
+    assert _refused("model.name", "m" * 129) == "out_of_bounds"
+    assert _refused("database.name", "drop table;") == "out_of_bounds"
+    assert reg.validate("appointments.field_map", {"patient.first_name": "a.b"}) == {
+        "patient.first_name": "a.b"
+    }
+    assert _refused("appointments.field_map", {"patient.first_name": 3}) == "out_of_bounds"
+    assert _refused("appointments.field_map", {f"k{i}": "v" for i in range(65)}) == "out_of_bounds"
+    assert _refused("host.intro_lines", []) == "out_of_bounds"
+    assert _refused("host.intro_lines", ["a"] * 7) == "out_of_bounds"
+    assert _refused("host.intro_lines", ["ok", ""]) == "out_of_bounds"
+    assert _refused("host.intro_lines", "one line") == "out_of_bounds"
+    assert _refused("host.intro_lines", ["<b>x</b>"]) == "out_of_bounds"
+
+
+def test_rules_that_span_keys():
+    values = reg.defaults()
+    assert _refused("voice.rate_default", 1.7, current=values) == "out_of_bounds"  # above rate_max 1.6
+    assert _refused("voice.rate_min", 1.3, current=values) == "out_of_bounds"
+    assert _refused("voice.rate_max", 1.1, current=values) == "out_of_bounds"
+    assert _refused("model.background_reserve", 64, current=values) == "out_of_bounds"
+    assert _refused("model.max_parallel", 16, current=values) == "out_of_bounds"  # reserve is 16
+    assert _refused("icd.quorum", 4, current=values) == "out_of_bounds"
+    assert _refused("access.admin_port", values["access.booth_port"], current=values) == "out_of_bounds"
+    assert _refused("research.enabled", True, current=values) == "out_of_bounds"  # no retention decided
+    assert reg.validate("research.enabled", True, current=values | {"research.retention_days": 365})
+    assert (
+        _refused("research.retention_days", None, current=values | {"research.enabled": True})
+        == "out_of_bounds"
+    )
+    # An unknown placeholder in a spoken line would be read out as it stands.
+    assert _refused("host.intro_lines", ["Merhaba {hasta_adi}"], current=values) == "out_of_bounds"
+    assert reg.validate("host.intro_lines", ["Bu da {colleague_name}."], current=values)
+
+
+@pytest.mark.parametrize("key", sorted(reg.URL_KEYS))
+def test_endpoint_addresses_stay_on_the_pod_network(key: str):
+    for good in (
+        "http://127.0.0.1:8790",
+        "https://10.0.0.7:9000/v1",
+        "http://localhost:1234",
+        "http://[::1]:9",
+    ):
+        assert reg.validate(key, good, rules=False) == good
+    for bad in ("http://8.8.8.8:80", "https://api.example.com/v1", "ftp://127.0.0.1", "127.0.0.1:8790"):
+        assert _refused(key, bad, rules=False) == "out_of_bounds"
+    assert _refused(key, "http://user:pw@127.0.0.1:1/", rules=False) == "out_of_bounds"  # no credentials
+
+
+def test_an_address_is_audited_by_host_only():
+    assert reg.audit_value("model.base_url", "http://127.0.0.1:8790/v1/x?y=1") == "127.0.0.1:8790"
+    assert reg.audit_value("stt.url", "") == ""
+    assert reg.audit_value("model.max_parallel", 12) == 12
+    assert reg.audit_value("colleague.mode", "off") == "off"
+
+
+# --- owner decisions of 2026-12-19 --------------------------------------------------------------------
+
+
+def test_host_and_colleague_keys_and_their_defaults():
+    d = reg.defaults()
+    assert d["colleague.mode"] == "voice_only"
+    assert reg.REGISTRY["colleague.mode"].schema["enum"] == ["video", "voice_only", "off"]
+    assert d["voice.rate_default"] == 1.2
+    assert d["mascot.clips_enabled"] is True
+    assert d["pen_sound.enabled"] is True
+    assert 0 < d["pen_sound.volume"] <= 0.25  # low
+    assert len(d["host.intro_lines"]) == 3 and "Viva" in d["host.intro_lines"][0]
+    assert d["colleague.name"] == "Vida"  # owner decision 62
+    assert d["colleague.handover_line"] and d["colleague.return_line"]
+    for key in ("host.intro_lines", "colleague.name", "colleague.mode", "pen_sound.volume"):
+        assert reg.REGISTRY[key].applied_by == "booth"
+        assert reg.REGISTRY[key].takes_effect == "live"
+
+
+def test_presentation_resolves_the_colleague_in_the_intro():
+    values = reg.defaults() | {"colleague.name": ""}
+    # Not named: the line that introduces the colleague is left out, never spoken with a gap.
+    shown = reg.presentation(values)
+    assert reg.presentation(reg.defaults())["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Vida.")
+    assert shown["host"]["intro_lines"] == values["host.intro_lines"][:2]
+    assert shown["colleague"] == {
+        "mode": "voice_only",
+        "name": "",
+        "handover_line": values["colleague.handover_line"],
+        "return_line": values["colleague.return_line"],
+    }
+    named = reg.presentation(values | {"colleague.name": "Deniz"})
+    assert named["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Deniz.")
+    off = reg.presentation(values | {"colleague.name": "Deniz", "colleague.mode": "off"})
+    assert len(off["host"]["intro_lines"]) == 2
+    assert shown["voice"] == {
+        "rate_default": 1.2,
+        "rate_min": 0.8,
+        "rate_max": 1.6,
+        "rate_step": 0.1,
+        "barge_in": True,
+    }
+    assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
+    assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
+    # Nothing but presentation leaves through this view.
+    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound"}
+
+
+# --- coverage: nothing changeable lives only in a file or an environment variable ----------------------
+
+
+def test_every_configuration_field_marked_changeable_has_a_registry_key():
+    marked = set(re.findall(r"#\s*\[([a-z0-9_.]+)\]", INFERENCE_CONFIG.read_text(encoding="utf-8")))
+    assert len(marked) >= 10
+    assert not marked - set(reg.REGISTRY) - set(reg.SECRET_NAMES)
+    assert reg.unregistered({"stt.adapter", "tts.api_key"}) == set()
+    assert reg.unregistered({"stt.adapter", "stt.beam_width"}) == {"stt.beam_width"}
