@@ -50,6 +50,16 @@ lint: ## ruff, import-linter, typecheck, eslint, semgrep (custom PHI rules)
 	  --exclude node_modules --exclude .next --exclude '**/tests/**'
 	SEMGREP="uvx --python 3.12 semgrep" scripts/ci/semgrep_rule_tests.sh
 
+.PHONY: bundle
+bundle: ## The on-prem bundle: dist/onvizit-<version>-linux-x86_64.run (CLIPS=<clip export> or CLIPS=none)
+	@test -n "$(CLIPS)" || { echo "make bundle CLIPS=<clip export folder> (or CLIPS=none)"; exit 2; }
+	scripts/bundle/build_bundle.sh $(if $(filter none,$(CLIPS)),--no-clips,--clips $(CLIPS))
+
+.PHONY: installer-test
+installer-test: ## Installer tests: build two bundles, install, re-run, upgrade, rollback (needs ONVIZIT_TEST_PG)
+	shellcheck --severity=style scripts/bundle/install.sh scripts/bundle/build_bundle.sh scripts/bundle/selfextract.sh
+	ONVIZIT_TEST_PG=$(ONVIZIT_TEST_PG) uv run pytest -q -o addopts="" scripts/bundle/tests
+
 .PHONY: gates
 gates: ## Repository gates that need no project dependencies
 	scripts/ci/no_placeholders.sh

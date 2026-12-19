@@ -2,6 +2,13 @@
 
 Operator steps for the offline pod. Each section is added by the change that introduces the step.
 
+## Installing, upgrading, rolling back
+
+The whole move is one file and one command: `sudo sh onvizit-<v>-linux-x86_64.run`. The operator guide
+with every option, the upgrade and rollback steps, the Chrome kiosk command line and troubleshooting is
+[`docs/ops/install.md`](ops/install.md). A bundle built with clips carries them; one built with
+`--no-clips` needs the clip import below before the booth speaks with the recorded voice.
+
 ## Voice clips: keep a verified copy
 
 The pre-rendered voice clips are not in git. `content/clips/manifest.json` lists each clip with its size and

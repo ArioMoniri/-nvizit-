@@ -1,0 +1,182 @@
+"""Build-machine helpers (bundle_tools.py), the installer helper's health summary, and shellcheck.
+
+Run: uv run pytest -q -o addopts="" scripts/bundle/tests/test_bundle_tools.py
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+BUNDLE = Path(__file__).resolve().parents[1]
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, BUNDLE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+tools = _load("bundle_tools")
+# A key header, assembled so that no file of the repository carries one.
+KEY_HEADER = b"-----BEGIN " + b"PRIVATE KEY-----"
+RSA_KEY_HEADER = b"-----BEGIN RSA " + b"PRIVATE KEY-----"
+helper = _load("install_helper")
+
+
+def _wheel(folder: Path, name: str, members: dict[str, bytes] | None = None) -> Path:
+    path = folder / name
+    with zipfile.ZipFile(path, "w") as archive:
+        for member, body in (members or {"pkg/__init__.py": b""}).items():
+            archive.writestr(member, body)
+    return path
+
+
+def test_the_glibc_minimum_is_the_newest_per_wheel_oldest_tag(tmp_path: Path) -> None:
+    _wheel(tmp_path, "pure-1.0-py3-none-any.whl")
+    _wheel(tmp_path, "a-1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl")
+    _wheel(tmp_path, "b-1.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl")
+    _wheel(tmp_path, "c-1.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl")
+    assert tools.wheels_minimum(tmp_path) == ((2, 24), [])
+    assert tools.wheel_minimum("manylinux1_x86_64") == (2, 5)
+    _wheel(tmp_path, "d-1.0-cp312-cp312-linux_x86_64.whl")
+    assert tools.wheels_minimum(tmp_path)[1] == ["d-1.0-cp312-cp312-linux_x86_64.whl"]
+    assert tools.main(["glibc", "--wheels", str(tmp_path)]) == 1, "an unjudgeable compiled wheel fails"
+
+
+def test_the_runtime_minimum_is_read_from_symbol_versions(tmp_path: Path) -> None:
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "x.so").write_bytes(b"\x7fELF" + b"\0GLIBC_2.17\0GLIBC_2.3.4\0GLIBC_2.14\0")
+    (tmp_path / "notes.txt").write_bytes(b"GLIBC_2.99\0")  # not an ELF file
+    assert tools.runtime_minimum(tmp_path) == (2, 17)
+
+
+def test_requirements_pin_every_wheel_by_hash(tmp_path: Path) -> None:
+    wheel = _wheel(tmp_path, "Some_Pkg-2.0.1-py3-none-any.whl")
+    text = tools.requirements(tmp_path)
+    assert text == f"some-pkg==2.0.1 --hash=sha256:{tools.sha256(wheel)}\n"
+
+
+def _clean_tree(root: Path) -> Path:
+    (root / "knowledge" / "content").mkdir(parents=True)
+    (root / "knowledge" / "content" / "a.yaml").write_text("url: http://127.0.0.1:8000\nversion: 1.2.3.4.5\n")
+    (root / "config").mkdir()
+    (root / "config" / "onvizit.example.toml").write_text('bind = "0.0.0.0"\ncidr = "192.0.2.0/24"\n')
+    (root / "wheels").mkdir()
+    _wheel(
+        root / "wheels", "certifi-1-py3-none-any.whl", {"certifi/cacert.pem": b"-----BEGIN CERTIFICATE-----"}
+    )
+    (root / "web" / "patient").mkdir(parents=True)
+    (root / "web" / "patient" / "app.js").write_text("var v='10.1.2.3';")  # third-party text is not scanned
+    return root
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "rule"),
+    [
+        ("etc/secrets.env", b"X=1", "secret-file-name"),
+        ("knowledge/.env", b"X=1", "secret-file-name"),
+        ("knowledge/keys/server.key", b"x", "secret-file-name"),
+        ("knowledge/content/note.txt", KEY_HEADER, "private-key"),
+        ("knowledge/content/hosts.yaml", b"host: 10.20.30.40\n", "non-loopback-address"),
+        ("config/onvizit.example.toml", b'dsn = "postgresql://a@172.16.0.9/b"\n', "non-loopback-address"),
+        ("knowledge/models/model.safetensors", b"x", "model-weights"),
+        ("knowledge/content/muayene_form_dahiliye.json", b"{}", "raw-form-name"),
+        ("knowledge/tests/fixture.yaml", b"x: 1", "test-path"),
+    ],
+)
+def test_the_scan_finds_each_planted_item(tmp_path: Path, path: str, body: bytes, rule: str) -> None:
+    root = _clean_tree(tmp_path)
+    assert tools.scan(root) == []
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(body)
+    assert (path, rule) in tools.scan(root)
+
+
+def test_the_scan_opens_wheels(tmp_path: Path) -> None:
+    root = _clean_tree(tmp_path)
+    _wheel(root / "wheels", "bad-1-py3-none-any.whl", {"bad/id_rsa": RSA_KEY_HEADER})
+    assert ("wheels/bad-1-py3-none-any.whl!bad/id_rsa", "secret-file-name") in tools.scan(root)
+
+
+def test_sums_cover_every_file_but_themselves(tmp_path: Path) -> None:
+    root = _clean_tree(tmp_path)
+    count = tools.write_sums(root)
+    listed = (root / "SHA256SUMS").read_text().splitlines()
+    assert count == len(listed) == len([p for p in root.rglob("*") if p.is_file()]) - 1
+    argv = ["sha256sum", "--check", "--strict", "--quiet", "SHA256SUMS"]
+    done = subprocess.run(argv, cwd=root, check=False)  # noqa: S603
+    assert done.returncode == 0
+
+
+def test_info_is_written_as_json_and_plain_lines(tmp_path: Path) -> None:
+    code = tools.main(["info", str(tmp_path), "--version", "1.0", "--glibc", "2.28", "--schema-head", "0011",
+                       "--python", "CPython 3.12", "--clips", "0", "--knowledge-hash", "ab"])  # fmt: skip
+    assert code == 0
+    env = (tmp_path / "BUNDLE.env").read_text().splitlines()
+    assert "MIN_GLIBC=2.28" in env and "VERSION=1.0" in env and "CLIPS=0" in env and "STAND_INS=false" in env
+
+
+def test_the_health_summary_names_what_is_left_for_the_panel() -> None:
+    report = {
+        "status": "warn",
+        "phase": "commissioning",
+        "checks": [
+            {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+            {"name": "endpoint.model", "status": "warn", "code": "not_configured", "required": True},
+            {"name": "endpoint.stt", "status": "warn", "code": "stand_in", "required": True},
+            {"name": "endpoint.tts", "status": "ok", "code": "reachable", "required": True},
+            {"name": "tls", "status": "fail", "code": "x", "required": False},
+            {"name": "database", "status": "fail", "code": "not_migrated", "required": True},
+        ],
+    }
+    lines = helper.health_summary(report)
+    assert lines[0] == "    health: warn (commissioning)"
+    assert "    not configured yet: model (not_configured); set it in the admin panel" in lines
+    assert "    not configured yet: speech to text (stand_in); set it in the admin panel" in lines
+    assert not any("text to speech" in line for line in lines)
+    assert "    FAILED: database (not_migrated)" in lines and not any("tls" in line for line in lines)
+    assert helper.health_ready(report)
+    report["checks"][0]["status"] = "fail"
+    assert not helper.health_ready(report)
+    assert not helper.health_ready({"checks": []})
+
+
+def test_the_installer_refuses_bad_options_before_anything(tmp_path: Path) -> None:
+    def run(*argv: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            ["bash", str(BUNDLE / "install.sh"), *argv],  # noqa: S607
+            capture_output=True, text=True, check=False,
+            env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path), "HOME": str(tmp_path)},
+        )  # fmt: skip
+
+    assert run("--help").returncode == 0
+    assert run("--bogus").returncode == 2
+    assert run("--uninstall", "--purge").returncode == 2
+    assert run("--purge", "--purge").returncode == 2
+    assert run("--scheme", "ftp").returncode == 2
+    done = run("--prefix", str(tmp_path / "p"), "--non-interactive")
+    assert done.returncode == 11, "outside a bundle the checksum files are missing"
+    assert not (tmp_path / "p").exists()
+
+
+SCRIPTS = ["install.sh", "build_bundle.sh", "selfextract.sh"]
+
+
+@pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
+def test_shellcheck_is_clean() -> None:
+    done = subprocess.run(  # noqa: S603
+        ["shellcheck", "--severity=style", *(str(BUNDLE / s) for s in SCRIPTS)],  # noqa: S607
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout

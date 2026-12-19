@@ -13,6 +13,8 @@
     onvizitctl health [--json]           exit 0 unless a required check fails
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
+    onvizitctl ports assign              free ports for the two panels and the two inner processes
+    onvizitctl access links [--write]    the two access links (and the kiosk command line)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool)
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
@@ -34,7 +36,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from onvizit_ctl import config, health, keys, libc, processes, supervisor, systemd, verify
+from onvizit_ctl import access, config, health, keys, libc, ports, processes, supervisor, systemd, verify
 from onvizit_ctl.config import Bootstrap, ConfigError
 
 DEFAULT_CONFIG = "etc/onvizit.toml"
@@ -351,6 +353,29 @@ def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ports(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    forced = {name: port for name, port in (("booth", args.booth_port), ("admin", args.admin_port)) if port}
+    assignment = ports.assign(cfg, forced)
+    ports.write(cfg, assignment, scheme=args.scheme or "", public_host=args.public_host or "")
+    for name, port in assignment.ports.items():
+        moved = (
+            "  (moved: the previous port is held by another program)" if name in assignment.changed else ""
+        )
+        _say(f"  {name:<10} {port}{moved}")
+    return 0
+
+
+def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    addresses = access.hosts(cfg)
+    if args.write:
+        access.write(cfg, addresses)
+    if args.json:
+        _say(json.dumps(access.document(cfg, addresses[0]), indent=1))
+    else:
+        sys.stdout.write(access.text(cfg, addresses))
+    return 0
+
+
 def cmd_knowledge_manifest(args: argparse.Namespace) -> int:
     doc = verify.write_manifest(args.dir, pack_revision=args.pack_revision, requires_app=args.requires_app)
     _say(doc["knowledge_hash"])
@@ -413,6 +438,17 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("preflight", help="the machine's C library against the installed wheels")
     p.add_argument("--json", action="store_true")
     p.set_defaults(handler=None)
+
+    p = add("ports", cmd_ports, "pick free ports and write them to the bootstrap file")
+    p.add_argument("action", choices=["assign"])
+    p.add_argument("--booth-port", type=int, help="force this port for the patient booth")
+    p.add_argument("--admin-port", type=int, help="force this port for the admin panel")
+    p.add_argument("--scheme", choices=config.SCHEMES, help="https (default) or http")
+    p.add_argument("--public-host", help="the address shown in the links (default: every interface)")
+    p = add("access", cmd_access, "the two access links")
+    p.add_argument("action", choices=["links"])
+    p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")
+    p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
     p.add_argument("action", choices=["manifest"])
