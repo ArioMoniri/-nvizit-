@@ -61,6 +61,7 @@ __all__ = [
     "brief_text",
     "cut_words",
     "fact_sheet",
+    "note_step",
     "medicine_entry_text",
     "note_text",
     "sentence_for",
@@ -917,6 +918,36 @@ def _step_of(item_id: str, section: str) -> str:
     return CATEGORY.get(item_id) or _SECTION_STEP.get(section, "other")
 
 
+#: Where a fact is filed in the doctor's story field when that is not the step the brief reads it in:
+#: who the patient is and a current pregnancy open the complaint line, what the patient declared about
+#: their own record is past history, and only declared height and weight are declared measurements.
+_NOTE_STEP: Mapping[str, str] = {
+    **dict.fromkeys(
+        (
+            "age_years",
+            "sex",
+            "infant_under_3_months",
+            "pregnancy",
+            "pregnancy_confirmed",
+            "gestation_weeks",
+            "lmp_days_ago",
+        ),
+        "complaint",
+    ),
+    **dict.fromkeys(("fall_risk", "blood_group", "father_blood_group"), "past"),
+    "alcohol_use": "social",
+}
+
+
+def note_step(item_id: str, section: str) -> str:
+    """The :data:`NOTE_HEADINGS` key of a fact in the doctor's story field. It follows the fact's own
+    topic whatever the answer was: a "no" or a "don't know" about an allergy is filed under the
+    allergies, not among the symptoms."""
+    if item_id.startswith("allerg"):
+        return "allergies"
+    return _NOTE_STEP.get(item_id) or _step_of(item_id, section)
+
+
 #: Sim review r17 m3: a range said with the number ("4 5 ay", "4-5 ay", "4 ile 5"): two close numbers.
 _RANGE = re.compile(r"(?<![\d.,])(\d{1,3})\s*(?:-|–|/|,|\bile\b|\bveya\b|\bya da\b)?\s*(\d{1,3})(?![\d.,])")
 
@@ -1425,7 +1456,17 @@ def fact_sheet(
                     "classes": classes,
                 }
             )
-    templates = [{"fact_ids": list(line.fact_ids), "step": line.step, "text": line.text} for line in lines]
+    templates = [
+        {
+            "fact_ids": list(line.fact_ids),
+            # The doctor's note files a sentence by its topic; the patient's story keeps the brief's steps.
+            "step": note_step(line.fact_ids[0], pack.items[line.fact_ids[0]].section)
+            if voice == "staff"
+            else line.step,
+            "text": line.text,
+        }
+        for line in lines
+    ]
     return {"facts": facts, "templates": templates}
 
 
@@ -1457,7 +1498,8 @@ def note_text(sentences: Iterable[tuple[str, str]]) -> str:
     :data:`NOTE_HEADINGS`, in the form's order; a heading with no sentence is left out."""
     by_heading: dict[str, list[str]] = {h: [] for h in NOTE_HEADINGS.values()}
     for step, text in sentences:
-        by_heading[NOTE_HEADINGS.get(step, NOTE_HEADINGS["other"])].append(text)
+        # One line per heading: a line break inside a reply must not read as a heading of its own.
+        by_heading[NOTE_HEADINGS.get(step, NOTE_HEADINGS["other"])].append(" ".join(text.split()))
     return "\n".join(f"{h}: {' '.join(lines)}" for h, lines in by_heading.items() if lines)
 
 
