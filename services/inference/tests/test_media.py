@@ -18,7 +18,7 @@ from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.mascot import keys, manifest
 from onvizit_inference.mascot.generator import DryRunGenerator, MascotJob, await_result
 from onvizit_inference.mascot.http_generator import GeneratorError, HttpVideoGenerator
-from onvizit_inference.media import MediaService, VoiceProvider
+from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.voice.adapters.base import ADAPTER_ERROR_CODES, AdapterError, AdapterHealth, TtsAudio
 from onvizit_inference.voice.storage import FsClipStore
@@ -59,7 +59,7 @@ def service(tmp_path: Path, *, voice: dict[str, Any] | None = None, video: dict[
         clips,
         store,
         voice={k: VoiceProvider(v) for k, v in (voice or {}).items()},
-        video=video or {},
+        video={k: VideoProvider(v) for k, v in (video or {}).items()},
         video_root=tmp_path / "mascot",
         character_rev=REV,
         poll_sleep_s=0.0,
@@ -128,6 +128,30 @@ async def test_voice_failures_that_never_reach_a_provider(tmp_path):
     assert await svc.render_voice("on_prem", TEXT, "tr") == {"status": "failed", "reason": "bad_response"}
     assert await svc.store.exists(SHA) is False
     assert media.failed("anything a provider said") == {"status": "failed", "reason": "bad_response"}
+
+
+async def test_a_provider_is_connected_only_while_its_key_is_present(tmp_path):
+    keys = {"voice": "", "video": ""}
+    cloud = FakeTts()
+    svc = service(tmp_path)
+    svc.voice["cloud"] = VoiceProvider(cloud, connected=lambda: bool(keys["voice"]))
+    svc.video["cloud"] = VideoProvider(DryRunGenerator(), connected=lambda: bool(keys["video"]))
+    assert svc.status() == {
+        "voice": {"cloud": False, "on_prem": False},
+        "video": {"cloud": False, "on_prem": False},
+    }
+    assert await svc.render_voice("cloud", TEXT, "tr") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert await svc.render_video("cloud", TEXT, "tr", "neutral") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert cloud.requests == []
+    keys.update(voice="k", video="k")  # the keys are set while the service runs
+    assert svc.status()["voice"]["cloud"] is True and svc.status()["video"]["cloud"] is True
+    assert (await svc.render_voice("cloud", TEXT, "tr"))["status"] == "done"
 
 
 # --- video ------------------------------------------------------------------------------------------------

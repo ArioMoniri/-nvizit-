@@ -43,10 +43,9 @@ from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
-from onvizit_inference.mascot.generator import MascotVideoGenerator
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
-from onvizit_inference.media import MediaService, VoiceProvider
+from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
 from onvizit_inference.media import failed as media_failed
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
@@ -334,11 +333,13 @@ def build_media(
     """The providers a catalogue regeneration can use, by what is configured. Voice: the cloud provider
     while its key is present, the on-prem endpoint while one is set. Video: the same two, both behind
     the interface of ``mascot/http_generator.py``; the cloud one needs an address and a key."""
-    voice: dict[str, VoiceProvider] = {}
-    if elevenlabs.has_key:
-        voice["cloud"] = VoiceProvider(
-            ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings))
+    voice = {
+        # Connected while the key is present: a key set later is picked up with no restart.
+        "cloud": VoiceProvider(
+            ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings)),
+            connected=lambda: elevenlabs.has_key,
         )
+    }
     if settings.tts_adapter == "http" and settings.tts_url:
         on_prem = HttpTts(
             http,
@@ -351,19 +352,25 @@ def build_media(
             fmt="mp3",
         )
         voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice)
-    video: dict[str, MascotVideoGenerator] = {}
-    cloud_key = secrets.getter("video_cloud")
-    if settings.media_video_cloud_url and cloud_key():
-        video["cloud"] = HttpVideoGenerator(
-            http, settings.media_video_cloud_url, api_key=cloud_key, profile="cloud", spends=True
-        )
-    if settings.mascot_generator_url:
-        video["on_prem"] = HttpVideoGenerator(
+    video: dict[str, VideoProvider] = {}
+    if settings.media_video_cloud_url:
+        cloud = HttpVideoGenerator(
             http,
-            settings.mascot_generator_url,
-            api_key=settings.mascot_generator_key,
-            profile="on-prem",
-            spends=False,
+            settings.media_video_cloud_url,
+            api_key=secrets.getter("video_cloud"),
+            profile="cloud",
+            spends=True,
+        )
+        video["cloud"] = VideoProvider(cloud, connected=lambda: cloud.has_key)
+    if settings.mascot_generator_url:
+        video["on_prem"] = VideoProvider(
+            HttpVideoGenerator(
+                http,
+                settings.mascot_generator_url,
+                api_key=settings.mascot_generator_key,
+                profile="on-prem",
+                spends=False,
+            )
         )
     return MediaService(
         clips,

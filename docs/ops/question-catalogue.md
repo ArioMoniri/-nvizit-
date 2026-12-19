@@ -80,7 +80,7 @@ length does not match the voice line, or that still carries sound of its own, is
 
 | Provider | Connected when | Where it is set |
 | --- | --- | --- |
-| Cloud voice | the voice provider key is present in the speech service | deployment secret (`ELEVENLABS_API_KEY`) |
+| Cloud voice | the voice provider key is present in the speech service | deployment secret (`ELEVENLABS_API_KEY`); where the write-only key store exists, the panel's "API ayarları" page. A key set while the service runs connects it with no restart |
 | On-prem voice | `tts.adapter` is `http` and `tts.url` is set | Settings › Text to speech |
 | On-prem video | a generator address is set | `ONVIZIT_MASCOT_GENERATOR_URL` (key: `ONVIZIT_MASCOT_GENERATOR_KEY`) |
 | Cloud video | an address and a key are both set | `ONVIZIT_MEDIA_VIDEO_CLOUD_URL`, `ONVIZIT_MEDIA_VIDEO_CLOUD_API_KEY` |

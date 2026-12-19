@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,11 +74,23 @@ def mp3_ms(size: int) -> int:
     return max(1, round(size * 8 * 1000 / MP3_BITRATE))
 
 
+def always() -> bool:
+    return True
+
+
 @dataclass
 class VoiceProvider:
     adapter: TtsAdapter
     #: The voice name the adapter is asked for (``default``: the adapter's configured voice).
     voice: str = "default"
+    #: Whether the provider can be used right now (a key set later connects it with no restart).
+    connected: Callable[[], bool] = always
+
+
+@dataclass
+class VideoProvider:
+    generator: MascotVideoGenerator
+    connected: Callable[[], bool] = always
 
 
 class MediaService:
@@ -88,7 +100,7 @@ class MediaService:
         store: ClipStore,
         *,
         voice: Mapping[str, VoiceProvider],
-        video: Mapping[str, MascotVideoGenerator],
+        video: Mapping[str, VideoProvider],
         video_root: str | Path,
         character_rev: str,
         poll_sleep_s: float = 2.0,
@@ -106,8 +118,8 @@ class MediaService:
     def status(self) -> dict[str, dict[str, bool]]:
         """Which providers can be used, by presence only."""
         return {
-            "voice": {p: p in self.voice for p in PROVIDERS},
-            "video": {p: p in self.video for p in PROVIDERS},
+            "voice": {p: p in self.voice and self.voice[p].connected() for p in PROVIDERS},
+            "video": {p: p in self.video and self.video[p].connected() for p in PROVIDERS},
         }
 
     def _spoken(self, text: str, language: str) -> tuple[str, str] | None:
@@ -120,7 +132,7 @@ class MediaService:
     # ------------------------------------------------------------------ voice
     async def render_voice(self, provider: str, text: str, language: str) -> dict[str, Any]:
         chosen = self.voice.get(provider)
-        if chosen is None:
+        if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
         keyed = self._spoken(text, language)
         if keyed is None:
@@ -149,9 +161,10 @@ class MediaService:
         return self.video_root / keys.plate_object_key(self.character_rev, expression)
 
     async def render_video(self, provider: str, text: str, language: str, expression: str) -> dict[str, Any]:
-        generator = self.video.get(provider)
-        if generator is None:
+        chosen = self.video.get(provider)
+        if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
+        generator = chosen.generator
         keyed = self._spoken(text, language)
         if keyed is None or expression not in EXPRESSIONS:
             return failed("language_unavailable" if keyed is None else "rejected")
