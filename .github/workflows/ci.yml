@@ -152,6 +152,33 @@ jobs:
       - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
       - run: uv run --no-sync pytest -q evals/tests
 
+  simulator:
+    name: simulator (tests, findings ledger; nightly scripted round)
+    runs-on: ubuntu-24.04
+    # The row reader is tested against the pre-visit table as the contract defines it, on a real Postgres.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55434/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: driver, checks, personas and simctl against the fixture booth and the stand-ins
+        run: uv run --no-sync pytest -q -o addopts="" tests/sim
+      - name: a finding closes only with a merged regression test
+        run: uv run --no-sync python scripts/ci/check_findings.py
+      - name: scripted round, all personas (nightly)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: uv run --no-sync python tests/sim/simctl.py run --mode scripted --round nightly --parallel 8
+
   ruff:
     name: ruff (repo-wide)
     runs-on: ubuntu-24.04
