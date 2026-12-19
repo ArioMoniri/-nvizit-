@@ -22,7 +22,7 @@ from alembic import op
 revision = "0009"
 # 0008 (pre-visit tables, RB-17) is written in parallel with this revision. It is the parent as soon as
 # its file is in this folder; until then the chain continues from 0007 so each branch tests on its own.
-down_revision = "0008" if any(Path(__file__).parent.glob("0008_*.py")) else "0007"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
 

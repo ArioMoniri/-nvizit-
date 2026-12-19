@@ -15,8 +15,8 @@ Create Date: 2026-12-19
 
 from alembic import op
 
-revision = "0009_usage_event_model"
-down_revision = "0007"
+revision = "0010"
+down_revision = "0009"
 branch_labels = None
 depends_on = None
 

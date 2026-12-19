@@ -175,6 +175,17 @@ jobs:
       - name: lint-imports (src never imports tests; libraries never import services)
         run: uv run --no-sync --with import-linter lint-imports .importlinter
 
+  field-map:
+    name: field map + raw-form guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
+      - name: only the neutral field map is in the repository; every map loads
+        run: uv run --no-sync python scripts/ci/check_field_map.py
+
   egress:
     name: egress allow-list
     runs-on: ubuntu-24.04

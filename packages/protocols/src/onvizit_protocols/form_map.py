@@ -1,0 +1,732 @@
+"""Neutral field map of the Muayene Formu, the form JSON builder and its validator.
+
+The map (``content/forms/``, signed; a draft lives under the tests) holds only field ids, labels,
+option values, the booth item that feeds each field, option translations and the fill policy. The
+builder turns confirmed answers into the form JSON grouped by the form's own parts and keyed by its
+own field ids (docs/contracts/onprem-v1.md, section 10). It is pure: no I/O, no clock, no model.
+
+Rules the builder keeps and the validator enforces:
+
+* never-fill fields (physical examination, vitals, measured height and weight, laboratory, plan)
+  stay empty; what the patient declared goes into the story text as declared;
+* a structured negative that lowers vigilance is not written (fall risk is positive only);
+* an onset without a count leaves the start date empty and lists it as owed: a date is never
+  invented. The one exception is the same-day category ("today"), where the start date is the visit
+  date itself and nothing else;
+* the diagnosis rows and the diagnosis code field are always empty.
+
+Nothing here logs, and a :class:`Problem` carries a code and a path, never a value.
+"""
+
+from __future__ import annotations
+
+import calendar
+import math
+import re
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+SCHEMA_ID = "onvizit.previsit/1"
+EXTRAS_KEY = "_onvizit"
+SOURCE_STATUSES = frozenset({"answered", "told_confirmed", "derived", "model"})
+
+_CODE = re.compile(r"[a-z0-9_]{1,48}")
+_DIGITS = re.compile(r"[0-9]{1,6}")
+_COUNT = re.compile(r"[1-9][0-9]{0,4}")
+_DECIMAL = re.compile(r"[0-9]{1,3}(?:[.,][0-9])?")
+_DATE = re.compile(r"([0-9]{2})\.([0-9]{2})\.([0-9]{4})")
+# Anything that looks like an address, a selector or script does not belong in a neutral map.
+_NOT_NEUTRAL = re.compile(
+    r"://|https?:|www\.|\$\(|[<>{}\\]|\b[a-z0-9-]+\.(?:com|net|org|gov|edu|local|internal|tr)\b"
+    r"|\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}\b|queryselector|getelementbyid|\bselector\b|(?-i:\b(?:POST|GET)\b)",
+    re.IGNORECASE,
+)
+_ONSET_KINDS = {"count": "text", "unit": "single", "date": "date"}
+
+
+class FieldMapError(ValueError):
+    """The field map is not a neutral, consistent map."""
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Option(_Model):
+    value: str
+    label: str
+
+
+class Translation(_Model):
+    """A booth option code as the form takes it: an option value and, where the form has no exact
+    option, the text that keeps the patient's word."""
+
+    value: str
+    text: str = ""
+
+
+class Condition(_Model):
+    field: str
+    value: str
+
+
+class Source(_Model):
+    rule: Literal["complaint", "story", "onset", "choice", "number", "multi", "days_ago"]
+    item: str = ""
+    slot: Literal["", "count", "unit", "date"] = ""
+    values: dict[str, str] = {}
+    not_written: list[str] = []
+    options: dict[str, Translation] = {}
+    other_field: str = ""
+    max: int = 0
+
+
+class Field(_Model):
+    id: str
+    label: str
+    kind: Literal["text", "single", "multi", "date"]
+    fill: Literal["always", "obstetric", "never"]
+    options: list[Option] = []
+    writable: list[str] = []
+    max_length: int | None = None
+    required: bool = False
+    only_if: Condition | None = None
+    source: Source | None = None
+
+
+class Part(_Model):
+    id: str
+    label: str
+    fields: list[Field]
+
+
+class OnsetCategory(_Model):
+    count: int | None = None
+    unit: str = ""
+    text: str = ""
+
+
+class Onset(_Model):
+    amount_item: str
+    unit_item: str
+    units: dict[str, str]
+    count_items: dict[str, str]
+    limits: dict[str, int]
+    steps: dict[str, Literal["day", "week", "month", "year"]]
+    category_item: str
+    categories: dict[str, OnsetCategory]
+    note_label: str
+
+
+class Diagnosis(_Model):
+    part: str
+    version_field: str
+    versions: list[str]
+    rows_field: str
+    code_field: str
+
+
+class DeclaredItem(_Model):
+    item: str
+    label: str
+    unit: str
+
+
+class Declared(_Model):
+    heading: str
+    suffix: str
+    items: list[DeclaredItem]
+
+
+class FieldMap(_Model):
+    version: str
+    status: Literal["draft", "signed"]
+    parts: list[Part]
+    onset: Onset
+    diagnosis: Diagnosis
+    declared: Declared
+
+    def fields(self) -> Iterator[Field]:
+        for part in self.parts:
+            yield from part.fields
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Why a form JSON is refused: a code and the path of the field. Never the value."""
+
+    code: str
+    path: str
+
+
+@dataclass(frozen=True)
+class FormBuild:
+    content: dict[str, Any]
+    #: Lines the builder added to the story text because the form has no structured place for them.
+    notes: tuple[str, ...]
+    #: (item, option code) pairs the map has no rule for; nothing was guessed for them.
+    unmapped: tuple[tuple[str, str], ...]
+
+
+# ---------------------------------------------------------------- loading
+
+
+def load(path: Path) -> FieldMap:
+    return loads(path.read_text(encoding="utf-8"))
+
+
+def loads(text: str) -> FieldMap:
+    try:
+        field_map = FieldMap.model_validate(yaml.safe_load(text))
+    except yaml.YAMLError:
+        raise FieldMapError("the field map is not YAML") from None
+    except ValidationError as exc:
+        where = sorted(
+            {".".join(str(step) for step in error["loc"]) + ": " + error["type"] for error in exc.errors()}
+        )
+        raise FieldMapError("the field map does not have the neutral shape: " + "; ".join(where)) from None
+    problems = _map_problems(field_map)
+    if problems:
+        raise FieldMapError("; ".join(problems))
+    return field_map
+
+
+def _strings(node: Any) -> Iterator[str]:
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield from _strings(key)
+            yield from _strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _strings(value)
+
+
+def _rule(field: Field) -> tuple[str, str]:
+    return ("", "") if field.source is None else (field.source.rule, field.source.slot)
+
+
+def _other_ok(name: str, by_id: Mapping[str, Field]) -> bool:
+    target = by_id.get(name)
+    return name == "" or (target is not None and target.kind == "text" and target.source is None)
+
+
+_RuleCheck = Callable[[Field, Source, set[str], Mapping[str, Field]], bool]
+_RULE_FITS: dict[str, _RuleCheck] = {
+    "complaint": lambda f, s, allowed, by_id: f.kind == "text" and bool(s.item),
+    "story": lambda f, s, allowed, by_id: f.kind == "text",
+    "onset": lambda f, s, allowed, by_id: _ONSET_KINDS.get(s.slot) == f.kind,
+    "choice": lambda f, s, allowed, by_id: (
+        f.kind == "single" and bool(s.item) and bool(s.values) and set(s.values.values()) <= allowed
+    ),
+    "number": lambda f, s, allowed, by_id: (
+        bool(s.item)
+        and (f.kind == "text" or (f.kind == "single" and {str(n) for n in range(s.max + 1)} <= allowed))
+    ),
+    "multi": lambda f, s, allowed, by_id: (
+        f.kind == "multi"
+        and bool(s.item)
+        and {t.value for t in s.options.values()} <= allowed
+        and _other_ok(s.other_field, by_id)
+    ),
+    "days_ago": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item) and s.max > 0,
+}
+
+
+def _field_problems(
+    field: Field, seen: Mapping[str, Field], by_id: Mapping[str, Field], targets: set[str]
+) -> list[str]:
+    values = [option.value for option in field.options]
+    out: list[str] = []
+    if (field.kind in ("single", "multi")) != bool(values) or len(set(values)) != len(values):
+        out.append("options must be listed once each, and only for choice fields")
+    if not set(field.writable) <= set(values):
+        out.append("writable is not among the options")
+    condition = field.only_if
+    if condition is not None and condition.value not in {
+        option.value for option in getattr(seen.get(condition.field), "options", [])
+    }:
+        out.append("only_if must name an option of an earlier field")
+    source = field.source
+    if source is None:
+        if field.fill != "never" and field.id not in targets:
+            out.append("no source for a field the booth fills")
+        return out
+    if field.fill == "never":
+        out.append("never-fill field has a source")
+    if not _RULE_FITS[source.rule](field, source, set(field.writable or values), by_id):
+        out.append(
+            f"the {source.rule} rule does not fit: it needs an item, a field of the right kind, values among"
+            " the writable options and a free-text other_field"
+        )
+    return out
+
+
+def _bad_category(category: OnsetCategory, unit_values: set[str]) -> bool:
+    return (
+        (category.count is None) == (category.text == "")
+        or bool(category.unit) != bool(category.count)
+        or (category.count or 0) < 0
+        or (category.unit != "" and category.unit not in unit_values)
+    )
+
+
+def _map_problems(field_map: FieldMap) -> list[str]:
+    out: list[str] = []
+    if any(_NOT_NEUTRAL.search(text) for text in _strings(field_map.model_dump())):
+        out.append("not neutral: a value looks like an address, a selector or script")
+    fields = list(field_map.fields())
+    ids = (
+        [part.id for part in field_map.parts]
+        + [f.id for f in fields]
+        + [field_map.diagnosis.part, EXTRAS_KEY]
+    )
+    if len(set(ids)) != len(ids):
+        out.append("duplicate id")
+    by_id = {f.id: f for f in fields}
+    targets = {f.source.other_field for f in fields if f.source is not None}
+    seen: dict[str, Field] = {}
+    for field in fields:
+        out += [f"{field.id}: {problem}" for problem in _field_problems(field, seen, by_id, targets)]
+        seen[field.id] = field
+    rules = [_rule(f) for f in fields]
+    for wanted in (
+        ("complaint", ""),
+        ("story", ""),
+        ("onset", "count"),
+        ("onset", "unit"),
+        ("onset", "date"),
+    ):
+        if rules.count(wanted) != 1:
+            out.append(f"exactly one field must carry {' '.join(wanted).strip()}")
+    onset = field_map.onset
+    unit_values = {option.value for f in fields if _rule(f) == ("onset", "unit") for option in f.options}
+    if not (set(onset.units.values()) | set(onset.count_items.values())) <= unit_values:
+        out.append("onset units must be options of the unit field")
+    if set(onset.limits) != unit_values or set(onset.steps) != unit_values:
+        out.append("onset limits and steps must name every unit")
+    if any(_bad_category(category, unit_values) for category in onset.categories.values()):
+        out.append("onset categories: each is a count (with its unit unless zero) or a text")
+    if not field_map.diagnosis.versions:
+        out.append("diagnosis: no ICD version listed")
+    return out
+
+
+# ---------------------------------------------------------------- reading answers
+
+
+def _codes(value: Any) -> list[str]:
+    raw = [value] if isinstance(value, str) else value if isinstance(value, list | tuple) else []
+    return [code for code in raw if isinstance(code, str) and _CODE.fullmatch(code)]
+
+
+def _first(value: Any) -> str:
+    return next(iter(_codes(value)), "")
+
+
+def _as_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and _DIGITS.fullmatch(value):
+        return int(value)
+    return None
+
+
+def _declared_number(value: Any) -> str:
+    if isinstance(value, bool):
+        return ""
+    if isinstance(value, int | float):
+        return format(value, "g") if math.isfinite(value) and 0 <= value < 1000 else ""
+    return value if isinstance(value, str) and _DECIMAL.fullmatch(value) else ""
+
+
+def _fold(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _fmt(day: date) -> str:
+    return f"{day.day:02d}.{day.month:02d}.{day.year:04d}"
+
+
+def _parse(text: str) -> date | None:
+    match = _DATE.fullmatch(text)
+    if match is None:
+        return None
+    try:
+        return date(int(match[3]), int(match[2]), int(match[1]))
+    except ValueError:
+        return None
+
+
+def _back(day: date, count: int, step: str) -> date:
+    """`day` minus `count` steps; months and years are calendar steps, clamped to the month's end."""
+    if step == "day":
+        return day - timedelta(days=count)
+    if step == "week":
+        return day - timedelta(weeks=count)
+    year, month0 = divmod(day.year * 12 + day.month - 1 - count * (12 if step == "year" else 1), 12)
+    return date(year, month0 + 1, min(day.day, calendar.monthrange(year, month0 + 1)[1]))
+
+
+def _holds(condition: Condition | None, flat: Mapping[str, Any]) -> bool:
+    return condition is None or flat.get(condition.field) == condition.value
+
+
+def _unfilled(flat: Mapping[str, Any], field_map: FieldMap) -> list[str]:
+    return [f.id for f in field_map.fields() if f.required and _holds(f.only_if, flat) and not flat.get(f.id)]
+
+
+# ---------------------------------------------------------------- building
+
+
+@dataclass(frozen=True)
+class _Onset:
+    count: str = ""
+    unit: str = ""
+    start: str = ""
+    item: str = ""
+    note: str = ""
+
+
+def _resolve_onset(answers: Mapping[str, Any], field_map: FieldMap, visit: date) -> _Onset:
+    onset = field_map.onset
+    labels = {
+        o.value: o.label for f in field_map.fields() if _rule(f) == ("onset", "unit") for o in f.options
+    }
+    amount_unit = onset.units.get(_first(answers.get(onset.unit_item)), "")
+    for item, unit in [(onset.amount_item, amount_unit), *onset.count_items.items()]:
+        count = _as_int(answers.get(item))
+        if not count or not unit:
+            continue
+        if count > onset.limits[unit]:
+            return _Onset(note=f"{count} {labels[unit]}")
+        return _Onset(str(count), unit, _fmt(_back(visit, count, onset.steps[unit])), item)
+    category = onset.categories.get(_first(answers.get(onset.category_item)))
+    if category is None:
+        return _Onset()
+    if category.count is None:
+        return _Onset(note=category.text)
+    if not category.unit:
+        return _Onset(start=_fmt(visit), item=onset.category_item)
+    start = _fmt(_back(visit, category.count, onset.steps[category.unit]))
+    return _Onset(str(category.count), category.unit, start, onset.category_item)
+
+
+@dataclass(frozen=True)
+class _Cell:
+    value: Any
+    item: str = ""
+    status: str = ""
+    notes: tuple[tuple[str, str], ...] = ()
+    unmapped: tuple[tuple[str, str], ...] = ()
+    other: tuple[str, str] = ("", "")
+
+
+@dataclass(frozen=True)
+class _Context:
+    answers: Mapping[str, Any]
+    visit: date
+    complaint: str
+    placed_status: str
+    onset: _Onset
+    pending: dict[str, tuple[str, str]]
+
+
+def _fill(field: Field, ctx: _Context) -> _Cell:
+    source = field.source
+    if source is None:
+        text, item = ctx.pending.get(field.id, ("", ""))
+        return _Cell(text, item)
+    answer = ctx.answers.get(source.item)
+    if source.rule == "complaint":
+        return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
+    if source.rule == "story":
+        return _Cell("")
+    if source.rule == "onset":
+        value = {"count": ctx.onset.count, "unit": ctx.onset.unit, "date": ctx.onset.start}[source.slot]
+        return _Cell(value, ctx.onset.item, "derived" if source.slot == "date" else "")
+    if source.rule == "choice":
+        codes = _codes(answer)
+        found = {source.values[code] for code in codes if code in source.values}
+        unknown = tuple(
+            (source.item, code)
+            for code in codes
+            if code not in source.values and code not in source.not_written
+        )
+        return _Cell(found.pop() if len(found) == 1 else "", source.item, unmapped=unknown)
+    if source.rule == "number":
+        number = _as_int(answer)
+        if number is None:
+            return _Cell("")
+        if number > source.max:
+            return _Cell("", notes=((field.label, str(number)),))
+        return _Cell(str(number), source.item)
+    if source.rule == "days_ago":
+        days = _as_int(answer)
+        if days is None or days > source.max:
+            return _Cell("")
+        return _Cell(_fmt(ctx.visit - timedelta(days=days)), source.item)
+    values: list[str] = []
+    texts: list[str] = []
+    unmapped: list[tuple[str, str]] = []
+    for code in _codes(answer):
+        translation = source.options.get(code)
+        if translation is None:
+            unmapped.append((source.item, code))
+            continue
+        if translation.value not in values:
+            values.append(translation.value)
+        if translation.text and translation.text not in texts:
+            texts.append(translation.text)
+    joined = ", ".join(texts)
+    notes = ((field.label, joined),) if joined and not source.other_field else ()
+    return _Cell(
+        values, source.item, notes=notes, unmapped=tuple(unmapped), other=(source.other_field, joined)
+    )
+
+
+def build_form(
+    answers: Mapping[str, Any],
+    *,
+    visit_date: date,
+    field_map: FieldMap,
+    complaint: str = "",
+    story: str = "",
+    obstetric: bool = False,
+    statuses: Mapping[str, str] | None = None,
+    placed_status: str = "model",
+    icd_version: str = "11",
+) -> FormBuild:
+    """Form JSON from confirmed answers.
+
+    `answers` maps a booth item id to its confirmed coded value: an option code, a list of option
+    codes, ``"yes"``/``"no"`` or a number. `complaint` and `story` are the two written texts, already
+    validated by their own stage; they are only placed. `obstetric` says the obstetric module ran.
+    `statuses` says how an item was confirmed (default ``answered``).
+    """
+    if icd_version not in field_map.diagnosis.versions:
+        raise ValueError("icd_version is not one the form knows")
+    how = statuses or {}
+    onset = _resolve_onset(answers, field_map, visit_date)
+    ctx = _Context(answers, visit_date, complaint, placed_status, onset, {})
+    flat: dict[str, Any] = {}
+    sources: dict[str, dict[str, str]] = {}
+    notes: list[tuple[str, str]] = [(field_map.onset.note_label, onset.note)] if onset.note else []
+    unmapped: set[tuple[str, str]] = set()
+    content: dict[str, Any] = {"schema": SCHEMA_ID, "form_map_version": field_map.version}
+    for part in field_map.parts:
+        block: dict[str, Any] = {}
+        content[part.id] = block
+        for field in part.fields:
+            cell = _Cell([] if field.kind == "multi" else "")
+            if (
+                field.fill != "never"
+                and (field.fill != "obstetric" or obstetric)
+                and _holds(field.only_if, flat)
+            ):
+                cell = _fill(field, ctx)
+            block[field.id] = flat[field.id] = cell.value
+            ctx.pending[cell.other[0]] = (cell.other[1], cell.item)
+            notes += cell.notes
+            unmapped.update(cell.unmapped)
+            if cell.value and cell.item:
+                sources[field.id] = {
+                    "item": cell.item,
+                    "status": cell.status or how.get(cell.item, "answered"),
+                }
+
+    # A note is left out only when the story already carries that whole line. Looking for the bare
+    # text would let any story that happens to hold the same digits or word swallow the answer.
+    carried = {_fold(row.strip()) for row in story.splitlines()}
+    added = [row for label, text in notes if _fold(row := f"{label}: {text}") not in carried]
+    declared = [
+        f"{entry.label} {number} {entry.unit}"
+        for entry in field_map.declared.items
+        if (number := _declared_number(answers.get(entry.item)))
+    ]
+    line = f"{field_map.declared.heading}: {', '.join(declared)} {field_map.declared.suffix}."
+    if declared and line not in story:
+        added.append(line)
+    story_part, story_field = next(
+        (p.id, f.id) for p in field_map.parts for f in p.fields if _rule(f)[0] == "story"
+    )
+    content[story_part][story_field] = "\n".join(filter(None, [story.strip(), *added]))
+
+    diagnosis = field_map.diagnosis
+    content[diagnosis.part] = {
+        diagnosis.version_field: icd_version,
+        diagnosis.rows_field: [],
+        diagnosis.code_field: "",
+    }
+    content[EXTRAS_KEY] = {"unfilled_required": _unfilled(flat, field_map), "sources": sources}
+    return FormBuild(content, tuple(added), tuple(sorted(unmapped)))
+
+
+# ---------------------------------------------------------------- validating
+
+
+def _value_problems(field: Field, value: Any, flat: dict[str, Any], visit: date | None) -> list[str]:
+    if field.kind == "multi":
+        if not (isinstance(value, list) and all(isinstance(entry, str) for entry in value)):
+            return ["wrong_type"]
+    elif not isinstance(value, str):
+        return ["wrong_type"]
+    flat[field.id] = value
+    if not value:
+        return []
+    if field.fill == "never":
+        return ["never_fill"]
+    out: list[str] = []
+    if not _holds(field.only_if, flat):
+        out.append("dependent_without_parent")
+    allowed = [option.value for option in field.options]
+    if field.kind == "multi":
+        if not set(value) <= set(allowed):
+            out.append("unknown_option")
+        if len(set(value)) != len(value):
+            out.append("duplicate_option")
+    elif field.kind == "single":
+        if value not in allowed:
+            out.append("unknown_option")
+        elif field.writable and value not in field.writable:
+            out.append("not_writable")
+    elif field.kind == "date":
+        day = _parse(value)
+        if day is None:
+            out.append("bad_date")
+        elif visit is not None and day > visit:
+            out.append("future_date")
+    else:
+        if field.max_length is not None and len(value) > field.max_length:
+            out.append("too_long")
+        if _rule(field)[0] == "number" and not _DIGITS.fullmatch(value):
+            out.append("not_a_number")
+    return out
+
+
+def _onset_problems(field_map: FieldMap, flat: Mapping[str, Any], visit: date | None) -> list[Problem]:
+    paths = {
+        _rule(f)[1]: (f"{p.id}.{f.id}", f.id)
+        for p in field_map.parts
+        for f in p.fields
+        if _rule(f)[0] == "onset"
+    }
+    count, unit, start = (flat.get(paths[slot][1], "") for slot in ("count", "unit", "date"))
+    count_path, date_path = paths["count"][0], paths["date"][0]
+    if bool(count) != bool(unit):
+        return [Problem("count_without_unit", count_path)]
+    if not count:
+        # No count was given, so the only start date that is not invented is the visit date
+        # itself, and only where the map has a same-day category.
+        same_day = any(c.count == 0 for c in field_map.onset.categories.values())
+        if start and not (same_day and (visit is None or _parse(start) == visit)):
+            return [Problem("date_without_count", date_path)]
+        return []
+    limit = field_map.onset.limits.get(unit)
+    if limit is None:
+        return []
+    if not _COUNT.fullmatch(count):
+        return [Problem("bad_count", count_path)]
+    if int(count) > limit:
+        return [Problem("count_over_limit", count_path)]
+    if not start:
+        return [Problem("count_without_date", date_path)]
+    if visit is not None and _parse(start) != _back(visit, int(count), field_map.onset.steps[unit]):
+        return [Problem("date_mismatch", date_path)]
+    return []
+
+
+def _diagnosis_problems(block: Any, diagnosis: Diagnosis) -> list[Problem]:
+    if not isinstance(block, Mapping):
+        return [Problem("missing_part", diagnosis.part)]
+    known = (diagnosis.version_field, diagnosis.rows_field, diagnosis.code_field)
+    out = [Problem("unknown_field", f"{diagnosis.part}.{key}") for key in block if key not in known]
+    if block.get(diagnosis.version_field) not in diagnosis.versions:
+        out.append(Problem("bad_icd_version", f"{diagnosis.part}.{diagnosis.version_field}"))
+    if block.get(diagnosis.rows_field) != []:
+        out.append(Problem("diagnosis_row", f"{diagnosis.part}.{diagnosis.rows_field}"))
+    if block.get(diagnosis.code_field) != "":
+        out.append(Problem("diagnosis_code", f"{diagnosis.part}.{diagnosis.code_field}"))
+    return out
+
+
+def _source_ok(source: Any) -> bool:
+    return (
+        isinstance(source, Mapping)
+        and set(source) == {"item", "status"}
+        and isinstance(source["item"], str)
+        and source["item"] != ""
+        and isinstance(source["status"], str)
+        and source["status"] in SOURCE_STATUSES
+    )
+
+
+def _extras_problems(extras: Any, flat: Mapping[str, Any], field_map: FieldMap) -> list[Problem]:
+    if not isinstance(extras, Mapping):
+        return [Problem("missing_part", EXTRAS_KEY)]
+    out: list[Problem] = []
+    owed = extras.get("unfilled_required")
+    if not isinstance(owed, list) or sorted(str(entry) for entry in owed) != sorted(
+        _unfilled(flat, field_map)
+    ):
+        out.append(Problem("unfilled_required_mismatch", f"{EXTRAS_KEY}.unfilled_required"))
+    sources = extras.get("sources", {})
+    if not isinstance(sources, Mapping):
+        return [*out, Problem("bad_source", f"{EXTRAS_KEY}.sources")]
+    return out + [
+        Problem("bad_source", f"{EXTRAS_KEY}.sources.{key}")
+        for key, source in sources.items()
+        if not (flat.get(key) and _source_ok(source))
+    ]
+
+
+def validate(
+    content: Mapping[str, Any], field_map: FieldMap, *, visit_date: date | None = None
+) -> list[Problem]:
+    """Every reason `content` may not be written; an empty list means it may.
+
+    With `visit_date` the dates are also checked against it: none in the future, and the start date
+    equal to the visit date minus the count.
+    """
+    if not isinstance(content, Mapping):
+        return [Problem("not_an_object", "")]
+    out: list[Problem] = []
+    if content.get("schema") != SCHEMA_ID:
+        out.append(Problem("schema", "schema"))
+    if content.get("form_map_version") != field_map.version:
+        out.append(Problem("map_version", "form_map_version"))
+    known = {
+        "schema",
+        "form_map_version",
+        EXTRAS_KEY,
+        field_map.diagnosis.part,
+        *(p.id for p in field_map.parts),
+    }
+    out += [Problem("unknown_part", str(key)) for key in content if key not in known]
+    flat: dict[str, Any] = {}
+    for part in field_map.parts:
+        block = content.get(part.id)
+        if not isinstance(block, Mapping):
+            out.append(Problem("missing_part", part.id))
+            continue
+        ids = {field.id for field in part.fields}
+        out += [Problem("unknown_field", f"{part.id}.{key}") for key in block if key not in ids]
+        for field in part.fields:
+            path = f"{part.id}.{field.id}"
+            if field.id not in block:
+                out.append(Problem("missing_field", path))
+                continue
+            out += [Problem(code, path) for code in _value_problems(field, block[field.id], flat, visit_date)]
+    out += _onset_problems(field_map, flat, visit_date)
+    out += _diagnosis_problems(content.get(field_map.diagnosis.part), field_map.diagnosis)
+    out += _extras_problems(content.get(EXTRAS_KEY), flat, field_map)
+    return out

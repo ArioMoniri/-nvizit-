@@ -4,7 +4,7 @@
 #   scripts/ci/coverage_gates.sh api        one package (key from the table below)
 # Gates:
 #   api ≥ 85 %, inference ≥ 85 %, metrics ≥ 85 %, gateway ≥ 85 %, observability ≥ 85 %, devtools ≥ 85 %, clinical-schemas ≥ 95 %,
-#   protocols ≥ 95 % (line) and onvizit_protocols/triage.py = 100 % branch.
+#   protocols ≥ 95 % (line) and onvizit_protocols/triage.py and form_map.py = 100 % branch.
 # The safety-property suite (tests/properties) runs in its own job with the Hypothesis "ci" profile.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -41,6 +41,9 @@ run_one() {
   if [[ "$key" == protocols ]]; then
     # Triage: 100 % branch coverage, measured from the same run.
     (cd "$dir" && uv run --no-sync coverage report --include='*/onvizit_protocols/triage.py' \
+        --fail-under=100 --show-missing) || return 1
+    # Form JSON builder and validator: 100 % branch coverage, from the same run.
+    (cd "$dir" && uv run --no-sync coverage report --include='*/onvizit_protocols/form_map.py' \
         --fail-under=100 --show-missing) || return 1
   fi
   echo "::endgroup::"
