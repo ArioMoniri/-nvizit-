@@ -1,0 +1,145 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
+
+type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
+
+/**
+ * The host (or her colleague) in the page: the still image, and over it the clip the state machine names.
+ * Composited as in the design: the clip's white background multiplies into the page, so there is no box.
+ * A new clip goes on top and the one before leaves only once the new one has painted, so she is never
+ * blank; a clip that fails to load is reported and the still stays: never a broken video. Mascot clips
+ * carry no voice; the only sound here is the pen, heard only while her hand writes.
+ */
+export function Mascot({
+  frame,
+  className,
+  preload = [],
+  onEnded,
+  onWrapped,
+  onFailed,
+}: {
+  frame: Frame;
+  className: string;
+  /** Clips loaded ahead of their first use, so a change of state never waits for the network. */
+  preload?: readonly string[];
+  onEnded?: () => void;
+  onWrapped?: () => void;
+  onFailed?: (clip: string) => void;
+}) {
+  // Every clip asked for so far keeps its element (preloaded, instant to return to).
+  const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
+  if (frame.src && !srcs.includes(frame.src)) setSrcs([...srcs, frame.src]);
+  const [painted, setPainted] = useState<string | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  /** The clip elements as they are in the page now, by address. */
+  const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);
+  const video = useCallback((src: string | null) => (src ? (videos().find(([s]) => s === src)?.[1] ?? null) : null), [videos]);
+  const last = useRef(0);
+  const cb = useRef({ onEnded, onWrapped, onFailed });
+  useEffect(() => {
+    cb.current = { onEnded, onWrapped, onFailed };
+  });
+  /** Chromium refuses sound before a gesture: she then plays silently and the first touch gives the pen back. */
+  const audible = useRef(true);
+  const frameRef = useRef(frame);
+  useEffect(() => {
+    frameRef.current = frame;
+  });
+
+  const info = useCallback((src: string): ClipInfo | null => Object.values(MANIFEST.clips).find((c) => c.file === src) ?? null, []);
+
+  useEffect(() => {
+    const unlock = () => {
+      audible.current = true;
+      const f = frameRef.current;
+      const v = video(f.src);
+      if (v && f.volume > 0) v.muted = false;
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [video]);
+
+  useEffect(() => {
+    const { src } = frame;
+    // Whatever she was doing stops sounding at once (owner decision 11).
+    for (const [s, v] of videos()) {
+      if (s !== src) v.muted = true;
+    }
+    const v = video(src) as Pitched | null;
+    if (!v || !src) return;
+    v.loop = frame.loop;
+    v.playbackRate = frame.rate;
+    v.preservesPitch = true;
+    v.webkitPreservesPitch = true;
+    const sound = frame.volume > 0;
+    v.muted = !sound || !audible.current;
+    const meta = info(src);
+    try {
+      v.currentTime = frame.from;
+    } catch {
+      // not seekable yet: it starts from the beginning
+    }
+    last.current = frame.from;
+    v.volume = sound && meta ? frame.volume * penGate(meta, frame.from) : 0;
+    const started = v.play() as Promise<void> | undefined;
+    if (started && typeof started.catch === "function") {
+      started.catch(() => {
+        if (!sound) return;
+        audible.current = false;
+        v.muted = true;
+        void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
+      });
+    }
+    // The state is in the key on purpose: the same clip asked again (a new look-up) starts again.
+  }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, info, srcs, frame, video, videos]);
+
+  // Pause what is covered once the new clip has painted.
+  useEffect(() => {
+    for (const [s, v] of videos()) if (s !== frame.src && s !== painted) v.pause();
+  }, [painted, frame.src, videos]);
+
+  const onTime = (src: string, v: HTMLVideoElement) => {
+    const f = frameRef.current;
+    if (src !== f.src) return;
+    if (f.loop && v.currentTime < last.current - 1) cb.current.onWrapped?.();
+    last.current = v.currentTime;
+    const meta = info(src);
+    if (meta?.sound) v.volume = Math.min(1, Math.max(0, f.volume * penGate(meta, v.currentTime)));
+  };
+
+  // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
+  const still = !frame.src || painted === null;
+  return (
+    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={frame.clip ?? "still"}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
+      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
+      {srcs.map((src) => (
+        <video
+          key={src}
+          data-src={src}
+          className={frame.src && src === painted ? "is-on" : ""}
+          src={src}
+          playsInline
+          muted
+          preload="auto"
+          disablePictureInPicture
+          style={{ zIndex: src === frame.src ? 2 : 1 }}
+          onPlaying={() => src === frameRef.current.src && setPainted(src)}
+          onSeeked={() => src === frameRef.current.src && setPainted(src)}
+          onTimeUpdate={(e) => onTime(src, e.currentTarget)}
+          onEnded={() => src === frameRef.current.src && cb.current.onEnded?.()}
+          onError={() => {
+            cb.current.onFailed?.(Object.entries(MANIFEST.clips).find(([, c]) => c.file === src)?.[0] ?? src);
+            setSrcs((list) => list.filter((s) => s !== src));
+            setPainted((p) => (p === src ? null : p));
+          }}
+        />
+      ))}
+    </div>
+  );
+}

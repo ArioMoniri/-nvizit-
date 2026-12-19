@@ -1,0 +1,95 @@
+"use client";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { usePrefersReducedMotion } from "@onvizit/ui";
+import { dirOf } from "@/i18n";
+import { useI18n } from "@/i18n/context";
+
+/** A weak device (few cores or little memory) or a reduced-motion setting: plain blur, short fades, no lens. */
+function lowPower(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (typeof n.hardwareConcurrency === "number" && n.hardwareConcurrency <= 2) || (typeof n.deviceMemory === "number" && n.deviceMemory <= 2);
+}
+
+export type StageKind = "pip" | "call" | "hv" | "done";
+
+/**
+ * The page of the stage view: one neutral page colour, one warm light low on the page that swells a little
+ * with the patient's voice, and the logo once, small. `dir` mirrors the whole layout for Arabic.
+ */
+export function StageRoot({
+  stage,
+  m,
+  by,
+  sheet,
+  kb,
+  alt,
+  col,
+  level = 0,
+  vars,
+  label,
+  children,
+}: {
+  stage: StageKind;
+  /** The screen within the stage (geometry differs for a few). */
+  m?: string;
+  by?: "col" | null;
+  sheet?: string | null;
+  kb?: boolean;
+  alt?: boolean;
+  col?: boolean;
+  /** 0..1, the patient's voice. */
+  level?: number;
+  vars?: Record<string, string>;
+  label: string;
+  children: (opts: { lens: boolean }) => ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  const reduced = usePrefersReducedMotion();
+  const [weak] = useState(lowPower);
+  const low = weak || reduced;
+  return (
+    <div
+      className="stg"
+      dir={dirOf(lang)}
+      lang={lang}
+      role="region"
+      aria-label={label}
+      data-stage={stage}
+      data-m={m}
+      data-by={by ?? undefined}
+      data-sheet={sheet ?? undefined}
+      data-kb={kb ? "" : undefined}
+      data-alt={alt ? "" : undefined}
+      data-col={col ? "" : undefined}
+      data-power={low ? "low" : undefined}
+      style={{ "--lv": level.toFixed(3), ...vars } as CSSProperties}
+    >
+      <div className="sg-light" aria-hidden="true" />
+      {children({ lens: !low })}
+      <div className="sg-foot">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
+        <img src="/stage/logo.png" alt="" />
+        <span>{t.stage.brand}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The host's line with its words lit in time with her voice (spoken words in ink, coming words in grey). */
+export function Words({ text, lit, className }: { text: string; lit: number; className: string }) {
+  const words = text.split(/\s+/).filter(Boolean);
+  return (
+    <>
+      {/* Screen readers get the sentence whole, once; the lit words are a visual read-along. */}
+      <span className="sg-sr">{text}</span>
+      <span className={className} aria-hidden="true">
+        {words.map((w, i) => (
+          <span key={i}>
+            <span className={i < lit ? "sg-w is-on" : "sg-w"}>{w}</span>{" "}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}

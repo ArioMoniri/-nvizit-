@@ -615,7 +615,7 @@ function PatientBubble({ m, onFix, fixBlocked, fixing, quietFix }: { m: Patient;
  * one; the patient's own words only shown, never spoken), "Düzelt" and "Bunu söylemedim" per row, and one
  * "Evet, hepsi doğru" for all of them.
  */
-function FactsCard({
+export function FactsCard({
   facts,
   editing,
   onToggle,

@@ -66,7 +66,31 @@ export interface Scenario {
   clips?: boolean;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
+  /**
+   * The booth's presentation settings (`GET /booth/presentation`, on-prem): merged over the registry's
+   * defaults with `ui.mode: stage`. Absent: 404, as in the cloud product (the chat view).
+   */
+  presentation?: Json;
+  /** The question at this state was phrased live (`utterance.source: followup`): the colleague asks it. */
+  followupAt?: StateName;
 }
+
+/** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
+export const STAGE_PRESENTATION: Json = {
+  version: 1,
+  host: {
+    intro_lines: [
+      "Merhaba, hoş geldiniz! Ben Viva.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
+    ],
+  },
+  colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
+  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true },
+  mascot: { enabled: true, clips_enabled: true },
+  pen_sound: { enabled: true, volume: 0.15 },
+  ui: { mode: "stage" },
+};
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
 /** Screens on which `PUT /answers/{item_id}` is allowed (services/api). */
@@ -206,6 +230,7 @@ export class FixtureApi {
         covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
       };
     if (this.scenario.collected) s.collected = collectedFor(this.current, s);
+    if (this.scenario.followupAt === this.current) s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;
@@ -280,6 +305,11 @@ export class FixtureApi {
       const lang = url.searchParams.get("lang") as Lang | null;
       if (this.scenario.legacy || !lang || !(lang in DICTS)) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
       return this.json(route, { lang, phrases: DICTS[lang].chat.phrases });
+    }
+    if (path === "/api/v1/booth/presentation") {
+      const p = this.scenario.presentation;
+      if (!p) return this.json(route, NOT_FOUND, 404);
+      return this.json(route, { ...STAGE_PRESENTATION, ...p });
     }
     if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
     if (path.startsWith("/api/v1/clips/")) return this.scenario.clips ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() }) : route.fulfill({ status: 404, body: "" });

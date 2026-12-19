@@ -1,0 +1,919 @@
+"use client";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Button, usePrefersReducedMotion } from "@onvizit/ui";
+import { useI18n } from "@/i18n/context";
+import type { ScreenProps } from "@/booth/types";
+import type { Presentation } from "@/lib/presentation";
+import type { Question } from "@/lib/schemas";
+import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
+import { api } from "@/lib/api";
+import { useStt } from "@/hooks/useStt";
+import { usePublishPresence } from "@/components/presence";
+import { Dialog } from "@/components/Dialog";
+import { DepartmentPicker } from "@/components/DepartmentPicker";
+import { StaffCall } from "@/components/StaffCall";
+import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
+import { FactsCard } from "@/chat/ChatScreen";
+import { EntryChips } from "@/chat/EntryChips";
+import { ListReplyCard } from "@/chat/ListReplyCard";
+import { RedCoreBanner } from "@/chat/RedCoreBanner";
+import { forFixing, hasVague, listKind } from "@/chat/entries";
+import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
+import { useConversation, type ConversationIo } from "@/chat/useConversation";
+import { useSpeech } from "@/chat/useSpeech";
+import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
+import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { Glass } from "./Glass";
+import { Mascot } from "./Mascot";
+import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody } from "./Panels";
+import { StageRoot, Words } from "./StageRoot";
+import { Ico } from "./icons";
+import { HOST_CLIPS, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
+import { markQuiet, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, type Line, type TurnSettings } from "./turn";
+import { historyOf, journeyOf, litWords, minutesLeft, newlyComplete, readingMs, summaryOf } from "./view";
+
+/** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
+const STEP_MS = { check: 950, lookaway: 1300, lookback: 600 } as const;
+/** A line with a voice is never on screen for less than this share of its reading time. */
+const MIN_SHOWN = 0.6;
+/** How long the section-complete moment stays. */
+const MOMENT_MS = 2600;
+/** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
+const OSK_MIN_WIDTH = 700;
+const INTRO_BASE = -1000;
+
+type Sheets = "summary" | "history" | null;
+interface DockSpec {
+  kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
+  node: ReactNode;
+  alt?: { label: string; onClick: () => void } | null;
+}
+
+/**
+ * The stage: a call with the host. The same conversation as the chat view (one controller, the same API
+ * calls and answer bodies), shown as her standing in the page, her words as large type lit in time with
+ * her voice, and ONE glass shape that changes form for the answer. The microphone listens the whole time
+ * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
+ */
+export default function StageScreen({
+  sessionId,
+  state,
+  booth,
+  act,
+  refresh,
+  busy,
+  voiceAllowed,
+  consents,
+  presence,
+  phrases,
+  presentation,
+  children,
+}: ScreenProps & { phrases: Phrases | null; presentation: Presentation; children?: ReactNode }) {
+  const { t, lang } = useI18n();
+  const s = t.stage;
+  const reduced = usePrefersReducedMotion();
+  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
+  const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, 0);
+  const { chat, dispatch, copy, holding } = convo;
+
+  // The host's voice: only with the AI / abroad consent, as in the chat view (owner decision, G14).
+  const speechAllowed = consents.includes("ai_processing_cross_border");
+  const speech = useSpeech(speechAllowed, lang, false);
+  const { say: speak, stop: hush, progress: voiceProgress } = speech;
+  useEffect(() => configureSpeechRate(presentation.voice.rate_default), [presentation.voice.rate_default]);
+  const rate = useSpeechRate();
+
+  const settings = useMemo<TurnSettings>(
+    () => ({
+      colleagueMode: presentation.colleague.mode,
+      handoverLine: presentation.colleague.handover_line,
+      returnLine: presentation.colleague.return_line,
+      bargeIn: presentation.voice.barge_in,
+    }),
+    [presentation],
+  );
+  const [turn, send] = useReducer(turnReducer, initialTurn);
+  const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
+  const [sheet, setSheet] = useState<Sheets>(null);
+  const [kb, setKb] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [focusKey, setFocusKey] = useState(0);
+  const [tired, setTired] = useState(false);
+  const [staffAsk, setStaffAsk] = useState(0);
+  const [size, setSize] = useState({ dh: 0, dkw: 0, bw: 0 });
+  const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
+
+  // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
+  const introLines = presentation.host.intro_lines;
+  const [introDone, setIntroDone] = useState(() => introLines.length === 0 || stageIntroSeen(sessionId));
+  const inIntro = !introDone && introLines.length > 0;
+
+  // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
+  const stt = useStt(sessionId, { record: convo.recordIntake });
+  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null;
+  const { start: sttStart, stop: sttStop, reset: sttReset, status: sttStatus } = stt;
+  useEffect(() => {
+    if (micWanted && sttStatus === "idle") void sttStart();
+    else if (!micWanted && (sttStatus === "listening" || sttStatus === "connecting")) sttStop();
+  }, [micWanted, sttStatus, sttStart, sttStop]);
+  const micLive = micWanted && sttStatus === "listening";
+
+  useEffect(() => {
+    io.current = {
+      hush: () => {
+        hush();
+        send({ type: "tap", settings });
+      },
+      cancelRecording: () => sttReset(),
+      focus: () => {
+        setKb(true);
+        setFocusKey((n) => n + 1);
+      },
+      staffAsk: () => setStaffAsk((n) => n + 1),
+      tired: () => setTired(true),
+    };
+  });
+
+  // ── what the conversation says becomes the script of the turn ──
+  const planned = useRef(0);
+  const introSent = useRef(false);
+  /** Item ids the colleague asked (the history names him). */
+  const [byColleague, setByColleague] = useState<ReadonlySet<string>>(new Set());
+  const followup = state.utterance?.source === "followup" && settings.colleagueMode !== "off";
+  const opening = useMemo(() => new Set(copy && introLines.length ? [copy.p.greeting, copy.p.how_it_works, copy.p.voice_or_type, copy.t.chat.typeOnly] : []), [copy, introLines.length]);
+  useEffect(() => {
+    if (!copy || holding) return;
+    if (inIntro) {
+      if (introSent.current) return;
+      introSent.current = true;
+      send({ type: "lines", settings, lines: introLines.map((text, i) => ({ id: INTRO_BASE - i, text, source: "signed" })) });
+      return;
+    }
+    if (chat.queue.length > 0) return;
+    const fresh = chat.msgs.filter((m) => m.id > planned.current);
+    if (fresh.length === 0) return;
+    planned.current = chat.msgs.at(-1)?.id ?? planned.current;
+    const lines: Line[] = fresh
+      .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
+      .map((m) => {
+        const asks = !!m.question && m.text === state.question?.text_tr;
+        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks ? (state.utterance?.mascot?.video_url ?? null) : null };
+      });
+    if (lines.length === 0) return;
+    sttReset();
+    send({ type: "lines", lines, settings });
+    const asked = state.question?.item_id;
+    if (followup && asked && lines.some((l) => l.source === "followup")) setByColleague((set) => new Set([...set, asked]));
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset]);
+
+  // ── the step in progress: say it, or let the glance / the turn take its time ──
+  const step = currentStep(turn);
+  const stepAt = turn.at;
+  const pace = (reduced ? 0.5 : 1) / rate;
+  const [said, setSaid] = useState<{ at: number; f: number }>({ at: -1, f: 0 });
+  useEffect(() => {
+    if (!step) return;
+    const done = () => send({ type: "stepDone", at: stepAt });
+    if (step.kind !== "say") {
+      const id = window.setTimeout(done, STEP_MS[step.kind] * pace);
+      return () => window.clearTimeout(id);
+    }
+    const { line } = step;
+    const read = readingMs(line.text) / rate;
+    const t0 = performance.now();
+    if (speechAllowed) speak({ id: line.id, text: line.text, clip: line.clip ?? null });
+    // Words light in time with her voice; without a voice, at reading pace.
+    const tick = window.setInterval(() => {
+      const p = voiceProgress();
+      const f = p ?? Math.min(1, (performance.now() - t0) / read);
+      setSaid({ at: stepAt, f });
+    }, 80);
+    // Without a voice the line stays for its reading time; with one, this is only the safety net.
+    const cap = window.setTimeout(done, speechAllowed ? read + 12_000 : read);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(cap);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per step
+  }, [stepAt, step?.kind, step?.kind === "say" ? step.line.id : 0]);
+  // Her voice ended: the next step, but never before the line could be read.
+  const voiced = useRef<{ id: number; since: number } | null>(null);
+  useEffect(() => {
+    if (step?.kind !== "say") {
+      voiced.current = null;
+      return;
+    }
+    const id = step.line.id;
+    if (speech.speaking === id) {
+      if (voiced.current?.id !== id) voiced.current = { id, since: performance.now() };
+      return;
+    }
+    if (voiced.current?.id !== id) return;
+    const left = (readingMs(step.line.text) / rate) * MIN_SHOWN - (performance.now() - voiced.current.since);
+    voiced.current = null;
+    const timer = window.setTimeout(() => send({ type: "stepDone", at: stepAt }), Math.max(0, left));
+    return () => window.clearTimeout(timer);
+  }, [speech.speaking, step, stepAt, rate]);
+
+  // ── barge-in: the patient's voice or touch stops her at once; the line is not replayed unless asked ──
+  useEffect(() => {
+    if (turn.interrupted) hush();
+  }, [turn.interrupted, hush]);
+  useEffect(() => {
+    if (micLive) send({ type: "level", level: stt.level, at: performance.now(), settings });
+  }, [stt.level, micLive, settings]);
+  useEffect(() => {
+    if (micLive) send({ type: "heard", text: stt.text, at: performance.now(), settings });
+  }, [stt.text, micLive, settings]);
+  const story = chat.ask?.kind === "narrative";
+  const hearing = turn.heard !== "";
+  useEffect(() => {
+    if (!hearing) return;
+    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story }), 200);
+    return () => window.clearInterval(id);
+  }, [hearing, story]);
+  // The first time the patient speaks, the session is a voice session (as in the chat view).
+  const { onRecording } = convo;
+  useEffect(() => {
+    if (turn.voiced) onRecording(true);
+  }, [turn.voiced, onRecording]);
+
+  const expects = inIntro || (!!chat.ask && !chat.waiting);
+  useEffect(() => send({ type: "expect", on: expects }), [expects]);
+  // The server answered (or nothing was asked of it): the floor is free again.
+  useEffect(() => {
+    if (!turn.waiting || chat.waiting) return;
+    const id = window.setTimeout(() => send({ type: "settled" }), 600);
+    return () => window.clearTimeout(id);
+  }, [turn.waiting, chat.waiting]);
+
+  const begin = useCallback(() => {
+    hush();
+    markStageIntro(sessionId);
+    setIntroDone(true);
+  }, [hush, sessionId]);
+
+  // ── the patient's spoken words, sent after a pause or on "Bitirdim" ──
+  const { onSend } = convo;
+  const outbox = turn.outbox;
+  useEffect(() => {
+    if (outbox === null) return;
+    const r = sttStop();
+    const words = [...stt.words.current];
+    const text = r.text.trim() || outbox;
+    sttReset();
+    send({ type: "sent" });
+    if (inIntro) {
+      // Before the first question there is nothing to answer: a spoken yes begins, anything else waits.
+      const yes = replyYesNo(text, t, lang) === "yes";
+      send({ type: "settled" });
+      // Outside the effect's own pass: beginning changes what this effect depends on.
+      if (yes) window.setTimeout(begin, 0);
+      return;
+    }
+    void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
+  }, [outbox]);
+
+  /** A tapped answer: it replaces whatever was being said or heard, and is the patient's turn. */
+  const tapAnswer = (label: string, run: () => void, reply = false) => {
+    hush();
+    sttReset();
+    send({ type: "sent" });
+    dispatch({ type: "patient", text: label, via: "chip", reply });
+    run();
+  };
+  const sendTyped = () => {
+    const text = typed.trim();
+    if (!text || busy || chat.waiting) return;
+    hush();
+    setTyped("");
+    setKb(false);
+    send({ type: "sent" });
+    void onSend({ text, via: "typed", sttRunId: null, audio: [] });
+  };
+  const openKb = () => {
+    hush();
+    send({ type: "tap", settings });
+    setKb(true);
+    setFocusKey((n) => n + 1);
+  };
+
+  // ── her body follows the turn ──
+  const phase = phaseOf(turn);
+  const shown = shownStep(turn);
+  const video = settings.colleagueMode === "video";
+  const withHim = video && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
+  const lip = step?.kind === "say" && step.by === "host" ? (step.line.video ?? null) : null;
+  useEffect(() => {
+    // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
+    toMascot({ type: "turn", phase: video && (phase === "lookaway" || phase === "colleague" || phase === "lookback") ? "idle" : phase, lip });
+  }, [phase, lip, video]);
+  const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled, penVolume: presentation.pen_sound.volume, rate };
+  const [colFailed, setColFailed] = useState<string[]>([]);
+
+  usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
+
+  // ── notes, moments, the journey ──
+  const quietRef = useRef(false);
+  const [quiet, setQuiet] = useState(() => toldQuiet(sessionId));
+  const red = state.screen === "red_core" || !!state.red;
+  useEffect(() => {
+    if (!red || quietRef.current) return;
+    quietRef.current = true;
+    markQuiet(sessionId);
+    setQuiet(true);
+  }, [red, sessionId]);
+  const [note, setNote] = useState<{ id: number; title: string; label: string } | null>(null);
+  const [bump, setBump] = useState(0);
+  const [previous, setPrevious] = useState<ReadonlyMap<number, string>>(new Map());
+  const seen = useRef(new Map<number, string>());
+  useEffect(() => {
+    for (const m of chat.msgs) {
+      if (m.from !== "patient" || m.noted == null) continue;
+      const key = `${m.noted}|${m.card?.corrected ? "c" : ""}`;
+      if (seen.current.get(m.id) === key) continue;
+      const first = !seen.current.has(m.id);
+      seen.current.set(m.id, key);
+      if (!first && !m.card?.corrected) continue;
+      setNote({ id: m.id * 2 + (m.card?.corrected ? 1 : 0), title: m.card?.corrected ? s.corrected : s.noted, label: m.card?.q?.label_tr?.trim() ?? "" });
+      setBump((n) => n + 1);
+    }
+  }, [chat.msgs, s.corrected, s.noted]);
+  const collected = state.collected ?? null;
+  const [was, setWas] = useState(collected);
+  const [moment, setMoment] = useState<{ title: string; ids: string[] } | null>(null);
+  if (collected !== was) {
+    const done = newlyComplete(was, collected);
+    setWas(collected);
+    if (done.length) setMoment({ title: done.at(-1)!.title_tr, ids: done.map((d) => d.section_id) });
+  }
+  useEffect(() => {
+    if (!moment) return;
+    const id = window.setTimeout(() => setMoment(null), MOMENT_MS);
+    return () => window.clearTimeout(id);
+  }, [moment]);
+  const stations = useMemo(() => journeyOf(collected), [collected]);
+  const fresh = useMemo(() => new Set(moment?.ids ?? []), [moment]);
+
+  // ── sheets ──
+  const reopenAfter = useRef<Sheets>(null);
+  const fixing = chat.fixing;
+  const wasFixing = useRef(false);
+  useEffect(() => {
+    if (fixing) {
+      wasFixing.current = true;
+      return;
+    }
+    if (!wasFixing.current) return;
+    wasFixing.current = false;
+    // The correction is saved or dropped: the sheet it was opened from comes back, with old → new.
+    if (reopenAfter.current) setSheet(reopenAfter.current);
+    reopenAfter.current = null;
+    setKb(false);
+    setTyped("");
+  }, [fixing]);
+  const editFrom = (from: Sheets, run: () => void, old?: { id: number; value: string }) => {
+    reopenAfter.current = from;
+    if (old) setPrevious((p) => new Map(p).set(old.id, p.get(old.id) ?? old.value));
+    setSheet(null);
+    hush();
+    run();
+  };
+  const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, byColleague), [chat.msgs, collected, previous, byColleague]);
+  const closeSheet = useCallback(() => setSheet(null), []);
+
+  // ── the dock: one shape, its form by what is asked ──
+  const ask = chat.ask;
+  const scriptDone = turn.at >= turn.steps.length;
+  // The answer control comes with the question: not before the colleague has asked, never while waiting.
+  const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
+  const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
+  const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
+  const listening = <Listening label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : s.listening} live={micLive} />;
+  const kbKey = (n: number) => (
+    <Key kind="quiet" n={n} sq aria-label={s.typeAnswer} onClick={() => openKb()}>
+      <Ico name="kbd" />
+    </Key>
+  );
+  const typeDock = (): DockSpec => ({
+    kind: "type",
+    node: <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />,
+  });
+  // Without the microphone the patient's own words are typed: the field is there at once.
+  const listenDock = (extra?: ReactNode): DockSpec => voiceAllowed ? ({
+    kind: "listen",
+    node: (
+      <>
+        {extra}
+        <div className="sg-row">
+          {kbKey(0)}
+          {listening}
+          <Key kind="pri" n={2} disabled={!turn.heard.trim()} onClick={() => send({ type: "finish" })}>
+            {s.finished}
+          </Key>
+        </div>
+      </>
+    ),
+  }) : typeDock();
+  const card = (node: ReactNode): DockSpec => ({ kind: "card", node: <div className="sg-card">{node}</div> });
+  const keys = (list: { label: string; primary?: boolean; onClick: () => void }[]): DockSpec => ({
+    kind: "keys",
+    node: (
+      <>
+        {list.map((k, n) => (
+          <Key key={k.label} kind={k.primary ? "pri" : undefined} n={n} wrap onClick={k.onClick}>
+            {k.label}
+          </Key>
+        ))}
+        <div className="sg-row">
+          {kbKey(list.length)}
+          {voiceAllowed ? listening : null}
+        </div>
+      </>
+    ),
+  });
+
+  function questionDock(a: Extract<Ask, { kind: "question" }>): DockSpec {
+    const q: Question = a.q;
+    const fixingThis = fixing?.q.item_id === q.item_id;
+    const before = fixingThis ? chat.msgs.find((m) => m.id === fixing?.id) : null;
+    const old = before?.from === "patient" ? (before.card?.value ?? "") : "";
+    const cancel = fixingThis ? { label: t.chat.fixCancel, onClick: () => tapAnswer(t.chat.fixCancel, () => copy && dispatch({ type: "fixCancel", copy })) } : null;
+    const check = asksConfirm(a, q) ? toldConfirm(q) : null;
+    const { chips } = exampleChips(q, t, lang, true);
+    const unknown = chips.find((c) => c.quiet && c.value === "unknown");
+    const skip = convo.skippable && convo.skippable.item_id === q.item_id ? convo.skippable : null;
+    const quietRow = (n: number, keyboard = true) => (
+      <div className="sg-row">
+        {unknown ? (
+          <Key kind="quiet" grow n={n} onClick={() => tapAnswer(unknown.label, () => convo.pick(q, unknown.value, unknown.label))}>
+            {unknown.label}
+          </Key>
+        ) : skip ? (
+          <Key kind="quiet" grow n={n} onClick={() => tapAnswer(t.chat.skip, () => void convo.submit(skip, null, t.chat.skip, "typed", true))}>
+            {t.chat.skip}
+          </Key>
+        ) : (
+          <span className="sg-grow" />
+        )}
+        {keyboard ? kbKey(n + 1) : null}
+      </div>
+    );
+    if (check) {
+      return {
+        kind: "yn",
+        alt: cancel,
+        node: (
+          <>
+            <YesNo yes={t.chat.yes} no={t.chat.no} onPick={(v) => (v === "yes" ? tapAnswer(check.label, () => convo.pick(q, check.value, check.label)) : tapAnswer(t.chat.no, () => dispatch({ type: "confirmNo", q })))} />
+            {quietRow(2)}
+          </>
+        ),
+      };
+    }
+    if (q.kind === "yes_no" && !q.examples?.length) {
+      const pressed = fixingThis ? (old === t.chat.yes ? "yes" : old === t.chat.no ? "no" : null) : null;
+      return {
+        kind: "yn",
+        alt: cancel,
+        node: (
+          <>
+            <YesNo yes={t.chat.yes} no={t.chat.no} pressed={pressed} onPick={(v) => tapAnswer(v === "yes" ? t.chat.yes : t.chat.no, () => convo.pick(q, v, v === "yes" ? t.chat.yes : t.chat.no))} />
+            {quietRow(2)}
+          </>
+        ),
+      };
+    }
+    const answer = (value: unknown) => {
+      const label = valueLabel(q, value, t, lang);
+      tapAnswer(label, () => convo.pick(q, value, label));
+    };
+    if (isOnset(q)) return { ...card(<OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />), alt: cancel };
+    if (isZeroToTen(q)) return { ...card(<ScaleRow label={q.text_tr} onPick={answer} />), alt: cancel };
+    if (isStepper(q)) return { ...card(<Stepper q={q} onDone={answer} />), alt: cancel };
+    if (q.kind === "date") return { ...card(<DatePick onDone={answer} />), alt: cancel };
+    const main = chips.filter((c) => !c.quiet);
+    if (main.length >= 2) {
+      const multi = q.kind === "multi_choice";
+      const options: Option[] = main.map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
+      const exclusive: Option[] = chips.filter((c) => c.quiet).map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
+      const picked = multi ? a.picked : fixingThis ? main.filter((c) => c.label === old).map((c) => String(c.value ?? c.key)) : [];
+      const labels = main.filter((c) => a.picked.includes(String(c.value))).map((c) => c.label).join(", ");
+      const pickOne = (o: Option) => {
+        const c = chips.find((x) => String(x.value ?? x.key) === o.code);
+        if (!c) return;
+        if (multi && !c.quiet) return dispatch({ type: "toggle", code: o.code });
+        tapAnswer(c.label, () => (c.value === undefined ? void convo.interpret(q, c.label, "typed") : convo.pick(q, c.value, c.label)));
+      };
+      return {
+        kind: "opts",
+        alt: cancel,
+        node: (
+          <>
+            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} />
+            <div className="sg-row">
+              {kbKey(options.length + exclusive.length)}
+              {multi ? (
+                <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                  {s.next}
+                </Key>
+              ) : voiceAllowed ? (
+                listening
+              ) : null}
+            </div>
+          </>
+        ),
+      };
+    }
+    // The patient's own words: voice with the tray listening, or typing (a correction starts from the old words).
+    const spec = listenDock(unknown || skip ? quietRow(3, false) : undefined);
+    return { ...spec, alt: cancel };
+  }
+
+  function dockFor(): DockSpec {
+    if (inIntro)
+      return {
+        kind: "cta",
+        node: (
+          <Key kind="pri" onClick={begin}>
+            {s.ready}
+          </Key>
+        ),
+      };
+    if (!canAnswer || !ask || !copy) return { kind: "none", node: null };
+    if (kb) {
+      const cancel = fixing ? { label: t.chat.fixCancel, onClick: () => tapAnswer(t.chat.fixCancel, () => dispatch({ type: "fixCancel", copy })) } : null;
+      return { ...typeDock(), alt: cancel };
+    }
+    const c = t.chat;
+    const b2 = t.booth2;
+    switch (ask.kind) {
+      case "question":
+        return questionDock(ask);
+      case "narrative":
+        return listenDock();
+      case "narrativeMore":
+        return keys([
+          { label: b2.narrativeMoreYes, onClick: () => tapAnswer(b2.narrativeMoreYes, () => dispatch({ type: "narrativeMore", more: true, copy }), true) },
+          { label: b2.narrativeMoreNo, primary: true, onClick: () => tapAnswer(b2.narrativeMoreNo, convo.finishNarrative, true) },
+        ]);
+      case "department": {
+        const booked = convo.booked;
+        if (!ask.choosing && booked)
+          return keys([
+            { label: c.deptYes, primary: true, onClick: () => tapAnswer(c.deptYes, () => convo.chooseDept(booked)) },
+            ...(convo.others.length ? [{ label: c.deptOther, onClick: () => tapAnswer(c.deptOther, () => dispatch({ type: "deptChoose", copy })) }] : []),
+          ]);
+        return card(
+          <DepartmentPicker
+            departments={booth.departments}
+            lang={lang}
+            value={null}
+            suggested={booked?.code ?? null}
+            copy={{ list: c.deptList, search: c.deptSearch, none: c.deptNone, clear: c.deptClear, count: c.deptCount, suggested: c.deptBookedTag }}
+            onPick={(d) => tapAnswer(deptName(d, lang), () => convo.chooseDept(d))}
+          />,
+        );
+      }
+      case "facts":
+      case "factEdit": {
+        const facts = chat.facts;
+        if (!facts) return { kind: "none", node: null };
+        if (ask.kind === "factEdit") return { ...listenDock(), alt: { label: c.fixCancel, onClick: () => dispatch({ type: "factsEditCancel" }) } };
+        const changed = facts.rejected.length > 0 || Object.keys(facts.edits).length > 0;
+        return card(
+          <FactsCard
+            facts={facts}
+            editing={null}
+            onToggle={(id) => dispatch({ type: "factsToggle", id })}
+            onEdit={(id) => {
+              hush();
+              dispatch({ type: "factsEdit", id, copy });
+            }}
+            onCancelEdit={() => dispatch({ type: "factsEditCancel" })}
+            onYes={() => tapAnswer(changed ? b2.factsSave : b2.factsAllYes, () => convo.confirmFacts(facts), true)}
+          />,
+        );
+      }
+      case "entries":
+        return card(
+          <EntryChips
+            key={`${ask.q.item_id}:${ask.said}`}
+            entries={ask.entries}
+            settled={ask.settled}
+            kind={listKind(ask.q.item_id) ?? "medicines"}
+            voice={ask.voice}
+            onDone={(drafts) => {
+              send({ type: "sent" });
+              convo.submitEntries(ask, drafts);
+            }}
+            clarify={(entry, mode, history) => api.clarify(sessionId, ask.q.item_id, { entry, mode, history })}
+            lean={!!booth.features.lean_confirm}
+          />,
+        );
+      case "listReply":
+        return card(
+          ask.fixing || hasVague(ask.reply.entries, ask.reply.kind) ? (
+            <EntryChips
+              key={`fix:${ask.q.item_id}:${ask.said}`}
+              entries={ask.fixing ? forFixing(ask.reply.entries) : ask.reply.entries}
+              kind={ask.reply.kind}
+              voice={false}
+              onDone={(drafts) => {
+                send({ type: "sent" });
+                convo.listYes(ask, drafts.filter((d) => d.decision !== "dont_know"));
+              }}
+            />
+          ) : (
+            <ListReplyCard
+              entries={ask.reply.entries}
+              onYes={(drafts) => {
+                send({ type: "sent" });
+                convo.listYes(ask, drafts);
+              }}
+              onFix={() => dispatch({ type: "listFix" })}
+            />
+          ),
+        );
+      case "choose": {
+        const [offered] = ask.candidates;
+        if (ask.check && offered) {
+          return {
+            kind: "yn",
+            node: (
+              <>
+                <YesNo
+                  yes={ask.heard ? t.meds.yes : t.chat.yes}
+                  no={t.chat.no}
+                  onPick={(v) =>
+                    v === "yes"
+                      ? tapAnswer(ask.heard ? t.meds.yes : c.factYes, () => convo.pick(ask.q, offered.value, offered.label), true)
+                      : tapAnswer(c.confirmNo, () => dispatch({ type: ask.heard ? "typeAnswer" : "retry", q: ask.q, copy }), true)
+                  }
+                />
+                <div className="sg-row">
+                  <span className="sg-grow" />
+                  {kbKey(2)}
+                </div>
+              </>
+            ),
+          };
+        }
+        return keys([
+          ...ask.candidates.map((cand) => ({ label: cand.label, onClick: () => tapAnswer(cand.label, () => convo.pick(ask.q, cand.value, cand.label), true) })),
+          { label: c.confirmNo, onClick: () => tapAnswer(c.confirmNo, () => dispatch({ type: "retry", q: ask.q, copy }), true) },
+        ]);
+      }
+      case "site": {
+        const q = t.siteAsk.questions[ask.site.ask as keyof typeof t.siteAsk.questions];
+        if (!q) return { kind: "none", node: null };
+        const label = (k: string) => (q.options as Record<string, string>)[k] ?? k;
+        const options: Option[] = ask.site.options.map((k) => ({ code: k, label: label(k), glyph: "body" }));
+        return {
+          kind: "opts",
+          node: (
+            <>
+              <Options
+                options={options}
+                picked={ask.picked}
+                label={q.text}
+                onPick={(o) => (ask.site.multiple ? dispatch({ type: "siteToggle", key: o.code }) : tapAnswer(o.label, () => void convo.answerSite(ask.site.ask, [o.code])))}
+              />
+              {ask.site.multiple ? (
+                <Key kind="pri" n={options.length} disabled={ask.picked.length === 0} onClick={() => tapAnswer(ask.picked.map(label).join(", "), () => void convo.answerSite(ask.site.ask, ask.picked))}>
+                  {t.siteAsk.done}
+                </Key>
+              ) : null}
+            </>
+          ),
+        };
+      }
+    }
+  }
+  const dock = dockFor();
+
+  // ── what is on screen ──
+  const line = shown?.line ?? null;
+  const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
+  const speakingNow = step?.kind === "say" && step.line.id === line?.id;
+  const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
+  // Lead-in lines of the same turn stay above the question (her explanation, said first).
+  const lead = useMemo(() => {
+    if (!shown?.line.question) return [];
+    const i = turn.steps.indexOf(shown);
+    const before = turn.steps.slice(0, i).filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line");
+    return before.slice(-2).map((x) => x.line);
+  }, [turn.steps, shown]);
+  const byCol = shown?.by === "colleague";
+  // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
+  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "");
+  const heardRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const from = useCallback(() => (heardRef.current?.querySelector(".sg-heard:not(.is-gone)") ?? dockRef.current?.querySelector(".sg-dock"))?.getBoundingClientRect() ?? null, []);
+  const to = useCallback(() => (barRef.current?.querySelector(".sg-s.is-c") ?? barRef.current)?.getBoundingClientRect() ?? null, []);
+  const left = minutesLeft(state.time_left_s);
+  const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
+
+  return (
+    <StageRoot
+      stage={withHim ? "hv" : "call"}
+      m="call"
+      by={byCol ? "col" : null}
+      sheet={sheet}
+      kb={dock.kind === "type"}
+      alt={!!dock.alt}
+      col={withHim && phase !== "lookaway"}
+      level={micLive ? Math.min(1, stt.level * 2.2) : 0}
+      vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px`, "--bw": `${size.bw}px` }}
+      label={s.call}
+    >
+      {({ lens }) => (
+        <>
+          {presentation.mascot.enabled ? (
+            <Mascot
+              className="sg-viva"
+              preload={HOST_CLIPS}
+              frame={frame(mascot, mascotSettings)}
+              onEnded={() => toMascot({ type: "ended" })}
+              onWrapped={() => toMascot({ type: "wrapped" })}
+              onFailed={(clip) => toMascot({ type: "failed", clip })}
+            />
+          ) : null}
+          {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
+          {video && presentation.mascot.enabled ? (
+            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+          ) : null}
+
+          <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
+            {state.screen === "red_core" ? <RedCoreBanner sessionId={sessionId} state={state} act={act} refresh={refresh} /> : null}
+            {moment ? (
+              <p className="sg-won" data-quiet={quiet || undefined}>
+                {quiet ? null : (
+                  <svg viewBox="0 0 48 48" aria-hidden="true">
+                    <circle className="hl" cx="24" cy="24" r="22" />
+                    <circle className="dc" cx="24" cy="24" r="20" />
+                    <path className="ck" d="m15 24.6 6 6 12.2-12.8" pathLength={1} />
+                  </svg>
+                )}
+                <span>{s.sectionDone(moment.title)}</span>
+              </p>
+            ) : null}
+            {holding ? (
+              <div className="sg-say__turn">
+                <p className="sg-pre">{t.chatx.hold.body}</p>
+                <h1 className="sg-line">{t.chatx.hold.title}</h1>
+              </div>
+            ) : line ? (
+              <div className="sg-say__turn" key={line.id}>
+                {byCol ? (
+                  <p className="sg-who" data-colleague>
+                    <span className={phase === "colleague" ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
+                      {[0, 1, 2, 3, 4].map((n) => (
+                        <i key={n} style={{ "--i": n } as React.CSSProperties} />
+                      ))}
+                    </span>
+                    <span>{presentation.colleague.name}</span>
+                  </p>
+                ) : null}
+                {!byCol ? lead.map((l) => (
+                  <p className="sg-pre" key={l.id}>
+                    {l.text}
+                  </p>
+                )) : null}
+                <h1 className="sg-line" data-line={shown?.role}>
+                  <Words text={line.text} lit={lit} className="" />
+                </h1>
+              </div>
+            ) : null}
+          </main>
+
+          <div ref={barRef}>
+            <Journey stations={stations} fresh={fresh} bump={bump} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => setSheet((x) => (x === "summary" ? null : "summary"))} onSize={(z) => setSize((p) => (p.bw === z.w ? p : { ...p, bw: z.w }))} />
+          </div>
+          <Glass lens={lens} className="sg-hist">
+            <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
+              <Ico name="history" />
+            </button>
+          </Glass>
+          {voiceAllowed ? (
+            <Glass lens={lens} className="sg-hist sg-mic">
+              <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
+                <Ico name={turn.muted ? "micOff" : "mic"} />
+              </button>
+            </Glass>
+          ) : null}
+
+          <div ref={heardRef}>
+            <Glass lens={lens} className="sg-heard" gone={!heard || dock.kind === "type"} aria-label={s.heard}>
+              <p>
+                <Ico name="mic" />
+                <span className="t">{heard}</span>
+              </p>
+            </Glass>
+          </div>
+
+          <div ref={dockRef}>
+            <Glass
+              fit
+              lens={lens}
+              variant="tray"
+              gone={dock.kind === "none"}
+              className={`sg-dock${dock.kind === "type" && wide ? " is-kb" : ""}`}
+              data-d={dock.kind}
+              style={{ "--glow": micLive && turn.voiced ? Math.min(1, stt.level * 2.2).toFixed(2) : 0 } as React.CSSProperties}
+              onSize={(z) => setSize((p) => (p.dh === z.h && p.dkw === z.w ? p : { ...p, dh: z.h, dkw: z.w }))}
+            >
+              {dock.node}
+            </Glass>
+          </div>
+          {dock.alt ? (
+            <button type="button" className="sg-alt" onClick={dock.alt.onClick}>
+              {dock.alt.label}
+            </button>
+          ) : null}
+
+          <Sheet open={sheet !== null} lens={lens} onClose={closeSheet}>
+            {sheet === "summary" ? (
+              <SummaryBody
+                sections={summaryOf(collected)}
+                sub={allDone ? s.summary.allDone : left != null ? s.summary.left(left) : null}
+                fixFor={convo.fixFor}
+                onFix={(run) => editFrom("summary", run)}
+                onClose={closeSheet}
+                tools={
+                  <>
+                    {speechAllowed ? (
+                      <div className="sg-row" role="group" aria-label={t.speechRate.group}>
+                        <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
+                          <Ico name="minus" />
+                        </Key>
+                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+                          {t.speechRate.group}
+                        </span>
+                        <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
+                          <Ico name="plus" />
+                        </Key>
+                      </div>
+                    ) : null}
+                    {state.can_finish_early ? (
+                      <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+                        {s.summary.tired}
+                      </Key>
+                    ) : null}
+                  </>
+                }
+              />
+            ) : sheet === "history" ? (
+              <HistoryBody
+                turns={turnsHistory}
+                colleague={presentation.colleague.name}
+                busy={chat.waiting || !!chat.fixing || !copy}
+                onClose={closeSheet}
+                onEdit={(id) => {
+                  const m = chat.msgs.find((x) => x.id === id);
+                  if (!copy || m?.from !== "patient" || !m.card) return;
+                  editFrom("history", () => dispatch({ type: "reopen", id, copy }), { id, value: m.card.value });
+                }}
+              />
+            ) : null}
+          </Sheet>
+
+          <NoteChip note={note} from={from} to={to} />
+          <p className="sg-sr" role="status">
+            {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
+          </p>
+          {staffAsk > 0 || state.staff_call ? (
+            <div className="sg-toast">
+              <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} variant="inline" />
+            </div>
+          ) : null}
+          {children}
+          <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
+            <p className="pw-lead">{t.common.tiredConfirmBody}</p>
+            <div className="ov-btnpair">
+              <Button variant="quiet" size="lg" onClick={() => setTired(false)}>
+                {t.common.tiredConfirmNo}
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                loading={busy}
+                onClick={() => {
+                  setTired(false);
+                  setSheet(null);
+                  if (phrases) dispatch({ type: "say", text: phrases.fatigue_ok });
+                  void act((a) => a.finishEarly(sessionId, "tired"));
+                }}
+              >
+                {t.common.tiredConfirmYes}
+              </Button>
+            </div>
+          </Dialog>
+        </>
+      )}
+    </StageRoot>
+  );
+}

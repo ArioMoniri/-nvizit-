@@ -41,10 +41,30 @@ function store(key: string, value: string): void {
   }
 }
 
+/** The rate before the patient picks one: 1.2 unless the booth's settings say otherwise (`voice.rate_default`). */
+let base: number = SPEECH_RATE;
+
+/**
+ * The default speaking rate from the booth's settings (`GET /booth/presentation`), as the nearest stop.
+ * A rate the patient already picked stays; what is playing follows at once.
+ */
+export function configureSpeechRate(rateDefault: number): void {
+  const next = toStop(rateDefault);
+  if (next === base) return;
+  base = next;
+  if (typeof window === "undefined") return;
+  for (const ref of live) {
+    const a = ref.deref();
+    if (a) setRate(a, bases.get(a) ?? 1);
+    else live.delete(ref);
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function getSpeechRate(): number {
-  if (typeof window === "undefined") return SPEECH_RATE;
+  if (typeof window === "undefined") return base;
   const raw = stored(SPEECH_RATE_KEY);
-  return raw === null ? SPEECH_RATE : toStop(Number(raw));
+  return raw === null ? base : toStop(Number(raw));
 }
 
 type Pitched = HTMLMediaElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
@@ -122,5 +142,5 @@ function subscribe(fn: () => void): () => void {
 }
 
 export function useSpeechRate(): number {
-  return useSyncExternalStore(subscribe, getSpeechRate, () => SPEECH_RATE);
+  return useSyncExternalStore(subscribe, getSpeechRate, () => base);
 }
