@@ -397,17 +397,18 @@ def test_c14_the_r22_reliever_and_night_counts_are_told() -> None:
     found = told_story("gogus_hastaliklari", P5)
     # Live: both asked again; the reliever read as "2 kez".
     assert found.get("night_waking_per_week") == 3, found
-    assert found.get("reliever_per_week") == 56, found
+    # Pack revision 20 item 4 (owner-approved): 24 hours a day, 84 (it was 56 over 16 waking hours).
+    assert found.get("reliever_per_week") == 84, found
 
 
 @pytest.mark.parametrize(
     ("text", "count"),
     [
-        ("ventolini 2 saatte bi sikiyorum", 56),
+        ("ventolini 2 saatte bi sikiyorum", 84),
         ("ventolin gunde 10 kere sikiyorum", 70),
-        ("ventolini 4 saatte bir kullaniyorum", 28),
+        ("ventolini 4 saatte bir kullaniyorum", 42),
         ("ventolini haftada 3 kere sikiyorum", 3),
-        ("ventolini 2 saatte bir, gunde 10 kere falan sikiyorum", 70),
+        ("ventolini 2 saatte bir, gunde 10 kere falan sikiyorum", 84),
     ],
 )
 def test_c14_reliever_rates_are_counts_a_week(text: str, count: int) -> None:

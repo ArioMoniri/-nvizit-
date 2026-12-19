@@ -904,7 +904,7 @@ cases:
   # "başka yer yok" is a yes; "ayak bileği" is never a wrist; a plain no with the asked verb negated is
   # confident; a leading yes/no wins over a later negation that agrees; "çok değil" to "çok …?" is a no.
   - {id: r22r-01, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
-     text: "2 saatte bi sikiyorum", tags: [regression, rate, ascii], expected: {values: [56], confidence: needs_check}}
+     text: "2 saatte bi sikiyorum", tags: [regression, rate, ascii], expected: {values: [84], confidence: needs_check}}
   - {id: r22r-02, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "günde 10",
      tags: [regression, rate], expected: {values: [70], confidence: needs_check}}
   - {id: r22r-03, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
@@ -952,7 +952,8 @@ cases:
   - {id: r23r-06, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hayır azalmadı",
      tags: [red_flag, negation], expected: {values: ["no"], confidence: confident}}
   - {id: r23r-07, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
-     text: "azalmadı, normal oynuyor", tags: [red_flag, negation], expected: {abstain: episodic}}
+     text: "azalmadı, normal oynuyor", tags: [red_flag, negation],
+     expected: {values: ["no"], confidence: needs_check}}
   - {id: r23r-08, department: kardiyoloji, item_id: chronic_illness, layer: rules,
      text: "bilmiyom, kalp icin hap veriyolar iste", tags: [regression, unknown, ascii],
      expected: {values: ["unknown"], confidence: needs_check}}
@@ -991,3 +992,60 @@ cases:
   - {id: r23r-21, department: ortopedi, item_id: fall_head_strike, layer: rules,
      text: "yok dusmedim ama duvara tosladim", tags: [regression, red_flag, premise, ascii],
      expected: {abstain: episodic}}
+  # --- pack revision 20 (sign-off items 1 and 8; rules only): the reply reader has the obstetric flags' own
+  # cues (kadin_dogum table 0.1.3, owner choice A), and the verbal severity question reads its signed aliases.
+  - {id: s20-01, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok iyi hareket ediyor",
+     tags: [regression, red_flag, negation, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-02, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "yok, bebek az oynuyor bugün", tags: [red_flag, symptom_negation],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-03, department: kadin_dogum, item_id: preg_vaginal_bleeding, layer: rules, text: "hamileyim kanamam var",
+     tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-04, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum geldi",
+     tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-05, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum gelmedi",
+     tags: [red_flag, negation, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-06, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "epey rahatsiz ediyo",
+     tags: [regression, option_alias, ascii], expected: {values: [cok], confidence: confident}}
+  - {id: s20-07, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "idare eder",
+     tags: [option_alias, ascii], expected: {values: [orta], confidence: confident}}
+  - {id: s20-08, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "biraz",
+     tags: [option_alias, ascii], expected: {values: [az], confidence: confident}}
+  # --- pack revision 20 (sign-off item 4, sim review r23 M2; rules only): "N saatte bir" is counted over the 24
+  # hours of a day, so the two-hourly reliever of round-23 P3 is 84 a week, the signed threshold.
+  - {id: s20-09, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "2 saatte bir",
+     tags: [regression, rate, ascii], expected: {values: [84], confidence: needs_check}}
+  - {id: s20-10, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "3 saatte bir",
+     tags: [rate, ascii], expected: {values: [56], confidence: needs_check}}
+  - {id: s20-11, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "4 saatte bir",
+     tags: [rate, ascii], expected: {values: [42], confidence: needs_check}}
+  # --- pack revision 20, the review of the build (rules only). Item 1: a reply that says the baby moves
+  # less or not at all is never a "no" ("kımıldamıyor", "hissetmiyorum", "durdu", "yok azaldı"); an
+  # affirmative "-mış" past is no negated cue stem. Item 4: a range of hours is read on its frequent end;
+  # hours with no "bir" are no rate and no count.
+  - {id: s20-12, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "kımıldamıyor",
+     tags: [regression, red_flag, symptom_negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-13, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hayır hissetmiyorum",
+     tags: [regression, red_flag, symptom_negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-14, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hayır durdu tamamen",
+     tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-15, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok azaldı",
+     tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-16, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok az kıpırdıyor",
+     tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-17, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "hareketi azaldı mı bilmiyorum ama bugün hissetmedim", tags: [regression, red_flag, symptom_negation],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-18, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "oynuyor ama eskisi gibi değil", tags: [regression, red_flag],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-19, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "yok sabah hareket etmişti", tags: [regression, red_flag, negation],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-20, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "yok, az önce tekme atmıştı", tags: [regression, red_flag, negation],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-21, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "2-3 saatte bir",
+     tags: [regression, rate, range], expected: {values: [84], confidence: needs_check}}
+  - {id: s20-22, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
+     text: "ventolin 2 saatte geçiyor etkisi", tags: [regression, rate], expected: {abstain: episodic}}

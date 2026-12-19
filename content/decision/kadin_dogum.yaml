@@ -10,10 +10,16 @@
 # are bleeding cues for `preg_vaginal_bleeding` (asked first once a pregnancy is confirmed; story only,
 # `reader: false`). No prior,
 # likelihood or dedupe rule changed.
+# 0.1.3 (2026-12-19, pack revision 20, sign-off item 1, sim review r23 C1; owner choice A): the obstetric
+# alert row that named `pregnancy` alone is three rows, each naming its own red flag: bleeding →
+# `preg_vaginal_bleeding`, reduced or absent fetal movement → `preg_reduced_movements`, fluid leak →
+# `preg_fluid_leak` (all three read by the reply reader too). The movement cues are the negated or reduced
+# forms only ("kipirdami", "hareket etmi", "hareketleri azaldi"): the positive stems "bebegim hareket" and
+# "bebek kipirda" are removed, so a moving baby does not alert. No prior, likelihood or dedupe rule changed.
 department: kadin_dogum
-version: "0.1.2"
+version: "0.1.3"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 20}
 sources:
   - "ACOG Practice Bulletin 200: Early Pregnancy Loss (2018)"
   - "NICE NG126 Ectopic pregnancy and miscarriage: diagnosis and initial management"
@@ -52,8 +58,16 @@ hypotheses:
     aliases: ["menopoz", "menopause", "perimenopoz"]
     cues: ["menopoz", "sicak bas", "adet kesil"]
 alerts:
-  - cues: ["hamileyim kanama", "gebeyim kanama", "hamileyken kanama", "bebegim hareket", "bebek kipirda", "suyum geldi", "suyum akti"]
-    items: [pregnancy]
+  # Pack revision 20 (sign-off item 1, sim review r23 C1; owner choice A): each cue names its own red flag
+  # beside `pregnancy`, so the story alerts the staff and the reply reader has the flag's cues. The movement
+  # cues are negated or reduced forms only (a table deny cue cannot sit on a red flag with alert cues), with
+  # no "bebek" word, so a reply like "hiç kıpırdamıyo" is read.
+  - cues: ["hamileyim kanama", "gebeyim kanama", "hamileyken kanama"]
+    items: [pregnancy, preg_vaginal_bleeding]
+  - cues: ["kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi", "hareketi yok", "hareketleri yok", "hareketi azaldi", "hareketleri azaldi", "hareketi azaliyo", "hareketleri azaliyo", "hareketini hissetmi", "hareketlerini hissetmi", "az kipirda", "az oynuyo", "az hareket ed"]
+    items: [pregnancy, preg_reduced_movements]
+  - cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo"]
+    items: [pregnancy, preg_fluid_leak]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
   # Pack revision 17 (sign-off item 5, sim review r20 C1): clots are bleeding. Story only (`reader: false`):

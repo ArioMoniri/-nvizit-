@@ -1095,6 +1095,11 @@ async def handoff(
             core_rows.append(
                 {"item_id": todo, "label_tr": label(todo), "value_tr": NOT_ASKED_TR, "status": "not_asked"}
             )
+    # Pack revision 20 (sign-off item 6): what the patient (or the relative) added to the open closing
+    # question, word for word, under its signed label; no row while it is not answered.
+    closing_item = (core or {}).get("closing_item")
+    if isinstance(closing_item, str) and (shown.get(closing_item) or {}).get("status") == "answered":
+        core_rows.append(_entry(shown[closing_item]))
     core_status = None
     if core is not None:
         core_status = "asking" if core.get("item_id") else (core.get("closed_reason") or "done")

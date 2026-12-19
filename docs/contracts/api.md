@@ -195,7 +195,12 @@ the same request that recorded the deciding answer. The API then appends the eng
 6; `skip_told`: the list items passed over while told; `skip_listed`: `current_medicines` passed over once
 `medicine_list` is answered with entries; `flag_slots` (sim review r23 M6): the red-flag items among the slots
 the core may ask, in ortopedi the signed head-injury flags after a confirmed head strike; absent in older
-logs) and the screen becomes `red_core`: `question` is the next core item, `red` is
+logs; pack revision 20, absent in older logs: `closing_item`, the open closing question
+`red_core_anything_else`, asked once after the slots are done, as the core's last question and within
+`max_questions` like every core question (a core that used the limit on its slots does not ask it), never
+after `red_core_ended`, its reply stored word for word and shown under `handoff.core`; `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
+head-injury slots once an injury is confirmed or told, or the item itself is told) and the screen becomes
+`red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
 skipped or waived: `age_years`, `sex`, `allergies`, `allergy_list`, `current_medicines`, `medicine_list`,
 `chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `pregnancy`; list items and `pregnancy`
@@ -427,7 +432,12 @@ written into the first `narrative_submitted` event, so replay never depends on t
 serve in dev and staging with a warning; production then keeps a single-turn narrative. The shipped limits
 (4 turns / 180 s) are signed, so production runs the multi-turn narrative. Engine events:
 `narrative_submitted` (per turn), `facts_extracted` (per turn, with `text_ref`), `narrative_finished`
-(`reason: "patient_done"`).
+(`reason: "patient_done"`). Pack revision 20 (sign-off item 7): outside the children's pack, a turn after
+which the story reads as a relative typing for the patient ("dedem için yazıyorum") carries
+`narrative_submitted.informant: "proxy"`; from then on `question.text_tr` and its clip are the item's signed
+third-person wording (`text_proxy_tr`) for every item that has one, in the ordinary questions and in the RED
+core. Wording only: answers, rules and triage are the same. Older logs have no such field and replay as they
+were.
 
 Fail-safe (sim review r11, C1/C2): the turn is stored before anything reads it, and the deterministic red-flag
 check (the department decision table's alerts) reads its words first. Every enrichment step after it (the

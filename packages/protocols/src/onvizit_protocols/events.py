@@ -106,6 +106,11 @@ class NarrativeSubmitted(_Base):
     source: StrictStr
     max_turns: StrictInt | None = Field(default=None, ge=1)
     time_cap_s: StrictInt | None = Field(default=None, ge=1)
+    #: Pack revision 20 (sign-off item 7): ``proxy`` when the story so far shows a relative typing for the
+    #: patient ("dedem için yazıyorum"; decided by the API from the story's words, which the engine never
+    #: reads). From then on every item with a signed third-person wording (``text_proxy_tr``) is asked
+    #: with it. Wording only: answers, rules and triage are the same. Older logs have none (P15).
+    informant: Literal["patient", "proxy"] | None = None
 
 
 class NarrativeFinished(_Base):
@@ -316,6 +321,16 @@ class RedCoreStarted(_Base):
     #: red flag, the head-injury flags after a confirmed head strike), each with its signed text once its
     #: module is open. Every other red flag in ``slots`` is dropped as before. Old logs: none.
     flag_slots: list[StrictStr] = Field(default_factory=list)
+    #: Pack revision 20 (sign-off item 6): the open closing question, asked once after the slots are done,
+    #: within ``max_questions`` (never beyond it, never after ``red_core_ended``). The engine keeps it only
+    #: when it is a signed RED-core-only free-text item of the pack. Old logs: none.
+    closing_item: StrictStr | None = None
+    #: Pack revision 20 (sign-off item 5): slot items asked once their module is open by the answers
+    #: or by what the story told and the patient has not yet checked (a fall told in the story opens the
+    #: weight-bearing question, as it does in the ordinary questions), or once the item itself is told
+    #: ("üstüne hiç basamıyorum": asked as a check of the told value). Never a red flag; asking only:
+    #: triage reads confirmed answers (P2). Every other slot waits for confirmed answers. Old logs: none.
+    told_open_slots: list[StrictStr] = Field(default_factory=list)
 
 
 class RedCoreEnded(_Base):
