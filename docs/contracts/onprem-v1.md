@@ -164,15 +164,15 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `visit_date` | same as `tc` | Date of the appointment. |
 | `appointment_time` | booth | Time of the appointment when the service gives one. |
 | `department`, `doctor` | booth | Display names as returned by the service; copies of values in `identifiers`. |
-| `department_code` | booth | The question pack the department maps to. |
+| `department_code` | booth | The question pack the department maps to. A department with no pack of its own uses the general pack; the code the appointment gave is then kept in `content_json` (`_onvizit.pack.requested`), so the fallback is on record. |
 | `previous_context` | owner's side, with SQL | Previous-visit context (section 4.2). NULL or `{}` means the interview runs as planned. The booth only reads it. |
 | `previous_context_at` | owner's side | When the context was written. |
 | `status` | booth | `empty` (identifiers or context only), `in_progress` (a session is bound), `filled` (at least one revision). |
 | `revision` | booth | Current revision number; 0 means no content. |
 | `session_id` | booth | The one session bound to the row. Every write locks the row and checks it. |
 | `content_json` | booth | The form JSON (section 10). |
-| `html` | booth | One self-contained page rendered from `content_json` only: inline CSS, no script, no external URL. It shows name, age, sex, department, doctor and appointment time, and not the TC. |
-| `patient_story` | booth | The patient's own-words story that the patient approved. Different text from the doctor's note inside `content_json`. |
+| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It carries the hash of the content it was rendered from. |
+| `patient_story` | booth | The patient's own-words story that the patient approved, in the language the session ran in (`content_json._onvizit.language`). Different text from the doctor's note inside `content_json`, which is always Turkish. |
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
@@ -287,6 +287,10 @@ SELECT red,
 FROM previsit_record
 WHERE tc = '00000000000' AND appointment_id = 'RV-0000000001';
 ```
+
+The complaint part and the general examination part are in every row, whatever the department. A department
+whose examination form has fields of its own adds parts of its own (section 10.5): read
+`content_json ->> 'form_map_version'` to know which parts a row holds.
 
 Read the history of one row:
 
@@ -988,11 +992,18 @@ never returned, logged or audited by value; a read returns a fingerprint and the
 
 `content_json` is grouped by the form's own parts and keyed by the form's own field ids, so the owner's service
 can place each value without a lookup table. The field map that produces it (`content/forms/`, signed) holds only
-ids, labels, option values and fill rules.
+ids, labels, option values and fill rules. There is one general map, used by every department, and at most one
+more map per department (section 10.5); `form_map_version` names the map a row was built with.
 
-Value rules: a text field is a string; a single-choice field is the option value as a string; a multi-choice
-field is a list of option values; an unfilled field is `""` or `[]`, never null and never absent. Dates are
-`DD.MM.YYYY`.
+Value rules: a text field is a string on one line (only `9900_TC` has line breaks: one line per sub-heading); a
+single-choice field is the option value as a string; a multi-choice field is a list of option values in the
+form's own option order, whatever order the patient named them in; an unfilled field is `""` or `[]`, never null
+and never absent. Dates are `DD.MM.YYYY`. A jsonb column does not keep key order: the order of parts and fields
+is the field map's.
+
+No text field holds an identity number, a phone number, an e-mail address or another long number: one that a
+patient said in a reply is replaced by `[KİMLİK]` before the text is stored. A content that still holds eleven
+digits in a row is refused at the write.
 
 ### 10.1 `frmnewcomplaint` (Yakınma / Öykü)
 
@@ -1002,14 +1013,35 @@ field is a list of option values; an unfilled field is `""` or `[]`, never null 
 | `checkIsSecretComplaint` | Yakınmayı Gizle | always `""` | Never. |
 | `calcDate` | Yakınma başlangıcı: kaç (sayı) önce | number as text | Yes, when the patient gave a count. |
 | `chkTime` | Yakınma başlangıcı birimi | `G` Gün, `W` Hafta, `M` Ay, `Y` Yıl | Yes, together with `calcDate`. |
-| `dtStartTime` | Yakınma Başlangıç Tarihi | date | Yes: visit date minus the count. Empty when no count was given; a start date is never invented. |
+| `dtStartTime` | Yakınma Başlangıç Tarihi | date | Yes: visit date minus the count. Empty when no count was given; a start date is never invented. The one exception is an onset of "today": the start date is the visit date itself, with no count and no unit. |
 | `9900_TC` | Öykü (Hikaye) | text | Yes: the story from the doctor's point of view, as listened to the patient. |
 
 Limits for the count: days ≤ 36500, weeks ≤ 5200, months ≤ 1200, years ≤ 100.
 
 `9900_TC` uses fixed sub-headings in this order: Şikâyet ve seyir; Eşlik eden belirtiler; Özgeçmiş; İlaçlar;
-Alerjiler; Soygeçmiş; Alışkanlıklar; Beyan edilen ölçümler. Anything the booth asked that has no structured
-field goes here, including declared height and weight ("beyan").
+Alerjiler; Soygeçmiş; Alışkanlıklar; Beyan edilen ölçümler. It is one line per sub-heading (`<heading>: <text>`),
+each heading at most once, a heading with nothing to say left out. Anything the booth asked that has no
+structured field goes here, including declared height and weight ("beyan"); every confirmed answer of every
+department is a sentence here, whether or not it also fills a field.
+
+Each fact is filed by its own topic, whatever the answer was:
+
+| Sub-heading | What is filed under it |
+| --- | --- |
+| Şikâyet ve seyir | The complaint, its onset, course, severity and pain; the patient's age and sex; a current pregnancy, its week and the last period. |
+| Eşlik eden belirtiler | Symptoms and warning signs, the department's own questions, pertinent negatives. |
+| Özgeçmiş | Past and chronic illness, surgery, obstetric history, declared blood groups, fall risk. |
+| İlaçlar | Medicines and how they are used. |
+| Alerjiler | Every allergy answer, including reactions to a medicine. |
+| Soygeçmiş | Family history. |
+| Alışkanlıklar | Smoking, alcohol, exposure. |
+| Beyan edilen ölçümler | Declared height and weight only. |
+
+A "no" and a "don't know" stay under the heading of their topic (an unknown allergy is under Alerjiler). A line
+break inside a patient's reply is written as a space, so a reply can never start a line that reads as a
+sub-heading. When the story text already states a fact, the form builder adds nothing for it; what it does add
+(an onset given without a count, a word with no option, a count above the form's list) is a sentence under the
+fixed sub-heading it belongs to, never a line of its own.
 
 ### 10.2 `ExaminationNoteForm` (Muayene Bulguları) and `other`
 
@@ -1020,7 +1052,7 @@ field goes here, including declared height and weight ("beyan").
 | `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
 | `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
 | `4231_LM` | Ağrı yeri (çoklu) | `1` Ameliyat yeri, `2` Baş, `3` Boyun, `4` Sırt, `5` Göğüs, `6` Bel, `7` Karın, `8` Sağ Kol, `9` Sol Kol, `10` Sağ Bacak, `11` Sol Bacak, `12` Tüm Vücut, `999` Diğer | Only when `633_LS` is `1`. |
-| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. |
+| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. For "Diğer" it holds the patient's own words for the site. |
 | `4233_LM` | Ağrı karakteri (çoklu) | `1` Künt, `2` Yanıcı, `3` Batıcı, `4` Derin, `5` Keskin, `6` Yayılan, `7` Hassasiyet, `8` Dolgunluk, `9` Zonklayıcı, `10` Saplanıcı, `11` Sıkıştırıcı, `999` Diğer | Only when `633_LS` is `1`. A word with no option also goes into `9900_TC`. |
 | `6000110_LS` | Diyabet hastası mı? | `2` Evet, `1` Hayır (inverted on the form) | Yes. |
 | `201870_TC` | Gravida | number as text | Obstetric visits only. |
@@ -1046,6 +1078,9 @@ field goes here, including declared height and weight ("beyan").
 | `201478_TC` | BMI | text | Never: calculated by the form. |
 | `337_TC` | Muayene Notu (Fizik muayene) | text | Never: needs a clinician's examination. |
 
+A visit is obstetric when the department is the obstetrics department or the patient confirmed a pregnancy in any
+department, and never for a patient recorded as male. The rule is part of the field map (`obstetric`).
+
 `other` holds the two fields that sit outside a form part:
 
 | Field id | Label | Values | Filled by the booth |
@@ -1069,17 +1104,20 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
-| `sources` | For a filled field: the booth item it came from and how (`answered`, `told_confirmed`, `derived`, `model`). |
+| `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
 | `note` | How the complaint and story text were produced: `model`, `mixed` or `template`, with the prompt tag and run id. No model identifier. |
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
-| `unconfirmed_told`, `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
+| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
+| `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated. |
 | `respondent` | Who answered (the patient or someone with them). |
 | `approval` | Whether the patient approved the story, when, and the story hash. |
 | `used_previous_context` | Whether `previous_context` was present at session start. |
-| `written_at`, `pack` | Time of writing and the pack that was used. |
+| `written_at`, `pack` | Time of writing and the pack that was used: its department code and hash, and under `requested` the department code of the appointment when that department had no pack and the general pack was used. |
 
 <!-- example: previsit-content.schema.json -->
 ```json
@@ -1173,6 +1211,47 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 A red row looks the same except for the column and this block:
 `"red": {"value": true, "at": "<time>", "sources": [{"kind": "rule", "rule_id": "<signed rule id>", "at": "<time>"}]}`.
 Nothing else in the row, the interview or the patient's screen changes.
+
+### 10.4 The page (`html`)
+
+The page is made by `onvizit_protocols.previsit_html.render(content, field_map, header, content_sha256)` and by
+nothing else. Its structure is fixed, so it can be read back and compared with the JSON:
+
+| Rule | Detail |
+| --- | --- |
+| Document | Starts with `<!DOCTYPE html>`, then `<html lang="tr" dir="ltr">`. One `head`, one `body`, one `style`. |
+| Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
+| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. |
+| Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then `<footer>`. |
+| Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
+| Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
+| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), ICD suggestions. |
+
+The page prints without any network access.
+
+### 10.5 Department forms
+
+A department whose examination form has fields of its own gets a file of its own under `content/forms/`:
+
+- a **department extension**: `extends: <version of the general map>`, `departments: [<pack codes>]` and the
+  parts the department's form adds. The department's map is the general map followed by those parts, so the
+  complaint part, the general examination part, the onset rules, the diagnosis block and the never-fill rules are
+  the same for every department;
+- or, for a form that shares nothing with the general one, a **whole map** that lists its `departments`.
+
+`FormMapRegistry.select(department_code)` picks the map; a department without a file uses the general map and its
+own questions are sentences of `9900_TC`. Two files may not claim one department, and a directory holds exactly
+one general map. A map in use is `status: signed`.
+
+Rules a department field may use, besides those of the general form: `text` (the map's own text for an option
+code, or the patient's reply on one line), `flags` (one option per yes/no question answered "yes") and `date` (a
+date the patient gave, never after the visit). A field with no rule is `fill: never` and stays empty; every field
+of a converted form starts that way (docs/ops/department-form-maps.md).
+
+`docs/contracts/schemas/previsit-content.schema.json` is the schema of a row built with the general map. The
+schema of a department's rows is the same envelope with that department's parts and is made from its map:
+`scripts/form_map_report.py --schema <department>`.
 
 ## 11 ICD suggestion block
 
