@@ -48,7 +48,8 @@ jobs:
     runs-on: ubuntu-24.04
     # A planted TC-shaped number, name and phrase may exist only in the columns the contract names; any
     # log line, metric, trace, error report, usage, audit or event row, URL path, file name or
-    # PostgreSQL log line that shows one fails the job (services/api/tests/test_phi_canary.py).
+    # PostgreSQL log line that shows one fails the job (services/api/tests/test_phi_canary.py), and so does
+    # a server log line of the inference service (services/inference/tests/test_server_logs.py).
     services:
       postgres:
         image: postgres:16
@@ -75,6 +76,9 @@ jobs:
       - name: canary (planted leak per surface, then a full visit)
         working-directory: services/api
         run: uv run --no-sync pytest -q -o addopts="" tests/test_phi_canary.py
+      - name: canary in the inference service (a failure served by the real web server)
+        working-directory: services/inference
+        run: uv run --no-sync pytest -q -o addopts="" tests/test_server_logs.py
 
   repo-guards:
     name: repository guards (raw form, property index, documents, access logs)

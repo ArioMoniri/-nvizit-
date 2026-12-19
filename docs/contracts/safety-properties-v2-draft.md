@@ -114,6 +114,8 @@ here, when a row names a file that does not match its state, or when a property 
 N9 is enforced by the PHI canary: the closed list of columns that may hold a TC number, a name or the patient's
 words is `ALLOWED_COLUMNS` in `services/api/tests/phi_canary.py`. Issues that add a table, a process or a file tree
 run their own visit through the same scan; a place that is not on the list is a finding by default.
+The inference service is served behind the real web server in `services/inference/tests/test_server_logs.py`: the
+text of an unhandled error is not printed by any of the three services.
 
 ## Controls that are weaker than before
 

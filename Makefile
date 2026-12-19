@@ -70,6 +70,7 @@ ONVIZIT_TEST_PG ?= postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
 .PHONY: phi-canary
 phi-canary: ## PHI canary: a planted TC, name and phrase appear only in the columns the contract names
 	cd services/api && ONVIZIT_TEST_PG=$(ONVIZIT_TEST_PG) uv run pytest -q -o addopts="" tests/test_phi_canary.py
+	cd services/inference && uv run pytest -q -o addopts="" tests/test_server_logs.py
 
 .PHONY: slo-rules
 slo-rules: ## Regenerate Prometheus SLO rules from docs/slo

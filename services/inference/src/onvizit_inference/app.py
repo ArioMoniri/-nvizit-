@@ -34,6 +34,7 @@ from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
+from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import ModelGateway
@@ -260,6 +261,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Here and not at import: the web server sets its log handlers up before it starts the
+        # application, in every launch form.
+        filter_server_logs()
         tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback

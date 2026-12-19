@@ -108,6 +108,12 @@ def test_compose_and_image_jobs_are_marked_cloud_development_only(jobs: dict[str
         assert CLOUD_ONLY not in jobs[key].get("name", key)
 
 
+def test_the_phi_canary_also_serves_the_inference_service(jobs: dict[str, Any]) -> None:
+    """The inference service receives the patient's words too; its server-log test is part of the gate."""
+    assert "tests/test_server_logs.py" in _script(jobs["phi-canary"])
+    assert "tests/test_server_logs.py" in MAKEFILE.read_text(encoding="utf-8")
+
+
 def test_makefile_offers_the_same_gates_locally() -> None:
     text = MAKEFILE.read_text(encoding="utf-8")
     for target in ("phi-canary:", "guards:"):
