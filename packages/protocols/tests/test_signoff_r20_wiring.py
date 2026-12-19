@@ -42,6 +42,7 @@ from onvizit_protocols.red_core import (
     red_core_closing,
     red_core_flag_slots,
     red_core_plan,
+    red_core_told_open,
 )
 from onvizit_protocols.staff_lines import staff_lines_tr
 from onvizit_protocols.triage import evaluate
@@ -190,6 +191,45 @@ def test_item_5_round_23_p2_the_core_asks_weight_bearing_and_the_hip_line_shows(
 def test_item_5_without_a_head_strike_weight_bearing_comes_right_after_sex() -> None:
     asked = _core(_red_after_fall(head_strike=False))
     assert asked[:3] == ["age_years", "sex", "cannot_bear_weight"], asked
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        {"fact_id": "f1", "item_id": "recent_injury", "value": "yes", "spans": []},  # the fall, told
+        {"fact_id": "f1", "item_id": "cannot_bear_weight", "value": "hic", "spans": []},  # round-23 P2
+    ],
+)
+def test_item_5_a_told_injury_or_told_weight_bearing_opens_the_slot_when_the_event_names_it(
+    told: dict[str, Any],
+) -> None:
+    """A RED reached from the story has the fall told, not yet checked (P2: "ustune hic basamiyorum").
+    The slot opens on it when the event names the slot; an older log names none and replays as it was."""
+    pack = REG.pack("ortopedi")
+    plan = red_core_plan(pack, follow_ups=True)
+    assert red_core_told_open(pack, plan) == ["cannot_bear_weight"]
+    assert red_core_told_open(REG.pack("dahiliye"), red_core_plan(REG.pack("dahiliye"))) == []
+
+    def log(**started: Any) -> Log:
+        out = Log()
+        out.add("session_started", department_booked="ortopedi", language="tr")
+        out.add("consent_given", scopes=["care"], terms_version="v1")
+        out.add("department_set", code="ortopedi")
+        out.add("narrative_submitted", text_ref="t1", source="typed")
+        out.add("facts_extracted", facts=[told], yellow_review=[])
+        out.answer("severe_bleeding", "yes")
+        out.add("red_core_started", **_started(pack, plan, **started))
+        return out
+
+    named = log(told_open_slots=red_core_told_open(pack, plan))
+    assert _core(named)[:3] == ["age_years", "sex", "cannot_bear_weight"]
+    state = ENGINE.replay(named.events)
+    # The patient's own answer in the core is what is recorded (P2); RED stays.
+    assert state.answers["cannot_bear_weight"]["value"] == "hic" and state.triage["level"] == "RED"
+    assert "cannot_bear_weight" not in _core(log())
+    # A red flag is never opened this way, whatever the event names.
+    flags = log(told_open_slots=["head_injury_vomiting", "cannot_bear_weight", "no_such_item"])
+    assert not [i for i in _core(flags) if i.startswith("head_injury")]
 
 
 def test_item_5_no_weight_bearing_question_without_an_injury() -> None:
