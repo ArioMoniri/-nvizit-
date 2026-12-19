@@ -207,6 +207,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   question is inside the six questions (the first build asked it as a seventh). The record no longer claims an
   owner read-through of the read-back labels, lists all 198 for it, and lists four new sign-off items the review
   proposes (not built). `signoff.at` of the three translated phrase files is 2026-12-19.
+- **Pack revision 21 (owner-approved, 2026-12-19).** The four new sign-off items the review of revision 20 proposed
+  (N1 to N4) and the seventh RED-core question, signed by roles only (the clinician and Vivax Teknoloji) on the
+  clinical owner's instruction (docs/review/clinical-signoff-r21-2026-12-19.md, content/packs/SIGNOFF.md). N1: ten
+  more fluid-leak cues in kadın doğum ("sularım geldi", "suyum boşaldı", "kesem patladı", "alttan su geliyor"). N2: a
+  second reliever row of 109 cues in göğüs hastalıkları ("fısfıs", "pompa", "hiç işe yaramıyor", "spreyin etkisi
+  azaldı") and a deny list, a new field of an alert row, for the sprays that are no inhaler ("burun spreyi işe
+  yaramıyor" no longer tells a failing reliever). N4: in the story the fetal-movement cues need the baby in their
+  sentence and never read a first-person verb ("yerimden kıpırdamıyorum" alerts nobody); the reply reader is
+  unchanged, and a story that says the pregnancy or names the baby keeps its alert through the reader's own layer.
+  N3, partly built: the uroloji colic staff line also needs a flank pain; the YELLOW rule is not narrowed, because
+  that would take a worst pain of 8 or more with vomiting and no flank site from YELLOW to GREEN (for the owner).
+  The RED core's closing question is always asked last and may be a seventh question; the clinical slots stay at
+  most six (`red_core_started.closing_beyond_max`; a revision-20 log replays as it was). Decision tables kadin_dogum
+  0.1.4 and gogus_hastaliklari 0.1.3, pack uroloji 0.1.9. No patient-facing text changed: no clip is needed.
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

@@ -162,7 +162,10 @@ async def test_item_3_p4_nine_with_vomiting_fires_the_colic_rule(make_app, staff
     depends on any more: it is answered below 8 here."""
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers, "uroloji")
-        state = await say(client, sid, text="sol yanimda cok kotu agri var", done=True)
+        # Pack revision 21 (N3): the staff line also needs a flank pain among the confirmed pain sites, so
+        # the story names the flank in a form the site reader reads as one ("böğür"; "sol yanimda" is read
+        # as "Diğer": see test_signoff_r21_api).
+        state = await say(client, sid, text="sol bogrumde cok kotu agri var", done=True)
         values = {"uro_nausea": "yes", "severity": 9, "severity_worst": 5}
         state, asked = await _answer_through(client, sid, state, values)
         assert {"uro_nausea", "severity"} <= set(asked), asked

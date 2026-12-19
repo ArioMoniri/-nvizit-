@@ -58,7 +58,7 @@ from .item_vocab import (
     fever_simile_spans,
     term_word,
 )
-from .normalise_tr import cue_forms, normalise_tr, stem_said
+from .normalise_tr import FIRST_PERSON_VERB, cue_forms, normalise_tr, stem_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -124,6 +124,7 @@ __all__ = [
     "ONSET_UNIT_ITEM",
     "CUE_ITEMS",
     "complaint_from_narrative",
+    "cue_facts_for_table",
     "cue_facts_from_narrative",
     "dizziness_not_head_pain",
     "HEAD_WORDS",
@@ -3717,31 +3718,116 @@ def _cue_denied(words: list[str], i: int, n: int) -> bool:
     return not affirmed and _denied(rest)
 
 
+def cue_facts_for_table(
+    table: Any,
+    text: str,
+    specs: Iterable[Mapping[str, Any]],
+    pediatric: bool = False,
+    before: str = "",
+) -> list[tuple[str, Any, int, int]]:
+    """Pack revision 21 (N2): :func:`cue_facts_from_narrative` for a department with a decision ``table``
+    (None: no table). An item of an alert row with a ``deny`` list (``reliever_failing``: "burun spreyi",
+    "boğaz spreyi") is told only when the story still tells it with the deny phrases' words written over
+    (``decision_model.mask_alert_deny``): "burun spreyi işe yaramıyor" tells no failing reliever, "burun
+    spreyi işe yaramıyor, ventolin de yetmiyor" still does. Every other item is told as before."""
+    from .decision_model import mask_alert_deny  # local: decision_model is not loaded with this module
+
+    found = list(cue_facts_from_narrative(text, specs, pediatric, before))
+    guarded = {i for a in getattr(table, "alerts", ()) if a.deny for i in a.items}
+    if not guarded or not any(f[0] in guarded for f in found):
+        return found
+    masked, masked_before = mask_alert_deny(table, text), mask_alert_deny(table, before)
+    if masked == text and masked_before == before:
+        return found
+    kept = {f[0] for f in cue_facts_from_narrative(masked, specs, pediatric, masked_before)}
+    return [f for f in found if f[0] not in guarded or f[0] in kept]
+
+
 def alert_fact_from_narrative(
-    text: str, item_id: str, cues: Iterable[tuple[str, ...]], pediatric: bool = False
+    text: str,
+    item_id: str,
+    cues: Iterable[tuple[str, ...]],
+    pediatric: bool = False,
+    rows: Iterable[Any] | None = None,
 ) -> tuple[str, str, int, int] | None:
     """Pack revision 10 (round-8 F18): ``(item_id, "yes", start, end)`` for the first own clause of
     ``text`` that says one of the decision table's alert ``cues`` for the red flag ``item_id`` (folded
     word stems, consecutive: "kanama durmuyor", "durmayan kanama"), with no denial word or negated verb
     (``_denied``, sim review r18 M2) beside it in the clause and not about someone else. A told fact,
     urgent like every red-flag fact: still asked directly and first (P6/P9), never an answer (P2). None
-    when no clause says one."""
+    when no clause says one.
+
+    Pack revision 21: ``rows`` (``decision_model.alert_rows``), the signed alert rows of the item instead
+    of their bare ``cues``, each read with what it signs beside its cues: ``deny`` (N2: a cue said with
+    one of its words inside a deny phrase is not said), ``story_subject`` (N4: one of these word stems in
+    the cue's sentence) and ``third_person`` (N4: those cues never in a first-person verb)."""
+    if rows is None:
+        return _alert_fact(text, item_id, cues, pediatric)
+    for row in rows:
+        found = _alert_fact(
+            text,
+            item_id,
+            row.cues,
+            pediatric,
+            deny=tuple(row.deny),
+            subject=tuple(row.story_subject),
+            third_person=tuple(row.third_person),
+        )
+        if found is not None:
+            return found
+    return None
+
+
+def _alert_fact(
+    text: str,
+    item_id: str,
+    cues: Iterable[tuple[str, ...]],
+    pediatric: bool,
+    *,
+    deny: tuple[tuple[str, ...], ...] = (),
+    subject: tuple[str, ...] = (),
+    third_person: tuple[tuple[str, ...], ...] = (),
+) -> tuple[str, str, int, int] | None:
+    """:func:`alert_fact_from_narrative` for one set of cues with its row's own conditions."""
     # Sim review r22 C1: each cue also in the forms a story says it in ("sacmaliyor" → "sacmaliyo").
     phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
+    guarded = frozenset(f for c in third_person if c for f in cue_forms(tuple(c)))
     unborn = item_id in _UNBORN_ALERT_ITEMS
+    sentences = list(_r21_sentences(text)) if subject else []
     for start, end, raw in _clauses(text):
         clause = text[start:end]
+        if subject:
+            # Pack revision 21 (N4): the row's subject ("bebek") somewhere in the clause's sentence.
+            a, b = next(((a, b) for a, b in sentences if a <= start < b), (start, end))
+            if not any(w.startswith(subject) for w in tokens(text[a:b])):
+                continue
         if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _alert_said(raw, phrases, pediatric, unborn):
+        if _alert_said(_deny_set_aside(raw, deny), phrases, pediatric, unborn, guarded):
             return item_id, "yes", start, end
         # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
         # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
         written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
         if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
-            if _alert_said(written, phrases, pediatric, unborn):
+            if _alert_said(_deny_set_aside(written, deny), phrases, pediatric, unborn, guarded):
                 return item_id, "yes", start, end
     return None
+
+
+#: Pack revision 21 (N2): a word left where a deny phrase stood; it starts with no cue stem.
+_SET_ASIDE = "\x00"
+
+
+def _deny_set_aside(words: list[str], deny: tuple[tuple[str, ...], ...]) -> list[str]:
+    """Pack revision 21 (N2): ``words`` with the words of every ``deny`` phrase set aside (the place is
+    kept, so the words around it do not become neighbours)."""
+    out = list(words)
+    for phrase in deny:
+        n = len(phrase)
+        for i in range(len(words) - n + 1):
+            if all(words[i + k].startswith(phrase[k]) for k in range(n)):
+                out[i : i + n] = [_SET_ASIDE] * n
+    return out
 
 
 def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric: bool) -> bool:
@@ -3766,16 +3852,24 @@ _OWN_BABY = re.compile(r"^bebegim\w*$")
 
 
 def _alert_said(
-    words: list[str], phrases: list[tuple[str, ...]], pediatric: bool, unborn: bool = False
+    words: list[str],
+    phrases: list[tuple[str, ...]],
+    pediatric: bool,
+    unborn: bool = False,
+    third_person: frozenset[tuple[str, ...]] = frozenset(),
 ) -> bool:
     """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
     story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
     pregnant patient's baby) names no other patient. ``unborn`` (pack revision 20, sign-off item 1):
-    "bebeğim" beside the cue names no other patient either (another child word still does)."""
+    "bebeğim" beside the cue names no other patient either (another child word still does).
+    ``third_person`` (pack revision 21, N4): the phrases a first-person verb never says."""
     for phrase in phrases:
         n = len(phrase)
         at = [
-            i for i in range(len(words) - n + 1) if all(stem_said(words[i + k], phrase[k]) for k in range(n))
+            i
+            for i in range(len(words) - n + 1)
+            if all(stem_said(words[i + k], phrase[k]) for k in range(n))
+            and not (phrase in third_person and FIRST_PERSON_VERB.search(words[i + n - 1]))
         ]
         # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
         # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said
@@ -3819,16 +3913,12 @@ def story_symptom_fact(
             continue
         if not pediatric and _child_named(rest):
             continue
-        if any(w.startswith(own_verbs) and _FIRST_PERSON.search(w) for w in raw):
+        if any(w.startswith(own_verbs) and FIRST_PERSON_VERB.search(w) for w in raw):
             continue
         ends_asked = clause.rstrip().endswith("?") or text[end : end + 3].lstrip().startswith("?")
         if symptom_clause_said(item_id, raw, ends_asked=ends_asked):
             return item_id, "yes", start, end
     return None
-
-
-#: A first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket etmiyom", "oynamıyoruz".
-_FIRST_PERSON = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
 
 
 #: Sim review r22 C6: a rate ("2 saatte bi", "her 4 saatte bir", "yarım saatte bir", "günde 3 kere") is

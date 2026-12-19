@@ -42,7 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
-from .normalise_tr import cue_forms, normalise_tr, stem_said
+from .normalise_tr import FIRST_PERSON_VERB, cue_forms, normalise_tr, stem_said
 from .told_derivations import PAIN_ITEMS
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,7 @@ __all__ = [
     "ItemModel",
     "Ranked",
     "alert_cues",
+    "alert_rows",
     "capped_items",
     "choose",
     "core_first",
@@ -75,6 +76,7 @@ __all__ = [
     "evidence_of",
     "expected_information_gain",
     "load_tables",
+    "mask_alert_deny",
     "match_alerts",
     "match_cues",
     "minor_capped",
@@ -149,6 +151,18 @@ class Alert:
     #: and the told fact) and out of the reply reader, whose "no" from a denial beside other content
     #: depends on a red flag's cues (``understand``, R5-C1): a new cue never weakens a signed reading.
     reader: bool = True
+    #: Pack revision 21 (N2): words that are not what the row's cues mean ("burun spreyi" for a row whose
+    #: cues say "sprey"): a cue said with one of its own words inside such a phrase is not said. Only the
+    #: phrase's words are set aside ("burun spreyi işe yaramıyor ama ventolin yetmiyor" still says the
+    #: row). Never on a row that names a red flag (``validate_table``). Folded stems, consecutive.
+    deny: tuple[tuple[str, ...], ...] = ()
+    #: Pack revision 21 (N4): word stems one of which the story sentence must say beside the cue ("bebe":
+    #: the fetal-movement cues are verb stems with no baby word). The story only: a reply to the item's
+    #: own question, which names the subject, is read with the cues as they are.
+    story_subject: tuple[str, ...] = ()
+    #: Pack revision 21 (N4): the cues of the row that a first-person verb never says ("kipirdami" is not
+    #: said by "kıpırdamıyorum": the patient's own movement). The story only, like ``story_subject``.
+    third_person: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -419,11 +433,21 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
     for n, a in enumerate(data.get("alerts") or []):
         if not isinstance(a, Mapping) or not a.get("items"):
             raise _err(dept, f"alerts[{n}] needs cues and items")
+        cues = _stems(dept, f"alerts[{n}]", a.get("cues"))
+        third = _stems(dept, f"alerts[{n}].third_person_cues", a.get("third_person_cues") or [])
+        if any(c not in cues for c in third):
+            raise _err(dept, f"alerts[{n}].third_person_cues must be cues of the row")
+        subject = _stems(dept, f"alerts[{n}].story_subject", a.get("story_subject") or [])
+        if any(len(w) != 1 for w in subject):
+            raise _err(dept, f"alerts[{n}].story_subject takes single word stems")
         alerts.append(
             Alert(
-                _stems(dept, f"alerts[{n}]", a.get("cues")),
+                cues,
                 tuple(str(i) for i in a["items"]),
                 reader=a.get("reader", True) is not False,
+                deny=_stems(dept, f"alerts[{n}].deny", a.get("deny") or []),
+                story_subject=tuple(w[0] for w in subject),
+                third_person=third,
             )
         )
     deny = []
@@ -568,6 +592,9 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
             item = pack.items.get(item_id)
             if item is None or item.kind != "yes_no":
                 errors.append(f"alert item {item_id}: must be a yes/no item of {pack.pack_id}")
+        # Pack revision 21 (N2): a deny list cancels a cue, so no row that names a red flag takes one.
+        if alert.deny and any(i in pack.items and pack.items[i].red_flag for i in alert.items):
+            errors.append(f"alert row ({', '.join(alert.items)}): a row that names a red flag takes no deny")
     # Pack revision 20 (sim review r23 C1): a row that alerts nobody is rejected.
     errors += _alert_row_errors(table, pack)
     for d in table.deny:
@@ -745,11 +772,19 @@ def _stem_hit(tok: str, stem: str) -> bool:
     return stem_said(tok, stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
 
 
-def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
+def _said(
+    toks: Sequence[str],
+    phrases: Iterable[tuple[str, ...]],
+    *,
+    deny_verbs: bool = False,
+    third_person: bool = False,
+) -> bool:
     """A phrase said and not negated: consecutive tokens starting with each stem. ``deny_verbs``
     (hypothesis cues only): a stem that goes on with a negative verb ending is not said ("kasiga vur" in
     "kasiga vurmuyo"), nor a phrase followed by a negated verb of occurrence ("dalga dalga gelmiyo", sim
-    review r23 m1). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
+    review r23 m1). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor").
+    ``third_person`` (pack revision 21, N4): a phrase whose last word is a first-person verb is not said
+    ("kipirdami" in "kıpırdamıyorum")."""
     for phrase in phrases:
         n = len(phrase)
         for i in range(len(toks) - n + 1):
@@ -757,6 +792,8 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs
                 _stem_hit(toks[i + k], phrase[k]) if deny_verbs else stem_said(toks[i + k], phrase[k])
                 for k in range(n)
             ):
+                if third_person and FIRST_PERSON_VERB.search(toks[i + n - 1]):
+                    continue
                 after = toks[i + n] if i + n < len(toks) else ""
                 before = toks[i - 1] if i > 0 else ""
                 if after in _NEGATIONS or before in _NEGATION_BEFORE:
@@ -811,12 +848,77 @@ def table_terms(table: DecisionTable, terms: Any) -> Any:
     )
 
 
+def alert_rows(table: DecisionTable, item_id: str, *, reader: bool = False) -> tuple[Alert, ...]:
+    """Pack revision 21: the alert rows that name ``item_id``, with what each row signs beside its cues
+    (``deny``, ``story_subject``, ``third_person``), for the story reader
+    (``narrative_fill.alert_fact_from_narrative``). ``reader`` as in :func:`alert_cues`."""
+    return tuple(a for a in table.alerts if item_id in a.items and (a.reader or not reader))
+
+
+#: A word left where a deny phrase stood (``_without_denied``): it starts with no cue stem.
+_DENIED_WORD = "\x00"
+#: Pack revision 21 (N4): the sentences of a story (a full stop, never in "37.8"; "!", "?", ";", a line).
+_SENTENCE_END = re.compile(r"(?:[;!?\n]|(?<!\d)\.|\.(?!\d))+")
+_WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def _without_denied(toks: Sequence[str], deny: Iterable[tuple[str, ...]]) -> tuple[str, ...]:
+    """Pack revision 21 (N2): ``toks`` with the words of every ``deny`` phrase set aside (the place is
+    kept, so the words around it do not become neighbours)."""
+    out = list(toks)
+    for phrase in deny:
+        n = len(phrase)
+        for i in range(len(toks) - n + 1):
+            if all(toks[i + k].startswith(phrase[k]) for k in range(n)):
+                out[i : i + n] = [_DENIED_WORD] * n
+    return tuple(out)
+
+
+def mask_alert_deny(table: DecisionTable, text: str, item_id: str | None = None) -> str:
+    """Pack revision 21 (N2): ``text`` with the words of the table's alert ``deny`` phrases (of the rows
+    that name ``item_id``, or of every row) written over letter for letter, so every position in the text
+    stays where it was. For the readers that tell a row's item from the story in their own words: what
+    they read in ``text`` but not in this is said only of the denied thing ("burun spreyi işe yaramıyor"
+    tells no failing reliever). ``text`` itself when no deny phrase is said."""
+    deny = [p for a in table.alerts if item_id is None or item_id in a.items for p in a.deny]
+    if not deny:
+        return text
+    words = [(m.start(), m.end(), fold(m.group())) for m in _WORD.finditer(text or "")]
+    folded = [w for _, _, w in words]
+    out = list(text or "")
+    for i, word in enumerate(_without_denied(folded, deny)):
+        if word == _DENIED_WORD:
+            start, end, _ = words[i]
+            out[start:end] = "x" * (end - start)
+    return "".join(out)
+
+
+def _row_said(alert: Alert, text: str) -> bool:
+    """Does ``text`` say a cue of the alert row? Pack revision 21: with what the row signs beside its cues.
+    N2 ``deny``: a cue said with one of its words inside a deny phrase is not said. N4 ``story_subject``:
+    the cue and one of the subject's word stems in one sentence; ``third_person``: those cues never in a
+    first-person verb. A row with none of these reads as it always did."""
+    if not (alert.deny or alert.story_subject or alert.third_person):
+        return _said_any(text, _with_forms(alert.cues))
+    guarded = _with_forms(alert.third_person)
+    plain = tuple(f for f in _with_forms(alert.cues) if f not in guarded)
+    pieces = _SENTENCE_END.split(text or "") if alert.story_subject else [text or ""]
+    for piece in pieces:
+        for raw in _token_forms(piece):
+            toks = _without_denied(raw, alert.deny)
+            if alert.story_subject and not any(t.startswith(alert.story_subject) for t in toks):
+                continue
+            if _said(toks, plain) or _said(toks, guarded, third_person=True):
+                return True
+    return False
+
+
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:
     """Items of the alerts (red-flag mentions) the patient's words contain, in table order."""
     out: list[str] = []
     if _tokens(text):
         for alert in table.alerts:
-            if _said_any(text, _with_forms(alert.cues)):
+            if _row_said(alert, text):
                 out.extend(i for i in alert.items if i not in out)
     return tuple(out)
 

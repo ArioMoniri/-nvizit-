@@ -389,10 +389,13 @@ REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
 #: (a pending "yes": asked first, staff alerted, never triage) when the clause names the unborn baby (a
 #: word that starts with one of the first stems) or the story says the pregnancy (the second), and the
 #: verb of movement is not the patient's own ("yerimden kıpırdamadım": the third, first-person endings).
+#: Pack revision 21 (N4): the signed movement cues now need the baby in their own sentence, so the baby
+#: named anywhere in the story counts like the pregnancy ("bebeğim 32 haftalık. dünden beri hiç oynamıyo"
+#: keeps its alert); the patient's own movement still tells nothing.
 STORY_SYMPTOM_CONTEXT: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
     "preg_reduced_movements": (
         ("bebe",),
-        ("hamile", "gebe"),
+        ("hamile", "gebe", "bebe"),
         ("kipirdam", "oynam", "kimildam", "etm", "atm"),
     ),
 }

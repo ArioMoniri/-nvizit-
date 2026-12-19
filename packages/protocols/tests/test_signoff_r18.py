@@ -89,7 +89,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_18_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (18, 19, 20))  # 19, 20: the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (18, 19, 20, 21))  # the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 18 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-16, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -154,7 +154,7 @@ def test_translations_of_revision_18_are_signed(repo: PackRegistry, lang: str) -
         doc = yaml.safe_load(raw)
         if "pack revision 19 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r19)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-18"}, path
-        elif "pack revision 20 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r20)
+        elif re.search(r"pack revision 2[01] and signed off", raw.splitlines()[0]):  # signed again (r20, r21)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-19"}, path
         else:
             assert "pack revision 18 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path

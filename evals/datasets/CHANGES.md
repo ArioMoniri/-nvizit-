@@ -3,6 +3,21 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 21 (new sign-off items N1, N2 and N4)
+
+New rows, no gold label changed. `story_alerts_tr.yaml`: one row for each of the 10 new fluid-leak cues of
+kadin_dogum (N1), each with `alerted: [preg_fluid_leak]`, and one for each of the 109 cues of the second reliever
+row of gogus_hastaliklari (N2), without `alerted` (`reliever_failing` is a RED-rule input, not a red flag). The
+movement rows keep their sentences: each names the baby, as the row now requires in the story (N4).
+`tests/test_story_alerts.py` reads each alert row with what it signs beside its cues (`alert_rows`). `answers_tr.yaml`:
+`s21-01`–`s21-03` (N1: "evet kesem patladı", "sularim geldi", "alttan su geliyo" are a checked yes on the fluid
+flag) and `s21-04` (N4: "hic kipirdamiyo" as a reply is still a checked yes; the story conditions do not reach the
+reply reader). `localise_tr.yaml`: `s21-01`–`s21-03` (N2: "burun spreyi işe yaramıyor" and "boğaz spreyi etki
+etmiyor" tell no failing reliever; an inhaler that fails, said beside one, still does) and `s21-04`–`s21-05` (N4:
+the baby named in another sentence keeps the told flag; the patient's own movement tells nothing). The localise
+runner (`onvizit_evals.data`) reads the story with the department table's deny words, as the API does
+(`narrative_fill.cue_facts_for_table`).
+
 ## 2026-12-19 — pack revision 20, the review of the build
 
 New rules-layer rows, no gold label changed. `answers_tr.yaml`: `s20-12`–`s20-18` (item 1: a reply that says the

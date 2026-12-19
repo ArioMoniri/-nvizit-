@@ -45,22 +45,29 @@ __all__ = [
     "progressive_stem",
     "respell_folded",
     "stem_said",
+    "FIRST_PERSON_VERB",
 ]
 
 #: Pack revision 20 (review of the build): what follows a negated verb stem ("oynami", "hareket etmi", "ise
 #: yarami") in the affirmative "-mış" past: "oynamış", "etmişti", "yaramışlar". Never the possessive of a
-#: noun that only ends like one ("lösemisi", "aritmisi").
-_MIS_PAST = re.compile(r"^s(?:$|[tlsky]|i[mnz]$)")
+#: noun that only ends like one ("lösemisi", "aritmisi"). Pack revision 21 (N2): the same after a stem in
+#: "mu" ("olmu", "gormu": "olmuş", "görmüştüm").
+_MIS_PAST = re.compile(r"^s(?:$|[tlsky]|[iu][mnz]$)")
+
+#: Pack revision 21 (N4): a first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket
+#: etmiyom", "oynamıyoruz", "kıpırdamadık". Never a third person ("kıpırdamıyor", "oynamaz", "etmedi").
+FIRST_PERSON_VERB = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
 
 
 def stem_said(word: str, stem: str) -> bool:
     """Does the folded ``word`` say the cue ``stem``? A word start, as every cue is matched. Pack revision
     20 (review of the build): a stem that ends in the negative "mi" ("oynami", "etmi", "yarami": signed
     for "oynamıyor", "etmiyor", "yaramıyor") is not said by the affirmative past that only looks like it
-    ("oynamış", "hareket etmişti", "işe yaramıştı")."""
+    ("oynamış", "hareket etmişti", "işe yaramıştı"). Pack revision 21 (N2): nor a stem in the negative
+    "mu" ("olmu", "gormu": signed for "olmuyor", "görmüyorum") by "olmuştu", "görmüştüm"."""
     if not word.startswith(stem):
         return False
-    return not (len(stem) >= 4 and stem.endswith("mi") and _MIS_PAST.match(word[len(stem) :]))
+    return not (len(stem) >= 4 and stem.endswith(("mi", "mu")) and _MIS_PAST.match(word[len(stem) :]))
 
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")

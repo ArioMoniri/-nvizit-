@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
-from onvizit_protocols.decision_model import alert_cues, match_alerts
+from onvizit_protocols.decision_model import alert_cues, alert_rows, match_alerts
 from onvizit_protocols.frontier import active_modules
 from onvizit_protocols.medicines import list_kind, parse_allergies, parse_conditions, parse_medicines
 from onvizit_protocols.narrative_fill import (
@@ -723,7 +723,10 @@ def _alert_affirmed(table: Any, item_id: str, turns: list[tuple[int, str]], pedi
     it (``alert_fact_from_narrative``)? A cue said only in denied clauses ("bayılma falan da olmadı") is
     no story mention for a conflict with a "no" answer; an affirmed one always is."""
     cues = alert_cues(table, item_id)
-    return not cues or any(alert_fact_from_narrative(text, item_id, cues, pediatric) for _, text in turns)
+    rows = alert_rows(table, item_id)  # pack revision 21: each row with its own conditions
+    return not cues or any(
+        alert_fact_from_narrative(text, item_id, cues, pediatric, rows=rows) for _, text in turns
+    )
 
 
 def _rejected_facts(loaded: Loaded) -> set[Any]:
