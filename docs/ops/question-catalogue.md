@@ -1,0 +1,121 @@
+# Question catalogue ("Sorular")
+
+Owner decision 72, issue RB-45. Contract: [onprem-v1.md section 14](../contracts/onprem-v1.md#14-question-catalogue).
+On-prem profile only: the cloud deployment has none of this.
+
+The page lists every department's questions. For each question it shows the wording in every offered language,
+the voice clip and the video of each wording, and the follow-ups. Wording can be changed, approved and rolled
+back; clips and videos can be regenerated.
+
+## Who can do what
+
+| Role | Can |
+| --- | --- |
+| any signed-in admin (also `auditor`) | read everything, play clips and videos, see jobs and provider status |
+| `content_author`, `platform_operator` | write and delete drafts; ask a quote and start a regeneration |
+| `clinical_approver` | approve a draft, roll a wording back to the signed text, delete a draft |
+| `clinical_approver`, `platform_operator` | switch "allow live follow-ups" for a question |
+
+Accounts are made on the pod with `onvizit-admin create-admin --username <work alias> --role <role>` (repeat
+`--role` for more than one). With two-person approval on, the author of a draft cannot approve it.
+
+## Changing a wording
+
+1. Open the department, then the question. The signed text is shown; ids, rules, thresholds and option codes
+   are read-only and cannot be changed here.
+2. Type the new wording and save. It is now a **draft**: no patient sees or hears it.
+3. A clinical approver opens the same question, reads the draft and approves it. From that moment the booth
+   shows the new wording. The approval is recorded for good with the exact text, its hashes, both roles and the
+   time.
+4. The old clip does not match the new text, so the wording shows "voice is stale" and is spoken through live
+   speech until its clip is regenerated.
+5. "Back to the signed text" (clinical approver) undoes it in one action.
+
+A wording is refused when it is empty, longer than 600 characters, has more than one question mark, a line
+break, markup or a placeholder. When the signed pack itself is re-signed with other wording, an approved change
+of that text stops applying (the new signed text is used) and a draft of it is marked stale; write it again
+against the new signed text.
+
+Not editable here: RED scripts, triage texts, labels, units, section titles, the host and colleague lines (those
+are settings) and anything that is not wording.
+
+## Follow-ups
+
+- **Signed**: the pack rules an answer to this question can fire, with the questions each opens. Read-only; the
+  wording of an opened question is edited as its own entry.
+- **Live**: the switch "allow live follow-ups" decides whether the model may phrase a follow-up of its own after
+  this question. It is stored in the setting `followup.blocked_items` and only matters while `followup.enabled`
+  is on. The follow-ups actually asked are not recorded in this build, so the list under the switch is empty.
+
+## Voice and video
+
+Provider per kind is a setting (Settings › Questions and media): `media.voice.provider`, `media.video.provider`.
+
+| Choice | Voice | Video |
+| --- | --- | --- |
+| `auto` | cloud provider when its key is connected, else the on-prem endpoint (`tts.url`) | cloud provider when connected, else the on-prem endpoint (`mascot.generator_url`), else voice only |
+| `cloud` / `on_prem` | that one, or nothing when it is not connected | that one, or voice only |
+| `off` | no regeneration | no regeneration |
+
+Voice only is the baseline (owner decision 53): a line with no lip-synced video is spoken with the generic
+plate of its expression, and that is never an error for the patient.
+
+Regenerating (one wording, the selected questions, or every stale clip of a department):
+
+1. The panel asks for a **quote**. Nothing is sent to a provider. The quote says how many items, how many
+   characters (voice), which provider, whether it is paid, and what is left of today's cap.
+2. Confirm. The job appears in the job list: queued, running, done or failed with a reason.
+3. A clip or video is used only for the exact text it was rendered from. If the wording changes while a job is
+   waiting, that item fails with "the text changed meanwhile" and nothing is sent for it.
+
+Caps for a paid provider, per day (Europe/Istanbul): `media.daily_cap.voice_chars` (default 5000 characters) and
+`media.daily_cap.video_items` (default 20 videos). `0` allows nothing. A job that failed as a whole takes
+nothing from the cap. The on-prem endpoints are not capped.
+
+A video needs the clip of the same text first and the silent speaking plate of the line's expression under the
+pod's mascot folder (`ONVIZIT_MEDIA_VIDEO_ROOT`, `mascot/<rev>/plate.speaking.<expression>.mp4`). A video whose
+length does not match the voice line, or that still carries sound of its own, is rejected.
+
+## Connecting providers
+
+| Provider | Connected when | Where it is set |
+| --- | --- | --- |
+| Cloud voice | the voice provider key is present in the speech service | deployment secret (`ELEVENLABS_API_KEY`); where the write-only key store exists, the panel's "API ayarları" page. A key set while the service runs connects it with no restart |
+| On-prem voice | `tts.adapter` is `http` and `tts.url` is set | Settings › Text to speech |
+| On-prem video | a generator address is set | `ONVIZIT_MASCOT_GENERATOR_URL` (key: `ONVIZIT_MASCOT_GENERATOR_KEY`) |
+| Cloud video | an address and a key are both set | `ONVIZIT_MEDIA_VIDEO_CLOUD_URL`, `ONVIZIT_MEDIA_VIDEO_CLOUD_API_KEY` |
+
+The panel shows presence only, never a key or an address.
+
+**Cloud video is disabled.** The adapter speaks a small HTTP interface of our own (submit plate and clip, poll,
+download; see `services/inference/src/onvizit_inference/mascot/http_generator.py`). No vendor is known to speak
+it. It needs the vendor's API details: until they are supplied, and the adapter is adjusted or a bridge that
+speaks our interface is put in front of the vendor, leave the address unset. The on-prem video endpoint has to
+speak the same interface.
+
+The pod has no internet: a cloud provider can only be reached where the network allows it. A provider that
+cannot be reached fails the job with "could not reach the provider"; nothing else is affected.
+
+## What is recorded
+
+- `admin_audit.v1`: one row per draft saved or deleted, approval, rollback and regeneration, with role, ids and
+  hashes. No wording, no key.
+- `question_overlay_signoff`: every approval and rollback, write-once.
+- `runtime_settings_history`: every change of the live follow-up switch and of the provider and cap settings.
+- `media_job`: every job with each item's outcome.
+
+## Failure reasons
+
+| Reason | Meaning |
+| --- | --- |
+| `provider_unavailable` | the chosen provider is not connected |
+| `text_changed` | the wording changed between the quote and the job |
+| `unreachable`, `timeout` | the provider did not answer |
+| `quota` | the provider's own quota is used up |
+| `rejected`, `bad_response` | the provider refused the request, or its answer could not be used |
+| `language_unavailable` | the language is not offered on this pod |
+| `no_voice_clip` | a video was asked for a text that has no clip yet |
+| `no_plate` | the speaking plate of the expression is not on the pod |
+| `qc_failed` | the video did not pass its checks |
+| `interrupted` | the service restarted while the job was waiting or running |
+| `internal` | an unexpected error; see the service log (it names the error type only) |

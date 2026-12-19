@@ -440,6 +440,46 @@
       "minimum": 0,
       "maximum": 1,
       "default": 0.15
+    },
+    "media.voice.provider": {
+      "enum": [
+        "auto",
+        "cloud",
+        "on_prem",
+        "off"
+      ],
+      "default": "auto"
+    },
+    "media.video.provider": {
+      "enum": [
+        "auto",
+        "cloud",
+        "on_prem",
+        "off"
+      ],
+      "default": "auto"
+    },
+    "media.daily_cap.voice_chars": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 5000
+    },
+    "media.daily_cap.video_items": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 20
+    },
+    "followup.blocked_items": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "string",
+        "maxLength": 129,
+        "pattern": "^[a-z][a-z0-9_]{0,63}/[a-z][a-z0-9_]{0,63}$"
+      },
+      "default": []
     }
   },
   "additionalProperties": false

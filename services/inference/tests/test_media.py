@@ -1,0 +1,428 @@
+"""RB-45: rendering the clip and the video of one catalogue wording.
+
+Voice goes through a ``TtsAdapter`` (the cloud provider when its key is present, or the on-prem endpoint),
+video through a ``MascotVideoGenerator`` reached over a small HTTP interface. Everything here runs against
+fakes: no provider is called. Every outcome is ``done`` or ``failed`` with one closed reason.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from onvizit_inference import media
+from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.mascot import keys, manifest
+from onvizit_inference.mascot.generator import DryRunGenerator, MascotJob, await_result
+from onvizit_inference.mascot.http_generator import GeneratorError, HttpVideoGenerator
+from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
+from onvizit_inference.metrics import Metrics
+from onvizit_inference.voice.adapters.base import ADAPTER_ERROR_CODES, AdapterError, AdapterHealth, TtsAudio
+from onvizit_inference.voice.storage import FsClipStore
+from onvizit_inference.voice.tts import ClipService
+
+from tests.conftest import AUTH, METRICS_AUTH, spoken_double
+
+TEXT = "Ağrınız 3 gündür mü sürüyor?"
+SPOKEN = "Ağrınız üç gündür mü sürüyor?"
+SHA = clip_key(SPOKEN)
+MP3 = b"ID3" + b"\x00" * 15997  # one second at 128 kbit/s
+REV = "m1"
+VIDEO_BASE = "http://127.0.0.1:8795"
+CLOUD_VIDEO = "https://video.example.invalid"
+
+
+class FakeTts:
+    name = "fake-voice"
+
+    def __init__(self, *, mime: str = "audio/mpeg", fail: str | None = None) -> None:
+        self.mime, self.fail = mime, fail
+        self.requests: list[dict[str, str]] = []
+
+    async def synthesize(self, text: str, *, language: str, voice: str, fmt: str = "mp3") -> TtsAudio:
+        self.requests.append({"text": text, "language": language, "voice": voice, "fmt": fmt})
+        if self.fail:
+            raise AdapterError(self.fail)
+        return TtsAudio(data=MP3, mime=self.mime, fingerprint="abcdef0123456789")
+
+    async def health(self) -> AdapterHealth:
+        return AdapterHealth(ok=True, latency_ms=0)
+
+
+def service(tmp_path: Path, *, voice: dict[str, Any] | None = None, video: dict[str, Any] | None = None):
+    store = FsClipStore(tmp_path / "clips")
+    clips = ClipService(None, store, spoken_double, Metrics())  # type: ignore[arg-type]
+    return MediaService(
+        clips,
+        store,
+        voice={k: VoiceProvider(v) for k, v in (voice or {}).items()},
+        video={k: VideoProvider(v) for k, v in (video or {}).items()},
+        video_root=tmp_path / "mascot",
+        character_rev=REV,
+        poll_sleep_s=0.0,
+        max_polls=5,
+    )
+
+
+def put_plate(tmp_path: Path, expression: str = "neutral") -> Path:
+    plate = tmp_path / "mascot" / keys.plate_object_key(REV, expression)
+    plate.parent.mkdir(parents=True, exist_ok=True)
+    plate.write_bytes(b"silent-speaking-plate")
+    return plate
+
+
+# --- voice ------------------------------------------------------------------------------------------------
+
+
+async def test_voice_is_rendered_from_the_spoken_form_and_stored_under_the_clip_key(tmp_path):
+    cloud, on_prem = FakeTts(), FakeTts()
+    svc = service(tmp_path, voice={"cloud": cloud, "on_prem": on_prem})
+    assert svc.status() == {
+        "voice": {"cloud": True, "on_prem": True},
+        "video": {"cloud": False, "on_prem": False},
+    }
+    done = await svc.render_voice("on_prem", TEXT, "tr")
+    assert done == {
+        "status": "done",
+        "clip_sha256": SHA,
+        "fingerprint": "abcdef0123456789",
+        "bytes": len(MP3),
+        "duration_ms": 1000,
+    }
+    assert on_prem.requests == [{"text": SPOKEN, "language": "tr", "voice": "default", "fmt": "mp3"}]
+    assert cloud.requests == []  # the provider named is the one used: no silent switch
+    assert await svc.store.get(SHA) == MP3 and await svc.store.fingerprint(SHA) == "abcdef0123456789"
+    assert await svc.store.is_session(SHA) is False  # a kept clip, not a visit's
+    assert await svc.file("voice", SHA) == (MP3, "audio/mpeg")
+    assert await svc.file("voice", "0" * 64) is None
+    # A clip made for one visit (text spoken once for one patient) is never handed to the panel.
+    await svc.store.put("1" * 64, MP3, "abcdef0123456789", session=True)
+    assert await svc.file("voice", "1" * 64) is None
+
+
+@pytest.mark.parametrize("code", sorted(ADAPTER_ERROR_CODES))
+async def test_every_adapter_error_becomes_a_closed_reason_and_stores_nothing(tmp_path, code):
+    svc = service(tmp_path, voice={"cloud": FakeTts(fail=code)})
+    result = await svc.render_voice("cloud", TEXT, "tr")
+    assert result["status"] == "failed" and result["reason"] in media.REASONS
+    assert set(result) == {"status", "reason"}
+    assert await svc.store.exists(SHA) is False
+
+
+async def test_voice_failures_that_never_reach_a_provider(tmp_path):
+    wav = FakeTts(mime="audio/wav")
+    svc = service(tmp_path, voice={"on_prem": wav})
+    assert await svc.render_voice("cloud", TEXT, "tr") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert await svc.render_voice("on_prem", TEXT, "ru") == {
+        "status": "failed",
+        "reason": "language_unavailable",
+    }
+    assert wav.requests == []
+    # Clips are served as MP3: audio in another container is refused, not stored under a wrong type.
+    assert await svc.render_voice("on_prem", TEXT, "tr") == {"status": "failed", "reason": "bad_response"}
+    assert await svc.store.exists(SHA) is False
+    assert media.failed("anything a provider said") == {"status": "failed", "reason": "bad_response"}
+
+
+async def test_a_provider_is_connected_only_while_its_key_is_present(tmp_path):
+    keys = {"voice": "", "video": ""}
+    cloud = FakeTts()
+    svc = service(tmp_path)
+    svc.voice["cloud"] = VoiceProvider(cloud, connected=lambda: bool(keys["voice"]))
+    svc.video["cloud"] = VideoProvider(DryRunGenerator(), connected=lambda: bool(keys["video"]))
+    assert svc.status() == {
+        "voice": {"cloud": False, "on_prem": False},
+        "video": {"cloud": False, "on_prem": False},
+    }
+    assert await svc.render_voice("cloud", TEXT, "tr") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert await svc.render_video("cloud", TEXT, "tr", "neutral") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert cloud.requests == []
+    keys.update(voice="k", video="k")  # the keys are set while the service runs
+    assert svc.status()["voice"]["cloud"] is True and svc.status()["video"]["cloud"] is True
+    assert (await svc.render_voice("cloud", TEXT, "tr"))["status"] == "done"
+
+
+# --- video ------------------------------------------------------------------------------------------------
+
+
+async def test_video_is_made_from_the_stored_clip_and_the_plate_and_recorded_in_the_index(tmp_path):
+    generator = DryRunGenerator(polls_until_done=2)
+    svc = service(tmp_path, voice={"on_prem": FakeTts()}, video={"on_prem": generator})
+    assert svc.status()["video"] == {"cloud": False, "on_prem": True}
+    assert await svc.render_video("on_prem", TEXT, "tr", "neutral") == {
+        "status": "failed",
+        "reason": "no_voice_clip",
+    }
+    await svc.render_voice("on_prem", TEXT, "tr")
+    assert await svc.render_video("on_prem", TEXT, "tr", "neutral") == {
+        "status": "failed",
+        "reason": "no_plate",
+    }
+    assert await svc.render_video("cloud", TEXT, "tr", "neutral") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+    assert generator.submitted == 0
+    put_plate(tmp_path)
+    done = await svc.render_video("on_prem", TEXT, "tr", "neutral")
+    assert done["status"] == "done" and done["clip_sha256"] == SHA and done["duration_ms"] == 1300
+    index = manifest.load_index(tmp_path / "mascot" / media.INDEX_NAME, REV)
+    assert manifest.validate_index(index) == []
+    (entry,) = index["clips"].values()
+    assert entry["text_sha256"] == SHA and entry["audio_sha256"] == sha256_bytes(MP3)
+    assert entry["voice_fingerprint"] == "abcdef0123456789" and entry["generator_profile"] == "dry-run"
+    stored = (tmp_path / "mascot" / entry["object_key"]).read_bytes()
+    assert sha256_bytes(stored) == entry["video_sha256"] and done["bytes"] == len(stored)
+    assert await svc.file("video", SHA) == (stored, "video/mp4")
+    assert await svc.file("video", "0" * 64) is None
+    assert TEXT not in json.dumps(index, ensure_ascii=False) and SPOKEN not in json.dumps(
+        index, ensure_ascii=False
+    )
+
+
+@pytest.mark.parametrize(
+    ("generator", "reason"),
+    [
+        (DryRunGenerator(audio_track=True), "qc_failed"),  # sound of the generator's own: never kept
+        (DryRunGenerator(duration_offset_ms=900), "qc_failed"),  # not the length of the voice line
+        (DryRunGenerator(polls_until_done=99), "timeout"),
+    ],
+)
+async def test_a_video_that_fails_its_checks_never_enters_the_index(tmp_path, generator, reason):
+    svc = service(tmp_path, voice={"on_prem": FakeTts()}, video={"on_prem": generator})
+    await svc.render_voice("on_prem", TEXT, "tr")
+    put_plate(tmp_path, "concerned")
+    assert await svc.render_video("on_prem", TEXT, "tr", "concerned") == {
+        "status": "failed",
+        "reason": reason,
+    }
+    assert not (tmp_path / "mascot" / media.INDEX_NAME).exists()
+    assert await svc.file("video", SHA) is None
+
+
+async def test_a_video_of_another_voice_is_not_this_texts_video(tmp_path):
+    svc = service(tmp_path, voice={"on_prem": FakeTts()}, video={"on_prem": DryRunGenerator()})
+    await svc.render_voice("on_prem", TEXT, "tr")
+    put_plate(tmp_path)
+    assert (await svc.render_video("on_prem", TEXT, "tr", "neutral"))["status"] == "done"
+    await svc.store.put(SHA, MP3, "ffff000011112222")  # the clip is re-rendered with another voice
+    assert await svc.file("video", SHA) is None
+
+
+# --- the HTTP video interface, against a fake endpoint ------------------------------------------------------
+
+
+class FakeVideoEndpoint:
+    """Speaks the interface of ``mascot/http_generator.py``: submit, poll, download."""
+
+    def __init__(self, *, polls_until_done: int = 2, key: str = "") -> None:
+        self.polls_until_done, self.key = polls_until_done, key
+        self.submitted: list[httpx.Request] = []
+        self.polls = 0
+        self.fail_submit: int | None = None
+        self.status_body: dict[str, Any] | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.key and request.headers.get("authorization") != f"Bearer {self.key}":
+            return httpx.Response(401, json={"error": "a message that must never be passed on"})
+        path = request.url.path
+        if request.method == "POST" and path == "/v1/lipsync":
+            self.submitted.append(request)
+            if self.fail_submit:
+                return httpx.Response(self.fail_submit, json={"error": "a message"})
+            return httpx.Response(202, json={"job_id": "job-1"})
+        if path == "/v1/lipsync/job-1":
+            self.polls += 1
+            if self.status_body is not None:
+                return httpx.Response(200, json=self.status_body)
+            if self.polls < self.polls_until_done:
+                return httpx.Response(200, json={"status": "running"})
+            return httpx.Response(200, json={"status": "done", "duration_ms": 1300})
+        if path == "/v1/lipsync/job-1/video":
+            return httpx.Response(200, content=b"mp4-bytes", headers={"Content-Type": "video/mp4"})
+        return httpx.Response(404)
+
+
+def job(tmp_path: Path) -> MascotJob:
+    plate, audio = tmp_path / "plate.mp4", tmp_path / "audio.mp3"
+    plate.write_bytes(b"silent-speaking-plate")
+    audio.write_bytes(MP3)
+    return MascotJob("k" * 64, "neutral", "speaking", plate, audio, sha256_bytes(MP3), 1000)
+
+
+def generator(endpoint: Any, base: str = VIDEO_BASE, **kwargs: Any) -> HttpVideoGenerator:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(endpoint))
+    return HttpVideoGenerator(client, base, **{"profile": "on-prem", "spends": False, **kwargs})
+
+
+async def test_http_generator_submits_plate_and_clip_never_text_and_polls_to_the_video(tmp_path):
+    endpoint = FakeVideoEndpoint(key="k-123")
+    gen = generator(endpoint, api_key=lambda: "k-123", profile="cloud", spends=True)
+    assert (gen.configured, gen.has_key, gen.spends, gen.profile, gen.quote(3.0)) == (
+        True,
+        True,
+        True,
+        "cloud",
+        0,
+    )
+    job_id = await gen.submit(job(tmp_path))
+    result = await await_result(gen, job_id, sleep_s=0.0)
+    assert (result.status, result.video, result.duration_ms, result.audio_track) == (
+        "done",
+        b"mp4-bytes",
+        1300,
+        False,
+    )
+    sent = endpoint.submitted[0]
+    assert sent.headers["content-type"].startswith("multipart/form-data")
+    assert b"silent-speaking-plate" in sent.content and MP3 in sent.content
+    assert b'name="width"' in sent.content and b'name="fps"' in sent.content
+    assert b"text" not in sent.content.replace(b"Content-Type", b"").lower().replace(
+        b"content-disposition", b""
+    )
+
+
+async def test_http_generator_failures_are_closed_codes(tmp_path):
+    endpoint = FakeVideoEndpoint(key="right")
+    with pytest.raises(GeneratorError) as refused:
+        await generator(endpoint, api_key="wrong").submit(job(tmp_path))
+    assert refused.value.code == "rejected"
+    for status, code in ((429, "quota"), (500, "bad_response"), (400, "rejected")):
+        endpoint = FakeVideoEndpoint()
+        endpoint.fail_submit = status
+        with pytest.raises(GeneratorError) as failed:
+            await generator(endpoint).submit(job(tmp_path))
+        assert failed.value.code == code
+
+    def odd_id(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(202, json={"job_id": "../../etc"})
+
+    with pytest.raises(GeneratorError) as odd:
+        await generator(odd_id).submit(job(tmp_path))
+    assert odd.value.code == "bad_response"
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("down")
+
+    with pytest.raises(GeneratorError) as lost:
+        await generator(down).submit(job(tmp_path))
+    assert lost.value.code == "timeout"
+    assert (await generator(down).poll("job-1")).error_code == "timeout"
+    with pytest.raises(GeneratorError) as unset:
+        await generator(FakeVideoEndpoint(), base="").submit(job(tmp_path))
+    assert unset.value.code == "unreachable" and generator(FakeVideoEndpoint(), base="").configured is False
+
+    for body, code in (
+        ({"status": "failed", "error_code": "quota"}, "quota"),
+        ({"status": "failed", "error_code": "the vendor's own long message"}, "generator_failed"),
+        ({"status": "sleeping"}, "bad_response"),
+        ({"status": "done"}, "bad_response"),  # no length: the checks could not run
+    ):
+        endpoint = FakeVideoEndpoint()
+        endpoint.status_body = body
+        result = await generator(endpoint).poll("job-1")
+        assert (result.status, result.error_code) == ("failed", code)
+    assert GeneratorError("something else").code == "generator_failed"
+
+
+async def test_media_service_with_the_http_generator_end_to_end(tmp_path):
+    endpoint = FakeVideoEndpoint()
+    svc = service(tmp_path, voice={"cloud": FakeTts()}, video={"cloud": generator(endpoint, profile="cloud")})
+    await svc.render_voice("cloud", TEXT, "tr")
+    put_plate(tmp_path, "warm")
+    done = await svc.render_video("cloud", TEXT, "tr", "warm")
+    assert done["status"] == "done" and done["bytes"] == len(b"mp4-bytes")
+    assert await svc.file("video", SHA) == (b"mp4-bytes", "video/mp4")
+    endpoint.fail_submit = 429
+    assert await svc.render_video("cloud", TEXT, "tr", "warm") == {"status": "failed", "reason": "quota"}
+    assert await svc.render_video("cloud", TEXT, "tr", "sleepy") == {"status": "failed", "reason": "rejected"}
+
+
+# --- the routes ---------------------------------------------------------------------------------------------
+
+
+def test_providers_route_reports_presence_only(make_client):
+    client = make_client()
+    assert client.get("/internal/media/providers").status_code == 401
+    assert client.get("/internal/media/providers", headers=METRICS_AUTH).status_code == 403
+    body = client.get("/internal/media/providers", headers=AUTH).json()
+    # The cloud deployment of the tests: a cloud voice key, no on-prem endpoint, no video provider.
+    assert body == {"voice": {"cloud": True, "on_prem": False}, "video": {"cloud": False, "on_prem": False}}
+    pod = make_client(
+        deployment="onprem",
+        elevenlabs_api_key="",
+        tts_adapter="http",
+        tts_url="http://127.0.0.1:8792/tts",
+        mascot_generator_url=VIDEO_BASE,
+    )
+    assert pod.get("/internal/media/providers", headers=AUTH).json() == {
+        "voice": {"cloud": False, "on_prem": True},
+        "video": {"cloud": False, "on_prem": True},
+    }
+
+
+def test_the_cloud_video_provider_stays_off_until_an_address_and_a_key_are_configured(make_client):
+    def video(**overrides: Any) -> dict[str, bool]:
+        return make_client(**overrides).get("/internal/media/providers", headers=AUTH).json()["video"]
+
+    assert video() == {"cloud": False, "on_prem": False}
+    assert video(media_video_cloud_url=CLOUD_VIDEO)["cloud"] is False
+    assert video(media_video_cloud_key="k-1")["cloud"] is False
+    assert video(media_video_cloud_url=CLOUD_VIDEO, media_video_cloud_key="k-1")["cloud"] is True
+
+
+def test_render_route_renders_a_clip_through_the_on_prem_endpoint(make_client, router, tmp_path):
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    body = {"kind": "voice", "provider": "on_prem", "text": TEXT, "language": "tr"}
+    assert client.post("/internal/media/render", json=body).status_code == 401
+    done = client.post("/internal/media/render", json=body, headers=AUTH)
+    assert done.status_code == 200 and done.json()["status"] == "done" and done.json()["clip_sha256"] == SHA
+    assert json.loads(route.calls[0].request.content) == {
+        "text": SPOKEN,
+        "language": "tr",
+        "voice": "default",
+        "format": "mp3",
+    }
+    assert client.get(f"/internal/media/file/voice/{SHA}", headers=AUTH).content == MP3
+    assert client.get(f"/clips/{SHA}.mp3").content == MP3  # the booth plays the same file
+    assert client.get(f"/internal/media/file/voice/{'0' * 64}", headers=AUTH).status_code == 404
+    assert client.get("/internal/media/file/picture/abc", headers=AUTH).status_code == 404
+    cloud = client.post("/internal/media/render", json=body | {"provider": "cloud"}, headers=AUTH)
+    assert cloud.json() == {"status": "failed", "reason": "provider_unavailable"}
+    video = client.post("/internal/media/render", json=body | {"kind": "video"}, headers=AUTH)
+    assert video.json() == {"status": "failed", "reason": "provider_unavailable"}
+    other = client.post("/internal/media/render", json=body | {"language": "ru"}, headers=AUTH)
+    assert other.json() == {"status": "failed", "reason": "language_unavailable"}
+    assert (
+        client.post("/internal/media/render", json=body | {"provider": "moon"}, headers=AUTH).status_code
+        == 422
+    )
+    assert client.post("/internal/media/render", json=body | {"rate": 1.2}, headers=AUTH).status_code == 422
+
+
+def test_render_route_reports_a_provider_failure_as_a_closed_reason(make_client, router):
+    router.post("https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG").mock(
+        return_value=httpx.Response(429, json={"detail": {"message": "a vendor message"}})
+    )
+    client = make_client()
+    body = {"kind": "voice", "provider": "cloud", "text": TEXT, "language": "tr"}
+    assert client.post("/internal/media/render", json=body, headers=AUTH).json() == {
+        "status": "failed",
+        "reason": "quota",
+    }

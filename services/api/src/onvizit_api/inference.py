@@ -32,6 +32,10 @@ class LaneResult:
     remote_run: bool = False
 
 
+#: A clip is one request; a video is submitted and polled by the speech service until it is done.
+MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
+
+
 def _json_or_none(resp: httpx.Response) -> Any:
     try:
         return resp.json()
@@ -567,6 +571,56 @@ class InferenceClient:
             return url
         INFERENCE_CALLS.labels(lane="tts", outcome=f"http_{resp.status_code // 100}xx").inc()
         return None
+
+    # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
+    async def media_providers(self) -> dict[str, Any] | None:
+        """Which voice and video providers are connected, by presence only; None when unreachable."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/media/providers", headers=self._headers(), timeout=5.0
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
+    async def media_render(
+        self, kind: str, provider: str, text: str, language: str, expression: str
+    ) -> dict[str, Any] | None:
+        """Render one signed or approved wording as a clip or a video. The answer is ``{"status": "done",
+        …}`` or ``{"status": "failed", "reason": <closed code>}``; None when the service did not answer."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/media/render",
+                json={
+                    "kind": kind,
+                    "provider": provider,
+                    "text": text,
+                    "language": language,
+                    "expression": expression,
+                },
+                headers=self._headers(),
+                timeout=MEDIA_RENDER_TIMEOUT_S[kind],
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
+    async def media_file(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
+        """The rendered clip or video of a clip key, with its content type; None when there is none."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/media/file/{kind}/{clip_sha256}",
+                headers=self._headers(),
+                timeout=15.0,
+            )
+        except httpx.HTTPError:
+            return None
+        mime = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+        if resp.status_code != 200 or not resp.content or not mime.startswith(("audio/", "video/")):
+            return None
+        return resp.content, mime
 
     def activity_due(self) -> bool:
         return time.monotonic() - self._last_activity >= self.activity_interval_s

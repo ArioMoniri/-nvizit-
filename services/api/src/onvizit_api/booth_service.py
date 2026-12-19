@@ -412,9 +412,12 @@ class BoothService:
         if url is None:
             return None
         rendered = rendered_clips(self.s.settings.clips_manifest)
-        if rendered is None:
-            return url if language == "tr" else None
-        return url if sha256 in rendered else None
+        shipped = language == "tr" if rendered is None else sha256 in rendered
+        # Wording approved in the admin panel has no shipped clip: a clip regenerated on this pod is
+        # offered, anything else is spoken live.
+        overlays = self.s.catalogue
+        offered = shipped if overlays is None else overlays.clip_offered(sha256, shipped)
+        return url if offered else None
 
     def __init__(self, services: Services) -> None:
         self.s = services

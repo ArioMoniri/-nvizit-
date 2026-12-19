@@ -1,0 +1,355 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TABS } from "@/components/Shell";
+import { resetAdminApi } from "@/lib/adminApi";
+import { conditionTr, fieldTr, mediaUrl, reasonTr, type Job, type QuestionDetail, type Quote, type TextEntry } from "@/lib/catalogue";
+import { roleLabel } from "@/lib/labels";
+import { QuestionsScreen } from "@/screens/Questions";
+
+/** Every wording here is made up for the test; hashes are placeholders. No patient data is involved. */
+const SIGNED = "a".repeat(64);
+const DRAFT_SHA = "d".repeat(64);
+const CLIP = "c".repeat(64);
+const TOKEN = "onay-kodu-".padEnd(43, "x");
+
+const text = (over: Partial<TextEntry> = {}): TextEntry => ({
+  key: "item:onset:text",
+  field: "text",
+  part: "",
+  signed_text: "Şikâyetiniz ne zaman başladı?",
+  signed_sha256: SIGNED,
+  text: "Şikâyetiniz ne zaman başladı?",
+  text_sha256: SIGNED,
+  state: "signed",
+  draft: null,
+  signoff: null,
+  voice: { state: "ready", clip_sha256: CLIP, source: "shipped", provider: "cloud", fingerprint: "008b12e1", duration_ms: null, rendered_at: null },
+  video: { state: "plate", clip_sha256: CLIP, plate: "speaking.neutral", eligible: true },
+  ...over,
+});
+
+const detail = (texts: TextEntry[], live = { enabled: false, allowed: true, recent: [] as string[], records_available: false }): QuestionDetail => ({
+  department: "kardiyoloji",
+  language: "tr",
+  languages: ["tr", "en"],
+  item: { item_id: "onset", label: "Başlangıç", kind: "single_choice", tier: "T0", section: "complaint", module: null, red_flag: false, options: ["today", "week"] },
+  texts,
+  followups: {
+    signed: [{ trigger_id: "onset_recent", when: { item: "onset", eq: "today" }, modules: ["acute"], items: [{ item_id: "acute_pain", label: "Ani ağrı", text: "Ağrı birden mi başladı?", red_flag: false }] }],
+    live,
+  },
+});
+
+const quote = (over: Partial<Quote> = {}): Quote => ({
+  kind: "voice",
+  provider: "cloud",
+  paid: true,
+  item_count: 1,
+  characters: 29,
+  cap: { limit: 5000, used: 100, remaining: 4900 },
+  within_cap: true,
+  confirm_token: TOKEN,
+  expires_at: "2026-12-19T10:10:00Z",
+  ...over,
+});
+
+const job: Job = {
+  id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d",
+  kind: "voice",
+  provider: "cloud",
+  paid: true,
+  status: "done",
+  failure_reason: null,
+  item_count: 2,
+  done_count: 1,
+  failed_count: 1,
+  characters: 58,
+  created_at: "2026-12-19T09:00:00Z",
+  items: [
+    { department: "kardiyoloji", language: "tr", key: "item:onset:text", clip_sha256: CLIP, status: "done", reason: null },
+    { department: "kardiyoloji", language: "tr", key: "item:severity:text", clip_sha256: CLIP, status: "failed", reason: "quota" },
+  ],
+};
+
+type Call = { method: string; path: string; query: URLSearchParams; body: unknown; csrf: string | null };
+type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean };
+let calls: Call[] = [];
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const refused = (code: string, status: number) => json({ error: { code, message_tr: `ret: ${code}`, retryable: false } }, status);
+
+function serve(over: Partial<World> = {}) {
+  const world: World = { roles: ["content_author"], texts: [text()], quote: quote(), jobs: [], session: true, ...over };
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init: RequestInit = {}) => {
+      const url = new URL(input, "https://admin.test");
+      const method = init.method ?? "GET";
+      const path = url.pathname.replace("/admin/v1/", "");
+      const headers = new Headers(init.headers);
+      calls.push({ method, path, query: url.searchParams, body: init.body ? JSON.parse(String(init.body)) : undefined, csrf: headers.get("X-CSRF") });
+      if (path === "auth/session") return world.session ? json({ roles: world.roles, csrf_token: "csrf-1" }) : refused("not_found", 404);
+      if (path === "catalogue/departments") {
+        return json({
+          departments: [
+            { code: "kardiyoloji", name: "Kardiyoloji", questions: 2, drafts_pending: 1, overlays: 0 },
+            { code: "noroloji", name: "Nöroloji", questions: 5, drafts_pending: 0, overlays: 2 },
+          ],
+          languages: ["tr", "en"],
+          filters: ["stale_media", "drafts_pending", "no_video"],
+        });
+      }
+      if (path === "catalogue/media/providers") {
+        const cap = { limit: 5000, used: 0, remaining: 5000 };
+        return json({
+          reachable: true,
+          voice: { choice: "auto", selected: "cloud", cloud: { connected: true }, on_prem: { configured: true }, cap },
+          video: { choice: "auto", selected: "voice_only", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: false }, cap },
+        });
+      }
+      if (path === "catalogue/media/jobs") return json({ jobs: world.jobs });
+      if (path === "catalogue/media/quote") return "error" in world.quote ? refused(world.quote.error, 409) : json(world.quote);
+      if (path === "catalogue/media/regenerate") return json({ ...job, status: "queued" }, 202);
+      if (/^catalogue\/departments\/[a-z_]+\/questions$/.test(path)) {
+        const code = path.split("/")[2]!;
+        return json({
+          department: { code, name: code === "noroloji" ? "Nöroloji" : "Kardiyoloji", pack_hash: SIGNED },
+          language: url.searchParams.get("language") ?? "tr",
+          languages: ["tr", "en"],
+          items: [
+            { item_id: "onset", label: "Başlangıç", kind: "single_choice", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne zaman başladı?", texts: 3, overlays: 0, drafts_pending: 1, stale_media: 0, voice: "ready", video: "plate", followups: 1, live_followups: true },
+            { item_id: "severity", label: "Şiddet", kind: "scale", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne kadar şiddetli?", texts: 1, overlays: 1, drafts_pending: 0, stale_media: 1, voice: "stale", video: "plate", followups: 0, live_followups: false },
+          ],
+        });
+      }
+      if (/^catalogue\/departments\/[a-z_]+\/questions\/[a-z_]+$/.test(path)) return json(detail(world.texts));
+      if (method !== "GET") return json({ id: "draft-1", status: "ok" });
+      return refused("not_found", 404);
+    }),
+  );
+}
+
+const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === `catalogue/${path}`);
+const openQuestion = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Başlangıç" }));
+  return screen.findByRole("dialog");
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  resetAdminApi();
+});
+
+describe("Sorular screen", () => {
+  it("is in the navigation and the clinical approver role has a name", () => {
+    expect(TABS.find((t) => t.id === "sorular")?.href).toBe("/sorular");
+    expect(roleLabel("clinical_approver")).toBe("Klinik onaylayıcı");
+  });
+
+  it("says so when the installation has no question catalogue, and asks nothing else", async () => {
+    serve({ session: false });
+    render(<QuestionsScreen />);
+    expect(await screen.findByText("Soru kataloğu bu kurulumda açık değil")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Sorular" })).toBeTruthy();
+    expect(calls.map((c) => c.path)).toEqual(["auth/session"]);
+  });
+
+  it("lists departments and the questions of the first one, with their text, voice and video state", async () => {
+    serve();
+    render(<QuestionsScreen />);
+    const table = await screen.findByRole("table", { name: "Sorular" });
+    expect(within(screen.getByRole("navigation", { name: "Bölümler" })).getByText("2 soru · 1 taslak")).toBeTruthy();
+    expect(within(table).getByText("Şikâyetiniz ne zaman başladı?")).toBeTruthy();
+    expect(within(table).getByText("Taslak bekliyor")).toBeTruthy();
+    expect(within(table).getByText("Onaylı değişiklik")).toBeTruthy();
+    expect(within(table).getByText("Ses eski")).toBeTruthy();
+    expect(within(table).getAllByText("Genel görüntü")).toHaveLength(2);
+    expect(within(table).getByText("0 · canlı kapalı")).toBeTruthy();
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Ses: Bulut sağlayıcı · Video: Yalnızca ses/);
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/arayüz bilgisi bekleniyor/);
+    expect(document.body.textContent).toMatch(/onaylayana kadar hastaya gösterilmez/);
+  });
+
+  it("searches, filters, changes language and department through the API", async () => {
+    serve();
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Ara" }), { target: { value: " göğüs " } });
+    fireEvent.click(screen.getByRole("button", { name: "Ara" }));
+    await waitFor(() => expect(calls.some((c) => c.query.get("q") === "göğüs")).toBe(true));
+    fireEvent.click(screen.getByRole("radio", { name: "Sesi eski" }));
+    await waitFor(() => expect(calls.some((c) => c.query.get("only") === "stale_media")).toBe(true));
+    fireEvent.change(screen.getByRole("combobox", { name: "Dil" }), { target: { value: "en" } });
+    await waitFor(() => expect(calls.some((c) => c.query.get("language") === "en")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: /Nöroloji/ }));
+    await waitFor(() => expect(calls.some((c) => c.path === "catalogue/departments/noroloji/questions")).toBe(true));
+  });
+
+  it("an author saves a draft against the signed text they were shown, and cannot approve", async () => {
+    serve();
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    const editor = await within(drawer).findByRole("textbox", { name: /Soru metni/ });
+    expect((editor as HTMLTextAreaElement).value).toBe("Şikâyetiniz ne zaman başladı?");
+    const save = within(drawer).getAllByRole("button", { name: "Taslağı kaydet" })[0]!;
+    expect((save as HTMLButtonElement).disabled).toBe(true); // nothing changed yet
+    fireEvent.change(editor, { target: { value: "Şikâyetiniz ilk ne zaman başladı?" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(sent("PUT", "drafts")).toHaveLength(1));
+    const call = sent("PUT", "drafts")[0]!;
+    expect(call.body).toEqual({ department: "kardiyoloji", language: "tr", key: "item:onset:text", text: "Şikâyetiniz ilk ne zaman başladı?", base_sha256: SIGNED });
+    expect(call.csrf).toBe("csrf-1");
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(within(drawer).queryByRole("button", { name: "Taslağı onayla" })).toBeNull();
+    expect(within(drawer).queryByRole("button", { name: "İmzalı metne dön" })).toBeNull();
+    expect(drawer.textContent).toMatch(/yalnızca metin düzenlenir/);
+  });
+
+  it("a clinical approver approves exactly the draft they read, and rolls an overlay back", async () => {
+    const draft = { id: "draft-9", text: "Şikâyetiniz ilk ne zaman başladı?", text_sha256: DRAFT_SHA, author_role: "content_author", updated_at: "2026-12-19T09:00:00Z", stale: false };
+    const overlay = text({ key: "item:onset:help", field: "help", state: "overlay", text: "Yaklaşık bir zaman yeterli.", signed_text: "Tahmini söyleyin.", signoff: { action: "approve", approver_role: "clinical_approver", author_role: "content_author", decided_at: "2026-12-19T08:00:00Z" } });
+    serve({ roles: ["clinical_approver"], texts: [text({ draft }), overlay] });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    expect((await within(drawer).findByText("Taslak: hastaya gösterilmez")).closest("p")?.textContent).toMatch(/İçerik yazarı/);
+    expect(((await within(drawer).findByRole("textbox", { name: /Soru metni/ })) as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(within(drawer).queryByRole("button", { name: "Taslağı kaydet" })).toBeNull();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Taslağı onayla" }));
+    await waitFor(() => expect(sent("POST", "drafts/draft-9/approve")).toHaveLength(1));
+    expect(sent("POST", "drafts/draft-9/approve")[0]!.body).toEqual({ text_sha256: DRAFT_SHA });
+    fireEvent.click(await within(drawer).findByRole("button", { name: "İmzalı metne dön" }));
+    await waitFor(() => expect(sent("POST", "rollback")).toHaveLength(1));
+    expect(sent("POST", "rollback")[0]!.body).toEqual({ department: "kardiyoloji", language: "tr", key: "item:onset:help" });
+    expect(drawer.textContent).toMatch(/İmzalı metin: “?Tahmini söyleyin\./);
+  });
+
+  it("a stale draft cannot be approved and can be discarded", async () => {
+    const draft = { id: "draft-3", text: "Yeni metin?", text_sha256: DRAFT_SHA, author_role: "content_author", updated_at: "2026-12-19T09:00:00Z", stale: true };
+    serve({ roles: ["clinical_approver"], texts: [text({ draft })] });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    expect(((await within(drawer).findByRole("button", { name: "Taslağı onayla" })) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(drawer).getByRole("button", { name: "Taslağı sil" }));
+    await waitFor(() => expect(sent("DELETE", "drafts/draft-3")).toHaveLength(1));
+  });
+
+  it("plays the clip of a ready wording and names the plate when there is no lip-synced video", async () => {
+    const option = text({ key: "item:onset:option:today", field: "option", part: "today", text: "Bugün", signed_text: "Bugün", voice: { state: "missing", clip_sha256: SIGNED }, video: { state: "plate", clip_sha256: SIGNED, plate: "speaking.neutral", eligible: false } });
+    const synced = text({ key: "clarify:onset", field: "clarify", voice: { state: "stale", clip_sha256: DRAFT_SHA }, video: { state: "lip_sync", clip_sha256: DRAFT_SHA, provider: "on_prem", duration_ms: 2300 } });
+    serve({ texts: [text(), option, synced] });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    const audio = await within(drawer).findByLabelText("Ses kaydı: Soru metni");
+    expect(audio.getAttribute("src")).toBe(mediaUrl("voice", CLIP));
+    expect(drawer.textContent).toMatch(/kurulumla gelen kayıt · 008b12e1/);
+    expect(drawer.textContent).toMatch(/Kullanılan genel görüntü: speaking\.neutral/);
+    expect(within(drawer).getByLabelText("Video: Yeniden sorma metni").getAttribute("src")).toBe(mediaUrl("video", DRAFT_SHA));
+    expect(drawer.textContent).toMatch(/eldeki kayıt eski metne ait/);
+    const optionSection = within(drawer).getByRole("region", { name: "Seçenek: today" });
+    expect(optionSection.textContent).toMatch(/Seçenek metinleri için video üretilmez/);
+    expect(within(optionSection).queryByRole("button", { name: "Videoyu yenile" })).toBeNull();
+    expect(within(optionSection).getByRole("button", { name: "Sesi yenile" })).toBeTruthy();
+  });
+
+  it("regenerates only after showing the quote and getting an explicit confirmation", async () => {
+    serve();
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    fireEvent.click((await within(drawer).findAllByRole("button", { name: "Sesi yenile" }))[0]!);
+    const dialog = await screen.findByRole("alertdialog", { name: "Yenileme onayı" });
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", keys: ["item:onset:text"] });
+    expect(dialog.textContent).toMatch(/1 ses kaydı yenilenecek \(29 karakter\)\. Sağlayıcı: Bulut sağlayıcı \(ücretli\)/);
+    expect(dialog.textContent).toMatch(/Günlük sınır: 5\.000 karakter · bugün kullanılan 100 · kalan 4\.900/);
+    expect(sent("POST", "media/regenerate")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(sent("POST", "media/regenerate")).toHaveLength(0);
+    fireEvent.click(within(drawer).getAllByRole("button", { name: "Sesi yenile" })[0]!);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Onayla ve başlat" }));
+    await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
+    expect(sent("POST", "media/regenerate")[0]!.body).toEqual({ confirm_token: TOKEN });
+    expect(document.body.textContent).not.toContain(TOKEN);
+  });
+
+  it("offers no confirmation over the daily cap, and explains voice-only when no video provider is connected", async () => {
+    serve({ quote: quote({ within_cap: false, confirm_token: null, cap: { limit: 20, used: 20, remaining: 0 } }) });
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    fireEvent.click(screen.getByRole("button", { name: "Eski sesleri yenile" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", stale_only: true });
+    expect(within(dialog).getByRole("alert").textContent).toMatch(/günlük harcama sınırını aşıyor/);
+    expect(within(dialog).queryByRole("button", { name: "Onayla ve başlat" })).toBeNull();
+    cleanup();
+
+    serve({ quote: { error: "provider_unavailable" } });
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    expect((screen.getByRole("button", { name: "Seçilenlerin videosunu yenile" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seç: Şiddet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seçilenlerin videosunu yenile" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/yalnızca sesle, genel görüntüyle sunulur/);
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", keys: ["item:severity:text"] });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("an auditor reads everything and is offered no action", async () => {
+    serve({ roles: ["auditor"] });
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    expect(screen.queryByRole("button", { name: "Eski sesleri yenile" })).toBeNull();
+    const drawer = await openQuestion();
+    await within(drawer).findByRole("textbox", { name: /salt okunur/ });
+    for (const name of ["Taslağı kaydet", "Taslağı onayla", "Sesi yenile", "Videoyu yenile", "İmzalı metne dön"]) {
+      expect(within(drawer).queryByRole("button", { name })).toBeNull();
+    }
+    expect((within(drawer).getByRole("checkbox", { name: /Canlı ek sorulara izin ver/ }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("shows the signed follow-ups read-only and switches live follow-ups for the question", async () => {
+    serve({ roles: ["platform_operator"] });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    const section = await within(drawer).findByRole("region", { name: "Ek sorular" });
+    expect(section.textContent).toMatch(/İmzalı kural onset_recent: onset = today/);
+    expect(section.textContent).toMatch(/Ani ağrı: Ağrı birden mi başladı\?/);
+    expect(section.textContent).toMatch(/kaydı bu sürümde tutulmuyor/);
+    fireEvent.click(within(section).getByRole("checkbox", { name: /Canlı ek sorulara izin ver/ }));
+    await waitFor(() => expect(sent("PUT", "followups")).toHaveLength(1));
+    expect(sent("PUT", "followups")[0]!.body).toEqual({ department: "kardiyoloji", item_id: "onset", allowed: false });
+  });
+
+  it("lists regeneration jobs with their state and a plain reason for what failed", async () => {
+    serve({ jobs: [job, { ...job, id: "j2", status: "failed", failure_reason: "text_changed", done_count: 0, failed_count: 2 }] });
+    render(<QuestionsScreen />);
+    const table = await screen.findByRole("table", { name: "Yenileme işleri" });
+    expect(within(table).getByText("Bitti")).toBeTruthy();
+    expect(within(table).getByText("Başarısız")).toBeTruthy();
+    expect(table.textContent).toMatch(/1\/2 · 1 başarısız: Sağlayıcının kotası doldu/);
+    expect(table.textContent).toMatch(/Metin bu arada değişti/);
+    expect(table.textContent).toMatch(/Bulut sağlayıcı \(ücretli\)/);
+  });
+});
+
+describe("catalogue wording helpers", () => {
+  it("names every kind of wording", () => {
+    expect(fieldTr({ field: "variant", part: "1" })).toBe("Koşullu metin 2");
+    expect(fieldTr({ field: "option", part: "yes" })).toBe("Seçenek: yes");
+    expect(fieldTr({ field: "proxy", part: "" })).toBe("Hasta yakını için");
+  });
+
+  it("writes a signed condition in one line", () => {
+    expect(conditionTr({ all: [{ item: "pain", eq: "yes" }, { any: [{ item: "score", gte: 8 }, { not: { item: "site", in: ["arm", "leg"] } }] }] })).toBe(
+      "pain = yes ve (score ≥ 8 veya değil: site şunlardan biri: arm, leg)",
+    );
+    expect(conditionTr(null)).toBe("");
+  });
+
+  it("gives a plain reason, and the code itself for one it does not know", () => {
+    expect(reasonTr("no_plate")).toBe("Genel görüntü dosyası yok");
+    expect(reasonTr("yeni_kod")).toBe("yeni_kod");
+    expect(reasonTr(null)).toBe("");
+  });
+});

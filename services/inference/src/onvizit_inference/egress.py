@@ -51,6 +51,10 @@ class EgressPolicy:
             hosts.add(host_of(settings.stt_url))
         if settings.tts_adapter == "http" and settings.tts_url:
             hosts.add(host_of(settings.tts_url))
+        # Video endpoints of the question catalogue; nothing is added when unset.
+        for url in (settings.mascot_generator_url, settings.media_video_cloud_url):
+            if url:
+                hosts.add(host_of(url))
         if settings.gpu_enabled:
             hosts.add(host_of(settings.lambda_base_url))
         if settings.openbao_addr:

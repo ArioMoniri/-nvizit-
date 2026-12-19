@@ -100,6 +100,8 @@ If the steps are left half-way nothing is changed; start again with the same one
 
 ```sh
 onvizit-admin create-admin --username denetci-1 --role auditor   # roles: platform_operator (default), auditor
+onvizit-admin create-admin --username yazar-1 --role content_author       # writes wording drafts (question catalogue)
+onvizit-admin create-admin --username onayci-1 --role clinical_approver   # approves and rolls back wording
 onvizit-admin reset-admin --username yonetici-1                  # new one-time password, code secret dropped
 ```
 

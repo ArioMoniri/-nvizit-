@@ -40,12 +40,14 @@ const tr = {
   "nav.myAccount": "Hesabım",
   "nav.records": "Kayıtlar",
   "nav.icd": "ICD tabloları",
+  "nav.questions": "Sorular",
 
   "role.platform_operator": "Platform operatörü",
   "role.content_author": "İçerik yazarı",
   "role.content_reviewer": "İçerik denetçisi",
   "role.auditor": "Denetçi",
   "role.records_viewer": "Kayıt görüntüleyici",
+  "role.clinical_approver": "Klinik onaylayıcı",
 
   "signIn.title": "Giriş",
   "signIn.lead": "Kullanıcı adınız ve şifrenizle, ardından doğrulama uygulamanızdaki kodla giriş yapın. Hasta kayıtlarını yalnızca bu yetkisi olan hesaplar görür.",
@@ -202,6 +204,7 @@ const tr = {
   "page.Settings › Features": "Özellikler",
   "page.Settings › Host and colleague": "Sunucu ve ekip arkadaşı",
   "page.Settings › Mascot and sound": "Maskot ve ses efektleri",
+  "page.Settings › Questions and media": "Sorular ve medya",
 
   "accounts.title": "Hesaplar",
   "accounts.meta": "Yönetim paneli hesapları · {count} hesap",
@@ -409,12 +412,14 @@ const en: Record<MessageKey, string> = {
   "nav.myAccount": "My account",
   "nav.records": "Records",
   "nav.icd": "ICD tables",
+  "nav.questions": "Questions",
 
   "role.platform_operator": "Platform operator",
   "role.content_author": "Content author",
   "role.content_reviewer": "Content reviewer",
   "role.auditor": "Auditor",
   "role.records_viewer": "Records viewer",
+  "role.clinical_approver": "Clinical approver",
 
   "signIn.title": "Sign in",
   "signIn.lead": "Sign in with your username and password, then the code from your authenticator app. Only accounts with that permission see patient records.",
@@ -571,6 +576,7 @@ const en: Record<MessageKey, string> = {
   "page.Settings › Features": "Features",
   "page.Settings › Host and colleague": "Host and colleague",
   "page.Settings › Mascot and sound": "Mascot and sound",
+  "page.Settings › Questions and media": "Questions and media",
 
   "accounts.title": "Accounts",
   "accounts.meta": "Admin panel accounts · {count} accounts",

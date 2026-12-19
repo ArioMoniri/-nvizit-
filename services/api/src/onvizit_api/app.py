@@ -23,6 +23,7 @@ from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
 from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
+from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
@@ -36,12 +37,14 @@ from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
+from onvizit_api.media import InferenceMedia, MediaRunner
 from onvizit_api.openbao_token import OpenBaoToken
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
+from onvizit_api.routes_catalogue import router as catalogue_router
 from onvizit_api.routes_context import router as context_router
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
@@ -248,6 +251,10 @@ def create_app(
     background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
+        services.catalogue = Catalogue(registry, services.sessionmaker, settings.clips_manifest)
+        services.media = MediaRunner(
+            services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -259,12 +266,18 @@ def create_app(
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
         if previsit.enabled and settings.previsit_retry_interval_s > 0:
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
+        if services.catalogue is not None and services.media is not None:
+            await services.media.recover()  # a job the last process left unfinished is marked failed
+            await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
+            background.append(asyncio.create_task(services.catalogue.keep_fresh()))
         try:
             yield
         finally:
             for task in background:
                 task.cancel()
             await previsit.drain()
+            if services.media is not None:
+                await services.media.stop()
             await checkpoint_job.stop()
             if openbao is not None:
                 await openbao.stop()
@@ -303,6 +316,7 @@ def create_app(
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
         app.include_router(admin_icd_router)
+        app.include_router(catalogue_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
         # Previous-visit context questions exist on the pod only; the cloud app has no such route.

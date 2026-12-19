@@ -360,10 +360,11 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim"]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "icd", "hesabim"]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "icd", "hesabim"]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "icd", "hesabim"]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "hesabim"]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", "hesabim"]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "hesabim"]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "hesabim"]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "hesabim"]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 
@@ -882,9 +883,8 @@ describe("RecordsScreen", () => {
     expect(screen.queryByRole("button", { name: "Tam kimliği göster" })).toBeNull();
   });
 
-  it("is a page only operators and records viewers see", () => {
-    expect(pageAt("/kayitlar/")?.roles).toEqual(["platform_operator", "records_viewer"]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).not.toContain("kayitlar");
+  it("is a page only operators, records viewers and auditors see", () => {
+    expect(pageAt("/kayitlar/")?.roles).toEqual(["platform_operator", "records_viewer", "auditor"]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).not.toContain("kayitlar");
   });
 });

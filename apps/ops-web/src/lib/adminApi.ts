@@ -18,7 +18,7 @@ import { apiUrl, credentialsMode } from "@onvizit/ui/runtime";
 export const ADMIN_BASE = "/admin/v1";
 export const CSRF_HEADER = "X-CSRF";
 
-export type Role = "platform_operator" | "content_author" | "content_reviewer" | "auditor" | "records_viewer";
+export type Role = "platform_operator" | "content_author" | "content_reviewer" | "auditor" | "records_viewer" | "clinical_approver";
 
 export class AdminApiError extends Error {
   readonly status: number;

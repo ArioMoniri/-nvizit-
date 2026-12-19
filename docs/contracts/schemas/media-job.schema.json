@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/media-job.schema.json",
+  "title": "Question catalogue: one regeneration job",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "provider",
+    "paid",
+    "status",
+    "failure_reason",
+    "item_count",
+    "done_count",
+    "failed_count",
+    "characters",
+    "requested_role",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "items"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "enum": [
+        "voice",
+        "video"
+      ]
+    },
+    "provider": {
+      "enum": [
+        "cloud",
+        "on_prem"
+      ]
+    },
+    "paid": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "running",
+        "done",
+        "failed"
+      ]
+    },
+    "failure_reason": {
+      "enum": [
+        "provider_unavailable",
+        "text_changed",
+        "unreachable",
+        "timeout",
+        "quota",
+        "rejected",
+        "bad_response",
+        "language_unavailable",
+        "no_voice_clip",
+        "no_plate",
+        "qc_failed",
+        "interrupted",
+        "internal",
+        null
+      ]
+    },
+    "item_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "done_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failed_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "characters": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "requested_role": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "finished_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "department",
+          "language",
+          "key",
+          "clip_sha256",
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "department": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "clip_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "done",
+              "failed"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "provider_unavailable",
+              "text_changed",
+              "unreachable",
+              "timeout",
+              "quota",
+              "rejected",
+              "bad_response",
+              "language_unavailable",
+              "no_voice_clip",
+              "no_plate",
+              "qc_failed",
+              "interrupted",
+              "internal",
+              null
+            ]
+          }
+        }
+      }
+    }
+  }
+}

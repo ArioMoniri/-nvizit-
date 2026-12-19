@@ -106,8 +106,10 @@ def departments_list(registry: RegistryFacade) -> list[dict[str, Any]]:
 
 
 def _localized_packs(registry: RegistryFacade, department: str) -> list[Any]:
-    """Complete translations of a department pack (evidence words in every language)."""
-    localized, status = getattr(registry, "localized", None), getattr(registry, "language_status", None)
+    """Complete translations of a department pack (evidence words in every language). The signed texts:
+    wording changed in the admin panel is shown and spoken, it never changes how an answer is read."""
+    localized = getattr(registry, "signed_localized", None) or getattr(registry, "localized", None)
+    status = getattr(registry, "language_status", None)
     if not callable(localized) or not callable(status):
         return []
     out = []

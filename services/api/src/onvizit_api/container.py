@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
+from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
 from onvizit_api.codehash import CodeHasher
 from onvizit_api.config import Settings
@@ -20,6 +21,7 @@ from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
+from onvizit_api.media import MediaRunner
 from onvizit_api.rank_planner import RankPlanner
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
@@ -61,3 +63,6 @@ class Services:
     # Flow 2 (sessions from a lookup ticket, the pre-visit row); set by create_app in every profile,
     # and it refuses to start a session outside the on-prem profile.
     previsit: PrevisitFlow | None = None
+    # Question catalogue (wording overlays) and its media regeneration; only in the on-prem profile.
+    catalogue: Catalogue | None = None
+    media: MediaRunner | None = None

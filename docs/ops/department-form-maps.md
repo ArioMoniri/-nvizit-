@@ -88,7 +88,7 @@ If the new form is a new extract (another file, other names), add its fingerprin
    mapping that can never fill: fix the map or raise it as a pack question.
 
 5. **Sign.** A map under `content/forms/` must be `status: signed`; CI fails on a draft there. Signing is the
-   owner's and the medical officer's act (contract section 14): set `status: signed` in the change they approve.
+   owner's and the medical officer's act (contract section 15): set `status: signed` in the change they approve.
    Until then keep the draft out of `content/forms/` or on a branch.
 
 6. **Add the department to the tests.** `packages/protocols/tests/test_previsit_departments.py` runs every
