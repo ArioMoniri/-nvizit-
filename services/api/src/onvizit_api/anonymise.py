@@ -104,3 +104,21 @@ def anonymise_report(text: str, known_identifiers: Iterable[str] = ()) -> tuple[
 
 def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
     return anonymise_report(text, known_identifiers)[0]
+
+
+def scrub_for_record(text: str, known_identifiers: Iterable[str] = ()) -> str:
+    """``text`` as the pre-visit row keeps it: no identity number, phone number, e-mail address or other
+    long number, and none of the patient's identifiers that carry a digit (a protocol or patient number).
+
+    The row stays in the hospital and its page shows the patient's name, so this is not the cross-border
+    scrub of :func:`anonymise`: capitalised words, clinical terms and a date the patient gave are kept
+    ("Sol Bacak ağrısı", "05.03.2021 tarihinden beri"). The page must never show a TC number."""
+    numbered = [
+        token for i in known_identifiers if i for token in i.split() if any(c.isdigit() for c in token)
+    ]
+    out = text
+    for token in sorted(numbered, key=len, reverse=True):
+        out = re.sub(rf"(?<!\w){re.escape(token)}(?!\w)", PLACEHOLDERS["id"], out, flags=re.IGNORECASE)
+    for pattern in (_EMAIL, _TC_KIMLIK, _PHONE, _LONG_NUMBER):
+        out = pattern.sub(PLACEHOLDERS["id"], out)
+    return out

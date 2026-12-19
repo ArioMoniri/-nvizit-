@@ -9,7 +9,10 @@
   item, a medicine, an allergy, pregnancy) is never model-worded, nothing confirmed is missing;
 * builds the signed template text itself (:func:`local_template`) when the inference service does
   not answer or its answer does not hold, so a session always finishes;
-* makes the note and the story state the same ``(fact id, polarity)`` set, or both fall back;
+* makes the note and the story state the same ``(fact id, polarity)`` for every fact both sheets
+  hold, or both fall back (a staff-only fact is in the note sheet alone and is no disagreement);
+* keeps each text as the row may hold it (:func:`for_record`): on one line per sentence, with no
+  identity or phone number a reply happened to contain;
 * stores each text once, under the hash of the facts it was written from. The same facts read the
   stored text and never call inference again (a replay, a reload, a second device); changed facts
   (an answer the patient corrected) are a new text under a new key.
@@ -25,11 +28,11 @@ import hashlib
 import uuid
 from typing import Any, Protocol
 
-from onvizit_protocols.story import cut_words, note_text, sentence_record
+from onvizit_protocols.story import cut_words, note_text, sentence_record, sheet_lines
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api.anonymise import anonymise, anonymise_report
+from onvizit_api.anonymise import anonymise_report, scrub_for_record
 from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
 from onvizit_api.inference import InferenceClient
@@ -54,17 +57,7 @@ def text_key(kind: str, sheet: dict[str, Any]) -> str:
 
 def _lines(sheet: dict[str, Any]) -> list[dict[str, Any]]:
     """The signed template sentences, plus the generic signed "<label>: <value>." for a fact none states."""
-    stated = {i for t in sheet["templates"] for i in t["fact_ids"]}
-    generic = [
-        {
-            "fact_ids": [f["id"]],
-            "step": "other",
-            "text": f"{f['label_tr'].strip().rstrip('.:') or 'Bilgi'}: {f['value_tr'].strip().rstrip('.')}.",
-        }
-        for f in sheet["facts"]
-        if f["id"] not in stated
-    ]
-    return [*sheet["templates"], *generic]
+    return sheet_lines(sheet)
 
 
 def _polarity(sheet: dict[str, Any], sentences: list[dict[str, Any]]) -> list[list[str]]:
@@ -102,7 +95,9 @@ def local_template(
     if kind == "note":
         fact = next((f for f in sheet["facts"] if f["id"] == COMPLAINT_ID), None)
         complaint = (
-            cut_words(anonymise(fact["value_tr"], identifiers), MAX_COMPLAINT).rstrip(".") if fact else ""
+            cut_words(scrub_for_record(fact["value_tr"], identifiers), MAX_COMPLAINT).rstrip(".")
+            if fact
+            else ""
         )
         oyku = note_text((s["step"], s["text"]) for s in sentences)
         out |= {
@@ -171,6 +166,40 @@ def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
         )
     text = " ".join(s["text"] for s in sentences)
     return body.get("text") == text and body.get("story_sha256") == _sha(text)
+
+
+def for_record(kind: str, body: dict[str, Any], identifiers: list[str]) -> dict[str, Any]:
+    """``body`` as it is stored and written to the row: every sentence on one line and scrubbed for the
+    record (:func:`~onvizit_api.anonymise.scrub_for_record`), and the whole text and every hash made
+    again from those sentences, so what the patient approves is exactly what is kept."""
+
+    def kept(text: str) -> str:
+        return " ".join(scrub_for_record(text, identifiers).split())
+
+    sentences = [
+        {**s, "text": kept(s["text"]), "text_sha256": _sha(kept(s["text"]))} for s in body["sentences"]
+    ]
+    out = {**body, "sentences": sentences}
+    if kind == "note":
+        complaint = cut_words(kept(body["yakinma"]["text"]), MAX_COMPLAINT).rstrip(".")
+        oyku = note_text((s["step"], s["text"]) for s in sentences)
+        out |= {
+            "yakinma": {**body["yakinma"], "text": complaint, "text_sha256": _sha(complaint)},
+            "oyku": oyku,
+            "oyku_sha256": _sha(oyku),
+        }
+    else:
+        text = " ".join(s["text"] for s in sentences)
+        out |= {"text": text, "story_sha256": _sha(text)}
+    return out
+
+
+def _agree(texts: dict[str, dict[str, Any]], sheets: dict[str, dict[str, Any]]) -> bool:
+    """Whether the note and the story state the same polarity for every fact both sheets hold. A fact
+    of the note sheet alone is a staff-only fact the patient is never shown; each text was already
+    checked to state exactly the facts of its own sheet."""
+    shared = {f["id"] for f in sheets["story"]["facts"]}
+    return [p for p in texts["note"]["fact_polarity"] if p[0] in shared] == texts["story"]["fact_polarity"]
 
 
 class TextStore(Protocol):
@@ -252,12 +281,12 @@ async def note_and_story(
         for kind, result in zip(KINDS, results, strict=True)
         if result.ok and usable(kind, result.body, sheets[kind])
     }
-    if len(texts) < len(KINDS) or texts["note"]["fact_polarity"] != texts["story"]["fact_polarity"]:
+    if len(texts) < len(KINDS) or not _agree(texts, sheets):
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.
         texts = {kind: local_template(kind, sheets[kind], identifiers, degraded=True) for kind in KINDS}
     out: dict[str, dict[str, Any]] = {}
     for kind in KINDS:
-        await store.put(session_id, keys[kind], texts[kind])
+        await store.put(session_id, keys[kind], for_record(kind, texts[kind], identifiers))
         out[kind] = await store.get(session_id, keys[kind]) or texts[kind]
     return out
