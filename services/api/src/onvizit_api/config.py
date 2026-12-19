@@ -17,6 +17,9 @@ from onvizit_api.tsa import TsaConfig
 NON_PRODUCTION = frozenset({"test", "dev"})
 #: Dev convenience only (user and password ``onvizit`` on localhost); refused in staging and production.
 DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+#: Owner decision 69: on the pod research recordings are kept for 10 years. The same number is the default
+#: of the runtime setting ``research.retention_days``; a test keeps the two equal.
+ONPREM_RESEARCH_RETENTION_DAYS = 3650
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -229,6 +232,7 @@ class Settings(BaseSettings):
     # Days an anonymised research record is kept (ONVIZIT_RESEARCH_RETENTION_DAYS), as set by the ethics
     # committee approval. Unset: no due date is computed and nothing is purged; the ops "Araştırma"
     # screen says the retention period is not set. Expired records are deleted at session creation.
+    # The on-prem profile uses ONPREM_RESEARCH_RETENTION_DAYS when the variable is not given.
     research_retention_days: int | None = Field(default=None, ge=1, le=36500)
     # Days a pre-visit row is kept after its visit date (ONVIZIT_PREVISIT_RETENTION_DAYS; the contract's
     # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
@@ -326,6 +330,8 @@ class Settings(BaseSettings):
             self.vault_backend = "local"
         if "storage_backend" not in given:
             self.storage_backend = "filesystem"
+        if "research_retention_days" not in given:
+            self.research_retention_days = ONPREM_RESEARCH_RETENTION_DAYS
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"

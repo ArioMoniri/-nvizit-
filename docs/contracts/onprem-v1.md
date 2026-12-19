@@ -831,7 +831,7 @@ and the database connection are needed before the table can be read.
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
-| `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
+| `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -848,6 +848,12 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 `research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
+
+Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
+default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
+panel can shorten the period; 3650 is also the upper bound. A record older than the period is deleted with its
+files. `research.enabled` stays `false`: the period does not switch capture on, and the legal basis for research
+recordings is the hospital's to state. The cloud profile is unchanged: no period until one is set.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
@@ -930,7 +936,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "icd.max_suggestions": 3,
   "guard.judge_votes": 3,
   "research.enabled": false,
-  "research.retention_days": null,
+  "research.retention_days": 3650,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
