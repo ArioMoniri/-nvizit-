@@ -33,6 +33,7 @@ import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReduc
 import { faceBox } from "./place";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, type Line, type TurnSettings } from "./turn";
+import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
 
@@ -92,14 +93,28 @@ export default function StageScreen({
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   const rate = useSpeechRate();
 
+  // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
+  const spokenTexts = useMemo(
+    () => [
+      ...presentation.host.intro_lines,
+      presentation.colleague.handover_line,
+      presentation.colleague.return_line,
+      ...chat.msgs.flatMap((m) => (m.from === "assistant" ? [m.text] : [])),
+    ],
+    [presentation, chat.msgs],
+  );
+  const lineVideos = useLineVideos(spokenTexts);
+  const { videoFor } = lineVideos;
   const settings = useMemo<TurnSettings>(
     () => ({
       colleagueMode: presentation.colleague.mode,
       handoverLine: presentation.colleague.handover_line,
       returnLine: presentation.colleague.return_line,
       bargeIn: presentation.voice.barge_in,
+      handoverVideo: videoFor(presentation.colleague.handover_line.trim()),
+      returnVideo: videoFor(presentation.colleague.return_line.trim()),
     }),
-    [presentation],
+    [presentation, videoFor],
   );
   const [turn, send] = useReducer(turnReducer, initialTurn);
   const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
@@ -166,29 +181,29 @@ export default function StageScreen({
     [copy, introLines.length],
   );
   useEffect(() => {
-    if (!copy || holding) return;
+    if (!copy || holding || !lineVideos.ready) return;
     if (inIntro) {
-      if (introSent.current) return;
+      if (introSent.current || !lineVideos.keyed(introLines)) return;
       introSent.current = true;
-      send({ type: "lines", settings, lines: introLines.map((text, i) => ({ id: INTRO_BASE - i, text, source: "signed" })) });
+      send({ type: "lines", settings, lines: introLines.map((text, i) => ({ id: INTRO_BASE - i, text, source: "signed", video: videoFor(text) })) });
       return;
     }
     if (chat.queue.length > 0) return;
     const fresh = chat.msgs.filter((m) => m.id > planned.current);
-    if (fresh.length === 0) return;
+    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" ? [m.text] : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
       .map((m) => {
         const asks = !!m.question && m.text === state.question?.text_tr;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks ? (state.utterance?.mascot?.video_url ?? null) : null };
+        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)) };
       });
     if (lines.length === 0) return;
     sttReset();
     send({ type: "lines", lines, settings });
     const asked = state.question?.item_id;
     if (followup && asked && lines.some((l) => l.source === "followup")) setByColleague((set) => new Set([...set, asked]));
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset]);
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
