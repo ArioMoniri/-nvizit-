@@ -136,6 +136,8 @@ export type ChatEvent =
   | { type: "reveal" }
   | { type: "patient"; text: string; via: Via; reply?: boolean }
   | { type: "say"; text: string }
+  /** RB-47: the answerer changed from the menu: one line says so, then the question in the new wording. */
+  | { type: "answerer"; note: string; state: SessionState }
   | { type: "wait" }
   | { type: "settled" }
   | { type: "noted"; label: string | null; q?: Question }
@@ -464,6 +466,9 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     case "narrative":
       // A multi-turn narrative (newer api): the server stays here after a turn.
       if (prev === "narrative" && st.waiting) return narrativeMore(s, state, copy);
+      // RB-47: a child is asked the opening question in the child's wording when the server sends one.
+      if (state.presentation?.narrative_prompt_tr)
+        return { ...say(s, { text: state.presentation.narrative_prompt_tr, ...(state.presentation.narrative_help_tr ? { sub: state.presentation.narrative_help_tr } : {}) }), ask: { kind: "narrative" } };
       return { ...say(s, t.chat.notEmergency, { text: p.narrative_prompt, sub: t.chat.narrativeExamples }), ask: { kind: "narrative" } };
     case "confirm": {
       // One card for every fact: the patient checks them together; nothing counts until confirmed.
@@ -556,6 +561,12 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "say":
       return say(st, e.text);
+    case "answerer": {
+      const q = e.state.question;
+      const s = say(st, e.note);
+      if (!q || !ASKING_SCREENS.has(e.state.screen)) return s;
+      return { ...questionBubble(s, q), waiting: false, held: null, ask: questionAsk(q) };
+    }
     case "wait":
       return { ...st, waiting: true, held: st.ask ?? st.held, ask: null };
     case "settled":

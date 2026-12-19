@@ -154,6 +154,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     audit,
     codehash,
@@ -1975,6 +1976,10 @@ class BoothService:
                 "closed_reason": core.get("closed_reason")
                 or (None if screen == "red_core" or core.get("item_id") else "done"),
             }
+        # RB-47: who answers in a paediatric visit and the child-mode presentation. Null (and no setting
+        # read) outside a child pack; should it fail, the session goes on with the signed wording.
+        child = await self.optional(None, loaded, "answerer", None, answerer_view.view, self, db, loaded)
+        child = child or {"answerer": None, "presentation": None, "parent_check": None, "question": {}}
         return {
             "session_id": str(loaded.session_id),
             "language": language,
@@ -1988,7 +1993,9 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept) if question else None,
+            "question": self.render_question(question, language, dept) | child["question"]
+            if question
+            else None,
             "red": red,
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
@@ -2012,6 +2019,9 @@ class BoothService:
             "red_core": red_core,
             # ONVIZIT_SITE_ASK (default off): the booth's "Nerede?" question, keys only.
             "site_ask": await self.optional(None, loaded, "site_ask", None, self.site_ask_view, loaded),
+            "answerer": child["answerer"],
+            "presentation": child["presentation"],
+            "parent_check": child["parent_check"],
         }
 
     async def render_collected(
@@ -2335,6 +2345,8 @@ class BoothService:
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
         self.require_screen(loaded, "narrative")
+        # RB-47: in a paediatric visit with child mode on, who answers is chosen before the first words.
+        await answerer_view.ensure(self, db, loaded)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
@@ -6127,6 +6139,8 @@ class BoothService:
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "summary")
+        # RB-47: a child's red-flag, medicine and allergy answers are confirmed by a parent first.
+        await answerer_view.require_parent_check(self, db, loaded)
         current = await self.summary(db, session_id, loaded)
         if current["document_hash"] != document_hash:
             raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
@@ -6494,6 +6508,8 @@ class BoothService:
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
             shown["red_flags_not_applicable"] = True
+        # RB-47: the answers a child gave to red-flag, medicine, allergy, dose and numeric questions.
+        child_rows = answerer_view.mark_staff_summary(self, loaded, summary)
         story_text = tidy_story_text(str(summary.get("readback_text_tr") or ""))
         # Sim review r23 m9: a condition the list already names is not stated a second time.
         story_text = staff_view.condition_once(story_text, summary)
@@ -6515,6 +6531,12 @@ class BoothService:
             "informant": "proxy" if proxy else "patient",
             # Sim review r23 C5: whether the model read anything in this session ("rules-only intake").
             "ai": staff_view.ai_record(loaded.events),
+            # RB-47: who answered (null: an adult visit), every change of answerer, the child's answers
+            # that are marked for the doctor and the line of them for the doctor note.
+            "answerer": get(loaded.state, "answerer"),
+            "answerer_log": to_plain(get(loaded.state, "answerer_log")) or [],
+            "child_reported": child_rows,
+            "child_reported_tr": answerer_view.note_line(child_rows),
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:

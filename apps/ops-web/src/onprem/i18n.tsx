@@ -205,6 +205,7 @@ const tr = {
   "page.Settings › Host and colleague": "Sunucu ve ekip arkadaşı",
   "page.Settings › Mascot and sound": "Maskot ve ses efektleri",
   "page.Settings › Questions and media": "Sorular ve medya",
+  "page.Settings › Children": "Çocuklar",
 
   "accounts.title": "Hesaplar",
   "accounts.meta": "Yönetim paneli hesapları · {count} hesap",
@@ -577,6 +578,7 @@ const en: Record<MessageKey, string> = {
   "page.Settings › Host and colleague": "Host and colleague",
   "page.Settings › Mascot and sound": "Mascot and sound",
   "page.Settings › Questions and media": "Questions and media",
+  "page.Settings › Children": "Children",
 
   "accounts.title": "Accounts",
   "accounts.meta": "Admin panel accounts · {count} accounts",

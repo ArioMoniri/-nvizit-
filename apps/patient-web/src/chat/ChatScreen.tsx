@@ -20,6 +20,10 @@ import { ListReplyCard } from "./ListReplyCard";
 import { applyToText, displayName, forFixing, hasVague, listKind, toConfirmed, type EntryDraft } from "./entries";
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
+import { childModeOf, lowPower, mayCelebrate } from "@/child/childMode";
+import { RewardStar } from "@/child/Celebrate";
+import { StarPath } from "@/child/StarPath";
+import { setAudienceRate } from "@/lib/speechRate";
 import { TextSizeToggle } from "@/components/Shell";
 import { SpeedControl } from "@/components/SpeedControl";
 import { slowDownOnce } from "@/lib/speechRate";
@@ -79,6 +83,21 @@ export default function ChatScreen({
   // The model is still starting at the opening story: a calm hold; the server queues what is said.
   // Once the session's wait ended (`late_read` pending, sim review r7 C2) the booth goes on, never holds again.
   const holding = state.ai?.state === "warming" && !state.ai.late_read && state.screen === "narrative";
+  // RB-47 child mode: everything shown comes from the server's payload (mode, emoji, reward).
+  const childMode = childModeOf(state);
+  const [kidLowPower] = useState(lowPower);
+  const kidEmoji = childMode === "playful" ? (state.question?.decoration?.emoji ?? null) : null;
+  // A star pops once after a question whose decoration allowed it, and only while rewards are allowed.
+  const [reward, setReward] = useState({ item: state.question?.item_id ?? null, star: state.question?.decoration?.reward === "star", id: 0 });
+  if ((state.question?.item_id ?? null) !== reward.item) {
+    setReward({ item: state.question?.item_id ?? null, star: state.question?.decoration?.reward === "star", id: reward.star && mayCelebrate(state) ? reward.id + 1 : reward.id });
+  }
+  const voiceRate = state.presentation?.voice_rate ?? null;
+  useEffect(() => {
+    setAudienceRate(voiceRate);
+    return () => setAudienceRate(null);
+  }, [voiceRate]);
+  const switchTo = state.answerer?.can_switch ? (state.answerer.options.find((o) => o !== state.answerer?.value) ?? null) : null;
 
   const copy = useMemo<Copy | null>(
     () => (phrases ? { t, p: phrases, lang, departments: booth.departments, voice: voiceAllowed } : null),
@@ -565,7 +584,19 @@ export default function ChatScreen({
     }
   };
 
-  const chips = !copy || chat.waiting || chat.queue.length > 0 || !chat.ask ? null : renderChips();
+  const plainChips = !copy || chat.waiting || chat.queue.length > 0 || !chat.ask ? null : renderChips();
+  // Child mode: the topic emoji the server sent sits above the answer tray (decorative).
+  const chips =
+    plainChips && kidEmoji && chat.ask?.kind === "question" ? (
+      <div className="kid-tray">
+        <span className="kid-emoji" aria-hidden="true">
+          {kidEmoji}
+        </span>
+        {plainChips}
+      </div>
+    ) : (
+      plainChips
+    );
 
   function renderChips(): ReactNode {
     const a = chat.ask;
@@ -774,7 +805,7 @@ export default function ChatScreen({
   return (
     <Shell
       layout="chat"
-      center={<ChatProgress state={state} />}
+      center={childMode === "off" ? <ChatProgress state={state} /> : <StarPath state={state} mode={childMode} />}
       right={
         <>
           {speech.speaking != null ? <StopSpeaking onStop={speech.stop} /> : null}
@@ -791,8 +822,15 @@ export default function ChatScreen({
       {state.screen === "red_core" ? <RedCoreBanner sessionId={sessionId} state={state} act={act} refresh={refresh} /> : null}
       <div className="cp-layout" data-panel={collected ? (wide ? "side" : "sheet") : undefined}>
       {/* Barge-in: any tap in the conversation (an option, the log, the composer) silences the voice at once. */}
-      <section className="pw-chat" aria-label={t.chat.log} onPointerDownCapture={hush}>
+      <section
+        className="pw-chat"
+        aria-label={t.chat.log}
+        onPointerDownCapture={hush}
+        data-child-mode={childMode === "off" ? undefined : childMode}
+        data-low-power={kidLowPower ? "" : undefined}
+      >
         <div className="pw-chat__pane">
+        {childMode === "playful" ? <RewardStar id={reward.id} /> : null}
         {collected && !wide ? <CollectedPanel collected={collected} fixFor={fixFor} quiet={speech.speaking != null} /> : null}
         <div className="pw-chat__log" ref={log} onScroll={onScroll}>
           {holding ? <HoldPanel store={store} etaS={state.ai?.eta_s ?? null} queued={chat.msgs.some((m) => m.from === "patient")} /> : null}
@@ -861,6 +899,27 @@ export default function ChatScreen({
               <TextSizeToggle />
               {speechAllowed ? <SpeedControl /> : null}
               {speechAllowed ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
+              {switchTo ? (
+                // RB-47: the other person takes over (a child gets stuck, the parent goes on); the server records it.
+                <button
+                  type="button"
+                  className="pw-textsize glass-pill glass-interactive"
+                  disabled={busy || chat.waiting}
+                  onClick={() => {
+                    close();
+                    hush();
+                    void act(async (a) => {
+                      const next = await a.answerer(sessionId, switchTo, "menu");
+                      // One line says who answers now, then the same question in that person's wording.
+                      dispatch({ type: "answerer", note: t.child.switched[switchTo], state: next });
+                      return next;
+                    });
+                  }}
+                >
+                  <Icon name="retry" size={24} />
+                  {t.child.switchTo[switchTo]}
+                </button>
+              ) : null}
               {skippable ? (
                 <button
                   type="button"

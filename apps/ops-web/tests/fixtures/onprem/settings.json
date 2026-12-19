@@ -829,6 +829,61 @@
       "page": "Settings › Questions and media",
       "takes_effect": "live",
       "type": "list"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "child.mode_enabled",
+      "last_probe": null,
+      "page": "Settings › Children",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "3–12, not above `child.playful_max_age`",
+      "default": 6,
+      "editable": true,
+      "key": "child.min_age",
+      "last_probe": null,
+      "page": "Settings › Children",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "6–17, not below `child.min_age`",
+      "default": 12,
+      "editable": true,
+      "key": "child.playful_max_age",
+      "last_probe": null,
+      "page": "Settings › Children",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "child.confirm_with_parent",
+      "last_probe": null,
+      "page": "Settings › Children",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0.5–2.0",
+      "default": 1.0,
+      "editable": true,
+      "key": "child.voice_rate",
+      "last_probe": null,
+      "page": "Settings › Children",
+      "takes_effect": "live",
+      "type": "number"
     }
   ],
   "limits": {
@@ -874,6 +929,27 @@
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "type": "string"
+    },
+    "child.confirm_with_parent": {
+      "type": "boolean"
+    },
+    "child.min_age": {
+      "maximum": 12,
+      "minimum": 3,
+      "type": "integer"
+    },
+    "child.mode_enabled": {
+      "type": "boolean"
+    },
+    "child.playful_max_age": {
+      "maximum": 17,
+      "minimum": 6,
+      "type": "integer"
+    },
+    "child.voice_rate": {
+      "maximum": 2,
+      "minimum": 0.5,
+      "type": "number"
     },
     "colleague.handover_line": {
       "maxLength": 200,
@@ -1240,6 +1316,11 @@
     "appointments.field_map": {},
     "appointments.timeout_ms": 5000,
     "appointments.url": "",
+    "child.confirm_with_parent": true,
+    "child.min_age": 6,
+    "child.mode_enabled": false,
+    "child.playful_max_age": 12,
+    "child.voice_rate": 1.0,
     "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
     "colleague.mode": "voice_only",
     "colleague.name": "Vida",

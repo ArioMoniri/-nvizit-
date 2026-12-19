@@ -9,6 +9,15 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from .answerer import (
+    EMPTY_WORDINGS,
+    OVERLAY_FILE,
+    AnswererOverlay,
+    AnswererWordings,
+    OverlayError,
+    active_wordings,
+    load_overlay,
+)
 from .compiler import ClipText, CompiledPack, PackCompileError, UnsignedValue, compile_pack, load_pack_file
 from .dsl import PackSpec
 from .i18n import (
@@ -63,6 +72,15 @@ class PackRegistry:
         self._overlays: tuple[Overlay, ...] = ()
         #: Where the signed booth phrases live (``PackRegistry.load``: content/phrases); None: none.
         self.phrases_dir: Path | None = None
+        #: RB-47: the parent and child wordings a session may use (approved overlay entries only).
+        self.answerer_overlay: AnswererOverlay | None = None
+        self.answerer_wordings: AnswererWordings = EMPTY_WORDINGS
+
+    def use_answerer_overlay(self, overlay: AnswererOverlay | None) -> None:
+        """Take ``overlay`` (``content/overlays``): nothing of it reaches a session unless it is approved
+        with a sign-off record, and then only the entries that still match the signed texts."""
+        self.answerer_overlay = overlay
+        self.answerer_wordings = active_wordings(overlay, self._packs.values())
 
     @classmethod
     def load(cls, directory: Path) -> PackRegistry:
@@ -91,6 +109,11 @@ class PackRegistry:
         registry = cls(packs, specs, _load_translations(directory / "i18n"))
         # content/phrases beside content/packs: the signed booth phrases (the told-confirm template).
         registry.phrases_dir = directory.parent / "phrases"
+        # content/overlays beside content/packs: parent and child wordings, gated on their sign-off.
+        try:
+            registry.use_answerer_overlay(load_overlay(directory.parent / "overlays" / OVERLAY_FILE))
+        except OverlayError as exc:
+            raise PackCompileError(str(exc)) from exc
         return registry
 
     def departments(self) -> list[DepartmentInfo]:

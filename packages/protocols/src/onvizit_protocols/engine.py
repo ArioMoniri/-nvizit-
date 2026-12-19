@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
+from .answerer import EMPTY_WORDINGS, child_pack, select_wording
 from .compiler import CompiledPack, derived_sources
 from .dsl import Predicate
 from .frontier import (
@@ -175,6 +176,11 @@ class EngineState(BaseModel):
     #: Flow 2: the patient's decision on the story they heard (``decision``, ``story_sha256``); None
     #: before it, and again after any answer changed since.
     story_decision: dict[str, str] | None = None
+    #: RB-47: who answers now (``parent`` or ``child``), None when nobody chose (every adult visit and
+    #: every older log). Wording only: triage, the question order and the rules never read it.
+    answerer: str | None = None
+    #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
+    answerer_log: list[dict[str, Any]] = []
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -227,6 +233,9 @@ class _Acc:
     scopes: list[str] = field(default_factory=list)
     department: str | None = None
     mode: str = "typed"
+    #: RB-47: who answers (None: nobody chose) and every change, in order.
+    answerer: str | None = None
+    answerer_log: list[dict[str, Any]] = field(default_factory=list)
     narrative_ref: str | None = None
     narrative_voice: bool = False
     narrative_done: bool = False
@@ -539,6 +548,9 @@ class SessionEngine:
             for derived in self.registry.pack(acc.department).derived_items(item_id):
                 acc.answers.pop(derived, None)
         acc.answers[item_id] = {"value": value, "source": source, "evidence": evidence}
+        if acc.answerer is not None:
+            # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
+            acc.answers[item_id]["by"] = acc.answerer
         for fact in acc.facts.values():
             if fact.item_id == item_id and fact.status == "pending":
                 fact.status = "superseded"
@@ -681,6 +693,13 @@ class SessionEngine:
                     acc.mode = e.mode
                 else:
                     self._reject(acc, e, "invalid_mode")
+            case ev.AnswererSet():
+                # Only in a child pack (pack metadata): an adult visit has one answerer, the patient.
+                if pack is None or not child_pack(pack):
+                    self._reject(acc, e, "answerer_not_applicable")
+                elif acc.answerer != e.answerer:
+                    acc.answerer = e.answerer
+                    acc.answerer_log.append({"answerer": e.answerer, "reason": e.reason, "seq": e.seq})
             case ev.NarrativeSubmitted():
                 if acc.narrative_closed is not None:
                     self._reject(acc, e, "narrative_closed")
@@ -1844,18 +1863,33 @@ class SessionEngine:
         text_key, clarified = self._text_key(acc, pack, item_id)
         loc = self._localized(pack.department_code, acc.language)
         told = self._told(acc, pack, item_id, loc)
+        # RB-47: the one place a wording is picked for who answers. With no answerer chosen this is the
+        # signed wording, byte for byte.
+        worded = select_wording(
+            loc,
+            item_id,
+            text_key,
+            acc.answerer or "patient",
+            getattr(self.registry, "answerer_wordings", EMPTY_WORDINGS),
+            red_core=acc.red is not None,
+        )
+        labels = worded.options or {}
         # Same keys in every language: ``*_tr`` fields carry the session language's text.
-        return {
+        question = {
             "item_id": item.id,
             "kind": item.kind,
             "language": loc.language,
-            "text_tr": loc.clips[text_key].text,
+            "text_tr": worded.text,
             # The item's signed short label: the booth names the question in its guide lines.
             "label_tr": loc.labels[item.id],
-            "help_tr": loc.help.get(item.id),
+            "help_tr": worded.help,
             # Why a universal red flag is asked (pack revision 7, C1); null: the booth's generic line.
-            "why_tr": loc.why.get(item.id),
-            "options": [{"code": o.code, "text_tr": loc.options[item.id][o.code]} for o in item.options],
+            # The signed reason addresses the parent, so a child wording carries none.
+            "why_tr": None if worded.source == "child" else loc.why.get(item.id),
+            "options": [
+                {"code": o.code, "text_tr": labels.get(o.code) or loc.options[item.id][o.code]}
+                for o in item.options
+            ],
             "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": loc.units[item.id]},
             "allow_skip": item.allow_skip and not item.red_flag,
             "allow_unknown": item.allow_unknown,
@@ -1864,7 +1898,7 @@ class SessionEngine:
             "min": item.min,
             "max": item.max,
             "clarified": clarified,
-            "clip_sha256": loc.clips[text_key].sha256,
+            "clip_sha256": worded.sha256,
             "context": self._context(acc, pack, item_id),
             "told": told,
             # Pack revision 10 (round-8 F7): the question put as a check of what the story told, from
@@ -1873,6 +1907,9 @@ class SessionEngine:
             # question is asked as usual. Null when nothing is told.
             "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language),
         }
+        if acc.answerer is not None:
+            question |= {"audience": worded.audience, "wording": worded.source}
+        return question
 
     @staticmethod
     def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
@@ -2077,6 +2114,8 @@ class SessionEngine:
                 if acc.story_decision is not None
                 else None
             ),
+            answerer=acc.answerer,
+            answerer_log=[dict(row) for row in acc.answerer_log],
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:

@@ -282,6 +282,25 @@ export const ar: Dict = {
       research: "البحث العلمي",
     },
   },
+  // DRAFT — needs native and clinician review (RB-47, owner decision 75).
+  child: {
+    choiceTitle: "من سيجيب عن الأسئلة؟",
+    choiceLead: "يمكنكم تغيير ذلك في أي وقت.",
+    parent: "أحد الوالدين",
+    parentHint: "سأجيب أنا عن طفلي",
+    child: "الطفل",
+    childHint: "سأجيب عن الأسئلة بنفسي",
+    switchTo: { parent: "ليكمل أحد الوالدين", child: "ليكمل الطفل" },
+    switched: { parent: "حسنًا، من الآن يجيب أحد الوالدين.", child: "حسنًا، من الآن يجيب الطفل." },
+    starPath: (done: number, total: number) => `التقدم: اكتملت ${done} من ${total} نجوم`,
+    sectionDone: { title: "انتهت الأسئلة", body: "أحسنت، أنت تبلي بلاءً حسنًا." },
+    parentCheck: {
+      title: "مراجعة أحد الوالدين",
+      lead: "يرجى أن تراجعوا بأنفسكم إجابات طفلكم هذه. إن كان فيها خطأ يمكنكم تصحيحه في الملخص أدناه.",
+      confirm: "كلها صحيحة، أؤكد",
+      pending: "يجب أن يراجع أحد الوالدين أولًا.",
+    },
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },

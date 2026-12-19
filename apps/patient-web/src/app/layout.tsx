@@ -10,6 +10,7 @@ import "./motion.css";
 import "./picker.css";
 import "./chat-glass.css";
 import "./collected.css";
+import "./child.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

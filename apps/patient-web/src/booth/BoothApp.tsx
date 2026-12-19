@@ -17,6 +17,9 @@ import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
 import { milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
 import { CHAT_SCREENS } from "@/chat/model";
+import { AnswererChoice } from "@/child/AnswererChoice";
+import { SectionCelebrate } from "@/child/Celebrate";
+import { childModeOf, lowPower, mayCelebrate } from "@/child/childMode";
 import { usePhrases } from "@/chat/usePhrases";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText, needsStaff } from "./errors";
@@ -296,6 +299,18 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     </>
   );
 
+  // RB-47: in a paediatric visit the first step is who answers (the server says when: `answerer.required`).
+  if (state.answerer?.required) {
+    return (
+      <Shell right={<StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} />} textToggle>
+        <div className="pw-screen" data-screen="answerer">
+          <AnswererChoice options={state.answerer.options} busy={busy} onChoose={(who) => void act((a) => a.answerer(sessionId, who, "start"))} />
+        </div>
+        {overlays}
+      </Shell>
+    );
+  }
+
   // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
   if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
   const Current = SCREENS[screen as keyof typeof SCREENS];
@@ -322,7 +337,14 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
 
   return (
     <Shell right={right} textToggle>
-      <Milestone kind={moment.kind} id={moment.id} />
+      {/* RB-47: a playful child gets the star moment for the finished questions, never once a red-flag fact was told. */}
+      {moment.kind === "questions" && childModeOf(state) === "playful" && mayCelebrate(state) ? (
+        <div data-low-power={lowPower() ? "" : undefined}>
+          <SectionCelebrate id={moment.id} cheer={state.presentation?.cheer_expression ?? null} lowPower={lowPower()} />
+        </div>
+      ) : (
+        <Milestone kind={moment.kind} id={moment.id} />
+      )}
       <div className="pw-screen" data-screen={screen} key={screen}>
         <Current {...props} />
       </div>

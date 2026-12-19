@@ -22,6 +22,8 @@ ENGINE_EVENT_TYPES = frozenset(
         "consent_given",
         "department_set",
         "mode_set",
+        # RB-47: who answers in a paediatric visit (wording only; replayed by the engine).
+        "answerer_set",
         "narrative_submitted",
         "narrative_finished",
         "narrative_reopened",
@@ -53,6 +55,8 @@ ENGINE_EVENT_TYPES = frozenset(
 # patient has not confirmed yet; staff only, triage unchanged.
 # ``previsit_written`` / ``previsit_write_failed`` (flow 2): the pre-visit row was written from this log
 # (revision and digests only) or a write failed and waits for its retry (a closed code only).
+# RB-47: ``appointment_bound`` (the age of the confirmed appointment, for the child-mode age band) and
+# ``parent_check_confirmed`` (a parent confirmed the child's red-flag, medicine and allergy answers).
 API_ONLY_EVENTS = frozenset(
     {
         "red_acknowledged",
@@ -60,6 +64,8 @@ API_ONLY_EVENTS = frozenset(
         "story_red_flag_alerted",
         "previsit_written",
         "previsit_write_failed",
+        "appointment_bound",
+        "parent_check_confirmed",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

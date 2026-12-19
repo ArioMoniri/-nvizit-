@@ -854,6 +854,11 @@ What the API sends the booth for each line the host speaks:
 - `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
   `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
+- `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
+  (a paediatric visit, owner decision 75). Clips stay keyed by the hash of the spoken text, so a parent or child
+  wording has its own clip once one is rendered and is spoken live (or shown as text) until then. For
+  `audience: child` the booth plays at `child.voice_rate` (1.0) instead of `voice.rate_default`, pitch kept,
+  unless the patient picked a rate.
 - `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
   has a lip-synced video; the booth plays the generic loop for the state.
 - Barge-in (`voice.barge_in`): when the patient starts to speak or taps, audio and video stop at once with a
@@ -944,10 +949,16 @@ and the database connection are needed before the table can be read.
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
+| `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
+| `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
+| `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
+| `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
-`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+`research.enabled` is true only with `research.retention_days` set; `child.min_age` is not above
+`child.playful_max_age`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
@@ -980,6 +991,17 @@ endpoint; `cloud`; `on_prem`; `off`). `media.daily_cap.voice_chars` and `media.d
 a paid provider is sent in one day (Europe/Istanbul). `followup.blocked_items` lists the questions after which
 the model may not phrase a follow-up of its own, one `<department>/<item id>` per entry; the catalogue's
 per-question switch edits it, and the follow-up lane must skip a listed question.
+
+Who answers in a paediatric visit (owner decision 75; `docs/contracts/api.md`, "Who answers in a paediatric
+visit"): `child.mode_enabled` is off by default in every profile, so no session changes until it is switched on.
+With it on, a visit in a child pack starts with the choice "Soruları kim yanıtlayacak?". The child option is
+offered from `child.min_age`; the playful presentation runs up to `child.playful_max_age` and is restrained above
+it; `child.confirm_with_parent` asks a parent to confirm the child's red-flag, medicine and allergy answers
+before the session finishes; `child.voice_rate` is the speaking rate for a child (1.0, not the default 1.2;
+pitch kept). The child option also needs an approved child wording
+(`content/overlays/answerer_wording_tr.yaml`). Child mode sets its own celebrations level (playful `full` with
+the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the stage layer's
+`celebrations.level` only to obey an `off`, and treats the key as absent where this registry has none.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -1075,7 +1097,12 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.video.provider": "auto",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
-  "followup.blocked_items": []
+  "followup.blocked_items": [],
+  "child.mode_enabled": false,
+  "child.min_age": 6,
+  "child.playful_max_age": 12,
+  "child.confirm_with_parent": true,
+  "child.voice_rate": 1.0
 }
 ```
 

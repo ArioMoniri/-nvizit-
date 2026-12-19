@@ -207,3 +207,25 @@ them. What holds whatever the context and the model say:
   outside the span and the frames; the confirmed answers reach the note and the story only as template-only
   facts of the class `previous_context`.
 - **No text outside the row.** Audit rows, metrics and logs carry offsets, hashes, codes and counts.
+
+## Who answers in a paediatric visit (RB-47, 2026-12-19)
+
+Owner decision 75: in a child pack a parent or the child answers; the words differ, nothing else does.
+
+- **Answerer-blind rules (P1, P2, P6, P7).** Rules, red flags, thresholds, option values and question order are
+  identical for every answerer: the engine reads `answerer_set` for wording only. Property test
+  `packages/protocols/tests/properties/test_p16_answerer_blind.py` replays every generated session with a parent,
+  a child and switches in the middle and compares the clinical state.
+- **P11 (verbatim text).** A parent or child wording is used only from an overlay with `approved: true` and a
+  sign-off record, only while its words hash to the value recorded at sign-off (`approved_sha256`) and only for
+  the exact signed text it rewords (`source_sha256`). An unapproved draft or an edit after the sign-off never
+  reaches a session; the child option is not offered without an approved child wording. The shipped Turkish
+  wordings are signed (clinician, 2026-12-19).
+- **RED.** The RED script is the signed one; the RED core is adult wording addressed to the parent. Nothing
+  playful is on a red-flag question, and no reward or section-complete moment shows once a red-flag fact was told.
+- **Child-reported.** A child's answer to a red-flag item, a RED-rule input, a medicine, allergy or dose item or a
+  numeric item is marked for the doctor; with `child.confirm_with_parent` a parent confirms or corrects the
+  red-flag, medicine and allergy answers before the summary can be approved.
+- **P15.** The choice and every switch are events in the log; replay gives the same wording and the same `by` on
+  each answer. Settings are read by the API, never by the engine.
+
