@@ -158,6 +158,7 @@ from onvizit_api import (
     languages,
     list_capture,
     medlog,
+    previsit_flow,
     research,
     site_localise,
     staff_view,
@@ -522,6 +523,9 @@ class BoothService:
         return False
 
     async def known_identifiers(self, db: AsyncSession, loaded: Loaded) -> list[str]:
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW and self.s.previsit is not None:
+            # Flow 2: the names and numbers live on the pre-visit row only, never in the vault.
+            return await self.s.previsit.identifiers(db, loaded)
         ref = loaded.events[0].payload.get("identity_ref")
         if not ref:
             return []
@@ -1828,12 +1832,22 @@ class BoothService:
         # projection's ``red``) is written in the request that decided RED, before anything else is
         # asked: the RED core below never delays it (owner instruction 2026-12-12).
         await self.medlog_triage(db, loaded, triage_before)
-        await self.story_red_flag_alert(db, loaded)
+        flow2 = self.s.previsit if previsit_flow.flow_of(loaded) == previsit_flow.FLOW else None
+        if flow2 is not None:
+            # The pod (owner decision): a RED rule only latches the row's red value, in this very
+            # transaction. No staff alert, no RED screen, no core: the interview goes on to its end.
+            await flow2.latch_red(db, loaded)
+        else:
+            await self.story_red_flag_alert(db, loaded)
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
+        if flow2 is not None:
+            # Once the questions are done the pre-visit row is written, and again whenever what it
+            # holds changed. A failed write is recorded and retried; the session goes on.
+            await flow2.checkpoint(self, db, loaded)
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
@@ -2242,6 +2256,9 @@ class BoothService:
                 "text_sha256": {s: text_sha256[s] for s in wanted},
             },
         )
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW and self.s.previsit is not None:
+            # The department and what else the appointment gave are never asked.
+            await self.s.previsit.enter_interview(self, db, loaded)
         return await self.finish(db, loaded, triage_before, screen_before)
 
     async def withdraw_consent(
@@ -4940,7 +4957,15 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red_core", "red"}:
+        # "story" is a screen of flow 2 only: a fact corrected while the story is read back.
+        if get(loaded.state, "screen") not in {
+            "narrative",
+            "confirm",
+            "question",
+            "red_core",
+            "red",
+            "story",
+        }:
             raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
         answers = to_plain(get(loaded.state, "answers")) or {}
         if item_id not in answers:
@@ -6540,6 +6565,8 @@ class BoothService:
             before = triage_of(loaded.state), get(loaded.state, "screen")
             if not _terminal_recorded(loaded):
                 record_terminal(loaded, "abandoned")
+            if self.s.previsit is not None:
+                await self.s.previsit.close(self, db, loaded)
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         if not any(e.type == "research_consented" for e in loaded.events):

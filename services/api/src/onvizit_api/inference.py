@@ -51,6 +51,7 @@ class InferenceClient:
         rank_plan_deadline_ms: int = 15000,
         sweep_deadline_ms: int = 4000,
         text_deadline_ms: int = 90000,
+        icd_deadline_ms: int = 60000,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
@@ -62,6 +63,8 @@ class InferenceClient:
         self.sweep_deadline_ms = sweep_deadline_ms
         # The note and the story are background work: a model call with retries, then the judge.
         self.text_deadline_ms = text_deadline_ms
+        # The ICD council: seats, the table check and one verify call per kept code. Nobody waits for it.
+        self.icd_deadline_ms = icd_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
 
@@ -425,6 +428,43 @@ class InferenceClient:
     ) -> LaneResult:
         """The patient story from the confirmed facts of ``sheet`` (patient voice)."""
         return await self._text("story", session_id, sheet, identifiers, judge_votes, force_template)
+
+    async def icd(
+        self,
+        session_id: uuid.UUID,
+        facts: list[dict[str, Any]],
+        identifiers: list[str],
+        *,
+        age_years: int | None = None,
+        sex: str | None = None,
+        enabled: bool | None = None,
+        seats: int | None = None,
+        quorum: int | None = None,
+        max_suggestions: int | None = None,
+    ) -> LaneResult:
+        """ICD-10 and ICD-11 suggestions for the doctor from the confirmed ``facts`` of this visit (the
+        block of docs/contracts/onprem-v1.md section 11 under ``icd_suggestions``). The ``icd.*``
+        settings in force travel with the request; ``identifiers`` only for the scrubber."""
+        body = {
+            "session_id": str(session_id),
+            "facts": facts,
+            "age_years": age_years,
+            "sex": sex,
+            "enabled": enabled,
+            "seats": seats,
+            "quorum": quorum,
+            "max_suggestions": max_suggestions,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "summary",
+            "/internal/icd",
+            body,
+            self.icd_deadline_ms,
+            {"kind": "icd", "facts_sha256": hash_obj(facts)},
+            metric_lane="icd",
+        )
 
     async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
         """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id

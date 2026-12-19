@@ -140,6 +140,15 @@ async def app(app_factory):
     return app_factory()
 
 
+@pytest_asyncio.fixture
+async def pod_factory(db_url: str, raw_dsn: str, tmp_path: Any, issuer: IssuerDouble):
+    """The API in the on-prem profile with the real engine and packs (tests/pod.py)."""
+    from tests.pod import pods
+
+    async for make in pods(db_url, raw_dsn, tmp_path, issuer):
+        yield make
+
+
 class DrainingTransport(httpx.ASGITransport):
     """Before each test request, deliver MEDLOG records the inference double queued (the real
     inference service posts them to /internal/medlog right after each lane call)."""

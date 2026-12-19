@@ -35,7 +35,13 @@ ONLY_TEN = {
     "fact_ids": ["hypertension"],
 }
 ONLY_ELEVEN = PAIRED | {"icd10": None, "mapped": False, "side": ""}
-COUNCIL = {"seats": 3, "answered": 3, "quorum": 2, "run_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f", "tally": []}
+COUNCIL = {
+    "seats": 3,
+    "answered": 3,
+    "quorum": 2,
+    "run_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f",
+    "tally": [],
+}
 
 
 def block(*items: dict[str, Any], tables: dict[str, str] | None = None) -> dict[str, Any]:

@@ -68,6 +68,7 @@ __all__ = [
     "checkpoint_head",
     "create_or_bind",
     "erase_person",
+    "find_for_appointment",
     "find_for_day",
     "history",
     "read",
@@ -158,6 +159,8 @@ class RowSummary:
     written_at: datetime | None
     parts: tuple[str, ...]
     has_context: bool
+    #: The session bound to the row, if any. For the booth's own use; never sent to a screen.
+    session_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -411,9 +414,16 @@ async def find_for_day(db: AsyncSession, tc: str, on: date) -> list[RowSummary]:
             written_at=r.written_at,
             parts=_filled_parts(r.content_json),
             has_context=_has_context(r.previous_context),
+            session_id=r.session_id,
         )
         for r in rows
     ]
+
+
+async def find_for_appointment(db: AsyncSession, tc: str, appointment_id: str, on: date) -> RowSummary | None:
+    """The row of one appointment of that person on that day, or None: what a session is about to be
+    bound to, with the session that holds it now."""
+    return next((r for r in await find_for_day(db, tc, on) if r.appointment_id == appointment_id), None)
 
 
 async def create_or_bind(

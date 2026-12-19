@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -24,6 +24,9 @@ from onvizit_api.rank_planner import RankPlanner
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
 from onvizit_api.vault import PiiVault, ProviderKeyStore
+
+if TYPE_CHECKING:
+    from onvizit_api.previsit_flow import PrevisitFlow
 
 
 @dataclass
@@ -55,3 +58,6 @@ class Services:
     checkpoints: CheckpointJob | None = None
     # Local admin accounts and sessions; only in the on-prem profile (no identity server).
     local_auth: LocalAuth | None = None
+    # Flow 2 (sessions from a lookup ticket, the pre-visit row); set by create_app in every profile,
+    # and it refuses to start a session outside the on-prem profile.
+    previsit: PrevisitFlow | None = None

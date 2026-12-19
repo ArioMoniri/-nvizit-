@@ -1,0 +1,659 @@
+"""The pod's flow, end to end at the API (docs/contracts/onprem-v1.md, sections 3, 5.4, 10, 11):
+lookup with the stand-in appointment server → session from the ticket → the whole interview with the
+real engine and the signed packs → the story decision → the pre-visit row as the owner's service
+reads it with SQL.
+
+Every identity is generated at run time. The tests compare codes, booleans, counts and digests."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from typing import Any
+
+import jsonschema
+import pytest
+import referencing
+from onvizit_devtools.identities import IdentityGenerator
+from onvizit_protocols import PackRegistry, SessionEngine, form_schema
+from onvizit_protocols.form_maps import FormMapRegistry
+from onvizit_protocols.icd_import import WHO_CITATION
+
+from onvizit_api import previsit_flow, previsit_output
+from onvizit_api.app import create_app
+from onvizit_api.canonical import canonical_json, sha256_hex
+from onvizit_api.consent import HEALTH_DATA
+from tests import flows
+from tests.conftest import client_for, make_settings
+from tests.pod import PACKS, ROOT, SCHEMAS, PodInference, case, today
+from tests.stubs import network
+
+pytestmark = pytest.mark.integration
+
+ELEVEN = re.compile(r"\d{11}")
+RED_ITEM = "blood_vomit_stool"  # a red-flag question every dahiliye interview asks
+
+
+def gen() -> IdentityGenerator:
+    return IdentityGenerator(seed=1907)
+
+
+def validator(version: str) -> jsonschema.Draft202012Validator:
+    resources = [
+        (schema["$id"], referencing.Resource.from_contents(schema))
+        for schema in (json.loads(path.read_text(encoding="utf-8")) for path in SCHEMAS.glob("*.json"))
+    ]
+    maps = FormMapRegistry.load(ROOT / "content" / "forms")
+    return jsonschema.Draft202012Validator(
+        form_schema.content_schema(maps.by_version(version)),
+        registry=referencing.Registry().with_resources(resources),
+        format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER,
+    )
+
+
+def content_of(row: Any) -> dict[str, Any]:
+    return json.loads(row["content_json"])
+
+
+# ── 1. a session from a lookup ticket ───────────────────────────────────────────────────────────────
+
+
+async def test_the_session_is_bound_to_the_chosen_appointment_and_asks_nothing_the_appointment_gave(
+    pod_factory,
+) -> None:
+    one = case(gen(), "dahiliye", age=47, sex="F")
+    pod = pod_factory(one)
+    found = await pod.lookup(one.person.tc)
+    r = await pod.session(found["lookup_id"])
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["resumed"] is False and body["state"]["screen"] == "consent"
+    assert not ELEVEN.search(r.text) and one.person.last_name not in r.text
+    sid = body["session_id"]
+    row = await pod.row(one.person.tc)
+    assert (row["status"], row["revision"], str(row["session_id"])) == ("in_progress", 0, sid)
+    assert (row["department_code"], row["department"], row["doctor"]) == (
+        "dahiliye",
+        "Dahiliye",
+        one.appointments[0].doctor_name,
+    )
+    assert row["appointment_id"] == one.appointments[0].appointment_id and row["visit_date"] == today()
+    identifiers = json.loads(row["identifiers"])
+    assert identifiers["patient"]["age_years"] == 47 and identifiers["patient"]["sex"] == "F"
+
+    state = await pod.consent(sid)
+    # The department is the appointment's: no department screen, and age and sex are already answers.
+    assert state["screen"] == "narrative" and state["department"]["code"] == "dahiliye"
+    state = await pod.drive(sid, await pod.narrate(sid))
+    assert state["screen"] == "story"
+    assert not {"age_years", "sex"} & set(pod.asked)
+    # Nothing the patient is shown holds a red or a level.
+    assert state["red"] is None and state["red_core"] is None
+
+    events = await pod.fetch("SELECT type, payload::text AS p FROM events WHERE session_id = $1", sid)
+    start = json.loads(next(e["p"] for e in events if e["type"] == "session_started"))
+    assert start["flow"] == 2 and start["previsit_id"] == str(row["id"])
+    assert start["department_booked"] == "dahiliye" and "identity_ref" not in start
+    for e in events:
+        assert one.person.tc not in e["p"] and one.person.last_name not in e["p"]
+        assert one.appointments[0].appointment_id not in e["p"]
+    vault = await pod.fetch("SELECT kind FROM pii_vault WHERE session_id = $1", sid)
+    assert "identity" not in {v["kind"] for v in vault}
+
+
+async def test_a_department_without_a_pack_uses_the_general_pack_and_keeps_the_requested_code(
+    pod_factory,
+) -> None:
+    from tests.pod import appointment, person
+
+    g = gen()
+    odd = type(case(g, "dahiliye"))(
+        scenario="single",
+        person=person(g, age=52, sex="M"),
+        appointments=(appointment(g, "algoloji", "Algoloji"),),
+    )
+    pod = pod_factory(odd)
+    sid, state = await pod.interview(odd.person.tc)
+    assert state["screen"] == "story"
+    row = await pod.row(odd.person.tc)
+    assert (row["department_code"], row["department"]) == ("genel", "Algoloji")
+    assert content_of(row)["_onvizit"]["pack"]["requested"] == "algoloji"
+
+
+async def test_two_appointments_of_one_day_are_two_rows_and_two_sessions(pod_factory) -> None:
+    two = case(gen(), "dahiliye", "kadin_dogum", age=33, sex="F")
+    pod = pod_factory(two)
+    found = await pod.lookup(two.person.tc)
+    assert [a["choice_id"] for a in found["appointments"]] == ["c1", "c2"]
+    first = (await pod.session(found["lookup_id"], "c1")).json()["session_id"]
+    second = (await pod.session(found["lookup_id"], "c2")).json()["session_id"]
+    assert first != second
+    rows = await pod.fetch("SELECT session_id::text AS s, department_code FROM previsit_record ORDER BY 2")
+    assert [(r["s"], r["department_code"]) for r in rows] == [(first, "dahiliye"), (second, "kadin_dogum")]
+
+
+async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    found = await pod.lookup(one.person.tc)
+    first = (await pod.session(found["lookup_id"])).json()
+    again = await pod.session(found["lookup_id"])
+    assert again.status_code == 201 and again.json()["resumed"] is True
+    assert again.json()["session_id"] == first["session_id"]
+    # Another kiosk: its own lookup, then the same appointment while the first session is live.
+    other = {"X-Forwarded-For": "10.0.0.7"}
+    r = await pod.client.post("/api/v1/booth/lookup", json={"tc": one.person.tc}, headers=other)
+    assert r.status_code == 200
+    r = await pod.client.post(
+        "/api/v1/booth/sessions",
+        json={"lookup_id": r.json()["lookup_id"], "choice_id": "c1", "confirmed": True},
+        headers=other,
+    )
+    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_busy"
+    assert len(await pod.fetch("SELECT 1 FROM previsit_record")) == 1
+
+
+async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_screen_are_refused(
+    pod_factory,
+) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    found = await pod.lookup(one.person.tc)
+    url, ticket = "/api/v1/booth/sessions", {"lookup_id": found["lookup_id"]}
+    r = await pod.client.post(url, json=ticket | {"choice_id": "c1", "confirmed": False})
+    assert r.status_code == 422
+    # The staff-started body of the cloud profile means nothing on the pod.
+    r = await pod.client.post(url, json={"first_name": "Deneme", "last_name": "Hasta", "protocol_no": "P-1"})
+    assert r.status_code == 422
+    r = await pod.client.post(url, json=ticket | {"choice_id": "c9", "confirmed": True})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "choice_unknown"
+    r = await pod.client.post(
+        url, json=ticket | {"choice_id": "c1", "confirmed": True}, headers={"X-Forwarded-For": "10.0.0.9"}
+    )
+    assert r.status_code == 410 and r.json()["error"]["code"] == "lookup_expired"
+    assert await pod.fetch("SELECT 1 FROM previsit_record") == []
+    assert await pod.fetch("SELECT 1 FROM events") == []
+
+
+async def test_a_filled_row_needs_restart_and_restart_writes_a_new_revision(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    sid, state = await pod.interview(one.person.tc)
+    assert (await pod.row(one.person.tc))["revision"] == 1
+    found = await pod.lookup(one.person.tc)
+    assert found["appointments"][0]["existing"]["status"] == "filled"
+    r = await pod.session(found["lookup_id"])
+    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists"
+    sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+    assert sid2 != sid and state["screen"] == "story"
+    kinds = [
+        (r["revision"], r["change_kind"], str(r["session_id"])) for r in await pod.revisions(one.person.tc)
+    ]
+    assert kinds == [(1, "initial", sid), (2, "restart", sid2)]
+
+
+async def test_the_cloud_profile_has_no_session_from_a_ticket(app_factory, staff_headers) -> None:
+    app = app_factory()
+    async with client_for(app) as client:
+        # A ticket body is not a way in: the path is the staff-started one, with its own body and token.
+        ticket = {"lookup_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c", "choice_id": "c1", "confirmed": True}
+        staff_body = {"first_name": "Deneme", "last_name": "Hasta", "protocol_no": "P-000001"}
+        assert (await client.post("/api/v1/booth/sessions", json=ticket)).status_code == 422
+        r = await client.post("/api/v1/booth/sessions", json=ticket, headers=staff_headers)
+        assert r.status_code == 422
+        assert (await client.post("/api/v1/booth/sessions", json=staff_body)).status_code == 401
+        paths = (await client.get("/openapi.json")).json()["paths"]
+        assert not [p for p in paths if p.endswith("/story") or p.endswith("/story/decision")]
+        start = paths["/api/v1/booth/sessions"]["post"]["requestBody"]["content"]["application/json"]
+        assert start["schema"]["$ref"].endswith("/StartSession")
+        # Today's start is as it was: staff sign-in, the staff-started flow, no pre-visit row.
+        sid = await flows.start(client, staff_headers)
+        state = await flows.give_consent(client, sid)
+        assert state["screen"] == "department"
+        r = await client.get(f"/api/v1/sessions/{sid}/story")
+        assert r.status_code == 404
+
+
+# ── 2. red ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+async def test_red_is_latched_with_the_answer_and_the_interview_goes_on(pod_factory, caplog) -> None:
+    one = case(gen(), "dahiliye", age=61, sex="M")
+    pod = pod_factory(one)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(sid, await pod.narrate(sid), until=RED_ITEM)
+    assert state["question"]["item_id"] == RED_ITEM
+    assert (await pod.row(one.person.tc))["red"] is False
+    state = await pod.answer(sid, RED_ITEM, "yes", 900)
+    # The row is red at once, in the transaction of that answer; nothing written yet.
+    row = await pod.row(one.person.tc)
+    assert row["red"] is True and row["red_at"] is not None and row["status"] == "in_progress"
+    # The patient's screen is the next question: no RED screen, no notice, no stop.
+    assert state["screen"] == "question" and state["red"] is None and state["red_core"] is None
+    assert state["staff_call"] is None and state["can_finish_early"] in (True, False)
+    before = len(pod.asked)
+    state = await pod.drive(sid, state)
+    assert state["screen"] == "story" and len(pod.asked) > before
+    # No staff alert of any kind was written.
+    alerts = await pod.fetch(
+        "SELECT 1 FROM events WHERE session_id = $1 AND type IN"
+        " ('story_red_flag_alerted', 'red_core_started', 'staff_called', 'red_acknowledged')",
+        sid,
+    )
+    assert alerts == []
+    assert await pod.fetch("SELECT 1 FROM medlog WHERE session_id = $1 AND lane = 'triage'", sid) == []
+    row = await pod.row(one.person.tc)
+    content = content_of(row)
+    red = content["_onvizit"]["red"]
+    assert row["status"] == "filled" and row["red"] is True and red["value"] is True
+    assert [s["kind"] for s in red["sources"]] == ["rule"] * len(red["sources"]) and red["sources"]
+    assert all(s["rule_id"] and s["label_tr"] for s in red["sources"])
+    assert 'data-red="true"' in row["html"]
+    # Corrected afterwards: red stays, in the column, in the JSON and on the page.
+    r = await pod.client.put(
+        f"/api/v1/sessions/{sid}/answers/{RED_ITEM}", json={"value": "no", "mode": "typed", "client_ts": "c1"}
+    )
+    assert r.status_code == 200, r.text
+    row = await pod.row(one.person.tc)
+    assert row["red"] is True and content_of(row)["_onvizit"]["red"]["value"] is True
+    assert row["revision"] == 2 and 'data-red="true"' in row["html"]
+
+
+async def test_the_same_answer_ends_the_questions_in_the_cloud_profile(
+    db_url, tmp_path, issuer, inference, staff_headers
+) -> None:
+    registry = PackRegistry.load(PACKS)
+    net = network(issuer, inference)
+    app = create_app(
+        make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False),
+        engine=SessionEngine(registry),
+        registry=registry,
+        http_client=net,
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    try:
+        async with client_for(app) as client:
+            sid = await flows.start(client, staff_headers)
+            await flows.give_consent(client, sid)
+            await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+            r = await client.post(
+                f"/api/v1/sessions/{sid}/narrative",
+                json={"text": "Ağrım var.", "source": "typed", "done": True},
+            )
+            from tests.pod import drive
+
+            state = await drive(client, sid, r.json(), until=RED_ITEM)
+            assert state["question"]["item_id"] == RED_ITEM
+            r = await client.post(
+                f"/api/v1/sessions/{sid}/answers",
+                json={"item_id": RED_ITEM, "value": "yes", "mode": "typed", "client_ts": "red"},
+            )
+            state = r.json()
+            assert state["screen"] in ("red", "red_core") and state["red"] is not None
+        async with app.state.services.sessionmaker() as db:
+            from sqlalchemy import text
+
+            assert (await db.execute(text("SELECT count(*) FROM previsit_record"))).scalar_one() == 0
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+
+
+# ── 3, 5, 8. the row, for three departments ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("department", "age", "sex", "red"),
+    [("dahiliye", 58, "M", True), ("kadin_dogum", 31, "F", False), ("pediatri", 8, "F", False)],
+)
+async def test_a_finished_interview_is_the_row_the_contract_describes(
+    pod_factory, department: str, age: int, sex: str, red: bool
+) -> None:
+    one = case(gen(), department, age=age, sex=sex)
+    pod = pod_factory(one, inference=PodInference(texts="lane"))
+    await pod.enable_icd()
+    sid, state = await pod.interview(one.person.tc, answers={RED_ITEM: "yes"} if red else None)
+    assert state["screen"] == "story"
+    assert not {"age_years", "sex"} & set(pod.asked)
+    story = (await pod.story(sid)).json()
+    r = await pod.decide(sid, story["story_sha256"])
+    assert r.status_code == 200 and r.json()["screen"] == "done"
+    await pod.settle()
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
+
+    row = await pod.row(one.person.tc)
+    content = content_of(row)
+    assert (row["status"], row["department_code"], row["red"]) == ("filled", department, red)
+    assert row["written_on"] == today() and row["written_at"] is not None
+    assert content["form_map_version"] == "muayene-1"
+    assert sorted(e.message for e in validator("muayene-1").iter_errors(content)) == []
+    extras = content["_onvizit"]
+    assert extras["pack"]["department"] == department and "requested" not in extras["pack"]
+    assert extras["red"]["value"] is red and bool(extras["red"]["sources"]) is red
+    assert extras["note"]["prompt"] == "note.v1"  # the model lane's text, not the API's fallback
+    assert extras["used_previous_context"] is False and extras["language"] == "tr"
+    assert content["frmnewcomplaint"]["complaintdefination"] and content["frmnewcomplaint"]["9900_TC"]
+    # The diagnosis block of the form is never filled: the suggestions stay in ``_onvizit``.
+    assert content["diagnosisPopup_TaniEkle"]["rows"] == []
+    assert content["diagnosisPopup_TaniEkle"]["hdnPatientDiagnosisCode"] == ""
+
+    # The patient story and its approval.
+    assert row["patient_story"] == story["text"] and row["patient_story_approved_at"] is not None
+    assert extras["approval"] == {
+        "story_approved": True,
+        "approved_at": row["patient_story_approved_at"].isoformat(),
+        "story_sha256": story["story_sha256"],
+    }
+
+    # ICD: both systems, from the synthetic tables, as suggestions, in the JSON and on the page.
+    icd = extras["icd_suggestions"]
+    assert (icd["status"], icd["kind"]) == ("ok", "suggestion")
+    assert set(icd["tables"]) == {"icd10", "icd11"}
+    item = icd["items"][0]
+    assert item["mapped"] is True and item["icd10"]["code"] == "R07.4"
+    assert item["icd11"]["uri"].startswith("http://id.who.int/icd/") and item["icd11"]["title"]
+    html = row["html"]
+    assert 'data-block="icd"' in html and "Öneri: hekim onayı gerekir" in html and WHO_CITATION in html
+    assert f'data-code="{item["icd10"]["code"]}"' in html and f'data-code="{item["icd11"]["code"]}"' in html
+    assert item["icd11"]["uri"] in html
+    assert ('data-red="true"' in html) is red
+    # The page is of this content, shows who the patient is and never the TC.
+    assert previsit_output.page_content_sha256(html) == sha256_hex(canonical_json(content))
+    assert (
+        one.person.last_name in html
+        and one.person.tc not in html
+        and one.person.tc not in row["content_json"]
+    )
+    assert f'<div data-header="age"><dt>Yaş</dt><dd>{age}</dd>' in html
+
+    # The history: every revision whole, the head equal to the last one.
+    revisions = await pod.revisions(one.person.tc)
+    assert [r["revision"] for r in revisions] == list(range(1, len(revisions) + 1)) and len(revisions) >= 2
+    assert revisions[0]["change_kind"] == "initial" and row["revision"] == revisions[-1]["revision"]
+    assert revisions[-1]["content_sha256"].strip() == sha256_hex(canonical_json(content))
+    # What the lane was asked: confirmed facts with neutral ids, the settings, never a name or the TC.
+    asked = pod.inference.icd_requests[-1]
+    assert asked["enabled"] is True and (asked["seats"], asked["quorum"]) == (3, 2)
+    assert (asked["age_years"], asked["sex"]) == (age, sex)
+    assert all(f["status"] == "confirmed" and f["origin"] == "visit" for f in asked["facts"])
+    assert one.person.tc not in json.dumps(asked) and "age_years" not in [
+        f["id"] for f in asked["facts"] if f["role"] == "complaint"
+    ]
+    # The owner's read of section 3.5 works on the row.
+    read = await pod.fetch(
+        "SELECT red, content_json -> 'frmnewcomplaint' ->> 'complaintdefination' AS yakinma,"
+        " content_json -> '_onvizit' -> 'icd_suggestions' -> 'items' AS icd, html"
+        " FROM previsit_record WHERE tc = $1 AND appointment_id = $2",
+        one.person.tc,
+        one.appointments[0].appointment_id,
+    )
+    assert read[0]["red"] is red and read[0]["yakinma"] and json.loads(read[0]["icd"])
+
+
+async def test_icd11_only_tables_give_icd11_entries_only(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one, inference=PodInference(icd="icd11"))
+    await pod.enable_icd()
+    await pod.interview(one.person.tc)
+    await pod.settle()
+    row = await pod.row(one.person.tc)
+    icd = content_of(row)["_onvizit"]["icd_suggestions"]
+    assert set(icd["tables"]) == {"icd11"}
+    assert [(i["icd10"], i["mapped"]) for i in icd["items"]] == [(None, False)]
+    assert 'data-system="icd11"' in row["html"] and 'data-system="icd10"' not in row["html"]
+    assert WHO_CITATION in row["html"]
+
+
+@pytest.mark.parametrize("mode", ["switched_off", "off", "bad", "no_ai_consent"])
+async def test_icd_off_or_unavailable_is_no_section_and_no_error(pod_factory, mode: str) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(
+        one, inference=PodInference(icd="paired" if mode in ("switched_off", "no_ai_consent") else mode)
+    )
+    if mode != "switched_off":
+        await pod.enable_icd()
+    scopes = [HEALTH_DATA] if mode == "no_ai_consent" else None
+    sid, state = await pod.interview(one.person.tc, scopes=scopes)
+    assert state["screen"] == "story"
+    await pod.settle()
+    row = await pod.row(one.person.tc)
+    icd = content_of(row)["_onvizit"]["icd_suggestions"]
+    assert icd == {
+        "status": "disabled" if mode == "switched_off" else "unavailable",
+        "kind": "suggestion",
+        "items": [],
+    }
+    assert 'data-block="icd"' not in row["html"] and row["status"] == "filled"
+    assert bool(pod.inference.icd_requests) is (mode in ("off", "bad"))
+    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
+
+
+# ── 3. texts within the deadline, retries ───────────────────────────────────────────────────────────
+
+
+async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    slow = PodInference(texts="slow", text_delay_s=5.0)
+    pod = pod_factory(one, inference=slow, previsit_text_deadline_s=0.2)
+    sid, state = await pod.interview(one.person.tc)
+    assert state["screen"] == "story"
+    note = content_of(await pod.row(one.person.tc))["_onvizit"]["note"]
+    assert (note["mode"], note["prompt"]) == ("template", "none")
+    assert (await pod.story(sid)).json()["text"]
+
+
+async def test_without_ai_consent_no_text_lane_is_called(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one, inference=PodInference(texts="lane"))
+    await pod.interview(one.person.tc, scopes=[HEALTH_DATA])
+    assert not {"/internal/note", "/internal/story", "/internal/icd"} & set(pod.inference.paths())
+    assert content_of(await pod.row(one.person.tc))["_onvizit"]["note"]["prompt"] == "none"
+
+
+async def test_the_same_request_again_writes_no_second_revision(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    sid, _ = await pod.interview(one.person.tc)
+    for _ in range(3):
+        assert (await pod.client.get(f"/api/v1/sessions/{sid}/state")).status_code == 200
+        assert (await pod.story(sid)).status_code == 200
+    assert await pod.services.previsit.retry_pending() == 0
+    assert [r["revision"] for r in await pod.revisions(one.person.tc)] == [1]
+
+
+async def test_a_correction_and_a_background_write_at_once_do_not_block_each_other(pod_factory) -> None:
+    """A request (the session's log, then the row) and a background write (the ICD suggestions arriving,
+    a retry) take their locks in the same order: neither is refused, and nothing is left to retry."""
+    import asyncio
+
+    from onvizit_api.booth_service import BoothService
+
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    await pod.enable_icd()
+    sid, _ = await pod.interview(one.person.tc)
+    flow, svc = pod.services.previsit, BoothService(pod.services)
+
+    async def background() -> None:
+        async with pod.services.sessionmaker() as db, db.begin():
+            loaded = await svc.load(db, uuid.UUID(sid))
+            await flow.checkpoint(svc, db, loaded)
+
+    for n in range(6):
+        put = pod.client.put(
+            f"/api/v1/sessions/{sid}/answers/chief_complaint",
+            json={"value": f"Düzeltme {n}: sırtım ağrıyor.", "mode": "typed", "client_ts": f"fix-{n}"},
+        )
+        answers = await asyncio.gather(put, background(), background())
+        assert answers[0].status_code == 200, answers[0].text
+    await pod.settle()
+    assert await pod.fetch("SELECT 1 FROM events WHERE type = 'previsit_write_failed'") == []
+    health = (await pod.client.get("/healthz/profile")).json()
+    assert (health["previsit_write"], health["previsit_pending"]) == ("ok", "0")
+    row = await pod.row(one.person.tc)
+    revisions = await pod.revisions(one.person.tc)
+    assert row["revision"] == len(revisions) >= 7
+    assert "Düzeltme 5" in content_of(row)["frmnewcomplaint"]["complaintdefination"]
+    assert content_of(row)["_onvizit"]["icd_suggestions"]["status"] == "ok"
+
+
+async def test_a_failed_write_keeps_the_session_and_is_written_by_the_retry(
+    pod_factory, monkeypatch, caplog
+) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    real = previsit_output.write_output
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(f"disk full while writing {one.person.tc} {one.person.last_name}")
+
+    monkeypatch.setattr(previsit_output, "write_output", broken)
+    with caplog.at_level(logging.INFO):
+        sid, state = await pod.interview(one.person.tc)
+    # The patient's session is where it would be: the story is ready to be read back.
+    assert state["screen"] == "story" and (await pod.story(sid)).status_code == 200
+    row = await pod.row(one.person.tc)
+    assert (row["status"], row["revision"], row["content_json"]) == ("in_progress", 0, None)
+    health = (await pod.client.get("/healthz/profile")).json()
+    assert (health["previsit_write"], health["previsit_pending"], health["previsit_last"]) == (
+        "pending",
+        "1",
+        "write_error",
+    )
+    assert health["form_map"] == "muayene-1"
+    for record in caplog.records:
+        assert one.person.tc not in record.getMessage() and one.person.last_name not in record.getMessage()
+    failed = await pod.fetch(
+        "SELECT payload::text AS p FROM events WHERE session_id = $1 AND type = 'previsit_write_failed'", sid
+    )
+    assert failed and all(json.loads(f["p"]) == {"code": "write_error"} for f in failed)
+
+    monkeypatch.setattr(previsit_output, "write_output", real)
+    assert await pod.services.previsit.retry_pending() == 1
+    row = await pod.row(one.person.tc)
+    assert (row["status"], row["revision"]) == ("filled", 1)
+    health = (await pod.client.get("/healthz/profile")).json()
+    assert (health["previsit_write"], health["previsit_pending"]) == ("ok", "0")
+    assert await pod.services.previsit.retry_pending() == 0
+    metrics = (await pod.client.get("/metrics")).text
+    assert 'onvizit_api_previsit_writes_total{outcome="write_error"}' in metrics
+    assert 'onvizit_api_previsit_writes_total{outcome="ok"}' in metrics
+    assert one.person.tc not in metrics and one.person.last_name not in metrics
+    labels = set(re.findall(r"onvizit_api_previsit_[a-z_]+\{([^}]*)\}", metrics))
+    assert all(re.fullmatch(r'[a-z]+="[a-z0-9_]+"', label) for label in labels), labels
+
+
+# ── 4. the story: read back, corrected, approved ────────────────────────────────────────────────────
+
+
+async def test_the_story_is_read_back_only_when_ready_and_holds_no_note_code_or_red(pod_factory) -> None:
+    one = case(gen(), "dahiliye", age=58, sex="M")
+    pod = pod_factory(one)
+    await pod.enable_icd()
+    sid, state = await pod.begin(one.person.tc)
+    r = await pod.story(sid)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "story_not_ready"
+    state = await pod.drive(sid, await pod.narrate(sid), {RED_ITEM: "yes"})
+    await pod.settle()
+    r = await pod.story(sid)
+    assert r.status_code == 200
+    story = r.json()
+    assert set(story) == {
+        "session_id",
+        "language",
+        "story_sha256",
+        "text",
+        "sentences",
+        "decision",
+        "can_decide",
+    }
+    assert story["text"] == " ".join(s["text"] for s in story["sentences"])
+    assert story["story_sha256"] == sha256_hex(story["text"].encode())
+    assert story["decision"] is None and story["can_decide"] is True
+    assert all(s["fact_ids"] for s in story["sentences"])
+    row = await pod.row(one.person.tc)
+    assert row["patient_story"] == story["text"] and row["patient_story_approved_at"] is None
+    note = content_of(row)["frmnewcomplaint"]["9900_TC"]
+    assert note not in r.text and "R07.4" not in r.text and "red" not in r.text.lower().replace("story", "")
+    for response in (state, story):
+        assert "icd" not in json.dumps(response).lower()
+
+
+async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    sid, state = await pod.interview(one.person.tc)
+    heard = (await pod.story(sid)).json()
+    r = await pod.decide(sid, "0" * 64)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "story_changed"
+    # A fact corrected through the answer-correction path: the story is written again.
+    item = next(i for i in pod.asked if i == "chief_complaint" or i.endswith("_present") or i == "smoking")
+    sentence_items = {i for s in heard["sentences"] for i in s["fact_ids"]}
+    assert "chief_complaint" in sentence_items
+    r = await pod.client.put(
+        f"/api/v1/sessions/{sid}/answers/chief_complaint",
+        json={"value": "Aslında sırtım ağrıyor.", "mode": "typed", "client_ts": "fix-1"},
+    )
+    assert r.status_code == 200 and r.json()["screen"] == "story", r.text
+    assert item
+    now = (await pod.story(sid)).json()
+    assert now["story_sha256"] != heard["story_sha256"] and "sırtım" in now["text"]
+    # The story the patient heard before the correction can no longer be approved.
+    r = await pod.decide(sid, heard["story_sha256"])
+    assert r.status_code == 409 and r.json()["error"]["code"] == "story_changed"
+    row = await pod.row(one.person.tc)
+    assert row["patient_story_approved_at"] is None and row["patient_story"] == now["text"]
+    assert content_of(row)["_onvizit"]["approval"]["story_approved"] is False
+    r = await pod.decide(sid, now["story_sha256"])
+    assert r.status_code == 200 and r.json()["screen"] == "done"
+    assert (await pod.decide(sid, now["story_sha256"])).status_code == 200  # the same decision again
+    row = await pod.row(one.person.tc)
+    assert row["patient_story_approved_at"] is not None
+    approval = content_of(row)["_onvizit"]["approval"]
+    assert approval["story_approved"] is True and approval["story_sha256"] == now["story_sha256"]
+    assert "Hasta kendi öyküsünü onayladı." in row["html"]
+    assert (await pod.story(sid)).json()["decision"] == "approved"
+    # The decision event holds the hash and the decision, nothing of the text.
+    decided = await pod.fetch(
+        "SELECT payload::text AS p FROM events WHERE session_id = $1 AND type = 'story_decided'", sid
+    )
+    assert [json.loads(d["p"]) for d in decided] == [
+        {"decision": "approved", "story_sha256": now["story_sha256"]}
+    ]
+
+
+async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    sid, _ = await pod.interview(one.person.tc)
+    story = (await pod.story(sid)).json()
+    r = await pod.decide(sid, story["story_sha256"], "not_approved")
+    assert r.status_code == 200 and r.json()["screen"] == "done"
+    row = await pod.row(one.person.tc)
+    assert row["status"] == "filled" and row["patient_story_approved_at"] is None
+    assert row["patient_story"] == story["text"]
+    assert content_of(row)["_onvizit"]["approval"]["story_approved"] is False
+    assert "Hasta kendi öyküsünü onaylamadı." in row["html"]
+
+
+async def test_a_session_that_ends_before_its_questions_frees_the_row(pod_factory) -> None:
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    sid, _ = await pod.begin(one.person.tc)
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
+    row = await pod.row(one.person.tc)
+    assert (row["status"], row["session_id"], row["revision"]) == ("empty", None, 0)
+    sid2, state = await pod.interview(one.person.tc)
+    assert sid2 != sid and state["screen"] == "story"
+
+
+def test_flow_helpers_read_the_start_event() -> None:
+    from onvizit_api.booth_service import Loaded
+    from onvizit_api.eventstore import StoredEvent
+
+    assert previsit_flow.FLOW == 2
+    assert previsit_flow.icd_facts({"facts": [], "templates": []}) == []
+    assert Loaded is not None and StoredEvent is not None

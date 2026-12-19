@@ -127,3 +127,30 @@ OPENBAO_TOKEN_TTL = Gauge(
 APPOINTMENT_LOOKUPS = Counter(
     "onvizit_api_appointment_lookups", "Booth appointment lookups by outcome", ["outcome"]
 )
+
+# Flow 2 (the pod): sessions from a lookup ticket and the pre-visit row they write. Closed label sets;
+# never a department, an identity number, a code or a text.
+PREVISIT_SESSIONS = Counter(
+    "onvizit_api_previsit_sessions",
+    "Sessions started from a lookup ticket: created, restarted, resumed",
+    ["outcome"],
+)
+PREVISIT_WRITES = Counter(
+    "onvizit_api_previsit_writes",
+    "Pre-visit row writes: ok, or the closed code of a failed write",
+    ["outcome"],
+)
+PREVISIT_TEXTS = Counter(
+    "onvizit_api_previsit_texts", "How the doctor note of a written row was produced", ["mode"]
+)
+PREVISIT_ICD = Counter(
+    "onvizit_api_previsit_icd", "ICD suggestion blocks received for a pre-visit row, by status", ["status"]
+)
+PREVISIT_RED = Counter(
+    "onvizit_api_previsit_red",
+    "Red values latched on a pre-visit row, or refused for a row taken over",
+    ["outcome"],
+)
+PREVISIT_STORY_DECISIONS = Counter(
+    "onvizit_api_previsit_story_decisions", "Patient decisions on the story read back to them", ["decision"]
+)

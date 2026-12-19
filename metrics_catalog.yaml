@@ -290,6 +290,36 @@ metrics:
     help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_previsit_sessions_total
+    type: counter
+    help: Sessions started from a lookup ticket (created, restarted, resumed).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_writes_total
+    type: counter
+    help: Pre-visit row writes (ok, or the closed code of a failed write).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_texts_total
+    type: counter
+    help: How the doctor note of a written pre-visit row was produced (model, mixed, template).
+    labels: [mode]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_icd_total
+    type: counter
+    help: ICD suggestion blocks received for a pre-visit row, by status (ok, unavailable, disabled, error).
+    labels: [status]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_red_total
+    type: counter
+    help: Red values latched on a pre-visit row (latched), or refused for a row taken over (refused).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_previsit_story_decisions_total
+    type: counter
+    help: Patient decisions on the story read back to them (approved, not_approved).
+    labels: [decision]
+    emitted_by: [api]
   - name: onvizit_api_red_core_total
     type: counter
     help: RED core questions after a RED (outcome started, patient_stop, staff_arrived or time_limit).

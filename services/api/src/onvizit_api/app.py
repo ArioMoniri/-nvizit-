@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -36,13 +37,17 @@ from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
+from onvizit_api.routes_booth import start_session as staff_start_session
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
+from onvizit_api.routes_pod import START_PATH as POD_START_PATH
+from onvizit_api.routes_pod import router as pod_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
@@ -239,6 +244,9 @@ def create_app(
         interval_s=settings.audit_checkpoint_interval_s,
     )
     services.checkpoints = checkpoint_job
+    previsit = PrevisitFlow(services)
+    services.previsit = previsit
+    background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
 
@@ -250,9 +258,14 @@ def create_app(
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
+        if previsit.enabled and settings.previsit_retry_interval_s > 0:
+            background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
         try:
             yield
         finally:
+            for task in background:
+                task.cancel()
+            await previsit.drain()
             await checkpoint_job.stop()
             if openbao is not None:
                 await openbao.stop()
@@ -279,12 +292,24 @@ def create_app(
     @app.get("/healthz/profile", tags=["health"])
     async def healthz_profile() -> dict[str, str]:
         # Plus the appointment service: which adapter answers (never its address) and how its last
-        # call ended, so a wrong key or a wrong field map shows here as a configuration fault.
-        return {**runtime_profile(settings), **services.lookup.status()}
+        # call ended, so a wrong key or a wrong field map shows here as a configuration fault. On the
+        # pod also the pre-visit write path: the signed form map in use and whether a write is waiting.
+        return {**runtime_profile(settings), **services.lookup.status(), **await previsit.health()}
 
     if settings.local_accounts:
         # The guard passes everyone unless booth_require_device_token is on.
+        # On the pod a session starts from a lookup ticket; the staff-started route (it needs the
+        # identity server the pod does not have) is left out so the path has one meaning.
+        app.include_router(pod_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
+        app.router.routes[:] = [
+            route
+            for route in app.router.routes
+            if not (
+                getattr(route, "path", None) == POD_START_PATH
+                and getattr(route, "endpoint", None) is staff_start_session
+            )
+        ]
         app.include_router(admin_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_device_router)

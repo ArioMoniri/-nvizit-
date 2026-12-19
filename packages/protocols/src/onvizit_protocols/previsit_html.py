@@ -196,9 +196,7 @@ def _icd(extras: Mapping[str, Any]) -> str:
     editions = "; ".join(str(tables[system]) for system, _ in _ICD_SYSTEMS if tables.get(system))
     cite = ""
     if any(isinstance(item.get("icd11"), Mapping) for item in items):
-        cite = (
-            f'<p class="cite" data-icd="citation">{_e(WHO_CITATION)} Lisans: {_e(WHO_LICENCE_URL)}</p>'
-        )
+        cite = f'<p class="cite" data-icd="citation">{_e(WHO_CITATION)} Lisans: {_e(WHO_LICENCE_URL)}</p>'
     return (
         f'<section class="icd" data-block="icd"><h2>{_ICD_TITLE}</h2>'
         f'<p data-icd="notice">{_ICD_NOTICE}</p><ul>{"".join(rows)}</ul>'

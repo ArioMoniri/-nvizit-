@@ -234,6 +234,16 @@ class Settings(BaseSettings):
     # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
     # ``onvizit-admin previsit retention`` blanks the older rows the way an erasure does.
     previsit_retention_days: int | None = Field(default=None, ge=30, le=36500)
+    # The signed form maps the pre-visit row is built with (ONVIZIT_FORMS_DIR). Empty: content/forms
+    # beside packs_dir.
+    forms_dir: str = ""
+    # How long the end of an interview waits for the model-written doctor note and patient story
+    # (ONVIZIT_PREVISIT_TEXT_DEADLINE_S) before both are the signed template texts. The patient is
+    # never kept waiting longer than this for their story.
+    previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
+    # How often the api writes again the pre-visit rows whose write failed
+    # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
+    previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
