@@ -469,7 +469,7 @@ def rank_with_deadline(
     def run() -> None:
         try:
             result.append(fn())
-        except Exception:  # noqa: BLE001 - any ranker failure falls back to static order
+        except Exception:  # any ranker failure falls back to static order
             result.append(None)
 
     worker = threading.Thread(target=run, name="onvizit-ranker", daemon=True)
@@ -486,6 +486,6 @@ async def arank_with_deadline(
     """Async twin of :func:`rank_with_deadline` for the FastAPI service."""
     try:
         value = await asyncio.wait_for(fn(), timeout=deadline_ms / 1000)
-    except Exception:  # noqa: BLE001 - includes TimeoutError
+    except Exception:  # includes TimeoutError
         return None
     return value if isinstance(value, str) else None

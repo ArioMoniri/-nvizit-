@@ -107,7 +107,7 @@ def test_b2_only_kardiyoloji_asks_it(repo: PackRegistry) -> None:
         assert ("cp_duration" in repo.pack(d.code).items) == (d.code == "kardiyoloji"), d.code
 
 
-def _duration_terms(repo: PackRegistry):  # noqa: ANN202
+def _duration_terms(repo: PackRegistry):
     locs = [repo.localized("kardiyoloji", lang) for lang in ("tr", "en", "ar", "ru")]
     return item_terms(repo.pack("kardiyoloji"), "cp_duration", locs)
 

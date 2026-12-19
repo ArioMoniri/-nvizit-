@@ -12,7 +12,7 @@ from onvizit_protocols.triage import evaluate, evaluate_predicate, sanitize_revi
 SIGN = "TODO: requires clinical sign-off"
 
 
-def P(d: dict[str, Any]) -> Predicate:  # noqa: N802
+def P(d: dict[str, Any]) -> Predicate:
     return Predicate.model_validate(d)
 
 
