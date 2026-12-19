@@ -1,5 +1,10 @@
 # Safety properties P1–P15
 
+> On-prem rebuild: the owner decisions of 2026-12-19 change P1, P2, P6, P11 and P15 and retire P10 for flow 2.
+> The classification and the new properties N1 to N11 are in
+> [`safety-properties-v2-draft.md`](safety-properties-v2-draft.md). This document stays in force, unchanged, for
+> flow 1 and for every recorded event log, and for flow 2 until the v2 tests exist.
+
 The build prompt refers to P1–P15 as defined in ROUND2 §1.5 and ROUND3 §1.2. Those documents are not in this repository.
 The list below is reconstructed from the rules stated in the build prompt. **Reconcile it with ROUND2/ROUND3 before the first clinical pilot**
 (tracked in the roadmap as issue "Reconcile P1–P15 with ROUND2/ROUND3").
