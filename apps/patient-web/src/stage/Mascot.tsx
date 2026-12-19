@@ -29,7 +29,9 @@ export function Mascot({
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
   const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
-  if (frame.src && !srcs.includes(frame.src)) setSrcs([...srcs, frame.src]);
+  /** Clips that would not load here: the still stands in, whatever the caller does with the report. */
+  const [broken, setBroken] = useState<readonly string[]>([]);
+  if (frame.src && !srcs.includes(frame.src) && !broken.includes(frame.src)) setSrcs([...srcs, frame.src]);
   const [painted, setPainted] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   /** The clip elements as they are in the page now, by address. */
@@ -113,16 +115,16 @@ export function Mascot({
   };
 
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
-  const still = !frame.src || painted === null;
+  const still = !frame.src || painted === null || broken.includes(frame.src);
   return (
-    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={frame.clip ?? "still"}>
+    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
       <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
       {srcs.map((src) => (
         <video
           key={src}
           data-src={src}
-          className={frame.src && src === painted ? "is-on" : ""}
+          className={!still && src === painted ? "is-on" : ""}
           src={src}
           playsInline
           muted
@@ -135,6 +137,7 @@ export function Mascot({
           onEnded={() => src === frameRef.current.src && cb.current.onEnded?.()}
           onError={() => {
             cb.current.onFailed?.(Object.entries(MANIFEST.clips).find(([, c]) => c.file === src)?.[0] ?? src);
+            setBroken((list) => (list.includes(src) ? list : [...list, src]));
             setSrcs((list) => list.filter((s) => s !== src));
             setPainted((p) => (p === src ? null : p));
           }}

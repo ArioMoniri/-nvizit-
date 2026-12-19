@@ -111,7 +111,7 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
     const value = itemValue(it, t, lang) || t.collected.status[it.status === "to_check" ? "to_check" : "done"];
     return (
       <li key={it.item_id}>
-        <button type="button" className="sg-it" style={{ "--i": n } as CSSProperties} disabled={!fix} aria-label={fix ? t.collected.fixLabel(it.label_tr) : undefined} onClick={fix ? () => onFix(fix) : undefined}>
+        <button type="button" className="sg-it" style={{ "--i": n } as CSSProperties} disabled={!fix} onClick={fix ? () => onFix(fix) : undefined}>
           <span className="c">
             <small>{it.label_tr}</small>
             {it.previous_value_tr ? (
@@ -129,6 +129,7 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
               <span className="v">{value}</span>
             )}
             {it.added && !it.previous_value_tr ? <em>{live.addedBecause}</em> : null}
+            {fix ? <span className="sg-sr">{t.collected.fix}</span> : null}
           </span>
           {fix ? <Ico name="pen" className="sg-ico pn" /> : null}
         </button>
@@ -194,7 +195,7 @@ export function HistoryBody({ turns, colleague, busy, onEdit, onClose }: { turns
             {head}
             <div className="sg-turn" data-turn={turn.itemId ?? undefined}>
               <p className="sg-hq">{turn.byColleague && colleague ? h.asked(colleague, turn.question) : turn.question}</p>
-              <button type="button" className={turn.corrected ? "sg-it is-new" : "sg-it"} style={{ "--i": n } as CSSProperties} disabled={!can} aria-label={can ? t.collected.fixLabel(turn.question) : undefined} onClick={can ? () => onEdit(turn.id) : undefined}>
+              <button type="button" className={turn.corrected ? "sg-it is-new" : "sg-it"} style={{ "--i": n } as CSSProperties} disabled={!can} onClick={can ? () => onEdit(turn.id) : undefined}>
                 <span className="c">
                   {turn.corrected && turn.previous ? (
                     <>
@@ -210,6 +211,8 @@ export function HistoryBody({ turns, colleague, busy, onEdit, onClose }: { turns
                   ) : (
                     <span className="v">{turn.answer}</span>
                   )}
+                  {/* The name starts with what is seen (the answer), then says what a tap does. */}
+                  {can ? <span className="sg-sr">{t.collected.fixLabel(turn.question)}</span> : null}
                 </span>
                 {turn.editable ? <Ico name="pen" className="sg-ico pn" /> : null}
               </button>

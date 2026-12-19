@@ -235,9 +235,10 @@ export default function StageScreen({
   }, [hearing, story]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
+  const spoke = turn.voiced || hearing;
   useEffect(() => {
-    if (turn.voiced) onRecording(true);
-  }, [turn.voiced, onRecording]);
+    if (spoke) onRecording(true);
+  }, [spoke, onRecording]);
 
   const expects = inIntro || (!!chat.ask && !chat.waiting);
   useEffect(() => send({ type: "expect", on: expects }), [expects]);
