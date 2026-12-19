@@ -222,14 +222,23 @@ def loads(text: str) -> FieldMap:
     except yaml.YAMLError:
         raise FieldMapError("the field map is not YAML") from None
     except ValidationError as exc:
-        where = sorted(
-            {".".join(str(step) for step in error["loc"]) + ": " + error["type"] for error in exc.errors()}
-        )
-        raise FieldMapError("the field map does not have the neutral shape: " + "; ".join(where)) from None
+        raise shape_error(exc) from None
+    return check(field_map)
+
+
+def check(field_map: FieldMap) -> FieldMap:
+    """``field_map`` itself when it is a consistent neutral map; :class:`FieldMapError` otherwise."""
     problems = _map_problems(field_map)
     if problems:
         raise FieldMapError("; ".join(problems))
     return field_map
+
+
+def shape_error(exc: ValidationError) -> FieldMapError:
+    where = sorted(
+        {".".join(str(step) for step in error["loc"]) + ": " + error["type"] for error in exc.errors()}
+    )
+    return FieldMapError("the field map does not have the neutral shape: " + "; ".join(where))
 
 
 def _strings(node: Any) -> Iterator[str]:
@@ -554,7 +563,8 @@ def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
     for code in _codes(ctx.answers.get(source.item)):
         translation = source.options.get(code)
         if translation is None:
-            unmapped.append((source.item, code))
+            if code not in source.not_written:
+                unmapped.append((source.item, code))
             continue
         values.add(translation.value)
         if translation.text and translation.text not in texts:
