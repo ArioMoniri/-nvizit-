@@ -1357,8 +1357,11 @@ html:has(.stg) {
   .stg[data-stage="call"]:has(.sg-dock:is([data-d="card"], [data-d="opts"]):not(.is-gone)) {
     --dl: var(--sl);
   }
+  .sg-dock:is([data-d="card"], [data-d="opts"]) > .sg-in {
+    width: min(var(--dw), calc(100vw - var(--sl) - 1.25rem));
+  }
   .sg-dock[data-d="card"] .sg-card {
-    max-height: 44vh;
+    max-height: 50vh;
   }
   .sg-dock[data-d="opts"] .sg-grid {
     max-height: 34vh;
