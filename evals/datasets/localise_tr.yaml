@@ -386,3 +386,25 @@ cases:
     turns: ["bebeğim iyi. kasıklarım ağrıyor yerimden kıpırdamıyorum"]
     expect: {not_told: [preg_reduced_movements]}
     tags: [story_cue, red_flag, negation]
+  # Pack revision 21, review of the build (code, no signed text): the unborn baby called "çocuğum" by a patient
+  # who says the pregnancy, or said to be "in my belly"; the deny phrase in the forms a patient says.
+  - id: s21r-01
+    department: kadin_dogum
+    turns: ["hamileyim, çocuğum 2 gündür kıpırdamıyor"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag, regression]
+  - id: s21r-02
+    department: kadin_dogum
+    turns: ["çocuk karnımda oynamıyor iki gündür"]
+    expect: {told: {preg_reduced_movements: "yes"}}
+    tags: [story_cue, red_flag, regression]
+  - id: s21r-03
+    department: kadin_dogum
+    turns: ["hamileyim, oğlum parkta oynamıyor"]
+    expect: {not_told: [preg_reduced_movements]}
+    tags: [story_cue, red_flag]
+  - id: s21r-04
+    department: gogus_hastaliklari
+    turns: ["nezleyim, burun spreyleri işe yaramıyor"]
+    expect: {not_told: [reliever_failing]}
+    tags: [story_cue, deny]

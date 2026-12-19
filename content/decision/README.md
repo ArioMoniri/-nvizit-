@@ -79,7 +79,9 @@ content is a "no" only for a flag with cues), so a new story cue never changes a
 Pack revision 21, three optional fields of an alert row, signed with the table. `deny`: phrases that are not
 what the row's cues mean ("burun spreyi" on a row whose cues say "sprey"); a cue said with one of its own words
 inside such a phrase is not said, and only the phrase's words are set aside, so "burun spreyi işe yaramıyor ama
-ventolin yetmiyor" still says the row. `validate_table` accepts `deny` only on a row that names no red flag.
+ventolin yetmiyor" still says the row. The last word of a deny phrase is read without its compound ending, so
+"burun spreyi" is also "burun sprey", "burun spreyleri", "burun spreyim" (review of the build). `validate_table`
+accepts `deny` only on a row that names no red flag.
 `story_subject`: word stems one of which the story sentence must say beside the cue ("bebe" for the
 fetal-movement cues, which are verb stems with no baby word). `third_person_cues`: cues of the row that a
 first-person verb never says ("kipirdami" is not said by "kıpırdamıyorum"). The last two are read in the story

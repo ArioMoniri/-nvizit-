@@ -18,6 +18,16 @@ the baby named in another sentence keeps the told flag; the patient's own moveme
 runner (`onvizit_evals.data`) reads the story with the department table's deny words, as the API does
 (`narrative_fill.cue_facts_for_table`).
 
+Review of the build (same date; new rows, no gold label changed). `answers_tr.yaml`: `s21r-01`–`s21r-05` (the
+waters broken with another symptom denied, "suyum geldi sancım yok", "kesem patladı ağrım yok", "geldi ama sancım
+yok", and a wetness after a no are a checked yes on the fluid flag; "suyum gelmedi sancım yok" stays a checked
+no), `s21r-06`–`s21r-07` ("gıpırdamıyo", "tekmelemiyor" are a checked yes on the movement flag) and
+`s21r-08`–`s21r-13` (the reliever question: "yetmiyor", "hiç etki etmiyor", "ise yaramiyo", "eskisi gibi değil" are
+a checked yes, were a confident no; "spreyim yok" is a checked no, was a confident one; "hayır" stays a confident
+no). `localise_tr.yaml`: `s21r-01`–`s21r-03` (a pregnant patient's "çocuğum" and "çocuk karnımda" tell the
+movement flag; "hamileyim, oğlum parkta oynamıyor" does not) and `s21r-04` ("burun spreyleri işe yaramıyor" tells
+no failing reliever).
+
 ## 2026-12-19 — pack revision 20, the review of the build
 
 New rules-layer rows, no gold label changed. `answers_tr.yaml`: `s20-12`–`s20-18` (item 1: a reply that says the

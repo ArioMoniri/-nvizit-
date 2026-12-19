@@ -221,6 +221,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   The RED core's closing question is always asked last and may be a seventh question; the clinical slots stay at
   most six (`red_core_started.closing_beyond_max`; a revision-20 log replays as it was). Decision tables kadin_dogum
   0.1.4 and gogus_hastaliklari 0.1.3, pack uroloji 0.1.9. No patient-facing text changed: no clip is needed.
+- **Pack revision 21, review of the build (2026-12-19).** Two independent reviewers ran the build against
+  revision 20; what code could fix is fixed and no signed text changed (table and pack hashes as they were). A
+  regression on a red flag: a story that says the pregnancy and calls the unborn baby "çocuğum", "oğlum" or
+  "kızım" ("hamileyim, çocuğum 2 gündür kıpırdamıyor") no longer closed; the reader's own layer now tells the
+  flag there and where "karnımda" stands beside the verb. The waters broken with another symptom denied ("suyum
+  geldi sancım yok") told nothing in the story and read as a no in the reply; both are the flag now. The approved
+  cue "suyum gelmeye" no longer matches "gelmeyecek" / "gelmeyebilir". The reliever question read the signed rows'
+  own words ("yetmiyor", "hiç etki etmiyor") as a confident no; they are a checked yes (a property test pins
+  it). The deny phrases are read in the forms a patient says ("burun sprey", "burun spreyleri"). The movement
+  question reads "hiç yok" and "yok ama bugün biraz az gibi" as a checked yes, "fark etmedim" as unsure and
+  "normal hareket ediyor" as a checked no. Another symptom denied beside the bleeding or movement flag
+  ("hamileyim kanama var ağrım yok") no longer denies the flag. A "böğrüm" typed with its letters is no longer
+  quoted to staff as "göğsüm". A red flag said with "kızım" to the listener ("nefes alamıyorum kızım") gives its
+  story alert again (round 24 S2), and a test fails on any new module-level name bound twice. The records no longer say the owner approved N1
+  to N4 "exactly as listed": the baby-in-the-sentence condition of N4 is the owner's decision beyond the proposal
+  text, its stem "bebe" the build's choice, and its cost a build consequence for the owner. Eight items that need
+  signed text are proposed for the next revision (docs/review/clinical-signoff-r21-2026-12-19.md, P1 to P8).
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

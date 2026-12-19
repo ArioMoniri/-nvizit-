@@ -643,14 +643,17 @@ def test_n4_a_story_that_tells_the_pregnancy_or_the_baby_is_still_read_by_the_co
     [
         "34 haftalığım. dünden beri hiç kıpırdamıyor",
         "bebiş hiç kıpırdamıyo",
-        "yavrum hiç hareket etmiyor karnımda",
+        "ikizlerden biri hareket etmiyor",
         "sabahtan beri hic kipirdamiyo, kontrole geldim",
     ],
 )
-def test_n4_the_approved_cost_no_baby_word_and_no_pregnancy_in_the_story(story: str) -> None:
-    """Named in the record for the owner: with neither a word that starts with "bebe" nor the pregnancy
-    in the story, the movement cues no longer close the story (revision 20 closed it). The flag's question
-    is still asked once the pregnancy is confirmed, and there the same words are a checked yes."""
+def test_n4_the_cost_no_baby_word_and_no_pregnancy_in_the_story(story: str) -> None:
+    """Named in the record for the owner (a consequence of the build's subject stem, not an approved
+    text): with neither a word that starts with "bebe", the pregnancy nor "karnımda" in the story, the
+    movement cues no longer close the story (revision 20 closed it). The flag's question is still asked
+    once the pregnancy is confirmed, and there the same words are a checked yes. Review of the build:
+    "yavrum hiç hareket etmiyor karnımda" left this list ("karnımda" names the unborn baby: told again,
+    ``test_signoff_r21_review``)."""
     assert match_alerts(OBS, story) == () and story_symptom_fact(story, MOVE) is None, story
     assert _reply("kadin_dogum", MOVE, story.split(". ")[-1].split(",")[0]) == [("yes", N)], story
 

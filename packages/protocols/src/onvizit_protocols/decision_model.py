@@ -42,7 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
-from .normalise_tr import FIRST_PERSON_VERB, cue_forms, normalise_tr, stem_said
+from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
 from .told_derivations import PAIN_ITEMS
 
 logger = logging.getLogger(__name__)
@@ -866,7 +866,10 @@ def _without_denied(toks: Sequence[str], deny: Iterable[tuple[str, ...]]) -> tup
     """Pack revision 21 (N2): ``toks`` with the words of every ``deny`` phrase set aside (the place is
     kept, so the words around it do not become neighbours)."""
     out = list(toks)
-    for phrase in deny:
+    for signed in deny:
+        # Review of the build: the phrase's last word without its compound ending ("burun spreyi" also
+        # as "burun sprey", "burun spreyleri").
+        phrase = (*signed[:-1], compound_stem(signed[-1]))
         n = len(phrase)
         for i in range(len(toks) - n + 1):
             if all(toks[i + k].startswith(phrase[k]) for k in range(n)):

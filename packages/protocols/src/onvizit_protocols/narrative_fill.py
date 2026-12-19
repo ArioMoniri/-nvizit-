@@ -48,7 +48,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .answer_support import TR_AFFIRM_VERB, fold, tr_negative_verb
+from .answer_support import cue_affirmed_verb, cue_stands, denial_of_another, fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
 from .item_vocab import (
     CONTACT_CODES,
@@ -58,7 +58,7 @@ from .item_vocab import (
     fever_simile_spans,
     term_word,
 )
-from .normalise_tr import FIRST_PERSON_VERB, cue_forms, normalise_tr, stem_said
+from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -1187,20 +1187,33 @@ _DENY = _Deny()
 # child is the patient). One definition with the reply reader (``understand.KIN``, sim review r4 R4-C1).
 _KIN = KIN
 _CHILD = re.compile(r"^(?:oglum|kizim|cocugum|bebegim)\w*$")
-# The patient's own first person ("karnım", "başımda", "ağrıyor-um", "yanıyo-m").
-_FIRST_PERSON = re.compile(r"^\w{2,}(?:[iu]m|[iu]m(?:d[ae]|[dt][ae]n|[iu]|[iu]n)|yorum|yom|[iu]yim|d[iu]m)$")
+# The patient's own first person ("karnım", "başımda", "ağrıyor-um", "yanıyo-m"; round 24 S2: "midem",
+# "kakam", the possessive after "a"/"e", never a word that only ends alike: ``_NOT_OWN``).
+_FIRST_PERSON = re.compile(
+    r"^\w{2,}(?:[iu]m|[iu]m(?:d[ae]|[dt][ae]n|[iu]|[iu]n)|yorum|yom|[iu]yim|d[iu]m|[ae]m|[ae]m(?:d[ae]|[dt][ae]n))$"
+)
+_NOT_OWN = frozenset(
+    "tamam aksam aksamdan aksamda sistem problem program gram madem kalem bayram adam haram imam islem "
+    "islemde islemden".split()
+)
 
 
-def _child_named(words: list[str]) -> bool:
+def _child_named(words: list[str], context: Sequence[str] = ()) -> bool:
     """Does the clause name a child (someone else's story outside pediatrics)? Sim review r10 M10: "kızım"
     or "oğlum" as it is at the clause's edge beside the patient's own first person ("kızım burda
-    kaburgalarımın altı yanıyor", "karnım ağrıyor oğlum") addresses the listener: no child."""
+    kaburgalarımın altı yanıyor", "karnım ağrıyor oğlum") addresses the listener: no child. ``context``:
+    words of the clause left out of ``words`` (an alert cue's own words, round 24 S2: "nefes alamıyorum
+    kızım") that still show the patient's own first person."""
     found = [k for k, w in enumerate(words) if _CHILD.match(w)]
     if not found:
         return False
     for k in found:
         edge = k in (0, len(words) - 1) and words[k] in _VOCATIVES
-        own = any(_FIRST_PERSON.match(w) for j, w in enumerate(words) if j != k and w not in _VOCATIVES)
+        own = any(
+            _FIRST_PERSON.match(w) and w not in _NOT_OWN
+            for w in [*(w for j, w in enumerate(words) if j != k), *context]
+            if w not in _VOCATIVES
+        )
         if not (edge and own):
             return True
     return False
@@ -3710,12 +3723,20 @@ def awake_clauses(text: str) -> list[str]:
 
 
 def _cue_denied(words: list[str], i: int, n: int) -> bool:
-    """Sim review r18 M2: is the alert cue at ``words[i : i + n]`` denied in its clause?"""
-    rest = words[:i] + words[i + n :]
-    if any(w in _ALERT_DENY for w in rest):
+    """Sim review r18 M2: is the alert cue at ``words[i : i + n]`` denied in its clause? Pack revision 21
+    (review of the build, N1): a no word that denies the word right before it beside a cue said as an
+    affirmed verb is another symptom's ("suyum geldi sancım yok": the waters broke, no contraction yet)."""
+    span = range(i, i + n)
+    affirmed = cue_affirmed_verb(words, span)
+    # The same on the other two obstetric rows: a negated-verb cue ("bebeğim kıpırdamıyor kanamam yok")
+    # and a noun cue with "var" ("hamileyim kanama var ağrım yok") stand as statements of their own.
+    other: set[int] = set()
+    if cue_stands(words, span):
+        other = {k for k, w in enumerate(words) if w in _ALERT_DENY and denial_of_another(words, k, span)}
+        other |= {k - 1 for k in other}
+    if any(w in _ALERT_DENY for k, w in enumerate(words) if k not in span and k not in other):
         return True
-    affirmed = any(TR_AFFIRM_VERB.search(w) and not tr_negative_verb(w) for w in words[i : i + n])
-    return not affirmed and _denied(rest)
+    return not affirmed and _denied([w for k, w in enumerate(words) if k not in span and k not in other])
 
 
 def cue_facts_for_table(
@@ -3822,7 +3843,8 @@ def _deny_set_aside(words: list[str], deny: tuple[tuple[str, ...], ...]) -> list
     """Pack revision 21 (N2): ``words`` with the words of every ``deny`` phrase set aside (the place is
     kept, so the words around it do not become neighbours)."""
     out = list(words)
-    for phrase in deny:
+    for signed in deny:
+        phrase = (*signed[:-1], compound_stem(signed[-1]))  # review of the build: "burun sprey(leri)"
         n = len(phrase)
         for i in range(len(words) - n + 1):
             if all(words[i + k].startswith(phrase[k]) for k in range(n)):
@@ -3879,11 +3901,18 @@ def _alert_said(
             rest = words[:i] + words[i + n :]
             if unborn:
                 rest = [w for w in rest if not _OWN_BABY.match(w)]
-            if not pediatric and _child_named(rest):
+            if not pediatric and _child_named(rest, words[i : i + n]):
                 continue
             if not _cue_denied(words, i, n):
                 return True
     return False
+
+
+#: Pack revision 21 (review of the build, N4), folded: the pregnancy in the patient's words; "in my belly";
+#: a place a born child is at ("parkta", "okulda", "evde", "sokakta", "kreşte", "dışarıda", "bahçede").
+_PREGNANCY_SAID = ("hamile", "gebe")
+_IN_THE_WOMB = frozenset({"karnimda", "karnimdaki", "karninda", "rahmimde"})
+_CHILD_PLACE = re.compile(r"^(?:park|okul|ev|sokak|kres|disari|bahce|oda|yatak|besik)\w*[dt][ae]$")
 
 
 def story_symptom_fact(
@@ -3902,17 +3931,27 @@ def story_symptom_fact(
     if context is None:
         return None
     subject, condition, own_verbs = context
-    told = any(w.startswith(condition) for w in tokens(f"{before}\n{text}"))
+    story = tokens(f"{before}\n{text}")
+    told = any(w.startswith(condition) for w in story)
+    # Pack revision 21 (review of the build, N4): the pregnancy said in the patient's own words.
+    pregnant = any(w.startswith(_PREGNANCY_SAID) for w in story)
     for start, end, raw in _clauses(text):
         clause = text[start:end]
-        named = any(w.startswith(subject) for w in raw)
+        # "karnımda": what does not move in the belly is the unborn baby, whatever it is called
+        # ("çocuk karnımda oynamıyor", "yavrum hiç hareket etmiyor karnımda").
+        womb = any(w in _IN_THE_WOMB for w in raw)
+        named = womb or any(w.startswith(subject) for w in raw)
         if not named and not told:
             continue
         rest = [w for w in raw if not w.startswith(subject)]
         if rest and _alert_clause_skipped(rest, clause, item_id, pediatric):
             continue
         if not pediatric and _child_named(rest):
-            continue
+            # A pregnant patient's "çocuğum", "oğlum", "kızım" beside the verb of movement is the unborn
+            # baby ("hamileyim, çocuğum 2 gündür kıpırdamıyor": revision 20 closed the story on it), unless
+            # the clause says where a born child is ("oğlum parkta oynamıyor").
+            if not (womb or pregnant) or any(_CHILD_PLACE.match(w) for w in rest):
+                continue
         if any(w.startswith(own_verbs) and FIRST_PERSON_VERB.search(w) for w in raw):
             continue
         ends_asked = clause.rstrip().endswith("?") or text[end : end + 3].lstrip().startswith("?")

@@ -289,9 +289,10 @@ async def test_n4_a_baby_that_does_not_move_still_alerts(make_app, staff_headers
 async def test_n4_a_story_with_no_baby_and_no_pregnancy_is_still_asked_and_read(
     make_app, staff_headers, inference
 ):
-    """The accepted cost of N4, pinned: "hiç kıpırdamıyo" with neither the baby nor the pregnancy in the
-    story no longer closes it. The flag's question is still asked once the pregnancy is confirmed, and the
-    same words as a reply are a yes, never a no: the session is RED."""
+    """The cost of N4 (of the build's subject stem; not an approved text), pinned: "hiç kıpırdamıyo" with
+    neither the baby nor the pregnancy in the story no longer closes it. The flag's question is still asked
+    once the pregnancy is confirmed, and the same words as a reply are a yes, never a no: the session is
+    RED."""
     app = make_app(decision_model=True)
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")

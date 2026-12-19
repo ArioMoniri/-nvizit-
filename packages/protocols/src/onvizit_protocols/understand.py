@@ -91,6 +91,8 @@ from .answer_support import (
     TR_AFFIRM_VERB,
     ItemTerms,
     count_follows,
+    cue_stands,
+    denial_of_another,
     fold,
     leads_with_yes,
     mirror_codes,
@@ -114,13 +116,14 @@ from .item_vocab import (
     RELIEF_CONTEXT_STEMS,
     RELIEF_NO_ITEMS,
     REPLY_SYMPTOM_CUES,
+    REPLY_UNSURE,
     YES_CUES,
     fever_simile_spans,
     yes_cue_missing,
 )
 from .item_vocab import term_score as _term_score
 from .item_vocab import term_word as _term_word
-from .normalise_tr import collapse_repeats, respell_folded, stem_said
+from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, stem_said
 
 __all__ = [
     "partial_options",
@@ -4573,6 +4576,20 @@ def _cue_reading(
         if start > 0 and clause[start - 1] == "ne":
             continue
         rest = [clause[k] for k in range(start, len(clause)) if k not in span]
+        if cue_stands(clause, span):
+            # Pack revision 21 (review of the build, N1): "suyum geldi sancım yok", "kesem patladı ağrım
+            # olmadı": the denial is of the word right before it (another symptom), never of the cue said
+            # as an affirmed verb. A word of the item itself denied ("... sıvı yok") still denies it.
+            other = {
+                k
+                for k in range(start, len(clause))
+                if (_is_negation(clause[k], labels) or _CUE_DENIAL.match(clause[k]))
+                and denial_of_another(clause, k, span)
+                and not _label_word(clause[k - 1], labels)
+            }
+            # The denied word itself can look like a negated verb ("kanamam yok": the noun).
+            other |= {k - 1 for k in other if _CUE_DENIAL.match(clause[k])}
+            rest = [clause[k] for k in range(start, len(clause)) if k not in span and k not in other]
         if any(_TR_NEG_VERB(clause[k]) for k in span):
             # Sim review r23 C2: a cue that is a negated verb ("kıpırdamadı bugün hiç"): a "hiç" after
             # it stresses it, never denies it.
@@ -5736,6 +5753,80 @@ def _bare_no(toks: Sequence[str]) -> bool:
     return bool(toks) and all(w in _LEAD_NO or w in _FILLERS for w in toks)
 
 
+def _unsure_reply(c: _Ctx) -> str | None:
+    """Pack revision 21 (review of the build, N4): the reading of ``item_vocab.REPLY_UNSURE`` for the
+    reply, or None. "hiç yok" and a less after a contrast are a yes, "fark etmedim" an "unknown", a reply
+    that is only the finding's opposite ("normal hareket ediyor") a no; the caller checks them all."""
+    rule = REPLY_UNSURE.get(c.item.item_id)
+    if rule is None or "?" in c.text or _other_voice(c.toks) or reported_speech(c.toks):
+        return None
+    words = [w for w in c.toks if w not in _FILLERS and w not in {"ki", "valla"}]
+    if tuple(words) == rule.none_at_all:
+        return "yes"
+    for k, w in enumerate(words):
+        if w in CONTRAST_WORDS:
+            for j in range(k + 1, len(words)):
+                nxt = words[j + 1] if j + 1 < len(words) else ""
+                if words[j] in rule.less and not nxt.startswith(("once", "evvel", "degil")):
+                    return "yes"
+    if any(_cue_spans(words, stems, True) for stems in rule.unsure):
+        return "unknown"
+    rest, k, moves = list(words), 0, False
+    while k < len(rest):
+        w = rest[k]
+        tails = rule.fine_after.get(w)
+        if tails and k + 1 < len(rest) and rest[k + 1].startswith(tails) and not _TR_NEG_VERB(rest[k + 1]):
+            moves, k = True, k + 2
+        elif w.startswith(rule.fine) and not _TR_NEG_VERB(w):
+            moves, k = True, k + 1
+        elif w in rule.fine_words:
+            k += 1
+        else:
+            return None
+    return "no" if moves else None
+
+
+def _asked_verb_then_another_denied(c: _Ctx) -> bool:
+    """Pack revision 21 (review of the build, N1): the reply's first clause is the question's own verb said
+    affirmatively in the third person ("geldi", "geliyor" to "… sıvı geliyor mu?") and every denial after
+    it is of another word right before it ("ama sancım yok", "ağrım olmadı"): the waters came and there
+    is no contraction. Never a first person ("geldim"), a negated verb, a question or another's words."""
+    item, toks = c.item, c.toks
+    verb = _asked_verb(item.question)
+    if verb is None or len(verb) < 3 or "?" in c.text or _other_voice(toks) or reported_speech(toks):
+        return False
+    labels = list(item.labels)
+    clauses = [cl for cl in _clauses(_marked(toks, c.text)) if cl]
+    if len(clauses) < 2:
+        return False
+    first = [w for w in clauses[0] if w not in _FILLERS and w not in _EXPLICIT_YES]
+    if len(first) != 1:
+        return False
+    said = first[0]
+    if (
+        said[:3] != verb[:3]
+        or not _TR_AFFIRM_VERB.search(said)
+        or _TR_NEG_VERB(said)
+        or FIRST_PERSON_VERB.search(said)
+    ):
+        return False
+    denied = False
+    for cl in clauses[1:]:
+        for k, w in enumerate(cl):
+            if w in CONTRAST_WORDS:
+                continue
+            if _is_negation(w, labels) or _CUE_DENIAL.match(w):
+                after = cl[k + 1] if k + 1 < len(cl) else ""
+                if (_is_negation(after, labels) or _CUE_DENIAL.match(after)) and denial_of_another(
+                    cl, k + 1, ()
+                ):
+                    continue  # "kanamam olmadı": the noun the next word denies
+                if not denial_of_another(cl, k, ()) or _label_word(cl[k - 1], labels):
+                    return False
+                denied = True
+    return denied
+
+
 def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """The round-23 rules over the reading ``got`` of the earlier rounds (see the tests of
     ``test_r23_reader``): a count said in words (M11) and a yes to a told number (M4) where nothing was
@@ -5777,6 +5868,31 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
             found, abstain = [Understood("no", text.strip(), "needs_check", end_check=True)], None
         elif not found and abstain == "episodic" and _premise_denied_no(c):
             found, abstain = [Understood("no", text.strip(), "needs_check")], None
+    if item.kind == "yes_no" and item.item_id in REPLY_UNSURE and abstain not in ("question", "mixed_parts"):
+        # Pack revision 21 (review of the build, N4): "hiç yok", "yok ama bugün biraz az gibi" (a yes read as
+        # a no), "fark etmedim" (an unsure read as a no), "normal hareket ediyor" (a no read as a yes).
+        unsure = None if _negated_symptom_said(c, reply=True) else _unsure_reply(c)
+        if unsure is not None and [u.value for u in found] != [unsure]:
+            found, abstain = [Understood(unsure, text.strip(), "needs_check")], None
+    if (
+        item.kind == "yes_no"
+        and item.red_flag
+        and [u.value for u in found] == ["no"]
+        and _asked_verb_then_another_denied(c)
+    ):
+        # Pack revision 21 (review of the build, N1): "geldi ama sancım yok" to "… sıvı geliyor mu?".
+        found, abstain = [Understood("yes", text.strip(), "needs_check")], None
+    if (
+        item.kind == "yes_no"
+        and item.item_id in REPLY_SYMPTOM_CUES
+        and [(u.value, u.confidence) for u in found] == [("no", "confident")]
+        and not _bare_no(words)
+        and not _plain_no(c)
+    ):
+        # Pack revision 21 (review of the build, N2): where a negated verb can be the finding itself, only
+        # a bare no or a no with the question's own verb negated ("hayır azalmadı") is a confident one
+        # ("kullanmıyorum ki", "spreyim yok" are checked).
+        found = [replace(found[0], confidence="needs_check")]
     conflict = False
     if item.story_alert and item.kind == "yes_no" and [u.value for u in found] == ["no"]:
         conflict = True

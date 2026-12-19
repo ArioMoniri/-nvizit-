@@ -46,6 +46,7 @@ __all__ = [
     "respell_folded",
     "stem_said",
     "FIRST_PERSON_VERB",
+    "compound_stem",
 ]
 
 #: Pack revision 20 (review of the build): what follows a negated verb stem ("oynami", "hareket etmi", "ise
@@ -67,7 +68,20 @@ def stem_said(word: str, stem: str) -> bool:
     "mu" ("olmu", "gormu": signed for "olmuyor", "görmüyorum") by "olmuştu", "görmüştüm"."""
     if not word.startswith(stem):
         return False
+    if len(stem) >= 6 and stem.endswith(("meye", "maya")) and word != stem:
+        # Pack revision 21 (review of the build, N1): a stem that is the infinitive in the dative ("gelmeye":
+        # signed for "suyum gelmeye başladı") is a whole word. What goes on after it is a negative that only
+        # starts alike: "gelmeyecek", "gelmeyebilir", "gelmeyen".
+        return False
     return not (len(stem) >= 4 and stem.endswith(("mi", "mu")) and _MIS_PAST.match(word[len(stem) :]))
+
+
+def compound_stem(word: str) -> str:
+    """Pack revision 21 (review of the build, N2): the folded ``word`` without the compound ending of a
+    signed deny phrase's last word ("burun spreyi" → "sprey"), so the phrase is read in the forms a patient
+    says it: "burun sprey", "burun spreyleri", "burun spreyim". A word start like every cue; short words
+    and words with no such ending are returned as they are."""
+    return word[:-1] if len(word) >= 5 and word[-1] in "iu" and word[-2] not in "aeiou" else word
 
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")
@@ -797,6 +811,11 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
     word = _lower(original)
     if previous_key in ("sag", "sol") and word.translate(_ASCII) in _SIDED_FLANK:
         return _SIDED_FLANK[word.translate(_ASCII)]
+    if word.translate(_ASCII) in _SIDED_FLANK and ("ö" in word or "ü" in word):
+        # Pack revision 21 (review of the build, N3): typed with its letters, "böğrüm" is "böğür" (the
+        # flank), never the Karadeniz "boğrum" (the chest) of the round-3 entries: the quote staff read is
+        # never respelled to another organ. The site the signed lexicon fills is not changed here.
+        return word
     if word.translate(_ASCII) in _PROTECTED:
         return word
     respelt = _respelt(word)
