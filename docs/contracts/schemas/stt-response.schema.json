@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/stt-response.schema.json",
+  "title": "STT adapter (http, buffered): response body",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "w": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "w"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": true
+}

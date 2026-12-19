@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/booth-lookup-response.schema.json",
+  "title": "POST /booth/lookup response",
+  "type": "object",
+  "properties": {
+    "lookup_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "appointments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "choice_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sex": {
+            "enum": [
+              "F",
+              "M",
+              null
+            ]
+          },
+          "age_years": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 130
+          },
+          "department": {
+            "type": "string",
+            "minLength": 1
+          },
+          "doctor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "existing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "in_progress",
+                      "filled"
+                    ]
+                  },
+                  "written_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "parts",
+                  "revision",
+                  "status",
+                  "written_at"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "age_years",
+          "choice_id",
+          "date",
+          "department",
+          "display_name",
+          "doctor",
+          "existing",
+          "sex",
+          "time"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "appointments",
+    "expires_at",
+    "lookup_id"
+  ],
+  "additionalProperties": false
+}

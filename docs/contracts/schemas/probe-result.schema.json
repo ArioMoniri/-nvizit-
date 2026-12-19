@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/probe-result.schema.json",
+  "title": "Admin probe result",
+  "type": "object",
+  "properties": {
+    "target": {
+      "enum": [
+        "model",
+        "stt",
+        "tts",
+        "appointments",
+        "database"
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "latency_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "code": {
+      "enum": [
+        null,
+        "unreachable",
+        "timeout",
+        "http_4xx",
+        "http_5xx",
+        "bad_response",
+        "not_audio",
+        "language_unavailable",
+        "quota",
+        "unauthorized",
+        "not_configured"
+      ]
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "capabilities": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "target",
+    "ok",
+    "latency_ms",
+    "code",
+    "checked_at"
+  ],
+  "additionalProperties": false
+}

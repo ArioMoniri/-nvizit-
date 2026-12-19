@@ -1,5 +1,9 @@
 # API contract v1
 
+On-prem rebuild: the pod contracts (pre-visit table, appointment lookup, model endpoint, speech adapters, runtime
+settings, ports, form JSON, ICD suggestions) are in [`onprem-v1.md`](onprem-v1.md). This file stays the contract
+for flow 1.
+
 All JSON. Base path `/api/v1`. Errors: `{"error": {"code": "string", "message_tr": "string", "retryable": bool}}`.
 On patient routes (`/sessions/{id}/…` except `red/acknowledge`) of a non-Turkish session the error also carries
 `"message"` (the patient text in the session language) and `"language"`; `message_tr` stays Turkish for staff.

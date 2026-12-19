@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/utterance.schema.json",
+  "title": "One spoken line sent to the booth",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "enum": [
+        "signed",
+        "followup",
+        "story"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "clip",
+            "live",
+            "none"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "mascot": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "idle",
+            "speaking",
+            "listening_notes",
+            "checking_notes"
+          ]
+        },
+        "video_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expression": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "video_url"
+      ],
+      "additionalProperties": false
+    },
+    "interruptible": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "audio",
+    "id",
+    "interruptible",
+    "mascot",
+    "source",
+    "text"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "source": {
+        "enum": [
+          "followup",
+          "story"
+        ]
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "audio": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "live",
+              "none"
+            ]
+          }
+        }
+      },
+      "mascot": {
+        "properties": {
+          "video_url": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  }
+}

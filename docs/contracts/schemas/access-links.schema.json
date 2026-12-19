@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/access-links.schema.json",
+  "title": "Access links (installer output and GET /admin/v1/access)",
+  "type": "object",
+  "properties": {
+    "scheme": {
+      "enum": [
+        "https",
+        "http"
+      ]
+    },
+    "public_host": {
+      "type": "string",
+      "minLength": 1
+    },
+    "booth_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "admin_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "booth_url": {
+      "type": "string",
+      "pattern": "^https?://[^/\\s]+:[0-9]+$"
+    },
+    "admin_url": {
+      "type": "string",
+      "pattern": "^https?://[^/\\s]+:[0-9]+$"
+    },
+    "microphone": {
+      "enum": [
+        "secure_context",
+        "kiosk_flag_required"
+      ]
+    },
+    "kiosk_command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "admin_port",
+    "admin_url",
+    "booth_port",
+    "booth_url",
+    "kiosk_command",
+    "microphone",
+    "public_host",
+    "scheme"
+  ],
+  "additionalProperties": false
+}
