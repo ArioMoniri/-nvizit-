@@ -209,6 +209,10 @@ class Settings(BaseSettings):
     # committee approval. Unset: no due date is computed and nothing is purged; the ops "Araştırma"
     # screen says the retention period is not set. Expired records are deleted at session creation.
     research_retention_days: int | None = Field(default=None, ge=1, le=36500)
+    # Days a pre-visit row is kept after its visit date (ONVIZIT_PREVISIT_RETENTION_DAYS; the contract's
+    # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
+    # ``onvizit-admin previsit retention`` blanks the older rows the way an erasure does.
+    previsit_retention_days: int | None = Field(default=None, ge=30, le=36500)
     # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.

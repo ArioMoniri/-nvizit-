@@ -5,6 +5,10 @@
 ``onvizit-admin``: local admin accounts and booth devices of the on-prem profile, run on the pod by the
 installer or an operator with shell access. It writes to the database only; a one-time password or a
 device token is printed once on standard output and is never logged or stored in the clear.
+
+``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
+``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
+never from an argument, and prints counts only.
 """
 
 from __future__ import annotations
@@ -107,6 +111,60 @@ def _password_lines(username: str, password: str, valid_hours: int) -> list[str]
     ]
 
 
+# --- onvizit-admin previsit ---------------------------------------------------------------------------
+
+
+def _read_tc() -> str:
+    """The TC number from standard input: typed without echo at a terminal, one line from a pipe. It is
+    never a command-line argument, which would stay in the shell history and the process list."""
+    if sys.stdin.isatty():
+        import getpass
+
+        return getpass.getpass("TC: ").strip()
+    return sys.stdin.readline().strip()
+
+
+async def _previsit(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
+    from onvizit_api import previsit_store
+
+    engine = make_engine(database_url, "null")
+    try:
+        if args.previsit_command == "verify":
+            async with make_sessionmaker(engine)() as db:
+                report = await previsit_store.verify(db)
+            return (0 if report.ok else 1), [json.dumps(report.as_dict(), indent=2, sort_keys=True)]
+
+        from onvizit_api.app import build_storage
+        from onvizit_api.config import get_settings
+
+        settings = get_settings()
+        if args.previsit_command == "retention":
+            days = settings.previsit_retention_days
+            if days is None:
+                return 0, ["retention is not set: pre-visit rows are kept"]
+            async with make_sessionmaker(engine)() as db, db.begin():
+                rows = await previsit_store.apply_retention(db, build_storage(settings), days)
+            return 0, [f"retention: {days} days", f"pre-visits erased: {rows}"]
+
+        try:
+            tc = previsit_store.tc_number.validate(_read_tc())
+        except previsit_store.InvalidTc:
+            return 2, ["refused: not a valid TC number"]
+        async with make_sessionmaker(engine)() as db, db.begin():
+            done = await previsit_store.erase_person(db, build_storage(settings), tc, actor=args.actor)
+        return 0, [
+            f"pre-visits erased: {done.rows}",
+            f"revisions blanked: {done.revisions}",
+            f"research files deleted: {done.research_objects}",
+            f"lookup tickets deleted: {done.lookup_tickets}",
+            *(f"record: {previsit_id}" for previsit_id in done.previsit_ids),
+        ]
+    except PermissionError as exc:
+        return 2, [f"refused: {exc}"]
+    finally:
+        await engine.dispose()
+
+
 def admin_main(argv: list[str] | None = None) -> int:
     from onvizit_api import local_auth
     from onvizit_api.config import get_settings
@@ -130,10 +188,22 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--label", required=True)
     p = sub.add_parser("device-revoke", parents=[common], help="close a kiosk token")
     p.add_argument("--id", required=True)
+    previsit = sub.add_parser("previsit", help="pre-visit rows: verify, erase one person, retention")
+    psub = previsit.add_subparsers(dest="previsit_command", required=True)
+    psub.add_parser("verify", parents=[common], help="check every row against its revision history")
+    p = psub.add_parser(
+        "erase", parents=[common], help="erase one person; the TC number is read from standard input"
+    )
+    p.add_argument("--actor", required=True, help="work alias of the operator, for the audit row")
+    psub.add_parser("retention", parents=[common], help="apply previsit retention; does nothing when unset")
     args = parser.parse_args(argv)
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")
     url = args.database_url or get_settings().database_url
+    if args.command == "previsit":
+        code, lines = asyncio.run(_previsit(args, url))
+        (sys.stderr if code == 2 else sys.stdout).write("\n".join(lines) + "\n")
+        return code
     code, lines = asyncio.run(_admin(args, url))
     (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
     return code
