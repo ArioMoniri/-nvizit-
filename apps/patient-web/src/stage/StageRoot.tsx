@@ -1,5 +1,5 @@
 "use client";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { dirOf } from "@/i18n";
 import { useI18n } from "@/i18n/context";
@@ -28,6 +28,8 @@ export function StageRoot({
   level = 0,
   vars,
   label,
+  rootRef,
+  flags,
   children,
 }: {
   stage: StageKind;
@@ -42,7 +44,10 @@ export function StageRoot({
   level?: number;
   vars?: Record<string, string>;
   label: string;
-  children: (opts: { lens: boolean }) => ReactNode;
+  rootRef?: Ref<HTMLDivElement>;
+  /** Further `data-` states of the page (quiet after a red flag, the celebration level, thinking). */
+  flags?: Record<string, string | undefined>;
+  children: (opts: { lens: boolean; /** Reduced motion or a weak device: nothing flies. */ still: boolean }) => ReactNode;
 }) {
   const { t, lang } = useI18n();
   const reduced = usePrefersReducedMotion();
@@ -50,6 +55,7 @@ export function StageRoot({
   const low = weak || reduced;
   return (
     <div
+      ref={rootRef}
       className="stg"
       dir={dirOf(lang)}
       lang={lang}
@@ -63,10 +69,12 @@ export function StageRoot({
       data-alt={alt ? "" : undefined}
       data-col={col ? "" : undefined}
       data-power={low ? "low" : undefined}
+      {...Object.fromEntries(Object.entries(flags ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       style={{ "--lv": level.toFixed(3), ...vars } as CSSProperties}
     >
       <div className="sg-light" aria-hidden="true" />
-      {children({ lens: !low })}
+      <div className="sg-actor sg-rest" aria-hidden="true" />
+      {children({ lens: !low, still: low })}
       <div className="sg-foot">
         {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
         <img src="/stage/logo.png" alt="" />

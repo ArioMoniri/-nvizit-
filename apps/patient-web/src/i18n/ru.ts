@@ -618,7 +618,7 @@ export const ru: Dict = {
     colour: { white: "Белый", yellow: "Жёлтый", pink: "Розовый", red: "Красный", blue: "Синий", other: "Другой цвет" },
     duration: { under_month: "Меньше месяца", months: "Несколько месяцев", years: "1–5 лет", many_years: "Больше 5 лет" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (see tr.ts). */
+  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -644,6 +644,11 @@ export const ru: Dict = {
     heard: "Ваши слова",
     sectionDone: (name: string) => `${name}: готово`,
     close: "Закрыть",
+    skipped: "Оставлено пустым",
+    thinking: "Смотрю свои записи…",
+    thinkingLong: "Это заняло немного времени, извините. Я всё ещё здесь.",
+    headStart: "Личность и запись подтверждены",
+    researchInvite: "Ваша голосовая запись, без данных о вашей личности, помогает сделать такие беседы лучше для следующих пациентов. Участие полностью на ваше усмотрение; приём пройдёт так же, если вы откажетесь.",
     summary: {
       title: "Сводка беседы",
       left: (min: number) => (min <= 1 ? "Почти всё, около 1 минуты." : `Осталось около ${min} мин.`),
@@ -677,7 +682,13 @@ export const ru: Dict = {
       invalid: "Кажется, в номере ошибка. Наберите его ещё раз, пожалуйста.",
       busy: "Слишком много попыток. Пожалуйста, попробуйте немного позже.",
     },
-    done: { title: "Готово", body: "Ваши сведения сохранены для врача.", finish: "Завершить" },
+    done: {
+      title: "Готово",
+      sent: "То, что вы рассказали, передано вашему врачу.",
+      wait: "Вы можете подождать в зале ожидания, пока врач вас не вызовет.",
+      research: "Спасибо за вклад в исследование вашей голосовой записью.",
+      finish: "Завершить",
+    },
   },
 };
 

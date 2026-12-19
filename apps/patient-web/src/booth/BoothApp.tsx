@@ -39,12 +39,13 @@ const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
 // The stage view (`ui.mode: stage`, on-prem): the same session, shown as a call with the host.
 const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading });
 const StageDone = dynamic(() => import("@/stage/StageDone"), { loading });
+const ResearchScreen = dynamic(() => import("@/screens/ResearchScreen"), { loading });
 const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
   readback: dynamic(() => import("@/screens/ReadbackScreen"), { loading }),
-  research: dynamic(() => import("@/screens/ResearchScreen"), { loading }),
+  research: ResearchScreen,
   done: dynamic(() => import("@/screens/DoneScreen"), { loading }),
 };
 
@@ -334,7 +335,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     <Shell right={right} textToggle>
       <Milestone kind={moment.kind} id={moment.id} />
       <div className="pw-screen" data-screen={screen} key={screen}>
-        <Current {...props} />
+        {/* The stage view: the owner's research invitation above the signed consent text (unchanged), both answers alike. */}
+        {stage && screen === "research" ? <ResearchScreen {...props} invite={t.stage.researchInvite} even /> : <Current {...props} />}
       </div>
       {overlays}
     </Shell>

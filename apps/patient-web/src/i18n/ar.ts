@@ -614,7 +614,7 @@ export const ar: Dict = {
     colour: { white: "أبيض", yellow: "أصفر", pink: "وردي", red: "أحمر", blue: "أزرق", other: "لون آخر" },
     duration: { under_month: "أقل من شهر", months: "بضعة أشهر", years: "من سنة إلى 5 سنوات", many_years: "أكثر من 5 سنوات" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (see tr.ts). */
+  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -640,6 +640,11 @@ export const ar: Dict = {
     heard: "ما قلته",
     sectionDone: (name: string) => `${name}: تم`,
     close: "إغلاق",
+    skipped: "تُرك فارغًا",
+    thinking: "أراجع ملاحظاتي…",
+    thinkingLong: "استغرق الأمر قليلًا، أعتذر. ما زلت هنا.",
+    headStart: "هويتك وموعدك مكتملان",
+    researchInvite: "تسجيل صوتك، مع إخفاء هويتك، يساعد على جعل هذه المحادثات أفضل للمرضى القادمين. المشاركة اختيارك تمامًا؛ ومعاينتك تستمر بالطريقة نفسها إن لم تشارك.",
     summary: {
       title: "ملخص المحادثة",
       left: (min: number) => (min <= 1 ? "اقتربنا، نحو دقيقة واحدة." : `بقي نحو ${min} دقائق.`),
@@ -673,6 +678,12 @@ export const ar: Dict = {
       invalid: "يبدو أن في الرقم خطأ. هل تدخله مرة أخرى؟",
       busy: "كانت المحاولات كثيرة. يرجى المحاولة بعد قليل.",
     },
-    done: { title: "اكتمل", body: "تم حفظ معلوماتك لطبيبك.", finish: "إنهاء" },
+    done: {
+      title: "اكتمل",
+      sent: "تم إرسال ما أخبرتنا به إلى طبيبك.",
+      wait: "يمكنك الانتظار في قاعة الانتظار حتى يناديك طبيبك.",
+      research: "شكرًا لمساهمتك في البحث بتسجيل صوتك.",
+      finish: "إنهاء",
+    },
   },
 };

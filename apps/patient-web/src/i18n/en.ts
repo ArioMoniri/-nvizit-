@@ -613,7 +613,7 @@ export const en: Dict = {
     colour: { white: "White", yellow: "Yellow", pink: "Pink", red: "Red", blue: "Blue", other: "Another colour" },
     duration: { under_month: "Less than a month", months: "A few months", years: "1–5 years", many_years: "More than 5 years" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (see tr.ts). */
+  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -639,6 +639,11 @@ export const en: Dict = {
     heard: "What you said",
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
+    skipped: "Left empty",
+    thinking: "I am looking at my notes…",
+    thinkingLong: "This took a little long, I am sorry. I am still here.",
+    headStart: "Your identity and appointment are done",
+    researchInvite: "Your voice recording, with your identity hidden, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
     summary: {
       title: "Summary of our talk",
       left: (min: number) => (min <= 1 ? "Almost there, about 1 minute." : `About ${min} minutes left.`),
@@ -672,6 +677,12 @@ export const en: Dict = {
       invalid: "There seems to be a mistake in the number. Could you key it in once more?",
       busy: "There were too many tries. Please try again in a little while.",
     },
-    done: { title: "Completed", body: "Your information has been saved for your doctor.", finish: "Finish" },
+    done: {
+      title: "Completed",
+      sent: "What you told has been passed to your doctor.",
+      wait: "You can wait in the waiting room until your doctor calls you.",
+      research: "Thank you for contributing to research with your voice recording.",
+      finish: "Finish",
+    },
   },
 };
