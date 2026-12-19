@@ -147,3 +147,72 @@ async def test_migrations_run_from_the_same_file(onprem_settings, only_postgres)
 
     await asyncio.to_thread(upgrade_head, onprem_settings.database_url)  # already at head: no-op
     assert only_postgres
+
+
+SPECIAL_PASSWORD = "syn@th%1#/a:b c"  # synthetic; every character here is escaped in a connection string
+
+
+@pytest.fixture
+def special_password_db() -> Any:
+    """An empty database owned by a synthetic role whose password needs escaping in a connection string."""
+    import asyncio
+    import uuid
+
+    from tests.conftest import _admin
+
+    suffix = uuid.uuid4().hex[:12]
+    role, name = f"onvizit_r_{suffix}", f"onvizit_p_{suffix}"
+    asyncio.run(_admin(f"CREATE ROLE {role} LOGIN PASSWORD '{SPECIAL_PASSWORD}'"))
+    asyncio.run(_admin(f"CREATE DATABASE {name} OWNER {role}"))
+    yield role, name
+    asyncio.run(_admin(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+    asyncio.run(_admin(f"DROP ROLE IF EXISTS {role}"))
+
+
+def test_migrations_run_with_a_password_that_needs_escaping(special_password_db, monkeypatch):
+    """The hospital picks the database password: '@', '%', '#', '/', ':' and a space must all work."""
+    import asyncio
+
+    import asyncpg
+
+    from onvizit_api import migrate
+    from onvizit_api.config import get_settings
+    from onvizit_api.db import make_engine, ping, upgrade_head
+
+    role, name = special_password_db
+    pg = urlsplit(ADMIN_DSN)
+    for env_name in [n for n in os.environ if n.startswith("ONVIZIT_") and n != "ONVIZIT_TEST_PG"]:
+        monkeypatch.delenv(env_name)
+    monkeypatch.setenv("ONVIZIT_ENV", "test")
+    monkeypatch.setenv("ONVIZIT_DATABASE_URL", f"postgresql://{role}@{pg.hostname}:{pg.port or 5432}/{name}")
+    monkeypatch.setenv("ONVIZIT_DATABASE_PASSWORD", SPECIAL_PASSWORD)
+    s = Settings()
+
+    async def connects() -> bool:
+        engine = make_engine(s.database_url, pool="null")
+        try:
+            return await ping(engine)
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(connects())  # the app's own engine
+    upgrade_head(s.database_url)  # an empty database, all the way to head
+
+    async def tables() -> set[str]:
+        conn = await asyncpg.connect(
+            host=pg.hostname, port=pg.port or 5432, user=role, password=SPECIAL_PASSWORD, database=name
+        )
+        try:
+            rows = await conn.fetch("SELECT tablename FROM pg_tables WHERE schemaname='public'")
+        finally:
+            await conn.close()
+        return {r["tablename"] for r in rows}
+
+    assert {"events", "audit_log", "alembic_version"} <= asyncio.run(tables())
+
+    # `python -m onvizit_api.migrate`, as the pod runs it: settings from the environment.
+    get_settings.cache_clear()
+    try:
+        assert migrate.main() == 0
+    finally:
+        get_settings.cache_clear()

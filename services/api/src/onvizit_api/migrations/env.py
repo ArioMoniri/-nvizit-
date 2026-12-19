@@ -10,6 +10,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from onvizit_api.db import set_alembic_url
 from onvizit_api.models import Base
 
 config = context.config
@@ -18,7 +19,7 @@ target_metadata = Base.metadata
 url = config.get_main_option("sqlalchemy.url") or os.environ.get("ONVIZIT_DATABASE_URL")
 if not url:
     raise RuntimeError("set ONVIZIT_DATABASE_URL or sqlalchemy.url")
-config.set_main_option("sqlalchemy.url", url)
+set_alembic_url(config, url)
 
 
 def run_offline() -> None:

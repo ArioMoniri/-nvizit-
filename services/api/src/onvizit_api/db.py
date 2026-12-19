@@ -19,10 +19,16 @@ def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
+def set_alembic_url(cfg: Config, url: str) -> None:
+    """Store ``url`` as given. The config store reads '%' as interpolation, and an escaped password
+    (``%40`` for '@') is full of them, so each is doubled on the way in and comes back single."""
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+
+
 def alembic_config(url: str) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", "onvizit_api:migrations")
-    cfg.set_main_option("sqlalchemy.url", url)
+    set_alembic_url(cfg, url)
     return cfg
 
 

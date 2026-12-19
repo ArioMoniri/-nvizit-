@@ -251,3 +251,21 @@ def test_shipped_example_is_valid_toml_with_loopback_only():
     assert dsn.hostname == "127.0.0.1" and dsn.password is None
     assert urlsplit(doc["api"]["inference_url"]).hostname == "127.0.0.1"
     assert set(doc["api"]) <= set(Settings.model_fields)
+
+
+@pytest.mark.parametrize("password", ["syn@th#1", "p@ss/w:rd", "pa%ss", "a b#c", "100%%", "%(here)s"])
+def test_alembic_config_takes_a_password_that_needs_escaping(password):
+    """A '%' in the connection string (any escaped character) must not be read as config interpolation."""
+    from sqlalchemy.engine import make_url
+
+    from onvizit_api.db import alembic_config
+
+    s = Settings(
+        env="test",
+        database_url="postgresql://onvizit@127.0.0.1:5432/onvizit",
+        database_password=password,
+    )
+    cfg = alembic_config(s.database_url)
+    assert cfg.get_main_option("sqlalchemy.url") == s.database_url
+    assert cfg.get_section(cfg.config_ini_section, {})["sqlalchemy.url"] == s.database_url
+    assert make_url(s.database_url).password == password

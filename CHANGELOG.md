@@ -18,7 +18,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   wins over it, `postgresql://` connection strings are accepted and `ONVIZIT_DATABASE_PASSWORD` fills in a
   password the string does not carry. `GET /healthz/profile` reports the profile, the key source, the storage
   kind and whether the storage folder sits on a dm-crypt/LUKS volume. Settings validation errors no longer
-  print the values they saw. Example and notes: `infra/onprem/`.
+  print the values they saw. A database password with characters that are escaped in a connection string
+  (`@ # / : %`, a space) works for the migrations as it does for the app. Example and notes: `infra/onprem/`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
