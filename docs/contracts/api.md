@@ -54,6 +54,11 @@ Sets `__Host-onvizit_booth` (Secure, HttpOnly, SameSite=Strict, Path=/). Every `
 requires that cookie for that session; it is destroyed by `GET /done`, by withdrawing `health_data_processing`,
 or after 10 min without a request (`401 session_idle`).
 
+On the pod (on-prem profile) the same path also takes a lookup ticket instead (`lookup_id`, `choice_id`,
+`confirmed`): the session of flow 2, bound to one pre-visit row, with no staff token. That body, its answer and the
+story routes `GET /sessions/{id}/story` and `POST /sessions/{id}/story/decision` are defined in
+[`onprem-v1.md`](onprem-v1.md) sections 5.4 and 10.6. In the cloud profile a ticket body is refused (`422`).
+
 ### `POST /booth/sessions/{id}/resume`
 Staff (same auth as above) re-issues the booth cookie for an unsigned session within 7 days of its start
 (`410 resume_window_closed` otherwise). → `SessionState`
@@ -69,7 +74,7 @@ reaches inference from an API process. Answers the current readiness (below).
 ```json
 {
   "session_id": "uuid",
-  "screen": "consent|department|narrative|confirm|question|red_core|red|summary|readback|research|done",
+  "screen": "consent|department|narrative|confirm|question|red_core|red|summary|readback|story|research|done",
   "department": { "code": "kardiyoloji", "name_tr": "Kardiyoloji" } ,
   "booked_department": { "code": "...", "name_tr": "..." },
   "progress": { "answered": 7, "estimated_total": 18, "fraction": 0.39 },

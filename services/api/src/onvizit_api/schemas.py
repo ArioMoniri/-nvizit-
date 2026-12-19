@@ -556,6 +556,53 @@ class SessionCreated(BaseModel):
     state: SessionState
 
 
+class TicketSessionBody(Strict):
+    """``POST /booth/sessions`` on the pod: the lookup and the appointment the patient confirmed on the
+    verification screen (docs/contracts/onprem-v1.md section 5.4). ``confirmed`` must be true: the
+    screen showed name, sex, age, department and doctor and the patient said "this is me"."""
+
+    lookup_id: uuid.UUID
+    choice_id: str = Field(min_length=1, max_length=16, pattern=r"^c[0-9]{1,3}$")
+    confirmed: Literal[True]
+    # What to do with a row that is already filled: ``restart`` writes a new revision from a new
+    # interview. Left out, a filled row is refused with ``previsit_exists``.
+    on_existing: Literal["restart"] | None = None
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
+    mode: Literal["voice", "typed"] = "typed"
+
+
+class TicketSessionCreated(SessionCreated):
+    # True when the booth got back the session it had already started for this appointment.
+    resumed: bool = False
+
+
+class StorySentence(BaseModel):
+    n: int
+    text: str
+    # The answers this sentence states: what "Düzelt" corrects (PUT /sessions/{id}/answers/{item_id}).
+    fact_ids: list[str]
+
+
+class StoryView(BaseModel):
+    """``GET /sessions/{id}/story``: the patient's own story for the read-back. Never the doctor's
+    note, a code suggestion or the red value."""
+
+    session_id: str
+    language: str
+    story_sha256: str
+    text: str
+    sentences: list[StorySentence]
+    # The patient's decision on exactly this story; null before it and after a correction.
+    decision: Literal["approved", "not_approved"] | None
+    can_decide: bool
+
+
+class StoryDecisionBody(Strict):
+    decision: Literal["approved", "not_approved"]
+    # The hash of the story the patient heard (``StoryView.story_sha256``).
+    story_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class ConsentBody(Strict):
     terms_version: str = Field(min_length=1, max_length=64)
     scopes: list[Literal["health_data_processing", "ai_processing_cross_border", "voice_recording"]] = Field(

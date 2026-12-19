@@ -106,8 +106,13 @@ flow-1 transcript and passing on a hand-built flow-2 one.
 ## What the driver assumes
 
 Contract `docs/contracts/onprem-v1.md` fixes `POST /booth/lookup` (section 5.3); the driver's lookup answers
-are validated against its schema. The contract does not yet fix the rest of the flow-2 patient API. Until it
-does the driver follows today's patient API and the rebuild's design notes, all under `/api/v1`:
+are validated against its schema. The contract now also fixes the session from a lookup (section 5.4) and the
+story read-back (section 10.6); the driver and the fixture booth below still follow the earlier design notes
+and are not yet moved to it. The differences: the start body says `confirmed: true` (not `verified`) and has no
+`section_id`; the story is `{story_sha256, sentences: [{n, text, fact_ids}], decision, can_decide}`; approval is
+`POST /sessions/{id}/story/decision {decision, story_sha256}`; a sentence is corrected through
+`PUT /sessions/{id}/answers/{item_id}` for one of its `fact_ids` (there is no `story/fix`). Until the move, all
+under `/api/v1`:
 
 | Call | Body | Used for |
 |---|---|---|

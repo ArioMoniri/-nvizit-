@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,12 +44,24 @@ ENGINE_EVENT_TYPES = frozenset(
         "ai_wait_ended",
         "red_core_started",
         "red_core_ended",
+        "identity_verified",
+        "story_decided",
     }
 )
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.
 # ``story_red_flag_alerted`` (pack revision 13): the staff pre-alert for a red flag the story told that the
 # patient has not confirmed yet; staff only, triage unchanged.
-API_ONLY_EVENTS = frozenset({"red_acknowledged", "staff_called", "story_red_flag_alerted"})
+# ``previsit_written`` / ``previsit_write_failed`` (flow 2): the pre-visit row was written from this log
+# (revision and digests only) or a write failed and waits for its retry (a closed code only).
+API_ONLY_EVENTS = frozenset(
+    {
+        "red_acknowledged",
+        "staff_called",
+        "story_red_flag_alerted",
+        "previsit_written",
+        "previsit_write_failed",
+    }
+)
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
 
 
@@ -109,6 +121,15 @@ async def append(
         raise
     EVENTS_APPENDED.labels(type=type_).inc()
     return _row(row)
+
+
+async def lock(db: AsyncSession, session_id: uuid.UUID) -> int:
+    """Take the session's log for this transaction (the lock :func:`append` takes) and return the
+    number of its last event, 0 for none. For a writer that locks something else as well: the log
+    first, so every writer takes its locks in the same order."""
+    await lock_chain(db, f"events:{session_id}")
+    last = await db.execute(select(func.max(Event.seq)).where(Event.session_id == session_id))
+    return int(last.scalar_one() or 0)
 
 
 async def load(db: AsyncSession, session_id: uuid.UUID) -> list[StoredEvent]:

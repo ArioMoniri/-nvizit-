@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/admin-previsit-list.schema.json",
+  "title": "GET /admin/v1/previsit response",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "departments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "statuses": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "empty",
+          "in_progress",
+          "filled"
+        ]
+      }
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "limit",
+    "offset",
+    "departments",
+    "statuses"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "row": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "visit_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "department": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "department_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "empty",
+            "in_progress",
+            "filled"
+          ]
+        },
+        "red": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "story_approved": {
+          "type": "boolean"
+        },
+        "icd_present": {
+          "type": "boolean"
+        },
+        "tc_masked": {
+          "type": "string",
+          "pattern": "^\\*{0,}[0-9]{0,2}$"
+        },
+        "initials": {
+          "type": "string"
+        },
+        "erased": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "visit_date",
+        "department",
+        "department_code",
+        "status",
+        "red",
+        "revision",
+        "updated_at",
+        "story_approved",
+        "icd_present",
+        "tc_masked",
+        "initials",
+        "erased"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

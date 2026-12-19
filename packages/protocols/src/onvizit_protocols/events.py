@@ -79,6 +79,11 @@ class SessionStarted(_Base):
     type: Literal["session_started"]
     department_booked: StrictStr | None = None
     language: StrictStr = "tr"
+    #: 1: the staff-started flow (RED ends the questions, summary, signature). 2: the pod's flow
+    #: (docs/contracts/onprem-v1.md): a session from an appointment lookup, red is only recorded and
+    #: the interview goes on to its end, the patient story is read back in place of the summary.
+    #: A log without it is flow 1, so every earlier log replays unchanged.
+    flow: Literal[1, 2] = 1
 
 
 class ConsentGiven(_Base):
@@ -284,6 +289,24 @@ class SessionClosed(_Base):
     type: Literal["session_closed"]
 
 
+class IdentityVerified(_Base):
+    """Flow 2: what the appointment gave and the patient confirmed on the verification screen, as
+    answers, so their questions are never asked. No name and no number: an age and a pack code."""
+
+    type: Literal["identity_verified"]
+    age_years: StrictInt | None = Field(default=None, ge=0, le=130)
+    sex: Literal["kadin", "erkek"] | None = None
+
+
+class StoryDecided(_Base):
+    """Flow 2: the patient heard their story and approved it, or finished without approving. Holds the
+    hash of the story they heard and nothing of its text."""
+
+    type: Literal["story_decided"]
+    decision: Literal["approved", "not_approved"]
+    story_sha256: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class AiWaitStarted(_Base):
     """The booth started waiting for the AI (GPU cold start) at the opening narrative. The engine
     pauses the signed narrative time cap and the pack's time budget until :class:`AiWaitEnded`."""
@@ -367,7 +390,9 @@ Event = Annotated[
     | AiWaitStarted
     | AiWaitEnded
     | RedCoreStarted
-    | RedCoreEnded,
+    | RedCoreEnded
+    | IdentityVerified
+    | StoryDecided,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)

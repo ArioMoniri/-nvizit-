@@ -151,3 +151,38 @@ off. Importing the hospital's ICD-10 list, another ICD-11 release and the ICD-10
 version, rolling back and switching the suggestions on are all done from the admin panel, page "ICD
 tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
 restarted. The versions are in PostgreSQL, so the database backup carries them.
+
+## The pre-visit row: is it being written?
+
+A finished interview writes its row by itself (contract `docs/contracts/onprem-v1.md`, section 10.6). There is
+no doctor page and no read API: the owner's service reads `previsit_record` with SQL.
+
+`GET /healthz/profile` on the API (loopback) answers, with codes and counts only:
+
+| Key | Healthy | Otherwise |
+| --- | --- | --- |
+| `form_map` | `muayene-1` (the signed general map) | `missing`: `content/forms` is not in the bundle or does not load; no row can be written. |
+| `previsit_write` | `ok`, or `none` before the first write | `pending`: a write failed and is retried every 30 s. `stuck`: one failed 20 times and waits for a fix. |
+| `previsit_pending` | `0` | How many sessions wait for their write. |
+| `previsit_last` | `ok` | The code of the last failure: `write_error` (the database refused), `output_refused` (the content did not pass its last check), `form_map_unavailable`. |
+
+A patient is never held up by a failed write: the interview and the story read-back go on, the row follows
+when the cause is gone. After fixing the cause nothing needs to be started: the retry writes the rows. A
+`stuck` session is no longer retried by itself and there is no command for it yet: report the code in
+`previsit_last` to the maintainer. `SELECT session_id, count(*) FROM events WHERE type =
+'previsit_write_failed' GROUP BY 1;` lists the sessions (ids only, no patient data).
+
+Red is one value on the row (`red`, `red_at`). It is set in the same transaction as the answer that satisfied
+a signed red rule and never returns to false. Nobody is alerted and the interview is not stopped.
+
+ICD suggestions are asked for after the row is first written and arrive as a new revision a little later; while
+`icd.enabled` is off, or the tables or the model cannot serve, the row says `disabled` or `unavailable` and the
+page has no suggestion section.
+
+To look at the rows themselves without SQL, the admin panel has a read-only records page, "Kayıtlar"
+(signed in as an operator, a records viewer or an auditor; contract section 12, `GET /admin/v1/previsit`). It
+lists the rows (one day with `day`, or a date range) and opens one row as stored: the form JSON, the page, the
+patient story, red, the ICD suggestions and every revision, each with the checks the write path runs (history,
+form JSON against its signed map, page hash, red, story approval, ICD block). A failed check means the row was
+changed outside the booth or a write went wrong: report the check name and its code. Every list, opened row,
+opened revision and identity reveal is recorded in the admin audit.

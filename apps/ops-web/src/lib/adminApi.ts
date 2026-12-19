@@ -291,7 +291,8 @@ export type PrevisitList = {
   departments: Array<{ code: string; name: string | null }>;
   statuses: PrevisitStatus[];
 };
-export type PrevisitFilters = { from?: string; to?: string; department?: string; red?: "true" | "false"; status?: string; limit?: number; offset?: number };
+export type PrevisitFilters = { day?: string; from?: string; to?: string; department?: string; red?: "true" | "false"; status?: string; limit?: number; offset?: number };
+export type PrevisitCheck = { check: "history" | "form_json" | "page" | "red" | "story" | "icd"; ok: boolean; problems: string[] };
 export type PrevisitRevisionInfo = { revision: number; change_kind: string; changed_parts: string[]; written_at: string; red: boolean; content_sha256: string };
 /** `GET /previsit/{id}`: the latest revision of one row. `content_json` is whatever the booth wrote: read it defensively. */
 export type PrevisitDetail = PrevisitSummary & {
@@ -306,6 +307,8 @@ export type PrevisitDetail = PrevisitSummary & {
   icd: Record<string, unknown> | null;
   /** Which required parts of the content document are there (names only); null without content. */
   structure: { complete: boolean; missing: string[]; unknown: string[] } | null;
+  /** What the write path checks, run again on what is stored now: codes and field paths, never values. */
+  checks: PrevisitCheck[];
   revisions: PrevisitRevisionInfo[];
 };
 export type PrevisitIdentity = { id: string; tc: string; first_name: string; last_name: string };
@@ -366,7 +369,7 @@ export const adminApi = {
     reject: (actionId: string) => adminRequest<AccountChange>("POST", `/accounts/approvals/${id(actionId)}/reject`, { body: {} }),
   },
 
-  /** The pre-visit rows, read-only (`platform_operator`, `records_viewer`). Every call is audited by the API. */
+  /** The pre-visit rows, read-only (`platform_operator`, `records_viewer`, `auditor`). Every call is audited by the API. */
   previsit: {
     list: (filters: PrevisitFilters = {}, signal?: AbortSignal) => {
       const q = new URLSearchParams();
