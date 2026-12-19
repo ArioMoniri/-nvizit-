@@ -26,6 +26,8 @@ onvizit-clipbuild = "onvizit_inference.clipbuild:main"
 
 [dependency-groups]
 dev = [
+  # Loopback stand-in servers, synthetic identities and adapter contract kits (tools/devtools).
+  "onvizit-devtools",
   "pytest>=8",
   "pytest-asyncio>=0.24",
   "pytest-cov>=5",
@@ -34,6 +36,7 @@ dev = [
 
 [tool.uv.sources]
 onvizit-protocols = { workspace = true }
+onvizit-devtools = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
