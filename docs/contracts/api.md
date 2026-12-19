@@ -1226,6 +1226,10 @@ The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS)
   `GET /ops/v1/research/{research_id}/transcript` and `GET /ops/v1/research/{research_id}/audio/{n|passage}`
   (`platform_operator` only, the admin role: owner decision 2026-12-14, there is no researcher role; audio is
   `audio/mpeg`, `Cache-Control: no-store`).
+  `POST /ops/v1/research/batch` `{research_ids}` or `{date_from, date_to}` (`platform_operator` only): the batch
+  download of `POST /internal/ops/research/batch`, passed through as it arrives (`application/zip`,
+  `Cache-Control: no-store`); the API's refusals keep their code and message. ops-web forwards it at
+  `/bff/ops/research/batch` with a 15-minute limit instead of the 15 s of a dataset.
 - `GET /ops/v1/health` → `{ window_start, counts: {ok, warning, error, unknown}, components: [{id, name_tr, state:
   ok|warning|error|unknown, reason_tr, since, since_exact, action_tr, alerts: [rule names]}] }` (blackbox probes,
   scrape targets and firing alerts, last 24 h; `since_exact: false` = "at least since").
@@ -1276,7 +1280,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
   `410 action_expired`.
 - `GET /internal/ops/research` (ops user JWT required, any ops role; audited
-  `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days,
+  `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days, batch_max_records,
   active_consents, totals: {records, with_audio, with_passage}, by_day, by_language, by_department, items:
   [{research_id, created_at, language, department, terms_version, status, anonymisation: {version,
   text_redactions: {rule: count}, voice}, audio_clips, passage, retention_due}], errors: [{code, research_id?}]}`.
@@ -1287,6 +1291,29 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 - `GET /internal/ops/research/{id}/transcript` and `GET /internal/ops/research/{id}/audio/{n|passage}`
   (`platform_operator` only; `404`, `409 research_consent_unverified`): the anonymised transcript (passed through the
   anonymiser again) and one voice-converted clip; audited `research.transcript_viewed` / `research.audio_played`.
+- `POST /internal/ops/research/batch` `{research_ids: [uuid, ...]}` or `{date_from, date_to}` (`YYYY-MM-DD`, both,
+  inclusive, by the record's date; never both forms) → `200 application/zip`, streamed, `Content-Disposition:
+  attachment; filename="onvizit-arastirma-YYYYMMDD-HHMMSS.zip"`. The access rule of a single read
+  (`platform_operator` only; `404` for an unknown id; `409 research_consent_unverified` while the consent check
+  fails or a chosen record has an error; a date range skips records with an error or still being built, as the
+  listing does). `422 research_batch_empty` (nothing chosen, or no record in the range), `413
+  research_batch_too_large` above `ONVIZIT_RESEARCH_BATCH_MAX_RECORDS` (default 200; the listing gives it as
+  `batch_max_records`; the message says the limit and the number chosen). One `research.batch_downloaded` entry
+  in `data_access.v1` per download, written before the first byte: `{mode: "ids"|"date_range", date_from?,
+  date_to?, records, audio_clips, included: [{research_id, clips: ["001", ..., "passage"], transcript: true}]}`.
+  Archive, records oldest first, `manifest.json` last:
+  `records/{research_id}/transcript.json` (`{schema: "onvizit.research_transcript.v1", research_id, created_at,
+  language, chunks: [{index, kind: "narrative"|"free_text_answer"|"summary", item_id?, text}]}`, the single read's
+  transcript, passed through the anonymiser again), `records/{research_id}/transcript.txt` (the same chunks as
+  text), `records/{research_id}/audio/NNN.mp3`, `records/{research_id}/passage/audio.mp3` (voice-converted only)
+  and `manifest.json` `{schema: "onvizit.research_batch.v1", generated_at, selection, totals: {records,
+  audio_files, bytes}, records: [{research_id, created_at, language, department, terms_version, anonymisation,
+  files: [{path, kind: "transcript_json"|"transcript_text"|"audio"|"passage_audio", bytes, sha256,
+  duration_ms}]}], omitted: [{research_id, reason: "record_gone"}]}`. `duration_ms` is read from the clip's MP3
+  frames (the passage falls back to the length the booth recorded; `null` when unknown and for text). No name,
+  identity or protocol number, session or staff user appears in a file name or the manifest. A record whose
+  files are gone when its turn comes (withdrawn after the audit entry was written) is left out whole and listed
+  in `omitted`. Works on every storage backend (S3, folder, sealed folder of the on-prem profile).
 - `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
   enveloped).
@@ -1373,9 +1400,41 @@ pack revision 11). No applicable plan, or no
     `{ "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic", "candidates": [], "run_id" }`
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
+  - `POST /internal/red-check` `{ "session_id", "text", "department", "catalogue": [item spec], "identifiers",
+    "language", "deadline_ms" }` → `{ "items": [ { "item_id", "spans": [{start, end}] } ], "degraded", "run_id" }`
+    (RB-23). Only items marked `red_flag` are read; an id outside them, a quote that is not in the text or lies
+    on a removed identifier, and a relative's symptom are dropped. The answer only moves signed red-flag
+    questions to the front. It carries no level and never sets or clears the red column: red is latched by
+    the rules over confirmed answers. Always 200: no consent, no model or a missed deadline is
+    `{ "items": [], "degraded": true }`. `InferenceClient.red_check` (own short deadline, no call when the
+    catalogue has no red-flag item).
+  - `POST /internal/context-flags` `{ "session_id", "context_text", "topics": [{topic_id, label_tr}],
+    "identifiers", "deadline_ms" }` → `{ "flags": [ { "topic_id", "spans": [{start, end}] } ], "degraded",
+    "run_id" }` (RB-23). The previous-visit text mapped onto the signed topic list; a flag without a quote found
+    in the context, or with an id outside the list, is dropped. An empty context or topic list makes no model
+    call. `InferenceClient.context_flags`.
+  - Both lanes and `/internal/extract` scrub the text with `identifiers` (name tokens and the TC of the lookup)
+    before the model call; a TC is also removed when read out in groups, digit by digit, as digit words or
+    as a mix of these (split by spaces, line breaks, dashes, dots, commas or slashes; recognised by its
+    check digits, so a number said with a wrong digit is only removed when it is in `identifiers`), and the
+    model gateway applies the same TC check to every lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0
+    (60 in the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
+    chunks behind the same gates; an item two chunks disagree on is dropped (`chunk_conflict`), and a chunk that
+    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` is left out (`"partial": true`).
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
     The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
     is the deterministic story brief only.
+  - `POST /internal/icd` `{ "session_id", "facts": [{ "id", "role": "complaint|stated_condition|other", "label", "value",
+    "polarity": "present|absent", "status": "confirmed|told", "origin": "visit|context", "side": ""|"Sağ"|"Sol"|"Bilateral" }],
+    "age_years"?, "sex"?, "enabled"?, "seats"?, "quorum"?, "max_suggestions"?, "identifiers" (transient),
+    "ai_processing_cross_border" }` → `{ "icd_suggestions": <block of onprem-v1.md section 11>, "run_id" }`, always 200.
+    `enabled`, `seats`, `quorum` and `max_suggestions` are the live settings `icd.*`; left out, the service's own
+    defaults apply (`enabled` false). Only confirmed facts of the visit are read; a fact of the previous-visit
+    context or an unconfirmed one is neither sent to the model nor citable. On-prem profile; not called today.
+  - `GET /internal/icd/status` → `{ "tables": "ready|synthetic|missing|invalid", "error", "synthetic", "editions",
+    "rows", "manifest_sha256", "self_check": { "state": "not_run|passed|failed", "code" }, "can_enable" }`:
+    `icd.enabled` may be switched on only while `can_enable` is true (licensed tables and a passed self-check).
+    `POST /internal/icd/self-check` runs one council on a made-up case and returns the `self_check` object.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
     "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and

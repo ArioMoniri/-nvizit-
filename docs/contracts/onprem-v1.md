@@ -447,6 +447,16 @@ Canonical `200` response, with one or several appointments for that date:
   change and at most one mapping function. Unmapped fields are kept under `identifiers.extra`.
 - The service does not carry the previous-visit context. The owner's side writes that with SQL (section 3.5).
 
+Field map keys (`onvizit_api.appointments.CANONICAL_FIELDS`): `patient.first_name`, `patient.last_name`,
+`patient.sex`, `patient.age_years`, `patient.birth_date`, `patient.patient_id`, `appointments` (where the list
+is), and inside each list element `appointments[].appointment_id`, `appointments[].date`, `appointments[].time`,
+`appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
+`appointments[].department.name`, `appointments[].department.code`, `appointments[].doctor.name`,
+`appointments[].doctor.id` and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
+`DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
+`onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
+
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
 | found | `200` with one or more appointments | `LookupResult` |
@@ -531,8 +541,24 @@ traced or used as a metric label, and never placed in a URL.
 {"error": {"code": "lookup_no_result", "message_tr": "Randevunuzu bulamadık. Lütfen danışmaya başvurun.", "retryable": false}}
 ```
 
-Each lookup writes one `data_access` audit row with the kiosk and the outcome, never the TC. Staff-started
+Each lookup writes one `data_access` audit row (`appointment.lookup`) with the kiosk and the outcome (`found`,
+`no_match`, `unavailable`, `unauthorized`, `bad_response`, `not_configured`), never the TC. Staff-started
 sessions stay as the fallback when the service is down.
+
+The routes sit under the API prefix: `POST /api/v1/booth/lookup`. Every attempt of a kiosk counts towards its
+limits, a refused number included; an attempt answered `429` (with `Retry-After`) does not, reaches neither
+the service nor the audit, and is counted in the `onvizit_api_appointment_lookups` metric only. A kiosk is the
+enrolled device when device tokens are on, else the source address.
+
+`POST /api/v1/booth/lookup/{lookup_id}/reject` is "this is not me" on the verification screen: the ticket is
+deleted, nothing else is created, and one `appointment.lookup_rejected` audit row is written. The answer is
+`204` whether or not that kiosk had such a ticket.
+
+`GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
+server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
+with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
+`not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
+routes answer the same way without reading or writing anything, so today's deployment is unchanged.
 
 ## 6 Model endpoint
 
@@ -808,10 +834,30 @@ and the database connection are needed before the table can be read.
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+| `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
+| `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
+| `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
+| `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
-below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ. A value that
-breaks its bounds or one of these rules is refused with `422 out_of_bounds` and the previous value stays.
+below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
+`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
+`422 out_of_bounds` and the previous value stays.
+
+Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
+window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
+colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
+`{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
+`pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
+`GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
+the panel has no pre-rendered clip and is spoken through live speech.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -821,8 +867,8 @@ Takes effect: `live` means within one settings pull (15 s) with no restart; `gat
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
 the previous values when the new connection fails.
 
-The widening of the ICD scope, the follow-up guard word lists and every spoken text are signed content, not
-settings.
+The widening of the ICD scope, the follow-up guard word lists and every spoken text other than the host and
+colleague lines above are signed content, not settings.
 
 Defaults as one document (what `GET /admin/v1/settings` returns under `values` on a fresh install):
 
@@ -886,7 +932,19 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.enabled": false,
   "research.retention_days": null,
   "mascot.enabled": true,
-  "mascot.generator_url": ""
+  "mascot.generator_url": "",
+  "host.intro_lines": [
+    "Merhaba, hoş geldiniz! Ben Viva.",
+    "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+    "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
+  ],
+  "colleague.name": "Vida",
+  "colleague.mode": "voice_only",
+  "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
+  "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
+  "mascot.clips_enabled": true,
+  "pen_sound.enabled": true,
+  "pen_sound.volume": 0.15
 }
 ```
 
@@ -894,10 +952,19 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, items: [{key, type, bounds, default, page, takes_effect, last_probe}]}` |
-| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `422 out_of_bounds`, `422 probe_failed` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
+| `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
+the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
+`inference`, `gateway` or `booth`). The inference service pulls `GET /internal/settings` every 15 s, applies
+only the keys in `changed`, passes over a value outside its bounds and keeps the last good values when a pull
+fails; a key nobody has changed keeps the value the process was started with. A key that a restart applies
+(`access.*`, `database.*`) is shown with `editable: false` and refused with `409 restart_apply_unavailable`
+until the supervisor can apply it and roll it back.
 
 Every change is one audit row: who, when, key, old and new value (host only for an address). A new key is added
 to the table above, to `schemas/runtime-settings.schema.json` and to the defaults example in the same change;

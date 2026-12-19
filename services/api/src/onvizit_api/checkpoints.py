@@ -4,7 +4,9 @@ Once a day the api records the head of every hash chain in ``audit_checkpoints``
 
 - ``admin_audit.v1`` and ``data_access.v1`` (``audit_log``) and ``medlog``: last row id, row count, head hash;
 - ``events``: the per-session chains, as one digest over every session's head hash (sorted by session id)
-  for the rows up to a last id that is a few minutes old, so no transaction still in flight is left out.
+  for the rows up to a last id that is a few minutes old, so no transaction still in flight is left out;
+- ``previsit`` (only once a pre-visit revision exists): one digest over every revision's row id, number and
+  content digest (:mod:`onvizit_api.previsit_store`), up to a time a few minutes old.
 
 The day's document (schema, day, heads) is hashed (sha256 of canonical JSON); with ``ONVIZIT_TSA_URL`` set
 that digest is time-stamped by the qualified time-stamp authority (:mod:`onvizit_api.tsa`) and the token is
@@ -26,7 +28,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import audit, codehash, medlog, research, tsa
+from onvizit_api import audit, codehash, medlog, previsit_store, research, tsa
 from onvizit_api.canonical import GENESIS_HASH, canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.chain import ChainReport, lock_chain, lock_key
 from onvizit_api.metrics import AUDIT_CHECKPOINTS
@@ -100,6 +102,11 @@ async def _events_head(db: AsyncSession) -> dict[str, Any]:
 async def heads(db: AsyncSession) -> dict[str, dict[str, Any]]:
     out = {chain: await _linear_head(db, chain) for chain in (audit.ADMIN, audit.DATA_ACCESS, medlog.CHAIN)}
     out[EVENTS] = await _events_head(db)
+    # The pre-visit revisions (on-prem profile). Absent while there are none, so a deployment without
+    # pre-visit rows writes the same document as before.
+    previsit_head = await previsit_store.checkpoint_head(db)
+    if previsit_head is not None:
+        out[previsit_store.CHAIN] = previsit_head
     return out
 
 
@@ -237,6 +244,9 @@ async def verify(
             count, digest = await events_digest(db, int(head.get("last_id") or 0))
             if (count, digest) != (head.get("count"), head.get("head_hash")):
                 report.fail(f"{label}:{EVENTS}")
+            previsit_head = cp.heads.get(previsit_store.CHAIN)
+            if previsit_head is not None and not await previsit_store.checkpoint_matches(db, previsit_head):
+                report.fail(f"{label}:{previsit_store.CHAIN}")
         stamp = stamps.get(cp.id)
         if stamp is not None:
             try:

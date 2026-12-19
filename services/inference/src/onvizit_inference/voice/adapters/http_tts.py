@@ -70,6 +70,14 @@ class HttpTts:
         self._probe = (language, voice, fmt)
 
     @property
+    def timeout_s(self) -> float:
+        return self._timeout_s
+
+    def set_timeout(self, timeout_s: float) -> None:
+        """Changed from the admin panel (``runtime_settings``); applies to the next request."""
+        self._timeout_s = float(timeout_s)
+
+    @property
     def configured(self) -> bool:
         return bool(self._url)
 
