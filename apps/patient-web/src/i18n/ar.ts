@@ -218,6 +218,13 @@ export const ar: Dict = {
     smaller: "تصغير النص",
     group: "حجم النص",
   },
+  // DRAFT — needs native review (RB-31).
+  speechRate: {
+    group: "سرعة الكلام",
+    slower: "تكلّم أبطأ",
+    faster: "تكلّم أسرع",
+    names: ["بطيء", "هادئ", "موصى به", "سريع", "سريع جدًا"],
+  },
   // DRAFT — needs native review.
   intro: {
     label: "كيف تسير المقابلة المسبقة؟",

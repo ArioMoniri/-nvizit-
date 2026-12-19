@@ -60,14 +60,12 @@
   block-size: 84px;
   background: var(--accent);
   color: var(--accent-on);
-  box-shadow: 0 0 0 3px var(--c-ink-on);
+  --pw-round-rest: 0 0 0 3px var(--c-ink-on);
+  box-shadow: var(--pw-round-rest);
 }
 .chatx-capsule .pw-mic__level {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
-.chatx-capsule__cancel:focus-visible,
-.chatx-capsule__stop:focus-visible,
-.chatx-morph:focus-visible,
 .chatx-why__summary:focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 3px;
@@ -668,10 +666,6 @@
 }
 .pw-plus[aria-expanded="true"] {
   background: var(--c-surface-2);
-}
-.pw-plus:focus-visible {
-  outline: 3px solid var(--c-focus);
-  outline-offset: 2px;
 }
 .pw-helpers {
   display: flex;

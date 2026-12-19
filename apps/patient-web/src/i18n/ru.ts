@@ -222,6 +222,13 @@ export const ru: Dict = {
     smaller: "Мельче текст",
     group: "Размер текста",
   },
+  // DRAFT — needs native review (RB-31).
+  speechRate: {
+    group: "Скорость речи",
+    slower: "Говорить медленнее",
+    faster: "Говорить быстрее",
+    names: ["Медленно", "Спокойно", "Рекомендуется", "Быстро", "Очень быстро"],
+  },
   // DRAFT — needs native review.
   intro: {
     label: "Как проходит предварительная беседа?",

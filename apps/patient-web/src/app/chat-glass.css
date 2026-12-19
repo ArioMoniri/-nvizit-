@@ -244,19 +244,15 @@
   place-items: center;
   inline-size: 56px;
   block-size: 56px;
-  border: 1px solid color-mix(in srgb, var(--c-surface) 70%, transparent);
+  border: 1px solid var(--c-hairline);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
-  backdrop-filter: blur(var(--glass-blur-soft)) saturate(var(--glass-saturate-strong));
-  box-shadow: var(--glass-highlight), var(--elev-2);
+  /* Opaque, no backdrop blur: a software compositor blurs the whole box, a frosted square (RB-31). */
+  background: var(--c-surface);
+  --pw-round-rest: var(--glass-highlight), var(--elev-2);
+  box-shadow: var(--pw-round-rest);
   color: var(--c-text);
   transform: translateX(-50%);
   cursor: pointer;
-}
-.pw-latest:focus-visible {
-  outline: 3px solid var(--c-focus);
-  outline-offset: 3px;
 }
 
 /* ── The voice orb beside the composer: state in words, a tap stops it while it speaks ── */
@@ -277,6 +273,13 @@
   padding: 4px var(--s-4) 4px 6px;
   border-radius: 999px;
   animation: pw-orbdock-in 220ms var(--ease-out, ease-out) both;
+}
+/* The pill that holds the round orb is opaque: its entrance animates transform and opacity, and a backdrop
+   blur is not clipped to the radius by every compositor while it does (RB-31). */
+.pw-orbdock__pill {
+  background: var(--c-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .pw-orbdock .ov-orb {
   gap: 0;

@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Speaking rate (RB-31).** The booth's voice (stored clips, synthesised speech, the summary read aloud) plays
+  at 1.2x by default. A "Konuşma hızı" control in the composer's helpers ("Daha yavaş" / "Daha hızlı", five
+  stops from 0.8x to 1.6x, the pace shown as a word) changes what is playing at once, without a restart and
+  with the pitch kept; the pick lasts for this patient's session (sessionStorage, cleared by the booth reset).
+  The first "say it again" or "I did not understand" slows the voice one stop, once, and never after the
+  patient picked a speed. Clips are not rendered again (`content/clips` is unchanged).
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
@@ -109,6 +115,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **The square around the round voice control (RB-31).** Round booth controls (microphone, record confirm and
+  cancel, "+", number stepper, newest-message button, the orb's stop button) draw their keyboard focus ring as
+  a `box-shadow`, which follows the radius on every engine; an `outline` is a rectangle on older WebKit and
+  Chromium. A transparent outline keeps the ring in forced-colours mode. The newest-message button and the
+  voice pill that holds the orb are opaque (no `backdrop-filter`, which a software compositor does not clip to
+  the radius). New `tests/e2e/shape.spec.ts` reads the corner pixels of each round control at rest, with
+  keyboard focus, pressed and while listening, in normal and forced colours (Chromium; WebKit with
+  `E2E_WEBKIT=1`). The cause was found in the code, not reproduced on the reporting device.
 - **Sim review r22, cue matching and story reader (rules only):** the decision tables' alert, hypothesis and
   cover cues are matched on the folded text and on its written form (`normalise_tr`), each cue also in its
   spoken forms ("sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo", "kaybed" → "kaybettim"); deny

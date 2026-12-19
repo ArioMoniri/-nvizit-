@@ -11,6 +11,7 @@ import { useReadProgress } from "@/hooks/useReadProgress";
 import { StaffCall } from "@/components/StaffCall";
 import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
+import { applySpeechRate } from "@/lib/speechRate";
 import { useRecorder, type Recording } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import { sentenceAt, sentenceBounds, splitSentences } from "@/lib/readAlong";
@@ -369,6 +370,7 @@ export function ListenButton({
       if (ctl.signal.aborted) return setState("idle");
       if (!r.clip_url) throw new Error("no clip");
       const a = new Audio(r.clip_url);
+      applySpeechRate(a);
       audio.current = a;
       a.onended = () => {
         audio.current = null;

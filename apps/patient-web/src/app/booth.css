@@ -30,6 +30,18 @@ textarea,
   outline: 3px solid var(--c-focus);
   outline-offset: 3px;
 }
+/*
+ * Round controls (RB-31, "the square around the circle"): the focus ring is a box-shadow, which follows
+ * the radius on every engine; an `outline` is drawn as a rectangle by older WebKit and Chromium, a square
+ * frame around the round microphone. The transparent outline is what forced-colours mode shows (shadows
+ * are dropped there). `--pw-round-rest` is what the control already wears (a pressed ring, a glass edge).
+ * `:root` only lifts this above the per-control rules of the later sheets.
+ */
+:root :is(.pw-mic, .pw-stepper__btn, .chatx-morph, .chatx-capsule__cancel, .chatx-capsule__stop, .pw-plus, .pw-latest, .ov-orb__stage--button):focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--pw-round-rest, 0 0 0 0 transparent), 0 0 0 3px var(--c-surface), 0 0 0 6px var(--c-focus);
+}
 
 .pw-sr-only {
   position: absolute;
@@ -1051,6 +1063,55 @@ textarea,
 .pw-textsize--less[aria-disabled="true"] {
   color: var(--c-text-2);
 }
+/* "− | Konuşma hızı: Önerilen | +": one pill, the pace as a word between two booth-sized targets (RB-31). */
+.pw-speed {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+  color: var(--c-text);
+}
+.pw-speed__btn {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--hit-booth);
+  min-block-size: var(--hit-booth);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.pw-speed__btn:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: -5px;
+  border-radius: var(--r-pill);
+}
+.pw-speed__btn[aria-disabled="true"] {
+  cursor: default;
+  color: var(--c-text-2);
+}
+.pw-speed__glyph {
+  font: 800 30px/1 var(--font-sans);
+}
+.pw-speed__value {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-inline-size: 132px;
+  padding: 0 var(--s-2);
+  border-inline: 1px solid var(--c-hairline-strong);
+}
+.pw-speed__title {
+  font: 600 15px/1.2 var(--font-sans);
+  color: var(--c-text-2);
+}
+.pw-speed__name {
+  font: 700 var(--pw-fs-min)/1.2 var(--font-sans);
+}
+
 /* Larger text: the screen content scales (text, controls and spacing together); the header and
    the call bar keep their size so the conversation keeps the room. */
 .pw-shell[data-text="large"] .pw-screen {

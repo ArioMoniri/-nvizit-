@@ -21,6 +21,8 @@ import { applyToText, displayName, forFixing, hasVague, listKind, toConfirmed, t
 import { askParts, splitTurn } from "./turns";
 import { ChatProgress, SpeakerToggle, StopSpeaking } from "./ChatHeader";
 import { TextSizeToggle } from "@/components/Shell";
+import { SpeedControl } from "@/components/SpeedControl";
+import { slowDownOnce } from "@/lib/speechRate";
 import { StaffCall } from "@/components/StaffCall";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
@@ -286,8 +288,11 @@ export default function ChatScreen({
       case "why_asked":
         return dispatch({ type: "guide", q, guide: "why", copy });
       case "not_understood":
+        // The first "I did not understand" or "say it again" also slows the voice one stop (once, RB-31).
+        slowDownOnce();
         return dispatch({ type: "guide", q, guide: "explain", copy });
       case "repeat":
+        slowDownOnce();
         return dispatch({ type: "guide", q, guide: "repeat", copy });
       case "off_topic":
         return dispatch({ type: "guide", q, guide: "unclear", copy });
@@ -854,6 +859,7 @@ export default function ChatScreen({
           helpers={(close) => (
             <>
               <TextSizeToggle />
+              {speechAllowed ? <SpeedControl /> : null}
               {speechAllowed ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
               {skippable ? (
                 <button

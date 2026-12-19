@@ -475,7 +475,8 @@
 .ov-orb[data-state="speaking"] { --orb-a: var(--c-blue); --orb-b: var(--c-indigo); --orb-c: color-mix(in srgb, var(--c-teal) 70%, white); --orb-turn: 6.5s; }
 .ov-orb__stage { --level: 0; position: relative; display: grid; place-items: center; flex: none; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; }
 .ov-orb__stage--button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ov-orb__stage--button:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 4px; }
+/* A box-shadow ring always follows the radius (an outline is a rectangle on older engines); the transparent outline is the ring in forced colours. */
+.ov-orb__stage--button:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: 0 0 0 3px var(--c-surface), 0 0 0 6px var(--c-focus); }
 .ov-orb__stage > span { position: absolute; border-radius: 50%; }
 .ov-orb__aura {
   inset: -6%;
