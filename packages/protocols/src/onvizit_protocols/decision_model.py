@@ -26,6 +26,7 @@ content/packs/SIGNOFF.md revision 7); the sign-off changes no behaviour.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import itertools
 import json
@@ -40,6 +41,7 @@ import yaml
 
 from .answer_support import fold
 from .compiler import CompiledPack
+from .normalise_tr import cue_forms, normalise_tr
 from .told_derivations import PAIN_ITEMS
 
 __all__ = [
@@ -626,6 +628,30 @@ def _tokens(text: str) -> list[str]:
     return _TOKEN.findall(fold(text or ""))
 
 
+@functools.lru_cache(maxsize=4096)
+def _token_forms(text: str) -> tuple[tuple[str, ...], ...]:
+    """Sim review r22 C1: the folded words of ``text`` as typed and, when they differ, of its written
+    form (``normalise_tr``: "sacmaliyo" → "sacmaliyor", "nefes alamiyom" → "nefes alamiyorum"), so a
+    signed cue written in full ("sacmaliyor") matches the spoken or ASCII form. The normaliser never adds
+    or removes a negation, so a cue negated in one form is negated in the other."""
+    raw = tuple(_tokens(text))
+    written = tuple(_tokens(normalise_tr(text or "")))
+    return (raw, written) if written and written != raw else (raw,)
+
+
+def _said_any(text: str, phrases: Iterable[tuple[str, ...]]) -> bool:
+    """``_said`` on any form of ``text`` (``_token_forms``)."""
+    phrases = tuple(phrases)
+    return any(toks and _said(toks, phrases) for toks in _token_forms(text or ""))
+
+
+def _with_forms(phrases: Iterable[tuple[str, ...]]) -> tuple[tuple[str, ...], ...]:
+    """Sim review r22 C1: alert, hypothesis or cover cue phrases with the forms a story says them in
+    (``normalise_tr.cue_forms``: "sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo"). Never
+    the deny cues, which only the reply reader reads."""
+    return tuple(dict.fromkeys(f for phrase in phrases for f in cue_forms(tuple(phrase))))
+
+
 def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]]) -> bool:
     """A phrase said and not negated: consecutive tokens starting with each stem."""
     for phrase in phrases:
@@ -641,10 +667,9 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]]) -> bool:
 
 def match_cues(table: DecisionTable, text: str) -> frozenset[str]:
     """Hypotheses whose narrative cues the patient's words contain."""
-    toks = _tokens(text)
-    if not toks:
+    if not _tokens(text):
         return frozenset()
-    return frozenset(h.id for h in table.hypotheses if h.cues and _said(toks, h.cues))
+    return frozenset(h.id for h in table.hypotheses if h.cues and _said_any(text, _with_forms(h.cues)))
 
 
 def alert_cues(table: DecisionTable, item_id: str, *, reader: bool = False) -> tuple[tuple[str, ...], ...]:
@@ -684,11 +709,10 @@ def table_terms(table: DecisionTable, terms: Any) -> Any:
 
 def match_alerts(table: DecisionTable, text: str) -> tuple[str, ...]:
     """Items of the alerts (red-flag mentions) the patient's words contain, in table order."""
-    toks = _tokens(text)
     out: list[str] = []
-    if toks:
+    if _tokens(text):
         for alert in table.alerts:
-            if _said(toks, alert.cues):
+            if _said_any(text, _with_forms(alert.cues)):
                 out.extend(i for i in alert.items if i not in out)
     return tuple(out)
 
@@ -1157,7 +1181,6 @@ def dedupe_actions(
     waived = set(state.waived or {})
     taken = set(answers) | set(state.skipped or []) | waived | asked
     triage = _triage_items(pack)
-    toks = _tokens(text)
     covers: list[tuple[str, tuple[str, ...]]] = []
     for c in table.covers:
         item = pack.items.get(c.item)
@@ -1175,7 +1198,7 @@ def dedupe_actions(
             continue
         if c.when_yes or c.cues:
             said_yes = any(answers.get(i, told.get(i)) == "yes" for i in c.when_yes)
-            if not said_yes and not (c.cues and toks and _said(toks, c.cues)):
+            if not said_yes and not (c.cues and _said_any(text, _with_forms(c.cues))):
                 continue
         covers.append((c.item, c.by))
     implied: list[tuple[str, Any, str]] = []
