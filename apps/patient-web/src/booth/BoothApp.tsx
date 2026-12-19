@@ -21,6 +21,7 @@ import { AnswererChoice } from "@/child/AnswererChoice";
 import { SectionCelebrate } from "@/child/Celebrate";
 import { childModeOf, lowPower, mayCelebrate } from "@/child/childMode";
 import { usePhrases } from "@/chat/usePhrases";
+import { usePresentation } from "@/hooks/usePresentation";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText, needsStaff } from "./errors";
 import type { ScreenProps } from "./types";
@@ -38,12 +39,16 @@ const SignInScreen = dynamic(() => import("@/screens/SignInScreen"), { loading }
 const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loading });
 const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
 const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
+// The stage view (`ui.mode: stage`, on-prem): the same session, shown as a call with the host.
+const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading });
+const StageDone = dynamic(() => import("@/stage/StageDone"), { loading });
+const ResearchScreen = dynamic(() => import("@/screens/ResearchScreen"), { loading });
 const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
   readback: dynamic(() => import("@/screens/ReadbackScreen"), { loading }),
-  research: dynamic(() => import("@/screens/ResearchScreen"), { loading }),
+  research: ResearchScreen,
   done: dynamic(() => import("@/screens/DoneScreen"), { loading }),
 };
 
@@ -246,6 +251,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   }, [state, voiceAllowed, sessionId]);
 
   const screen = state?.screen;
+  // Which view shows the session (`ui.mode`); the chat view wherever the setting cannot be read.
+  const presentation = usePresentation();
   // The language is fixed when the session starts (no change-language endpoint).
   const sessionLang = state ? toLang(state.language) : null;
   const phrases = usePhrases(sessionLang);
@@ -275,7 +282,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       </Shell>
     );
   }
-  if (!state || !screen) {
+  if (!state || !screen || !presentation) {
     return (
       <Shell>
         <div className="pw-panel">
@@ -311,6 +318,9 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     );
   }
 
+  const stage = presentation.ui.mode === "stage";
+  if (stage && CHAT_SCREENS.has(screen)) return <StageScreen {...props} presentation={presentation}>{overlays}</StageScreen>;
+  if (stage && screen === "done") return <StageDone {...props} presentation={presentation} />;
   // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
   if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
   const Current = SCREENS[screen as keyof typeof SCREENS];
@@ -326,7 +336,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     </>
   );
 
-  if (screen === "consent" && !introDone) {
+  // On the stage the host introduces herself when the call opens; the "how it works" steps are the chat view's.
+  if (screen === "consent" && !introDone && !stage) {
     return (
       <Shell right={right} textToggle wash="ambient">
         <IntroScreen sessionId={sessionId} onDone={() => setIntroDone(true)} />
@@ -346,7 +357,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
         <Milestone kind={moment.kind} id={moment.id} />
       )}
       <div className="pw-screen" data-screen={screen} key={screen}>
-        <Current {...props} />
+        {/* The stage view: the owner's research invitation above the signed consent text (unchanged), both answers alike. */}
+        {stage && screen === "research" ? <ResearchScreen {...props} invite={t.stage.researchInvite} even /> : <Current {...props} />}
       </div>
       {overlays}
     </Shell>

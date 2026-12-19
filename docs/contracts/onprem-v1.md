@@ -954,6 +954,8 @@ and the database connection are needed before the table can be read.
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
 | `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
+| `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
+| `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -975,7 +977,15 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}}`.
+`ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
+conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
+journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
+light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
+level, nothing celebrates once a red-flag fact was told, in the RED core or after RED, or on a skipped or
+"I do not know" answer; with reduced motion only a static tick shows.
+A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
@@ -1001,7 +1011,8 @@ before the session finishes; `child.voice_rate` is the speaking rate for a child
 pitch kept). The child option also needs an approved child wording
 (`content/overlays/answerer_wording_tr.yaml`). Child mode sets its own celebrations level (playful `full` with
 the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the stage layer's
-`celebrations.level` only to obey an `off`, and treats the key as absent where this registry has none.
+`celebrations.level` only to obey an `off`; the stage view uses the level child mode sends instead of the
+setting while one is sent (`presentation.celebration_level`).
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -1102,7 +1113,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.min_age": 6,
   "child.playful_max_age": 12,
   "child.confirm_with_parent": true,
-  "child.voice_rate": 1.0
+  "child.voice_rate": 1.0,
+  "ui.mode": "stage",
+  "celebrations.level": "subtle"
 }
 ```
 

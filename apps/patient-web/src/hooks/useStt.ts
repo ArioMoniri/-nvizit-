@@ -291,5 +291,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     };
   }, []);
 
-  return { status, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
+  // What was heard so far, final and partial together (the stage view's live caption).
+  const text = [finalText, partial].filter(Boolean).join(" ");
+  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
 }

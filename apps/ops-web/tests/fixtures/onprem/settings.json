@@ -884,6 +884,28 @@
       "page": "Settings › Children",
       "takes_effect": "live",
       "type": "number"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `stage`, `chat`",
+      "default": "stage",
+      "editable": true,
+      "key": "ui.mode",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `off`, `subtle`, `full`",
+      "default": "subtle",
+      "editable": true,
+      "key": "celebrations.level",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
     }
   ],
   "limits": {
@@ -929,6 +951,13 @@
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "type": "string"
+    },
+    "celebrations.level": {
+      "enum": [
+        "off",
+        "subtle",
+        "full"
+      ]
     },
     "child.confirm_with_parent": {
       "type": "boolean"
@@ -1283,6 +1312,12 @@
       "minLength": 1,
       "type": "string"
     },
+    "ui.mode": {
+      "enum": [
+        "stage",
+        "chat"
+      ]
+    },
     "voice.barge_in": {
       "type": "boolean"
     },
@@ -1316,6 +1351,7 @@
     "appointments.field_map": {},
     "appointments.timeout_ms": 5000,
     "appointments.url": "",
+    "celebrations.level": "subtle",
     "child.confirm_with_parent": true,
     "child.min_age": 6,
     "child.mode_enabled": false,
@@ -1387,6 +1423,7 @@
     "tts.timeout_ms": 4000,
     "tts.url": "",
     "tts.voice": "default",
+    "ui.mode": "stage",
     "voice.barge_in": true,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,

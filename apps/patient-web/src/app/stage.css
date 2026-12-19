@@ -1,0 +1,2162 @@
+/*
+ * The stage view: "a call with Viva" (owner decision 71). Calm, neutral page; the host stands in the page
+ * with no frame; her words are plain large type; ONE glass shape changes form for the answer. Liquid Glass
+ * on the floating layer only, with a plain-blur fallback. Everything is scoped to `.stg`; the root size
+ * (kiosk scaling) applies only while the stage is mounted.
+ */
+@font-face {
+  font-family: "Inter Stage";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/stage/fonts/InterVariable.woff2") format("woff2");
+}
+
+html:has(.stg) {
+  font-size: 16px;
+  overflow: clip;
+}
+@media (min-aspect-ratio: 1/1) {
+  html:has(.stg) {
+    font-size: min(1.5vw, 2.28vh);
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  html:has(.stg) {
+    font-size: 3.1vw;
+  }
+}
+
+.stg {
+  /* colour: one neutral page, one ink at three strengths, ONE accent, two semantic */
+  --page: #f5f5f3;
+  --ink: #1d1d1f;
+  --ink-2: rgba(29, 29, 31, 0.8);
+  --ink-3: rgba(29, 29, 31, 0.66);
+  --sg-accent: #1a66e0;
+  --yes: #0b7a5c;
+  --no: #c22a4a;
+  /* keys are SOLID fills of the one tray: over the dark jacket a translucent key reads as a smudge */
+  --key: #fff;
+  --key-q: #ecece9;
+  --sel: #deeafc;
+  /* type: four sizes */
+  --t-s: 0.9375rem;
+  --t-b: 1.0625rem;
+  --t-m: 1.0625rem;
+  --t-d: 1.625rem;
+  --t-xl: 3.25rem;
+  /* shape */
+  --r-sheet: 2rem;
+  --r-in: 1.5rem;
+  --r-key: 1.125rem;
+  /* motion */
+  --d-press: 90ms;
+  --d-quick: 180ms;
+  --d-move: 340ms;
+  --d-morph: 520ms;
+  --d-stage: 760ms;
+  --stagger: 45ms;
+  --e-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --e-in: cubic-bezier(0.4, 0, 1, 1);
+  --e-emph: cubic-bezier(0.22, 1, 0.36, 1);
+  --sp-soft: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.1 27.9%, 1.078 30.1%, 1.049 32.5%, 0.994 37.3%, 0.981 40.2%, 0.978 44.5%, 0.997 57.4%, 1.001 65.1%, 1);
+  --sp-smooth: cubic-bezier(0.3, 0.1, 0.1, 1);
+  /* ONE edge for everything that floats: a hairline rim and a soft layered shadow */
+  --edge: 0 0 0 0.5px rgba(29, 29, 31, 0.12), 0 0.5px 1px rgba(29, 29, 31, 0.1), 0 0.5rem 2rem -0.4rem rgba(29, 29, 31, 0.16);
+  --edge-deep: 0 0 0 0.5px rgba(29, 29, 31, 0.14), 0 1px 2px rgba(29, 29, 31, 0.08), 0 1.4rem 3.4rem -0.8rem rgba(29, 29, 31, 0.34);
+  /* live values set by the view */
+  --lv: 0;
+  --dh: 0px;
+  --dkw: 0px;
+  /* stage geometry (phone / portrait): small host beside the text */
+  --as: 12rem;
+  --ax: 6rem;
+  --ay: 2rem;
+  --sl: 1.25rem;
+  --st: 14.5rem;
+  --sw: calc(100vw - 2.5rem);
+  --db: 2.5rem;
+  --ms: 9.5rem;
+  --mx: calc(100vw - 4.9rem);
+  --my: 3rem;
+
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  background: var(--page);
+  color: var(--ink);
+  font: 500 var(--t-b) / 1.38 "Inter Stage", Inter, system-ui, sans-serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss03";
+  font-variant-numeric: tabular-nums;
+}
+.stg *,
+.stg *::before,
+.stg *::after {
+  box-sizing: border-box;
+}
+.stg :where(p, h1, h2, h3, ol, ul) {
+  margin: 0;
+}
+.stg :where(button) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  text-align: inherit;
+}
+.stg :where(button, input, textarea, [tabindex]):focus-visible {
+  outline: 0.1875rem solid var(--sg-accent);
+  outline-offset: 0.125rem;
+}
+.stg [hidden] {
+  display: none !important;
+}
+.sg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sg-ico {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (min-aspect-ratio: 1/1) {
+  .stg {
+    --t-m: 1.3rem;
+    --t-d: 2rem;
+    --t-xl: 4rem;
+    --as: 86vh;
+    --ax: 25vw;
+    --ay: calc(100vh - var(--as) * 0.97);
+    --sl: 47vw;
+    --st: 15vh;
+    --sw: 45vw;
+    --dl: 47vw;
+    --db: 2.2rem;
+    --ms: 36vh;
+    --mx: 86vw;
+    --my: calc(100vh - 36vh * 0.84);
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .stg[data-stage="pip"] {
+    --as: 24rem;
+    --ax: 50vw;
+    --ay: 2.2rem;
+    --sl: 3rem;
+    --sw: calc(100vw - 6rem);
+    --st: 25.6rem;
+  }
+}
+/* in the call: her resting place. When a tray, a sheet or the keyboard covers her, the view moves and scales
+   her so that she peeks over its edge (--pas / --pax / --pay, computed by stage/place.ts from what is measured) */
+.stg[data-stage="call"],
+.stg[data-stage="hv"] {
+  --as: min(150vw, 70vh);
+  --ax: 50vw;
+  --ay: calc(100vh - var(--as) * 0.95);
+  --st: 4.9rem;
+}
+/* video hand-over off the landscape kiosk: she waits small under the header, beside his words */
+.stg[data-stage="hv"] {
+  --ms: 7rem;
+  --mx: calc(100vw - 4.25rem);
+  --my: 4.75rem;
+  --sw: calc(100vw - 10.25rem);
+}
+.stg[data-stage="done"] {
+  --as: min(124vw, 54vh);
+  --ax: 50vw;
+  --ay: calc(100vh - var(--as) * 0.95);
+  --st: 4.5rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  /* the call: she is large and left of centre; the tray and the patient tile sit on her torso */
+  .stg[data-stage="call"],
+  .stg[data-stage="hv"] {
+    --as: 104vh;
+    --ax: 31vw;
+    --ay: 4vh;
+    --sl: 54vw;
+    --st: 20vh;
+    --sw: min(40vw, 31rem);
+    --dl: max(0.75rem, calc(var(--ax) - var(--dkw, 0px) / 2));
+  }
+  /* the summary / history inspector stands on the inline end over the empty page; she and her words step aside */
+  .stg[data-stage="call"][data-sheet] {
+    --ax: 23vw;
+    --sl: 42vw;
+    --sw: 27vw;
+  }
+  /* typing on the kiosk: she steps aside and stands a little smaller, WHOLE, beside the keyboard sheet */
+  .stg[data-stage="call"][data-kb] {
+    --as: 92vh;
+    --ax: 20vw;
+    --ay: 12vh;
+    --sl: 41.5vw;
+    --sw: 55vw;
+    --st: 9vh;
+    --dl: calc(100vw - var(--dkw, 0px) - 1.25rem);
+  }
+  .stg[data-stage="hv"] {
+    --ms: 44vh;
+    --mx: 88vw;
+    --my: calc(100vh - 44vh * 0.84);
+  }
+  .stg[data-stage="done"] {
+    --as: 86vh;
+    --ax: 27vw;
+    --ay: calc(100vh - var(--as) * 0.97);
+    --sl: 50vw;
+    --st: 13vh;
+    --dl: 50vw;
+  }
+  .stg[data-m="appt"],
+  .stg[data-m="appt2"] {
+    --st: 18vh;
+  }
+}
+
+/* ───────── content layer ───────── */
+/* one soft, neutral-warm light low on the page: it swells a little with the patient's voice */
+.sg-light {
+  position: absolute;
+  left: -15vw;
+  right: -15vw;
+  bottom: -34vh;
+  height: 60vh;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 205, 160, 0.5), rgba(255, 222, 196, 0.2) 55%, rgba(255, 235, 220, 0));
+  transform: scaleY(calc(1 + var(--lv) * 0.22));
+  transform-origin: 50% 100%;
+  opacity: calc(0.6 + var(--lv) * 0.4);
+}
+/* she stands in the page: the clip's white multiplies into the page, so there is no box at any size */
+.sg-actor {
+  position: absolute;
+  inset-inline-start: calc(var(--x) - var(--s) / 2);
+  top: var(--y);
+  width: var(--s);
+  height: var(--s);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 86%, transparent 99%);
+  mask: linear-gradient(#000 86%, transparent 99%);
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    top var(--d-stage) var(--sp-smooth),
+    width var(--d-stage) var(--sp-smooth),
+    height var(--d-stage) var(--sp-smooth),
+    opacity var(--d-move) linear;
+}
+.sg-actor > video,
+.sg-actor > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  filter: brightness(1.03);
+  transition: opacity 140ms linear;
+}
+.sg-actor > .is-on {
+  opacity: 1;
+}
+/* the clip before stays whole under the new one while that one fades in */
+.sg-actor > .is-under {
+  transition: none;
+}
+.sg-viva,
+.sg-col {
+  --s: var(--pas, var(--as));
+  --x: var(--pax, var(--ax));
+  --y: var(--pay, var(--ay));
+}
+.stg[data-snap] .sg-actor {
+  transition: none !important;
+}
+/* the resting place, measured by the view (never shown) */
+.sg-actor.sg-rest {
+  --s: var(--as);
+  --x: var(--ax);
+  --y: var(--ay);
+  visibility: hidden;
+  transition: none !important;
+}
+/* in the call she follows the edge she peeks over with the sheet's own curve */
+.stg[data-stage="call"] .sg-actor,
+.stg[data-stage="hv"] .sg-actor {
+  transition:
+    inset-inline-start var(--d-morph) var(--e-emph),
+    top var(--d-morph) var(--e-emph),
+    width var(--d-morph) var(--e-emph),
+    height var(--d-morph) var(--e-emph),
+    opacity var(--d-move) linear;
+}
+/* video hand-over (a setting): she steps to the corner first, then he fades in where she stood */
+.sg-col {
+  opacity: 0;
+}
+.stg[data-col] .sg-col {
+  opacity: 1;
+}
+.stg[data-stage="hv"] .sg-viva {
+  --s: var(--ms);
+  --x: var(--mx);
+  --y: var(--my);
+}
+
+/* her words: plain type, no bubble */
+.sg-say {
+  position: absolute;
+  inset-inline-start: var(--sl);
+  top: var(--st);
+  width: var(--sw);
+  z-index: 2;
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    top var(--d-stage) var(--sp-smooth),
+    width var(--d-stage) var(--sp-smooth);
+}
+/* her words have a region of their own: they scroll inside it, never over her face, a tray or a sheet */
+.sg-say__turn {
+  animation: sg-rise var(--d-move) var(--e-emph) both;
+  max-height: var(--cap, none);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-say__turn.is-long .sg-line {
+  font-size: calc(var(--t-d) * 0.84);
+}
+.sg-say__turn.is-long .sg-pre {
+  font-size: calc(var(--t-m) * 0.92);
+}
+/* a pull-up sheet is open: her words collapse to one line above it */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore) {
+    display: none;
+  }
+  .stg[data-sheet] .sg-say .sg-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-wrap: nowrap;
+  }
+}
+.sg-line {
+  font: 650 var(--t-d) / 1.16 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+.sg-line .sg-w {
+  color: var(--ink-3);
+  transition: color 160ms linear;
+}
+.sg-line .sg-w.is-on {
+  color: var(--ink);
+}
+.sg-pre {
+  font-size: var(--t-m);
+  line-height: 1.34;
+  color: var(--ink);
+  margin-bottom: 0.9rem;
+  max-width: 34rem;
+}
+.sg-help {
+  font-size: var(--t-b);
+  color: var(--ink-2);
+  margin-top: 0.7rem;
+  max-width: 30rem;
+}
+.sg-who {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: var(--t-b);
+  font-weight: 650;
+  margin-bottom: 0.45rem;
+}
+.sg-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  height: 1.5rem;
+}
+.sg-wave i {
+  width: 0.2rem;
+  height: 0.3rem;
+  border-radius: 1rem;
+  background: var(--ink);
+}
+.sg-wave.is-live i {
+  animation: sg-wave 620ms ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -130ms);
+}
+@keyframes sg-wave {
+  from {
+    height: 0.3rem;
+  }
+  to {
+    height: 1.35rem;
+  }
+}
+/* section complete, inside the conversation: a tick disc that draws itself and the section name */
+.sg-won {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font: 700 var(--t-d) / 1.1 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.024em;
+  margin-bottom: 1rem;
+}
+.sg-won svg {
+  width: 3.2rem;
+  height: 3.2rem;
+  flex: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-won .dc {
+  fill: var(--yes);
+  transform-origin: 50% 50%;
+  animation: sg-pop 520ms var(--sp-soft) both;
+}
+.sg-won .ck {
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sg-draw 420ms var(--e-out) 300ms forwards;
+}
+.sg-won .hl {
+  fill: var(--yes);
+  opacity: 0;
+  transform-origin: 50% 50%;
+}
+.sg-won span {
+  animation: sg-rise var(--d-move) var(--e-emph) 260ms both;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* on a phone the moment is one calm line: a smaller disc, the name in lead size */
+@media (max-aspect-ratio: 1/1) and (max-width: 699px) {
+  .sg-won {
+    font-size: 1.25rem;
+    gap: 0.7rem;
+    margin-bottom: 0.7rem;
+  }
+  .sg-won svg {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+}
+/* a red-flag fact was told: the section is marked plainly, nothing celebrates */
+.sg-won[data-quiet] {
+  font-weight: 650;
+  font-size: var(--t-m);
+  color: var(--ink-2);
+}
+@keyframes sg-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes sg-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@keyframes sg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+}
+@keyframes sg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sg-content {
+  margin-top: 1.4rem;
+}
+.sg-content:empty {
+  display: none;
+}
+.sg-content > * {
+  animation: sg-rise var(--d-move) var(--e-emph) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger) + 80ms);
+}
+/* T.C. number */
+.sg-tc {
+  display: flex;
+  gap: 0.42rem;
+  align-items: flex-end;
+  height: 2.6rem;
+  direction: ltr;
+}
+.sg-tc i {
+  flex: 0 1 1.55rem;
+  height: 2.4rem;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  border-bottom: 0.16rem solid rgba(29, 29, 31, 0.45);
+}
+.sg-tc i.is-f {
+  border-color: transparent;
+}
+.sg-tc i.is-f::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.sg-tc i.is-c {
+  border-color: var(--sg-accent);
+}
+.sg-note {
+  font-size: var(--t-b);
+  color: var(--ink);
+  margin-top: 1rem;
+  max-width: 28rem;
+}
+/* appointment */
+.sg-xl {
+  font: 700 var(--t-xl) / 1 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.045em;
+}
+.sg-appt .sg-dep {
+  font: 650 var(--t-d) / 1.15 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.02em;
+  margin-top: 0.9rem;
+}
+.sg-sub {
+  font-size: var(--t-m);
+  color: var(--ink-2);
+  margin-top: 0.3rem;
+}
+.sg-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-inline-start: -1rem;
+}
+.sg-pick button {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  min-height: 4.75rem;
+  padding: 0.6rem 1rem;
+  border-radius: var(--r-in);
+  width: 100%;
+  transition: background var(--d-quick);
+}
+.sg-pick button[aria-checked="true"] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 0.14rem var(--sg-accent);
+}
+.sg-pick .tm {
+  font: 700 var(--t-d) / 1 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.03em;
+}
+.sg-pick .wh {
+  flex: 1;
+  font-weight: 650;
+  font-size: var(--t-m);
+}
+.sg-pick .wh small {
+  display: block;
+  font: 500 var(--t-b) / 1.3 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+}
+.sg-pick .rd {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.125rem rgba(29, 29, 31, 0.5);
+  display: grid;
+  place-items: center;
+}
+.sg-pick .rd svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: all var(--d-move) var(--sp-soft);
+}
+.sg-pick button[aria-checked="true"] .rd {
+  box-shadow: none;
+}
+.sg-pick button[aria-checked="true"] .rd svg {
+  opacity: 1;
+  transform: none;
+}
+/* done */
+.sg-fin svg {
+  width: 4.6rem;
+  height: 4.6rem;
+  display: block;
+  margin-bottom: 1.3rem;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-fin .rg {
+  stroke: var(--yes);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: sg-draw 900ms var(--e-emph) 200ms forwards;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+.sg-fin .ck {
+  stroke: var(--yes);
+  stroke-width: 3.4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sg-draw 420ms var(--e-out) 950ms forwards;
+}
+.sg-fin .sg-sub {
+  margin-top: 0.8rem;
+  max-width: 26rem;
+}
+
+/* the logo, once, small */
+.sg-foot {
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 0.75rem;
+  height: 3.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--t-s);
+  color: var(--ink-2);
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity var(--d-quick) linear;
+}
+.sg-foot img {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-foot {
+    top: auto;
+    inset-inline-end: 1.25rem;
+    bottom: 0.5rem;
+    height: 2rem;
+  }
+  .stg[data-sheet] .sg-foot {
+    opacity: 0;
+  }
+}
+/* landscape call: the logo stands at the top inline end, clear of the tray, the keyboard and the small figure */
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot {
+    bottom: auto;
+    top: 1rem;
+    height: 3.25rem;
+  }
+}
+/* a phone has no room for the logo beside the journey and its controls: it shows before and after the call */
+@media (max-aspect-ratio: 1/1) and (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-foot {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.stg[data-kb] .sg-foot {
+  opacity: 0;
+}
+
+/* ───────── LIQUID GLASS ─────────
+   contact shadow → backdrop blur + SVG lens on the bezel + saturate → tint → legibility plate → specular rim (::before)
+   → inner light (::after) → content. Text never sits on clear glass: the tint is milky and a feathered plate
+   lies inside the bezel, so the jacket behind shows as a soft tone at the rim only, never as a smudge. */
+.sg-glass {
+  --lens-band: 20;
+  --lens-scale: 64;
+  --blur: 22px;
+  --tint: rgba(255, 255, 255, 0.86);
+  --plate: 0.72;
+  position: absolute;
+  isolation: isolate;
+  z-index: 4;
+  border-radius: 999px;
+  background: var(--tint);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6) brightness(var(--bright, 1));
+  backdrop-filter: var(--lens, blur(var(--blur)) saturate(1.6) brightness(var(--bright, 1)));
+  box-shadow:
+    var(--edge),
+    0 0 0 calc(var(--glow, 0) * 0.3rem) rgba(29, 29, 31, calc(var(--glow, 0) * 0.07));
+  transition:
+    width var(--d-morph) var(--sp-soft),
+    height var(--d-morph) var(--sp-soft),
+    border-radius var(--d-morph) var(--sp-soft),
+    transform var(--d-morph) var(--e-emph),
+    opacity var(--d-quick) linear,
+    bottom var(--d-morph) var(--e-emph),
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    margin-inline-start var(--d-morph) var(--sp-soft);
+}
+/* The tray is glass, not a card: a clear, bent rim through which her jacket shows as lifted, blurred colour,
+   and a milky core (the plate) under the keys and the one line of text. The keys themselves stay solid. */
+.sg-glass--tray {
+  --tint: rgba(255, 255, 255, 0.46);
+  --blur: 16px;
+  --bright: 1.32;
+  --plate: 0.62;
+  --lens-band: 18;
+  --lens-scale: 54;
+}
+.sg-glass--tray > .sg-plate {
+  inset: 0.5rem;
+  filter: blur(0.5rem);
+}
+.sg-glass--tray::before {
+  padding: 2px;
+}
+.sg-glass--thick {
+  --blur: 44px;
+  --tint: rgba(252, 252, 251, 0.96);
+  --lens-band: 22;
+  --lens-scale: 60;
+}
+.sg-plate {
+  position: absolute;
+  inset: min(0.4rem, 14%);
+  border-radius: inherit;
+  background: rgba(255, 255, 255, var(--plate));
+  filter: blur(0.35rem);
+  z-index: -1;
+  pointer-events: none;
+}
+.sg-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(135deg, #fff 0%, rgba(255, 255, 255, 0.75) 18%, rgba(255, 255, 255, 0.12) 42%, rgba(29, 29, 31, 0.14) 66%, rgba(29, 29, 31, 0.05) 82%, rgba(255, 255, 255, 0.95) 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.sg-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at var(--px, 50%) var(--py, 50%), rgba(255, 255, 255, var(--ripple-a, 0)) 0, rgba(255, 255, 255, 0) var(--ripple-r, 0%)),
+    radial-gradient(120% 90% at 16% -25%, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0.1) 34%, rgba(255, 255, 255, 0) 58%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 2px rgba(29, 29, 31, 0.07),
+    inset 0 -0.6rem 1rem -0.75rem rgba(29, 29, 31, 0.12);
+}
+.sg-glass > * {
+  position: relative;
+  z-index: 3;
+}
+@property --ripple-r {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@property --ripple-a {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --f {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.sg-glass.is-rip {
+  animation: sg-ripple 620ms var(--e-out);
+}
+@keyframes sg-ripple {
+  0% {
+    --ripple-r: 0%;
+    --ripple-a: 0.85;
+  }
+  100% {
+    --ripple-r: 150%;
+    --ripple-a: 0;
+  }
+}
+.sg-glass.is-gone {
+  opacity: 0;
+  transform: scale(0.86);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity var(--d-quick) linear,
+    transform var(--d-morph) var(--e-emph),
+    visibility 0s linear var(--d-quick);
+}
+.sg-glass > .sg-in {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+}
+
+/* top band: the journey capsule (head start, stations, the current name) and the round controls, in one row:
+   a wider capsule moves the controls, nothing is placed by a measured width */
+.sg-top {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  top: 0.75rem;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100vw - 1.5rem);
+  transition:
+    opacity var(--d-quick) linear,
+    transform var(--d-morph) var(--e-emph);
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-top {
+    inset-inline-start: 1.25rem;
+    top: 1rem;
+  }
+}
+.sg-top > .sg-glass {
+  position: relative;
+  flex: none;
+}
+.sg-bar {
+  overflow: hidden;
+}
+.sg-hist {
+  width: 3.25rem;
+  height: 3.25rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.sg-hist > button {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.sg-bar .sg-in {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 0 0.35rem;
+}
+.sg-bar button {
+  height: 3.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.85rem 0 0.6rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sg-bar .nm {
+  font-weight: 650;
+  margin: 0 0.15rem;
+  animation: sg-name var(--d-move) var(--e-emph) both;
+}
+@keyframes sg-name {
+  from {
+    opacity: 0;
+    transform: translateY(0.55rem);
+  }
+}
+/* stations: done = the Önvizit mark as the tick; current = a ring that fills; to come = a dot */
+.sg-s {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.sg-s svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-s.is-n {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.3);
+}
+.sg-s.is-c {
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: conic-gradient(var(--sg-accent) calc(var(--f, 0) * 1%), rgba(29, 29, 31, 0.2) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 52%, #000 56%);
+  mask: radial-gradient(closest-side, transparent 52%, #000 56%);
+  transition: --f var(--d-morph) var(--e-out);
+}
+.sg-s.is-d.is-fresh {
+  animation: sg-stamp 620ms var(--sp-soft) both;
+}
+@keyframes sg-stamp {
+  0% {
+    transform: scale(0.3);
+  }
+  45% {
+    transform: scale(1.5);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* the patient's words: a glass tile over her torso; hidden until there are words */
+.sg-heard {
+  inset-inline-start: max(0.75rem, calc(50vw - var(--dkw, 0px) / 2));
+  bottom: calc(var(--db) + var(--dh) + 0.65rem);
+  border-radius: var(--r-in);
+  width: max-content;
+  max-width: min(21rem, calc(100vw - 1.5rem));
+  z-index: 3;
+  --tint: rgba(255, 255, 255, 0.92);
+  --blur: 28px;
+}
+.sg-heard p {
+  position: relative;
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.8rem 1rem 0.85rem 0.9rem;
+  font-size: var(--t-b);
+  line-height: 1.35;
+}
+.sg-heard .sg-ico {
+  margin-top: 0.05rem;
+  color: var(--ink-2);
+}
+.sg-heard .t {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sg-heard.is-gone {
+  transform: translateY(0.6rem) scale(0.96);
+}
+
+/* answer dock: ONE glass shape that changes form. Keys are solid fills of that one sheet */
+.sg-dock {
+  inset-inline-start: 50%;
+  margin-inline-start: calc(var(--w, 0px) / -2);
+  bottom: var(--db);
+  overflow: hidden;
+}
+.sg-dock > .sg-in {
+  padding: 0.5rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(var(--dw, 22.875rem), calc(100vw - 1.5rem));
+}
+.sg-key {
+  min-height: 3.5rem;
+  border-radius: 999px;
+  background: var(--key);
+  box-shadow: 0 0.5px 0 rgba(29, 29, 31, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1.1rem;
+  font-weight: 650;
+  white-space: nowrap;
+  transition:
+    transform var(--d-quick) var(--e-out),
+    background var(--d-quick),
+    box-shadow var(--d-quick);
+  animation: sg-keyin var(--d-move) var(--e-emph) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+@keyframes sg-keyin {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.94);
+  }
+}
+.sg-key:active {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+.sg-key:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sg-key--sq {
+  width: 3.5rem;
+  padding: 0;
+  flex: none;
+}
+.sg-key--pri {
+  background: var(--sg-accent);
+  color: #fff;
+  box-shadow: none;
+}
+.sg-key--quiet {
+  background: var(--key-q);
+  font-weight: 550;
+  box-shadow: none;
+}
+.sg-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.sg-row > .sg-grow {
+  flex: 1;
+  min-width: 0;
+}
+/* keypad: flat keys on the page, no tray (glass needs content behind it; here there is none) */
+.sg-dock.is-flat {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  overflow: visible;
+}
+.sg-dock.is-flat::before,
+.sg-dock.is-flat::after,
+.sg-dock.is-flat > .sg-plate {
+  display: none;
+}
+.sg-dock[data-d="keypad"] {
+  --dw: 17rem;
+}
+.sg-dock[data-d="keypad"] > .sg-in {
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0;
+  gap: 0.6rem;
+  direction: ltr;
+}
+.sg-dock[data-d="keypad"] .sg-key {
+  font: 550 1.6rem/1 "Inter Stage", Inter, sans-serif;
+  min-height: 3.9rem;
+  background: rgba(29, 29, 31, 0.055);
+  box-shadow: none;
+}
+.sg-dock[data-d="keypad"] .sg-key--quiet {
+  background: none;
+}
+.sg-dock[data-d="keypad"] .sg-key--pri {
+  background: var(--sg-accent);
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .sg-dock[data-d="keypad"] {
+    --dw: 21rem;
+  }
+  .sg-dock[data-d="keypad"] .sg-key {
+    min-height: 4.3rem;
+  }
+}
+/* one action: the primary key IS the glass shape (tinted glass), no tray around it */
+.sg-dock[data-d="cta"] {
+  --dw: 19rem;
+  --tint: rgba(26, 102, 224, 0.96);
+  --blur: 10px;
+  color: #fff;
+}
+.sg-dock[data-d="cta"] > .sg-in {
+  padding: 0;
+}
+.sg-dock[data-d="cta"] > .sg-plate {
+  display: none;
+}
+.sg-dock[data-d="cta"] .sg-key--pri {
+  background: none;
+  box-shadow: none;
+  min-height: 3.75rem;
+  font-size: var(--t-b);
+  border-radius: 0;
+}
+.sg-alt {
+  position: absolute;
+  z-index: 4;
+  inset-inline-start: 50%;
+  width: 19rem;
+  max-width: calc(100vw - 1.5rem);
+  margin-inline-start: max(-9.5rem, calc(-50vw + 0.75rem));
+  bottom: 1.1rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+  transition:
+    opacity var(--d-quick) linear,
+    transform var(--d-move) var(--e-emph);
+}
+.sg-alt:active {
+  transform: scale(0.96);
+  background: rgba(29, 29, 31, 0.06);
+}
+.stg[data-alt] {
+  --db: 5rem;
+}
+/* in the call it lies on her jacket, so it is a solid quiet key */
+.stg[data-stage="call"] .sg-alt,
+.stg[data-stage="hv"] .sg-alt {
+  background: #fff;
+  box-shadow: var(--edge);
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-alt {
+    inset-inline-start: var(--dl);
+    margin-inline-start: 0;
+  }
+  .stg[data-stage="call"] .sg-alt {
+    inset-inline-start: max(0.75rem, calc(var(--ax) - 9.5rem));
+  }
+  .stg[data-stage="call"][data-kb] .sg-alt {
+    inset-inline-start: var(--dl);
+  }
+  .sg-dock,
+  .sg-heard {
+    inset-inline-start: var(--dl);
+    margin-inline-start: 0;
+  }
+}
+/* one thing at a time: no glass on glass, the tray and the tile leave while a sheet is open */
+.stg[data-sheet] .sg-dock,
+.stg[data-sheet] .sg-heard,
+.stg[data-sheet] .sg-alt {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: scale(0.94);
+}
+/* listening */
+.sg-dock[data-d="listen"] {
+  --dw: 22.875rem;
+}
+.sg-live {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.6rem 0 0.5rem;
+  font-weight: 600;
+  min-height: 3.5rem;
+}
+.sg-bars {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.2rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.sg-bars i {
+  width: 0.17rem;
+  height: calc(0.5rem + var(--lv) * var(--k, 1) * 1.7rem);
+  border-radius: 1rem;
+  background: var(--ink);
+  transition: height 90ms linear;
+}
+/* Evet / Hayır: same size, same weight (both filled); different by shape + icon + colour */
+.sg-dock[data-d="yn"] {
+  --dw: 24rem;
+}
+.sg-yes,
+.sg-no {
+  min-height: 4.1rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  flex: 1;
+  color: #fff;
+  justify-content: flex-start;
+  padding-inline-start: 0.6rem;
+  gap: 0.7rem;
+  box-shadow: none;
+}
+.sg-yes {
+  background: var(--yes);
+}
+.sg-no {
+  background: var(--no);
+  border-radius: var(--r-key);
+}
+.sg-yes .d,
+.sg-no .d {
+  width: 2.9rem;
+  height: 2.9rem;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.sg-yes .d {
+  border-radius: 50%;
+  color: var(--yes);
+}
+.sg-no .d {
+  border-radius: 0.7rem;
+  color: var(--no);
+}
+.sg-yes .d svg,
+.sg-no .d svg {
+  stroke-width: 2.8;
+}
+.sg-yes[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 0.2rem #fff,
+    0 0 0 0.4rem var(--yes);
+}
+.sg-no[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 0.2rem #fff,
+    0 0 0 0.4rem var(--no);
+}
+/* options: a tile is a fill of the tray with ONE large filled icon and its name */
+.sg-dock[data-d="opts"] {
+  --dw: 24rem;
+}
+.sg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  max-height: 46vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-grid[data-n="2"],
+.sg-grid[data-n="4"] {
+  grid-template-columns: repeat(2, 1fr);
+}
+.sg-opt {
+  min-height: 4.6rem;
+  border-radius: var(--r-in);
+  background: var(--key);
+  box-shadow: 0 0.5px 0 rgba(29, 29, 31, 0.16);
+  padding: 0.7rem 0.4rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35rem;
+  position: relative;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition:
+    background var(--d-quick),
+    color var(--d-quick),
+    box-shadow var(--d-quick),
+    transform var(--d-quick) var(--e-out);
+  animation: sg-keyin var(--d-move) var(--e-emph) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.sg-gl {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  fill: currentColor;
+  stroke: none;
+  transition:
+    color var(--d-quick),
+    transform var(--d-move) var(--sp-soft);
+}
+.sg-gl .l {
+  opacity: 0.36;
+}
+.sg-gl .w {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.sg-gl .wf {
+  fill: #fff;
+}
+.sg-opt .sg-mk {
+  position: absolute;
+  inset-inline-end: 0.45rem;
+  top: 0.45rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  opacity: 0;
+  transform: scale(0.4) rotate(-20deg);
+  transition: all var(--d-move) var(--sp-soft);
+}
+.sg-opt[aria-pressed="true"] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 0.14rem var(--sg-accent);
+}
+.sg-opt[aria-pressed="true"] .sg-mk {
+  opacity: 1;
+  transform: none;
+}
+.sg-opt[aria-pressed="true"] .sg-gl {
+  color: var(--sg-accent);
+  transform: scale(1.06);
+}
+.sg-opt:active {
+  transform: scale(0.955);
+}
+.sg-opt--none {
+  min-height: 3.5rem;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  border-radius: 999px;
+  padding: 0 1.1rem 0 0.8rem;
+  background: var(--key-q);
+  box-shadow: none;
+  text-align: start;
+}
+.sg-opt--none .sg-gl {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-dock[data-d="opts"] {
+    --dw: 29rem;
+  }
+  .sg-opt:not(.sg-opt--none) {
+    min-height: 6.2rem;
+  }
+  .sg-opt:not(.sg-opt--none) .sg-gl {
+    width: 3.4rem;
+    height: 3.4rem;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .sg-opt:not(.sg-opt--none) {
+    min-height: 5.6rem;
+  }
+  .sg-opt:not(.sg-opt--none) .sg-gl {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+/* the other answer controls (lists, facts to check, steppers, the department list): one solid card in the tray */
+.sg-dock[data-d="card"] {
+  --dw: 27rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-dock[data-d="card"] {
+    --dw: 31rem;
+  }
+}
+/* a card or a grid of options is tall: on the landscape kiosk it stands under her words, beside her, never over her face */
+@media (min-aspect-ratio: 1/1) {
+  .stg[data-stage="call"]:has(.sg-dock:is([data-d="card"], [data-d="opts"]):not(.is-gone)) {
+    --dl: var(--sl);
+  }
+  .sg-dock:is([data-d="card"], [data-d="opts"]) > .sg-in {
+    width: min(var(--dw), calc(100vw - var(--sl) - 1.25rem));
+  }
+  .sg-dock[data-d="card"] .sg-card {
+    max-height: 50vh;
+  }
+  .sg-dock[data-d="opts"] .sg-grid {
+    max-height: 34vh;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .sg-dock[data-d="card"] .sg-card {
+    max-height: 40vh;
+  }
+}
+/* the card IS the sheet: one white surface with the one edge, nothing boxed inside it */
+.sg-dock[data-d="card"] {
+  --tint: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sg-dock[data-d="card"] > .sg-plate {
+  display: none;
+}
+.sg-dock[data-d="card"] > .sg-in {
+  padding: 0;
+}
+.sg-card {
+  padding: 1rem;
+  max-height: 52vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-card :is(.chatx-answers, .chatx-facts, .chatx-facts__list, .chatx-facts__row) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.sg-card .chatx-answers {
+  padding: 0;
+}
+.sg-card .chatx-answers::before {
+  display: none;
+}
+.sg-card .chatx-facts__row + .chatx-facts__row {
+  border-top: 1px solid rgba(29, 29, 31, 0.1);
+}
+/* typing: a docked sheet. On the kiosk the same sheet carries the on-screen keyboard; she steps aside, whole */
+.sg-dock[data-d="type"] {
+  --dw: 24rem;
+}
+.sg-field {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 3.5rem;
+  border-radius: 999px;
+  background: #fff;
+  padding: 0 1.2rem;
+  border: 0;
+  font: inherit;
+  color: var(--ink);
+  letter-spacing: inherit;
+  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.42);
+}
+.sg-field::placeholder {
+  color: var(--ink-3);
+}
+.sg-dock.is-kb {
+  /* an opaque, even sheet: nothing of her shows through, so nothing can smudge */
+  --tint: #ecedf0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  --dw: 100vw;
+  inset-inline-start: 0;
+  margin-inline-start: 0;
+  bottom: 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0 !important;
+}
+.sg-dock.is-kb {
+  box-shadow: var(--edge-deep);
+}
+.sg-dock.is-kb::after {
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.9);
+}
+.sg-dock.is-kb > .sg-plate {
+  display: none;
+}
+.sg-dock.is-kb > .sg-in {
+  width: 100vw;
+  padding: 0.8rem 0.8rem 1rem;
+  gap: 0.7rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-dock.is-kb {
+    --dw: 57vw;
+    inset-inline-start: var(--dl);
+    bottom: 1.25rem;
+    border-radius: var(--r-sheet) !important;
+  }
+  .sg-dock.is-kb > .sg-in {
+    width: 57vw;
+    padding: 0.8rem;
+  }
+}
+.stg[data-kb] {
+  --db: 0px;
+}
+.sg-alt.sg-alt--inline {
+  position: static;
+  display: block;
+  width: 10rem;
+  margin: 1rem 0 0;
+  background: var(--key-q);
+  box-shadow: none;
+}
+.sg-osk {
+  display: grid;
+  gap: 0.4rem;
+  direction: ltr;
+}
+.sg-osk .r {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+}
+.sg-osk .sg-key {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 3.1rem;
+  padding: 0;
+  font: 550 1.2rem/1 "Inter Stage", Inter, sans-serif;
+  animation: none;
+  border-radius: 0.8rem;
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(29, 29, 31, 0.22);
+}
+.sg-osk .sg-key--quiet {
+  background: #d6d8dd;
+}
+.sg-osk .sg-key.w2 {
+  flex: 1.6 1 0;
+}
+.sg-osk .sg-key.sp {
+  flex: 7 1 0;
+}
+.sg-osk.is-up .sg-key[data-k] {
+  text-transform: uppercase;
+}
+.sg-osk.is-up [data-shift] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 0.12rem var(--sg-accent);
+}
+
+/* ───────── sheet: history / summary (one at a time) ─────────
+   It must read as a panel on the near-white page: a white fill against the page tone, a hairline rim and a
+   layered shadow; glass only on the phone, where it lies over her. */
+.sg-sheet {
+  inset-inline: 0.5rem;
+  bottom: 0.5rem;
+  height: 74vh;
+  border-radius: var(--r-sheet);
+  z-index: 6;
+  transform: translateY(calc(100% + 1rem));
+  overflow: hidden;
+  visibility: hidden;
+  box-shadow: var(--edge-deep);
+  transition:
+    transform var(--d-morph) var(--e-emph),
+    visibility 0s linear var(--d-morph);
+}
+.stg[data-sheet] .sg-sheet {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--d-morph) var(--e-emph);
+}
+.sg-sheet .sg-grab {
+  width: 2.5rem;
+  height: 0.3rem;
+  border-radius: 1rem;
+  background: rgba(29, 29, 31, 0.3);
+  margin: 0.55rem auto 0;
+}
+.sg-sheet .sg-body {
+  height: calc(100% - 0.85rem);
+  overflow-y: auto;
+  padding: 0.55rem 1.4rem 2rem;
+  scrollbar-width: none;
+  -webkit-mask: linear-gradient(transparent, #000 1rem, #000 calc(100% - 2.2rem), transparent);
+  mask: linear-gradient(transparent, #000 1rem, #000 calc(100% - 2.2rem), transparent);
+}
+@media (min-aspect-ratio: 1/1) {
+  .sg-sheet {
+    inset-inline: auto 1.25rem;
+    top: 1rem;
+    bottom: auto;
+    height: auto;
+    max-height: calc(100vh - 2rem);
+    width: clamp(320px, 28vw, 400px);
+    transform: translateX(calc((100% + 2rem) * var(--dir, 1)));
+    --tint: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .sg-sheet .sg-grab {
+    display: none;
+  }
+  .sg-sheet .sg-body {
+    height: auto;
+    max-height: calc(100vh - 2rem);
+    padding-top: 1.4rem;
+  }
+}
+.stg[dir="rtl"] {
+  --dir: -1;
+}
+.sg-sheet header {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.sg-sheet h2 {
+  font: 700 1.375rem/1.15 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.022em;
+}
+.sg-sheet header p {
+  color: var(--ink-2);
+  font-size: var(--t-s);
+  margin-top: 0.3rem;
+}
+.sg-sheet header div {
+  flex: 1;
+}
+.sg-x {
+  width: 3rem;
+  height: 3rem;
+  margin: -0.5rem -0.7rem 0 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(29, 29, 31, 0.07);
+  flex: none;
+}
+/* journey in the sheet: section names with done / current / not yet; the station glyph alone carries the state */
+.sg-path {
+  list-style: none;
+  padding: 0;
+}
+.sg-st {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-height: 3.25rem;
+  font: 600 var(--t-m) / 1.2 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-3);
+}
+.sg-st .g {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 0.125rem rgba(29, 29, 31, 0.45);
+}
+.is-done > .sg-st {
+  color: var(--ink);
+}
+.is-done > .sg-st .g {
+  box-shadow: none;
+}
+.is-done > .sg-st .g svg {
+  width: 100%;
+  height: 100%;
+}
+.is-cur > .sg-st {
+  color: var(--ink);
+  font-weight: 700;
+}
+.is-cur > .sg-st .g {
+  box-shadow: inset 0 0 0 0.16rem var(--sg-accent);
+}
+.is-cur > .sg-st .g::after {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--sg-accent);
+}
+.sg-items {
+  padding: 0 0 1rem;
+  padding-inline-start: 2.5rem;
+  display: none;
+}
+.is-open > .sg-items {
+  display: block;
+}
+.sg-it {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.45rem 0;
+  text-align: start;
+  animation: sg-rise var(--d-move) var(--e-emph) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.sg-it .c {
+  flex: 1;
+  min-width: 0;
+}
+.sg-it small {
+  display: block;
+  font: 500 var(--t-s) / 1.25 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+}
+.sg-it .v {
+  display: block;
+  font: 600 var(--t-b) / 1.3 "Inter Stage", Inter, sans-serif;
+}
+.sg-it s {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration-thickness: 0.09em;
+}
+.sg-it em {
+  font: 500 var(--t-s) / 1.3 "Inter Stage", Inter, sans-serif;
+  font-style: normal;
+  color: var(--ink-2);
+  display: block;
+}
+.sg-it .pn {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--ink-3);
+}
+.sg-it:disabled {
+  cursor: default;
+}
+.sg-it.is-new .v {
+  animation: sg-flash 1600ms var(--e-out);
+}
+@keyframes sg-flash {
+  0% {
+    background: rgba(26, 102, 224, 0.2);
+    box-shadow: 0 0 0 0.3rem rgba(26, 102, 224, 0.2);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 0.3rem transparent;
+  }
+}
+.sg-miss,
+.sg-gone-row {
+  font-size: var(--t-s);
+  color: var(--ink-2);
+  padding: 0.35rem 0 0;
+}
+.sg-tools {
+  margin-top: 1.4rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.sg-tools .sg-key {
+  animation: none;
+}
+/* history */
+.sg-sec {
+  font: 700 var(--t-m) / 1.2 "Inter Stage", Inter, sans-serif;
+  margin: 1.7rem 0 0.6rem;
+}
+.sg-sec:first-of-type {
+  margin-top: 0;
+}
+.sg-turn {
+  margin-bottom: 0.8rem;
+}
+.sg-hq {
+  font-size: var(--t-s);
+  color: var(--ink-2);
+  line-height: 1.3;
+}
+.sg-turn .sg-it {
+  padding: 0.2rem 0 0.3rem;
+  min-height: 3rem;
+}
+/* the note she just took: a stamped card that rises from the patient's words, holds, then flies to the journey */
+.sg-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: 4.25rem;
+  padding: 0 1.5rem 0 0.8rem;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: var(--ink);
+  font: 700 var(--t-m) / 1.15 "Inter Stage", Inter, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(100vw - 1rem);
+  box-shadow: var(--edge-deep);
+}
+.sg-chip .tk {
+  width: 2.7rem;
+  height: 2.7rem;
+  flex: none;
+}
+.sg-chip .tk svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-chip small {
+  display: block;
+  font: 500 var(--t-b) / 1.25 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16rem;
+}
+.sg-toast {
+  position: absolute;
+  inset-inline: 0.75rem;
+  top: 4.5rem;
+  z-index: 9;
+  display: grid;
+  justify-items: center;
+}
+
+/* the stage before the call: hide the journey */
+.stg[data-stage="pip"] .sg-top,
+.stg[data-stage="done"] .sg-top {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(-1rem);
+}
+
+/* ───────── accessibility fallbacks ───────── */
+@media (prefers-reduced-motion: reduce) {
+  .stg {
+    --d-press: 0ms;
+    --d-quick: 0ms;
+    --d-move: 120ms;
+    --d-morph: 120ms;
+    --d-stage: 160ms;
+    --stagger: 0ms;
+    --sp-soft: linear;
+    --sp-smooth: linear;
+  }
+  .stg *,
+  .stg *::before,
+  .stg *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+  .sg-light {
+    transform: none;
+  }
+  .stg .sg-actor {
+    transition: none !important;
+  }
+}
+.stg[data-power="low"] {
+  --d-move: 120ms;
+  --d-morph: 120ms;
+  --d-stage: 160ms;
+  --stagger: 0ms;
+  --sp-soft: linear;
+  --sp-smooth: linear;
+}
+/* low power or no lens: plain blur, no displacement filter */
+.stg[data-power="low"] .sg-glass {
+  backdrop-filter: blur(var(--blur)) saturate(1.6) brightness(var(--bright, 1));
+}
+.stg[data-power="low"] .sg-light {
+  transform: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sg-glass {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #fff !important;
+    box-shadow: 0 0 0 1px rgba(29, 29, 31, 0.5);
+  }
+  .sg-dock[data-d="cta"] {
+    background: var(--sg-accent) !important;
+  }
+  .sg-plate {
+    display: none;
+  }
+}
+
+/* video hand-over: she stands in a corner; the logo and she never share one */
+@media (min-aspect-ratio: 1/1) {
+  .stg[data-stage="hv"] .sg-foot {
+    bottom: auto;
+    top: 1rem;
+    height: 3.25rem;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-stage="hv"] {
+    --my: 4.75rem;
+  }
+}
+
+/* ───────── motivation layer (owner decisions 78, 79; refs/MOTIVATION.md) ─────────
+   Everything here is allowed by ONE gate (stage/celebrate.ts). Under her and under the text, never in the
+   way of a touch, transform and opacity only. */
+.sg-cele[data-origin="page"] {
+  top: calc(var(--st) + 3.6rem);
+}
+.sg-cele {
+  position: absolute;
+  inset-inline-start: calc(var(--sl) + 1.6rem);
+  top: calc(var(--st) + 1.6rem);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  contain: layout style;
+}
+/* light motes (adults, `full`): soft discs that rise and fade like dust in light; no paper, no bounce */
+.sg-cele i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: rgba(11, 122, 92, 0.55);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sg-mote var(--time) var(--e-out) var(--delay) both;
+}
+.sg-cele i[data-tone="1"] {
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0 0.5px rgba(29, 29, 31, 0.08);
+}
+.sg-cele i[data-tone="2"] {
+  background: rgba(29, 29, 31, 0.12);
+}
+@keyframes sg-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+/* P2: the capsule answers every settled item: one small bump, one glint on the ring */
+.sg-bar.is-bump {
+  animation: sg-capsule 340ms var(--sp-soft);
+}
+@keyframes sg-capsule {
+  50% {
+    scale: 1.035;
+  }
+}
+.sg-bar.is-bump .sg-s.is-c {
+  animation: sg-glint 460ms var(--e-out) 120ms;
+}
+@keyframes sg-glint {
+  0% {
+    filter: brightness(1);
+  }
+  40% {
+    filter: brightness(1.7) saturate(0.7);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+/* P1: the head start: what the patient already did before the first question, as small ink ticks */
+.sg-head {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-inline-end: 0.5rem;
+  color: var(--ink-3);
+}
+.sg-head svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-head path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sg-draw 240ms var(--e-out) calc(var(--i) * 90ms + 200ms) forwards;
+}
+/* P7: "past half way" / "almost there": the coming stations pulse once, in order */
+.sg-bar.is-pulse .sg-s.is-n {
+  animation: sg-dot 240ms var(--e-out) calc(var(--i, 0) * var(--stagger)) both;
+}
+@keyframes sg-dot {
+  50% {
+    transform: scale(1.5);
+  }
+}
+/* P7: the last station to come keeps a thin accent ring once the halfway or almost-there line was said */
+.sg-s.is-n[data-last] {
+  box-shadow: 0 0 0 0.12rem var(--sg-accent);
+}
+/* P8: near the end of a section the open part of the ring is a track with one gap per item left */
+.sg-s.is-c[data-near] {
+  --open: calc((100 - var(--f, 0)) * 3.6deg);
+  --seg: calc(var(--open) / var(--left, 1));
+  background:
+    conic-gradient(var(--sg-accent) calc(var(--f, 0) * 1%), transparent 0),
+    repeating-conic-gradient(from calc(var(--f, 0) * 3.6deg), rgba(29, 29, 31, 0.2) 0 calc(var(--seg) - 14deg), transparent 0 var(--seg));
+}
+.sg-bar.is-bump:has(.sg-s.is-c[data-near]) {
+  animation-name: sg-capsule-near;
+}
+@keyframes sg-capsule-near {
+  50% {
+    scale: 1.05;
+  }
+}
+.stg[data-quiet] .sg-s.is-c[data-near],
+.stg[data-level="off"] .sg-s.is-c[data-near] {
+  background: conic-gradient(var(--sg-accent) calc(var(--f, 0) * 1%), rgba(29, 29, 31, 0.2) 0);
+}
+.stg[data-quiet] .sg-s.is-n[data-last] {
+  box-shadow: none;
+}
+/* P5: the section's moment: one ripple leaves the disc; done by 1.2 s */
+.sg-won .hl {
+  animation: sg-ripple-out 900ms var(--e-out) 300ms both;
+}
+@keyframes sg-ripple-out {
+  from {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+.sg-won svg {
+  overflow: visible;
+}
+.sg-won[data-ripple="off"] .hl {
+  display: none;
+}
+/* P13 / P14: a non-answer, and everything after a red flag: state only, in ink, by a short fade */
+.sg-chip.is-stay {
+  animation: sg-stay var(--stay, 900ms) linear both;
+}
+@keyframes sg-stay {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  14%,
+  84% {
+    opacity: 1;
+  }
+}
+.sg-chip--skip {
+  height: 2.75rem;
+  padding: 0 1rem 0 0.8rem;
+  font-weight: 600;
+  font-size: var(--t-b);
+  color: var(--ink-2);
+  box-shadow: var(--edge);
+}
+.sg-chip--skip .dash {
+  width: 1rem;
+  height: 0.16rem;
+  border-radius: 1rem;
+  background: var(--ink-3);
+}
+.stg[data-quiet] .sg-s.is-d.is-fresh,
+.stg[data-level="off"] .sg-s.is-d.is-fresh {
+  animation: sg-fade 180ms linear both;
+}
+@keyframes sg-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* the finish after a red flag: the same mark in ink, by a fade; never green, never a burst */
+.sg-fin[data-quiet] svg {
+  animation: sg-fade 340ms linear both;
+}
+.sg-fin[data-quiet] .rg,
+.sg-fin[data-quiet] .ck {
+  stroke: var(--ink);
+  stroke-dashoffset: 0;
+  animation: none;
+}
+/* P12: what happens next rises after the title */
+.sg-fin .sg-next {
+  animation: sg-rise var(--d-move) var(--e-emph) calc(1500ms + var(--i, 0) * 45ms) both;
+}
+.sg-fin .sg-xl {
+  animation: sg-rise var(--d-move) var(--e-emph) 1000ms both;
+}
+.sg-fin[data-quiet] :is(.sg-xl, .sg-next) {
+  animation: sg-fade 340ms linear both;
+}
+/* P10: while the next question is on its way she reads her notes; the low light breathes; no spinner */
+.sg-think {
+  font: 500 var(--t-m) / 1.34 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-3);
+  margin-top: 0.9rem;
+  animation: sg-fade 340ms linear both;
+}
+.stg[data-thinking] .sg-light {
+  animation: sg-breathe 4.2s ease-in-out infinite;
+}
+@keyframes sg-breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-cele {
+    display: none;
+  }
+  .stg[data-thinking] .sg-light {
+    animation: none;
+  }
+}
+.stg[data-power="low"] .sg-cele {
+  display: none;
+}
+.stg[data-power="low"][data-thinking] .sg-light {
+  animation: none;
+}
+/* the finish: out of the closing clip (a little larger in frame) by a slow cross-fade, never a cut */
+.stg[data-stage="done"] .sg-actor > video {
+  transition-duration: 600ms;
+}
+/* the finish: the words keep their own region above the key; a long list scrolls inside it */
+.stg[data-stage="done"] .sg-say {
+  max-height: calc(100vh - var(--st) - var(--dh) - var(--db) - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

@@ -242,7 +242,17 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
     # Nothing but presentation leaves through this view.
-    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound"}
+    # The booth view: the stage with the host, or the earlier chat view (owner decision 71).
+    assert shown["ui"] == {"mode": "stage"}
+    assert reg.presentation(values | {"ui.mode": "chat"})["ui"] == {"mode": "chat"}
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("ui.mode", "dark")
+    # Small rewards on the stage (owner decision 78): quiet by default, off or full by setting.
+    assert shown["celebrations"] == {"level": "subtle"}
+    assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("celebrations.level", "loud")
+    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound", "ui", "celebrations"}
 
 
 # --- coverage: nothing changeable lives only in a file or an environment variable ----------------------

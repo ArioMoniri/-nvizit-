@@ -1,6 +1,7 @@
 import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
 import { z } from "zod";
 import type { Lang } from "@/i18n";
+import { Presentation } from "./presentation";
 import {
   ApiErrorBody,
   BoothContext,
@@ -9,6 +10,7 @@ import {
   IntakeRecordingResponse,
   Interpretation,
   LanguageList,
+  LookupResponse,
   PatientSummary,
   PhraseList,
   ReadbackResponse,
@@ -139,6 +141,18 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
     /** Assistant phrases in `lang`; 404 on an older api (the dictionary is used then). */
     phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
+    /** What the booth shows by setting (on-prem; 404 elsewhere: the booth keeps its defaults). */
+    presentation: () => request(fetcher, `${API_PREFIX}/booth/presentation`, Presentation),
+    /** TC in, today's appointment(s) out for the verification screen (on-prem, onprem-v1 section 5.3). */
+    lookup: (tc: string) => request(fetcher, `${API_PREFIX}/booth/lookup`, LookupResponse, post({ tc })),
+    /** "This is not me" on the verification screen: the ticket is deleted, nothing is created (204). */
+    lookupReject: async (lookupId: string): Promise<void> => {
+      try {
+        await fetcher(apiUrl(`${API_PREFIX}/booth/lookup/${enc(lookupId)}/reject`), { method: "POST", credentials: credentialsMode(), cache: "no-store" });
+      } catch {
+        // The ticket expires on its own; the screen goes back to the number either way.
+      }
+    },
     /** `booked_department`: the department code staff picked on P2, or null (the patient chooses). */
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang; booked_department: string | null }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),

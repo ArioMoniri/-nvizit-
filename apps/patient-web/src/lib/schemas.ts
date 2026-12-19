@@ -675,6 +675,8 @@ export const SessionState = z.object({
   answerer: AnswererState.nullable().optional().catch(null),
   presentation: ChildPresentation.nullable().optional().catch(null),
   parent_check: ParentCheck.nullable().optional().catch(null),
+  /** The spoken line's source and mascot hints (on-prem, newer api); absent otherwise. */
+  utterance: z.lazy(() => Utterance).nullable().optional().catch(null),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });
@@ -803,3 +805,31 @@ export const CONSENT_SCOPES = ["health_data_processing", "ai_processing_cross_bo
 export type ConsentScope = (typeof CONSENT_SCOPES)[number];
 export type Attestation = "read_aloud" | "content_correct" | "kvkk_ack";
 export type YesNoValue = "yes" | "no" | "unknown" | "not_understood";
+
+/** `POST /booth/lookup` (on-prem, onprem-v1 section 5.3): the day's appointments for the verification screen. */
+export const LookupAppointment = z.object({
+  choice_id: z.string(),
+  display_name: z.string(),
+  sex: z.string().nullable().optional().default(null),
+  age_years: z.number().nullable().optional().default(null),
+  department: z.string(),
+  doctor: z.string().nullable().optional().default(null),
+  date: z.string(),
+  time: z.string().nullable().optional().default(null),
+  existing: z.object({ status: z.string() }).passthrough().nullable().optional().catch(null),
+});
+export type LookupAppointment = z.infer<typeof LookupAppointment>;
+export const LookupResponse = z.object({ lookup_id: z.string(), expires_at: z.string().optional(), appointments: z.array(LookupAppointment).min(1) });
+export type LookupResponse = z.infer<typeof LookupResponse>;
+
+/**
+ * The line the host speaks, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a
+ * question the model phrased live: the colleague asks it. Absent on an api that does not send it.
+ */
+export const Utterance = z.object({
+  id: z.string().optional(),
+  source: z.enum(["signed", "followup", "story"]).catch("signed"),
+  text: z.string().optional(),
+  mascot: z.object({ state: z.string().optional(), video_url: z.string().nullable().optional() }).passthrough().nullable().optional().catch(null),
+});
+export type Utterance = z.infer<typeof Utterance>;

@@ -210,6 +210,15 @@ export const SETTING_TEXT_TR = {
   "setting.pen_sound.enabled.help": "Açıkken not alınırken hafif bir kalem sesi duyulur.",
   "setting.pen_sound.volume": "Kalem sesi düzeyi",
   "setting.pen_sound.volume.help": "0 sessiz, 1 en yüksek.",
+  "setting.ui.mode": "Hasta ekranı görünümü",
+  "setting.ui.mode.help": "Sahne: Viva ile görüntülü görüşme görünümü. Sohbet: önceki yazışma görünümü. Ayar okunamazsa sohbet görünümü açılır.",
+  "setting.ui.mode=stage": "Sahne (görüntülü görüşme)",
+  "setting.ui.mode=chat": "Sohbet",
+  "setting.celebrations.level": "Kutlama düzeyi",
+  "setting.celebrations.level.help": "Sahne görünümündeki küçük ödüller. Hangi düzeyde olursa olsun, alarm bulgusu söylendikten sonra, atlanan ya da \"bilmiyorum\" yanıtlarında kutlama yapılmaz.",
+  "setting.celebrations.level=off": "Kapalı",
+  "setting.celebrations.level=subtle": "Sade",
+  "setting.celebrations.level=full": "Tam",
 } as const;
 
 export type SettingTextKey = keyof typeof SETTING_TEXT_TR;
@@ -420,4 +429,13 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.pen_sound.enabled.help": "When on, a soft pen sound is heard while notes are taken.",
   "setting.pen_sound.volume": "Pen sound volume",
   "setting.pen_sound.volume.help": "0 is silent, 1 the loudest.",
+  "setting.ui.mode": "Booth screen view",
+  "setting.ui.mode.help": "Stage: the video call with Viva. Chat: the earlier conversation view. If the setting cannot be read, the chat view opens.",
+  "setting.ui.mode=stage": "Stage (video call)",
+  "setting.ui.mode=chat": "Chat",
+  "setting.celebrations.level": "Celebrations level",
+  "setting.celebrations.level.help": "The small rewards of the stage view. At any level nothing celebrates after a red-flag fact was told, or on a skipped or \"don't know\" answer.",
+  "setting.celebrations.level=off": "Off",
+  "setting.celebrations.level=subtle": "Subtle",
+  "setting.celebrations.level=full": "Full",
 };

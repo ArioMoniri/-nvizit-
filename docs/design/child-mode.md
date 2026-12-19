@@ -4,6 +4,10 @@ In a paediatric visit a parent or the child answers. The server decides everythi
 session state; a view renders what it is sent and invents nothing. This page is the hand-off for the stage view
 (`claude/rb-stage-ui`); the chat booth (`apps/patient-web/src/child/`, `src/app/child.css`) is the reference build.
 
+Taken up by the stage view so far: the choice screen (section 2) comes before the stage view in a paediatric
+visit, and the stage's single celebration gate uses `presentation.celebration_level` when child mode sends one.
+Still to build in the stage view: the sizes, decorations, star path, clap clip and parent check below.
+
 Off by default: `child.mode_enabled` is `false` in every profile, and outside a child pack all three fields below
 are `null`. A view that gets `null` renders exactly as it does today.
 

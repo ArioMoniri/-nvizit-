@@ -1,0 +1,268 @@
+/**
+ * The voice turn of the stage view as a pure state machine: what the host (and her colleague) say, in
+ * which order, when the patient has the floor, and when the patient's words are sent. No timers, no
+ * audio, no DOM: the view feeds it events (a line finished, a level reading, words heard, a tap) and
+ * reads what to play and what to send. Always listening, always typable, never push-to-talk
+ * (owner decisions 10, 22, 40, 53).
+ */
+
+/** `signed`: pack or phrase text; `followup`: phrased live by the model, so the colleague asks it. */
+export type LineSource = "signed" | "followup";
+export type ColleagueMode = "voice_only" | "video" | "off";
+
+/** One thing to say, as the conversation gives it. */
+export interface Line {
+  id: number;
+  text: string;
+  /** A stored voice clip for exactly this text, when the server has one. */
+  clip?: string | null;
+  source?: LineSource;
+  /** The line that asks (the answer control belongs to it). */
+  question?: boolean;
+  /** A lip-synced video for exactly this line, when the server has one. */
+  video?: string | null;
+}
+
+export type Step =
+  | { kind: "say"; by: "host" | "colleague"; role: "line" | "handover" | "return"; line: Line }
+  /** She glances at her notes before she asks. */
+  | { kind: "check" }
+  /** She turns toward the colleague's voice / back to the patient. */
+  | { kind: "lookaway" }
+  | { kind: "lookback" };
+
+export type Phase =
+  /** Nothing is said and nothing is expected. */
+  | "idle"
+  | "checking"
+  | "speaking"
+  | "lookaway"
+  | "colleague"
+  | "lookback"
+  /** The patient has the floor and is silent. */
+  | "listening"
+  /** The patient is speaking. */
+  | "hearing"
+  /** The patient's words are with the server. */
+  | "thinking";
+
+export interface TurnSettings {
+  colleagueMode: ColleagueMode;
+  handoverLine: string;
+  returnLine: string;
+  bargeIn: boolean;
+}
+
+export interface TurnState {
+  steps: Step[];
+  /** Index of the step in progress; `steps.length` once all are done. */
+  at: number;
+  /** The patient may answer in words now (an open question is on screen). */
+  expects: boolean;
+  /** The microphone is closed for privacy. */
+  muted: boolean;
+  /** Words of the patient heard since the last send. */
+  heard: string;
+  /** Consecutive loud level readings (barge-in and "is speaking"). */
+  loud: number;
+  /** The patient is speaking right now. */
+  voiced: boolean;
+  /** When the patient was last heard (ms), for the end-of-speech pause. */
+  lastVoiceAt: number | null;
+  /** The answer is with the server. */
+  waiting: boolean;
+  /** The line in progress was cut by the patient; it is not replayed unless asked. */
+  interrupted: boolean;
+  /** The last question was asked by the colleague: the host says the return line before she goes on. */
+  owesReturn: boolean;
+  /** Words ready to be sent as the patient's turn; the view sends them and reports `sent`. */
+  outbox: string | null;
+  /** Negative ids for the lines the stage adds itself (hand-over, return). */
+  own: number;
+}
+
+export const initialTurn: TurnState = {
+  steps: [],
+  at: 0,
+  expects: false,
+  muted: false,
+  heard: "",
+  loud: 0,
+  voiced: false,
+  lastVoiceAt: null,
+  waiting: false,
+  interrupted: false,
+  owesReturn: false,
+  outbox: null,
+  own: -1,
+};
+
+/** Mic level (0..1) that counts as speech while nobody else speaks, and the higher bar while the host does. */
+export const VOICE_LEVEL = 0.18;
+export const BARGE_LEVEL = 0.3;
+/** Level readings in a row before it counts (about 180 ms at the microphone's 60 ms cadence). */
+export const VOICE_FRAMES = 3;
+/** Silence after the last heard word before a spoken answer is sent on its own. */
+export const COMMIT_PAUSE_MS = 1800;
+/** The open story gets a longer pause: people stop to think while they tell it. */
+export const STORY_PAUSE_MS = 3500;
+
+export type TurnEvent =
+  /** New lines from the conversation; they replace whatever was still to be said (latest wins). */
+  | { type: "lines"; lines: Line[]; settings: TurnSettings }
+  /** The step in progress finished (the voice ended, the clip ended, or its time ran out). */
+  | { type: "stepDone"; at: number }
+  /** Whether the question on screen takes words. */
+  | { type: "expect"; on: boolean }
+  /** A microphone level reading. */
+  | { type: "level"; level: number; at: number; settings: TurnSettings }
+  /** The transcript so far (partial or final), whole. */
+  | { type: "heard"; text: string; at: number; settings: TurnSettings }
+  /** A touch or a key anywhere in the conversation. */
+  | { type: "tap"; settings: TurnSettings }
+  /** Time passes; `story` picks the longer pause. */
+  | { type: "tick"; at: number; story?: boolean }
+  /** "Bitirdim": send what was heard now. */
+  | { type: "finish" }
+  /** The view sent something (heard words, typed words or a tapped answer). */
+  | { type: "sent" }
+  /** The server answered or the request failed: the floor is free again. */
+  | { type: "settled" }
+  | { type: "mute"; on: boolean };
+
+/** Letters and digits only, lower case: enough to tell an echo of the host's own line from an answer. */
+function bare(text: string): string {
+  return text
+    .toLocaleLowerCase("tr")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * The microphone heard the booth's own voice: every heard word is a word of the line being said. Such
+ * words are never an answer and never a barge-in (decision 22).
+ */
+export function isEcho(heard: string, speaking: string): boolean {
+  const h = bare(heard);
+  if (!h) return true;
+  const line = ` ${bare(speaking)} `;
+  if (line.includes(` ${h} `)) return true;
+  const words = new Set(line.split(" ").filter(Boolean));
+  return h.split(" ").every((w) => words.has(w));
+}
+
+/** The steps for a batch of lines: who says what, with the hand-over around a follow-up question. */
+export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn: boolean, own: number): { steps: Step[]; own: number } {
+  const steps: Step[] = [];
+  let next = own;
+  const mine = (text: string): Line => ({ id: next--, text, source: "signed" });
+  const withColleague = settings.colleagueMode !== "off";
+  if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
+    steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim()) });
+  }
+  lines.forEach((line, i) => {
+    const followup = line.source === "followup";
+    if (followup && withColleague) {
+      if (settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim()) });
+      steps.push({ kind: "lookaway" });
+      steps.push({ kind: "say", by: "colleague", role: "line", line });
+      steps.push({ kind: "lookback" });
+      return;
+    }
+    // She looks at her notes before the question she asks herself (not before every lead-in).
+    if (line.question && i === lines.findIndex((l) => l.question)) steps.push({ kind: "check" });
+    steps.push({ kind: "say", by: "host", role: "line", line });
+  });
+  return { steps, own: next };
+}
+
+export function currentStep(st: TurnState): Step | null {
+  return st.steps[st.at] ?? null;
+}
+
+/** The line on screen: the one being said, else the last one said. */
+export function shownStep(st: TurnState): Extract<Step, { kind: "say" }> | null {
+  for (let i = Math.min(st.at, st.steps.length - 1); i >= 0; i -= 1) {
+    const s = st.steps[i]!;
+    if (s.kind === "say") return s;
+  }
+  // A look-away comes before the colleague's line: nothing new is shown until he speaks.
+  return null;
+}
+
+export function phaseOf(st: TurnState): Phase {
+  const step = currentStep(st);
+  if (step) {
+    if (step.kind === "check") return "checking";
+    if (step.kind === "lookaway") return "lookaway";
+    if (step.kind === "lookback") return st.voiced || st.heard ? "hearing" : "lookback";
+    return step.by === "colleague" ? "colleague" : "speaking";
+  }
+  if (st.waiting) return "thinking";
+  if (st.voiced || st.heard) return st.expects && !st.muted ? "hearing" : "idle";
+  return st.expects && !st.muted ? "listening" : "idle";
+}
+
+/** The patient takes the floor: whatever was being said stops, the rest of the script is dropped. */
+function bargeIn(st: TurnState): TurnState {
+  if (st.at >= st.steps.length) return st;
+  const asked = st.steps.some((s) => s.kind === "say" && s.by === "colleague");
+  return { ...st, at: st.steps.length, interrupted: true, owesReturn: st.owesReturn || asked };
+}
+
+function speakingText(st: TurnState): string | null {
+  const step = currentStep(st);
+  return step?.kind === "say" ? step.line.text : null;
+}
+
+export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
+  switch (e.type) {
+    case "lines": {
+      if (e.lines.length === 0) return st;
+      const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
+      const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => l.source === "followup");
+      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, outbox: null };
+    }
+    case "stepDone":
+      return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
+    case "expect":
+      return st.expects === e.on ? st : { ...st, expects: e.on };
+    case "mute":
+      return { ...st, muted: e.on, heard: e.on ? "" : st.heard, voiced: false, loud: 0 };
+    case "level": {
+      if (st.muted) return st;
+      const speaking = speakingText(st) !== null;
+      const bar = speaking ? BARGE_LEVEL : VOICE_LEVEL;
+      const loud = e.level > bar ? st.loud + 1 : 0;
+      const voiced = loud >= VOICE_FRAMES;
+      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false };
+      const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
+      // While she still speaks and barge-in is off, a loud room is not the patient's turn.
+      if (speaking && !e.settings.bargeIn) return { ...st, loud };
+      return { ...s, loud, voiced: true, lastVoiceAt: e.at };
+    }
+    case "heard": {
+      if (st.muted || st.waiting) return st;
+      const said = speakingText(st);
+      if (said !== null) {
+        if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
+        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at };
+      }
+      if (e.text === st.heard) return st;
+      return { ...st, heard: e.text, lastVoiceAt: e.at };
+    }
+    case "tap":
+      return speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
+    case "tick": {
+      if (st.outbox || st.waiting || st.voiced || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
+      const pause = e.story ? STORY_PAUSE_MS : COMMIT_PAUSE_MS;
+      return e.at - st.lastVoiceAt >= pause ? { ...st, outbox: st.heard.trim() } : st;
+    }
+    case "finish":
+      return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
+    case "sent":
+      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, waiting: true };
+    case "settled":
+      return st.waiting ? { ...st, waiting: false } : st;
+  }
+}

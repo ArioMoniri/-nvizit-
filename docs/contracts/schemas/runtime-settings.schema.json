@@ -506,6 +506,21 @@
       "minimum": 0.5,
       "maximum": 2,
       "default": 1.0
+    },
+    "ui.mode": {
+      "enum": [
+        "stage",
+        "chat"
+      ],
+      "default": "stage"
+    },
+    "celebrations.level": {
+      "enum": [
+        "off",
+        "subtle",
+        "full"
+      ],
+      "default": "subtle"
     }
   },
   "additionalProperties": false

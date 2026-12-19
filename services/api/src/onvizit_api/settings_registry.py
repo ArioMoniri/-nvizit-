@@ -854,6 +854,24 @@ _SPECS = (
         API,
         {"type": "number", "minimum": 0.5, "maximum": 2, "default": 1.0},
     ),
+    _spec(
+        "ui.mode",
+        "enum",
+        "one of `stage`, `chat`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["stage", "chat"], "default": "stage"},
+    ),
+    _spec(
+        "celebrations.level",
+        "enum",
+        "one of `off`, `subtle`, `full`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["off", "subtle", "full"], "default": "subtle"},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -1024,7 +1042,7 @@ def child_settings(values: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
-    """The host, colleague, voice, mascot and pen-sound settings as the booth uses them.
+    """The host, colleague, voice, mascot, pen-sound, view and celebration settings as the booth uses them.
 
     A line that introduces the colleague is left out while the colleague has no name or is switched off,
     so the host never speaks a sentence with a gap in it."""
@@ -1052,4 +1070,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "voice": group("voice"),
         "mascot": group("mascot"),
         "pen_sound": group("pen_sound"),
+        "ui": group("ui"),
+        "celebrations": group("celebrations"),
     }
