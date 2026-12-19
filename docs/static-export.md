@@ -34,6 +34,13 @@ session, `401` otherwise. It carries no token. The console renders nothing befor
 `/giris/?neden=sure&geri=<path>` on 401. It is a convenience for the shell only: every dataset is still
 authorised per request by `/bff/ops/**`.
 
+On the pod the admin gateway proxies `/admin/v1/**` only, and the console is the admin panel. The export
+decides in the browser: `GET /admin/v1/auth/info` answered with `{scheme, warnings}` means local accounts,
+so `/giris/` is the sign-in form (password, then one-time code) and the shell shows the panel's pages
+(`/ayarlar/`, `/hesaplar/`, `/hesabim/`) through the one client `apps/ops-web/src/lib/adminApi.ts`. Any
+other answer keeps the `/bff/session` flow above. A new panel page is one entry in
+`apps/ops-web/src/onprem/nav.ts` (address, label, roles) and uses `adminApi` for its calls.
+
 `scripts/ci/no_new_route_handlers.sh` fails CI on a new `route.ts` (the existing ones are listed in
 `scripts/ci/route_handlers.allow`, which may only shrink) and on a server file named `.tsx` or a page
 named `.ts`.

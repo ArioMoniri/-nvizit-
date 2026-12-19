@@ -1,0 +1,36 @@
+/**
+ * The pages of the on-prem admin panel. A page is listed here once; the sidebar, the landing page and
+ * the "may this role open it" check all read this list. `roles` is who sees the link (empty: every
+ * signed-in admin). It only hides what a role cannot use: the API decides on every request.
+ */
+import type { MessageKey } from "./i18n";
+
+export type PanelPage = {
+  id: string;
+  /** Directory address of the page in the static export. */
+  href: string;
+  label: MessageKey;
+  /** Glyph id of components/NavIcon. */
+  icon: string;
+  roles: ReadonlyArray<string>;
+};
+
+export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
+  { id: "ayarlar", href: "/ayarlar/", label: "nav.settings", icon: "api-ayarlari", roles: [] },
+  { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hasta-yuku", roles: ["platform_operator", "auditor"] },
+  { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
+];
+
+export const SETTINGS_WRITERS: ReadonlyArray<string> = ["platform_operator"];
+export const ACCOUNT_MANAGERS: ReadonlyArray<string> = ["platform_operator"];
+
+export const hasRole = (roles: ReadonlyArray<string>, wanted: ReadonlyArray<string>) => wanted.length === 0 || wanted.some((r) => roles.includes(r));
+
+export const pagesFor = (roles: ReadonlyArray<string>) => PANEL_PAGES.filter((p) => hasRole(roles, p.roles));
+
+const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
+
+export function pageAt(pathname: string): PanelPage | undefined {
+  const here = trimmed(pathname);
+  return PANEL_PAGES.find((p) => here === trimmed(p.href) || here.startsWith(`${trimmed(p.href)}/`));
+}

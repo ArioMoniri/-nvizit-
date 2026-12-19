@@ -76,6 +76,9 @@ lower-case letters, digits, dot, dash and underscore, 3 to 64 characters.
 `--database-url`). It only writes to the database. A password or token is printed once on standard output and
 is stored only as a hash, so run it in a terminal that is not being recorded.
 
+The steps as the operator sees them in the panel (first sign-in, adding an admin, recovery) are in
+`docs/ops/admin-sign-in.md`; the routes are in `docs/contracts/onprem-v1.md`, section 12.
+
 ### 1. First admin (installer, once)
 
 ```sh
@@ -99,6 +102,9 @@ If the steps are left half-way nothing is changed; start again with the same one
 onvizit-admin create-admin --username denetci-1 --role auditor   # roles: platform_operator (default), auditor
 onvizit-admin reset-admin --username yonetici-1                  # new one-time password, code secret dropped
 ```
+
+The same can be done in the panel by a platform operator (Hesaplar: add, reset, close, reopen, roles, end
+sessions); the command line is for when nobody can sign in.
 
 `reset-admin` ends every open session of the account and clears a lock. Each command writes one row to the
 admin audit stream (actor realm `local-cli`, the account's id, no username).

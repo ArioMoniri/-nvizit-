@@ -239,11 +239,19 @@ def _one_time_password() -> str:
 
 
 async def _cli_audit(db: AsyncSession, action: str, target_type: str, target_id: str, **details: Any) -> None:
+    await account_audit(db, None, action, target_type, target_id, **details)
+
+
+async def account_audit(
+    db: AsyncSession, actor: Principal | None, action: str, target_type: str, target_id: str, **details: Any
+) -> None:
+    """One admin audit row for an account or device change. ``actor`` is the signed-in admin; None is
+    the installer command on the pod. Never a username, a password or a code: ids only."""
     await audit.write(
         db,
         audit.ADMIN,
-        actor_sub="installer",
-        actor_realm=CLI_REALM,
+        actor_sub=actor.sub if actor else "installer",
+        actor_realm=actor.realm if actor else CLI_REALM,
         action=action,
         target_type=target_type,
         target_id=target_id,
@@ -262,6 +270,7 @@ async def create_user(
     *,
     now: datetime | None = None,
     valid_hours: int = ONE_TIME_PASSWORD_HOURS,
+    actor: Principal | None = None,
 ) -> tuple[AdminUser, str]:
     """A new account with a one-time password (returned once, stored hashed). The holder must set their
     own password and enrol a one-time-code secret at first login, within ``valid_hours``."""
@@ -288,7 +297,7 @@ async def create_user(
     )
     db.add(user)
     await db.flush()
-    await _cli_audit(db, "admin.user_created", "admin_user", str(user.id), roles=user.roles)
+    await account_audit(db, actor, "admin.user_created", "admin_user", str(user.id), roles=user.roles)
     return user, password
 
 
@@ -300,7 +309,6 @@ async def reset_user(
     valid_hours: int = ONE_TIME_PASSWORD_HOURS,
 ) -> tuple[AdminUser, str]:
     """A lost password or authenticator: new one-time password, the code secret and every session dropped."""
-    now = now or utcnow()
     user = (
         await db.execute(
             select(AdminUser).where(AdminUser.username == normalise_username(username)).with_for_update()
@@ -308,6 +316,20 @@ async def reset_user(
     ).scalar_one_or_none()
     if user is None:
         raise AccountError("unknown_account")
+    return user, await reset_account(db, user, now=now, valid_hours=valid_hours)
+
+
+async def reset_account(
+    db: AsyncSession,
+    user: AdminUser,
+    *,
+    now: datetime | None = None,
+    valid_hours: int = ONE_TIME_PASSWORD_HOURS,
+    actor: Principal | None = None,
+) -> str:
+    """Reset an account row the caller holds locked: a new one-time password (returned once), the code
+    secret dropped and every open session ended."""
+    now = now or utcnow()
     password = _one_time_password()
     user.password_hash = await asyncio.to_thread(hash_password, password)
     user.must_change_password = True
@@ -318,17 +340,20 @@ async def reset_user(
     user.totp_version += 1
     user.failed_count = 0
     user.locked_until = None
-    await _end_sessions(db, user.id, now)
-    await _cli_audit(db, "admin.user_reset", "admin_user", str(user.id))
-    return user, password
+    await end_sessions(db, user.id, now)
+    await account_audit(db, actor, "admin.user_reset", "admin_user", str(user.id))
+    return password
 
 
-async def _end_sessions(db: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
-    await db.execute(
-        update(AdminSession)
-        .where(AdminSession.user_id == user_id, AdminSession.destroyed_at.is_(None))
-        .values(destroyed_at=now)
-    )
+async def end_sessions(
+    db: AsyncSession, user_id: uuid.UUID, now: datetime, *, keep_token_hash: str | None = None
+) -> int:
+    """End the open sessions of an account (all but ``keep_token_hash``). Returns how many were open."""
+    query = update(AdminSession).where(AdminSession.user_id == user_id, AdminSession.destroyed_at.is_(None))
+    if keep_token_hash is not None:
+        query = query.where(AdminSession.token_hash != keep_token_hash)
+    result = await db.execute(query.values(destroyed_at=now))
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 async def add_device(
@@ -416,6 +441,21 @@ class Opened:
 
 def invalid_credentials() -> SafeError:
     return SafeError("invalid_credentials", "Kullanıcı adı, şifre veya kod hatalı.", status_code=401)
+
+
+def reauth_failed() -> SafeError:
+    """The signed-in admin gave a wrong password or code for a sensitive step. Not a 401: the session
+    is still good, so the panel must not send the admin back to the login page."""
+    return SafeError("reauth_failed", "Şifre veya kod hatalı.", status_code=403)
+
+
+def weak_password_error() -> SafeError:
+    return SafeError(
+        "weak_password",
+        f"Yeni şifre en az {MIN_PASSWORD} karakter olmalı, kullanıcı adını içermemeli ve "
+        "önceki şifreden farklı olmalı.",
+        status_code=422,
+    )
 
 
 def _signed_out(code: str = "unauthorized") -> SafeError:
@@ -652,7 +692,7 @@ class LocalAuth:
                 if step is None:
                     error = invalid_credentials()
                     if self._count_failure(user, now):
-                        await _end_sessions(db, user.id, now)
+                        await end_sessions(db, user.id, now)
                         await self._audit(db, user, "admin.locked", minutes=LOCK_MINUTES)
                 else:
                     user.password_hash = await asyncio.to_thread(hash_password, new_password)
@@ -663,11 +703,108 @@ class LocalAuth:
                     user.totp_last_step = step
                     user.failed_count = 0
                     user.last_login_at = now
-                    await _end_sessions(db, user.id, now)  # the one-time-password session included
+                    await end_sessions(db, user.id, now)  # the one-time-password session included
                     opened = Opened(await self._open_session(db, user, "full", now), "full")
                     await self._audit(db, user, "admin.first_login")
         if opened is None:
             logger.info("admin_first_login_refused code=%s", error.code if error else "unknown")
             raise error or invalid_credentials()
         logger.info("admin_first_login_ok")
+        return opened
+
+    # -- the signed-in account: own password, own one-time-code secret --
+
+    async def _reauth(
+        self, db: AsyncSession, session: SessionInfo, password: str, code: str | None, now: datetime
+    ) -> tuple[AdminUser, int | None, SafeError | None]:
+        """The account behind ``session``, locked, after its password and a fresh code were checked again.
+        A wrong one counts like a failed login, so a taken-over browser cannot try passwords for long:
+        the account locks and its sessions end."""
+        user = (
+            await db.execute(select(AdminUser).where(AdminUser.id == session.user_id).with_for_update())
+        ).scalar_one()
+        password_ok = await asyncio.to_thread(verify_password, password[:MAX_PASSWORD], user.password_hash)
+        step = None
+        if password_ok and user.totp_secret is not None:
+            step = verify_totp(await self._open(user.id, user.totp_secret), code, now, user.totp_last_step)
+        if step is None:
+            if self._count_failure(user, now):
+                await end_sessions(db, user.id, now)
+                await self._audit(db, user, "admin.locked", minutes=LOCK_MINUTES)
+            return user, None, reauth_failed()
+        user.failed_count = 0
+        user.totp_last_step = step
+        return user, step, None
+
+    async def change_password(
+        self, session: SessionInfo, current_password: str, code: str, new_password: str
+    ) -> Opened:
+        """A new password for the signed-in account. Every session of the account ends and a new one is
+        opened for this browser."""
+        now = self.clock()
+        opened: Opened | None = None
+        error: SafeError | None = None
+        async with self.sessionmaker() as db, db.begin():
+            user, _, error = await self._reauth(db, session, current_password, code, now)
+            if error is None:
+                if weak_password(new_password, user.username) or new_password == current_password:
+                    error = weak_password_error()
+                else:
+                    user.password_hash = await asyncio.to_thread(hash_password, new_password)
+                    await end_sessions(db, user.id, now)
+                    opened = Opened(await self._open_session(db, user, "full", now), "full")
+                    await self._audit(db, user, "admin.password_changed")
+        if opened is None:
+            logger.info("admin_password_change_refused code=%s", error.code if error else "unknown")
+            raise error or reauth_failed()
+        return opened
+
+    async def begin_totp_change(
+        self, session: SessionInfo, current_password: str, code: str
+    ) -> dict[str, str]:
+        """A fresh one-time-code secret for the signed-in account, shown once. The old one keeps working
+        until :meth:`complete_totp_change` has seen a code made from the new one."""
+        now = self.clock()
+        secret = secrets.token_bytes(TOTP_SECRET_BYTES)
+        error: SafeError | None = None
+        async with self.sessionmaker() as db, db.begin():
+            user, _, error = await self._reauth(db, session, current_password, code, now)
+            if error is None:
+                user.totp_pending = await self._seal(user.id, secret)
+        if error is not None:
+            logger.info("admin_code_change_refused code=%s", error.code)
+            raise error
+        b32 = base64.b32encode(secret).decode()
+        return {"totp_secret": b32, "otpauth_uri": otpauth_uri(session.username, b32)}
+
+    async def complete_totp_change(self, session: SessionInfo, code: str) -> Opened:
+        now = self.clock()
+        opened: Opened | None = None
+        error: SafeError | None = None
+        async with self.sessionmaker() as db, db.begin():
+            user = (
+                await db.execute(select(AdminUser).where(AdminUser.id == session.user_id).with_for_update())
+            ).scalar_one()
+            if user.totp_pending is None:
+                error = SafeError(
+                    "code_change_not_begun", "Önce yeni doğrulama kodu kurulmalı.", status_code=409
+                )
+            else:
+                step = verify_totp(await self._open(user.id, user.totp_pending), code, now, None)
+                if step is None:
+                    error = reauth_failed()
+                    if self._count_failure(user, now):
+                        await end_sessions(db, user.id, now)
+                        await self._audit(db, user, "admin.locked", minutes=LOCK_MINUTES)
+                else:
+                    user.totp_secret, user.totp_pending = user.totp_pending, None
+                    user.totp_version += 1
+                    user.totp_last_step = step
+                    user.failed_count = 0
+                    await end_sessions(db, user.id, now)
+                    opened = Opened(await self._open_session(db, user, "full", now), "full")
+                    await self._audit(db, user, "admin.code_changed")
+        if opened is None:
+            logger.info("admin_code_change_refused code=%s", error.code if error else "unknown")
+            raise error or reauth_failed()
         return opened

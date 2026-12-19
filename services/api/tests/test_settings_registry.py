@@ -239,3 +239,13 @@ def test_every_configuration_field_marked_changeable_has_a_registry_key():
     assert not marked - set(reg.REGISTRY) - set(reg.SECRET_NAMES)
     assert reg.unregistered({"stt.adapter", "tts.api_key"}) == set()
     assert reg.unregistered({"stt.adapter", "stt.beam_width"}) == {"stt.beam_width"}
+
+
+def test_panel_fixture_is_the_document_the_api_returns():
+    """The admin panel's tests build their settings page from this file; it must be what a fresh
+    install answers on ``GET /admin/v1/settings``. Regenerate it when a key is added."""
+    from onvizit_api.routes_admin import registry_document
+
+    fixture = Path(__file__).resolve().parents[3] / "apps/ops-web/tests/fixtures/onprem/settings.json"
+    want = {"version": 0, "values": reg.defaults(), "changed": [], **registry_document()}
+    assert json.loads(fixture.read_text(encoding="utf-8")) == json.loads(json.dumps(want))

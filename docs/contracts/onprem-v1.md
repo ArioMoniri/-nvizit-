@@ -952,11 +952,15 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}], limits: {<key>: {…}}}` |
 | `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
 | `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`limits` repeats the bounds of every key in the form an input can use: the key's entry of
+`schemas/runtime-settings.schema.json` without its default (`minimum`, `maximum`, `enum`, `maxLength`,
+`pattern`, `items`). The panel builds its fields from `items` and `limits` and names no key itself.
 
 `version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
 the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
@@ -1239,7 +1243,76 @@ To accept a suggestion the doctor's side adds a form row with the ICD-10 code, t
 given, and appends `"<code>, "` to `hdnPatientDiagnosisCode`. The form refuses a row without an ICD-10 code, so
 an item whose `icd10` is null cannot become a row until the doctor picks a counterpart.
 
-## 12 Changing this document
+## 12 Admin sign-in and accounts
+
+There are two panels only, the booth and the admin panel, and no identity server: the admin panel signs in
+against local accounts in PostgreSQL (`admin_users`, `admin_sessions`, migration `0009`). The routes exist only
+in the on-prem profile. The panel's static export asks `GET /admin/v1/auth/info` once per page; a well-formed
+answer means "sign in here with the form", anything else leaves the console's identity-server flow as it is.
+
+Sign-in and the signed-in account:
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings}` |
+| `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
+| `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
+| `POST /admin/v1/auth/first-login/complete` | `{new_password, code}` | `{status: "ok", csrf_token}` and a new cookie; `422 weak_password`, `409 first_login_not_begun` |
+| `GET /admin/v1/auth/session` | none | `{sub, username, roles, status, csrf_token, idle_expires_at, expires_at, idle_timeout_s, expires_in_s, two_person_approval, scheme, warnings}` |
+| `POST /admin/v1/auth/logout` | none | `204`, cookie cleared |
+| `POST /admin/v1/auth/password` | `{current_password, code, new_password}` | `{status, csrf_token}` and a new cookie, every other session of the account ended; `403 reauth_failed`, `422 weak_password` |
+| `POST /admin/v1/auth/totp/begin` | `{current_password, code}` | `{totp_secret, otpauth_uri}`; the old secret stays in force |
+| `POST /admin/v1/auth/totp/complete` | `{code}` (from the new secret) | `{status, csrf_token}` and a new cookie; `409 code_change_not_begun`, `403 reauth_failed` |
+
+Rules:
+
+- `status` is `ok`, or `password_change_required` for a session opened with a one-time password; that session
+  can do nothing but the two first-login steps.
+- A wrong password, a wrong or used code, an unknown, closed or locked account all get `401 invalid_credentials`.
+  Five failures of one source address for one username hold that pair back for 15 minutes; ten failures in a
+  row lock the account for 15 minutes. A wrong password or code on `/auth/password` or `/auth/totp/*` counts
+  the same way and is `403 reauth_failed`, not `401`, because the session is still good.
+- The cookie is `__Host-onvizit_admin; Secure; HttpOnly; SameSite=Strict; Path=/` over HTTPS. Over plain HTTP,
+  which is allowed on a trusted network only, it is `onvizit_admin` with the same attributes but no `Secure`
+  and no `__Host-` prefix (a browser drops a `__Host-` cookie that is not `Secure`), and `warnings` carries
+  `plain_http`, which the panel shows on every page, the sign-in page included. No token is ever returned for
+  the page to keep: `csrf_token` is derived from the cookie and is useless without it.
+- Every request that is not a `GET` needs `Origin` equal to the address the panel was opened on (the gateway
+  states it in `X-Forwarded-Host`) and, with a session, `X-CSRF: <csrf_token>`: `403 origin_mismatch`,
+  `403 csrf_failed`.
+- A session ends after `idle_timeout_s` without a request and after `expires_in_s` in any case. The panel
+  leaves for the sign-in page at that moment by itself and never polls to stay signed in.
+
+Accounts (`platform_operator` changes, `auditor` reads, every other role gets `403 forbidden`):
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/accounts` | none | `{accounts: [{id, username, roles, status, code_enrolled, locked_until, one_time_password_expires_at, last_login_at, created_at, open_sessions}], pending, roles, two_person_approval}` |
+| `POST /admin/v1/accounts` | `{username, roles}` | `201 {status: "applied", account, one_time_password, one_time_password_expires_at}`; `422 invalid_username`, `422 invalid_role`, `409 username_taken` |
+| `POST /admin/v1/accounts/{id}/reset` | none | as above with `200`: new one-time password, code secret dropped, sessions ended |
+| `POST /admin/v1/accounts/{id}/lock` | none | `{status, account}`: the account is closed and its sessions end |
+| `POST /admin/v1/accounts/{id}/unlock` | none | `{status, account}`: reopened, and a lock from failed sign-ins cleared |
+| `PUT /admin/v1/accounts/{id}/roles` | `{roles}` | `{status, account}`; holds for open sessions at once |
+| `POST /admin/v1/accounts/{id}/sessions/revoke` | none | `{revoked}`; for the caller's own account (any role) the session in use is kept |
+| `POST /admin/v1/accounts/approvals/{action_id}/approve` | none | the result of the change, with `action` |
+| `POST /admin/v1/accounts/approvals/{action_id}/reject` | none | `{status: "rejected", action}` |
+
+- Account `status` is `active`, `first_login`, `first_login_expired`, `locked` (failed sign-ins) or `closed`.
+- The very first account is made on the pod by `onvizit-admin create-first-admin`; there is no open web form.
+- A one-time password is returned once, to the admin whose request applied the change, and is stored hashed.
+- Nobody closes or changes the roles of their own account (`409 self_action_refused`), and the last open
+  `platform_operator` account cannot be closed or lose the role (`409 last_operator`).
+- Two-person approval (`ONVIZIT_TWO_PERSON_APPROVAL`, off by default on the pod): add, reset, close, reopen
+  and role changes answer `202 {status: "pending_approval", action}` and are applied when a different account
+  with a different authenticator approves within 60 minutes (`403 four_eyes_same_user`,
+  `403 four_eyes_same_authenticator`); the rules above are checked again at that moment. Ending sessions is
+  never held back.
+- Every change is one row of the admin audit stream with the acting account's id and the target's id; no
+  username, password, code or secret is logged or audited.
+
+Operator steps: `docs/ops/admin-sign-in.md`.
+
+## 13 Changing this document
 
 - A shape changes here first, with its schema and example in the same change; the code follows.
 - Every JSON example carries the comment line naming its schema, and every schema has at least one example.
