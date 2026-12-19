@@ -106,6 +106,7 @@ here, when a row names a file that does not match its state, or when a property 
 | `N6` | `services/api/tests/test_n06_red_latch.py` | planned | RB-24 |
 | `N7` | `services/api/tests/test_n07_patient_facing_containment.py` | planned | RB-24 |
 | `N8` | `packages/protocols/tests/properties/test_n08_previous_context.py` | planned | RB-22 |
+| `N8` | `packages/protocols/tests/properties/test_context_questions_properties.py` | enforced | RB-46 |
 | `N9` | `services/api/tests/test_phi_canary.py` | enforced | RB-06 |
 | `N10` | `services/api/tests/test_n10_settings.py` | planned | RB-11 |
 | `N11` | `services/api/tests/test_n11_lookup_limits.py` | planned | RB-19 |
