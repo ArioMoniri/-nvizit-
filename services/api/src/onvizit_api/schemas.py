@@ -354,11 +354,6 @@ class InterpretResult(BaseModel):
     # reads exactly the told value: the explicit confirmation, its candidate ``confident`` (no second
     # "Yani …, doğru mu?", no red-flag re-ask). False otherwise and on older servers.
     told_confirmed: bool = False
-    # Sim review r23 M8 (second review): the regular-medicine gate was put as the check of the told
-    # medicine list ("Anlattığınıza göre: Kullanılan ilaçlar: …. Doğru mu?") and the reply is a "no" with
-    # words: it may deny the named list, not medicine use, so no "no" candidate is offered; the booth
-    # asks the gate's own question. False otherwise and on older servers.
-    told_declined: bool = False
     # With ``intent: "premise_denied"``: skip or ask again, and what is noted. None otherwise.
     premise: InterpretPremise | None = None
     # List items only (medicine_list, allergy_list, chronic_illness_list): every entry the words name,

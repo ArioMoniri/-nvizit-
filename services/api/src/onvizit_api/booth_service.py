@@ -5211,9 +5211,6 @@ class BoothService:
             "told_check": told_check,
             # Sim review r15 M8: the reply confirms the told value the question was put as a check of.
             "told_confirmed": told_confirmed,
-            # Second review (M8): a "no" with words to the gate shown as the told-list check: not the
-            # gate's "no"; the booth asks the gate's own question.
-            "told_declined": told_declined,
             # A correction of the question's premise (``intent: "premise_denied"``): skip or ask again.
             "premise": premise,
             # The reply in standard written form, to show or read back instead of the raw typing.

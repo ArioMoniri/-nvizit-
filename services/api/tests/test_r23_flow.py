@@ -513,7 +513,7 @@ async def test_m8_a_no_with_words_to_the_gate_check_is_never_no_medicines(
         assert r.status_code == 200, r.text
         body = r.json()
         assert [c["code"] for c in body["candidates"]] in ([], ["yes"]), body["candidates"]
-        assert body["told_declined"] is True, body
+        assert body["source"] == "rules", body  # declined on purpose: no model call, the booth asks again
 
 
 @pytest.mark.parametrize("reply", ["yok hic ilac kullanmiyorum", "hayır", "yoo ilac icmiyorum"])
@@ -528,7 +528,6 @@ async def test_m8_a_denial_of_medicine_use_is_still_the_gates_no(make_app, staff
         )
         assert r.status_code == 200, r.text
         assert [c["code"] for c in r.json()["candidates"]] == ["no"], r.json()
-        assert r.json()["told_declined"] is False
 
 
 def test_m8_which_no_declines_the_list_check():
