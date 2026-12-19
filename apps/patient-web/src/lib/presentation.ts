@@ -21,6 +21,8 @@ const Voice = z.object({
 const Mascot = z.object({ enabled: z.boolean().catch(true).default(true), clips_enabled: z.boolean().catch(true).default(true) });
 const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
+/** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
+const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
 
 export const Presentation = z.object({
@@ -32,6 +34,7 @@ export const Presentation = z.object({
   pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
+  research: Research.catch(Research.parse({})).default(Research.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

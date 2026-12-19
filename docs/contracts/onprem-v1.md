@@ -983,7 +983,7 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}}`.
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the

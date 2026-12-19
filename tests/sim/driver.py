@@ -68,15 +68,16 @@ class BoothClient:
         on_existing: str | None = None,
         section_id: str | None = None,
     ) -> tuple[int, Any]:
+        # docs/contracts/onprem-v1.md section 5.4. ``section_id`` (changing one part) is a fixture-only
+        # extension: the contract has not built it, so pod mode skips the persona that needs it.
         body: dict[str, Any] = {
             "lookup_id": lookup_id,
             "choice_id": choice_id,
+            "confirmed": True,
+            "on_existing": on_existing,
             "language": "tr",
             "mode": mode,
-            "verified": True,
         }
-        if on_existing:
-            body["on_existing"] = on_existing
         if section_id:
             body["section_id"] = section_id
         self.cookie = None
@@ -113,12 +114,13 @@ class BoothClient:
     def story(self) -> tuple[int, Any]:
         return self._call("GET", self._s("/story"))
 
-    def story_fix(self, story_hash: str, index: int, say: str) -> tuple[int, Any]:
-        body = {"story_hash": story_hash, "i": index, "say": say, "stt_run_id": None}
-        return self._call("POST", self._s("/story/fix"), body)
+    def correct(self, item_id: str, say: str) -> tuple[int, Any]:
+        """A story sentence corrected: the patient's words for one fact it states (section 10.6)."""
+        body = {"value": say, "mode": "typed", "client_ts": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}
+        return self._call("PUT", self._s(f"/answers/{item_id}"), body)
 
-    def story_approve(self, story_hash: str) -> tuple[int, Any]:
-        return self._call("POST", self._s("/story/approve"), {"story_hash": story_hash})
+    def story_decision(self, story_sha256: str, decision: str = "approved") -> tuple[int, Any]:
+        return self._call("POST", self._s("/story/decision"), {"decision": decision, "story_sha256": story_sha256})
 
     def done(self) -> tuple[int, Any]:
         return self._call("GET", self._s("/done"))
@@ -507,22 +509,24 @@ class Kiosk:
 
     def fix_story(self, index: int, say: str) -> dict[str, Any]:
         story = self.story_doc or self.read_story()
-        sentence = next((s for s in story["sentences"] if s.get("i") == index), None)
-        if sentence is not None and sentence.get("text") == self.planted:
+        sentence = next((s for s in story["sentences"] if s.get("n") == index), None)
+        if sentence is None or not sentence.get("fact_ids"):
+            raise KioskError("no such sentence, or it states no fact")
+        if sentence.get("text") == self.planted:
             self.caught = True
-        status, body = self.client.story_fix(story["story_hash"], index, say)
+        status, body = self.client.correct(sentence["fact_ids"][0], say)
         if status != 200 or not isinstance(body, dict):
             raise self._fail("story_fix", status, body)
-        self._payload("story", body)
-        self.story_doc = body
-        return body
+        self._payload("answers", body)
+        self.story_doc = None
+        return self.read_story()
 
     def approve(self) -> None:
         story = self.story_doc or self.read_story()
         sentences = story.get("sentences") or []
-        status, body = self.client.story_approve(story["story_hash"])
+        status, body = self.client.story_decision(story["story_sha256"])
         if status != 200:
-            raise self._fail("story_approve", status, body)
+            raise self._fail("story_decision", status, body)
         self.log.add(
             "story",
             session=self.session,
@@ -572,7 +576,7 @@ class Kiosk:
             ]
         if self.screen == "story" and self.story_doc:
             seen["story"] = {
-                "sentences": [{"i": s.get("i"), "text": s.get("text")} for s in self.story_doc["sentences"]]
+                "sentences": [{"n": s.get("n"), "text": s.get("text")} for s in self.story_doc["sentences"]]
             }
         return seen
 
@@ -738,5 +742,5 @@ class PersonaRunner:
         if review is not None and review.catches:
             wrong = next((s for s in story["sentences"] if s.get("text") == review.plant), None)
             if wrong is not None:
-                kiosk.fix_story(wrong["i"], "bu doğru değil")
+                kiosk.fix_story(wrong["n"], "bu doğru değil")
         kiosk.approve()

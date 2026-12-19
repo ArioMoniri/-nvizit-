@@ -105,31 +105,22 @@ flow-1 transcript and passing on a hand-built flow-2 one.
 
 ## What the driver assumes
 
-Contract `docs/contracts/onprem-v1.md` fixes `POST /booth/lookup` (section 5.3); the driver's lookup answers
-are validated against its schema. The contract now also fixes the session from a lookup (section 5.4) and the
-story read-back (section 10.6); the driver and the fixture booth below still follow the earlier design notes
-and are not yet moved to it. The differences: the start body says `confirmed: true` (not `verified`) and has no
-`section_id`; the story is `{story_sha256, sentences: [{n, text, fact_ids}], decision, can_decide}`; approval is
-`POST /sessions/{id}/story/decision {decision, story_sha256}`; a sentence is corrected through
-`PUT /sessions/{id}/answers/{item_id}` for one of its `fact_ids` (there is no `story/fix`). Until the move, all
-under `/api/v1`:
+The driver and the fixture booth follow `docs/contracts/onprem-v1.md`, all under `/api/v1`:
 
 | Call | Body | Used for |
 |---|---|---|
+| `POST /booth/lookup` | `{tc}` | the day's appointments (section 5.3) |
 | `POST /booth/lookup/{lookup_id}/reject` | `{}` | "this is not me" |
-| `POST /booth/sessions` | `{lookup_id, choice_id, language, mode, verified, on_existing?, section_id?}` → `201 {session_id, state}` and the booth cookie | start, restart, change one part |
-| `GET /sessions/{id}/state` | | `screen` (`narrative`, `question`, `confirm`, `story`, `done`), `narrative.prompt`, `question {item_id, kind, source, text_tr, options, told, allow_skip}` |
-| `POST /sessions/{id}/narrative` | `{text, source, done}` | story turns |
-| `POST /sessions/{id}/answers/{item}/interpret` | `{text}` → `{intent, yes_no}` | words to a yes/no; "say it again", "why do you ask" |
-| `POST /sessions/{id}/answers` | `{item_id, value, mode, client_ts, skipped, text}` | answers |
-| `POST /sessions/{id}/confirmations` | `{decisions: [{fact_id, decision}]}` | today's end check of told facts, when the booth shows the `confirm` screen |
-| `GET /sessions/{id}/story`, `POST .../story/fix`, `POST .../story/approve` | `{story_hash, ...}` | the story the patient approves |
-| `GET /sessions/{id}/done` | | `{marked}` |
+| `POST /booth/sessions` | `{lookup_id, choice_id, confirmed: true, on_existing, language, mode}` → `201 {session_id, resume_until, state, resumed}` and the booth cookie | start, restart (section 5.4) |
+| `GET /sessions/{id}/story` | | `{story_sha256, text, sentences: [{n, text, fact_ids}], decision, can_decide}` (section 10.6) |
+| `PUT /sessions/{id}/answers/{item_id}` | `{value, mode, client_ts}` | a story sentence corrected, for the first fact it states |
+| `POST /sessions/{id}/story/decision` | `{decision, story_sha256}` | approve, or finish without approving |
 
-When RB-19, RB-20, RB-24, RB-30 and RB-41 merge, differences are fixed in `driver.py` (one place) and the
-fixture booth follows. Evidence the patient payload must not carry is read from outside: the row through
-`rows.py`; the follow-up guard records through the fixture control route today and through the store RB-41
-defines later (until then that check reports `not_checked` against an instance).
+Changing one part of a filled row (`on_existing: reopen` with a `section_id`) is not built in the contract; only
+the fixture booth plays it. Against an instance (`--booth-url`, and pod mode) the persona that needs it is listed
+as skipped with `changing_one_part_not_built`, never counted as passed. So a full pod interview is
+`simctl run --mode pod --booth-url URL --identities FILE`; `onvizitctl acceptance` runs the same visit on the pod
+itself.
 
 ## Privacy
 

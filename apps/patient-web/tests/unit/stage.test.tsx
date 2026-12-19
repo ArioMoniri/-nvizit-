@@ -531,7 +531,7 @@ describe("the first screens: T.C. number and the appointment", () => {
     expect(screen.getByText("14:00")).toBeInTheDocument();
     expect(screen.getByText("Deneme Hasta · Kadın · 47 yaş")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.mine }));
-    expect(done).toHaveBeenCalledWith({ lookupId: two.lookup_id, appointment: expect.objectContaining({ choice_id: "c2" }) });
+    expect(done).toHaveBeenCalledWith({ lookupId: two.lookup_id, appointment: expect.objectContaining({ choice_id: "c2" }) }, false);
   });
 
   it("'Benim değil' deletes the lookup and returns to the number; refusals are said plainly", async () => {

@@ -1072,4 +1072,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "pen_sound": group("pen_sound"),
         "ui": group("ui"),
         "celebrations": group("celebrations"),
+        # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
+        "research": {"enabled": bool(values["research.enabled"])},
     }

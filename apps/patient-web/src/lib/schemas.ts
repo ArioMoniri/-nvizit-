@@ -409,6 +409,8 @@ export const Screen = z.enum([
   "red",
   "summary",
   "readback",
+  // The pod: the patient's story read back for approval (onprem-v1 section 10.6).
+  "story",
   "research",
   "done",
 ]);
@@ -821,6 +823,16 @@ export const LookupAppointment = z.object({
 export type LookupAppointment = z.infer<typeof LookupAppointment>;
 export const LookupResponse = z.object({ lookup_id: z.string(), expires_at: z.string().optional(), appointments: z.array(LookupAppointment).min(1) });
 export type LookupResponse = z.infer<typeof LookupResponse>;
+
+/** `GET /sessions/{id}/story` (pod, onprem-v1 section 10.6): the patient's own story, sentence by sentence. */
+export const StoryView = z.object({
+  story_sha256: z.string(),
+  text: z.string(),
+  sentences: z.array(z.object({ n: z.number(), text: z.string(), fact_ids: z.array(z.string()) })),
+  decision: z.enum(["approved", "not_approved"]).nullable(),
+  can_decide: z.boolean(),
+});
+export type StoryView = z.infer<typeof StoryView>;
 
 /**
  * The line the host speaks, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a

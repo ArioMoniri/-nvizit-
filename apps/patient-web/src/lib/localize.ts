@@ -16,6 +16,9 @@ export function redTexts(red: RedScript, lang: Lang): { patient: string; staff: 
   return { patient, staff };
 }
 
+/** The consent text version where no setting names one (the pod; the BFF's TERMS_VERSION default). */
+export const DEFAULT_TERMS_VERSION = "kvkk-aydinlatma-v1";
+
 /**
  * terms_version recorded with a consent: Turkish keeps the configured version; other languages add
  * `:<lang>` so the ledger says which translation the hashed text was.

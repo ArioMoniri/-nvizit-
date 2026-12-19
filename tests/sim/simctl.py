@@ -165,6 +165,13 @@ def run_envs(envs: list[RunEnv], parallel: int) -> list[RunResult]:
         return list(pool.map(lambda env: PersonaRunner(env).run(), envs))
 
 
+def not_on_instance(personas: list[Persona]) -> tuple[list[Persona], dict[str, str]]:
+    """Personas a real on-prem API cannot run yet, with the reason: changing one part of a filled row is
+    not built (docs/contracts/onprem-v1.md section 5.4), only the fixture booth plays it."""
+    skipped = {p.id: "changing_one_part_not_built" for p in personas if any(v.on_existing == "reopen" for v in p.visits)}
+    return [p for p in personas if p.id not in skipped], skipped
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     personas = by_id(args.persona)
     folder = round_dir(args)
@@ -176,7 +183,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             raise UsageError("pod mode needs --booth-url and --identities (a file outside the repository)")
         if args.fixture_defect:
             raise UsageError("--fixture-defect belongs to the fixture booth only")
+        personas, unbuilt = not_on_instance(personas)
         plans, skipped = plans_from_identities(Path(args.identities), personas)
+        skipped |= unbuilt
         envs = [
             RunEnv(
                 persona=p,
@@ -196,6 +205,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     elif args.booth_url:
         if not args.stack_file:
             raise UsageError("--booth-url in scripted mode needs --stack-file from a running `simctl serve`")
+        personas, skipped = not_on_instance(personas)
         plans, stack = plans_from_stack_file(Path(args.stack_file), personas)
         envs = [
             RunEnv(
