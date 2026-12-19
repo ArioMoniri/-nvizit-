@@ -39,7 +39,7 @@ from .summary import (
     told_related_from_pending,
 )
 from .told_derivations import same_site
-from .triage import TriageResult, evaluate, evaluate_predicate
+from .triage import TriageResult, evaluate, evaluate_predicate, matched_items
 
 __all__ = ["EngineState", "Screen", "SessionEngine"]
 
@@ -54,6 +54,7 @@ Screen = Literal[
     "question",
     "red_core",
     "red",
+    "story",
     "summary",
     "readback",
     "research",
@@ -158,6 +159,17 @@ class EngineState(BaseModel):
     #: (None while open or once done) and ``item_id`` the core question on screen (None: done). None
     #: without a core (no RED, or an old log: the RED screen follows the decision at once).
     red_core: dict[str, Any] | None = None
+    #: 1 or 2 (``session_started.flow``). In flow 2 a RED rule never ends the questions: ``red`` stays
+    #: None, ``triage`` carries no level, and the rule is kept in ``red_marks`` for the row.
+    flow: int = 1
+    #: Flow 2: every signed RED rule the confirmed answers satisfied at some point, in the order they
+    #: first held: ``rule_id``, ``at`` and ``seq`` of the event that satisfied it, and ``items``, the
+    #: items whose answers satisfied it then. Latched: a later correction removes nothing. Never part
+    #: of what the patient is shown.
+    red_marks: list[dict[str, Any]] = []
+    #: Flow 2: the patient's decision on the story they heard (``decision``, ``story_sha256``); None
+    #: before it, and again after any answer changed since.
+    story_decision: dict[str, str] | None = None
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -278,6 +290,10 @@ class _Acc:
     #: Items passed over as not applicable (``AnswerRecorded.not_applicable``) → the denied premise item
     #: (None: the pack has none). A "yes" recorded for that premise puts the item back in the questions.
     premise_skips: dict[str, str | None] = field(default_factory=dict)
+    flow: int = 1
+    #: Flow 2: RED rule id → when it first held (``EngineState.red_marks``).
+    red_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    story_decision: tuple[str, str] | None = None
 
 
 def premise_skip_allowed(
@@ -583,14 +599,39 @@ class SessionEngine:
             | ev.AnswersRetracted
             | ev.PlanMerged
             | ev.SummaryEdited
-            | ev.RedCoreStarted,
+            | ev.RedCoreStarted
+            | ev.IdentityVerified,
         )
         if needs_pack and pack is None:
             self._reject(acc, e, "no_department")
             return
+        if isinstance(e, ev.AnswerRecorded | ev.FactDecided | ev.SummaryEdited | ev.AnswersRetracted):
+            # The story the patient decided on was written from the answers as they stood then.
+            acc.story_decision = None
         match e:
             case ev.SessionStarted():
-                acc.booked, acc.language = e.department_booked, e.language
+                acc.booked, acc.language, acc.flow = e.department_booked, e.language, e.flow
+            case ev.IdentityVerified():
+                assert pack is not None
+                if acc.flow != 2:
+                    self._reject(acc, e, "not_flow_2")
+                    return
+                for item_id, value in (("age_years", e.age_years), ("sex", e.sex)):
+                    if value is None or item_id not in pack.items or item_id in acc.answers:
+                        continue
+                    if self._value_ok(pack, item_id, value):
+                        self._record(
+                            acc, item_id, value, [{"kind": "answer", "ref": f"event:{e.seq}"}], "appointment"
+                        )
+                    elif item_id not in acc.skipped:
+                        # Outside what this pack takes (an adult booked into a child clinic): the
+                        # appointment still gave it, so its question is passed over, never asked.
+                        acc.skipped.append(item_id)
+            case ev.StoryDecided():
+                if acc.flow != 2 or not (acc.extraction_done and acc.frontier_stop) or self._pending(acc):
+                    self._reject(acc, e, "story_not_ready")
+                else:
+                    acc.story_decision = (e.decision, e.story_sha256)
             case ev.ConsentGiven():
                 if "care" in e.scopes:
                     acc.consent, acc.scopes = True, list(e.scopes)
@@ -1558,7 +1599,18 @@ class SessionEngine:
             return None
         pack = self.registry.pack(acc.department)
         result = self._triage(acc, pack)
-        if acc.red is None and result.red_rule is not None and result.red_script_id is not None:
+        if acc.flow == 2:
+            # Red is only recorded (owner decision, onprem-v1 section 3.1): no RED screen, no core,
+            # every remaining question is still asked. Each rule is kept from the event it first held at.
+            values = {k: v["value"] for k, v in acc.answers.items()}
+            for rule in pack.red_rules:
+                if rule.id not in acc.red_marks and evaluate_predicate(rule.when, values):
+                    acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
+        elif acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
             acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
         frontier = self._frontier(acc, pack)
@@ -1632,6 +1684,11 @@ class SessionEngine:
             return "question"  # narrative and reply facts wait (deferred) or are asked (urgent)
         if self._pending(acc):
             return "confirm"  # the single batched check, once the questions are done
+        if acc.flow == 2:
+            # No summary to approve and no signature: the patient hears their story and decides.
+            if acc.story_decision is None:
+                return "story"
+            return "research" if "research" in acc.scopes and not acc.research_done else "done"
         summary_sections = {s["section_id"] for s in self._summary_sections(acc, pack, frontier)}
         if not summary_sections <= acc.approved:
             return "summary"
@@ -1838,6 +1895,8 @@ class SessionEngine:
                     "staff_text_tr": pack.red_scripts[acc.red[1]],  # Turkish, for staff
                 }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
+            if acc.flow == 2:
+                triage = {"level": "GREEN", "rules_fired": [], "yellow_review": []}  # no level exists
             loc = self._localized(pack.department_code, acc.language)
             for fid in self._pending(acc):
                 f = acc.facts[fid]
@@ -1927,6 +1986,16 @@ class SessionEngine:
             panel_upcoming=self._panel_upcoming(acc, pack, frontier),
             panel_before=before if acc.red is None else None,
             red_core=self._red_core(acc),
+            flow=acc.flow,
+            red_marks=[
+                {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                for rule_id, mark in acc.red_marks.items()
+            ],
+            story_decision=(
+                {"decision": acc.story_decision[0], "story_sha256": acc.story_decision[1]}
+                if acc.story_decision is not None
+                else None
+            ),
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
