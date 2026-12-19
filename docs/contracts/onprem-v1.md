@@ -39,6 +39,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 9 | Secrets | RB-07, RB-11 |
 | 10 | Form JSON keyed by field ids | RB-26, RB-29 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
+| 13 | Previous-visit context questions asked by the colleague | RB-46 |
 
 ## 1 Migration chain
 
@@ -47,6 +48,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
 | `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
+| `0015_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
 
 All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -377,8 +379,11 @@ Written by the owner's side. Every key is optional; the smallest useful document
 
 How the booth uses it: known conditions, medicines and allergies become items to confirm instead of asking from
 scratch; listed vulnerabilities move their signed questions to the front; `free_text` is read by the on-prem
-model only to find which signed topics to bring forward. The context never supplies wording, never sets red by
-itself, is never quoted in a follow-up question, and is never the basis of an ICD suggestion.
+model to find which signed topics to bring forward. By owner decision 73 the booth also asks patient-specific
+questions from the context (section 13): whether a medicine named there is still used, a follow-up on something
+noted there, whether an earlier health problem is still there. Such a question names only a span that is found
+verbatim in the context, inside a fixed frame. Apart from that the context never supplies wording, never sets
+red by itself, is never shown on the screen as text, and is never the basis of an ICD suggestion.
 
 ### 4.3 `research_refs`
 
@@ -625,7 +630,7 @@ name. Request and response bodies are never logged.
 | --- | --- | --- | --- | --- |
 | interactive | extraction, interpretation, planner, context flags | `model.timeout_ms.interactive` | `model.retries.interactive` | connect error, `429`, `502`, `503` |
 | interactive | follow-up question | `followup.deadline_ms` for the whole lane | 0 | never; a late proposal is dropped |
-| background | doctor note, patient story, judge, ICD seats and verify | `model.timeout_ms.background` | `model.retries.background` | the above, plus one retry on timeout |
+| background | doctor note, patient story, judge, ICD seats and verify, context questions | `model.timeout_ms.background` | `model.retries.background` | the above, plus one retry on timeout |
 
 Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to 2 s.
 
@@ -766,8 +771,24 @@ What the API sends the booth for each line the host speaks:
 }
 ```
 
-- `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3), `story`
-  (the patient story).
+<!-- example: utterance.schema.json -->
+```json
+{
+  "id": "cq-1",
+  "source": "followup",
+  "text": "ramipril kullanmaya devam ediyor musunuz?",
+  "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+  "mascot": {"state": "checking_notes", "video_url": null},
+  "interruptible": true,
+  "speaker": "colleague",
+  "origin": "previous_context"
+}
+```
+
+- `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3, or asked
+  from the previous-visit context, section 13), `story` (the patient story).
+- `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
+  `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
   has a lip-synced video; the booth plays the generic loop for the state.
@@ -834,6 +855,10 @@ and the database connection are needed before the table can be read.
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
 | `icd.enabled` | boolean | true or false; true only with the active tables loaded and a passed self-check (section 11.1) | `false` | Settings › Features | live |
+| `context.questions_mode` | enum | one of `off`, `medicines_only`, `all` | `"all"` | Settings › Features | live |
+| `context.disclosure` | enum | one of `named`, `open` | `"named"` | Settings › Features | live |
+| `context.max_questions` | integer | 0–30; a safety ceiling, not a target | `12` | Settings › Features | live |
+| `context.time_budget_s` | integer | 15–900 | `180` | Settings › Features | live |
 | `icd.seats` | integer | 3–9 | `3` | Settings › Features | live |
 | `icd.quorum` | integer | 2–9, not above `icd.seats` | `2` | Settings › Features | live |
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
@@ -872,6 +897,13 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
+
+Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
+kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
+and other mentions); `context.disclosure` says whether the item is named (`named`) or asked openly without
+naming it (`open`); `context.max_questions` is a safety ceiling on how many are asked in one visit and
+`context.time_budget_s` how long they may take together. There is no fixed number: as many as the context
+warrants are asked inside these two bounds, every medicine before anything else.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -938,6 +970,10 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,
+  "context.questions_mode": "all",
+  "context.disclosure": "named",
+  "context.max_questions": 12,
+  "context.time_budget_s": 180,
   "icd.enabled": false,
   "icd.seats": 3,
   "icd.quorum": 2,
@@ -1137,6 +1173,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated. |
+| `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |
 | `respondent` | Who answered (the patient or someone with them). |
 | `approval` | Whether the patient approved the story, when, and the story hash. |
 | `used_previous_context` | Whether `previous_context` was present at session start. |
@@ -1404,6 +1441,167 @@ that travels with the bundle: ICD-11 only, in use on a fresh install, never dele
   tables in use stay. A service started with a table directory of its own (`ONVIZIT_ICD_TABLES_DIR`) keeps
   that directory and does not fetch. It applies `icd.enabled`, `icd.seats`, `icd.quorum` and
   `icd.max_suggestions` from the settings pull.
+## 13 Previous-visit context questions
+
+Owner decision 73: when the row carries a previous-visit context, the booth asks patient-specific questions
+from it and writes the answers back. With no context (`NULL`, `{}`, or nothing askable in it) nothing of this
+section happens: no model call, no row, no change to the interview or to `content_json`.
+
+### 13.1 What is asked
+
+| Kind | Asked about | Wording |
+| --- | --- | --- |
+| `medicine_still_used` | A medicine the signed lexicon reads by its exact name in the context | Always the fixed frame with the name as written. No model. |
+| `past_condition_relation` | A condition the signed lexicon reads in the context | The fixed frame with the words as written, or a model wording that passed the gate. When the patient says it is still there, one more question asks how it relates to today's complaint; the answer is kept in the patient's own words only. |
+| `followup_on_mention` | Something else noted in the context, pointed at by the model | The same. |
+
+The text all offsets refer to is the context flattened in a fixed order: `known.medicines`, `known.conditions`,
+each `visits[].note`, `free_text`, one entry per line. Allergies and vulnerability codes are not asked from here.
+
+The lane (`POST /internal/context-questions` on the inference service) is a background call: nobody waits for
+it. The model sees the context with the lookup identifiers removed, today's department, the opening complaint
+and the signed topic labels. It answers with a kind, a verbatim quote and optionally a wording. The medicine
+path and the condition path need no model and still work when the model is off, late or down.
+
+The deterministic gate runs in the lane and again in the API on the context as stored. A question passes only
+when all of this holds:
+
+- its span is found verbatim in the context, on word boundaries, inside one sentence, at most 80 characters and
+  8 words, and holds no removed identifier;
+- the sentence of the span is Turkish, speaks of the patient and not of a relative, carries no instruction to
+  a reader or a system ("şunu sor", "talimat", "yoksay" and the like), no advice or urgency word and no
+  second-person form; for a medicine or a condition it also does not deny, stop or replace what it names and
+  is not about an allergy or a side effect;
+- a medicine question is exactly the fixed frame, on a span that is exactly a lexicon medicine name; a medicine
+  never appears in a question of another kind;
+- a model wording is one question of at most 200 characters that holds the span verbatim and otherwise only
+  words of the fixed frames and the signed word list: so no advice, no diagnosis word, no number and no other
+  entity than the span can be in it. It must also pass the grounding check of the note and story lanes. A
+  wording that fails is replaced by the fixed frame; a span that fails is dropped;
+- what the patient already told today is not asked again.
+
+The session language must be Turkish; in any other language nothing is asked. The fixed frames, the "why" line,
+the word list and the record lines are new clinical wording (owner decision 80 signed only the lines that
+existed on 2026-12-19). They are drafted in `packages/protocols/tests/fixtures/context_questions_tr.draft.yaml`
+and listed in `docs/review/context-questions-phrases-draft-2026-12-19.md`, pending clinician sign-off. The
+signed copy goes to `content/phrases/context_questions_tr.yaml` with `status: signed`. A draft is used only by a
+`test` or `dev` install, never where patients are: a `staging` or `production` install with no signed file asks
+no context question at all.
+
+### 13.2 When and how it is asked
+
+`POST /api/v1/sessions/{id}/context-questions/prepare` (202, no body) is called by the booth once the opening
+complaint is known; planning runs in the background. `GET /api/v1/sessions/{id}/context-questions/next` returns
+the question to ask now, or none with a reason:
+
+<!-- example: context-question-next.schema.json -->
+```json
+{
+  "question": {
+    "id": "cq-1",
+    "kind": "medicine_still_used",
+    "step": "status",
+    "answer_type": "yes_no",
+    "choices": ["yes", "no", "unknown"],
+    "skippable": true,
+    "state": "asked",
+    "speaker": "colleague",
+    "origin": "previous_context",
+    "colleague": {"mode": "voice_only", "name": "Vida"},
+    "handover": {
+      "id": "cq-handover",
+      "source": "signed",
+      "text": "Meslektaşımın size bir sorusu var.",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "speaking", "video_url": null},
+      "interruptible": true,
+      "speaker": "host",
+      "origin": "settings"
+    },
+    "utterance": {
+      "id": "cq-1",
+      "source": "followup",
+      "text": "ramipril kullanmaya devam ediyor musunuz?",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "checking_notes", "video_url": null},
+      "interruptible": true,
+      "speaker": "colleague",
+      "origin": "previous_context"
+    },
+    "return": {
+      "id": "cq-return",
+      "source": "signed",
+      "text": "Teşekkürler, not aldım. Devam edelim.",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "speaking", "video_url": null},
+      "interruptible": true,
+      "speaker": "host",
+      "origin": "settings"
+    }
+  },
+  "reason": null,
+  "remaining": 2
+}
+```
+
+- The host speaks `handover`, the colleague asks `utterance`, the patient answers, the host speaks `return`.
+  With `colleague.mode = off` the host asks herself: `speaker` is `host` and `handover` and `return` are null.
+  `audio.url` is the session's speech endpoint: the booth posts the line's text to it.
+- Order: never during the red handling (the RED core and its closing screen), never before an open red-flag
+  question or an open core (T0, T1) question of the department, and only in the question phase or right after
+  its last question, before the patient approves the summary. By owner decision 1 a red finding only latches
+  the red column, so a red session that goes on with the interview gets these questions after its own. `reason` then says why (`red`, `red_core`, `red_flag_open`,
+  `core_open`, `not_interviewing`); the booth asks again after the next answer.
+- Every medicine question comes first, in the order of the context; the rest follows by how closely it matches
+  today's department and complaint. `count_budget` and `time_budget` end the questions; what was not asked is
+  recorded as not asked.
+- A question that is on screen is returned again unchanged.
+
+`POST /api/v1/sessions/{id}/context-questions/{question_id}` with `{"action": ...}`:
+
+| `action` | Body | Effect |
+| --- | --- | --- |
+| `answer` | `choice`: `yes`, `no` or `unknown` | A tap is the patient's own confirmation: the answer is confirmed. |
+| `answer` | `text`: typed or spoken words | The words are read into a closed status and kept verbatim; the response carries `needs_confirmation: true` and the reading to show back. Nothing counts yet. |
+| `confirm` / `reject` | none | Confirms the reading shown back, or discards it and returns to the question. |
+| `skip` | none | The patient may skip any of these questions. |
+| `why` | none | "Why are you asking me this?" (also recognised in `text`): the response carries the fixed `why` line, and the question stays. A second "why" records the question as declined. |
+
+Errors: `404 context_question_not_found`, `409 context_question_state` (the question is not on screen, or the
+context changed under it).
+
+### 13.3 What is written
+
+Only confirmed answers. `_onvizit.context_followups`:
+
+| Key | Meaning |
+| --- | --- |
+| `medicines` | One entry per medicine read in the context: `still_used`, `stopped`, `changed` (the patient's words in `said`), `unknown`, or `not_asked`. |
+| `conditions` | Confirmed only: `ongoing`, `resolved`, `unknown` or `said`, with `relation_said`, the patient's own words about today's complaint. Never an inference. |
+| `mentions` | Confirmed only: `change_reported`, `no_change`, `unknown` or `said`. |
+| `open` | The answers to the open questions of `context.disclosure = open`. |
+| `audit` | Per question: the span by offsets and hash, the hash of the question text, how it was worded, where it ended. No text. |
+| `mode`, `disclosure`, `context_sha256`, `version` | The settings in force, the hash of the flattened context and the validator version. |
+
+The confirmed answers are also added to the fact sheet of the note and story lanes as facts of the
+template-only class `previous_context`, each with its fixed record line, so the doctor's note and the patient
+story state them through the existing grounding path and a model never words them. The form has no field for
+them; they read under "İlaçlar" and "Özgeçmiş" in `9900_TC`. They never set or clear red.
+
+`context_question` holds the questions and answers of a session on the pod (migration `0015_context_questions`)
+and is deleted with its row by the erasure procedure. Audit rows (`context.questions_planned`,
+`context.question_asked`, `context.question_answered`), metrics and logs carry offsets, hashes, codes and
+counts only.
+
+### 13.4 Privacy
+
+A question that names a medicine or a condition tells whoever is in the booth that the hospital's record holds
+it. Identity at the screen is the TC number only (owner decision 9). The owner's decision 74 settles this for
+the hospital: the booth door is locked and a member of staff verifies who enters, so naming record items in the
+booth is accepted and the defaults are `context.questions_mode = all` and `context.disclosure = named`. The
+two settings stay: a site without that control at the door sets `context.disclosure = open` (the questions name
+nothing: "Daha önce kullandığınız ilaçlarda değişiklik oldu mu?") or `context.questions_mode = off`. The context
+text itself is never shown on the screen, in any mode.
 
 ## 12 Changing this document
 

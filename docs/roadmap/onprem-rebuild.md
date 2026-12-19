@@ -239,6 +239,7 @@ group starts when the groups before it that it depends on are merged.
 | RB-40 | Pod acceptance: self-check, eval thresholds, runbook | M6 | qa | M | G | RB-13, RB-23, RB-27, RB-41 |
 | RB-41 | Model-phrased follow-up questions: guardrails, live speech, mascot fallback, admin switch | M3 | llm | L | F | RB-16, RB-22, RB-23 |
 | RB-42 | Installer port assignment, access links printed at the end of setup and shown in the admin panel | M1 | portable | M | D | RB-09, RB-12 |
+| RB-46 | Previous-visit context questions asked by the colleague: lexicon medicine path, gated model proposals, confirmed answers written back | M3 | llm | L | F | RB-18, RB-23, RB-27 |
 
 First wave (no dependency): RB-01, RB-02, RB-03, RB-05, RB-07, RB-08, RB-14, RB-31, RB-34.
 

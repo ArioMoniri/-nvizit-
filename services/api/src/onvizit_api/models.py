@@ -475,6 +475,50 @@ class LookupTicket(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ContextQuestion(Base):
+    """One question planned from a pre-visit row's previous-visit context (RB-46): where it is grounded
+    (offsets and a hash), its text, where it stands and the confirmed answer. Deleted with its row by the
+    erasure procedure."""
+
+    __tablename__ = "context_question"
+    __table_args__ = (
+        UniqueConstraint("session_id", "question_id", name="context_question_one_per_session"),
+        Index("ix_context_question_session", "session_id", "seq"),
+        Index("ix_context_question_previsit", "previsit_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    previsit_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("previsit_record.id"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    question_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    step: Mapped[str] = mapped_column(String(16), nullable=False)
+    wording: Mapped[str] = mapped_column(String(16), nullable=False)
+    answer_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    span_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    span_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    spans: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    span_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    context_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    text_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'planned'"))
+    status: Mapped[str | None] = mapped_column(String(24))
+    answer_text: Mapped[str | None] = mapped_column(Text)
+    why_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    run_id: Mapped[str | None] = mapped_column(String(64))
+    validator: Mapped[str] = mapped_column(String(64), nullable=False)
+    frames_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    planned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class RuntimeSetting(Base):
     """One changed runtime setting (``settings_registry``). A key with no row has its default. No secrets."""
 

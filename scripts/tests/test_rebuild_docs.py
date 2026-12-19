@@ -21,7 +21,7 @@ NEW_DOCS = (REBUILD, CHARTER, PROPS_V2)
 DECISION_MARK = "owner decision 2026-12-19"
 STATUSES = ("holds", "changes", "retired")
 # Issue keys of the rebuild. RB-25 (red alert desk page) was dropped by the owner and its key is not reused.
-ISSUE_KEYS = [f"RB-{n:02d}" for n in range(1, 43) if n != 25]
+ISSUE_KEYS = [f"RB-{n:02d}" for n in range(1, 43) if n != 25] + ["RB-46"]
 
 ROW = re.compile(r"^\|\s*(P\d+)\s*\|\s*([a-z]+)\s*\|(.*)\|\s*$", re.M)
 IPV4 = re.compile(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")

@@ -303,6 +303,33 @@
       "maximum": 10000,
       "default": 2500
     },
+    "context.questions_mode": {
+      "enum": [
+        "off",
+        "medicines_only",
+        "all"
+      ],
+      "default": "all"
+    },
+    "context.disclosure": {
+      "enum": [
+        "named",
+        "open"
+      ],
+      "default": "named"
+    },
+    "context.max_questions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30,
+      "default": 12
+    },
+    "context.time_budget_s": {
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 900,
+      "default": 180
+    },
     "icd.enabled": {
       "type": "boolean",
       "default": false

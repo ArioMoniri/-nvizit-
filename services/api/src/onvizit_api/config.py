@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     # Pharmacist-signed medicine and condition lexicons (content/lexicon, not packs); empty means
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""
+    # The fixed wording of the previous-visit context questions (ONVIZIT_CONTEXT_FRAMES; RB-46). Empty:
+    # ``context_questions_tr.yaml`` in the phrases folder. No file, or a draft in production: no context
+    # question is asked.
+    context_frames: str = ""
+    # How long the background context-question lane may take; nobody waits for it.
+    context_questions_deadline_ms: int = 20000
     # Medicine clarification (ONVIZIT_MED_CLARIFY=on|off): a medicine name the lexicon does not hit
     # exactly is offered as lexicon names to pick and checked against what the patient says it is for,
     # with a few narrowing questions (content/lexicon/medicine_checks_tr.yaml, patient-web medClarify).

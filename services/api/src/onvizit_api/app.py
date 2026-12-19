@@ -40,6 +40,7 @@ from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
+from onvizit_api.routes_context import router as context_router
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
@@ -289,6 +290,8 @@ def create_app(
         app.include_router(admin_icd_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
+        # Previous-visit context questions exist on the pod only; the cloud app has no such route.
+        app.include_router(context_router, dependencies=[Depends(booth_device_guard)])
     else:
         app.include_router(booth_router)
     app.include_router(documents_router)

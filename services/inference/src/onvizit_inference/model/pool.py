@@ -28,7 +28,9 @@ from onvizit_inference.model.base import MAX_PARALLEL_LIMIT
 Priority = Literal["interactive", "background"]
 PRIORITIES: tuple[Priority, ...] = ("interactive", "background")
 # Jobs nobody is waiting on at the booth; every other job is interactive.
-BACKGROUND_JOBS = frozenset({"summary", "rank_plan", "note", "story", "judge", "icd", "icd_verify"})
+BACKGROUND_JOBS = frozenset(
+    {"summary", "rank_plan", "note", "story", "judge", "icd", "icd_verify", "context_questions"}
+)
 
 MAX_RESERVE = 64
 MAX_QUEUE_TIMEOUT_MS = 60_000
