@@ -133,8 +133,10 @@ from onvizit_protocols.understand import (
     asks_now,
     bounded_number,
     low_urine_said,
+    negated_symptom_said,
     number_words_kept,
     premise_label,
+    proxied_relative,
     says_not_known,
     strip_said_words,
     threshold_words_kept,
@@ -2192,6 +2194,26 @@ class BoothService:
         entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
         return table_terms(entry[0], terms) if entry is not None else terms
 
+    async def story_terms(self, db: AsyncSession, loaded: Loaded, terms: ItemTerms) -> ItemTerms:
+        """Sim review r23: the reader's terms with what the story says. The relative a proxy story is
+        written for (M5: their clause is the patient's, never set aside as someone else's) and, for a
+        red flag, whether the story's own alert cue named it (C4: a "no" against it is read only from a
+        bare no word, checked; the staff view shows the conflict once it is recorded)."""
+        story = await self.narrative_text(db, loaded)
+        if not story.strip():
+            return terms
+        dept = department_code(loaded.state) or ""
+        entry = self.s.decision.get(dept) if terms.red_flag else None
+        alert = False
+        if entry is not None and terms.item_id in match_alerts(entry[0], story):
+            # Only a cue the story affirms (sim review r18 M2: "bayılma falan da olmadı" is none), or one
+            # whose finding is the negated verb itself ("bebek kıpırdamıyo").
+            cues = alert_cues(entry[0], terms.item_id)
+            pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
+            affirmed = bool(cues) and alert_fact_from_narrative(story, terms.item_id, cues, pediatric)
+            alert = bool(affirmed) or negated_symptom_said(terms, story)
+        return replace(terms, proxy=proxied_relative(story), story_alert=alert)
+
     async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
         """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
         return bool(await self.red_flag_items(loaded, text))
@@ -3828,7 +3850,8 @@ class BoothService:
             if not yes and not kept_yes and value_fits(spec, "unknown"):
                 return EditReading("unknown", (), yes_no_reply(text) != "unknown")
         if kind == "yes_no":
-            yn = read_yes_no_edit(terms, text)
+            # Sim review r23 C3: an abstained edit never leaves a red flag's "no" standing (unknown).
+            yn = read_yes_no_edit(terms, text, previous)
             fits = yn.value is not None and value_fits(spec, yn.value)
             # Sim review round 3, M3: "evet zikzak ışıklar" is a yes with detail the code cannot hold.
             detail = fits and bool(edit_residue(terms, yn.value, text))
@@ -4717,6 +4740,7 @@ class BoothService:
         question = to_plain(get(loaded.state, "question")) or {}
         red_flag = bool(spec.get("red_flag"))
         terms = self.reader_terms(loaded, spec, question)
+        terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
         # 1. Deterministic understanding (no model, works with the GPU cold): an intent, candidates, or
         # a deliberate abstention ("dedim ya merdivende sıkışıyor … şu an yok" without an item term,
         # "şimdi yok" to a past-event question). An abstention is final: neither the model lane nor
@@ -6664,6 +6688,8 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         past_event=bool(question) and asks_past_event(question.get("text_tr"), bool(spec.get("red_flag"))),
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
+        # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.
+        told_value=question["told"].get("value") if isinstance(question.get("told"), dict) else None,
     )
 
 

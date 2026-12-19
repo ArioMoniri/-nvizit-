@@ -123,6 +123,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r23, reply reader (code only; no pack, decision table or lexicon changed).** The baby not moving said
+  with a negated verb ("hiç kıpırdamıyo", "bebek oynamıyor", "hareket etmiyor": `item_vocab.NEGATED_SYMPTOM_CUES`) is
+  a checked yes on `preg_reduced_movements`, never the "no" it read, with a leading "evet" too (C2); "kimseyi
+  tanımıyo" is never a "no" to confusion. An end-check edit the reader abstains on lifts a red flag's recorded "no"
+  to unknown with the words kept (C3, `read_yes_no_edit(previous=)`). A "no" against the story's own alert cue
+  (`ItemTerms.story_alert`, set by the booth) is read only from a bare no word, checked and kept for the end check;
+  any other denial abstains (`Understanding.story_conflict`, C4). A yes to a told number check is the told value
+  (`ItemTerms.told_value`) and a current rate wins over a "normalde" baseline (M4). In a proxy story the relative
+  written for is the patient at every question (`ItemTerms.proxy`, `understand.proxied_relative`, M5). "bilmiyorum"
+  with content after it is a checked unknown (M9); "birden değil, hep öyle" to a "birden …?" question is a checked
+  no, never on a red flag (M10); "ilk hamileliğim" is 1 and "hiç / hiç yapmadım" to "kaç kez …?" is 0, checked (M11);
+  "yok düşmedim ki, sadece ayağım döndü" is a checked no, and the normaliser writes "ayağım döndü", "hep aynı",
+  "taş düşürdüm" (m2).
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

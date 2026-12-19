@@ -934,3 +934,41 @@ cases:
      expected: {values: ["no"], confidence: needs_check}}
   - {id: r22r-13, department: gogus_hastaliklari, item_id: smoking, layer: rules, text: "icmiyorum hic",
      tags: [regression, word_order, ascii], expected: {values: [never], confidence: confident}}
+  # --- sim review r23 (rules only): the baby not moving is said with a negated verb, the symptom itself (C2);
+  # "bilmiyorum" with content after it is checked (M9); the question's "birden" negated (M10); a count said in
+  # words (M11); a no with the question's premise denied (m2).
+  - {id: r23r-01, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "azalmak ne hic kipirdamiyo diyorum sabahtan beri", tags: [regression, red_flag, symptom_negation, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-02, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hic kipirdamiyo",
+     tags: [regression, red_flag, symptom_negation, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-03, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "bebek hic oynamiyo",
+     tags: [regression, red_flag, symptom_negation, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-04, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "evet hic kipirdamiyo",
+     tags: [regression, red_flag, symptom_negation, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-05, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "evet, sabahtan beri bebek hic kipirdamiyo", tags: [regression, red_flag, symptom_negation, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-06, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hayır azalmadı",
+     tags: [red_flag, negation], expected: {values: ["no"], confidence: confident}}
+  - {id: r23r-07, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "azalmadı, normal oynuyor", tags: [red_flag, negation], expected: {abstain: episodic}}
+  - {id: r23r-08, department: kardiyoloji, item_id: chronic_illness, layer: rules,
+     text: "bilmiyom, kalp icin hap veriyolar iste", tags: [regression, unknown, ascii],
+     expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r23r-09, department: kardiyoloji, item_id: severity, layer: rules, text: "bilmem ki.. epey rahatsiz ediyo",
+     tags: [regression, unknown, ascii], expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: r23r-10, department: kadin_dogum, item_id: obs_sudden_swelling, layer: rules,
+     text: "ayaklarim biraz sisiyo aksamlari ama birden degil hep oyle", tags: [regression, qualifier, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r23r-11, department: kadin_dogum, item_id: gravida, layer: rules, text: "ilk hamileligim",
+     tags: [regression, number_words, ascii], expected: {values: [1], confidence: needs_check}}
+  - {id: r23r-12, department: kadin_dogum, item_id: parite, layer: rules, text: "hic. ilk dedim",
+     tags: [regression, number_words, ascii], expected: {values: [0], confidence: needs_check}}
+  - {id: r23r-13, department: kadin_dogum, item_id: abortus, layer: rules, text: "hic yapmadim",
+     tags: [regression, number_words, ascii], expected: {values: [0], confidence: needs_check}}
+  - {id: r23r-14, department: ortopedi, item_id: fall_head_strike, layer: rules,
+     text: "yok dusmedim ki, sadece ayagim dondu", tags: [regression, premise, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r23r-15, department: dahiliye, item_id: drowsy_confused, layer: rules, text: "kimseyi tanimiyo",
+     tags: [red_flag, symptom_negation, ascii], expected: {abstain: symptom_negation}}
