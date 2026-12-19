@@ -1,0 +1,83 @@
+# DRAFT wording of the previous-visit context questions (RB-46, owner decision 73).
+# NOT SIGNED: pending clinician sign-off. The signed copy arrives as content/phrases/context_questions_tr.yaml
+# through an owner-approved revision, with `status: signed`. A production pod refuses a draft, so until
+# then no context question is asked there. Listed for sign-off in docs/review/context-questions-phrases-draft-2026-12-19.md.
+schema: onvizit.context-question-frames/1
+version: context-questions-draft-1
+status: draft
+
+# What the colleague asks. {name} is the medicine name exactly as written in the context; {span} is the
+# words of the context the question is about, exactly as written.
+questions:
+  medicine_still_used: "{name} kullanmaya devam ediyor musunuz?"
+  followup_on_mention: "Daha önce {span} not edilmiş. Bununla ilgili bir değişiklik oldu mu?"
+  past_condition_relation: "Daha önce {span} not edilmiş. Bu durum hâlâ devam ediyor mu?"
+  relation: "Bunun bugünkü şikâyetinizle bir ilgisi olduğunu düşünüyor musunuz? Kendi sözlerinizle anlatabilirsiniz."
+  open_medicines: "Daha önce kullandığınız ilaçlarda değişiklik oldu mu?"
+  open_conditions: "Daha önceki sağlık sorunlarınızda bir değişiklik oldu mu?"
+
+# The fixed answer to "why are you asking me this?" (owner decision 17).
+why: "Bu bilgi hastanedeki kaydınızda geçiyor. Güncel olup olmadığını doktorunuza iletmek için soruyoruz. İsterseniz bu soruyu geçebilirsiniz."
+
+# Words a model-worded question may use besides the words of the frames above and its span.
+question_words: [şu, an, anda, hâlâ, halen, sürüyor, sürüyor mu, var, mı, mi, mu, mü, ile, için, sonra, sonrasında, nasıl, peki]
+
+# The fixed lines of the doctor's note and of the story the patient approves. {said} is the patient's
+# own words, kept as said.
+record:
+  doctor:
+    medicine:
+      still_used: "Önceki kayıttaki {name}: kullanmaya devam ettiğini belirtti."
+      stopped: "Önceki kayıttaki {name}: artık kullanmadığını belirtti."
+      changed: "Önceki kayıttaki {name} için hastanın sözü: “{said}”."
+      unknown: "Önceki kayıttaki {name}: kullanıp kullanmadığını bilmiyor."
+    condition:
+      ongoing: "Önceki kayıttaki {name}: devam ettiğini belirtti."
+      resolved: "Önceki kayıttaki {name}: artık olmadığını belirtti."
+      unknown: "Önceki kayıttaki {name}: devam edip etmediğini bilmiyor."
+      said: "Önceki kayıttaki {name} için hastanın sözü: “{said}”."
+    mention:
+      change_reported: "Önceki kayıttaki {name}: değişiklik olduğunu belirtti."
+      no_change: "Önceki kayıttaki {name}: değişiklik olmadığını belirtti."
+      unknown: "Önceki kayıttaki {name}: değişiklik olup olmadığını bilmiyor."
+      said: "Önceki kayıttaki {name} için hastanın sözü: “{said}”."
+    relation:
+      said: "Önceki kayıttaki {name} ile bugünkü şikâyetin ilgisi için hastanın sözü: “{said}”."
+    open_medicines:
+      change_reported: "Önceki ilaçlarında değişiklik olduğunu belirtti."
+      no_change: "Önceki ilaçlarında değişiklik olmadığını belirtti."
+      unknown: "Önceki ilaçlarında değişiklik olup olmadığını bilmiyor."
+      said: "Önceki ilaçları için hastanın sözü: “{said}”."
+    open_conditions:
+      change_reported: "Önceki sağlık sorunlarında değişiklik olduğunu belirtti."
+      no_change: "Önceki sağlık sorunlarında değişiklik olmadığını belirtti."
+      unknown: "Önceki sağlık sorunlarında değişiklik olup olmadığını bilmiyor."
+      said: "Önceki sağlık sorunları için hastanın sözü: “{said}”."
+  patient:
+    medicine:
+      still_used: "Kaydımdaki {name} ilacını kullanmaya devam ediyorum."
+      stopped: "Kaydımdaki {name} ilacını artık kullanmıyorum."
+      changed: "Kaydımdaki {name} ilacı için şunu söyledim: “{said}”."
+      unknown: "Kaydımdaki {name} ilacını kullanıp kullanmadığımı bilmiyorum."
+    condition:
+      ongoing: "Kaydımdaki {name} devam ediyor."
+      resolved: "Kaydımdaki {name} artık yok."
+      unknown: "Kaydımdaki {name} devam ediyor mu, bilmiyorum."
+      said: "Kaydımdaki {name} için şunu söyledim: “{said}”."
+    mention:
+      change_reported: "Kaydımdaki {name} ile ilgili değişiklik oldu."
+      no_change: "Kaydımdaki {name} ile ilgili değişiklik olmadı."
+      unknown: "Kaydımdaki {name} ile ilgili değişiklik oldu mu, bilmiyorum."
+      said: "Kaydımdaki {name} için şunu söyledim: “{said}”."
+    relation:
+      said: "Kaydımdaki {name} ile bugünkü şikâyetimin ilgisi için şunu söyledim: “{said}”."
+    open_medicines:
+      change_reported: "Daha önce kullandığım ilaçlarda değişiklik oldu."
+      no_change: "Daha önce kullandığım ilaçlarda değişiklik olmadı."
+      unknown: "Daha önce kullandığım ilaçlarda değişiklik oldu mu, bilmiyorum."
+      said: "Daha önce kullandığım ilaçlar için şunu söyledim: “{said}”."
+    open_conditions:
+      change_reported: "Daha önceki sağlık sorunlarımda değişiklik oldu."
+      no_change: "Daha önceki sağlık sorunlarımda değişiklik olmadı."
+      unknown: "Daha önceki sağlık sorunlarımda değişiklik oldu mu, bilmiyorum."
+      said: "Daha önceki sağlık sorunlarım için şunu söyledim: “{said}”."

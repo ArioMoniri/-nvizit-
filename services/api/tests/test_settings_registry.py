@@ -239,3 +239,22 @@ def test_every_configuration_field_marked_changeable_has_a_registry_key():
     assert not marked - set(reg.REGISTRY) - set(reg.SECRET_NAMES)
     assert reg.unregistered({"stt.adapter", "tts.api_key"}) == set()
     assert reg.unregistered({"stt.adapter", "stt.beam_width"}) == {"stt.beam_width"}
+
+
+def test_context_question_keys_and_their_defaults():
+    """Owner decisions 73 and 74: all kinds, items named, no small fixed count."""
+    values = reg.defaults()
+    assert values["context.questions_mode"] == "all" and values["context.disclosure"] == "named"
+    assert values["context.max_questions"] == 12 and values["context.time_budget_s"] == 180
+    for key, good, bad in (
+        ("context.questions_mode", ["off", "medicines_only", "all"], ["named", "", None, 1]),
+        ("context.disclosure", ["named", "open"], ["all", "masked", None]),
+        ("context.max_questions", [0, 1, 30], [-1, 31, 2.5, "5", None]),
+        ("context.time_budget_s", [15, 180, 900], [0, 14, 901, 1.5, None]),
+    ):
+        for value in good:
+            assert reg.validate(key, value) == value
+        for value in bad:
+            with pytest.raises(reg.SettingRefused):
+                reg.validate(key, value)
+        assert reg.REGISTRY[key].applied_by == reg.API and reg.REGISTRY[key].takes_effect == reg.LIVE

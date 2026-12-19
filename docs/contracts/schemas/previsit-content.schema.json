@@ -754,6 +754,385 @@
             "hash"
           ],
           "additionalProperties": false
+        },
+        "context_followups": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mode": {
+              "enum": [
+                "off",
+                "medicines_only",
+                "all"
+              ]
+            },
+            "disclosure": {
+              "enum": [
+                "named",
+                "open"
+              ]
+            },
+            "context_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "medicines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "enum": [
+                      "still_used",
+                      "stopped",
+                      "changed",
+                      "unknown",
+                      "not_asked"
+                    ]
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "question_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "required": [
+                      "end",
+                      "sha256",
+                      "start"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "question_id",
+                  "said",
+                  "source",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mention": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "enum": [
+                      "ongoing",
+                      "resolved",
+                      "unknown",
+                      "said"
+                    ]
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "question_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "required": [
+                      "end",
+                      "sha256",
+                      "start"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "relation_said": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mention",
+                  "question_id",
+                  "relation_said",
+                  "said",
+                  "source",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "mentions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mention": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "enum": [
+                      "change_reported",
+                      "no_change",
+                      "unknown",
+                      "said"
+                    ]
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "question_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "required": [
+                      "end",
+                      "sha256",
+                      "start"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "mention",
+                  "question_id",
+                  "said",
+                  "source",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "open": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "enum": [
+                      "medicines",
+                      "conditions"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "change_reported",
+                      "no_change",
+                      "unknown",
+                      "said"
+                    ]
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "question_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "group",
+                  "question_id",
+                  "said",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "audit": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "question_id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "medicine_still_used",
+                      "followup_on_mention",
+                      "past_condition_relation"
+                    ]
+                  },
+                  "step": {
+                    "enum": [
+                      "status",
+                      "relation"
+                    ]
+                  },
+                  "wording": {
+                    "enum": [
+                      "template",
+                      "frame",
+                      "model",
+                      "open"
+                    ]
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "required": [
+                      "end",
+                      "sha256",
+                      "start"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "end": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      },
+                      "required": [
+                        "end",
+                        "sha256",
+                        "start"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "text_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "state": {
+                    "enum": [
+                      "planned",
+                      "asked",
+                      "heard",
+                      "confirmed",
+                      "skipped",
+                      "declined",
+                      "expired"
+                    ]
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "asked_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "asked_at",
+                  "kind",
+                  "question_id",
+                  "source",
+                  "sources",
+                  "state",
+                  "status",
+                  "step",
+                  "text_sha256",
+                  "wording"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "audit",
+            "conditions",
+            "context_sha256",
+            "disclosure",
+            "medicines",
+            "mentions",
+            "mode",
+            "open",
+            "version"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

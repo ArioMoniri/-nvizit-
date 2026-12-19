@@ -1403,6 +1403,15 @@ pack revision 11). No applicable plan, or no
     "run_id" }` (RB-23). The previous-visit text mapped onto the signed topic list; a flag without a quote found
     in the context, or with an id outside the list, is dropped. An empty context or topic list makes no model
     call. `InferenceClient.context_flags`.
+  - `POST /internal/context-questions` (RB-46, on-prem profile; docs/contracts/onprem-v1.md section 13)
+    `{ "session_id", "context_text", "department", "complaint", "topics", "told_medicines", "told_conditions",
+    "mode", "disclosure", "identity_confirmed", "max_questions", "frames", "identifiers", "language",
+    "deadline_ms" }` → `{ "questions": [ { "kind", "span": {start, end}, "spans", "entity", "text", "wording",
+    "answer_type", "step" } ], "dropped": { code: n }, "frames_version", "validator", "degraded", "run_id" }`.
+    A background lane. Medicine questions come from the signed lexicon and the fixed frame with no model; the
+    model may only point at other spans and word a question, and every question passes the deterministic gate.
+    An empty context, mode `off`, a zero ceiling or a language other than Turkish makes no model call.
+    `InferenceClient.context_questions`.
   - Both lanes and `/internal/extract` scrub the text with `identifiers` (name tokens and the TC of the lookup)
     before the model call; a TC is also removed when read out in groups, digit by digit, as digit words or
     as a mix of these (split by spaces, line breaks, dashes, dots, commas or slashes; recognised by its

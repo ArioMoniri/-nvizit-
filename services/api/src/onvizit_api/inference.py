@@ -373,6 +373,60 @@ class InferenceClient:
             metric_lane="context_flags",
         )
 
+    async def context_questions(
+        self,
+        session_id: uuid.UUID,
+        *,
+        context_text: str,
+        department: str,
+        complaint: str,
+        topics: list[dict[str, Any]],
+        told_medicines: list[str],
+        told_conditions: list[str],
+        mode: str,
+        disclosure: str,
+        identity_confirmed: bool,
+        max_questions: int,
+        frames: dict[str, Any],
+        identifiers: list[str],
+        language: str,
+        deadline_ms: int,
+        consent: bool,
+    ) -> LaneResult:
+        """Questions from the previous-visit context (RB-46): ``questions``, each with the span of the
+        context it is grounded in and a text that passed the lane's gate. A background call that nobody
+        waits for. An empty context, mode ``off``, a zero ceiling or a language other than Turkish makes
+        no call. The caller runs the gate again on what comes back."""
+        ref = {"text_sha256": hash_obj(context_text), "mode": mode, "disclosure": disclosure}
+        if not context_text.strip() or mode == "off" or max_questions <= 0 or language != "tr":
+            return self._skipped("summary", {"questions": [], "degraded": False}, ref)
+        body = {
+            "session_id": str(session_id),
+            "context_text": context_text,
+            "department": department,
+            "complaint": complaint[:4000],
+            "topics": topics[:200],
+            "told_medicines": told_medicines[:100],
+            "told_conditions": told_conditions[:100],
+            "mode": mode,
+            "disclosure": disclosure,
+            "identity_confirmed": identity_confirmed,
+            "max_questions": max_questions,
+            "frames": frames,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": consent,
+            "language": language,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary",
+            "/internal/context-questions",
+            body,
+            deadline_ms + 2000,
+            ref,
+            metric_lane="context_questions",
+        )
+
     async def _text(
         self,
         kind: str,

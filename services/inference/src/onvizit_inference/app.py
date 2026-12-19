@@ -28,6 +28,8 @@ from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.context_flags import JOB as CONTEXT_FLAGS_PROMPT
 from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_flags
+from onvizit_inference.lanes.context_questions import JOB as CONTEXT_QUESTIONS_PROMPT
+from onvizit_inference.lanes.context_questions import ContextQuestionsRequest, context_questions
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.icd import IcdRequest, IcdRuntime, icd, self_check
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
@@ -78,7 +80,13 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 log = logging.getLogger("onvizit.inference")
 
 # Prompt families that must load for the service to be ready (and are listed by /version).
-PROMPT_LANES = (*LLM_LANES, RANK_PLAN_PROMPT, RED_CHECK_PROMPT, CONTEXT_FLAGS_PROMPT)
+PROMPT_LANES = (
+    *LLM_LANES,
+    RANK_PLAN_PROMPT,
+    RED_CHECK_PROMPT,
+    CONTEXT_FLAGS_PROMPT,
+    CONTEXT_QUESTIONS_PROMPT,
+)
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
@@ -434,6 +442,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/context-flags", dependencies=internal)
     async def context_flags_ep(req: ContextFlagsRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await context_flags(svc.deps, req), background)
+
+    @app.post("/internal/context-questions", dependencies=internal)
+    async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await context_questions(svc.deps, req), background)
 
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:

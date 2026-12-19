@@ -285,6 +285,11 @@ metrics:
     help: Patient calls for a staff member (outcome raised or rate_limited).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_context_questions_total
+    type: counter
+    help: Previous-visit context questions by outcome (planned, asked, heard, confirmed, skipped, declined, expired, why, or refused_<reason>) and kind (medicine_still_used, followup_on_mention, past_condition_relation, or none).
+    labels: [outcome, kind]
+    emitted_by: [api]
   - name: onvizit_api_appointment_lookups_total
     type: counter
     help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
@@ -483,6 +488,11 @@ metrics:
     type: counter
     help: Extracted facts dropped by validation.
     labels: [reason]
+    emitted_by: [inference]
+  - name: onvizit_inference_context_questions_total
+    type: counter
+    help: Previous-visit context questions that passed the deterministic gate, by kind (medicine_still_used, followup_on_mention, past_condition_relation) and mode (how it was worded, one of template, frame, model, open).
+    labels: [kind, mode]
     emitted_by: [inference]
   - name: onvizit_inference_extraction_replaced_total
     type: counter
