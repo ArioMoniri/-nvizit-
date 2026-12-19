@@ -113,7 +113,8 @@ _SHEET = re.compile(r"^xl/worksheets/sheet([0-9]+)\.xml$")
 _OUTLINE = re.compile(r"^(?:-\s+)+")
 _CATEGORY10 = re.compile(r"^[A-Z][0-9]{2}$")
 _ATTACHMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_URI11 = re.compile(r"^http://id\.who\.int/icd/[A-Za-z0-9/._-]{1,200}$")
+_URI11_PREFIX = "http://id.who.int/icd/"  # WHO identifier namespace; never fetched
+_URI11 = re.compile("^" + re.escape(_URI11_PREFIX) + r"[A-Za-z0-9/._-]{1,200}$")
 
 
 class SourceError(Exception):
