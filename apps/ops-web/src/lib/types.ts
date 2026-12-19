@@ -153,7 +153,6 @@ export type Voice = {
 /** When a stats group was last reset (a four-eyes baseline; raw events are never deleted). */
 export type StatsReset = { reset_at: string; requested_by: string; approved_by: string | null } | null;
 export type StatsGroup = "models" | "gpu" | "voice" | "funnel";
-export type StatsResets = Partial<Record<StatsGroup, StatsReset>>;
 
 export type UsageWindow = "1h" | "24h" | "7d";
 export type LaneUsage = { calls: number | null; errors: number | null; p95_ms: number | null };
