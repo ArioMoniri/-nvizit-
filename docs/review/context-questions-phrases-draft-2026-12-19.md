@@ -1,10 +1,13 @@
 # Previous-visit context questions: wording for sign-off (RB-46)
 
-Status: DRAFT, NOT SIGNED. Pending clinician sign-off. Nothing in `content/` was changed.
+Status: DRAFT, NOT SIGNED. Pending clinician sign-off. Nothing in `content/` was changed. These lines are new
+clinical wording written after the owner's sign-off of 2026-12-19 (decision 80 covers only the lines that
+existed then), so they are NOT loaded for patients until approved.
 
 The draft is `packages/protocols/tests/fixtures/context_questions_tr.draft.yaml`. After sign-off it is copied
-to `content/phrases/context_questions_tr.yaml` with `status: signed`. Until then a production pod asks no
-context question; a test or development pod may use the draft.
+to `content/phrases/context_questions_tr.yaml` with `status: signed`. Until then a staging or production install
+asks no context question at all (not even the medicine ones); only a test or development install may use the
+draft.
 
 `{name}` is a medicine name exactly as written in the previous-visit context. `{span}` is the words of the
 context the question is about, exactly as written. `{said}` is the patient's own words.

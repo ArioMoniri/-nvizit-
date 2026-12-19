@@ -10,7 +10,7 @@ asks them through the hand-over device, because they have no clip.
   context as stored. With the lane down the medicine questions are still planned from the signed
   lexicon. No context, the cloud profile, mode ``off`` or no usable wording: no call and no row.
 * :func:`next_question` hands out one question at a time, and only when :func:`may_ask` allows it:
-  never while the session is RED, never before an open red-flag or core question, within the count
+  never during the red handling (RED core), never before an open red-flag or core question, within the count
   ceiling and the time budget.
 * :func:`answer` records a reply. A tapped choice is confirmed at once; read words are shown back and
   count only after :func:`answer` is called with ``confirm``. The patient may skip any question and may
@@ -55,6 +55,8 @@ FRAMES_FILE = "context_questions_tr.yaml"
 MAX_WHY = 2
 TERMINAL = frozenset({"confirmed", "skipped", "declined", "expired"})
 CHOICES = ("yes", "no", "unknown")
+#: Where a draft (unsigned) frames file may be used: never where patients are.
+DRAFT_ENVS = frozenset({"test", "dev"})
 _FRAMES: dict[str, tuple[float, Frames | None]] = {}
 
 
@@ -68,7 +70,8 @@ def conflict() -> SafeError:
 
 def frames_for(settings: Settings) -> Frames | None:
     """The fixed wording, or None when there is none to use: no file, a file that does not load, or a
-    draft in production (unsigned wording is never spoken to a patient there)."""
+    draft outside a test or development install (owner decision 80: new clinical wording is not spoken
+    to a patient until a clinician signed it)."""
     path = settings.context_frames or (
         str(Path(settings.phrases_dir) / FRAMES_FILE) if settings.phrases_dir else ""
     )
@@ -88,7 +91,7 @@ def frames_for(settings: Settings) -> Frames | None:
             frames = None
         cached = _FRAMES[path] = (mtime, frames)
     frames = cached[1]
-    if frames is not None and not frames.signed and settings.env == "production":
+    if frames is not None and not frames.signed and settings.env not in DRAFT_ENVS:
         return None
     return frames
 
@@ -280,6 +283,7 @@ async def prepare(
             told_medicines=told,
             told_conditions=told,
             told_text=" ".join([complaint, *told]),
+            relevance_text=" ".join([department, complaint, *(str(t.get("label_tr") or "") for t in topics)]),
             **common,
         )
     run_id = str(res.run_id) if res.remote_run else None

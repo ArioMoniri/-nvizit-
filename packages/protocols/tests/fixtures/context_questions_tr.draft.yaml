@@ -1,7 +1,7 @@
 # DRAFT wording of the previous-visit context questions (RB-46, owner decision 73).
 # NOT SIGNED: pending clinician sign-off. The signed copy arrives as content/phrases/context_questions_tr.yaml
-# through an owner-approved revision, with `status: signed`. A production pod refuses a draft, so until
-# then no context question is asked there. Listed for sign-off in docs/review/context-questions-phrases-draft-2026-12-19.md.
+# through an owner-approved revision, with `status: signed`. Only a test or dev install loads a draft, so
+# until then no context question is asked where patients are. Listed for sign-off in docs/review/context-questions-phrases-draft-2026-12-19.md.
 schema: onvizit.context-question-frames/1
 version: context-questions-draft-1
 status: draft

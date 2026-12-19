@@ -44,7 +44,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
-| `0012_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
+| `0015_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
 
 Both are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -1316,9 +1316,12 @@ when all of this holds:
 - what the patient already told today is not asked again.
 
 The session language must be Turkish; in any other language nothing is asked. The fixed frames, the "why" line,
-the word list and the record lines are signed content (`content/phrases/context_questions_tr.yaml`). Until a
-signed file is there the draft under `packages/protocols/tests/fixtures/` may be used outside production only;
-a production pod with no signed file asks nothing.
+the word list and the record lines are new clinical wording (owner decision 80 signed only the lines that
+existed on 2026-12-19). They are drafted in `packages/protocols/tests/fixtures/context_questions_tr.draft.yaml`
+and listed in `docs/review/context-questions-phrases-draft-2026-12-19.md`, pending clinician sign-off. The
+signed copy goes to `content/phrases/context_questions_tr.yaml` with `status: signed`. A draft is used only by a
+`test` or `dev` install, never where patients are: a `staging` or `production` install with no signed file asks
+no context question at all.
 
 ### 13.2 When and how it is asked
 
@@ -1379,9 +1382,10 @@ the question to ask now, or none with a reason:
 - The host speaks `handover`, the colleague asks `utterance`, the patient answers, the host speaks `return`.
   With `colleague.mode = off` the host asks herself: `speaker` is `host` and `handover` and `return` are null.
   `audio.url` is the session's speech endpoint: the booth posts the line's text to it.
-- Order: never while the session is red or in the red core, never before an open red-flag question or an open
-  core (T0, T1) question of the department, and only in the question phase or right after its last question,
-  before the patient approves the summary. `reason` then says why (`red`, `red_core`, `red_flag_open`,
+- Order: never during the red handling (the RED core and its closing screen), never before an open red-flag
+  question or an open core (T0, T1) question of the department, and only in the question phase or right after
+  its last question, before the patient approves the summary. By owner decision 1 a red finding only latches
+  the red column, so a red session that goes on with the interview gets these questions after its own. `reason` then says why (`red`, `red_core`, `red_flag_open`,
   `core_open`, `not_interviewing`); the booth asks again after the next answer.
 - Every medicine question comes first, in the order of the context; the rest follows by how closely it matches
   today's department and complaint. `count_budget` and `time_budget` end the questions; what was not asked is
@@ -1419,7 +1423,7 @@ template-only class `previous_context`, each with its fixed record line, so the 
 story state them through the existing grounding path and a model never words them. The form has no field for
 them; they read under "İlaçlar" and "Özgeçmiş" in `9900_TC`. They never set or clear red.
 
-`context_question` holds the questions and answers of a session on the pod (migration `0012_context_questions`)
+`context_question` holds the questions and answers of a session on the pod (migration `0015_context_questions`)
 and is deleted with its row by the erasure procedure. Audit rows (`context.questions_planned`,
 `context.question_asked`, `context.question_answered`), metrics and logs carry offsets, hashes, codes and
 counts only.

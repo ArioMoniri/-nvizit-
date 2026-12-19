@@ -24,7 +24,7 @@ from onvizit_api import previsit_store as store
 from onvizit_api.canonical import utcnow
 from onvizit_api.db import make_engine, make_sessionmaker
 from onvizit_api.inference import LaneResult
-from onvizit_api.models import AuditRecord, ContextQuestion, PrevisitRecord, RuntimeSetting
+from onvizit_api.models import AuditRecord, ContextQuestion, Event, PrevisitRecord, RuntimeSetting
 from onvizit_api.storage import FilesystemStorage
 from tests import flows
 from tests.conftest import client_for, make_settings
@@ -172,12 +172,15 @@ async def planned(sm, pod, raw_dsn, **kw: Any) -> uuid.UUID:
 async def test_without_a_context_nothing_is_called_planned_asked_or_written(sm, pod, raw_dsn, context):
     session_id, _ = await bind(sm, raw_dsn, context=context)
     audits = await count(sm, AuditRecord)
+    events = await count(sm, Event)
     lane = Lane(lane_answer())
     assert await prepare(sm, pod, lane, session_id) == {"status": "no_context", "planned": 0}
     assert (
         lane.calls == [] and await count(sm, ContextQuestion) == 0 and await count(sm, AuditRecord) == audits
     )
     assert await nxt(sm, pod, session_id) == {"question": None, "remaining": 0, "reason": "none_planned"}
+    # The interview's own record is untouched: no event, so replay gives the interview of today.
+    assert await count(sm, Event) == events
     async with sm() as db:
         out = await svc.outcome(db, pod, session_id)
     assert out == svc.EMPTY and out.block is None
@@ -204,6 +207,9 @@ async def test_no_wording_file_or_a_draft_in_production_asks_nothing(sm, pod, ra
     assert (await prepare(sm, missing, lane, session_id))["status"] == "no_frames"
     production = pod.model_copy(update={"env": "production"})
     assert svc.frames_for(production) is None and svc.frames_for(pod) is not None
+    # Owner decision 80: unsigned clinical wording is never loaded where patients are.
+    assert svc.frames_for(pod.model_copy(update={"env": "staging"})) is None
+    assert svc.frames_for(pod.model_copy(update={"env": "dev"})) is not None
     assert (await prepare(sm, production, lane, session_id))["status"] == "no_frames"
     assert lane.calls == [] and await count(sm, ContextQuestion) == 0
 

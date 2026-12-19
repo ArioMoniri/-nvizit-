@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, model_validator
 from onvizit_api import consent, context_questions
 from onvizit_api.booth_service import RED_SCREENS, BoothService, Loaded
 from onvizit_api.deps import booth_guard, services, tx
-from onvizit_api.engine_adapter import catalogue, department_code, eligible_ids, get, triage_of
+from onvizit_api.engine_adapter import catalogue, department_code, eligible_ids, get
 from onvizit_api.schemas import Strict
 
 router = APIRouter(prefix="/api/v1", tags=["booth"])
@@ -97,7 +97,10 @@ def interview_gate(booth: BoothService, loaded: Loaded) -> InterviewGate:
         # The question phase, or the moment after its last question and before the patient approves
         # the summary: the context questions are part of what the summary shows.
         interviewing=screen in ASKING and not (loaded.closed or loaded.signed),
-        red=triage_of(state)["level"] == "RED" or screen in RED_SCREENS,
+        # Owner decision 1: a red finding only latches the red column and every patient gets the full
+        # interview. So "red" here is the red handling on screen (the RED core and its closing screen);
+        # a red session that goes on with the interview gets these questions after its own, like any other.
+        red=screen in RED_SCREENS,
         red_core=screen == "red_core",
         red_flag_open=any(specs.get(i, {}).get("red_flag", True) for i in eligible),
         core_open=any(specs.get(i, {}).get("tier") not in ("T2", "T3") for i in eligible),
@@ -154,7 +157,7 @@ async def prepare_context_questions(
 @router.get("/sessions/{session_id}/context-questions/next", response_model=ContextNext)
 async def next_context_question(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
     """The context question to ask now with its hand-over and return lines, or ``question: null``. Never
-    while the session is RED and never before an open red-flag or core question."""
+    during the red handling and never before an open red-flag or core question."""
     await booth_guard(request, session_id)
     svc = services(request)
     booth = BoothService(svc)
