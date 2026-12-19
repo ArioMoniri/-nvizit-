@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Removed dead code across the repo (no behaviour change): unused helpers, constants and superseded ops queries in the API; unread fields, an unused method and a duplicate probe script in inference; unused helpers, constants and root re-exports in the protocols and observability packages.
+- Metrics service: removed four unused catalogue queries (catalogue version 4), their metric declarations, fixtures and test doubles, an unused upstream method, the unused `python -m onvizit_metrics` start module and an ignore file Docker never read.
+- `metrics_catalog.yaml`: removed 19 entries that no service emits and nothing queries (117 to 98 metrics).
+- UI package: removed unused animation helper objects, the `tokens` aggregate, unused CSS and type-size variables, the unused `@fontsource/manrope` dev dependency and the accent of the removed clinician app.
+- Booth app: removed unused component props, exports, type aliases, i18n keys (all four languages) and CSS for elements no longer rendered. Ops console: removed two unused imports, a type and a CSS rule.
+- Infra and CI: removed configuration keys nothing reads (`SESSION_COOKIE_NAME` for patient-web, `PUBLIC_ORIGIN_PATIENT`, `PUBLIC_ORIGIN_OPS`, `AUTH_HOST`), two duplicate CI test steps and the unlocked `uv sync` fallback; the sync is now always `--locked`.
+- Removed 27 lint suppressions for rules that are not enabled, keeping their explanations as plain comments.
+- Docs: repository tables now list the packages that exist (gateway, ctl, devtools, knowledge, config, tests/sim) and no longer the removed clinician app and proposals folder; ADR 0001 marked superseded in part; the rebuild plan's status and contract path corrected; dead links in the DDx design record fixed; `packages/protocols/HISTORY.md` removed.
+- Removed the first baseline eval records of 2026-12-10 (unreferenced; they carried a model identifier and an endpoint host name).
 - On-prem: runtime settings registry and store (RB-11). Every changeable value is one typed key with bounds, default, admin page and the process that applies it; changes are versioned, audited and kept in a write-once history (migration `0011_runtime_settings`). New routes: `GET /admin/v1/settings`, `PUT /admin/v1/settings/{key}`, `GET /api/v1/booth/presentation`, `GET /internal/settings`. The inference service pulls the settings every 15 s and applies model pool and speech changes with no restart.
 - On-prem: host and colleague settings from the owner decisions of 2026-12-19: intro lines, colleague name and mode (`video` / `voice_only` / `off`, default `voice_only`), hand-over and return lines, mascot clips switch, pen sound switch and volume (low by default). (RB-11)
 - `onvizitctl` (new package `packages/ctl`): renders `etc/onvizit.toml` and the owner-only secrets file to each process's environment, supervises the API, the inference service and the two gateways without Docker or systemd (restart with backoff, signals passed on, rotated logs, core dumps off), and writes systemd units where the operator has them. (RB-12)
