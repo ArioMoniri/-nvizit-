@@ -210,8 +210,8 @@ async def test_an_interview_writes_the_row_as_the_departments_form_takes_it(pod_
     assert entry["status"] == "suggestion" and entry["icd10"]["code"] == "R07.4"
     assert entry["mapping"]["targetCode"] == entry["icd11"]["code"]
     extras = content["_onvizit"]
-    assert set(extras["selectors"]) == {f.key for f in form.fields}
-    assert extras["selectors"]["dtStartTime"]["dateFormat"] == "dd.mm.yyyy"
+    assert set(extras["filler"]) == {f.key for f in form.fields}
+    assert extras["filler"]["dtStartTime"]["dateFormat"] == "dd.mm.yyyy"
     assert any(e["kind"] == "red_flag" and e["item_id"] == RED_ITEM for e in extras["important"])
     errors = sorted(e.message for e in _validator(form_schema.content_schema(field_map)).iter_errors(content))
     assert errors == []
