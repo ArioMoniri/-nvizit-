@@ -1,0 +1,15 @@
+# Authored test fixture for the mascot build (not real booth phrases).
+phrases:
+  - id: greeting
+    kind: greeting
+    text_tr: "Merhaba, hoş geldiniz."
+  - id: clarify
+    kind: clarify
+    text_tr: "Biraz daha anlatır mısınız?"
+  - id: done
+    kind: closing
+    text_tr: "İşleminiz tamamlandı."
+  - id: told_confirm
+    kind: confirm
+    template: true
+    text_tr: "Anlattığınıza göre: {label}. Doğru mu?"
