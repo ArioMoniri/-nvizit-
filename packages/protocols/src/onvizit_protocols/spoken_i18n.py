@@ -14,9 +14,8 @@ import unicodedata
 
 from .spoken import to_spoken_tr
 
-__all__ = ["SPOKEN_LANGUAGES", "int_to_words", "to_spoken"]
+__all__ = ["int_to_words", "to_spoken"]
 
-SPOKEN_LANGUAGES = ("tr", "en", "ar", "ru")
 
 # ---------------------------------------------------------------- English
 _EN_SMALL = (

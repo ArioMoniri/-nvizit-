@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# GEPA prompt optimisation (evals/gepa). Not needed at runtime.
+# GEPA prompt optimisation (evals/onvizit_evals/optimise.py). Not needed at runtime.
 gepa = ["dspy>=3.0"]
 
 [project.scripts]

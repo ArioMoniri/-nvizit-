@@ -22,7 +22,6 @@ call is a configuration or reachability problem, not a rejected credential: it i
 from __future__ import annotations
 
 import json
-import logging
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -32,8 +31,6 @@ from urllib.parse import quote
 import httpx
 
 from onvizit_api.metrics import KEYCLOAK_ADMIN_ERRORS
-
-logger = logging.getLogger("onvizit.keycloak")
 
 WEBAUTHN_TYPES = frozenset({"webauthn", "webauthn-passwordless"})
 EVENT_DETAIL = "public_key_credential_id"

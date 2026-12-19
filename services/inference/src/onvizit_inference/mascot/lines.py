@@ -44,7 +44,9 @@ def _walk(node: Any, ctx: LineSource, out: dict[str, Line]) -> None:
         if node.get("template") is True:
             return  # filled in per session, never pre-rendered
         for key, value in node.items():
-            if key == "text_tr" and isinstance(value, str) and value.strip():
+            # ``text_proxy_tr``: the relative's wording of a question (pack revision 20, sign-off item
+            # 7), spoken like the question itself (as the audio build collects it).
+            if key in ("text_tr", "text_proxy_tr") and isinstance(value, str) and value.strip():
                 out.setdefault(value, Line(value)).sources.append(ctx)
             elif key == "options" and ctx.origin == "question":
                 _walk(value, replace(ctx, origin="option"), out)

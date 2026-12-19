@@ -1,7 +1,7 @@
 # Ops query catalogue. Every onvizit_* metric referenced here must be listed in services/metrics/metrics_used.yaml
 # and in /metrics_catalog.yaml. SLOs come from the generated recording rules (slo:* series, labels service+slo).
 # Bump `version` on any change to an expression.
-version: 3
+version: 4
 
 targets:
   ranker_latency_budget_ms: 800
@@ -44,8 +44,6 @@ queries:
     expr: histogram_quantile(0.95, sum by (lane, le) (rate(onvizit_inference_lane_duration_seconds_bucket[{step}])))
   lane_latency_p95_now:
     expr: histogram_quantile(0.95, sum by (lane, le) (rate(onvizit_inference_lane_duration_seconds_bucket[{range}])))
-  lane_success_ratio:
-    expr: sum by (lane) (rate(onvizit_inference_lane_requests_total{result="ok"}[15m])) / sum by (lane) (rate(onvizit_inference_lane_requests_total[15m]))
   lane_results:
     expr: sum by (lane, result) (increase(onvizit_inference_lane_requests_total[{range}]))
   ranker_fallback_rate:
@@ -54,8 +52,6 @@ queries:
     expr: sum by (result) (increase(onvizit_ranker_decisions_total{result!="model"}[{range}]))
   red_flag_coverage_by_department:
     expr: min by (department) (onvizit_red_flag_coverage_ratio)
-  red_triggers:
-    expr: sum(increase(onvizit_red_flag_triggers_total[{range}]))
   medlog_by_lane:
     expr: sum by (lane) (increase(onvizit_medlog_records_total[{range}]))
   patient_confirmations:
@@ -68,10 +64,6 @@ queries:
     expr: sum by (le) (increase(onvizit_stt_first_partial_seconds_bucket[{range}]))
   stt_confidence_buckets:
     expr: sum by (le) (increase(onvizit_stt_confidence_bucket[{range}]))
-  gpu_seconds:
-    expr: sum(increase(onvizit_inference_gpu_seconds_total[{range}]))
-  gpu_state:
-    expr: max by (state) (onvizit_inference_gpu_state)
   degraded_total:
     expr: sum(increase(onvizit_inference_degraded_total[{range}]))
   alert_firing:

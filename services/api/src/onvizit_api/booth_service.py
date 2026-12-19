@@ -94,6 +94,7 @@ from onvizit_protocols.narrative_fill import (
     proxy_story,
     reply_facts_from_text,
     reply_residue,
+    story_symptom_fact,
     tightness_named,
     weight_plausible,
 )
@@ -103,11 +104,14 @@ from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_LISTED,
     RED_CORE_MAX_QUESTIONS,
+    RED_CORE_ONLY_ITEMS,
     predicate_items,
     reads_blood_thinner,
+    red_core_closing,
     red_core_flag_slots,
     red_core_plan,
     red_core_skip_told,
+    red_core_told_open,
     thinner_rule_open,
 )
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
@@ -766,6 +770,11 @@ class BoothService:
                     "skip_told": red_core_skip_told(thinner),
                     "skip_listed": dict(RED_CORE_LISTED),
                     "flag_slots": red_core_flag_slots(pack, plan),
+                    # Pack revision 20 (sign-off item 6): the open closing question, asked last.
+                    "closing_item": red_core_closing(pack),
+                    # Pack revision 20 (sign-off item 5): ortopedi's weight-bearing slot opens on a
+                    # told injury too.
+                    "told_open_slots": red_core_told_open(pack, plan),
                 },
             )
             if get(loaded.state, "screen") == "red_core":
@@ -971,7 +980,7 @@ class BoothService:
         return next((i for i in open_items if i not in asked), None)
 
     def site_ask_view(self, loaded: Loaded) -> dict[str, Any] | None:
-        """ONVIZIT_SITE_ASK (default off): the booth's own site question (keys only; its draft texts are
+        """ONVIZIT_SITE_ASK (default off): the booth's own site question (keys only; its texts are
         the booth's i18n), when a symptom has no site and no signed location item can take it, or an
         ambiguous form ("kalçam", "arkam") waits. Only on the question screen, never on RED."""
         if not self.s.settings.site_ask or get(loaded.state, "screen") != "question":
@@ -1984,7 +1993,7 @@ class BoothService:
             ),
             # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
             "red_core": red_core,
-            # ONVIZIT_SITE_ASK (default off, draft texts): the booth's "Nerede?" question, keys only.
+            # ONVIZIT_SITE_ASK (default off): the booth's "Nerede?" question, keys only.
             "site_ask": await self.optional(None, loaded, "site_ask", None, self.site_ask_view, loaded),
         }
 
@@ -2377,25 +2386,33 @@ class BoothService:
         dept = department_code(loaded.state) or ""
         entry = self.s.decision.get(dept) if terms.red_flag else None
         alert = False
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
         if entry is not None and terms.item_id in match_alerts(entry[0], story):
             # Only a cue the story affirms (sim review r18 M2: "bayılma falan da olmadı" is none), or one
             # whose finding is the negated verb itself ("bebek kıpırdamıyo").
             cues = alert_cues(entry[0], terms.item_id)
-            pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
             affirmed = bool(cues) and alert_fact_from_narrative(story, terms.item_id, cues, pediatric)
             alert = bool(affirmed) or negated_symptom_said(terms, story)
+        if entry is not None and not alert:
+            # Pack revision 20 (review of the build): the story told it in the reader's own forms.
+            alert = story_symptom_fact(story, terms.item_id, "", pediatric) is not None
         return replace(terms, proxy=proxied_relative(story), story_alert=alert)
 
-    async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
-        """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
-        return bool(await self.red_flag_items(loaded, text))
-
     async def red_flag_items(self, loaded: Loaded, text: str) -> tuple[str, ...]:
-        """The red-flag items whose decision-table alerts ``text`` says (:meth:`red_flag_said`)."""
+        """The red-flag items whose decision-table alerts ``text`` says (a deterministic mention)."""
         entry = self.s.decision.get(department_code(loaded.state))
         if entry is None:
             return ()
         said = match_alerts(entry[0], text)
+        # Pack revision 20 (review of the build): a red flag of the table's alerts told in the forms its
+        # signed cues do not say ("bebek hiç kıpırdamadı"), read by code (``story_symptom_fact``).
+        dept = department_code(loaded.state) or ""
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text)
+        said += tuple(
+            i
+            for i in dict.fromkeys(i for alert in entry[0].alerts for i in alert.items)
+            if i not in said and story_symptom_fact(text, i, "", pediatric) is not None
+        )
         # Sim review r13 M6: breathlessness at rest said only of the night ("geceleri nefes alamıyorum,
         # uyanıyorum") is an episode, not a rest symptom now: it does not end the story (the question
         # is still asked in its turn).
@@ -2680,6 +2697,13 @@ class BoothService:
         # Sim review r23 C5: the AI state the session saw when the turn was told, in its own log (the
         # engine ignores it), so a rules-only intake shows in the staff view whatever the GPU does later.
         payload |= await self.ai_seen(db, loaded)
+        if not _PEDIATRIC.search(fold(department_code(loaded.state) or "")) and proxy_story(
+            f"{await self.narrative_text(db, loaded)}\n{text}"
+        ):
+            # Pack revision 20 (sign-off item 7): a relative types for the patient ("dedem için
+            # yazıyorum", as ``proxy_informant`` reads the story). Written into the log, so the engine
+            # asks the signed third-person wordings on replay too (P15); it never reads the story.
+            payload["informant"] = "proxy"
         if first:
             # The signed limits in force are written into the log, so replay never depends on the
             # policy file of the day (P15).
@@ -3035,6 +3059,10 @@ class BoothService:
                     continue
                 cues = alert_cues(entry[0], item_id)
                 told = alert_fact_from_narrative(text, item_id, cues, pediatric) if cues else None
+                if told is None and cues:
+                    # Pack revision 20 (review of the build): the forms the signed cues do not say
+                    # ("bebek hiç kıpırdamadı", "bebeğin hareketleri çok azaldı"), read by code.
+                    told = story_symptom_fact(text, item_id, before, pediatric)
                 if told is not None:
                     found = [*found, told]
         return [
@@ -4202,7 +4230,12 @@ class BoothService:
         verbatim = value
         if question.get("kind") == "free_text" and isinstance(value, str) and not skipped:
             verbatim = text if isinstance(text, str) and text.strip() else value
-            value = self.list_text(item_id, self.display_text(loaded, value))
+            if item_id in RED_CORE_ONLY_ITEMS:
+                # Pack revision 20 (sign-off item 6): the reply to the open closing question of the RED
+                # core goes to the staff word for word: stored as said, never tidied or shortened.
+                value = verbatim.strip()
+            else:
+                value = self.list_text(item_id, self.display_text(loaded, value))
         stored = await self._validate_answer(db, session_id, question, value, skipped)
         payload: dict[str, Any] = {
             "item_id": item_id,
@@ -6733,8 +6766,6 @@ def _kept_ingredients(entries: list[dict[str, Any]] | None, lex: Any) -> set[str
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"
-#: The universal bleeding red flag (``common.yaml``, ``common_cocuk.yaml``): its story alert is a told fact.
-BLEEDING_ITEM = "severe_bleeding"
 # "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
 # Turkish letters.
 _SON = re.compile(r"(?<!\w)o[gğ]l[uü]m\w{0,4}(?!\w)", re.IGNORECASE)

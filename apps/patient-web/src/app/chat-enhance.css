@@ -551,17 +551,6 @@
   color: var(--c-text-2);
   text-align: center;
 }
-.chatx-eyebrow__count {
-  font-variant-numeric: tabular-nums;
-}
-.pw-progress .pw-legend__count {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   .chatx-morph,

@@ -14,11 +14,14 @@
 # rule (item 11), and a told pregnancy asked before age and sex (item 17).
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; roles only): T2 RED-completing inputs asked
 # first too (item 1), the sided ankle aliases of the foot sites (item 6), and the signed third-person wordings
-# for a relative who types (item 7; not yet shown).
+# for a relative who types (item 7).
+# Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items; roles only): the open closing
+# question of the RED core (item 6), the relative's wording shown in a relative's session (item 7), and the
+# verbal severity question with its YELLOW for "Çok" (item 8).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.10"
+version: "0.1.11"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -49,6 +52,8 @@ modules:
   - {id: bleeding_screen, title_tr: "Kanama"}
   - {id: severity_worst, title_tr: "Şikâyetin en kötü anı"}
   - {id: allergy_more, title_tr: "Başka alerjiler"}
+  # Pack revision 20 (sign-off item 8, sim review r23 M9): opened by severity = unknown.
+  - {id: severity_verbal, title_tr: "Şikâyetin şiddeti"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -82,6 +87,20 @@ items:
     text_tr: "Şikâyetiniz şu anda sizi ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek."
     min: 0
     max: 10
+  # Pack revision 20 (sign-off item 8, sim review r23 M9): the verbal fallback, asked only when the 0-10
+  # answer is "Bilmiyorum" (t_severity_verbal). The answer is stored as it is, never turned into a number.
+  - id: severity_verbal
+    kind: single_choice
+    tier: T1
+    module: severity_verbal
+    section: complaint
+    label_tr: "Şikâyetin şiddeti (sözle)"
+    text_tr: "Sayı vermek zor gelirse şöyle sorayım: şikâyetiniz sizi az mı, orta derecede mi, yoksa çok mu rahatsız ediyor?"
+    options:
+      # aliases_tr: reader synonyms only, never shown or spoken.
+      - {code: az, text_tr: "Az", aliases_tr: ["biraz", "hafif", "çok değil"]}
+      - {code: orta, text_tr: "Orta", aliases_tr: ["orta derecede", "idare eder"]}
+      - {code: cok, text_tr: "Çok", aliases_tr: ["epey", "çok fazla", "fena", "dayanılmaz"]}
   # Revision 9 (round-4 C1): never asked; filled only when the severity reply itself states a peak.
   # Record only: y_high_severity does not read it.
   - id: severity_peak
@@ -110,7 +129,8 @@ items:
     section: history
     label_tr: "Yaş"
     text_tr: "Kaç yaşındasınız?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın yaşı kaç?"
     unit: {code: yil, text_tr: "yaş"}
     min: 0
@@ -121,7 +141,8 @@ items:
     section: history
     label_tr: "Cinsiyet"
     text_tr: "Cinsiyetiniz nedir?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın cinsiyeti nedir?"
     options:
       - {code: kadin, text_tr: "Kadın"}
@@ -134,7 +155,8 @@ items:
     section: history
     label_tr: "Gebelik olasılığı"
     text_tr: "Şu anda hamile olma ihtimaliniz var mı?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın şu anda hamile olma ihtimali var mı?"
     help_tr: "Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz."
   - id: allergies
@@ -143,7 +165,8 @@ items:
     section: medications
     label_tr: "Alerji"
     text_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjiniz var mı?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
   - id: allergy_list
     kind: free_text
@@ -152,7 +175,8 @@ items:
     section: medications
     label_tr: "Alerjiler"
     text_tr: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     allow_skip: true
     cost_s: {value: 30, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}
@@ -172,7 +196,8 @@ items:
     section: medications
     label_tr: "Düzenli kullanılan ilaç"
     text_tr: "Her gün ya da düzenli kullandığınız bir ilaç var mı?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın her gün ya da düzenli kullandığı bir ilaç var mı?"
   - id: medicine_list
     kind: free_text
@@ -181,7 +206,8 @@ items:
     section: medications
     label_tr: "Kullanılan ilaçlar"
     text_tr: "Hangi ilaçları kullanıyorsunuz? Hatırladığınız kadarını söylemeniz yeterli."
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
     help_tr: "Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz."
     allow_skip: true
@@ -380,7 +406,8 @@ items:
     section: history
     label_tr: "Bilinen uzun süreli hastalık"
     text_tr: "Daha önce bir doktorun size söylediği, uzun süredir devam eden bir sağlık sorununuz var mı?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Daha önce bir doktorun hastaya söylediği, uzun süredir devam eden bir sağlık sorunu var mı?"
   - id: chronic_illness_list
     kind: free_text
@@ -743,6 +770,16 @@ items:
     section: history
     label_tr: "Daha önce kan uyuşmazlığı iğnesi"
     text_tr: "Daha önceki bir gebelikte ya da doğumdan sonra size kan uyuşmazlığı iğnesi yapıldı mı?"
+  # Pack revision 20 (sign-off item 6, sim review r23 M6): the open closing question of the RED core, asked
+  # once as its last question and nowhere else (`onvizit_protocols.red_core.RED_CORE_ONLY_ITEMS`). The reply
+  # goes to the staff word for word; no rule reads it.
+  - id: red_core_anything_else
+    kind: free_text
+    tier: T2
+    section: complaint
+    label_tr: "Hastanın eklediği"
+    text_tr: "Eklemek istediğiniz başka bir şey var mı?"
+    text_proxy_tr: "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"
 triggers:
   - id: t_pregnancy
     when:
@@ -844,6 +881,10 @@ triggers:
   - id: t_allergy_more
     when: {item: allergy_list, answered: true}
     activate_modules: [allergy_more]
+  # Pack revision 20 (sign-off item 8, sim review r23 M9): "Bilmiyorum" to the 0-10 question asks it in words.
+  - id: t_severity_verbal
+    when: {item: severity, eq: "unknown"}
+    activate_modules: [severity_verbal]
 precedence:
   # Pack revision 17 (sign-off item 17, sim review r19 m9): a pregnancy told in the story is asked before
   # sex and age (the signed rows hold only while no pregnancy is told or answered "yes").
@@ -943,6 +984,10 @@ yellow_rules:
         - {item: gestation_weeks, answered: true}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+  # Pack revision 20 (sign-off item 8, sim review r23 M9; the owner approved the YELLOW): "Çok" to the verbal
+  # severity question.
+  - id: y_high_severity_verbal
+    when: {item: severity_verbal, eq: cok}
   # Pack revision 15 (sign-off item 1): an allergy-group clash is at least YELLOW; an unknown answer
   # to a current-reaction red flag too.
   # Pack revision 16 (sign-off item 15): a reaction since the medicine started; listed first so the

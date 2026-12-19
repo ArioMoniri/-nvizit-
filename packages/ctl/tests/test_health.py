@@ -15,7 +15,7 @@ from onvizit_ctl import config, health, keys, libc
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         server: _Server = self.server  # type: ignore[assignment]
         status, headers, body = server.answers.get(self.path, (404, {}, b"{}"))
         self.send_response(status)

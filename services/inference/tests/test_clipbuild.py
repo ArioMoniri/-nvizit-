@@ -16,7 +16,7 @@ from onvizit_inference.voice.tts import Voice
 from tests.conftest import FIXTURES, spoken_double
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import verify_manifest  # noqa: E402
+import verify_manifest
 
 TTS = "https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG"
 MP3 = b"ID3-test-audio"
@@ -104,7 +104,6 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_v4",
-        prefix="clips/",
         store=store,
         settings_sha=voice.fingerprint,
         strict_settings=True,
@@ -156,7 +155,6 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
             spoken_double,
             voice_id="NNn9dv8zq2kUo7d3JSGG",
             model_id="eleven_multilingual_v2",
-            prefix="clips/",
             allow_missing=True,  # other fixture texts have no clip at all
             **kwargs,
         )
@@ -174,7 +172,6 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
-        prefix="clips/",
         settings_sha=expected,
         strict_settings=True,
     )
@@ -311,7 +308,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
-        prefix="clips/",
         store=store,
     )
     text = "\n".join(problems)
@@ -331,7 +327,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         spoken_double,
         voice_id="v",
         model_id="m",
-        prefix="clips/",
         allow_missing=True,
     )
     assert lenient == []
@@ -342,7 +337,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         lambda t: t,
         voice_id="v",
         model_id="m",
-        prefix="clips/",
         allow_missing=True,
     )
     assert any("numeral" in p for p in numerals)
@@ -404,3 +398,28 @@ def test_template_phrases_are_never_clips():
     assert not any("{label}" in t for t in texts)
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en", "ar", "ru"])
     assert not any("{label}" in text for _, text in localized)
+
+
+def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
+    """Pack revision 20 (sign-off item 7): ``text_proxy_tr`` is shown and spoken in a relative's session,
+    so the clip build and the manifest gate read it like ``text_tr`` (it was signed, not yet shown, and
+    invisible to both in revision 19)."""
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    (packs / "p.yaml").write_text(
+        'items:\n  - id: age_years\n    text_tr: "Kaç yaşındasınız?"\n'
+        '    text_proxy_tr: "Hastanın yaşı kaç?"\n'
+        '    help_tr: "Yardım metni."\n',
+        encoding="utf-8",
+    )
+    texts = clipbuild.collect_texts(packs, [])
+    assert set(texts) == {"Kaç yaşındasınız?", "Hastanın yaşı kaç?"}
+    assert texts["Hastanın yaşı kaç?"] == ["p.yaml.items[0].text_proxy_tr"]
+    root = clipbuild.repo_root()
+    real = clipbuild.collect_texts(root / "content" / "packs", [clipbuild.UI_PHRASES])
+    proxies = {t for t, sources in real.items() if any(s.endswith(".text_proxy_tr") for s in sources)}
+    # The 17 wordings signed in revision 19 (1011 characters) and the closing question's (56).
+    assert len(proxies) == 18 and sum(len(t) for t in proxies) == 1011 + 56
+    assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
+    localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
+    assert ("en", "How old is the patient?") in localized

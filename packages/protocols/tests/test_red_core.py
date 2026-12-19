@@ -14,6 +14,7 @@ from eventlog import Log
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.red_core import (
+    RED_CORE_AFTER_FOLLOW_UP_SLOTS,
     RED_CORE_DEPARTMENT_SLOTS,
     RED_CORE_END_REASONS,
     RED_CORE_MAX_QUESTIONS,
@@ -50,7 +51,10 @@ def test_core_plan_uses_only_signed_non_red_flag_items_of_the_pack() -> None:
                 if any(item_id in s for s in department):
                     continue
                 assert not item.red_flag
-                assert any(item_id in s for s in RED_CORE_SLOTS)
+                # Pack revision 20 (sign-off item 5): or a department's signed slot after its follow-ups
+                # (ortopedi's weight-bearing question); never a red flag either.
+                late = RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(d.code, ())
+                assert any(item_id in s for s in (*RED_CORE_SLOTS, *late))
     # One chronic question only: the common yes/no where the pack has it, else dahiliye's list.
     assert ["chronic_illness", "chronic_conditions"] in red_core_plan(REG.pack("dahiliye"))
     assert all("chronic_illness" not in s for s in red_core_plan(REG.pack("pediatri")))

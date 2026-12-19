@@ -225,7 +225,9 @@ describe("sim review r12 C1: the yes/no read-back names the item", () => {
     return SessionState.parse(s);
   };
   const cases: [Copy, string, string, string][] = [
-    [copy, "Aşırı uyku hâli ya da kafa karışıklığı", "Hayır", "Yani aşırı uyku hâli ya da kafa karışıklığı — Hayır, doğru mu?"],
+    // Pack revision 20 (sign-off item 10, owner-approved): the Turkish read-back names the fact with the signed
+    // ending "yok, doğru mu?"; it was "Yani aşırı uyku hâli ya da kafa karışıklığı — Hayır, doğru mu?".
+    [copy, "Aşırı uyku hâli ya da kafa karışıklığı", "Hayır", "Yani aşırı uyku hâli ya da kafa karışıklığı yok, doğru mu?"],
     [{ ...copy, t: en, p: en.chat.phrases, lang: "en" }, "Drowsiness or confusion", "No", "So drowsiness or confusion — No, is that right?"],
     [{ ...copy, t: ru, p: ru.chat.phrases, lang: "ru" }, "Сонливость или спутанность", "Нет", "То есть сонливость или спутанность — Нет, верно?"],
     [{ ...copy, t: ar, p: ar.chat.phrases, lang: "ar" }, "نعاس أو تشوش", "لا", "أي أنّ نعاس أو تشوش — لا، هل هذا صحيح؟"],

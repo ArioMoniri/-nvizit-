@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 9aa0b20e6a6c8ca77204e27f631215f2908a6a5ba43b37e65e34a84af33bab78
+source_sha256: ced77dc09884885a5cdb03951303fe577f35b72d68275c348cbcdba35368f198
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -33,6 +33,7 @@ modules:
   bleeding_screen: Bleeding
   severity_worst: Your complaint at its worst
   allergy_more: Other allergies
+  severity_verbal: "How strong it is"
 items:
   chief_complaint:
     label: Main concern
@@ -51,6 +52,13 @@ items:
   severity:
     label: How strong it is
     text: How much is your problem bothering you right now? Zero means not at all, ten means the worst it could be.
+  severity_verbal:
+    label: "How strong it is (in words)"
+    text: "If giving a number is hard, let me ask it this way: does your problem bother you a little, moderately, or a lot?"
+    options:
+      az: "A little"
+      orta: "Moderately"
+      cok: "A lot"
   severity_peak:
     label: How strong at its worst
     text: When your problem is at its worst, how strong is it? Zero means not at all, ten means the worst it could be.
@@ -363,6 +371,10 @@ items:
     label: "Week of pregnancy"
     text: "How many weeks pregnant are you?"
     unit: "weeks"
+  red_core_anything_else:
+    label: "Added by the patient"
+    text: "Is there anything else you would like to add?"
+    proxy: "Is there anything else you would like to add about the patient?"
 red_scripts:
   s_red_bleeding: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
   s_red_allergy: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

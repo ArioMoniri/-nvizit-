@@ -1211,14 +1211,12 @@ function ChipGroup({ label, hint, widget, children }: { label: string; hint?: st
 function ChipButton({
   quiet,
   pressed,
-  disabled,
   i,
   onClick,
   children,
 }: {
   quiet?: boolean;
   pressed?: boolean;
-  disabled?: boolean;
   /** Position in an example set: a dashed "you could say" chip, faded in after the ones before it. */
   i?: number;
   onClick: () => void;
@@ -1226,7 +1224,7 @@ function ChipButton({
 }) {
   const cls = ["pw-chip", quiet ? "pw-chip--quiet" : "", i !== undefined ? "chatx-chip" : ""].filter(Boolean).join(" ");
   return (
-    <button type="button" className={cls} style={i !== undefined ? ({ "--i": i } as CSSProperties) : undefined} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className={cls} style={i !== undefined ? ({ "--i": i } as CSSProperties) : undefined} aria-pressed={pressed} onClick={onClick}>
       {pressed ? <Icon name="check" size={22} /> : null}
       {children}
     </button>

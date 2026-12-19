@@ -25,11 +25,9 @@ export const QUESTION_KINDS = ["yes_no", "single_choice", "multi_choice", "free_
  * interpret. A kind this booth does not know yet is asked as free text rather than breaking the session.
  */
 export const QuestionKind = z.enum(QUESTION_KINDS).catch("free_text");
-export type QuestionKind = z.infer<typeof QuestionKind>;
 
 /** Typical answers the pack suggests; without `value` the label is read through interpret, like spoken words. */
 export const QuestionExample = z.object({ label: z.string(), value: z.unknown().optional() });
-export type QuestionExample = z.infer<typeof QuestionExample>;
 
 export const Question = z.object({
   item_id: z.string(),
@@ -320,7 +318,6 @@ export const PhraseList = z.object({ lang: z.string(), phrases: z.record(z.strin
 export type PhraseList = z.infer<typeof PhraseList>;
 
 export const Span = z.object({ start: z.number().int(), end: z.number().int() });
-export type Span = z.infer<typeof Span>;
 
 export const ExtractedFact = z.object({
   fact_id: z.string(),
@@ -351,7 +348,6 @@ export const NarrativeState = z.object({
     .catch([])
     .default([]),
 });
-export type NarrativeState = z.infer<typeof NarrativeState>;
 
 export const Screen = z.enum([
   "consent",
@@ -473,7 +469,6 @@ export const RedCore = z.object({
   asked: z.number().default(0),
   closed_reason: z.string().nullable().optional().default(null),
 });
-export type RedCore = z.infer<typeof RedCore>;
 
 /**
  * RED script. Older api: `text_tr` only (Turkish sessions). Multi-language api: the patient's script in the
@@ -511,7 +506,6 @@ export const AiState = z.object({
   // later (sim review r7 C2). Not a hold: the booth goes on as with `unavailable`.
   late_read: z.enum(["pending"]).nullable().optional(),
 });
-export type AiState = z.infer<typeof AiState>;
 
 /** One end-check edit as the server read it (`POST /confirmations` only; sim round 2, R2-M1). */
 export const EditResult = z.object({
@@ -526,7 +520,6 @@ export const EditResult = z.object({
   unmatched: z.array(z.string()).catch([]).default([]),
   noted: z.boolean().catch(false).default(false),
 });
-export type EditResult = z.infer<typeof EditResult>;
 
 /**
  * A structured medicine from the medicine-capture work (newer api, optional): shown as a chip ("Aspirin 100 mg").
@@ -548,7 +541,6 @@ export type CollectedEntry = z.infer<typeof CollectedEntry>;
 
 export const COLLECTED_STATUSES = ["done", "to_check", "asking", "upcoming", "skipped", "not_needed"] as const;
 export const CollectedStatus = z.enum(COLLECTED_STATUSES);
-export type CollectedStatus = z.infer<typeof CollectedStatus>;
 
 const CollectedProgress = z.object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() });
 
@@ -645,7 +637,6 @@ export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 /** `told_unconfirmed` (sim review r8 F2): told in the story or a reply, never confirmed; `value_tr` carries the
  * api's "Anlattınız, kontrol edilmedi: <value>" in the session language. Never an answer. */
 export const SummaryItemStatus = z.enum(["answered", "not_asked", "unknown", "skipped", "told_unconfirmed"]);
-export type SummaryItemStatus = z.infer<typeof SummaryItemStatus>;
 
 export const SummaryItem = z.object({
   item_id: z.string(),
@@ -666,10 +657,8 @@ export const SummarySection = z.object({
   approved: z.boolean(),
   clip_url: ClipUrl.nullable().optional().default(null),
 });
-export type SummarySection = z.infer<typeof SummarySection>;
 
 export const TriageLevel = z.enum(["GREEN", "YELLOW", "RED"]);
-export type TriageLevel = z.infer<typeof TriageLevel>;
 
 export const PatientSummary = z.object({
   sections: z.array(SummarySection),

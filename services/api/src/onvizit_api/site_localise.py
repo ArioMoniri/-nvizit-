@@ -275,7 +275,7 @@ def ask_view(
     note: SiteNote, location_items: Iterable[str], table: BodySites | None = None
 ) -> dict[str, Any] | None:
     """The booth's site question (ONVIZIT_SITE_ASK) as keys only: the question and its option keys.
-    Every patient text (question, options) is the booth's draft i18n text, never the server's."""
+    Every patient text (question, options) is the booth's i18n text, never the server's."""
     table = table or load_body_sites()
     ask = ask_for(note, location_items, table)
     if ask is None:

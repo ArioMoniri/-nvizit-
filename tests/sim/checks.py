@@ -65,7 +65,6 @@ FORBIDDEN_KEYS = frozenset(
 FORBIDDEN_SCREENS = frozenset({"red", "red_core"})
 # A second ask of the same item is legitimate only when a new fact arrived after the first one.
 NEW_FACT_ORIGINS = frozenset({"followup", "edit"})
-ROW_WRITERS = frozenset({"reply", "story", "session"})
 
 
 @dataclass(frozen=True)

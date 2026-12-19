@@ -1,8 +1,8 @@
 # Önvizit on-prem rebuild
 
-Status: plan. Written on 2026-12-19, after the owner answered the open questions of the design round. Nothing in
-this document has been built yet. The pod's model, speech and appointment endpoints were not reachable from the
-design environment, so their behaviour is an assumption until the self-check runs on the pod.
+Status: in progress. Written on 2026-12-19, after the owner answered the open questions of the design round; the
+first waves of issues are merged (see `CHANGELOG.md`). The pod's model, speech and appointment endpoints were not
+reachable from the design environment, so their behaviour is an assumption until the self-check runs on the pod.
 
 The owner's decisions of 2026-12-19 override every earlier rule in this repository where they differ, including
 `docs/GOALS.md`, `docs/DEFINITION_OF_DONE.md` and `docs/contracts/safety-properties.md`. Those documents now point
@@ -266,7 +266,7 @@ What the decisions changed in the list:
 Short scope of each issue (the full bodies, with files, first tests and done criteria, are filed as issues):
 
 - RB-01: these documents.
-- RB-02: `docs/contracts/rebuild.md` and `docs/contracts/previsit-sql.md`: row, JSON layout, booth and admin API,
+- RB-02: `docs/contracts/onprem-v1.md` and `docs/contracts/previsit-sql.md`: row, JSON layout, booth and admin API,
   follow-up contract, settings keys, adapters.
 - RB-03: copy the audio clips out of the current clip store, record and verify their hashes. No spend.
 - RB-04: one draft revision with every new signed text (TC and verification screens, open prompts, direct-ask

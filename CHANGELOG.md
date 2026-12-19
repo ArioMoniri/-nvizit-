@@ -9,6 +9,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - New `onvizitctl preflight`: detects the pod's C library (glibc or musl and its version) and refuses, with a clear message, a machine older than the installed wheels need; the health report carries it as `libc`.
 - `onvizitctl migrate` and the health check `database.owner` verify that the pod's login owns the pre-visit tables, which the erase command needs; a from-scratch install by a non-superuser login is covered by a test.
 - Recorded by role (clinician and pharmacist, 2026-12-19): the examination-form map is marked signed, and the grounding check's closed word lists are approved and pinned by digest (`docs/review/onprem-signoff-2026-12-19.md`).
+- Removed dead code across the repo (no behaviour change): unused helpers, constants and superseded ops queries in the API; unread fields, an unused method and a duplicate probe script in inference; unused helpers, constants and root re-exports in the protocols and observability packages.
+- Metrics service: removed four unused catalogue queries (catalogue version 4), their metric declarations, fixtures and test doubles, an unused upstream method, the unused `python -m onvizit_metrics` start module and an ignore file Docker never read.
+- `metrics_catalog.yaml`: removed 19 entries that no service emits and nothing queries (117 to 98 metrics).
+- UI package: removed unused animation helper objects, the `tokens` aggregate, unused CSS and type-size variables, the unused `@fontsource/manrope` dev dependency and the accent of the removed clinician app.
+- Booth app: removed unused component props, exports, type aliases, i18n keys (all four languages) and CSS for elements no longer rendered. Ops console: removed two unused imports, a type and a CSS rule.
+- Infra and CI: removed configuration keys nothing reads (`SESSION_COOKIE_NAME` for patient-web, `PUBLIC_ORIGIN_PATIENT`, `PUBLIC_ORIGIN_OPS`, `AUTH_HOST`), two duplicate CI test steps and the unlocked `uv sync` fallback; the sync is now always `--locked`.
+- Removed 27 lint suppressions for rules that are not enabled, keeping their explanations as plain comments.
+- Docs: repository tables now list the packages that exist (gateway, ctl, devtools, knowledge, config, tests/sim) and no longer the removed clinician app and proposals folder; ADR 0001 marked superseded in part; the rebuild plan's status and contract path corrected; dead links in the DDx design record fixed; `packages/protocols/HISTORY.md` removed.
+- Removed the first baseline eval records of 2026-12-10 (unreferenced; they carried a model identifier and an endpoint host name).
 - On-prem: runtime settings registry and store (RB-11). Every changeable value is one typed key with bounds, default, admin page and the process that applies it; changes are versioned, audited and kept in a write-once history (migration `0011_runtime_settings`). New routes: `GET /admin/v1/settings`, `PUT /admin/v1/settings/{key}`, `GET /api/v1/booth/presentation`, `GET /internal/settings`. The inference service pulls the settings every 15 s and applies model pool and speech changes with no restart.
 - On-prem: host and colleague settings from the owner decisions of 2026-12-19: intro lines, colleague name and mode (`video` / `voice_only` / `off`, default `voice_only`), hand-over and return lines, mascot clips switch, pen sound switch and volume (low by default). (RB-11)
 - `onvizitctl` (new package `packages/ctl`): renders `etc/onvizit.toml` and the owner-only secrets file to each process's environment, supervises the API, the inference service and the two gateways without Docker or systemd (restart with backoff, signals passed on, rotated logs, core dumps off), and writes systemd units where the operator has them. (RB-12)
@@ -183,6 +192,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   example in the document against them (dev dependency `jsonschema`). Documents and one test only.
 
 ### Changed
+
+- **Pack revision 20 (owner-approved, 2026-12-19), signed content.** The 11 items drafted from the simulation
+  review of round 23, all approved by the clinical owner at their default recommendation (item 1 as option A; item
+  4 as "do not lower 84"), signed by roles only (the clinician, the pharmacist for the medicine check, and Vivax
+  Teknoloji) on the clinical owner's instruction (docs/review/clinical-signoff-r20-2026-12-19.md,
+  content/packs/SIGNOFF.md). Decision tables: the kadin_dogum obstetric alert row is three rows, each naming its
+  own red flag (bleeding, reduced or absent fetal movement, fluid leak), so "bebek kıpırdamıyo" alerts the staff
+  from the story and the reply "hiç kıpırdamıyo" is a checked yes; a moving baby no longer alerts. With the new
+  cues (verb stems with no "bebek" word), "bebeğim" beside a fetal-movement cue is read as the patient's own baby,
+  not as another patient, so "bebeğim hiç hareket etmiyor" tells the red flag too. A
+  gogus_hastaliklari row for a reliever that no longer helps closes the story and asks the signed question first.
+  uroloji: the colic YELLOW and its staff line also read the current severity of 8 or more. ortopedi staff line
+  "Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin". Medicine checks 1.3.0: "Diüretik kullanırken
+  kısa sürede kilo artışı: kalp yetmezliği açısından değerlendirin". New questions: the verbal severity question
+  ("az / orta / çok", asked only after "Bilmiyorum" to the 0–10 question; "Çok" is YELLOW) and the open closing
+  question of the RED core (never asked outside it). New phrases: the bridging sentence before the RED-core
+  questions and the two endings of the yes/no read-back. The reliever threshold of 84 a week is unchanged. The
+  English, Arabic and Russian translations are signed with it. No RED or YELLOW rule was lowered or removed. Clips
+  to render: 1392 characters (381 new, 1011 of the relative's wordings of revision 19).
+- **Pack revision 20, the code of the approved items.** "N saatte bir" is counted over the 24 hours of a day, so a
+  reliever used every two hours is 84 a week and meets the signed threshold (it was 56 over 16 waking hours; the
+  tests that fixed 16 hours change with the owner's approval). The ortopedi RED core asks the signed weight-bearing
+  question after the head-injury questions (`red_core_started.told_open_slots`). The RED core ends with the open
+  closing question, once, after its slots and inside its six questions (`red_core_started.closing_item`; a core
+  that uses all six on its slots does not ask it); the reply is stored and shown to staff word for word and no rule
+  reads it. In a relative's session
+  (`narrative_submitted.informant: proxy`) every question that has a signed third-person wording is shown and
+  spoken with it, and the clip build and the manifest gate read `text_proxy_tr`. The Turkish read-back of a yes or
+  a no names the fact ("Yani bebek hareketlerinde azalma yok, doğru mu?"); 28 labels that do not read in that frame
+  keep the old form by the build's choice, until the owner's read-through of the 198 labels listed in the record. The signed bridging sentence is said once before the first RED-core question. Decision tables:
+  an alert row that names no red-flag item and no RED-rule input is rejected; four signed gate-only rows are exempt
+  by name until their next sign-off. Older session logs replay as they were. Round-23 personas 3, 4 and 8 are
+  replayed end to end through the API (`services/api/tests/test_signoff_r20_wiring_api.py`). Items 5, 6 and 10 are
+  partly built (reasons in the record).
+- **Pack revision 20, the review of the build.** Code and records only; no signed content changed. A baby that
+  does not move is read in every tense and form in the story and in the reply ("bebek hiç kıpırdamadı", "bebeğin
+  hareketleri çok azaldı", "bebekte hareket yok", "kımıldamıyor", "hissetmiyorum": the signed cues are present-tense
+  stems), by the reader's own second layer; an affirmative "-mış" past ("bebek bugün çok oynamış", "hareket
+  etmişti", "işe yaramıştı") no longer matches a negated cue stem, in any table. A reliever rate that is a doctor's
+  advice, the past, a condition or the relief is not the patient's use now and pre-alerts nobody; a range is read
+  on its frequent end ("2-3 saatte bir" is 84 a week); hours with no "bir" are no rate. The RED core's closing
+  question is inside the six questions (the first build asked it as a seventh). The record no longer claims an
+  owner read-through of the read-back labels, lists all 198 for it, and lists four new sign-off items the review
+  proposes (not built). `signoff.at` of the three translated phrase files is 2026-12-19.
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

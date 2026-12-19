@@ -9,11 +9,14 @@
 # dikkatine" line for a fever with chills and flank pain (item 4).
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C9): an uncontrolled colic
 # (worst pain 8 or more with nausea or vomiting) is YELLOW with a staff line (item 2, owner decision
-# "YELLOW + staff line"); the third-person wording of the confusion question (item 7, not yet shown).
+# "YELLOW + staff line"); the third-person wording of the confusion question (item 7).
+# Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items; sim review r23 M1): the colic rule
+# and its staff line also read the current severity of 8 or more (item 3); the relative's wording is shown
+# in a relative's session (item 7).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.7"
+version: "0.1.8"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -89,7 +92,8 @@ items:
     section: warning_signs
     label_tr: "Ateşle kafa karışıklığı ya da aşırı uyku hâli"
     text_tr: "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada ateşle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
   - id: uro_faint_standing
     kind: yes_no
@@ -191,6 +195,8 @@ yellow_rules:
         - any:
             - {item: severity_peak, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
             - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+            # Pack revision 20 (sign-off item 3, sim review r23 M1): the current severity too.
+            - {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
         - {item: uro_nausea, eq: "yes"}
   - id: y_red_flag_unknown
     when:
@@ -233,5 +239,7 @@ staff_lines:
         - any:
             - {item: severity_peak, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
             - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+            # Pack revision 20 (sign-off item 3, sim review r23 M1): the current severity too.
+            - {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
         - {item: uro_nausea, eq: "yes"}
     line_tr: "Kontrolsüz kolik ağrısı: erken analjezi/antiemetik"

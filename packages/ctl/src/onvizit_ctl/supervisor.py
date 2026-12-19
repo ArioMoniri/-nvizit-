@@ -294,7 +294,7 @@ class Supervisor:
             if not child.ready and child.program.ready is not None:
                 try:
                     child.ready = bool(child.program.ready())
-                except Exception:  # noqa: BLE001 - a probe that raises means "not yet"
+                except Exception:  # a probe that raises means "not yet"
                     child.ready = False
                 if child.ready:
                     self._say("child_ready", name=child.program.name)

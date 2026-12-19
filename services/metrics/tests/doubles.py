@@ -52,7 +52,6 @@ INSTANT_RULES: list[Rule] = [
     (_has("onvizit_ranker_decisions_total", "by (result)"), "ranker_fallback_reason"),
     (_has("onvizit_ranker_decisions_total"), "ranker_fallback_rate"),
     (_has("histogram_quantile", "onvizit_inference_lane_duration_seconds_bucket"), "lane_latency_now"),
-    (_has('onvizit_inference_lane_requests_total{result="ok"}[15m]'), "lane_success"),
     (_has("onvizit_inference_lane_requests_total"), "lane_results"),
     (_has("onvizit_session_duration_seconds_bucket"), "intake_duration_buckets"),
     (_has("onvizit_red_flag_coverage_ratio"), "red_flag_coverage"),
@@ -62,7 +61,6 @@ INSTANT_RULES: list[Rule] = [
     (_has("onvizit_clip_manifest_mismatches_total"), "clip_mismatches"),
     (_has("onvizit_stt_first_partial_seconds_bucket"), "stt_latency_buckets"),
     (_has("onvizit_stt_confidence_bucket"), "stt_confidence_buckets"),
-    (_has("onvizit_inference_gpu_seconds_total"), "gpu_seconds"),
     (_has("onvizit_inference_degraded_total"), "degraded_total"),
 ]
 
@@ -114,7 +112,6 @@ class Upstreams:
             "/internal/ops/fatigue": "fatigue",
             "/internal/ops/safety": "safety",
             "/internal/ops/packs": "packs",
-            "/internal/ops/models": "models",
             "/internal/ops/access": "access",
             "/internal/ops/actions/pending": "actions_pending",
             "/internal/ops/voice/evals/hb-c10": "voice_eval",

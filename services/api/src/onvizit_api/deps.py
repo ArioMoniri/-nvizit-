@@ -46,7 +46,6 @@ async def principal(request: Request, realm: str, *roles: str, header: str = "au
     p = await services(request).validator.validate(token, realm)
     if roles and not (p.roles & set(roles)):
         raise forbidden()
-    request.state.principal_sub = p.sub
     return p
 
 
@@ -301,7 +300,6 @@ async def admin_session(request: Request, scope: str | None = "full") -> local_a
                 "password_change_required", "Önce şifrenizi değiştirmeniz gerekiyor.", status_code=403
             )
         raise SafeError("already_enrolled", "İlk giriş adımları tamamlanmış.", status_code=409)
-    request.state.principal_sub = str(info.user_id)
     return info
 
 

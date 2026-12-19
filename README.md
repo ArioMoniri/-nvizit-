@@ -38,14 +38,22 @@ Without AI consent the same flow runs with static question order and no extracti
 | `packages/protocols` | Protocol DSL, compiler, triage rules, question frontier, event replay |
 | `packages/clinical-schemas` | Patient-view summary models |
 | `packages/observability` | OTel setup, HTTP metrics middleware, PHI-safe logging |
+| `packages/ctl` | `onvizitctl`: the pod's command-line tool (on-prem rebuild) |
 | `services/api` | FastAPI + Postgres 16: sessions, event store, consent, signing, audit, ops routes |
 | `services/inference` | Model lanes (ranker, extraction), STT/TTS, GPU lifecycle, clip cache |
 | `services/metrics` | Read model for the ops console (Prometheus, Loki, Tempo, event store) |
+| `services/gateway` | Pod gateway: static panel, security headers, loopback proxy (on-prem rebuild) |
+| `tools/devtools` | Developer stand-in servers and contract kits; never in the pod bundle |
 | `content/packs` | Department question packs (YAML) |
 | `content/clips` | Manifest of pre-rendered Turkish audio clips |
+| `knowledge`, `config` | Code tables and the example bootstrap file for the pod (on-prem rebuild) |
+| `tests/sim` | Simulator: synthetic personas drive the booth, checks read the logs |
 | `evals` | Model evaluation and prompt optimisation |
 | `infra` | Compose, Kubernetes, Keycloak realms, observability, OpenBao, AWS, Lambda |
 | `docs` | Goals, roadmap, definition of done, contracts, ADRs, SLOs |
+
+The on-prem rebuild (no containers, no internet) is planned in `docs/roadmap/onprem-rebuild.md`; its contract is
+`docs/contracts/onprem-v1.md`.
 
 ## Running it locally
 

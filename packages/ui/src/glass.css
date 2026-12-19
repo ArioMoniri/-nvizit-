@@ -98,10 +98,8 @@
  * where `corner-shape` exists. Pure CSS, no mask, so shadows and backdrop blur stay intact.
  */
 .squircle { border-radius: var(--r-squircle-md); }
-.squircle-lg { border-radius: var(--r-squircle-lg); }
-.squircle-sm { border-radius: var(--r-squircle-sm); }
 @supports (corner-shape: squircle) {
-  .squircle, .squircle-lg, .squircle-sm { corner-shape: var(--squircle-shape); }
+  .squircle { corner-shape: var(--squircle-shape); }
 }
 
 /* Interactive glass: lifts and brightens; motion collapses with the duration tokens. */

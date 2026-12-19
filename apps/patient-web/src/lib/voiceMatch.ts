@@ -1,7 +1,6 @@
 import { parseClinicalInput } from "@onvizit/ui";
 import type { Dict, Lang } from "@/i18n";
 import { tr } from "@/i18n/tr";
-import { fmtNumber as fmtLocal } from "@/i18n/format";
 import type { Question, YesNoValue } from "./schemas";
 
 /** Language-aware normalisation (Turkish İ/ı casing) for matching a spoken answer to on-screen choices. */
@@ -134,10 +133,6 @@ export function parseDecimal(s: string, lang: Lang = "tr"): number | null {
   }
   const r = parseClinicalInput(s);
   return r.kind === "ok" ? r.value : null;
-}
-
-export function fmtNumber(n: number, lang: Lang = "tr"): string {
-  return fmtLocal(n, lang);
 }
 
 /** Option codes that mean "none of these" (content packs use `none` for "Hiçbiri"): exclusive with every other option. */
