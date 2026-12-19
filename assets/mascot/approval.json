@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "revisions": {
+    "m1": {
+      "base_frame_sha256": "1573a2592d15e43c081f75a58498d94f9ec2434d9b5e394a98d349244aed8004",
+      "approved_on": "2026-12-19",
+      "approved_by_role": "owner"
+    }
+  }
+}

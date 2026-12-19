@@ -26,6 +26,7 @@ gepa = ["dspy>=3.0"]
 [project.scripts]
 onvizit-clipbuild = "onvizit_inference.clipbuild:main"
 onvizit-model-probe = "onvizit_inference.model.probe:main"
+onvizit-mascotbuild = "onvizit_inference.mascotbuild:main"
 
 [dependency-groups]
 dev = [

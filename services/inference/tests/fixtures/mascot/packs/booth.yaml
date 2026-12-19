@@ -1,0 +1,44 @@
+# Authored test fixture for the mascot build (not a real pack, not patient data).
+pack_id: booth
+items:
+  - id: chief_complaint
+    kind: free_text
+    section: complaint
+    text_tr: "Bugün sizi buraya ne getirdi?"
+  - id: fever
+    kind: yes_no
+    section: history
+    text_tr: "Ateşiniz oldu mu?"
+  - id: onset
+    kind: single_choice
+    section: complaint
+    text_tr: "Şikâyetiniz ne zaman başladı?"
+    options:
+      - code: today
+        text_tr: "Bugün"
+      - code: earlier
+        text_tr: "Daha önce"
+  - id: chest_pain
+    kind: yes_no
+    section: warning_signs
+    red_flag: true
+    text_tr: "Göğsünüzde ağrı var mı?"
+    text_variants:
+      - when: {item: fever, eq: "yes"}
+        text_tr: "Ateşinizle birlikte göğsünüzde ağrı var mı?"
+  - id: severity
+    kind: scale
+    section: complaint
+    text_tr: "Şikâyetiniz sizi ne kadar rahatsız ediyor?"
+  - id: unrendered
+    kind: yes_no
+    section: details
+    text_tr: "Bu sorunun henüz ses kaydı yok mu?"
+clarify_templates:
+  - item_id: fever
+    text_tr: "Son günlerde ateşinizi ölçtünüz mü?"
+  - item_id: chest_pain
+    text_tr: "Göğsünüzde baskı ya da sıkışma oluyor mu?"
+red_scripts:
+  - id: s_red
+    text_tr: "Lütfen yerinizde bekleyin."
