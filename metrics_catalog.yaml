@@ -285,6 +285,11 @@ metrics:
     help: Patient calls for a staff member (outcome raised or rate_limited).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_appointment_lookups_total
+    type: counter
+    help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_red_core_total
     type: counter
     help: RED core questions after a RED (outcome started, patient_stop, staff_arrived or time_limit).
