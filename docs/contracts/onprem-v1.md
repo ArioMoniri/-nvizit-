@@ -41,9 +41,9 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 7 | Speech to text, text to speech, speaking rate, spoken lines | RB-16, RB-31, RB-33, RB-35, RB-41 |
 | 8 | Runtime settings keys | RB-11, RB-38 |
 | 9 | Secrets | RB-07, RB-11 |
-| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back, the admin check of the rows | RB-26, RB-29, RB-30 |
+| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back | RB-26, RB-29, RB-30 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
-| 12 | Admin sign-in, accounts and the read-only records page | RB-10, RB-38 |
+| 12 | Admin sign-in, accounts and the read-only records page with the checks of the written rows | RB-10, RB-38 |
 | 13 | Previous-visit context questions asked by the colleague | RB-46 |
 | 14 | Question catalogue: wording overlays, approval, media regeneration | RB-45 |
 
