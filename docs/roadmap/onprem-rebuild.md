@@ -74,7 +74,9 @@ this plan builds.
 Other decisions that shape the work without reversing a rule:
 
 - **Target pod.** Linux x86-64 with PostgreSQL already installed; a database and a user are provided. No Docker, no
-  internet.
+  internet. It is a GPU pod under the owner's control, so root and a service manager are there; the tool still runs
+  without either. The database is handed over empty and our migrations create every object, so our login owns the
+  tables. The C library is not known in advance and is detected at install time (`onvizitctl preflight`).
 - **Mascot.** An original female 3D-cartoon host in a close-up, video-call framing (head and shoulders), plain
   background, face to the camera, with a notepad and pen. The owner approved the base frame on 2026-12-19. The
   animation set is: idle, speaking (lip-sync), listening and taking notes, looking up to ask, checking notes and
@@ -82,7 +84,7 @@ Other decisions that shape the work without reversing a rule:
   character and the background. Lip-sync and further video spend need a quote and the owner's approval first.
 - **Research wording.** A voice cannot be made anonymous. The recordings are altered and stored without
   identifiers; this plan calls them pseudonymised, and the switch stays off until the owner confirms the legal
-  basis.
+  basis. They are kept for 10 years (`research.retention_days` is 3650 by default).
 
 Two points the decisions leave open; the plan picks the safe default and the owner can change either:
 
@@ -401,12 +403,57 @@ the pod until its round has no open Blocker or Major finding.
 - A TC number is not proof of identity (D3).
 - The pod's model may be slower or weaker in Turkish than assumed. Lanes that fail their eval stay off and the
   booth runs on signed questions and templates.
-- Speech and appointment endpoints are not handed over yet. Until then the pod runs in commissioning mode with
-  stubs and typing.
-- The pod's C-library version, whether the operator has root and a service manager, and the kiosk browser are
-  still unknown; a wrong guess breaks compiled wheels or the microphone.
+- Speech and appointment endpoints are not handed over yet; the owner will supply them. Until then the pod runs in
+  commissioning mode with stubs and typing.
+- The pod's C-library version is not known before the move. It is detected on the pod and compared with what the
+  installed wheels need; a pod that is too old is refused with a clear message at the first installer step, not
+  discovered at the first request. The kiosk browser and its version are still unknown; a wrong guess there breaks
+  the microphone.
 - New signed texts need clips in the current voice before the move; after it the pod cannot render them.
-- Rows are kept without limit by the owner's choice; a retention period is a setting and is unset.
+- Rows are kept without limit by the owner's choice; a retention period is a setting and is unset. Research
+  recordings are kept for 10 years.
 - The mascot's lip-sync method is not chosen and its cost is a range until the three-line test.
 - The round-control defect was never reproduced; the fix is confirmed only on the owner's device.
-- The right to ship ICD-10 and ICD-11 tables in the bundle is unchecked.
+- ICD-11 with Turkish titles and the ICD-10 to ICD-11 map are published under terms that allow their use. The
+  national ICD-10 list is public but carries no licence, so it is not committed; the owner supplies the export and
+  the permission, and lists are imported and replaced from the admin panel.
+
+## 10. Open questions: answered, and what the owner still supplies
+
+State after the owner's answers of 2026-12-19 that followed build waves 2 and 3. Section 2 holds the decisions that
+reversed a rule; this section holds the rest.
+
+Answered:
+
+| Question | Answer | Where it is applied |
+|---|---|---|
+| Colleague's name; hand-over and return lines | The name is set and the approved lines are the defaults; both stay editable | `colleague.name`, `colleague.handover_line`, `colleague.return_line` |
+| Every other open point of waves 2 and 3 | Decided and researched by the team; the owner is asked only for what nobody else can supply | The items below |
+| Address of the hospital system inside the form JSON | The production address replaces the test one wherever the structure carries it. It is a setting and is never committed | Form builder, admin panel |
+| Sign-off revision 21 and the closing question of the urgent set | Approved in the clinician role; the closing question may be a seventh question. On the pod there is no staff alert, only the `red` column | Signed content, revision 21 |
+| ICD lists | Importing ICD-10 and ICD-11 lists, replacing a list, and the ICD-10 to ICD-11 map are done from the admin panel. Until the owner's lists arrive the work continues with the lists that are openly published | RB-28 |
+| The pod | A GPU pod under the owner's control, root available. We create the database objects from scratch, so our login owns the tables. The C library is detected at install time | `onvizitctl preflight`, `onvizitctl migrate`, health checks `libc` and `database.owner` |
+| Clinician and pharmacist sittings | Approved, recorded by role: the examination-form map, the closed word lists of the grounding check, and the ICD items | `docs/review/onprem-signoff-2026-12-19.md`; the ICD items with the ICD tables |
+| How long research recordings are kept | 10 years | `research.retention_days` = 3650 |
+| Merged branches | Head branches are deleted automatically on merge | Repository setting |
+
+Still supplied by the owner or the hospital. Each line says what waits for it and what runs meanwhile:
+
+1. **Speech services** (speech to text and text to speech): address, request and response shape, and whether
+   speech to text takes audio while the patient is still speaking. Waits: real voice on the pod. Meanwhile: both
+   known shapes are built, the pod runs in commissioning mode with typing and the built-in stand-ins.
+2. **Appointment service**: address, key, field names, and one test identity per test persona plus one for the
+   wrong-number case. Waits: real identity lookup and the acceptance round. Meanwhile: the stand-in adapter; a
+   production start is refused while it is the stand-in.
+3. **National ICD-10 list**: the export the hospital uses, which edition its diagnosis field checks against, and a
+   written permission to carry the list on the pod. Waits: the ICD-10 half of the suggestion lane. Meanwhile: the
+   ICD-11 half and the map are built from the openly published files, and the list can be imported from the admin
+   panel the day it arrives.
+4. **Legal basis for research recordings**, stated by the hospital as data controller, and its retention periods
+   for pre-visit rows and backups. Waits: research capture. Meanwhile: capture stays off; rows are kept.
+5. **Kiosk browser and its version.** Waits: the last check of the microphone and the session cookie on the real
+   browser. Meanwhile: tested on a current Chromium build.
+6. **Mascot**: the owner's OK on the second set of clips and the credits for the lip-sync render. Waits: the
+   pre-move render. Meanwhile: no spend.
+7. **One old remote branch** (`claude/rb-26-field-map`) still holds clear-text strings in its history and can
+   only be deleted by the owner.
