@@ -83,7 +83,10 @@ class Booth(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap]:
     numbers = [free_port(), free_port()]
-    ports = {"booth_port = 8443": f"booth_port = {numbers[0]}", "admin_port = 8444": f"admin_port = {numbers[1]}"}
+    ports = {
+        "booth_port = 8443": f"booth_port = {numbers[0]}",
+        "admin_port = 8444": f"admin_port = {numbers[1]}",
+    }
     servers = [http.server.ThreadingHTTPServer(("127.0.0.1", p), Booth) for p in numbers]
     for s in servers:
         threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -98,7 +101,9 @@ def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap
 
 def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, capsys: Any) -> None:
     seen: list[str] = []
-    rows = acceptance.run(pod, {"kardiyoloji": {"tc": TC}}, lambda sid: (seen.append(sid), (True, "schema_valid"))[1])
+    rows = acceptance.run(
+        pod, {"kardiyoloji": {"tc": TC}}, lambda sid: (seen.append(sid), (True, "schema_valid"))[1]
+    )
     assert [(r.name, r.ok, r.code) for r in rows] == [
         ("health process.api", True, "ready"),
         ("booth panel", True, "ok"),
@@ -110,8 +115,19 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
     ]
     assert seen == ["S"]
     start = next(b for m, p, b in Booth.calls if p == "/api/v1/booth/sessions")
-    assert start == {"lookup_id": "L", "choice_id": "c1", "confirmed": True, "on_existing": "restart", "language": "tr", "mode": "typed"}
-    assert ("POST", "/api/v1/sessions/S/story/decision", {"decision": "approved", "story_sha256": "a" * 64}) in Booth.calls
+    assert start == {
+        "lookup_id": "L",
+        "choice_id": "c1",
+        "confirmed": True,
+        "on_existing": "restart",
+        "language": "tr",
+        "mode": "typed",
+    }
+    assert (
+        "POST",
+        "/api/v1/sessions/S/story/decision",
+        {"decision": "approved", "story_sha256": "a" * 64},
+    ) in Booth.calls
     assert acceptance.main_output(rows) == 0
     out = capsys.readouterr().out
     assert TC not in out and out.strip().endswith("acceptance: PASS (7/7)")

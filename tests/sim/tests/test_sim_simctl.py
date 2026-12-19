@@ -247,7 +247,7 @@ def test_scripted_and_pod_runs_against_an_instance_address(
 
 
 def test_an_instance_run_skips_what_the_contract_has_not_built() -> None:
-    """Changing one part of a filled row is fixture-only (onprem-v1 section 5.4): pod mode lists it as skipped."""
+    """Changing one part of a filled row is fixture-only (onprem-v1 section 5.4): listed as skipped."""
     kept, skipped = simctl.not_on_instance(load_personas())
     assert skipped == {"returning-changes-one-part": "changing_one_part_not_built"}
     assert "returning-changes-one-part" not in {p.id for p in kept}

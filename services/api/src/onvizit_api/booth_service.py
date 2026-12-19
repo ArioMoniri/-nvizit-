@@ -161,6 +161,7 @@ from onvizit_api import (
     codehash,
     consent,
     eventstore,
+    followups,
     languages,
     list_capture,
     medlog,
@@ -1999,7 +2000,7 @@ class BoothService:
         # read) outside a child pack; should it fail, the session goes on with the signed wording.
         child = await self.optional(None, loaded, "answerer", None, answerer_view.view, self, db, loaded)
         child = child or {"answerer": None, "presentation": None, "parent_check": None, "question": {}}
-        return {
+        out = {
             "session_id": str(loaded.session_id),
             "language": language,
             "screen": screen,
@@ -2042,6 +2043,8 @@ class BoothService:
             "presentation": child["presentation"],
             "parent_check": child["parent_check"],
         }
+        await followups.overlay(self, db, loaded, out)
+        return out
 
     async def render_collected(
         self, db: AsyncSession, loaded: Loaded, pending: list[dict[str, Any]]
@@ -4248,6 +4251,11 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
+        if followups.is_followup(item_id) or followups.pending(loaded) is not None:
+            # RB-41: the model-phrased follow-up on screen comes before the next signed question.
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await followups.answer(self, db, loaded, item_id, value, text, mode, skipped)
+            return await self.finish(db, loaded, *before)
         if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
@@ -4423,7 +4431,15 @@ class BoothService:
             # Sim review r14 M4: a pain gate corrected from "yes" to "no" takes back the answers its
             # module alone opened (a first "no" beside told details leaves them to the end check, P2).
             await self.retract_after_gate(db, loaded, item_id, "gate_no")
-        return await self.finish(db, loaded, *before)
+        state = await self.finish(db, loaded, *before)
+        # RB-41: one model-phrased follow-up to this reply, when the pod allows it; optional, never
+        # waited past its deadline, never in place of a signed question.
+        spec = {**question, "red_flag": self.item_spec(loaded, item_id).get("red_flag")}
+        if not skipped and await self.optional(
+            db, loaded, "followup", False, followups.propose, self, db, loaded, item_id, spec, said
+        ):
+            state = await self.render_state(db, loaded)
+        return state
 
     def _denied_list_parent(
         self,
