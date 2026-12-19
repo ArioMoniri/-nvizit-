@@ -676,9 +676,11 @@ def _told_yes_rejected(loaded: Loaded, item_id: str) -> bool:
     return bool(ids) and all(i in rejected for i in ids)
 
 
-def _told_list(loaded: Loaded, item_id: str) -> bool:
+def _told_list(loaded: Loaded, item_id: str, not_reply_to: str | None = None) -> bool:
     """Sim review r18 C1: was the list ``item_id`` told with a value (any extracted fact)? Sim review r21
-    C7: never by a fact the patient rejected at the end check (a told "kullanabiliyorum" taken back)."""
+    C7: never by a fact the patient rejected at the end check (a told "kullanabiliyorum" taken back). Sim
+    review r22 minor: never by the reply to ``not_reply_to`` itself ("yok düzenli bişey kullanmıyom, dün bi
+    ağrı kesici içtim o kadar": the single dose said with the "no" is no other account of it)."""
     rejected = _rejected_facts(loaded)
     return any(
         isinstance(f, Mapping)
@@ -687,6 +689,9 @@ def _told_list(loaded: Loaded, item_id: str) -> bool:
         and f.get("fact_id") not in rejected
         for e in loaded.events
         if e.type == "facts_extracted"
+        and not (
+            not_reply_to and e.payload.get("origin") == "reply" and e.payload.get("reply_to") == not_reply_to
+        )
         for f in e.payload.get("facts") or []
     )
 
@@ -786,6 +791,19 @@ def _trigger_module_items(
     return sorted(out, key=lambda i: (not pack_items[i].red_flag, list(pack_items).index(i)))
 
 
+def _rule_alerts(loaded: Loaded, trigger_rule: Any, triage: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Sim review r22 C2: the rule-level story pre-alerts (``story_red_flag_alerted`` with a ``rule_id``)
+    whose rule is neither the RED trigger nor fired on confirmed answers: ``rule_id`` and the signed text."""
+    fired = set(triage.get("rules_fired") or ())
+    out: list[dict[str, Any]] = []
+    for e in loaded.events:
+        rule = e.payload.get("rule_id") if e.type == "story_red_flag_alerted" else None
+        if rule and rule != trigger_rule and rule not in fired and e.payload.get("text_tr"):
+            if all(a["rule_id"] != rule for a in out):
+                out.append({"rule_id": rule, "text_tr": str(e.payload["text_tr"])})
+    return out
+
+
 def _predicate_ids(p: Any) -> set[str]:
     out: set[str] = set()
     if p is None:
@@ -832,6 +850,11 @@ async def handoff(
                 for i in found.get("item_ids") or []
             ],
             "module_items": [_entry(shown[i]) for i in _trigger_module_items(svc, dept, found, shown)],
+            # Sim review r22 C2: a RED rule the told facts would fire, pre-alerted in the story
+            # (``story_red_flag_alerted`` with a ``rule_id``, its signed "Doğrulanmamış kırmızı bayrak
+            # (hikâyeden): …" text), stays beside the trigger while that rule has not fired on confirmed
+            # answers ("Kan sulandırıcı …; Düşme …" beside a RED on the vomiting). Data only.
+            "story_alerts": _rule_alerts(loaded, found.get("rule_id"), to_plain(get(state, "triage")) or {}),
         }
 
     # Red-flag mentions in the story: alerts in the words, "yes" extracted for a red-flag item.
@@ -883,7 +906,9 @@ async def handoff(
                     "text_tr": CONFLICT_TEXT_TR,
                 }
             )
-    if (answers.get("current_medicines") or {}).get("value") == "no" and _told_list(loaded, "medicine_list"):
+    if (answers.get("current_medicines") or {}).get("value") == "no" and _told_list(
+        loaded, "medicine_list", not_reply_to="current_medicines"
+    ):
         # Sim review r18 C1: medicines told ("kalp için kumadin içiyorum") beside a "no" to regular use.
         conflicts.append(
             {
@@ -1145,6 +1170,8 @@ def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
         if n > 0 or row.get("item_id") not in ids:
             said = f"{row.get('label_tr') or row.get('item_id')} — {said}"
         parts.append(said)
+    # Sim review r22 C2: a rule-level story pre-alert not (yet) confirmed, beside the trigger.
+    parts += [str(a["text_tr"]) for a in trigger.get("story_alerts") or [] if isinstance(a, Mapping)]
     episode = next(
         (
             str(r["episode_tr"])

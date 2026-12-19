@@ -10,9 +10,12 @@ its signed text. It lives here rather than in the packs so that no signed pack o
 edited; the API copies the plan into the ``red_core_started`` event, so replay never reads this file
 (P15) and a later change of the list never changes an old log.
 
-There is no anticoagulant/antiplatelet item in any pack yet: such medicines are named in the medicine
-list (and flagged for staff by the S4 bleeding-risk line). Add its id to the medicines slots once a
-signed item exists.
+A blood thinner has no question of its own: the staff-only ``on_blood_thinner`` (common pack, pack
+revision 16) is derived from the medicine list answer (``derived_from: medicine_list``), so it is never a
+core slot. Sim review r22 C2: where a told medicine list names a blood thinner and the department's RED
+rules or staff lines read ``on_blood_thinner`` (ortopedi ``r_anticoag_head_strike``,
+``d_anticoag_head_strike``), the API asks the medicine slots right after age and does not pass the told
+list over (:func:`red_core_plan`, :func:`red_core_skip_told`), so the list answer confirms the marker.
 """
 
 from __future__ import annotations
@@ -26,7 +29,11 @@ __all__ = [
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_SLOTS",
     "RED_CORE_TOLD_LISTS",
+    "RED_CORE_THINNER_SLOTS",
+    "reads_blood_thinner",
+    "predicate_items",
     "red_core_plan",
+    "red_core_skip_told",
 ]
 
 #: Ordered slots; a slot holds alternatives (the first one the pack has is asked, and the slot is done
@@ -66,6 +73,11 @@ RED_CORE_TOLD_LISTS: tuple[str, ...] = ("allergy_list", "medicine_list", "chroni
 #: (the medicine list answered before RED: the patient takes medicines; never asked again). Copied into
 #: ``red_core_started`` (``skip_listed``) so an older log replays as it was (P15).
 RED_CORE_LISTED: dict[str, str] = {"current_medicines": "medicine_list"}
+#: Sim review r22 C2: the slots asked right after age when a told medicine list names a blood thinner
+#: (the regular-medicine gate opens the list's module; the list answer sets ``on_blood_thinner``).
+RED_CORE_THINNER_SLOTS: tuple[str, ...] = ("current_medicines", "medicine_list")
+#: The derived staff-only marker a told blood thinner confirms (common pack).
+_THINNER = "on_blood_thinner"
 #: At most this many core questions are answered (told facts confirmed count too).
 RED_CORE_MAX_QUESTIONS = 6
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over
@@ -73,12 +85,43 @@ RED_CORE_MAX_QUESTIONS = 6
 RED_CORE_END_REASONS = ("patient_stop", "staff_arrived", "time_limit")
 
 
-def red_core_plan(pack: Any) -> list[list[str]]:
+def predicate_items(p: Any) -> set[str]:
+    """The item ids a pack predicate reads (``all``/``any``/``not`` walked)."""
+    if p is None:
+        return set()
+    found = {p.item} if getattr(p, "item", None) is not None else set()
+    for sub in (getattr(p, "all_", None) or []) + (getattr(p, "any_", None) or []):
+        found |= predicate_items(sub)
+    return found | predicate_items(getattr(p, "not_", None))
+
+
+def reads_blood_thinner(pack: Any) -> bool:
+    """Sim review r22 C2: does a RED rule or a staff line ("Doktor dikkatine") of the pack read the derived
+    blood-thinner marker?"""
+    whens = [r.when for r in getattr(pack, "red_rules", ()) or ()]
+    whens += [line.when for line in getattr(pack, "staff_lines", ()) or ()]
+    return any(_THINNER in predicate_items(w) for w in whens)
+
+
+def red_core_skip_told(blood_thinner_told: bool = False) -> list[str]:
+    """The told items the core passes over (``red_core_started.skip_told``). Sim review r22 C2: never the
+    medicine list while it names a blood thinner a RED rule or staff line reads (``blood_thinner_told``,
+    decided by the API with the signed lexicon): the list answer confirms ``on_blood_thinner``."""
+    return [i for i in RED_CORE_TOLD_LISTS if not (blood_thinner_told and i == "medicine_list")]
+
+
+def red_core_plan(pack: Any, blood_thinner_told: bool = False) -> list[list[str]]:
     """The core slots this pack can ask: its own items only, never a red flag (but a department slot's)
-    or a derived item."""
+    or a derived item. Sim review r22 C2: with ``blood_thinner_told`` (a told medicine list names a blood
+    thinner and :func:`reads_blood_thinner`) the medicine slots come right after age."""
     own = RED_CORE_DEPARTMENT_SLOTS.get(str(getattr(pack, "department_code", "") or ""), ())
-    slots = [(s, False) for s in RED_CORE_SLOTS[:2]] + [(s, True) for s in own]
-    slots += [(s, False) for s in RED_CORE_SLOTS[2:]]
+    common = list(RED_CORE_SLOTS)
+    if blood_thinner_told and reads_blood_thinner(pack):
+        meds = [s for s in common if any(i in RED_CORE_THINNER_SLOTS for i in s)]
+        common = [common[0], *meds, *(s for s in common[1:] if s not in meds)]
+    split = common.index(RED_CORE_SLOTS[1]) + 1
+    slots = [(s, False) for s in common[:split]] + [(s, True) for s in own]
+    slots += [(s, False) for s in common[split:]]
     out: list[list[str]] = []
     for slot, flags_ok in slots:
         kept = [

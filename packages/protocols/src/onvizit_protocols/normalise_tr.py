@@ -38,9 +38,11 @@ from typing import Any
 __all__ = [
     "build_lexicon",
     "collapse_repeats",
+    "cue_forms",
     "dedupe_fragments",
     "fragment_key",
     "normalise_tr",
+    "progressive_stem",
     "respell_folded",
 ]
 
@@ -834,6 +836,60 @@ def normalise_tr(text: str) -> str:
         previous_out = new
     out.append(text[pos:])
     return "".join(out)
+
+
+def progressive_stem(word: str) -> str | None:
+    """Sim review r22 C1: the folded stem of the progressive ("vuruyo", which "vuruyor", "vuruyo" and
+    "vuruyorum" start with) of a folded participle "-(y)an/-(y)en" on a known verb root ("vuran" →
+    "vuruyo", "terleyen" → "terliyo", "agriyan" → "agriyo"), or of a known verb root ending in a/e
+    whose vowel the progressive changes ("terle" → "terliyo"); None for any other word. For matching a
+    signed cue only: never shown, never a negative ("vurmayan" has no known root)."""
+    verbs = _tables()[2]
+    if len(word) >= 4 and word[-1] in "ae" and word in verbs:
+        return word[:-1] + _folded_high(word[:-1]) + "yo"
+    if len(word) > 4 and word.endswith(("yan", "yen")) and word[-4] in _VOWELS:
+        root = word[:-3]
+        if root in verbs:
+            if root[-1] in "ae":
+                return root[:-1] + _folded_high(root[:-1]) + "yo"
+            return root + "yo"
+    if len(word) > 4 and word.endswith(("an", "en")) and word[-3] not in _VOWELS:
+        root = word[:-2]
+        if root in verbs:
+            return root + _folded_high(root) + "yo"
+    return None
+
+
+#: A folded cue word in the written progressive ("sacmaliyor", "istemiyorum"): its spoken forms
+#: ("sacmaliyo", "istemiyom") start with the word up to "yo".
+_CUE_PROGRESSIVE = re.compile(r"^(\w+[iu]yo)r(?:um|uz|sun)?$")
+
+
+@cache
+def cue_forms(phrase: tuple[str, ...]) -> tuple[tuple[str, ...], ...]:
+    """Sim review r22 C1: a signed cue phrase (folded word stems) and the forms of it that a story says
+    in the same words: a written progressive in its spoken stem ("sacmaliyor" → "sacmaliyo", which
+    "sacmaliyo", "sacmaliyom" and "sacmaliyor" start with), a participle or a/e verb root in its
+    progressive (``progressive_stem``: "kasiga vuran" → "kasiga vuruyo", "terle" → "terliyo") and a stem
+    ending in the soft "d" in its hard "t" ("kaybed" → "kaybet": "kaybettim"). For the story alerts and
+    hypothesis cues only, never a deny cue. The phrase itself comes first."""
+    out = [phrase]
+
+    def add(alt: tuple[str, ...]) -> None:
+        if alt not in out:
+            out.append(alt)
+
+    spoken = tuple(m.group(1) if (m := _CUE_PROGRESSIVE.match(w)) else w for w in phrase)
+    add(spoken)
+    add(tuple(progressive_stem(w) or w for w in spoken))
+    add(tuple(w[:-1] + "t" if len(w) >= 5 and w.endswith("ed") else w for w in phrase))
+    return tuple(out)
+
+
+def _folded_high(root: str) -> str:
+    """The folded high vowel of the progressive after ``root`` (folded): "u" after o/u, else "i"."""
+    last = next((c for c in reversed(root) if c in "aeiou"), "i")
+    return "u" if last in "ou" else "i"
 
 
 #: Words and numbers of a fragment ("3 gündür" and "5 gündür" are different fragments).

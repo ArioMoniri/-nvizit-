@@ -103,8 +103,10 @@ from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_LISTED,
     RED_CORE_MAX_QUESTIONS,
-    RED_CORE_TOLD_LISTS,
+    predicate_items,
+    reads_blood_thinner,
     red_core_plan,
+    red_core_skip_told,
 )
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
@@ -725,14 +727,17 @@ class BoothService:
             if any(e.type == "red_acknowledged" for e in loaded.events):
                 return  # staff already took over (an old session resumed): straight to the RED screen
             pack = self.s.registry.pack(department_code(state))
+            # Sim review r22 C2: a told medicine list naming a blood thinner a RED rule or staff line reads
+            # is asked right after age, never passed over, so its answer confirms ``on_blood_thinner``.
+            thinner = reads_blood_thinner(pack) and await self._told_blood_thinner(db, loaded)
             await self.append(
                 db,
                 loaded,
                 "red_core_started",
                 {
-                    "slots": red_core_plan(pack),
+                    "slots": red_core_plan(pack, thinner),
                     "max_questions": RED_CORE_MAX_QUESTIONS,
-                    "skip_told": list(RED_CORE_TOLD_LISTS),
+                    "skip_told": red_core_skip_told(thinner),
                     "skip_listed": dict(RED_CORE_LISTED),
                 },
             )
@@ -775,6 +780,11 @@ class BoothService:
                 payload = {"item_id": item, "chosen_by": "red_core"}
                 await self.append(db, loaded, "question_presented", payload)
             return
+        if get(loaded.state, "screen") == "confirm" and not get(loaded.state, "final_check"):
+            # Sim review r22 minor: a red-flag screen a told blood thinner opens comes before the end check.
+            await self.optional(
+                db, loaded, "thinner_screen_check", None, self._thinner_screen_check, db, loaded
+            )
         if get(loaded.state, "screen") != "question" or loaded.outstanding_question():
             return
         # Sim review r11 (C1): the pick (hidden differential, decision model, site question, ranker) is
@@ -1357,25 +1367,13 @@ class BoothService:
             reads = "on_blood_thinner" in red_rule_inputs(pack)
         except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
             return False
-        if not reads or self.lexicons is None:
+        if not reads or not await self._told_blood_thinner(db, loaded):
             return False
         pending = [
             f
             for f in to_plain(get(loaded.state, "pending_confirmations")) or []
             if isinstance(f, Mapping) and not f.get("conflict")
         ]
-        thinner = False
-        for f in pending:
-            if list_capture.list_kind(str(f.get("item_id"))) != "medicines":
-                continue
-            text = await self.s.vault.resolve_refs(db, f.get("value"))
-            if isinstance(text, str) and any(
-                e.ingredient and e.drug_class in mc.BLOOD_THINNER_CLASSES
-                for e in parse_medicines(text, self.lexicons)
-            ):
-                thinner = True
-        if not thinner:
-            return False
         asked = False
         for item_id in ("current_medicines", "medicine_list"):
             told = any(str(f.get("item_id")) == item_id for f in pending)
@@ -1385,6 +1383,65 @@ class BoothService:
                 )
                 asked = True
         return asked
+
+    async def _thinner_screen_check(self, db: AsyncSession, loaded: Loaded) -> None:
+        """Sim review r22 minor (P6: the bleeding question after the end check): before the end check
+        begins, a told medicine list naming a blood thinner, where a pack trigger over the derived
+        ``on_blood_thinner`` opens a module that holds a red flag not yet answered (the signed bleeding
+        screen, common ``t_bleeding_screen``), is put to the patient now (``told_check_requested``, reason
+        ``blood_thinner``): its answer sets the marker and the red flag is asked before the end check.
+        Planning only (P2). Once per item."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        if "on_blood_thinner" in answers or not hasattr(pack, "triggers"):
+            return
+        modules = {
+            m
+            for t in pack.triggers
+            if "on_blood_thinner" in predicate_items(t.when)
+            for m in t.activate_modules
+        }
+        if not any(i.module in modules and i.red_flag and i.id not in answers for i in pack.items.values()):
+            return
+        if not await self._told_blood_thinner(db, loaded):
+            return
+        requested = {e.payload.get("item_id") for e in loaded.events if e.type == "told_check_requested"}
+        told = {
+            str(f.get("item_id"))
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+            if isinstance(f, Mapping) and not f.get("conflict")
+        }
+        for item_id in ("current_medicines", "medicine_list"):
+            if (
+                item_id in told
+                and item_id not in requested
+                and item_id not in answers
+                and item_id in pack.items
+            ):
+                await self.append(
+                    db, loaded, "told_check_requested", {"item_id": item_id, "reason": "blood_thinner"}
+                )
+
+    async def _told_blood_thinner(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Does a told (pending, not conflicting) medicine list name a blood thinner the signed lexicon reads
+        (``mc.BLOOD_THINNER_CLASSES``)? Never once the list is answered (the answer sets the marker)."""
+        if self.lexicons is None:
+            return False
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        for f in to_plain(get(loaded.state, "pending_confirmations")) or []:
+            item_id = str(f.get("item_id")) if isinstance(f, Mapping) else ""
+            if f.get("conflict") or list_capture.list_kind(item_id) != "medicines" or item_id in answers:
+                continue
+            text = await self.s.vault.resolve_refs(db, f.get("value"))
+            if isinstance(text, str) and any(
+                e.ingredient and e.drug_class in mc.BLOOD_THINNER_CLASSES
+                for e in parse_medicines(text, self.lexicons)
+            ):
+                return True
+        return False
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
@@ -3734,6 +3791,10 @@ class BoothService:
             if exact == "unknown" and value_fits(spec, exact):
                 return EditReading(exact)
             choice = read_choice_edit(terms, previous, text)
+            if choice.ambiguous:
+                # Sim review r22 C8: one compound read as two new options ("kol bileği"): never committed;
+                # the fact stays pending and is shown again as a check (``needs_clarification``).
+                return EditReading(None, choice.unmatched)
             codes = choice.codes if choice.codes and value_fits(spec, choice.codes) else None
             if codes is None and value_fits(spec, exact):
                 codes = exact
