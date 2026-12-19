@@ -12,6 +12,14 @@ illustrative and are **not** checked against any edition. A service refuses to m
 marked synthetic (`ONVIZIT_ICD_ALLOW_SYNTHETIC=true` lifts that for development only), and
 `GET /internal/icd/status` never reports `can_enable: true` for them, so they cannot reach a doctor.
 
+## What is open and what is not
+
+`SOURCES.md` says which file comes from where, under which terms, and gives the one command that builds a
+real table directory. In short: the WHO ICD-11 list with Turkish titles is committed under
+`who-icd11-mms-2026-01/` (CC BY-ND 3.0 IGO: code, title and URI stay together, with attribution); the ICD-10
+list with Turkish titles is supplied by the hospital at install time; the WHO map is fetched, not committed;
+`side/` is this project's own list of categories that ask for a side.
+
 ## What the owner must supply
 
 1. **The ICD-10 list the hospital system accepts**: the edition its diagnosis field validates against, with
@@ -29,6 +37,9 @@ marked synthetic (`ONVIZIT_ICD_ALLOW_SYNTHETIC=true` lifts that for development 
 The lists may be CSV or TSV with a header; any column names (they are mapped on the command line).
 
 ## Building the tables
+
+From published source files, `scripts/fetch_icd_sources.py tables` does all of it in one step (see
+`SOURCES.md`). From lists that are already one row per code:
 
 ```
 uv run python scripts/build_icd_tables.py \
@@ -51,6 +62,8 @@ without a restart.
 `MANIFEST.json`: `format` (1), `synthetic`, and per file its name, sha256 and row count; for the two code
 tables also `edition`, `source` and `symptom_chapters` (the sign and symptom chapters: `18` of ICD-10, `21`
 of ICD-11).
+`attachments` (optional) pins files that travel with the tables: the ICD-11 URI list, the notice and
+the licence copy. `MANIFEST.template.json` shows every field.
 
 `icd10.tsv`, `icd11.tsv` (UTF-8, tab-separated, one header line):
 

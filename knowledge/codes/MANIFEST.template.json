@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "synthetic": false,
+  "tables": {
+    "icd10": {
+      "file": "icd10.tsv",
+      "edition": "<the ICD-10 edition the hospital's diagnosis field accepts>",
+      "source": "<publisher>; <release>; <URL>; fetched <YYYY-MM-DD>; licence <licence or the written permission>; permission: <where it is on record>",
+      "sha256": "<written by the build>",
+      "rows": "<written by the build>",
+      "symptom_chapters": [
+        "18"
+      ]
+    },
+    "icd11": {
+      "file": "icd11.tsv",
+      "edition": "ICD-11 MMS 2026-01 (WHO, Türkçe)",
+      "source": "World Health Organization; ICD-11 for Mortality and Morbidity Statistics (MMS), Turkish titles; release <stamp of the file>; https://icdcdn.who.int/static/releasefiles/2026-01/SimpleTabulation-ICD-11-MMS-tr.zip; fetched <YYYY-MM-DD>; licence CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf); <what was added and does not originate from WHO>",
+      "sha256": "<written by the build>",
+      "rows": "<written by the build>",
+      "symptom_chapters": [
+        "21"
+      ]
+    },
+    "map_10_11": {
+      "file": "map_10_11.tsv",
+      "sha256": "<written by the build>",
+      "rows": "<written by the build>"
+    }
+  },
+  "attachments": [
+    {
+      "file": "icd11_uri.tsv",
+      "sha256": "<written by the build>"
+    },
+    {
+      "file": "NOTICE.md",
+      "sha256": "<written by the build>"
+    },
+    {
+      "file": "icd11-license.pdf",
+      "sha256": "<written by the build>"
+    }
+  ]
+}
