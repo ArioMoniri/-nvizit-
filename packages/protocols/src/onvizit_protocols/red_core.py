@@ -33,6 +33,7 @@ __all__ = [
     "RED_CORE_THINNER_SLOTS",
     "reads_blood_thinner",
     "predicate_items",
+    "thinner_rule_open",
     "red_core_flag_slots",
     "red_core_plan",
     "red_core_skip_told",
@@ -71,7 +72,9 @@ RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
 #: ``fall_head_strike``): each asked with its signed text; a "yes" only adds the RED rule it fires. Kept
 #: apart from the signed department slots above (sign-off items); the plan goes into
 #: ``red_core_started`` like every slot, with its red flags named (``flag_slots``), so replay never
-#: reads this file (P15).
+#: reads this file (P15). Second review: with the head strike confirmed and the blood thinner not yet
+#: known, the medicine slots lead (:func:`thinner_rule_open`), so the follow-ups never push the input of
+#: ``r_anticoag_head_strike`` past :data:`RED_CORE_MAX_QUESTIONS`.
 RED_CORE_FOLLOW_UP_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "ortopedi": (("head_injury_vomiting",), ("head_injury_loc",), ("head_injury_drowsy",)),
 }
@@ -114,6 +117,19 @@ def reads_blood_thinner(pack: Any) -> bool:
     whens = [r.when for r in getattr(pack, "red_rules", ()) or ()]
     whens += [line.when for line in getattr(pack, "staff_lines", ()) or ()]
     return any(_THINNER in predicate_items(w) for w in whens)
+
+
+def thinner_rule_open(pack: Any, yes_items: set[str]) -> bool:
+    """Sim review r23 M6 (second review): is a RED rule that reads the blood-thinner marker one answer
+    away, its other input already a "yes" (``yes_items``: the items answered "yes"; ortopedi
+    ``r_anticoag_head_strike`` after a confirmed ``fall_head_strike``)? Then the medicine slots must stay
+    inside the core's question limit: the API plans them right after age, as for a told blood thinner
+    (:func:`red_core_plan` ``blood_thinner_told``), ahead of the follow-up slots."""
+    for rule in getattr(pack, "red_rules", ()) or ():
+        reads = predicate_items(rule.when)
+        if _THINNER in reads and (reads - {_THINNER}) & yes_items:
+            return True
+    return False
 
 
 def red_core_skip_told(blood_thinner_told: bool = False) -> list[str]:

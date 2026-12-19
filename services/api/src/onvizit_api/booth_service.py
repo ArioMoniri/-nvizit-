@@ -108,6 +108,7 @@ from onvizit_protocols.red_core import (
     red_core_flag_slots,
     red_core_plan,
     red_core_skip_told,
+    thinner_rule_open,
 )
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
@@ -743,7 +744,16 @@ class BoothService:
             thinner = reads_blood_thinner(pack) and await self._told_blood_thinner(db, loaded)
             # Sim review r23 M6: with the follow-up slots of the RED itself (ortopedi's head-injury red
             # flags after a confirmed head strike); the plan's red flags are named for the engine.
-            plan = red_core_plan(pack, thinner, follow_ups=True)
+            # Second review: a head strike confirmed and the blood thinner not yet known: the medicine
+            # slots lead too (after age), so the follow-ups never push them past the question limit
+            # (``r_anticoag_head_strike`` reads the list's marker). ``skip_told`` is unchanged.
+            answered = to_plain(get(state, "answers")) or {}
+            said_yes = {
+                str(k)
+                for k, v in answered.items()
+                if (v.get("value") if isinstance(v, Mapping) else v) == "yes"
+            }
+            plan = red_core_plan(pack, thinner or thinner_rule_open(pack, said_yes), follow_ups=True)
             await self.append(
                 db,
                 loaded,
@@ -1103,10 +1113,6 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
-            await self.append(db, loaded, "item_covered", payload)
-        # Sim review r23 M11: "Şu anda ağrı: Hayır" answered: the worst-severity follow-up is not asked.
-        for item_id, by in no_pain_covers(pack, loaded.state, PAIN_NOW_ITEM):
-            payload = {"item_id": item_id, "by": list(by), "rule": "code:no_pain"}
             await self.append(db, loaded, "item_covered", payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
@@ -4645,7 +4651,8 @@ class BoothService:
         own rules (``reply_facts_from_text``, no model: nothing may slow the core) and kept as pending
         reply facts (P2: never an answer, never triage), which the staff handoff lists as "Hasta anlattı
         (doğrulanmadı)". Any item of the pack that is no red flag, not derived, not answered, skipped,
-        told or on screen; the reply itself stays with the answered item for staff (its residue)."""
+        told or on screen (and, for a list question or its opener, no other list or opener); the reply
+        itself stays with the answered item for staff (its residue)."""
         validate = getattr(self.s.engine, "validate_answer", None)
         dept = department_code(loaded.state)
         if not callable(validate) or not dept or get(loaded.state, "red") is None or not text.strip():
@@ -4655,6 +4662,11 @@ class BoothService:
         taken = set(answers) | set(to_plain(get(state, "skipped")) or [])
         taken |= {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
         taken |= {answered, loaded.outstanding_question(), loaded.current_question()}
+        lists = set(LIST_OPENERS) | set(LIST_OPENERS.values())
+        if answered in lists:
+            # Second review: a list reply (or its opener's) is never read as another list ("penisilin" to
+            # the allergy list is no told medicine list, though the lexicon knows it as a medicine).
+            taken |= lists
         specs = [
             c
             for c in catalogue(self.s.registry, dept, [])
@@ -4681,10 +4693,10 @@ class BoothService:
 
     async def _no_pain_cover(self, db: AsyncSession, loaded: Loaded, by: str) -> None:
         """Sim review r23 M11: the worst-severity follow-up (``severity_worst``) is covered once the
-        patient said there is no pain: in the words of the severity reply, or with "Şu anda ağrı"
-        answered "no" (:func:`no_pain_covers`). An ``item_covered`` event (rule ``code:no_pain``), so
-        replay never reads this code (P15); the engine refuses an item a RED or YELLOW rule reads (the
-        colic rule's input in uroloji is still asked), a red flag, or one answered, told or on screen."""
+        patient said there is no pain in the words of the severity reply (:func:`no_pain_covers`). An
+        ``item_covered`` event (rule ``code:no_pain``), so replay never reads this code (P15); the engine
+        refuses an item a RED or YELLOW rule reads (the colic rule's input in uroloji is still asked), a
+        red flag, or one answered, told or on screen."""
         try:
             pack = self.s.registry.pack(department_code(loaded.state))
         except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
@@ -5161,6 +5173,16 @@ class BoothService:
         # Sim review r15 M8: the question was put as the told check ("Anlattığınıza göre: …: Evet. Doğru
         # mu?") and the reply reads exactly the told value: that reply is the patient's explicit
         # confirmation (P2), so no second "Yani …, doğru mu?" and no red-flag re-ask with its options.
+        # Second review (M8): the gate put as the check of the told medicine list ("Anlattığınıza göre:
+        # Kullanılan ilaçlar: Coumadin. Doğru mu?"): a "no" with words denies the named list, not medicine
+        # use ("yok coumadin degil xarelto", "hayır yanlış"), so no reading of it, from any lane, is the
+        # gate's "Hayır"; the medicines the words name are still read (``list_reply`` below).
+        told_declined = False
+        if question.get("told_list_gate") and list_check_declined(text, self.lexicons):
+            kept = [c for c in out if c.get("code") != "no"]
+            told_declined, out = len(kept) != len(out), kept
+            if told_declined and not out:
+                source = "rules"
         told_confirmed = told_check_confirmed(question, spec, out, intent, abstain, correction, stt_unsure)
         if told_confirmed:
             for c in out:
@@ -5180,7 +5202,7 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent or abstain or correction else "none",
+            "source": source if out or intent or abstain or correction or told_declined else "none",
             # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
             "abstain": abstain,
             # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
@@ -5189,6 +5211,9 @@ class BoothService:
             "told_check": told_check,
             # Sim review r15 M8: the reply confirms the told value the question was put as a check of.
             "told_confirmed": told_confirmed,
+            # Second review (M8): a "no" with words to the gate shown as the told-list check: not the
+            # gate's "no"; the booth asks the gate's own question.
+            "told_declined": told_declined,
             # A correction of the question's premise (``intent: "premise_denied"``): skip or ask again.
             "premise": premise,
             # The reply in standard written form, to show or read back instead of the raw typing.
@@ -6739,47 +6764,65 @@ def bounded_reasoning(raw: Any) -> Any:
     return None
 
 
-#: Sim review r23 M11: the severity question, its worst-severity follow-up and the generic "a pain now".
+#: Sim review r23 M11: the worst-severity follow-up of the severity question.
 SEVERITY_WORST_ITEM = "severity_worst"
-PAIN_NOW_ITEM = "pain_present"
 #: Words a clause may hold before its pain denial ("ya ağrım yok ki", "ne şiddeti ya ağrı yok").
 _NO_PAIN_LEAD = frozenset(
     {"ya", "yok", "hayir", "yoo", "benim", "hic", "ne", "siddeti", "siddet", "ki", "yani"}
 )
+#: Filler a clause may hold after the denial ("ağrım yok ki"); any other word there cancels it.
+_NO_PAIN_TAIL = frozenset({"ki", "ya", "yani", "valla", "vallahi", "hic"})
 _NO_PAIN_NOUN = re.compile(r"^agri(?:m|si|sim)?$")
 _NO_PAIN_VERB = re.compile(r"^agrimiyo\w*$")
-_PAIN_SAID = re.compile(r"\bagri(?:yo\w*|di\w*|\w*\s+var)\b|\bsanci\w*\s+var\b")
+#: A word of pain or of a pain-like complaint: in a clause that is no denial, it cancels the denial.
+_PAIN_WORD = re.compile(
+    r"\b(?:agri|sanci|sizi|sizla|sizli|zonkl|yaniyo|yanma|batiyo|batma|aciyo|acidi)\w*|\bac[iı](?:m|si)?\b"
+)
 
 
 def no_pain_said(text: str) -> bool:
     """Sim review r23 M11: the reply says there is no pain at all, as its own clause: "ağrım yok ki. ama
-    çok korkuyorum, 10", "ne şiddeti ya ağrı yok", "hiç ağrımıyor". Conservative: nothing but filler
-    before the denial in its clause (never "karın ağrım yok", "gece ağrı yok": a site or a time scopes
-    it), and no clause that says a pain ("ağrım yok ama başım ağrıyor")."""
-    clauses = [c.split() for c in re.split(r"[.!?,;\n]+", fold(text))]
+    çok korkuyorum, 10", "ne şiddeti ya ağrı yok", "hiç ağrımıyor". Conservative on both sides of the
+    denial: nothing but filler before it in its clause (never "karın ağrım yok", "gece ağrı yok": a site
+    or a time scopes it) and nothing but filler after it (second review: never "ağrım yok değil",
+    "ağrım yok şu an", "ağrım yok ilacı alınca", "ağrım yok ama çok sızlıyor", "ağrı yok mu diyorsun var
+    tabi"), and no other clause with a word of pain ("ağrım yok ama başım ağrıyor", "ağrı yok, sancı
+    çok")."""
     denied = False
-    for words in clauses:
+    for words in (c.split() for c in re.split(r"[.!?,;\n]+", fold(text))):
         k = next((n for n, w in enumerate(words) if _NO_PAIN_NOUN.match(w) or _NO_PAIN_VERB.match(w)), None)
-        if k is None or not all(x in _NO_PAIN_LEAD for x in words[:k]):
+        if k is None:
+            if _PAIN_WORD.search(" ".join(words)):
+                return False
             continue
         rest = [x for x in words[k + 1 :] if x != "hic"]
-        if _NO_PAIN_VERB.match(words[k]) or rest[:1] == ["yok"]:
+        verb = bool(_NO_PAIN_VERB.match(words[k]))
+        tail = rest if verb else rest[1:]
+        if (
+            all(x in _NO_PAIN_LEAD for x in words[:k])
+            and (verb or rest[:1] == ["yok"])
+            and all(x in _NO_PAIN_TAIL for x in tail)
+        ):
             denied = True
-    return denied and not any(_PAIN_SAID.search(" ".join(words)) for words in clauses)
+        else:
+            return False  # a pain said, scoped or qualified: the question is asked
+    return denied
 
 
 def no_pain_covers(pack: Any, state: Any, by: str) -> list[tuple[str, tuple[str, ...]]]:
     """``[(item, by)]``: sim review r23 M11. The worst-severity follow-up (``severity_worst``) is not
-    asked once the patient said there is no pain. ``by``: the answered item that holds that (the
-    severity whose reply denied the pain, checked by the caller; or ``pain_present``, which must be
-    answered "no"). The API writes it as an ``item_covered`` event (P15); the engine refuses a red flag, a
-    derived item or a triage input (P6, P10: uroloji's colic rule reads the item, so it is still asked
-    there). Never over an item answered, told, skipped, waived or on screen; never during the end
-    check or after RED."""
+    asked once the patient said there is no pain. ``by``: the answered severity whose reply denied the
+    pain (checked by the caller). Second review: never from "Şu anda ağrı: Hayır" alone: the signed
+    follow-up asks the complaint's worst moment, not a pain (breathlessness, palpitations). The API
+    writes it as an ``item_covered`` event (P15); the engine refuses a red flag, a derived item or a
+    triage input (P6, P10: uroloji's colic rule reads the item, so it is still asked there). Never
+    over an item answered, told, skipped, waived or on screen; never during the end check or after
+    RED."""
     items = getattr(pack, "items", None)
     if (
         not isinstance(items, Mapping)
         or SEVERITY_WORST_ITEM not in items
+        or by != SEVERITY_ITEM
         or by not in items
         or get(state, "red") is not None
         or get(state, "final_check")
@@ -6789,7 +6832,7 @@ def no_pain_covers(pack: Any, state: Any, by: str) -> list[tuple[str, tuple[str,
     answers = to_plain(get(state, "answers")) or {}
     held = answers.get(by)
     value = held.get("value") if isinstance(held, Mapping) else held
-    if value in (None, "", "unknown") or (by == PAIN_NOW_ITEM and value != "no"):
+    if value in (None, "", "unknown"):
         return []
     reads = {
         i
@@ -6805,6 +6848,25 @@ def no_pain_covers(pack: Any, state: Any, by: str) -> list[tuple[str, tuple[str,
     if SEVERITY_WORST_ITEM in taken or SEVERITY_WORST_ITEM in reads:
         return []
     return [(SEVERITY_WORST_ITEM, (by,))]
+
+
+#: A reply that denies medicine use itself ("yok hiç ilaç kullanmıyorum", "ilaç içmiyorum").
+_NO_MEDICINE_USE = re.compile(r"\b(?:ilac\w*|hap\w*|kullanm[iı]yo\w*|icmiyo\w*|almiyo\w*)\b")
+_LIST_DENIED = re.compile(r"\b(?:degil\w*|yanlis\w*|oyle\s+demedim|demedim)\b")
+
+
+def list_check_declined(text: str, lexicons: Any) -> bool:
+    """Second review (M8): is a reply to the regular-medicine gate, shown as the check of the told list
+    ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?"), a "no" that may deny the named list
+    instead of medicine use? Everything but a bare no (the booth asks the gate's own question on it,
+    then a bare no is its answer) and a plain denial of medicine use that names no medicine and corrects
+    nothing ("yok hiç ilaç kullanmıyorum"). Only meaningful for a reply read as "no"."""
+    if yes_no_reply(text) is not None:
+        return False
+    said = fold(text)
+    if _LIST_DENIED.search(said) or not _NO_MEDICINE_USE.search(said):
+        return True
+    return lexicons is not None and any(e.ingredient for e in parse_medicines(text, lexicons))
 
 
 def added_words(edit: str, before: str) -> str:

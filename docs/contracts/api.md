@@ -767,9 +767,15 @@ safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admi
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|question|partial_option|conflicting_options|mixed_parts|premise_correction|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
 "premise": { "skip": bool, "noted": ["string"] } | null,
-"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
+"entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool, "told_declined": bool,
 "list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
-Maps a free spoken or typed answer to candidate values of the current question; records nothing. A free-text
+Maps a free spoken or typed answer to candidate values of the current question; records nothing.
+`told_declined` (sim review r23 M8): the regular-medicine gate was shown as the check of the told medicine
+list (`question.confirm_tr`: "Anlattığınıza göre: Kullanılan ilaçlar: …. Doğru mu?") and the reply is a
+"no" with words that may deny the named list, not medicine use ("yok coumadin değil xarelto", "hayır
+yanlış"): no `no` candidate is offered (medicines the words name are still read, `list_reply`) and the booth
+asks the gate's own question. A bare no and a plain denial of medicine use that names no medicine ("yok hiç
+ilaç kullanmıyorum") are read as before. A free-text
 medicine list (`medicine_list`, `current_medications`) gets at most one candidate (sim review r8 F11): every
 reading joined in order with the reply's other medicine clauses, `needs_check` when anything was joined; the
 names are in `entries`, never offered as alternative values. The booth

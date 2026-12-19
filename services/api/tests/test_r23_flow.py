@@ -436,3 +436,150 @@ async def test_a_turn_the_model_reads_is_not_queued(gate_app, staff_headers, inf
         await tell(client, sid, text="bacaklarim sisti. iki haftadir")
         [(_, extracted)] = await events(app, sid, "facts_extracted")
         assert "queued" not in extracted, extracted
+
+
+# ------------------------------------------------------------------ second review of the branch
+
+HEAD = ["merdivenden dustum kafami vurdum, bayilmisim bir sure"]
+RH = {
+    "fall_head_strike": "evet",
+    "head_injury_loc": "evet bayildim",
+    "age_years": "70",
+    "sex": "kadinim",
+    "allergies": "evet",
+    "allergy_list": "penisilin",
+    "current_medicines": "evet",
+    "medicine_list": "coumadin",
+}
+
+
+async def test_m6_a_head_strike_red_still_asks_the_medicines_inside_the_core(
+    make_app, staff_headers, inference
+):
+    """Second review: with the head-injury follow-ups ahead of the common slots the core ended (six
+    questions) before the medicine questions, so a blood thinner the story had not named was never asked
+    and ``r_anticoag_head_strike`` no longer fired (on main: asked, the marker "Evet")."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", HEAD)
+        state, _ = await replay(client, sid, state, RH, stop="age_years")
+        assert state["screen"] == "red_core", state["screen"]
+        state, core = await replay(client, sid, state, RH, limit=10)
+        assert "current_medicines" in core and "medicine_list" in core, core
+        # The head-injury flags not yet answered are still asked (first review, P2).
+        assert "head_injury_vomiting" in core and "head_injury_drowsy" in core, core
+        assert core[0] == "age_years" and "sex" in core, core
+        summary = await staff(client, sid, staff_headers)
+        rows = _rows(summary)
+        assert rows["on_blood_thinner"]["value_tr"] == "Evet", rows.get("on_blood_thinner")
+        assert "r_anticoag_head_strike" in summary["triage"]["rules_fired"], summary["triage"]
+
+
+async def test_m6_a_core_list_reply_is_never_told_as_another_list(make_app, staff_headers, inference):
+    """Second review: "penisilin" to the core's allergy list question was kept as a told medicine list
+    ("Kullanılan ilaçlar: Hasta anlattı (doğrulanmadı): penisilin", "Düzenli ilaç: … Evet")."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", ["bacagim buz gibi oldu, morardi"])
+        state, _ = await replay(client, sid, state, {"limb_cold_numb": "evet"}, stop="age_years")
+        assert state["screen"] == "red_core", state["screen"]
+        replies = {"age_years": "60", "sex": "erkek", "allergies": "evet", "allergy_list": "penisilin"}
+        state, core = await replay(client, sid, state, replies, stop="current_medicines")
+        assert core[-1] == "allergy_list", core
+        summary = await staff(client, sid, staff_headers)
+        told = {r["item_id"]: r["value_tr"] for r in summary["handoff"]["told"]}
+        assert "medicine_list" not in told and "current_medicines" not in told, told
+        rows = _rows(summary)
+        assert "penisilin" in rows["allergy_list"]["value_tr"].lower(), rows["allergy_list"]
+        for item in ("medicine_list", "current_medicines"):
+            assert rows.get(item, {}).get("status") != "told_unconfirmed", rows.get(item)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["yok coumadin degil xarelto", "hayir yanlis", "hayır coumadin değil", "yok o degil"],
+)
+async def test_m8_a_no_with_words_to_the_gate_check_is_never_no_medicines(
+    make_app, staff_headers, inference, reply
+):
+    """Second review: the gate is shown as "Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?";
+    a "no" with words denies the named list, not medicine use ("yok coumadin degil xarelto": another
+    anticoagulant). Live on the branch: read as the gate's "Hayır", the list never asked, no RED."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", P2)
+        state, _ = await replay(client, sid, state, R2, stop="current_medicines")
+        assert state["question"]["confirm_tr"] == LIST_CHECK, state["question"]
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers/current_medicines/interpret", json={"text": reply}
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert [c["code"] for c in body["candidates"]] in ([], ["yes"]), body["candidates"]
+        assert body["told_declined"] is True, body
+
+
+@pytest.mark.parametrize("reply", ["yok hic ilac kullanmiyorum", "hayır", "yoo ilac icmiyorum"])
+async def test_m8_a_denial_of_medicine_use_is_still_the_gates_no(make_app, staff_headers, inference, reply):
+    """The gate's own "no" stays readable: a bare no (the web client asks the gate's own question on it
+    before taking it, ``confirmNo``) and a denial of medicine use that names no medicine."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", P2)
+        state, _ = await replay(client, sid, state, R2, stop="current_medicines")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers/current_medicines/interpret", json={"text": reply}
+        )
+        assert r.status_code == 200, r.text
+        assert [c["code"] for c in r.json()["candidates"]] == ["no"], r.json()
+        assert r.json()["told_declined"] is False
+
+
+def test_m8_which_no_declines_the_list_check():
+    from onvizit_api.booth_service import list_check_declined
+
+    for text in (
+        "yok coumadin degil xarelto",
+        "hayir yanlis",
+        "yok o degil",
+        "ilac o degil",
+        "yok oyle demedim",
+    ):
+        assert list_check_declined(text, None), text
+    for text in ("hayır", "yok", "yok hic ilac kullanmiyorum", "hap falan icmiyorum"):
+        assert not list_check_declined(text, None), text
+
+
+def test_m11_words_after_the_denial_cancel_it():
+    """Second review: only the words before the denial were checked."""
+    from onvizit_api.booth_service import no_pain_said
+
+    for text in (
+        "ağrım yok değil, 8",
+        "agri yok mu diyorsun var tabi 9",
+        "ağrım yok şu an, gece çok oluyor 9",
+        "ağrım yok şimdi ama dün 9 du",
+        "agrim yok ilacı alınca, 3",
+        "ağrım yok ama çok sızlıyor 8",
+        "agrim yok ama yaniyor gogsum 8",
+        "ağrı yok, sancı çok 9",
+        "ağrım yok ama sancım çok",
+        "hiç ağrımıyor şimdi, gece 9",
+    ):
+        assert not no_pain_said(text), text
+    for text in ("ağrım yok ki", "agrim yok ki. ama cok korkuyorum, 10", "yok ağrım yok", "ağrım hiç yok, 0"):
+        assert no_pain_said(text), text
+
+
+async def test_m11_a_no_to_pain_now_does_not_cover_the_worst_severity(make_app, staff_headers, inference):
+    """Second review: ``severity_worst`` is the signed "Şikâyetiniz en kötü olduğunda …" (the complaint,
+    not a pain): "Şu anda ağrı: Hayır" alone never drops it (breathlessness, palpitations)."""
+    from onvizit_api.booth_service import no_pain_covers
+
+    app = make_app(decision_model=True)
+    async with client_for(app) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", ["iki gundur nefesim daraliyo"])
+        state, asked = await replay(client, sid, state, {"pain_present": "yok"}, limit=60)
+        covers = [p["item_id"] for _, p in await events(app, sid, "item_covered")]
+        assert "severity_worst" not in covers, covers
+        assert "pain_present" in asked, asked
+        pack = app.state.services.registry.pack("dahiliye")
+        state = {"screen": "question", "answers": {"pain_present": {"value": "no"}}}
+        assert no_pain_covers(pack, state, "pain_present") == []
+        assert no_pain_covers(pack, {"screen": "question", "answers": {"severity": {"value": 3}}}, "severity")

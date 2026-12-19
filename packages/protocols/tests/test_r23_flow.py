@@ -31,6 +31,7 @@ from onvizit_protocols.red_core import (
     RED_CORE_MAX_QUESTIONS,
     red_core_flag_slots,
     red_core_plan,
+    thinner_rule_open,
 )
 
 ENGINE = SessionEngine(REG)
@@ -161,6 +162,46 @@ def test_m6_the_core_asks_the_named_red_flags_after_the_head_strike() -> None:
     # P2 live: age, sex, allergies, chronic illness; the vomiting was never asked.
     assert asked[:5] == ["age_years", "sex", "head_injury_vomiting", "head_injury_loc", "head_injury_drowsy"]
     assert len(asked) == RED_CORE_MAX_QUESTIONS
+
+
+def test_m6_the_medicine_slots_stay_inside_the_limit_after_a_head_strike() -> None:
+    """Second review: the follow-ups ahead of the common slots pushed the medicine questions past the
+    six-question limit, so ``on_blood_thinner`` stayed empty and ``r_anticoag_head_strike`` could not
+    fire. With the rule one answer away (the head strike a "yes") the API plans the medicine slots
+    right after age, as for a told blood thinner."""
+    pack = REG.pack("ortopedi")
+    assert thinner_rule_open(pack, {"fall_head_strike"})
+    assert not thinner_rule_open(pack, {"recent_injury", "severe_bleeding"}) and not thinner_rule_open(
+        pack, set()
+    )
+    assert not thinner_rule_open(REG.pack("dermatoloji"), {"fall_head_strike"})
+    plan = red_core_plan(pack, thinner_rule_open(pack, {"fall_head_strike"}), follow_ups=True)
+    assert plan[:4] == [["age_years"], ["current_medicines"], ["medicine_list"], ["sex"]], plan
+    log = Log().start("ortopedi")
+    log.answer("recent_injury", "yes").answer("fall_head_strike", "yes").answer("severe_bleeding", "yes")
+    log.add(
+        "red_core_started",
+        slots=plan,
+        max_questions=RED_CORE_MAX_QUESTIONS,
+        flag_slots=red_core_flag_slots(pack, plan),
+    )
+    asked = []
+    for _ in range(12):
+        state = ENGINE.replay(log.events)
+        if state.screen != "red_core":
+            break
+        item = state.question["item_id"]
+        asked.append(item)
+        value = {"age_years": 70, "sex": "kadin", "current_medicines": "yes", "medicine_list": "coumadin"}
+        log.answer(item, value.get(item, "no"), chosen_by="red_core")
+    assert asked == [
+        "age_years",
+        "current_medicines",
+        "medicine_list",
+        "sex",
+        "head_injury_vomiting",
+        "head_injury_loc",
+    ], asked
 
 
 def test_m6_a_log_that_names_no_red_flag_replays_as_it_was() -> None:

@@ -141,7 +141,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   budget until the story closes or the model reads it (new event mark, so older logs replay as they
   were). A decision table's alert row that names no red-flag RED-rule input is logged as a warning at
   load (never rejected), and a story-alert eval row can state the item the staff alert must name
-  (`alerted`, new rows only).
+  (`alerted`, new rows only). Second review of the branch: after a confirmed head strike the RED core asks
+  the medicine gate and list right after age (the head-injury follow-ups had pushed them past the
+  six-question limit, so an untold blood thinner was never asked); a core reply to a list question or its
+  opener is never kept as another told list ("penisilin" to the allergy list was shown as a told medicine);
+  a "no" with words to the gate shown as the told-list check is not the gate's "Hayır" (`told_declined` on
+  `/interpret`); the pain denial that skips the worst-severity follow-up also checks the words after it
+  ("ağrım yok değil", "ağrım yok şu an …" are no denial); "Şu anda ağrı: Hayır" alone no longer skips it.
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
