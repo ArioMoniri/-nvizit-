@@ -1724,7 +1724,10 @@ class BoothService:
             # Sim review r23 m9 ("18 of 18" at the end check, then "24 of 24" on the summary): once no
             # question is left, the count at the end check already holds the told facts shown there,
             # as the summary will once they are confirmed. Display only.
+            # With what a told fact states along with it ("3 gündür": the onset, its amount and unit),
+            # which the confirm stores too. A fact the patient then rejects only lowers the count.
             answered += int((to_plain(get(state, "progress")) or {}).get("told") or 0)
+            answered += len(told_related(state))
             total = answered
         dept = department_code(state)
         names = {d["code"]: d for d in departments_list(self.s.registry)}
@@ -6529,6 +6532,25 @@ def stated_label(
     except (KeyError, TypeError, ValueError):
         return None
     return composed if isinstance(composed, str) and composed and composed != shown else None
+
+
+def told_related(state: Any) -> set[str]:
+    """Sim review r23 m9: the items the told facts waiting at the end check state along with their own
+    (``related``: the amount and unit of "3 gündür"), not yet answered, skipped or waiting themselves.
+    The confirm stores them with the fact, so the count at the end check holds them (display only)."""
+    pending = [p for p in to_plain(get(state, "pending_confirmations")) or [] if isinstance(p, Mapping)]
+    known = (
+        set(to_plain(get(state, "answers")) or {})
+        | {str(i) for i in to_plain(get(state, "skipped")) or []}
+        | {str(p.get("item_id")) for p in pending}
+    )
+    stated = {
+        str(r["item_id"])
+        for p in pending
+        for r in p.get("related") or []
+        if isinstance(r, Mapping) and r.get("item_id")
+    }
+    return stated - known
 
 
 #: Sim review r23 C5: the screens a session is opened and the story told on (the staff notice shows).

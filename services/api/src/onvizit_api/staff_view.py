@@ -223,19 +223,35 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
 
 
 def _word_list(text: str) -> list[str]:
-    return re.findall(r"\w+", fold(text))
+    """The words of ``text`` in lower case (Turkish "I" → "ı", "İ" → "i"), accents kept."""
+    return re.findall(r"\w+", text.translate(_TR_LOWER).lower())
+
+
+#: Turkish upper case, lowered before ``str.lower`` (which would read "I" as "i").
+_TR_LOWER = str.maketrans({"I": "ı", "İ": "i"})
+
+
+def _same_word(said: str, held: str) -> bool:
+    """``said`` is the word ``held``: written the same, or typed without its Turkish letters
+    ("uyandim" for "uyandım"). A word written with them is taken as written: "açıyor" is not "acıyor"
+    (review of r23 m9: two words that only fold the same)."""
+    return said == held or (said.isascii() and said == fold(held))
 
 
 def _holds(held: list[str], words: list[str]) -> bool:
     """``words`` stand in ``held`` as whole words, in order and side by side."""
     n = len(words)
-    return n > 0 and any(held[i : i + n] == words for i in range(len(held) - n + 1))
+    return n > 0 and any(
+        all(_same_word(w, h) for w, h in zip(words, held[i : i + n], strict=True))
+        for i in range(len(held) - n + 1)
+    )
 
 
 def rest_not_in_note(rest: str | None, note: Any, display: Any = None) -> str | None:
     """Sim review r23 m9: the parts of ``rest`` (the reply words an answer did not use, joined with
     ";") that ``note`` (the words kept with the same answer) does not already hold. Compared word by
-    word without case, accents or punctuation, as said and in standard spelling (``display``); the
+    word without case or punctuation, as said and in standard spelling (``display``); a word typed
+    without Turkish letters stands for the accented one, a word written with them only for itself. The
     parts kept stay verbatim. None when nothing is left."""
     if not rest or not rest.strip():
         return None

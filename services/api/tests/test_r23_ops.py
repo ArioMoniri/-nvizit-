@@ -210,6 +210,20 @@ def test_m9_the_rest_of_a_reply_already_shown_as_its_note_is_not_repeated() -> N
     assert rest_not_in_note("kaşıntı var", "") == "kaşıntı var"
 
 
+def test_m9_a_different_word_that_only_folds_the_same_is_not_taken_as_repeated() -> None:
+    """Review of this branch: "açıyor" (opens) and "acıyor" (hurts) fold to the same letters. A word
+    written with its Turkish letters is compared as written; only a word typed without them
+    ("uyandim") may stand for the accented one."""
+    from onvizit_api.staff_view import rest_not_in_note
+
+    assert rest_not_in_note("açıyor", "acıyor") == "açıyor"
+    assert rest_not_in_note("acıyor", "açıyor") == "acıyor"
+    assert rest_not_in_note("kapıyı açıyor; uyandim", "uyandım. acıyor") == "kapıyı açıyor"
+    assert rest_not_in_note("Uyandım", "uyandım") is None
+    assert rest_not_in_note("ISINIYOR", "ısınıyor") is None  # Turkish upper case is still the same word
+    assert rest_not_in_note("isiniyor", "ısınıyor") is None  # typed without Turkish letters
+
+
 P1 = ["dedem icin yaziyom 84 yasinda. dun geceden beri bizi tanimiyo sacma sacma konusuyo"]
 R1 = {"drowsy_confused": "he dedim ya"}
 
@@ -226,14 +240,27 @@ async def test_m9_a_relatives_words_are_not_labelled_the_patients_own(make_app, 
         assert (await staff(client, sid, staff_headers))["informant"] == "proxy"
 
 
+OWN = ["sabahtan beri kan kusuyorum"]
+R_OWN = {"blood_vomit_stool": "evet"}
+
+
 async def test_m9_the_patients_own_words_keep_their_label(make_app, staff_headers, inference):
-    own = ["dun geceden beri kimseyi taniyamiyorum, kafam cok karisik, sacma sacma konusuyorum"]
+    from onvizit_api.staff_view import staff_red_text
+
     async with client_for(make_app(decision_model=True)) as client:
-        sid, state = await _story(client, staff_headers, "dahiliye", own)
-        state, asked = await replay(client, sid, state, R1, stop="age_years", limit=10)
-        if state["red"] is not None and "sözleri" in state["red"]["staff_text_tr"]:
-            assert "Hastanın kendi sözleri: “" in state["red"]["staff_text_tr"]
-            assert "Yakınının sözleri" not in state["red"]["staff_text_tr"]
+        sid, state = await _story(client, staff_headers, "dahiliye", OWN)
+        state, asked = await replay(client, sid, state, R_OWN, stop="age_years", limit=10)
+        assert state["red"] is not None, asked
+        text = state["red"]["staff_text_tr"]
+        assert "Hastanın kendi sözleri: “sabahtan beri kan kusuyorum”" in text, text
+        assert "Yakınının sözleri" not in text, text
+        assert (await staff(client, sid, staff_headers))["informant"] == "patient"
+        # The same handoff read for a relative's session changes the label only.
+        handoff = state["red"]["staff_handoff"]
+        assert staff_red_text(handoff, proxy=False) == text
+        assert staff_red_text(handoff, proxy=True) == text.replace(
+            "Hastanın kendi sözleri", "Yakınının sözleri"
+        )
 
 
 P6 = [
@@ -273,6 +300,53 @@ async def test_m9_the_question_count_at_the_end_check_is_the_summarys(make_app, 
         assert at_check["answered"] == at_summary["answered"], (at_check, at_summary)
         assert at_check["estimated_total"] == at_summary["estimated_total"], (at_check, at_summary)
         assert at_check["answered"] <= at_check["estimated_total"]
+
+
+TOLD_WITH_DERIVED = ["3 gundur halsizim, yorgunum, tansiyon hapi kullaniyorum"]
+
+
+async def test_m9_the_count_at_the_end_check_holds_what_a_told_fact_states_with_it(
+    make_app, staff_headers, inference
+):
+    """Review of this branch: a told fact that states further values with it ("3 gündür": the onset
+    with its amount and unit) read 26 of 26 at the end check and 28 of 28 on the summary."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", TOLD_WITH_DERIVED)
+        state, asked = await replay(client, sid, state, {}, limit=70)
+        assert state["screen"] == "confirm", (state["screen"], asked)
+        assert any(p.get("related") for p in state["pending_confirmations"]), "a fact with derived values"
+        at_check = state["progress"]
+        r = await confirm(client, sid, confirm_all(state))
+        assert r.status_code == 200, r.text
+        at_summary = r.json()["progress"]
+        assert at_check["answered"] == at_summary["answered"], (at_check, at_summary)
+        assert at_check["estimated_total"] == at_summary["estimated_total"], (at_check, at_summary)
+
+
+async def test_m9_a_rejected_told_fact_is_a_known_limit_of_the_count(make_app, staff_headers, inference):
+    """Known limit, pinned: the count at the end check assumes every told fact shown there is
+    confirmed. A fact the patient rejects is not an answer, so the summary's count is lower by it
+    (and by what it stated with it); the count never grows after the end check."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", TOLD_WITH_DERIVED)
+        state, asked = await replay(client, sid, state, {}, limit=70)
+        assert state["screen"] == "confirm", (state["screen"], asked)
+        at_check = state["progress"]
+        body = confirm_all(state)
+        rejected = [
+            d
+            for d in body
+            if d["fact_id"]
+            in {p["fact_id"] for p in state["pending_confirmations"] if p["item_id"] == "fatigue"}
+        ]
+        assert rejected
+        for d in rejected:
+            d["decision"] = "reject"
+        r = await confirm(client, sid, body)
+        assert r.status_code == 200, r.text
+        at_summary = r.json()["progress"]
+        assert at_summary["answered"] <= at_check["answered"], (at_check, at_summary)
+        assert at_summary["answered"] <= at_summary["estimated_total"]
 
 
 P5_TURNS = [

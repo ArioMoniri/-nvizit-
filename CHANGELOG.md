@@ -132,7 +132,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   schedule or spend changes. An onset candidate carries `said_label` ("1 hafta önce" for "bi hafta oldu") and
   the booth shows it instead of the bucket. Staff text: a reply's words are shown once beside its note, a
   relative's clause in a proxy session reads "Yakınının sözleri", a condition the list names is not stated
-  twice in the staff story, and the question count at the end check already holds the told facts shown there.
+  twice in the staff story, and the question count at the end check already holds the told facts shown there
+  and the values they state with them (the amount and unit of "3 gündür"). Known limit: the count assumes
+  every told fact is confirmed, so a rejected one lowers it on the summary. A reply word written with its
+  Turkish letters is not taken as repeated by a different word that only folds the same ("açıyor"/"acıyor").
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
