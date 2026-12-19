@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -28,6 +27,7 @@ from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
+from onvizit_api.disk import data_dir_encryption
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
@@ -36,7 +36,7 @@ from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
-from onvizit_api.storage import FilesystemStorage, ObjectStorage, S3Storage
+from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
 from onvizit_api.stt import router as stt_router
 from onvizit_api.vault import PiiVault, ProviderKeyStore
@@ -65,7 +65,7 @@ def build_openbao_token(settings: Settings) -> OpenBaoToken | None:
 
 def build_key_provider(settings: Settings, token: OpenBaoToken | None = None) -> KeyProvider:
     if settings.vault_backend == "local":
-        return LocalKeyProvider(base64.b64decode(settings.local_kek_b64))
+        return LocalKeyProvider(settings.local_kek())
     token = token or build_openbao_token(settings)
     assert token is not None  # noqa: S101 - vault_backend is openbao here
     return OpenBaoKeyProvider(
@@ -75,7 +75,7 @@ def build_key_provider(settings: Settings, token: OpenBaoToken | None = None) ->
 
 def build_signer(settings: Settings, token: OpenBaoToken | None = None) -> Signer:
     if settings.vault_backend == "local":
-        return LocalEd25519Signer(base64.b64decode(settings.local_signing_key_b64))
+        return LocalEd25519Signer(settings.local_signing_seed())
     token = token or build_openbao_token(settings)
     assert token is not None  # noqa: S101 - vault_backend is openbao here
     return OpenBaoTransitSigner(
@@ -85,7 +85,7 @@ def build_signer(settings: Settings, token: OpenBaoToken | None = None) -> Signe
 
 def build_code_hasher(settings: Settings, token: OpenBaoToken | None = None) -> CodeHasher:
     if settings.vault_backend == "local":
-        return LocalCodeHasher(base64.b64decode(settings.local_kek_b64))
+        return LocalCodeHasher(settings.local_kek())
     token = token or build_openbao_token(settings)
     assert token is not None  # noqa: S101 - vault_backend is openbao here
     return OpenBaoCodeHasher(
@@ -108,12 +108,36 @@ def readiness_checks(db_engine: Any, openbao: OpenBaoToken | None) -> dict[str, 
     return checks
 
 
-def build_storage(settings: Settings) -> ObjectStorage:
+def build_storage(settings: Settings, key_provider: KeyProvider | None = None) -> ObjectStorage:
     if settings.storage_backend == "filesystem":
+        if settings.storage_encrypted:  # on-prem: sealed files in a plain folder
+            return EncryptedFilesystemStorage(
+                Path(settings.storage_root), key_provider or build_key_provider(settings)
+            )
         return FilesystemStorage(Path(settings.storage_root))
     import boto3
 
     return S3Storage(boto3.client("s3", endpoint_url=settings.s3_endpoint_url), settings.storage_bucket)
+
+
+def runtime_profile(settings: Settings) -> dict[str, str]:
+    """What this process runs on, for ``/healthz/profile``: backend names only, no path, host or key."""
+    if settings.vault_backend == "openbao":
+        keys = "secrets_server"
+    else:
+        keys = "key_files" if settings.local_kek_file and settings.local_signing_key_file else "environment"
+    if settings.storage_backend == "filesystem":
+        storage = "encrypted_filesystem" if settings.storage_encrypted else "filesystem"
+        disk = data_dir_encryption(settings.storage_root)
+    else:
+        storage, disk = "s3", "not_applicable"
+    return {
+        "deployment": settings.deployment,
+        "keys": keys,
+        "storage": storage,
+        # Whether the data folder sits on an encrypted disk (dm-crypt/LUKS), as the kernel reports it.
+        "data_dir_encryption": disk,
+    }
 
 
 def build_protocol_engine(settings: Settings) -> tuple[EngineFacade, RegistryFacade]:
@@ -159,15 +183,16 @@ def create_app(
         rank_plan_deadline_ms=settings.rank_plan_deadline_ms,
         lane_timeout_ms=settings.lane_timeout_ms,
     )
+    pii_keys = key_provider or build_key_provider(settings, openbao)
     services = Services(
         settings=settings,
         db_engine=db_engine,
         sessionmaker=make_sessionmaker(db_engine),
         engine=engine,
         registry=registry,
-        vault=PiiVault(key_provider or build_key_provider(settings, openbao)),
+        vault=PiiVault(pii_keys),
         signer=signer or build_signer(settings, openbao),
-        storage=storage or build_storage(settings),
+        storage=storage or build_storage(settings, pii_keys),
         inference=inference,
         validator=TokenValidator(
             settings.issuers,
@@ -238,6 +263,11 @@ def create_app(
             SERVICE_NAME, __version__, checks=readiness_checks(db_engine, openbao), commit=settings.commit
         )
     )
+
+    @app.get("/healthz/profile", tags=["health"])
+    async def healthz_profile() -> dict[str, str]:
+        return runtime_profile(settings)
+
     app.include_router(booth_router)
     app.include_router(documents_router)
     app.include_router(internal_router)

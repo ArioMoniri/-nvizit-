@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **On-prem runtime profile for the api (RB-07)** (`ONVIZIT_DEPLOYMENT=cloud|onprem`, default `cloud`; the
+  cloud profile is unchanged). `onprem` runs `services/api` with PostgreSQL only: no Keycloak admin API, no
+  OpenBao, no object store, no outbound call. Keys come from key files through the existing local key
+  provider (`ONVIZIT_LOCAL_KEK_FILE`, `ONVIZIT_LOCAL_SIGNING_KEY_FILE`; outside test/dev each must be a regular
+  file owned by the service user with mode 0400 or 0600, and keys in the environment are refused). Recordings
+  and research files are a plain folder of sealed files (`EncryptedFilesystemStorage`: per-object envelope
+  encryption with the object key bound in, owner-only files, write-then-rename; a changed or moved file fails
+  with `storage_integrity`). All settings can come from one file named by `ONVIZIT_CONFIG_FILE` (TOML with
+  `[deployment]`, `[database]`, `[keys]`, `[storage]`, `[api]`, or `ONVIZIT_*=value` lines); the environment
+  wins over it, `postgresql://` connection strings are accepted and `ONVIZIT_DATABASE_PASSWORD` fills in a
+  password the string does not carry. `GET /healthz/profile` reports the profile, the key source, the storage
+  kind and whether the storage folder sits on a dm-crypt/LUKS volume. Settings validation errors no longer
+  print the values they saw. Example and notes: `infra/onprem/`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
