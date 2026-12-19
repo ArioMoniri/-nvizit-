@@ -142,7 +142,10 @@ def test_a_directory_needs_exactly_one_general_map(tmp_path: Path) -> None:
 
 
 def test_a_draft_is_not_loaded_for_use(tmp_path: Path) -> None:
-    general = GENERAL.read_text(encoding="utf-8")
+    # The fixture's general map is signed (owner decision 68); this test needs it as a draft first.
+    signed = GENERAL.read_text(encoding="utf-8")
+    general = signed.replace("\nstatus: signed\n", "\nstatus: draft\n", 1)
+    assert "\nstatus: draft\n" in general
     write(tmp_path, general=general, chest=chest())
     with pytest.raises(FieldMapError, match="chest.yaml: .*signed"):
         FormMapRegistry.load(tmp_path)

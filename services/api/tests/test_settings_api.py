@@ -346,3 +346,15 @@ def test_0011_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
     command.upgrade(cfg, "0011_runtime_settings")
     command.upgrade(cfg, "head")
     assert TABLES <= tables()
+
+
+async def test_settings_read_carries_machine_readable_limits_for_the_panel(pod):
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        body = (await c.get("/admin/v1/settings")).json()
+    limits = body["limits"]
+    assert set(limits) == set(reg.REGISTRY)
+    assert limits["model.max_parallel"] == {"type": "integer", "minimum": 1, "maximum": 256}
+    assert limits["colleague.mode"] == {"enum": ["video", "voice_only", "off"]}
+    assert limits["voice.rate_default"] == {"type": "number", "minimum": 0.5, "maximum": 2.0}
+    assert all("default" not in v for v in limits.values())

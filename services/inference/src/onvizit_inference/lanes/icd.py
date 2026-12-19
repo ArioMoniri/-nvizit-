@@ -25,6 +25,10 @@ Stages:
 8. *Pair and limit*: an ICD-10 and an ICD-11 code the shipped map links become one item; at most
    ``icd.max_suggestions`` per system. Votes go to the audit block only; no score is stored.
 
+The tables may hold ICD-11 alone (the list WHO publishes with Turkish titles, before a hospital has
+imported its ICD-10 list): every item then carries one ICD-11 code and ``mapped: false``. An ICD-11
+code is stored with its title and its WHO URI, as the WHO licence asks; one without a URI is dropped.
+
 Fewer than half the seats answering gives ``unavailable``. There is no template fallback: no
 suggestion is the safe default.
 """
@@ -167,6 +171,10 @@ class IcdRuntime:
     The tables are read on first use and again whenever a file of the directory changes, so tables
     put in place after the start are picked up without a restart. A failed load is remembered until
     the directory changes. The self-check result belongs to one manifest: other tables, check again.
+
+    :meth:`use` points this process at another directory (the version activated in the admin panel,
+    fetched by :mod:`onvizit_inference.icd_sync`); ``live`` holds the ``icd.*`` settings set from the
+    panel, which win over the values this process was started with.
     """
 
     def __init__(
@@ -184,6 +192,13 @@ class IcdRuntime:
         self._error: str | None = "missing"
         self._check: tuple[str, bool, str | None, float] | None = None  # digest, passed, code, at
         self._lock = threading.Lock()  # the tables are read off the event loop
+        self.version: str | None = None  # the admin panel's name of the tables in use
+        self.live: dict[str, Any] = {}
+
+    def use(self, directory: str, version: str | None) -> None:
+        with self._lock:
+            self.directory, self.version = directory.strip(), version
+            self._signature = None
 
     def _stat(self) -> tuple[Any, ...] | None:
         if not self.directory:
@@ -242,8 +257,11 @@ class IcdRuntime:
             "tables": state,
             "error": self._error,
             "synthetic": tables.synthetic if tables else None,
+            "version": self.version,
+            "systems": list(tables.systems) if tables else None,
             "editions": tables.editions if tables else None,
-            "rows": {s: tables.rows(s) for s in SYSTEMS} if tables else None,
+            "rows": {s: tables.rows(s) for s in tables.systems} if tables else None,
+            "map_links": sum(len(t) for _, t in tables.map_items()) if tables else None,
             "manifest_sha256": tables.digest if tables else None,
             "self_check": check,
             "can_enable": state == "ready" and check["state"] == "passed",
@@ -296,8 +314,8 @@ def _eligible(facts: list[IcdFact]) -> list[IcdFact]:
 
 
 def _shortlist(tables: IcdTables, facts: list[IcdFact]) -> dict[str, list[dict[str, str]]]:
-    out: dict[str, list[dict[str, str]]] = {}
-    for system in SYSTEMS:
+    out: dict[str, list[dict[str, str]]] = {system: [] for system in SYSTEMS}
+    for system in tables.systems:
         found: dict[str, Entry] = {}
         for fact in facts:
             if fact.polarity != "present":
@@ -371,7 +389,8 @@ def _table_check(
             per_system[system] += 1
             run.count("proposed")
             entry = tables.lookup(system, proposal.get("code"))
-            if entry is None:
+            # An ICD-11 code is never stored without its URI (test tables may hold none).
+            if entry is None or (system == "icd11" and not entry.uri):
                 run.count("unknown_code")
                 continue
             if not icd_tables.title_matches(entry, proposal.get("title")):
@@ -492,7 +511,9 @@ def _items(
         out.append(
             {
                 "icd10": {"code": ten.entry.code, "title": ten.entry.title} if ten else None,
-                "icd11": {"code": eleven.entry.code, "title": eleven.entry.title} if eleven else None,
+                "icd11": {"code": eleven.entry.code, "title": eleven.entry.title, "uri": eleven.entry.uri}
+                if eleven
+                else None,
                 "mapped": ten is not None and eleven is not None,
                 "group": members[0].group,
                 "level": "leaf" if all(v.entry.is_leaf for v in members) else "category",
@@ -621,12 +642,24 @@ def _closed(status: str) -> dict[str, Any]:
     return {"status": status, "kind": "suggestion", "items": []}
 
 
-def _settings(deps: LaneDeps, req: IcdRequest) -> tuple[bool, int, int, int]:
-    s = deps.settings
-    seats = req.seats if req.seats is not None else s.icd_seats
-    quorum = min(req.quorum if req.quorum is not None else s.icd_quorum, seats)
-    limit = req.max_suggestions if req.max_suggestions is not None else s.icd_max_suggestions
-    return (s.icd_enabled if req.enabled is None else req.enabled), seats, quorum, limit
+def _defaults(deps: LaneDeps, runtime: IcdRuntime) -> tuple[bool, int, int, int]:
+    """The ``icd.*`` settings in use: set from the admin panel, else what the process started with."""
+    s, live = deps.settings, runtime.live
+    seats = live.get("icd.seats", s.icd_seats)
+    return (
+        live.get("icd.enabled", s.icd_enabled),
+        seats,
+        min(live.get("icd.quorum", s.icd_quorum), seats),
+        live.get("icd.max_suggestions", s.icd_max_suggestions),
+    )
+
+
+def _settings(deps: LaneDeps, req: IcdRequest, runtime: IcdRuntime) -> tuple[bool, int, int, int]:
+    enabled, seats, quorum, limit = _defaults(deps, runtime)
+    seats = req.seats if req.seats is not None else seats
+    quorum = min(req.quorum if req.quorum is not None else quorum, seats)
+    limit = req.max_suggestions if req.max_suggestions is not None else limit
+    return (enabled if req.enabled is None else req.enabled), seats, quorum, limit
 
 
 async def icd(
@@ -635,7 +668,7 @@ async def icd(
     timer = Timer()
     run_id = uuid7()
     prompt = prompt or load_prompt(SEAT_PROMPTS[0])
-    enabled, seats, quorum, limit = _settings(deps, req)
+    enabled, seats, quorum, limit = _settings(deps, req, runtime)
     facts = _eligible(req.facts)
     texts: dict[str, tuple[str, str]] = {}
     for fact in facts:
@@ -739,7 +772,7 @@ async def self_check(deps: LaneDeps, runtime: IcdRuntime) -> dict[str, Any]:
     resolved = await deps.registry.resolve(REGISTRY_LANE)
     if resolved is None:
         return runtime.record_self_check(False, "model_unavailable")
-    s = deps.settings
+    _, seats, quorum, limit = _defaults(deps, runtime)
     texts = {f.id: (f.label, f.value) for f in _SELF_CHECK_FACTS}
     run = await council(
         deps,
@@ -747,9 +780,9 @@ async def self_check(deps: LaneDeps, runtime: IcdRuntime) -> dict[str, Any]:
         tables,
         _SELF_CHECK_FACTS,
         texts,
-        seats=s.icd_seats,
-        quorum=min(s.icd_quorum, s.icd_seats),
-        limit=s.icd_max_suggestions,
+        seats=seats,
+        quorum=quorum,
+        limit=limit,
     )
     if run is None:
         return runtime.record_self_check(False, "seats_unanswered")

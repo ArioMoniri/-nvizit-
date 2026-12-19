@@ -61,7 +61,15 @@ from onvizit_inference.pii import scrub, tr_lower
 
 Audience = Literal["doctor", "patient"]
 Polarity = Literal["yes", "no", "unknown", "value"]
-FactClass = Literal["red_flag", "red_rule_input", "medicine_dose", "allergy", "pregnancy", "family_history"]
+FactClass = Literal[
+    "red_flag",
+    "red_rule_input",
+    "medicine_dose",
+    "allergy",
+    "pregnancy",
+    "family_history",
+    "previous_context",
+]
 
 MAX_SENTENCE = 240
 #: Above this share of rejected model sentences the whole text is the template text.
@@ -409,6 +417,7 @@ def novel_words(folded: str, cited_folded: str) -> list[str]:
 
 # ---- a word derived from a fact word that states something else: "alkol" → "alkolik", "alkolizm",
 # "sigara" → "sigaracı". The three-letter rule above would let it through.
+# Closed list, approved in the clinician role on 2026-12-19 (docs/review/onprem-signoff-2026-12-19.md).
 _DERIVED = re.compile(r"(?:i[kg]|izm|ist|c[iu]|koli[kg])")
 
 
@@ -457,7 +466,9 @@ _BRACKETS = re.compile(r"\(([^)]*)\)")
 _QUESTION_WORDS = ("misin", "musun", "miydi", "muydu")
 _LABEL_FILLER = frozenset({"bilinen", "herhangi", "varsa"})
 #: Label word → another wording that says the same ("Tek taraflı" ~ "bir tarafı").
+#: Closed list, approved in the clinician role on 2026-12-19 (docs/review/onprem-signoff-2026-12-19.md).
 _SAME_WORD: Mapping[str, tuple[str, ...]] = {"tek": ("bir",)}
+#: The label words of who and when. Closed list, approved with the one above.
 _WHO_WHEN = (
     "aile",
     "anne",
@@ -573,7 +584,7 @@ class GroundFact(BaseModel):
     polarity: Polarity = "value"
     #: Template-only classes the caller knows from the signed pack (a red-flag item, an input of a
     #: RED rule, a medicine with a dose, an allergy, pregnancy).
-    classes: list[FactClass] = Field(default_factory=list, max_length=6)
+    classes: list[FactClass] = Field(default_factory=list, max_length=7)
 
     @property
     def said(self) -> str:
@@ -601,6 +612,8 @@ _CLASS_ORDER: tuple[FactClass, ...] = (
     "allergy",
     "pregnancy",
     "family_history",
+    # A confirmed answer to a previous-visit context question (RB-46): always its fixed line.
+    "previous_context",
 )
 
 

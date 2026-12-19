@@ -53,7 +53,7 @@ test("shows the console after asking the gateway who is signed in", async ({ pag
 
 test("every console page is a file that loads under the hash-only policy", async ({ page }) => {
   await page.addInitScript(CSP_PROBE);
-  for (const path of ["kapasite", "hasta-yuku", "guvenlik", "hatalar", "arastirma", "medlog", "icerik", "ses", "modeller", "erisim", "api-ayarlari"]) {
+  for (const path of ["kapasite", "hasta-yuku", "guvenlik", "hatalar", "arastirma", "medlog", "icerik", "ses", "modeller", "erisim", "api-ayarlari", "icd"]) {
     // Without the trailing slash, as the sidebar links are written: the file server redirects to the directory.
     await page.goto(`${server.origin}/${path}`);
     await expect(page).toHaveURL(`${server.origin}/${path}/`);

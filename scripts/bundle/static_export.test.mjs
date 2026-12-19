@@ -16,7 +16,11 @@ const APPS = [
     name: "ops-web",
     pages: ["index.html", "404.html", "giris/index.html", "robots.txt"].concat(
       ["api-ayarlari", "arastirma", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses"].map((p) => `${p}/index.html`),
+      // The on-prem admin panel: settings, accounts, records, ICD tables, own account (the sign-in page is giris/ above).
+      ["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim"].map((p) => `${p}/index.html`),
     ),
+    // The panel signs in against the API's local accounts: the export must carry that client.
+    adminApi: ["/admin/v1", "/auth/login", "/auth/session", "X-CSRF"],
   },
 ];
 
@@ -66,6 +70,17 @@ for (const app of APPS) {
     const stray = files.map(rel).filter((p) => p.endsWith(".js") && !p.startsWith("_next/static/"));
     assert.deepEqual(stray, [], "JavaScript outside _next/static would need a Node runtime");
   });
+
+  if (app.adminApi) {
+    t("the sign-in page and the admin API client are in the export", () => {
+      const chunks = files.filter((p) => rel(p).startsWith("_next/static/") && p.endsWith(".js")).map(text);
+      for (const needle of app.adminApi) assert.ok(chunks.some((c) => c.includes(needle)), `no chunk mentions ${needle}`);
+      // The session is the API's cookie: the page code never writes a cookie or stores a token.
+      const own = chunks.filter((c) => c.includes("/auth/login"));
+      for (const c of own) assert.ok(!/document\.cookie\s*=/.test(c), "the sign-in code must not write cookies");
+      assert.ok(text(join(out, "giris", "index.html")).includes("<html"), "giris/index.html is not a page");
+    });
+  }
 
   t("ships the runtime config with same-origin defaults", () => {
     assert.deepEqual(JSON.parse(text(join(out, "runtime-config.json"))), { api_base: "", api_port: null });

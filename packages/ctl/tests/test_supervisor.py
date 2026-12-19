@@ -208,12 +208,23 @@ def test_sigterm_to_the_supervisor_reaches_the_child(tmp_path: Path, signum: int
     assert (tmp_path / "got").read_text() == "term"
 
 
+def _read_logs(folder: Path, pattern: str) -> str:
+    """All rotated log files as one text; a file renamed away mid-read (rotation) is skipped."""
+    out = []
+    for p in folder.glob(pattern):
+        try:
+            out.append(p.read_text())
+        except FileNotFoundError:
+            continue
+    return "".join(out)
+
+
 def test_child_output_goes_to_a_rotated_log_file(tmp_path: Path) -> None:
     noisy = "import sys, time\nfor i in range(400): print('line', i, 'x' * 40, flush=True)\ntime.sleep(60)"
     sup = make(tmp_path, [Program("noisy", (PY, "-c", noisy))], log_max_bytes=4096, log_keep=2)
     with Running(sup):
         wait_for(lambda: (tmp_path / "log" / "noisy.log.1").exists())
-        wait_for(lambda: "line 399" in "".join(p.read_text() for p in (tmp_path / "log").glob("noisy.log*")))
+        wait_for(lambda: "line 399" in _read_logs(tmp_path / "log", "noisy.log*"))
     files = sorted(p.name for p in (tmp_path / "log").glob("noisy.log*"))
     assert files == ["noisy.log", "noisy.log.1", "noisy.log.2"]
     assert all(p.stat().st_size <= 4096 + 100 for p in (tmp_path / "log").glob("noisy.log*"))

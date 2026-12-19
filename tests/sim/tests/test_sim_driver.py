@@ -81,7 +81,13 @@ def test_the_identity_number_travels_in_bodies_only(stack: LocalStack) -> None:
     result = run(stack, "rest-chest-pain")
     assert result.ok, failed(result)
     seen = stack.booth.stub.urls + stack.appointments.stub.urls
-    assert seen and not any(re.search(r"\d{11}", url) for url in seen)
+    # A session id is a UUID and can hold eleven digits in a row by chance; take ids out first,
+    # then no eleven-digit run may remain, and the plan's own identity number appears nowhere.
+    uuid = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+    stripped = [uuid.sub("<id>", url) for url in seen]
+    assert seen and not any(re.search(r"\d{11}", url) for url in stripped)
+    tc = stack.plan("rest-chest-pain").tc
+    assert not any(tc in url for url in seen)
 
 
 def test_a_session_needs_its_cookie(stack: LocalStack) -> None:

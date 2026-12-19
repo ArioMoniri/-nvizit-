@@ -17,6 +17,9 @@ from onvizit_api.tsa import TsaConfig
 NON_PRODUCTION = frozenset({"test", "dev"})
 #: Dev convenience only (user and password ``onvizit`` on localhost); refused in staging and production.
 DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
+#: Owner decision 69: on the pod research recordings are kept for 10 years. The same number is the default
+#: of the runtime setting ``research.retention_days``; a test keeps the two equal.
+ONPREM_RESEARCH_RETENTION_DAYS = 3650
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -92,6 +95,12 @@ class Settings(BaseSettings):
     # Pharmacist-signed medicine and condition lexicons (content/lexicon, not packs); empty means
     # content/lexicon beside packs_dir. Missing or invalid: list answers carry no parsed entries.
     lexicon_dir: str = ""
+    # The fixed wording of the previous-visit context questions (ONVIZIT_CONTEXT_FRAMES; RB-46). Empty:
+    # ``context_questions_tr.yaml`` in the phrases folder. No file, or a draft in production: no context
+    # question is asked.
+    context_frames: str = ""
+    # How long the background context-question lane may take; nobody waits for it.
+    context_questions_deadline_ms: int = 20000
     # Medicine clarification (ONVIZIT_MED_CLARIFY=on|off): a medicine name the lexicon does not hit
     # exactly is offered as lexicon names to pick and checked against what the patient says it is for,
     # with a few narrowing questions (content/lexicon/medicine_checks_tr.yaml, patient-web medClarify).
@@ -230,6 +239,7 @@ class Settings(BaseSettings):
     # Days an anonymised research record is kept (ONVIZIT_RESEARCH_RETENTION_DAYS), as set by the ethics
     # committee approval. Unset: no due date is computed and nothing is purged; the ops "Araştırma"
     # screen says the retention period is not set. Expired records are deleted at session creation.
+    # The on-prem profile uses ONPREM_RESEARCH_RETENTION_DAYS when the variable is not given.
     research_retention_days: int | None = Field(default=None, ge=1, le=36500)
     # Days a pre-visit row is kept after its visit date (ONVIZIT_PREVISIT_RETENTION_DAYS; the contract's
     # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
@@ -238,6 +248,12 @@ class Settings(BaseSettings):
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
+    # ICD code tables in the admin panel (ONVIZIT_ICD_CODES_DIR): the directory that holds the committed
+    # WHO ICD-11 list (``who-icd11-mms-2026-01``) and the side list (``side``). Empty: the checkout's
+    # ``knowledge/codes``. Without the list there is no built-in table set.
+    icd_codes_dir: str = ""
+    # Largest file one ICD upload may be (ONVIZIT_ICD_UPLOAD_MAX_BYTES); the importer's own bound is 64 MiB.
+    icd_upload_max_bytes: int = Field(default=64 << 20, ge=1 << 10, le=64 << 20)
     # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.
@@ -327,6 +343,8 @@ class Settings(BaseSettings):
             self.vault_backend = "local"
         if "storage_backend" not in given:
             self.storage_backend = "filesystem"
+        if "research_retention_days" not in given:
+            self.research_retention_days = ONPREM_RESEARCH_RETENTION_DAYS
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"

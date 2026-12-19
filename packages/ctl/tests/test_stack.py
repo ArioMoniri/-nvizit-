@@ -193,3 +193,42 @@ def _admin_in(database: str, statement: str) -> None:
             await connection.close()
 
     asyncio.run(go())
+
+
+def test_table_owner_check_against_a_real_server(tree, database: str) -> None:
+    """Owner decision 67: we create the tables, so the login we run as owns them. A pre-visit table owned by
+    someone else fails the report, because the erase command would be refused."""
+    from onvizit_ctl import health
+
+    pg = urlsplit(PG)
+    path = tree()
+    path.write_text(
+        path.read_text().replace(
+            "postgresql://onvizit@127.0.0.1:5432/onvizit",
+            f"postgresql://{pg.username}@{pg.hostname}:{pg.port}/{database}",
+        )
+    )
+    cfg = config.load(path)
+    password = pg.password or ""
+    check = health.check_table_owner(cfg, password, 5.0)
+    assert (check["status"], check["code"], check["required"]) == ("skipped", "not_migrated", False)
+    for table in ("previsit_record", "previsit_revision", "events"):
+        _admin_in(database, f"CREATE TABLE {table} (id int)")
+    check = health.check_table_owner(cfg, password, 5.0)
+    assert (check["status"], check["code"], check["required"]) == ("ok", "owns_tables", True)
+    assert check["detail"] == {"tables": 3, "not_owned": 0}
+
+    role = f"onvizit_ctl_other_{secrets.token_hex(4)}"
+    _admin(f"CREATE ROLE {role} NOLOGIN")
+    try:
+        _admin_in(database, f"ALTER TABLE events OWNER TO {role}")
+        check = health.check_table_owner(cfg, password, 5.0)
+        assert (check["status"], check["code"]) == ("warn", "other_owner")
+        assert check["detail"] == {"tables": 3, "not_owned": 1}
+        _admin_in(database, f"ALTER TABLE previsit_revision OWNER TO {role}")
+        check = health.check_table_owner(cfg, password, 5.0)
+        assert (check["status"], check["code"]) == ("fail", "not_table_owner")
+        assert check["detail"] == {"tables": 3, "not_owned": 2}
+    finally:
+        _admin(f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)')
+        _admin(f"DROP ROLE IF EXISTS {role}")

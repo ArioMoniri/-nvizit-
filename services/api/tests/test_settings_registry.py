@@ -125,6 +125,20 @@ def test_nullable_keys():
     assert _refused("model.max_parallel", None) == "out_of_bounds"
 
 
+def test_research_recordings_are_kept_ten_years_and_capture_stays_off():
+    """Owner decision 69: research recordings are kept for 10 years. The period is the default and can be
+    shortened in the panel; capture itself stays off until the hospital states the legal basis."""
+    spec = reg.REGISTRY["research.retention_days"]
+    assert spec.default == 3650
+    assert spec.page == "Settings › Features" and spec.takes_effect == reg.LIVE
+    assert reg.validate("research.retention_days", 365) == 365
+    assert reg.validate("research.retention_days", 3650) == 3650
+    assert _refused("research.retention_days", 3651) == "out_of_bounds"
+    assert _refused("research.retention_days", 0) == "out_of_bounds"
+    assert reg.validate("research.retention_days", None) is None  # while capture is off
+    assert reg.defaults()["research.enabled"] is False
+
+
 def test_strings_lists_and_objects():
     assert _refused("model.name", "") == "out_of_bounds"
     assert _refused("model.name", "m" * 129) == "out_of_bounds"
@@ -150,7 +164,8 @@ def test_rules_that_span_keys():
     assert _refused("model.max_parallel", 16, current=values) == "out_of_bounds"  # reserve is 16
     assert _refused("icd.quorum", 4, current=values) == "out_of_bounds"
     assert _refused("access.admin_port", values["access.booth_port"], current=values) == "out_of_bounds"
-    assert _refused("research.enabled", True, current=values) == "out_of_bounds"  # no retention decided
+    undecided = values | {"research.retention_days": None}
+    assert _refused("research.enabled", True, current=undecided) == "out_of_bounds"  # no retention decided
     assert reg.validate("research.enabled", True, current=values | {"research.retention_days": 365})
     assert (
         _refused("research.retention_days", None, current=values | {"research.enabled": True})
@@ -239,3 +254,32 @@ def test_every_configuration_field_marked_changeable_has_a_registry_key():
     assert not marked - set(reg.REGISTRY) - set(reg.SECRET_NAMES)
     assert reg.unregistered({"stt.adapter", "tts.api_key"}) == set()
     assert reg.unregistered({"stt.adapter", "stt.beam_width"}) == {"stt.beam_width"}
+
+
+def test_context_question_keys_and_their_defaults():
+    """Owner decisions 73 and 74: all kinds, items named, no small fixed count."""
+    values = reg.defaults()
+    assert values["context.questions_mode"] == "all" and values["context.disclosure"] == "named"
+    assert values["context.max_questions"] == 12 and values["context.time_budget_s"] == 180
+    for key, good, bad in (
+        ("context.questions_mode", ["off", "medicines_only", "all"], ["named", "", None, 1]),
+        ("context.disclosure", ["named", "open"], ["all", "masked", None]),
+        ("context.max_questions", [0, 1, 30], [-1, 31, 2.5, "5", None]),
+        ("context.time_budget_s", [15, 180, 900], [0, 14, 901, 1.5, None]),
+    ):
+        for value in good:
+            assert reg.validate(key, value) == value
+        for value in bad:
+            with pytest.raises(reg.SettingRefused):
+                reg.validate(key, value)
+        assert reg.REGISTRY[key].applied_by == reg.API and reg.REGISTRY[key].takes_effect == reg.LIVE
+
+
+def test_panel_fixture_is_the_document_the_api_returns():
+    """The admin panel's tests build their settings page from this file; it must be what a fresh
+    install answers on ``GET /admin/v1/settings``. Regenerate it when a key is added."""
+    from onvizit_api.routes_admin import registry_document
+
+    fixture = Path(__file__).resolve().parents[3] / "apps/ops-web/tests/fixtures/onprem/settings.json"
+    want = {"version": 0, "values": reg.defaults(), "changed": [], **registry_document()}
+    assert json.loads(fixture.read_text(encoding="utf-8")) == json.loads(json.dumps(want))

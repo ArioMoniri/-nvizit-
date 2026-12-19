@@ -57,6 +57,12 @@ class Metrics:
             ["stage"],
             registry=r,
         )
+        self.context_questions = Counter(
+            "onvizit_inference_context_questions_total",
+            "Previous-visit context questions that passed the gate, by kind and wording",
+            ["kind", "mode"],
+            registry=r,
+        )
         self.pii_redactions = Counter(
             "onvizit_inference_pii_redactions_total",
             "Identifier occurrences removed before text was sent to an LLM",

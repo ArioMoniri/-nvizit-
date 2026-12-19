@@ -1,0 +1,103 @@
+{
+  "active": "builtin",
+  "active_manifest_sha256": "a3b0079ddb309d2f9bf6886611614bd51ce3460b91f3aa8e178fe89cce3bca1f",
+  "versions": [
+    {
+      "id": "builtin",
+      "builtin": true,
+      "state": "active",
+      "created_at": null,
+      "created_by": null,
+      "base": null,
+      "changed": null,
+      "manifest_sha256": "a3b0079ddb309d2f9bf6886611614bd51ce3460b91f3aa8e178fe89cce3bca1f",
+      "synthetic": false,
+      "editions": {
+        "icd11": "ICD-11 MMS 2026-01 (WHO, Türkçe)"
+      },
+      "rows": {
+        "icd11": 18375
+      },
+      "map": null,
+      "needs_side": {
+        "icd10": 0,
+        "icd11": 0
+      },
+      "parts": {
+        "icd11": {
+          "edition": "ICD-11 MMS 2026-01 (WHO, Türkçe)",
+          "statement": {
+            "publisher": "World Health Organization",
+            "release": "ICD-11 MMS, Turkish titles; release 2026-01",
+            "licence": "CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf)",
+            "supplied_by": "publisher"
+          },
+          "counts": {
+            "categories": 35664,
+            "not_stem": 17289,
+            "kept": 18375
+          },
+          "source_sha256": "c96fba63ea3fb36de63e151ce375b3081870485137c046a75c01f7eae0348168",
+          "rows": 18375
+        }
+      }
+    }
+  ],
+  "enabled": false,
+  "settings_version": 3,
+  "inference": {
+    "reachable": true,
+    "in_sync": true,
+    "can_enable": false,
+    "status": {
+      "tables": "ready",
+      "error": null,
+      "self_check": {
+        "state": "not_run",
+        "code": null
+      }
+    }
+  },
+  "limits": {
+    "upload_bytes": 67108864,
+    "rows": 400000,
+    "versions": 20
+  },
+  "supplier_roles": [
+    "hospital_information_systems",
+    "medical_records_and_coding",
+    "medical_officer",
+    "platform_operator",
+    "publisher"
+  ],
+  "encodings": [
+    "utf-8-sig",
+    "cp1254",
+    "iso-8859-9",
+    "utf-16"
+  ],
+  "columns": {
+    "icd10": [
+      "code",
+      "title_tr",
+      "title_en"
+    ],
+    "icd11": [
+      "code",
+      "title_tr",
+      "title_en",
+      "uri",
+      "chapter"
+    ],
+    "map": [
+      "icd10",
+      "icd11"
+    ]
+  },
+  "who": {
+    "citation": "International Classification of Diseases, Eleventh Revision (ICD-11), World Health Organization (WHO) 2019, https://icd.who.int/browse11. Licensed under CC BY-ND 3.0 IGO.",
+    "licence_url": "https://icd.who.int/en/docs/icd11-license.pdf",
+    "map_url": "https://icdcdn.who.int/static/releasefiles/2026-01/mapping.zip",
+    "map_sha256": "2eb158cf2a0d53690d6e9baf0956f7617e1315e4f2a44dfc3db3be8f49193a1d"
+  }
+}

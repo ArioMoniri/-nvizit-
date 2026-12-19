@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import SECRETS
 
-from onvizit_ctl import cli, config, health, keys, supervisor
+from onvizit_ctl import cli, config, health, keys, libc, supervisor
 
 
 def run(capsys: pytest.CaptureFixture[str], *argv: str | Path) -> tuple[int, str, str]:
@@ -310,3 +310,45 @@ raise SystemExit(cli.main(["--config", {str(path)!r}, "run"]))
         if proc.poll() is None:
             proc.kill()
     assert supervisor.status(cfg.run_dir) is None
+
+
+def test_preflight_reports_the_c_library_and_needs_no_bootstrap_file(
+    capsys, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Owner decision 67: the first installer step. It runs before any file of ours exists on the pod."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ONVIZIT_CONFIG_FILE", raising=False)
+    code, out, err = run(capsys, "preflight")
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[0].startswith("C library: ") and "the installed wheels need" in lines[0]
+    assert lines[1] in ("root: yes", "root: no (not needed)")
+    assert lines[2].startswith("service manager: ")
+
+    code, out, _ = run(capsys, "preflight", "--json")
+    doc = json.loads(out)
+    assert code == 0 and doc["schema"] == "onvizit.preflight/1"
+    assert doc["libc"]["code"] == "meets_wheels" and set(doc) == {"schema", "libc", "root", "service_manager"}
+
+    old = libc.judge(libc.Libc("glibc", (2, 17)), libc.need([["manylinux_2_34_x86_64"]]))
+    monkeypatch.setattr(libc, "check", lambda: old)
+    code, out, err = run(capsys, "preflight")
+    assert code == 1
+    assert "glibc 2.17" in err and "glibc 2.34 or newer" in err
+
+
+def test_migrate_fails_when_the_tables_belong_to_another_login(
+    tree, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: 0)
+    verdict = {"status": "ok", "code": "owns_tables"}
+    monkeypatch.setattr(health, "check_table_owner", lambda cfg, password, timeout: dict(verdict))
+    assert run(capsys, "--config", path, "migrate")[0] == 0
+    verdict.update(status="fail", code="not_table_owner")
+    code, _, err = run(capsys, "--config", path, "migrate")
+    assert code == 1 and "owner of the pre-visit tables" in err
+    verdict.update(status="skipped", code="driver_missing")
+    assert run(capsys, "--config", path, "migrate")[0] == 0
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: 5)
+    assert run(capsys, "--config", path, "migrate")[0] == 5
