@@ -192,6 +192,56 @@ async def test_a_waiter_that_is_cancelled_leaves_the_queue_and_a_held_slot_comes
     assert pool.in_flight == 0
 
 
+async def test_a_waiter_cancelled_in_the_same_step_as_a_release_loses_no_slot():
+    # The waiter's future is already cancelled, but its task has not yet run to leave the queue.
+    pool = ModelPool(max_parallel=1, reserve=0)
+    slot = await pool.acquire("interactive")
+    waiter = asyncio.create_task(pool.acquire("interactive"))
+    behind = asyncio.create_task(pool.acquire("interactive"))
+    await asyncio.sleep(0)
+    assert pool.queued["interactive"] == 2
+    waiter.cancel()
+    pool.release(slot, ok=True)  # must not raise, and must not hand the slot to the cancelled waiter
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+    held = await asyncio.wait_for(behind, 0.5)  # the slot went to the next live waiter
+    assert pool.in_flight == 1 and pool.queued["interactive"] == 0
+    pool.release(held, ok=True)
+    assert pool.in_flight == 0 and pool.idle
+    again = await asyncio.wait_for(pool.acquire("interactive"), 0.5)
+    pool.release(again, ok=True)
+    assert pool.idle
+
+
+async def test_a_queue_timeout_in_the_same_step_as_a_release_loses_no_slot():
+    pool = ModelPool(max_parallel=1, reserve=0, queue_timeout_ms={"interactive": 50})
+    slot = await pool.acquire("interactive")
+    waiter = asyncio.create_task(pool.acquire("interactive"))
+    await asyncio.sleep(0)
+    loop = asyncio.get_running_loop()
+    released: list[str] = []
+
+    def release() -> None:
+        try:
+            pool.release(slot, ok=True)
+            released.append("ok")
+        except BaseException as exc:
+            released.append(type(exc).__name__)
+
+    # Hold the loop past both deadlines, so the queue timeout (50 ms) and the release (60 ms) run
+    # in one loop step, the timeout first: the waiter is cancelled but has not left the queue yet.
+    loop.call_later(0.03, time.sleep, 0.06)
+    loop.call_later(0.06, release)
+    with pytest.raises(LlmError) as err:
+        await waiter
+    assert err.value.code == "queue_timeout"
+    assert released == ["ok"]
+    assert pool.in_flight == 0 and pool.idle
+    again = await asyncio.wait_for(pool.acquire("interactive"), 0.5)
+    pool.release(again, ok=True)
+    assert pool.idle
+
+
 def test_breaker_opens_short_circuits_and_half_opens():
     clock = Clock()
     breaker = Breaker(failures=3, open_s=15, clock=clock)

@@ -196,7 +196,11 @@ class ModelPool:
         for priority in PRIORITIES:  # interactive waiters first
             waiters = self._waiters[priority]
             while waiters:
-                if self._room(priority):
+                if waiters[0].done():
+                    # Its caller gave up (cancelled or timed out) in this same loop step and has not
+                    # run yet to leave the queue: it gets no slot.
+                    waiters.popleft()
+                elif self._room(priority):
                     self._held[priority] += 1
                     waiters.popleft().set_result(None)
                 else:
@@ -221,7 +225,8 @@ class ModelPool:
                     self._give_back(priority)  # the slot was granted just as the caller gave up
                 else:
                     waiter.cancel()
-                    waiters.remove(waiter)
+                    if waiter in waiters:  # a release in the same loop step may have dropped it
+                        waiters.remove(waiter)
                 if isinstance(exc, TimeoutError):
                     raise LlmError("queue_timeout") from None
                 raise
