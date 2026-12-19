@@ -1,7 +1,8 @@
 """Neutral field map of the Muayene Formu: loader, form JSON builder, validator and the raw-form guard.
 
-The map under test is the draft fixture; the signed copy arrives under content/forms/ through an
-owner-approved revision. Every answer here is invented.
+The map under test is the fixture the owner approved on 2026-12-19 in the clinician and pharmacist roles
+(docs/review/onprem-signoff-2026-12-19.md); it keeps its place until the maps move under content/forms/.
+Every answer here is invented.
 """
 
 from __future__ import annotations
@@ -65,9 +66,10 @@ def raw_field(data: dict[str, Any], field_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- the map itself
 
 
-def test_the_draft_map_loads_and_says_it_is_a_draft() -> None:
+def test_the_map_loads_and_says_it_is_signed() -> None:
+    # Approved in the clinician and pharmacist roles on 2026-12-19 (docs/review/onprem-signoff-2026-12-19.md).
     assert MAP.version == "muayene-draft-1"
-    assert MAP.status == "draft"
+    assert MAP.status == "signed"
     assert [part.id for part in MAP.parts] == [COMPLAINT, EXAM, OTHER]
     assert form_map.loads(DRAFT.read_text(encoding="utf-8")) == MAP
 
@@ -1409,16 +1411,16 @@ def test_guard_checks_every_map_and_wants_content_forms_signed(tmp_path: Path) -
     fixtures.mkdir(parents=True)
     forms = tmp_path / "content" / "forms"
     forms.mkdir(parents=True)
-    draft = DRAFT.read_text(encoding="utf-8")
+    signed = DRAFT.read_text(encoding="utf-8")
+    draft = signed.replace("status: signed", "status: draft")
+    assert draft != signed
     (fixtures / "muayene_map.draft.yaml").write_text(draft, encoding="utf-8")
     assert GUARD.check_maps(tmp_path) == []
     (forms / "muayene_map.yaml").write_text(draft, encoding="utf-8")
     assert GUARD.check_maps(tmp_path) == [
         "content/forms/muayene_map.yaml: a map under content/forms must be signed"
     ]
-    (forms / "muayene_map.yaml").write_text(
-        draft.replace("status: draft", "status: signed"), encoding="utf-8"
-    )
+    (forms / "muayene_map.yaml").write_text(signed, encoding="utf-8")
     assert GUARD.check_maps(tmp_path) == []
     (fixtures / "muayene_map.draft.yaml").write_text(
         draft.replace("fill: never", "fill: sometimes"), encoding="utf-8"
