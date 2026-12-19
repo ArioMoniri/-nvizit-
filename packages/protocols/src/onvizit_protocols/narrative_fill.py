@@ -1350,7 +1350,9 @@ _WORD_SPAN = re.compile(r"[^\W_]+")
 
 #: Sim review r24 S1: words between a told symptom and the fear word that belong to the fear ("bebek
 #: kıpırdamıyo | çok korkuyorum", "kıpırdamıyo | diye korkuyorum").
-_CONCERN_LEAD = frozenset("cok baya bayagi asiri acayip cidden gercekten fena diye de da ondan o yuzden".split())
+_CONCERN_LEAD = frozenset(
+    "cok baya bayagi asiri acayip cidden gercekten fena diye de da ondan o yuzden".split()
+)
 #: A conditional ("kıpırdamazsa", "olursa", "kıpırdamasa"): what may come, never told.
 _CONDITIONAL = re.compile(r"\w(?:sa|se|saydi|seydi|sak|sek)$")
 
@@ -1564,6 +1566,22 @@ def _denied(words: list[str]) -> bool:
 
 
 _FEVER_ITEMS = frozenset({"fever_present", "child_fever", "fever"})
+#: Sim review r24 S3: a measuring verb negated ("ölçmedik", "ölçemedik", "bakmadık", "derece koymadık",
+#: "ölçtürmedim"): the fever was not measured, never denied.
+NOT_MEASURED = re.compile(r"^(?:olc|bak|koy)(?:tur|tir|dur|dir)?(?:[ae]m[ae]|m[aeiu])(?:d|y|z|m)\w*$")
+
+
+def _measure_apart(words: list[str]) -> list[str]:
+    """Sim review r24 S3: ``words`` without a negated measuring verb (``NOT_MEASURED``) when the clause
+    names a fever ("ateşi de var gibi ölçmedik"): "not measured" is no denial of the fever told."""
+    if not any(w.startswith("ates") for w in words) or not any(NOT_MEASURED.match(w) for w in words):
+        return words
+    kept = [w for w in words if not NOT_MEASURED.match(w)]
+    # "ateş ölçtürmedim" alone tells no fever either way: the clause as it is (sim review r12 M1).
+    told = [w for w in kept if not w.startswith("ates") and w not in ("de", "da", "ki", "hic")]
+    return kept if told else words
+
+
 #: Sim review r12 M1: the dermatology new-contact item (multi choice) and the thirst item.
 _CONTACT_ITEM = "skin_new_contact"
 _THIRST_ITEM = "polydipsia"
@@ -1783,7 +1801,7 @@ def cue_facts_from_narrative(
     for start, end, words in _clauses(text):
         # Sim review r12 (M6): "ateş gibi yanıyor" is a burning, never a told fever (nor a denied one).
         simile = {k for a, b in fever_simile_spans(words) for k in range(a, b)}
-        words = [w for k, w in enumerate(words) if k not in simile]
+        words = _measure_apart([w for k, w in enumerate(words) if k not in simile])
         if words and not other_voice(words):
             third_fever = not pediatric and _third_fever_only(words)  # "ateşi yok": someone else's
             for item_id in deniable - set(denied) - (_FEVER_ITEMS | {"ha_fever"} if third_fever else set()):
@@ -3425,6 +3443,8 @@ def _step_apart(words: list[str]) -> list[str]:
     if not any(_STEP_UNABLE.match(w) and "yord" not in w for w in words):
         return words
     return [w for w in words if not (_STEP_UNABLE.match(w) or w in _STEP_AROUND)]
+
+
 #: Sim review r23 M11: the week of a pregnancy ("34 haftalık", "34 haftadayım"), 1 to 42 where the item
 #: says no bounds; a child named in the clause makes it the child's age.
 _WEEKS_ALONG = ("haftalik", "haftaday", "haftasinday")
@@ -4719,8 +4739,6 @@ def site_facts_from_text(
             continue
         if not pediatric and any(_CHILD.match(w) for w in words):
             continue
-        if _denied(words):
-            words = _step_apart(words)  # sim review r24 S8: "sağ kalçam ağrıyo hiç basamıyorum"
         symptoms = table.symptoms_in(words)
         names = list(dict.fromkeys(c for c, _i in symptoms))
         hits = [h for h in table.sites_in(words) if names or not h.near]

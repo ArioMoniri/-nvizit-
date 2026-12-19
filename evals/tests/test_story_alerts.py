@@ -119,3 +119,21 @@ def test_the_alerted_check_tells_an_alerting_row_from_a_story_close_only_row() -
     assert staff_alerted("kadin_dogum", "bebek kipirdamiyo", alerting) == {"preg_reduced_movements"}
     # A signed row that already names its red flag: the check holds for it as it stands.
     assert staff_alerted("gastroenteroloji", BY_CUE["kan kus"]["dialect"]) == {"blood_vomit_stool"}
+
+
+#: Sim review r24 (S1, S2): rows of a cue said with a fear tail or a vocative (``told_with``).
+TOLD_WITH = yaml.safe_load(
+    (ROOT / "evals" / "datasets" / "story_alerts_tr.yaml").read_text(encoding="utf-8")
+)["told_with"]
+
+
+@pytest.mark.parametrize("row", TOLD_WITH, ids=[r["text"] for r in TOLD_WITH])
+def test_a_fear_tail_or_a_vocative_never_hides_the_told_flag(row: dict[str, Any]) -> None:
+    """Sim review r24: "… bebek kıpırdamıyo çok korkuyorum" (S1) and "nefes alamıyorum kızım" (S2) tell
+    the red flag in the story; "kıpırdamazsa diye korkuyorum" and a child's own symptom do not."""
+    dept, item = row["department"], row["item"]
+    table = TABLES[dept]
+    found = alert_fact_from_narrative(row["text"], item, alert_cues(table, item), dept in PEDIATRIC)
+    assert (found is not None and found[:2] == (item, "yes")) is row["tells"], (row["text"], found)
+    if row["tells"]:
+        assert item in match_alerts(table, row["text"])

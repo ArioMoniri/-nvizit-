@@ -385,6 +385,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # urgent: asked first, with what the patient mentioned.
     urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
     first = tuple(i for i in ordered if i in urgent)
+    # Sim review r24 S8: a red flag or a RED-rule input comes before a told value that only opens a module
+    # (the told hip among the pain sites waits behind the told head strike). Ordering only (P2).
+    reads = red_rule_inputs(pack)
+    reds = tuple(i for i in first if items[i].red_flag or i in reads)
+    first = reds + tuple(i for i in first if i not in reds)
     # Sim review r22 C3: a told source of a derived RED input that alone would complete a half-armed
     # rule (the told blood-thinner list once the head strike is confirmed) comes before the other urgent
     # items (the further head-injury flags), so the rule can fire at once.
@@ -406,7 +411,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         first = lead + tuple(i for i in first if i not in lead)
     if first:  # what the patient mentioned that needs a direct answer comes before everything else
         ordered = first + tuple(i for i in ordered if i not in urgent)
-        candidates = lead or first
+        candidates = lead or reds or first
     pinned = tuple(i for i in ordered if i in inp.pinned)
     if pinned:  # sim review r21 C4: the told red flag that closed the story comes first of all
         ordered = pinned + tuple(i for i in ordered if i not in inp.pinned)

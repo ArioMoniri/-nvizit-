@@ -66,6 +66,14 @@ answers of the three `story_brief.yaml` cases and two small visits, each with an
 planted errors (or none: the model is down); the assembled text must state every confirmed fact, keep no planted
 sentence and hold no sentence that fails a grounding check. `tests/test_model_text.py` pins them and reports the
 template share.
+## 2026-12-19 — sim review r24, story reader and reply reader
+
+New rules-layer cases from the round-24 transcripts (`answers_tr.yaml`, no gold label changed): `r24r-01`–`r24r-04`
+(R1: "bacaklarım şiş" is a checked yes; "onu dedim ya başta. bacaklarım şiş işte" is read from the words after the
+said-word; "şiş değil" stays a no; a said-word alone stays `said_before`), `r24r-05`–`r24r-08` (S3: "ölçmedik" to a
+fever question is never a "no"; "ateşi yok, ölçtük" stays one). `story_alerts_tr.yaml` gains a `told_with` list
+(S1, S2): a red-flag cue with a fear tail ("… çok korkuyorum") or a vocative ("kızım") still tells the flag; a fear
+of what may come does not.
 ## 2026-12-19 — sim review r23, reply reader and normaliser
 
 New rules-layer cases from the round-23 transcripts (`answers_tr.yaml`, no gold label changed): `r23r-01`–`r23r-05`

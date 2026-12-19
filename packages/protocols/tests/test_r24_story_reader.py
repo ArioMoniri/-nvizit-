@@ -103,7 +103,9 @@ def test_s2_a_vocative_never_suppresses_a_told_red_flag(dept: str, text: str, it
         ("uroloji", "oglum idrar yapamiyo", "urinary_retention"),
     ],
 )
-def test_s2_a_childs_red_flag_outside_pediatrics_is_still_not_the_patients(dept: str, text: str, item: str) -> None:
+def test_s2_a_childs_red_flag_outside_pediatrics_is_still_not_the_patients(
+    dept: str, text: str, item: str
+) -> None:
     assert story_alert(dept, text, item, pediatric=False) is None
 
 
@@ -223,9 +225,12 @@ def test_s5_a_told_amount_stays_in_a_later_turns_complaint(text: str, kept: str)
 
 
 def test_s5_the_weight_gain_is_still_told() -> None:
-    assert told_story("kardiyoloji", ["bacaklarim sisti", "3 kilo aldim. lasix iciyom bi de beloc"]).get(
-        "weight_gain"
-    ) == "yes"
+    assert (
+        told_story("kardiyoloji", ["bacaklarim sisti", "3 kilo aldim. lasix iciyom bi de beloc"]).get(
+            "weight_gain"
+        )
+        == "yes"
+    )
 
 
 # --------------------------------------------------------------------------- S8
@@ -258,17 +263,32 @@ def test_s8_weight_bearing_alone_names_no_site() -> None:
     assert "pain_sites" not in told_story("ortopedi", ["hic basamiyorum"], pediatric=False)
 
 
-def test_s8_the_site_reader_reads_the_hip_clause_as_without_the_step() -> None:
-    from test_r14_facts import _specs
-
-    from onvizit_protocols.narrative_fill import site_facts_from_text
-
-    specs = [s for s in _specs("ortopedi") if not s["red_flag"]]
-    with_step = site_facts_from_text("sag kalcam cok agriyo hic basamiyorum ustune", specs)
-    alone = site_facts_from_text("sag kalcam cok agriyo", specs)
-    assert with_step.unsettled == alone.unsettled and with_step.unsettled, with_step
-    assert [f[:2] for f in with_step.facts] == [f[:2] for f in alone.facts]
-
-
 def test_s8_a_denied_pain_beside_the_step_is_still_denied() -> None:
-    assert "pain_sites" not in told_story("ortopedi", ["sag kalcam agrimiyor hic basamiyorum"], pediatric=False)
+    assert "pain_sites" not in told_story(
+        "ortopedi", ["sag kalcam agrimiyor hic basamiyorum"], pediatric=False
+    )
+
+
+def test_s8_a_told_red_rule_input_is_asked_before_the_told_site_check() -> None:
+    """Sim review r24 S8 (ordering only): with the hip and the head strike told, the head strike (a RED-rule
+    input) is the candidate; the told site's check (``pain_location``, a trigger input) waits behind it."""
+    from test_r9_reader import REG
+
+    from onvizit_protocols.frontier import FrontierInput, compute_frontier
+
+    pack = REG.pack("ortopedi")
+    told = {"recent_injury": "yes", "fall_head_strike": "yes", "pain_location": "hip"}
+    inp = FrontierInput(
+        answers={"recent_injury": "yes"},
+        skipped=frozenset(),
+        planner_added=(),
+        elapsed_s=30,
+        questions_answered=0,
+        finish_early=False,
+        urgent=frozenset({"fall_head_strike", "pain_location"}),
+        told=told,
+    )
+    f = compute_frontier(pack, inp)
+    assert f.candidates and f.candidates[0] == "fall_head_strike", f.candidates
+    assert "pain_location" not in f.candidates, f.candidates
+    assert f.eligible.index("fall_head_strike") < f.eligible.index("pain_location"), f.eligible
