@@ -11,6 +11,7 @@ members = [
   "services/api",
   "services/inference",
   "services/metrics",
+  "services/gateway",
   "tools/devtools",
 ]
 
@@ -29,4 +30,5 @@ onvizit-obs = { workspace = true }
 onvizit-api = { workspace = true }
 onvizit-inference = { workspace = true }
 onvizit-metrics = { workspace = true }
+onvizit-gateway = { workspace = true }
 onvizit-devtools = { workspace = true }

@@ -28,3 +28,36 @@ objects = "var/objects"
 [api]
 # Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
 inference_url = "http://127.0.0.1:8001"
+
+# The sections below are read by the two gateways (services/gateway), one process per panel.
+
+[access]
+# Mirrors of the admin panel's Access settings; `onvizitctl ports assign` writes the ports it found free.
+scheme = "https"         # https | http (http: the kiosk browser needs the flag the gateway prints)
+public_host = ""         # address or host name shown in the links; empty = detected at install
+booth_port = 8443
+admin_port = 8444
+
+[gateway]
+bind = "0.0.0.0"                       # listen address of both panels
+api_url = "http://127.0.0.1:8000"      # the api; loopback only
+upstream_timeout_s = 60
+hsts_max_age = 0                       # seconds; 0 = no Strict-Transport-Security (see services/gateway/README.md)
+
+[gateway.booth]
+web_root = "web/patient"               # static export of apps/patient-web
+allowed_cidrs = []                     # optional: only these networks may open the panel, e.g. ["192.0.2.0/24"]
+
+[gateway.booth.mounts]
+"/media/mascot" = "var/media/mascot"   # folders served as files next to the export
+
+[gateway.admin]
+web_root = "web/admin"                 # static export of apps/ops-web
+allowed_cidrs = []
+
+[tls]
+# Used when access.scheme is https. Put the hospital's certificate and key at these paths; when neither
+# file exists the gateway creates a self-signed pair on first start and reuses it afterwards.
+cert = "etc/tls/server.crt"
+key = "etc/tls/server.key"
+valid_days = 825                       # for a generated certificate only

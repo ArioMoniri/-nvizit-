@@ -7,6 +7,7 @@ root_packages =
     onvizit_api
     onvizit_inference
     onvizit_metrics
+    onvizit_gateway
 include_external_packages = True
 
 [importlinter:contract:src-never-imports-tests]
@@ -19,6 +20,7 @@ source_modules =
     onvizit_api
     onvizit_inference
     onvizit_metrics
+    onvizit_gateway
 forbidden_modules =
     tests
     conftest
@@ -42,6 +44,7 @@ forbidden_modules =
     onvizit_api
     onvizit_inference
     onvizit_metrics
+    onvizit_gateway
 
 [importlinter:contract:services-independent]
 name = Services talk over HTTP, never by import
@@ -50,6 +53,7 @@ modules =
     onvizit_api
     onvizit_inference
     onvizit_metrics
+    onvizit_gateway
 
 [importlinter:contract:triage-rules-only]
 name = Triage and the rules engine never import model/LLM code (P1)

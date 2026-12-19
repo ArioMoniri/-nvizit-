@@ -3,7 +3,7 @@
 #   scripts/ci/coverage_gates.sh            all packages
 #   scripts/ci/coverage_gates.sh api        one package (key from the table below)
 # Gates:
-#   api ≥ 85 %, inference ≥ 85 %, metrics ≥ 85 %, observability ≥ 85 %, devtools ≥ 85 %, clinical-schemas ≥ 95 %,
+#   api ≥ 85 %, inference ≥ 85 %, metrics ≥ 85 %, gateway ≥ 85 %, observability ≥ 85 %, devtools ≥ 85 %, clinical-schemas ≥ 95 %,
 #   protocols ≥ 95 % (line) and onvizit_protocols/triage.py = 100 % branch.
 # The safety-property suite (tests/properties) runs in its own job with the Hypothesis "ci" profile.
 set -euo pipefail
@@ -13,16 +13,16 @@ mkdir -p reports
 declare -A DIR=(
   [api]=services/api [inference]=services/inference [metrics]=services/metrics
   [protocols]=packages/protocols [observability]=packages/observability [clinical-schemas]=packages/clinical-schemas
-  [devtools]=tools/devtools
+  [devtools]=tools/devtools [gateway]=services/gateway
 )
 declare -A MOD=(
   [api]=onvizit_api [inference]=onvizit_inference [metrics]=onvizit_metrics
   [protocols]=onvizit_protocols [observability]=onvizit_obs [clinical-schemas]=onvizit_schemas
-  [devtools]=onvizit_devtools
+  [devtools]=onvizit_devtools [gateway]=onvizit_gateway
 )
 declare -A GATE=(
   [api]=85 [inference]=85 [metrics]=85 [protocols]=95 [observability]=85 [clinical-schemas]=95
-  [devtools]=85
+  [devtools]=85 [gateway]=85
 )
 
 # run_one is called as `run_one "$k" || ...`, where bash switches errexit off inside the function:
@@ -47,7 +47,7 @@ run_one() {
 }
 
 keys=("$@")
-[[ ${#keys[@]} -eq 0 ]] && keys=(protocols clinical-schemas observability devtools api inference metrics)
+[[ ${#keys[@]} -eq 0 ]] && keys=(protocols clinical-schemas observability devtools api inference metrics gateway)
 fail=0
 for k in "${keys[@]}"; do
   run_one "$k" || { echo "coverage_gates: $k FAILED"; fail=1; }
