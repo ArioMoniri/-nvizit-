@@ -27,6 +27,7 @@ from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.extract import ExtractRequest, extract
+from onvizit_inference.lanes.icd import IcdRequest, IcdRuntime, icd, self_check
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.list_name import ListNameRequest, list_name
 from onvizit_inference.lanes.plan import PlanRequest, plan
@@ -146,6 +147,7 @@ class Services:
     voice_changer: ElevenLabsVoiceChanger
     live: LiveSpeech
     closers: list[Callable[[], Any]]
+    icd: IcdRuntime
     secrets: SecretSource | None = None
     ops: OpsSync | None = None
     account: ElevenLabsAccount | None = None
@@ -269,6 +271,7 @@ def build_services(
         voice_changer,
         live,
         [http.aclose],
+        icd=IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic),
         secrets=secrets,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
@@ -405,6 +408,20 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await summarise(svc.deps, req), background)
+
+    # ICD suggestions for the doctor's column: always 200; "disabled" / "unavailable" are answers.
+    @app.post("/internal/icd", dependencies=internal)
+    async def icd_ep(req: IcdRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await icd(svc.deps, req, svc.icd), background)
+
+    # May icd.enabled be switched on? Table state, editions, row counts, the last self-check.
+    @app.get("/internal/icd/status", dependencies=callers(STATUS_CALLERS))
+    async def icd_status() -> dict[str, Any]:
+        return svc.icd.status()
+
+    @app.post("/internal/icd/self-check", dependencies=internal)
+    async def icd_self_check() -> dict[str, Any]:
+        return await self_check(svc.deps, svc.icd)
 
     @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))
     async def models() -> dict[str, Any]:

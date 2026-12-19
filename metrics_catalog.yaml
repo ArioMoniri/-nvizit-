@@ -514,6 +514,11 @@ metrics:
     help: STT relay sessions by outcome.
     labels: [outcome]
     emitted_by: [inference]
+  - name: onvizit_inference_icd_codes_total
+    type: counter
+    help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.
+    labels: [stage]   # proposed|kept|unknown_code|title_mismatch|no_fact|out_of_scope|below_quorum|covered|side_unknown|verify_failed|over_limit
+    emitted_by: [inference]
   - name: onvizit_inference_model_requests_total
     type: counter
     help: Model calls through the model client seam, by job and outcome code. No prompt or response text, ids, hosts or model names.

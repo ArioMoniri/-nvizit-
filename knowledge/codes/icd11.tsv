@@ -1,0 +1,25 @@
+code	title_tr	title_en	parent	is_leaf	chapter	needs_side
+5A11	Tip 2 diyabet	Type 2 diabetes mellitus		1	05	0
+8A80	Migren	Migraine		1	08	0
+BA00	Esansiyel hipertansiyon	Essential hypertension		0	11	0
+BA00.Z	Esansiyel hipertansiyon, tanımlanmamış	Essential hypertension, unspecified	BA00	1	11	0
+BA40	Angina pektoris	Angina pectoris		0	11	0
+BA40.Z	Angina pektoris, tanımlanmamış	Angina pectoris, unspecified	BA40	1	11	0
+CA23	Astım	Asthma		1	12	0
+FA01	Diz osteoartriti	Osteoarthritis of knee		1	15	1
+MB48	Baş dönmesi ve sersemlik	Dizziness and giddiness		1	21	0
+MB4D	Baş ağrısı, başka yerde sınıflanmamış	Headache, not elsewhere classified		1	21	0
+MC81	Kalp atımı anormallikleri	Abnormalities of heart beat		0	21	0
+MC81.2	Çarpıntı	Palpitations	MC81	1	21	0
+MD11	Solunum anormallikleri	Abnormalities of breathing		0	21	0
+MD11.5	Nefes darlığı (dispne)	Dyspnoea	MD11	1	21	0
+MD12	Öksürük	Cough		1	21	0
+MD30	Göğüs ağrısı	Pain in chest		0	21	0
+MD30.Z	Göğüs ağrısı, tanımlanmamış	Chest pain, unspecified	MD30	1	21	0
+MD36	Boğaz ağrısı veya yutma güçlüğü	Pain in throat or difficulty swallowing		0	21	0
+MD36.0	Boğaz ağrısı	Pain in throat	MD36	1	21	0
+MD81	Karın veya pelvis ağrısı	Abdominal or pelvic pain		0	21	0
+MD81.4	Karın ağrısı, diğer ve tanımlanmamış	Other and unspecified abdominal pain	MD81	1	21	0
+MD90	Bulantı veya kusma	Nausea or vomiting		1	21	0
+MG22	Yorgunluk	Fatigue		1	21	0
+MG26	Ateş, başka veya bilinmeyen kökenli	Fever of other or unknown origin		1	21	0

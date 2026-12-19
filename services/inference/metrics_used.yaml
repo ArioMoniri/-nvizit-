@@ -50,6 +50,10 @@ metrics:
     type: counter
     labels: [outcome]
     help: STT relay sessions by outcome
+  - name: onvizit_inference_icd_codes_total
+    type: counter
+    labels: [stage]
+    help: Codes the ICD council handled, by stage (proposed, kept, unknown_code, title_mismatch, no_fact, out_of_scope, below_quorum, covered, side_unknown, verify_failed, over_limit); never a code or a title
   - name: onvizit_inference_model_requests_total
     type: counter
     labels: [lane, outcome]
