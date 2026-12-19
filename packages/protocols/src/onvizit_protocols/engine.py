@@ -252,6 +252,10 @@ class _Acc:
     # AI waits (GPU cold start at the opening narrative): closed intervals and an open one.
     waits: list[tuple[datetime, datetime]] = field(default_factory=list)
     wait_started_at: datetime | None = None
+    #: Sim review r23 (time caps): when the first story turn queued for the model while the GPU warms
+    #: (``FactsExtracted.queued``) was read; the time limits pause from then until the story closes or
+    #: the model's late read arrives (the span then joins ``waits``).
+    queue_started_at: datetime | None = None
     stop_at: datetime | None = None
     last_seq: int = 0
     rejected: list[dict[str, Any]] = field(default_factory=list)
@@ -313,11 +317,15 @@ def _paused(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
     if start is None or end is None:
         return 0.0
     spans = [*acc.waits, *([(acc.wait_started_at, end)] if acc.wait_started_at is not None else [])]
+    if acc.queue_started_at is not None:
+        spans.append((acc.queue_started_at, end))  # sim review r23: story turns queued for the model
+    # A queued span and an AI wait never overlap (a turn is queued only with no wait open).
     return sum(max(0.0, (min(b, end) - max(a, start)).total_seconds()) for a, b in spans)
 
 
 def _active_s(acc: _Acc, start: datetime | None, end: datetime | None) -> float:
-    """Seconds from ``start`` to ``end`` that count against the time limits (AI waits excluded)."""
+    """Seconds from ``start`` to ``end`` that count against the time limits (AI waits and the time story
+    turns sat queued for the warming model excluded)."""
     if start is None or end is None:
         return 0.0
     return (end - start).total_seconds() - _paused(acc, start, end)
@@ -636,6 +644,9 @@ class SessionEngine:
                     self._reject(acc, e, "narrative_closed")
                     return
                 acc.narrative_turns += 1
+                if e.queued and acc.wait_started_at is None and acc.queue_started_at is None:
+                    # Sim review r23: the turn waits for the warming model; the time limits pause.
+                    acc.queue_started_at = e.at
                 acc.review.extend(e.yellow_review)
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
@@ -791,6 +802,9 @@ class SessionEngine:
                 if acc.wait_started_at is not None:
                     acc.waits.append((acc.wait_started_at, e.at))
                     acc.wait_started_at = None
+                    if e.queued and acc.narrative_closed is None and acc.queue_started_at is None:
+                        # Sim review r23: the turns told in the wait stay queued for the warming model.
+                        acc.queue_started_at = e.at
                     self._maybe_close_narrative(acc, e.at, "patient_done")
             case ev.RedCoreStarted():
                 assert pack is not None
@@ -800,13 +814,17 @@ class SessionEngine:
                     self._reject(acc, e, "red_core_started")
                 else:
                     # Only the pack's own items, never a red flag (no further red-flag screening) nor
-                    # a derived item (filled only from an answer's words).
+                    # a derived item (filled only from an answer's words). Sim review r23 M6: but the
+                    # red flags the event names (``flag_slots``: the acute picture of the RED itself).
                     items = pack.items
+                    flags = set(e.flag_slots)
                     slots = [
                         [
                             i
                             for i in dict.fromkeys(slot)
-                            if i in items and not items[i].red_flag and items[i].derived_from is None
+                            if i in items
+                            and (not items[i].red_flag or i in flags)
+                            and items[i].derived_from is None
                         ]
                         for slot in e.slots
                     ]
@@ -1181,6 +1199,15 @@ class SessionEngine:
         if acc.narrative_closed is not None:
             acc.extraction_done = True
             acc.narrative_closed_at = at
+            self._end_queue(acc, at)
+
+    @staticmethod
+    def _end_queue(acc: _Acc, at: datetime) -> None:
+        """Sim review r23: the pause for story turns queued for the warming model ends (the story closed
+        or the model read them): the span joins the AI waits (event times only, P15)."""
+        if acc.queue_started_at is not None:
+            acc.waits.append((acc.queue_started_at, max(at, acc.queue_started_at)))
+            acc.queue_started_at = None
 
     def _reopen_narrative(self, acc: _Acc, e: ev.NarrativeReopened) -> None:
         """Sim review r13 M6: the story closed by a told red flag opens again once that flag is answered
@@ -1264,6 +1291,7 @@ class SessionEngine:
         if acc.final_check:
             self._reject(acc, e, "final_check_started")
             return
+        self._end_queue(acc, e.at)  # sim review r23: the model read the queued turns
         acc.review.extend(e.yellow_review)
         ref = e.text_ref or acc.narrative_ref or "narrative"
         voice = acc.narrative_voice if e.source is None else e.source == "voice"

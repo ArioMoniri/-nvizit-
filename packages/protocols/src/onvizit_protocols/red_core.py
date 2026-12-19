@@ -25,6 +25,7 @@ from typing import Any
 __all__ = [
     "RED_CORE_DEPARTMENT_SLOTS",
     "RED_CORE_END_REASONS",
+    "RED_CORE_FOLLOW_UP_SLOTS",
     "RED_CORE_LISTED",
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_SLOTS",
@@ -32,6 +33,8 @@ __all__ = [
     "RED_CORE_THINNER_SLOTS",
     "reads_blood_thinner",
     "predicate_items",
+    "thinner_rule_open",
+    "red_core_flag_slots",
     "red_core_plan",
     "red_core_skip_told",
 ]
@@ -61,6 +64,19 @@ RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
 RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "gastroenteroloji": (("abd_faint",),),
     "kardiyoloji": (("cp_radiation",), ("cp_nausea",)),
+}
+#: Sim review r23 M6 (P2: vomiting after an anticoagulated head strike never asked): the acute picture
+#: of the RED itself, asked right after the department's slots when the API plans the core with
+#: ``follow_ups``. In ortopedi the signed head-injury red flags (``head_injury_vomiting``,
+#: ``head_injury_loc``, ``head_injury_drowsy``), once their module is open (a confirmed
+#: ``fall_head_strike``): each asked with its signed text; a "yes" only adds the RED rule it fires. Kept
+#: apart from the signed department slots above (sign-off items); the plan goes into
+#: ``red_core_started`` like every slot, with its red flags named (``flag_slots``), so replay never
+#: reads this file (P15). Second review: with the head strike confirmed and the blood thinner not yet
+#: known, the medicine slots lead (:func:`thinner_rule_open`), so the follow-ups never push the input of
+#: ``r_anticoag_head_strike`` past :data:`RED_CORE_MAX_QUESTIONS`.
+RED_CORE_FOLLOW_UP_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ortopedi": (("head_injury_vomiting",), ("head_injury_loc",), ("head_injury_drowsy",)),
 }
 #: Sim review r12 M8: list slots passed over while the patient's own words already name the list (a
 #: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
@@ -103,6 +119,19 @@ def reads_blood_thinner(pack: Any) -> bool:
     return any(_THINNER in predicate_items(w) for w in whens)
 
 
+def thinner_rule_open(pack: Any, yes_items: set[str]) -> bool:
+    """Sim review r23 M6 (second review): is a RED rule that reads the blood-thinner marker one answer
+    away, its other input already a "yes" (``yes_items``: the items answered "yes"; ortopedi
+    ``r_anticoag_head_strike`` after a confirmed ``fall_head_strike``)? Then the medicine slots must stay
+    inside the core's question limit: the API plans them right after age, as for a told blood thinner
+    (:func:`red_core_plan` ``blood_thinner_told``), ahead of the follow-up slots."""
+    for rule in getattr(pack, "red_rules", ()) or ():
+        reads = predicate_items(rule.when)
+        if _THINNER in reads and (reads - {_THINNER}) & yes_items:
+            return True
+    return False
+
+
 def red_core_skip_told(blood_thinner_told: bool = False) -> list[str]:
     """The told items the core passes over (``red_core_started.skip_told``). Sim review r22 C2: never the
     medicine list while it names a blood thinner a RED rule or staff line reads (``blood_thinner_told``,
@@ -110,11 +139,22 @@ def red_core_skip_told(blood_thinner_told: bool = False) -> list[str]:
     return [i for i in RED_CORE_TOLD_LISTS if not (blood_thinner_told and i == "medicine_list")]
 
 
-def red_core_plan(pack: Any, blood_thinner_told: bool = False) -> list[list[str]]:
+def red_core_flag_slots(pack: Any, plan: list[list[str]]) -> list[str]:
+    """Sim review r23 M6: the red-flag items of ``plan`` (a department or follow-up slot's), for
+    ``red_core_started.flag_slots``: the engine asks a red flag in the core only when the event names it
+    (older logs name none and replay as they were, P15)."""
+    return [i for slot in plan for i in slot if i in pack.items and pack.items[i].red_flag]
+
+
+def red_core_plan(pack: Any, blood_thinner_told: bool = False, follow_ups: bool = False) -> list[list[str]]:
     """The core slots this pack can ask: its own items only, never a red flag (but a department slot's)
     or a derived item. Sim review r22 C2: with ``blood_thinner_told`` (a told medicine list names a blood
-    thinner and :func:`reads_blood_thinner`) the medicine slots come right after age."""
-    own = RED_CORE_DEPARTMENT_SLOTS.get(str(getattr(pack, "department_code", "") or ""), ())
+    thinner and :func:`reads_blood_thinner`) the medicine slots come right after age. Sim review r23 M6:
+    with ``follow_ups`` the department's :data:`RED_CORE_FOLLOW_UP_SLOTS` follow its own slots."""
+    code = str(getattr(pack, "department_code", "") or "")
+    own = RED_CORE_DEPARTMENT_SLOTS.get(code, ())
+    if follow_ups:
+        own = (*own, *RED_CORE_FOLLOW_UP_SLOTS.get(code, ()))
     common = list(RED_CORE_SLOTS)
     if blood_thinner_told and reads_blood_thinner(pack):
         meds = [s for s in common if any(i in RED_CORE_THINNER_SLOTS for i in s)]

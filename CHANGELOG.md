@@ -265,6 +265,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   nothing; "sıcak basıyor zor basıyor" is no step; a class phrase after a break said as one more medicine
   ("kan sulandırıcı iğne", "… de var", a list of described pills) stays its own entry.
 
+- **Sim review r23, the flow (M3 alert part, M6, M8, M11, m7, m8, time caps, C1 code part).** A told medicine
+  list that names a blood thinner is checked once ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru
+  mu?", the signed template with the lexicon's names): a tapped or bare "Evet" answers the medicine gate and
+  confirms the list, so the anticoagulant + head-strike RED fires on the second answer after the story (it
+  was the third); a yes with other words answers the gate alone and the list follows as the same one-tap
+  check, no longer a cold question. The medicine list question is that check wherever the told list holds
+  only names the lexicon reads exactly. The RED core in ortopedi asks the signed head-injury red flags
+  (vomiting, loss of consciousness, drowsiness) after a confirmed head strike, and gastroenteroloji's signed
+  orthostatic slot (revision 15 item 28), which the engine had dropped as a red flag, is now asked; every
+  RED-core staff item carries the reply verbatim, and what the reply tells for other items is listed as "Hasta anlattı (doğrulanmadı)". The story
+  pre-alert also counts a told number of a RED rule's input (reliever use, nights woken), and the ops
+  safety view lists every told input of the rule (`item_ids`, `rule_id`). The worst-severity follow-up is
+  not asked once the patient said there is no pain (never in uroloji, where the colic rule reads it). Words
+  added to the complaint at the end check are read like a reply ("3 kilo aldım" tells the weight gain). A
+  story turn queued for a warming GPU with no AI wait open pauses the story's time cap and the pack's time
+  budget until the story closes or the model reads it (new event mark, so older logs replay as they
+  were). A decision table's alert row that names no red-flag RED-rule input is logged as a warning at
+  load (never rejected), and a story-alert eval row can state the item the staff alert must name
+  (`alerted`, new rows only). Second review of the branch: after a confirmed head strike the RED core asks
+  the medicine gate and list right after age (the head-injury follow-ups had pushed them past the
+  six-question limit, so an untold blood thinner was never asked); a core reply to a list question or its
+  opener is never kept as another told list ("penisilin" to the allergy list was shown as a told medicine);
+  a "no" with words to the gate shown as the told-list check is not the gate's "Hayır" (no `no` candidate
+  from `/interpret`); the pain denial that skips the worst-severity follow-up also checks the words after it
+  ("ağrım yok değil", "ağrım yok şu an …" are no denial); "Şu anda ağrı: Hayır" alone no longer skips it.
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

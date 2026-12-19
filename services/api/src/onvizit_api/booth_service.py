@@ -105,8 +105,10 @@ from onvizit_protocols.red_core import (
     RED_CORE_MAX_QUESTIONS,
     predicate_items,
     reads_blood_thinner,
+    red_core_flag_slots,
     red_core_plan,
     red_core_skip_told,
+    thinner_rule_open,
 )
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
 from onvizit_protocols.summary import (
@@ -651,8 +653,9 @@ class BoothService:
         self, db: AsyncSession, loaded: Loaded, pack: Any, pending: list[Mapping[str, Any]], done: set[Any]
     ) -> None:
         """Sim review r21 C2: a pack RED rule that would fire over the confirmed answers together with
-        the told, unchecked "yes" facts (and the blood-thinner marker a told medicine list sets, read with
-        the signed lexicon) alerts the staff at once, like a single told red flag. A rule one of whose
+        the told, unchecked "yes" facts, the numbers told for the rule's inputs (sim review r23 M3) and the
+        blood-thinner marker a told medicine list sets (read with the signed lexicon) alerts the staff at
+        once, like a single told red flag. A rule one of whose
         inputs was already alerted as a told red flag is not alerted again. Staff only: the same
         ``story_red_flag_alerted`` event (``rule_id`` and the rule's matched ``item_ids``), never
         replayed by the engine, so triage is unchanged until the patient confirms (P2). The wording is
@@ -663,11 +666,20 @@ class BoothService:
             for k, v in (to_plain(get(loaded.state, "answers")) or {}).items()
         }
         told: dict[str, Any] = {}
+        reads = red_rule_inputs(pack)
         for f in pending:
             item_id = f.get("item_id")
-            if isinstance(item_id, str) and f.get("value") == "yes" and not f.get("conflict"):
+            if not isinstance(item_id, str) or f.get("conflict"):
+                continue
+            value = f.get("value")
+            if value == "yes":
                 told.setdefault(item_id, "yes")
-        if "on_blood_thinner" in red_rule_inputs(pack) and answers.get("on_blood_thinner") is None:
+            elif item_id in reads and isinstance(value, int | float) and not isinstance(value, bool):
+                # Sim review r23 M3 (P3: "2 saatte bir ventolin … sprey işe yaramıyor", no pre-alert): a
+                # number the story told for a RED-rule input (the weekly reliever count, the nights
+                # woken) counts beside the told "yes" facts.
+                told.setdefault(item_id, value)
+        if "on_blood_thinner" in reads and answers.get("on_blood_thinner") is None:
             for f in pending:
                 if f.get("conflict") or list_capture.list_kind(str(f.get("item_id"))) != "medicines":
                     continue
@@ -732,15 +744,28 @@ class BoothService:
             # Sim review r22 C2: a told medicine list naming a blood thinner a RED rule or staff line reads
             # is asked right after age, never passed over, so its answer confirms ``on_blood_thinner``.
             thinner = reads_blood_thinner(pack) and await self._told_blood_thinner(db, loaded)
+            # Sim review r23 M6: with the follow-up slots of the RED itself (ortopedi's head-injury red
+            # flags after a confirmed head strike); the plan's red flags are named for the engine.
+            # Second review: a head strike confirmed and the blood thinner not yet known: the medicine
+            # slots lead too (after age), so the follow-ups never push them past the question limit
+            # (``r_anticoag_head_strike`` reads the list's marker). ``skip_told`` is unchanged.
+            answered = to_plain(get(state, "answers")) or {}
+            said_yes = {
+                str(k)
+                for k, v in answered.items()
+                if (v.get("value") if isinstance(v, Mapping) else v) == "yes"
+            }
+            plan = red_core_plan(pack, thinner or thinner_rule_open(pack, said_yes), follow_ups=True)
             await self.append(
                 db,
                 loaded,
                 "red_core_started",
                 {
-                    "slots": red_core_plan(pack, thinner),
+                    "slots": plan,
                     "max_questions": RED_CORE_MAX_QUESTIONS,
                     "skip_told": red_core_skip_told(thinner),
                     "skip_listed": dict(RED_CORE_LISTED),
+                    "flag_slots": red_core_flag_slots(pack, plan),
                 },
             )
             if get(loaded.state, "screen") == "red_core":
@@ -1445,6 +1470,134 @@ class BoothService:
                 return True
         return False
 
+    async def _told_exact_list(
+        self, db: AsyncSession, loaded: Loaded, item_id: str
+    ) -> tuple[Mapping[str, Any], str, list[str]] | None:
+        """Sim review r23 M8: the told (pending, agreeing) medicine list of ``item_id`` when every medicine
+        it names is a name the signed lexicon reads exactly: ``(fact, its words, the lexicon's names)``.
+        None for a list with a word the lexicon does not read exactly (its question asks the names and
+        the signed clarification runs), a hedged name, or no told list."""
+        if self.lexicons is None or list_capture.list_kind(item_id) != "medicines":
+            return None
+        for f in to_plain(get(loaded.state, "pending_confirmations")) or []:
+            if not isinstance(f, Mapping) or f.get("item_id") != item_id or f.get("conflict"):
+                continue
+            if f.get("origin") == "answer_check":
+                continue
+            text = await self.s.vault.resolve_refs(db, f.get("value"))
+            if not isinstance(text, str) or not text.strip():
+                continue
+            entries = parse_medicines(text, self.lexicons)
+            if not entries or any(
+                not e.name or e.match != "exact" or e.reason is not None or e.uncertain for e in entries
+            ):
+                return None
+            return f, text, list(dict.fromkeys(str(e.name) for e in entries))
+        return None
+
+    async def with_list_told(
+        self, db: AsyncSession, loaded: Loaded, question: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Sim review r23 M8 (P2: "Hangi ilaçları kullanıyorsunuz?" after the story named Coumadin, RED
+        only on the third answer; P3 the same for Ventolin): a medicine list the patient already told,
+        every told medicine a name the signed lexicon reads exactly (:meth:`_told_exact_list`), is put as
+        one check of the told list: "Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?" (the
+        signed template, the list item's signed label and the lexicon's own names; never the patient's
+        words). Turkish sessions; nothing is recorded here (P2).
+
+        - The list question itself (``told_list``): "Evet" answers with the told list (``told.value``:
+          its words, so the answer reads them as typed); "Hayır" asks the question as usual.
+        - The regular-medicine gate told "yes" (``told_list_gate``), where the told list names a blood
+          thinner and a RED rule of the department reads the marker (ortopedi: the anticoagulant with
+          a head strike): the gate is put as the same check of the list, so one "Evet" answers the gate
+          and confirms the told list (:meth:`_confirm_told_list`), and the rule can fire at once."""
+        if not question or self.lexicons is None or question.get("clarified"):
+            return question
+        if self.language_of(loaded) != "tr":
+            return question
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        item_id = str(question.get("item_id") or "")
+        gate_of = LIST_OPENERS.get(item_id)
+        if directory is None:
+            return question
+        if question.get("kind") == "free_text" and not question.get("told"):
+            found = await self._told_exact_list(db, loaded, item_id)
+            label = str(question.get("label_tr") or "")
+            confirm = (
+                told_confirm_text(directory, "tr", label, ", ".join(found[2])) if found and label else None
+            )
+            if found is None or confirm is None:
+                return question
+            fact, text, names = found
+            return {
+                **question,
+                "told": {
+                    "label_tr": label,
+                    "value_tr": ", ".join(names),
+                    "origin": str(fact.get("origin") or "narrative"),
+                    "value": self.list_text(item_id, self.display_text(loaded, text)),
+                    "fact_id": fact.get("fact_id"),
+                },
+                "confirm_tr": confirm,
+                "told_list": True,
+            }
+        told = question.get("told")
+        if (
+            question.get("kind") == "yes_no"
+            and gate_of is not None
+            and isinstance(told, Mapping)
+            and told.get("value") == "yes"
+            and question.get("confirm_tr")
+        ):
+            try:
+                pack = self.s.registry.pack(department_code(loaded.state))
+                reads = "on_blood_thinner" in red_rule_inputs(pack)
+                label = str(pack.items[gate_of].label_tr)
+            except (AttributeError, KeyError, TypeError, ValueError):  # no compiled pack, no list item
+                return question
+            found = await self._told_exact_list(db, loaded, gate_of) if reads else None
+            if found is None or not any(
+                e.ingredient and e.drug_class in mc.BLOOD_THINNER_CLASSES
+                for e in parse_medicines(found[1], self.lexicons)
+            ):
+                return question
+            confirm = told_confirm_text(directory, "tr", label, ", ".join(found[2]))
+            if confirm is None:
+                return question
+            return {
+                **question,
+                "told": {**told, "label_tr": label, "value_tr": ", ".join(found[2])},
+                "confirm_tr": confirm,
+                "told_list_gate": gate_of,
+            }
+        return question
+
+    @staticmethod
+    def _list_check_confirmed(text: str | None) -> bool:
+        """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
+        tap or a bare yes ("evet", "he", "evet doğru") only. A reply with any other words ("evet coumadin
+        kullanıyo", "evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its
+        own check, as before (the r21 C2 and r22 C2 cases)."""
+        return not isinstance(text, str) or not text.strip() or yes_no_reply(text) == "yes"
+
+    async def _confirm_told_list(self, db: AsyncSession, loaded: Loaded, item_id: str) -> None:
+        """Sim review r23 M8: the told medicine list the patient just confirmed through the gate's check
+        ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?" → "Evet") is decided like a told
+        fact confirmed at the end check (``fact_decided`` ``confirm``, with its lexicon entries and the
+        staff-only markers its confirmed words set: ``on_blood_thinner``), so a RED rule over the marker
+        fires in this request. From the patient's explicit confirmation only (P2)."""
+        found = await self._told_exact_list(db, loaded, item_id)
+        if found is None:
+            return
+        fact = dict(found[0])
+        decision = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
+        payload: dict[str, Any] = dict(decision)
+        payload |= await self._decided_list(db, loaded, fact, decision)
+        markers = await self._decided_markers(db, loaded, fact, decision)
+        if markers:
+            payload["related"] = markers
+        await self.append(db, loaded, "fact_decided", payload)
+
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
         """The decision model's pick for this step (``ONVIZIT_DECISION_MODEL``), after red flags and
         urgent mentions (which it puts first itself) and before the rank planner, the live ranker and
@@ -1730,6 +1883,10 @@ class BoothService:
         booked = loaded.events[0].payload.get("department_booked")
         screen = get(state, "screen") or "consent"
         question = to_plain(get(state, "question"))
+        # Sim review r23 M8: a told medicine list the lexicon reads exactly is put as one check.
+        question = await self.optional(
+            db, loaded, "list_told_check", question, self.with_list_told, db, loaded, question
+        )
         pending = [
             await self.render_fact(db, f, self.language_of(loaded))
             for f in to_plain(get(state, "pending_confirmations")) or []
@@ -2305,7 +2462,14 @@ class BoothService:
         if not ai_waiting(loaded):
             return False
         waited = waited_s(loaded)
-        await self.append(db, loaded, "ai_wait_ended", {"reason": reason, "waited_s": int(waited)})
+        ended: dict[str, Any] = {"reason": reason, "waited_s": int(waited)}
+        if reason == "max_wait" and any(
+            e.type == "facts_extracted" and e.payload.get("skipped") == AI_WARMING for e in loaded.events
+        ):
+            # Sim review r23: the wait is over but the GPU still warms and the turns told meanwhile stay
+            # queued for the model: the time caps stay paused while the story is open.
+            ended["queued"] = True
+        await self.append(db, loaded, "ai_wait_ended", ended)
         AI_WAIT.labels(outcome=reason).inc()
         AI_WAIT_SECONDS.observe(waited)
         extracted = sum(
@@ -2527,6 +2691,8 @@ class BoothService:
                 "text_ref": ref,
                 "source": source,
             }
+            if not model and not ai_waiting(loaded):
+                payload["queued"] = True  # sim review r23: the time caps pause (see ``_read_turn``)
             if not await self.optional(
                 db, loaded, "rules_reading", False, self._append_true, db, loaded, "facts_extracted", payload
             ):
@@ -2646,6 +2812,12 @@ class BoothService:
             "text_ref": ref,
             "source": source,
         }
+        if skipped == AI_WARMING and not ai_waiting(loaded):
+            # Sim review r23 (challenger note: P4, P5, P7 lost their optional questions and P7's story
+            # closed on the time cap while the turns sat queued for a warming GPU): the turn is queued for
+            # the model with no AI wait open, so the engine pauses the story's time cap and the pack's
+            # time budget until the story closes or the late read arrives (``FactsExtracted.queued``).
+            payload["queued"] = True
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
@@ -3622,6 +3794,14 @@ class BoothService:
                     await self._reply_facts(
                         db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
                     )
+                elif fact.get("item_id") == COMPLAINT_ITEM:
+                    # Sim review r23 m8 (P7: "… 3 kilo aldım" added to the complaint, "Kısa sürede kilo
+                    # alma" left "Sorulmadı"): the words an edit adds to the complaint are read like a
+                    # reply's, as pending told facts (P2); the words it kept were read in the story.
+                    before_words = await self.s.vault.resolve_refs(db, fact.get("value"))
+                    added = added_words(said, before_words if isinstance(before_words, str) else "")
+                    if added:
+                        await self._reply_facts(db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True)
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
@@ -3949,6 +4129,19 @@ class BoothService:
         }:
             raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
         question = to_plain(get(loaded.state, "question")) or {"item_id": item_id}
+        checked = await self.optional(
+            db, loaded, "list_told_check", question, self.with_list_told, db, loaded, question
+        )
+        if (
+            checked
+            and checked.get("told_list")
+            and not skipped
+            and isinstance(value, str)
+            and fold(value) == fold(str(checked["told"]["value"]))
+        ):
+            # Sim review r23 M8: "Evet" to the told-list check: the told words are the answer's own
+            # (read like a typed list: its entries, the blood-thinner marker), never the "evet".
+            text, entries = value, None
         if get(loaded.state, "screen") == "red_core":
             # Sim review r13 m2: the RED core's time limit passed while this question was open: the core
             # ends with ``time_limit`` (its closed reason, never null) and the answer is still kept.
@@ -4015,13 +4208,21 @@ class BoothService:
             # "simdi yok. ha aklima geldi, tansiyon hapinin adi belok …") keep their unused words too.
             parts = [self.answer_residue(question, item_id, stored, t) for t in (earlier_text, text)]
             residue = "; ".join(dict.fromkeys(p for p in parts if p)) or None
+        before = triage_of(loaded.state), get(loaded.state, "screen")
+        in_core = before[1] == "red_core"
+        if in_core and not skipped and "note" not in payload and question.get("kind") != "free_text":
+            # Sim review r23 M6 (P1: "sekeri var, bide atesi var gibi … cisi de az yapiyo" kept as a bare
+            # "Evet"): on the RED core there is no end check and no later question, so the staff item
+            # always carries the whole reply, verbatim (a bare yes/no or number says nothing more).
+            whole = "; ".join(
+                dict.fromkeys(t.strip() for t in (earlier_text, text) if isinstance(t, str) and core_words(t))
+            )
+            residue = whole or residue
         if residue is not None:
             # Sim review r11b M4: the words of the reply the answer did not use ("yok ağrı yok, kaşıntı
             # var" → "kaşıntı var"), verbatim, for the staff brief only (never the patient's summary,
             # never triage); the engine ignores the key.
             payload["residue"] = await self.s.vault.put_text(db, loaded.session_id, "answer_residue", residue)
-        before = triage_of(loaded.state), get(loaded.state, "screen")
-        in_core = before[1] == "red_core"
         related = [] if skipped else self.derived_values(loaded, item_id, question, stored, text)
         if not skipped:
             related += await self.context_markers(db, loaded, item_id, text, entries)
@@ -4046,6 +4247,16 @@ class BoothService:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
+        if (
+            checked
+            and checked.get("told_list_gate")
+            and not skipped
+            and stored == "yes"
+            and self._list_check_confirmed(text)
+        ):
+            # Sim review r23 M8: "Evet" to the gate put as the check of the told medicine list confirms
+            # that list too (the blood-thinner marker with it), so RED is not one question later.
+            await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]))
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         if item_id == "allergy_more" and not skipped and isinstance(text, str):
             await self._allergy_more_append(db, loaded, text, mode)
@@ -4057,6 +4268,17 @@ class BoothService:
             await self._reply_facts(db, loaded, item_id, heard, mode)
         elif in_core and not skipped and stored == "yes" and isinstance(said, str):
             await self._core_told_list(db, loaded, item_id, said, mode)
+        if in_core and not skipped and heard:
+            # Sim review r23 M6: what a core reply volunteers beside its answer (a fever, a medicine) is
+            # kept as told facts for staff ("Hasta anlattı (doğrulanmadı)"); the rules only, optional.
+            await self.optional(
+                db, loaded, "core_reply_facts", None, self._core_reply_facts, db, loaded, item_id, heard, mode
+            )
+        if not skipped and item_id == SEVERITY_ITEM and isinstance(text, str) and no_pain_said(text):
+            # Sim review r23 M11 (P8: "agrim yok ki. ama cok korkuyorum, 10", then "… en kötü olduğunda ne
+            # kadar şiddetli?" twice): the patient said there is no pain; the worst-severity follow-up
+            # is not asked (``item_covered``; the engine refuses a triage input, P10).
+            await self.optional(db, loaded, "no_pain_cover", None, self._no_pain_cover, db, loaded, item_id)
         if not skipped and question.get("kind") == "free_text" and isinstance(value, str):
             await self._list_to_check(db, loaded, item_id, value, entries, mode, told_names)
         if told_red_flag and stored == "no":
@@ -4444,6 +4666,69 @@ class BoothService:
         }
         await self.append(db, loaded, "facts_extracted", payload)
 
+    async def _core_reply_facts(
+        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str
+    ) -> None:
+        """Sim review r23 M6: on the RED core, what a reply tells for other items of the pack ("sekeri
+        var, bide atesi var gibi …" to the long-term illness question: the fever) is read by the story's
+        own rules (``reply_facts_from_text``, no model: nothing may slow the core) and kept as pending
+        reply facts (P2: never an answer, never triage), which the staff handoff lists as "Hasta anlattı
+        (doğrulanmadı)". Any item of the pack that is no red flag, not derived, not answered, skipped,
+        told or on screen (and, for a list question or its opener, no other list or opener); the reply
+        itself stays with the answered item for staff (its residue)."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        dept = department_code(loaded.state)
+        if not callable(validate) or not dept or get(loaded.state, "red") is None or not text.strip():
+            return
+        state = loaded.state
+        answers = to_plain(get(state, "answers")) or {}
+        taken = set(answers) | set(to_plain(get(state, "skipped")) or [])
+        taken |= {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+        taken |= {answered, loaded.outstanding_question(), loaded.current_question()}
+        lists = set(LIST_OPENERS) | set(LIST_OPENERS.values())
+        if answered in lists:
+            # Second review: a list reply (or its opener's) is never read as another list ("penisilin" to
+            # the allergy list is no told medicine list, though the lexicon knows it as a medicine).
+            taken |= lists
+        specs = [
+            c
+            for c in catalogue(self.s.registry, dept, [])
+            if not c.get("red_flag") and not c.get("derived_from") and c["item_id"] not in taken
+        ]
+        if not specs:
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+        facts = await self._reply_rules(db, loaded, dept, answered, text, specs, [], ref)
+        facts = [f for f in self._plausible(loaded, dept, facts) if f["item_id"] not in taken]
+        if not facts:
+            return
+        payload: dict[str, Any] = {
+            "run_id": None,
+            "facts": facts,
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": answered,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
+
+    async def _no_pain_cover(self, db: AsyncSession, loaded: Loaded, by: str) -> None:
+        """Sim review r23 M11: the worst-severity follow-up (``severity_worst``) is covered once the
+        patient said there is no pain in the words of the severity reply (:func:`no_pain_covers`). An
+        ``item_covered`` event (rule ``code:no_pain``), so replay never reads this code (P15); the engine
+        refuses an item a RED or YELLOW rule reads (the colic rule's input in uroloji is still asked), a
+        red flag, or one answered, told or on screen."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return
+        for item_id, cover in no_pain_covers(pack, loaded.state, by):
+            await self.append(
+                db, loaded, "item_covered", {"item_id": item_id, "by": list(cover), "rule": "code:no_pain"}
+            )
+
     @staticmethod
     def answer_residue(question: Mapping[str, Any], item_id: str, value: Any, text: str | None) -> str | None:
         """Sim review r11b M4: the clauses of the patient's reply whose words the answer did not use
@@ -4738,6 +5023,12 @@ class BoothService:
         language = self.language_of(loaded)
         spec = self.item_spec(loaded, item_id)
         question = to_plain(get(loaded.state, "question")) or {}
+        question = (
+            await self.optional(
+                db, loaded, "list_told_check", question, self.with_list_told, db, loaded, question
+            )
+            or {}
+        )
         red_flag = bool(spec.get("red_flag"))
         terms = self.reader_terms(loaded, spec, question)
         terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
@@ -4781,6 +5072,26 @@ class BoothService:
             }
             for c in understood.candidates
         ]
+        # Sim review r23 M8: the question is the check of a told medicine list ("Anlattığınıza göre:
+        # Kullanılan ilaçlar: Coumadin …. Doğru mu?"): a plain yes is the told list, a plain no is no list
+        # answer (the question is then asked as usual), never "no medicines".
+        list_yes = False
+        if question.get("told_list") and not intent and yes_no_reply(text) in ("yes", "no"):
+            list_yes = yes_no_reply(text) == "yes"
+            abstain, correction = None, None
+            candidates = (
+                [
+                    {
+                        "value": question["told"]["value"],
+                        "quote": text.strip(),
+                        "confirm_explicitly": False,
+                        "confidence": "confident",
+                        "related": [],
+                    }
+                ]
+                if list_yes
+                else []
+            )
         # Sim review r10 M7: "dedim ya terleyirum" abstains (said_before); when the story or an earlier
         # reply names the item in the patient's own, undenied words, the booth puts the told-check
         # ("Anlattığınıza göre: …: Evet. Doğru mu?") instead of the same question again. Nothing is
@@ -4804,6 +5115,8 @@ class BoothService:
                         }
                     ]
         source = "rules" if intent or candidates or abstain or correction else "none"
+        if question.get("told_list") and yes_no_reply(text) == "no" and not intent:
+            source = "rules"  # the check was declined: nothing to read, no model call
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -4841,7 +5154,9 @@ class BoothService:
             ]
             if rules:
                 candidates, source = rules, "rules"
-        if spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
+        if list_yes:
+            pass  # the told list as it stands: nothing of the "evet" is merged into it
+        elif spec.get("kind") == "free_text" and is_medicine_item(item_id, [str(spec.get("label_tr") or "")]):
             # Sim review r8 F11: a list is one answer, never alternatives ("tansiyon hapı … bi de ağrı
             # kesici içiyom arada" keeps both): one joined value, the entries carry the names.
             candidates = self.one_list_candidate(candidates, text)
@@ -4882,12 +5197,24 @@ class BoothService:
         # Sim review r15 M8: the question was put as the told check ("Anlattığınıza göre: …: Evet. Doğru
         # mu?") and the reply reads exactly the told value: that reply is the patient's explicit
         # confirmation (P2), so no second "Yani …, doğru mu?" and no red-flag re-ask with its options.
+        # Second review (M8): the gate put as the check of the told medicine list ("Anlattığınıza göre:
+        # Kullanılan ilaçlar: Coumadin. Doğru mu?"): a "no" with words denies the named list, not medicine
+        # use ("yok coumadin degil xarelto", "hayır yanlış"), so no reading of it, from any lane, is the
+        # gate's "Hayır"; the medicines the words name are still read (``list_reply`` below).
+        told_declined = False
+        if question.get("told_list_gate") and list_check_declined(text, self.lexicons):
+            kept = [c for c in out if c.get("code") != "no"]
+            told_declined, out = len(kept) != len(out), kept
+            if told_declined and not out:
+                source = "rules"
         told_confirmed = told_check_confirmed(question, spec, out, intent, abstain, correction, stt_unsure)
         if told_confirmed:
             for c in out:
                 c["confidence"], c["confirm_explicitly"] = "confident", False
         # List items: what the words name, each to confirm, correct or type (never stored here).
         entries = None if intent else self.list_entries(language, item_id, spec, text, words)
+        if question.get("told_list") and yes_no_reply(text) in ("yes", "no"):
+            entries = None  # "evet"/"hayır" to the told-list check names no medicine
         # A list-opening yes/no answered by its entries ("metoklioprit"): yes plus those, to confirm.
         reply = None
         if not intent and not abstain and not correction and spec.get("kind") == "yes_no":
@@ -4899,7 +5226,7 @@ class BoothService:
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
-            "source": source if out or intent or abstain or correction else "none",
+            "source": source if out or intent or abstain or correction or told_declined else "none",
             # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
             "abstain": abstain,
             # The reply restates an earlier yes/no answer ("ateş yok dedim"): not applied, not an answer.
@@ -6456,6 +6783,125 @@ def bounded_reasoning(raw: Any) -> Any:
     if isinstance(raw, dict) and "hypotheses" in raw:
         return bounded_reasoning({"hypotheses": raw["hypotheses"], "truncated": True})
     return None
+
+
+#: Sim review r23 M11: the worst-severity follow-up of the severity question.
+SEVERITY_WORST_ITEM = "severity_worst"
+#: Words a clause may hold before its pain denial ("ya ağrım yok ki", "ne şiddeti ya ağrı yok").
+_NO_PAIN_LEAD = frozenset(
+    {"ya", "yok", "hayir", "yoo", "benim", "hic", "ne", "siddeti", "siddet", "ki", "yani"}
+)
+#: Filler a clause may hold after the denial ("ağrım yok ki"); any other word there cancels it.
+_NO_PAIN_TAIL = frozenset({"ki", "ya", "yani", "valla", "vallahi", "hic"})
+_NO_PAIN_NOUN = re.compile(r"^agri(?:m|si|sim)?$")
+_NO_PAIN_VERB = re.compile(r"^agrimiyo\w*$")
+#: A word of pain or of a pain-like complaint: in a clause that is no denial, it cancels the denial.
+_PAIN_WORD = re.compile(
+    r"\b(?:agri|sanci|sizi|sizla|sizli|zonkl|yaniyo|yanma|batiyo|batma|aciyo|acidi)\w*|\bac[iı](?:m|si)?\b"
+)
+
+
+def no_pain_said(text: str) -> bool:
+    """Sim review r23 M11: the reply says there is no pain at all, as its own clause: "ağrım yok ki. ama
+    çok korkuyorum, 10", "ne şiddeti ya ağrı yok", "hiç ağrımıyor". Conservative on both sides of the
+    denial: nothing but filler before it in its clause (never "karın ağrım yok", "gece ağrı yok": a site
+    or a time scopes it) and nothing but filler after it (second review: never "ağrım yok değil",
+    "ağrım yok şu an", "ağrım yok ilacı alınca", "ağrım yok ama çok sızlıyor", "ağrı yok mu diyorsun var
+    tabi"), and no other clause with a word of pain ("ağrım yok ama başım ağrıyor", "ağrı yok, sancı
+    çok")."""
+    denied = False
+    for words in (c.split() for c in re.split(r"[.!?,;\n]+", fold(text))):
+        k = next((n for n, w in enumerate(words) if _NO_PAIN_NOUN.match(w) or _NO_PAIN_VERB.match(w)), None)
+        if k is None:
+            if _PAIN_WORD.search(" ".join(words)):
+                return False
+            continue
+        rest = [x for x in words[k + 1 :] if x != "hic"]
+        verb = bool(_NO_PAIN_VERB.match(words[k]))
+        tail = rest if verb else rest[1:]
+        if (
+            all(x in _NO_PAIN_LEAD for x in words[:k])
+            and (verb or rest[:1] == ["yok"])
+            and all(x in _NO_PAIN_TAIL for x in tail)
+        ):
+            denied = True
+        else:
+            return False  # a pain said, scoped or qualified: the question is asked
+    return denied
+
+
+def no_pain_covers(pack: Any, state: Any, by: str) -> list[tuple[str, tuple[str, ...]]]:
+    """``[(item, by)]``: sim review r23 M11. The worst-severity follow-up (``severity_worst``) is not
+    asked once the patient said there is no pain. ``by``: the answered severity whose reply denied the
+    pain (checked by the caller). Second review: never from "Şu anda ağrı: Hayır" alone: the signed
+    follow-up asks the complaint's worst moment, not a pain (breathlessness, palpitations). The API
+    writes it as an ``item_covered`` event (P15); the engine refuses a red flag, a derived item or a
+    triage input (P6, P10: uroloji's colic rule reads the item, so it is still asked there). Never
+    over an item answered, told, skipped, waived or on screen; never during the end check or after
+    RED."""
+    items = getattr(pack, "items", None)
+    if (
+        not isinstance(items, Mapping)
+        or SEVERITY_WORST_ITEM not in items
+        or by != SEVERITY_ITEM
+        or by not in items
+        or get(state, "red") is not None
+        or get(state, "final_check")
+        or get(state, "screen") not in {"question", "confirm"}
+    ):
+        return []
+    answers = to_plain(get(state, "answers")) or {}
+    held = answers.get(by)
+    value = held.get("value") if isinstance(held, Mapping) else held
+    if value in (None, "", "unknown"):
+        return []
+    reads = {
+        i
+        for r in [*getattr(pack, "red_rules", ()), *getattr(pack, "yellow_rules", ())]
+        for i in predicate_items(r.when)
+    }
+    told = {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+    taken = set(answers) | told | set(to_plain(get(state, "skipped")) or [])
+    taken |= set(to_plain(get(state, "waived")) or {})
+    taken |= {
+        str(q.get("item_id")) for q in to_plain(get(state, "presented")) or [] if isinstance(q, Mapping)
+    }
+    if SEVERITY_WORST_ITEM in taken or SEVERITY_WORST_ITEM in reads:
+        return []
+    return [(SEVERITY_WORST_ITEM, (by,))]
+
+
+#: A reply that denies medicine use itself ("yok hiç ilaç kullanmıyorum", "ilaç içmiyorum").
+_NO_MEDICINE_USE = re.compile(r"\b(?:ilac\w*|hap\w*|kullanm[iı]yo\w*|icmiyo\w*|almiyo\w*)\b")
+_LIST_DENIED = re.compile(r"\b(?:degil\w*|yanlis\w*|oyle\s+demedim|demedim)\b")
+
+
+def list_check_declined(text: str, lexicons: Any) -> bool:
+    """Second review (M8): is a reply to the regular-medicine gate, shown as the check of the told list
+    ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?"), a "no" that may deny the named list
+    instead of medicine use? Everything but a bare no (the booth asks the gate's own question on it,
+    then a bare no is its answer) and a plain denial of medicine use that names no medicine and corrects
+    nothing ("yok hiç ilaç kullanmıyorum"). Only meaningful for a reply read as "no"."""
+    if yes_no_reply(text) is not None:
+        return False
+    said = fold(text)
+    if _LIST_DENIED.search(said) or not _NO_MEDICINE_USE.search(said):
+        return True
+    return lexicons is not None and any(e.ingredient for e in parse_medicines(text, lexicons))
+
+
+def added_words(edit: str, before: str) -> str:
+    """Sim review r23 m8: the clauses of an end-check edit of the complaint that its earlier text did
+    not hold (letters folded), in the order written; "" when the edit adds nothing."""
+    old = fold(before)
+    parts = [c.strip() for c in re.split(r"[.,;!?\n]+", edit) if c.strip()]
+    return ". ".join(c for c in parts if fold(c) not in old)
+
+
+def core_words(text: str) -> bool:
+    """Sim review r23 M6: a RED-core reply that says more than a bare yes, no, "I don't know" or number."""
+    said = text.strip()
+    return bool(said) and yes_no_reply(said) is None and not re.fullmatch(r"[\d\s.,]+", said)
 
 
 def ai_waiting(loaded: Loaded) -> bool:

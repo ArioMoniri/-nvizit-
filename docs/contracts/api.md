@@ -186,7 +186,9 @@ the same request that recorded the deciding answer. The API then appends the eng
 `red_core_started { slots, max_questions, skip_told, skip_listed }` (slots: the core list of
 `onvizit_protocols.red_core`, filtered to the session pack's existing signed, non-red-flag items; `max_questions`
 6; `skip_told`: the list items passed over while told; `skip_listed`: `current_medicines` passed over once
-`medicine_list` is answered with entries) and the screen becomes `red_core`: `question` is the next core item, `red` is
+`medicine_list` is answered with entries; `flag_slots` (sim review r23 M6): the red-flag items among the slots
+the core may ask, in ortopedi the signed head-injury flags after a confirmed head strike; absent in older
+logs) and the screen becomes `red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
 skipped or waived: `age_years`, `sex`, `allergies`, `allergy_list`, `current_medicines`, `medicine_list`,
 `chronic_illness` (or `chronic_conditions`), `chronic_illness_list`, `pregnancy`; list items and `pregnancy`
@@ -524,7 +526,11 @@ narrative. The maximum is checked on every state request at the narrative. **No 
 C4):** when the GPU's `eta_s` is already beyond `ONVIZIT_AI_MAX_WAIT_S`, no wait starts:
 `ai_wait_ended { "reason": "eta_over_max", "waited_s": 0, "eta_s" }` is written instead (no start, so no time
 is paused; metric outcome `eta_over_max`). After the wait, while the GPU still warms, a story turn is read by
-the deterministic fills only (`skipped: "ai_warming"`) and owed to the model like the turns told in the wait. **Read again (R6-M1):** once the GPU is `ready` (at the end of the wait or on any later request),
+the deterministic fills only (`skipped: "ai_warming"`) and owed to the model like the turns told in the wait.
+**Queued turns pause the time caps (r23):** such a turn is marked `queued: true` in its `facts_extracted`
+(also `ai_wait_ended` with reason `max_wait` while turns are owed): the engine pauses the story's time cap and
+the pack's time budget from then until the story closes or the model's late read arrives. Older logs carry no
+mark and replay as they were. **Read again (R6-M1):** once the GPU is `ready` (at the end of the wait or on any later request),
 while the screen is `narrative` or `question` and before the end check (`final_check`), every story turn only
 the rules read (`skipped: "ai_warming"` or `"lane_unavailable"`) is read by the model once:
 `facts_extracted { "origin": "late", "text_ref": <the turn's>, "run_id", "facts", "yellow_review" }`, logged
@@ -767,7 +773,13 @@ safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admi
 "premise": { "skip": bool, "noted": ["string"] } | null,
 "entries": [ListEntry] | null, "lexicon_version": "string|null", "stt_unsure": bool,
 "list_reply": { "item_id", "list_item_id": "string|null", "kind": "medicine|allergy|condition", "entries": [ListEntry] } | null }`
-Maps a free spoken or typed answer to candidate values of the current question; records nothing. A free-text
+Maps a free spoken or typed answer to candidate values of the current question; records nothing.
+Sim review r23 M8: where the regular-medicine gate is shown as the check of the told medicine list
+(`question.confirm_tr`: "Anlattığınıza göre: Kullanılan ilaçlar: …. Doğru mu?"), a "no" with words that may
+deny the named list, not medicine use ("yok coumadin değil xarelto", "hayır yanlış"), gives no `no`
+candidate from any lane (`source: "rules"`; medicines the words name are still read, `list_reply`), so the
+booth asks again. A bare no and a plain denial of medicine use that names no medicine ("yok hiç ilaç
+kullanmıyorum") are read as before. A free-text
 medicine list (`medicine_list`, `current_medications`) gets at most one candidate (sim review r8 F11): every
 reading joined in order with the reply's other medicine clauses, `needs_check` when anything was joined; the
 names are in `entries`, never offered as alternative values. The booth
@@ -1215,10 +1227,13 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   minute of signed sessions, `usual` = the same over the 30 days before `start`.
 - `GET /internal/ops/safety?start&end&today_start` → `{ red_events_today: [{session_id, at, department, rule_id,
   time_to_staff_alert_ms}], staff_calls_today: [{session_id, at, department, severity: "staff_call", reason}],
-  story_red_flags_today: [{session_id, at, department, severity: "story_red_flag", item_id, text_tr}],
+  story_red_flags_today: [{session_id, at, department, severity: "story_red_flag", item_id, item_ids, rule_id,
+  text_tr}],
   under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth). `story_red_flags_today` (pack
   revision 13): the staff-only pre-alert for a red flag the story told that the patient has not confirmed yet;
-  `text_tr` is the signed staff line "Doğrulanmamış kırmızı bayrak (hikâyeden): <item label_tr>".
+  `text_tr` is the signed staff line "Doğrulanmamış kırmızı bayrak (hikâyeden): <item label_tr>". A rule-level
+  pre-alert (a RED rule the told facts would fire) is one entry: `rule_id` and every told input in `item_ids`
+  (a single told red flag lists itself; `rule_id` null).
 - `GET /internal/medlog/{run_id}` → `{ run_id, lane, session_id, model_id, model_version, schema_valid, outcome:
   ok|invalid|contradicted|partial|responded|failed, latency_ms, stages, input_ref, output_ref, hash, created_at }`; 404.
 - `GET /internal/ops/packs` → `[{pack_id: "dept@version", department, version, hash, signer, canary_percent, state, pipeline}]`;
