@@ -124,6 +124,26 @@ def red_completing_items(
     return frozenset(out)
 
 
+def _told_opens_flag(pack: CompiledPack, inp: FrontierInput, item_id: str) -> bool:
+    """Sim review r24 S8: does ``item_id``'s told value (none told: True, as before) make a trigger hold
+    that opens a red flag ("Göğüs ağrısı: Evet" opens the chest-pain flags; the hip opens none)?"""
+    value = inp.told.get(item_id)
+    if value is None:
+        return True
+    trial = {**inp.answers, item_id: value}
+    for t in pack.triggers:
+        if item_id not in predicate_items(t.when):
+            continue
+        opened = set(t.activate_items) | {
+            i for i, item in pack.items.items() if item.module in t.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items) and evaluate_predicate(
+            t.when, trial
+        ):
+            return True
+    return False
+
+
 def red_completing_sources(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset[str]:
     """Sim review r22 C3: the answer items a derived RED-rule input is filled from (``medicine_list`` →
     ``on_blood_thinner``) whose derived value alone would make a half-armed RED rule fire (the head
@@ -385,10 +405,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # urgent: asked first, with what the patient mentioned.
     urgent = inp.urgent | red_completing_items(pack, inp.answers, ordered)
     first = tuple(i for i in ordered if i in urgent)
-    # Sim review r24 S8: a red flag or a RED-rule input comes before a told value that only opens a module
-    # (the told hip among the pain sites waits behind the told head strike). Ordering only (P2).
+    # Sim review r24 S8: a red flag, a RED-rule input or a told value that opens a red flag comes before a
+    # told value that opens none (the told hip among the pain sites waits behind the told head strike).
+    # Ordering only (P2).
     reads = red_rule_inputs(pack)
-    reds = tuple(i for i in first if items[i].red_flag or i in reads)
+    reds = tuple(i for i in first if items[i].red_flag or i in reads or _told_opens_flag(pack, inp, i))
     first = reds + tuple(i for i in first if i not in reds)
     # Sim review r22 C3: a told source of a derived RED input that alone would complete a half-armed
     # rule (the told blood-thinner list once the head strike is confirmed) comes before the other urgent

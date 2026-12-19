@@ -292,3 +292,26 @@ def test_s8_a_told_red_rule_input_is_asked_before_the_told_site_check() -> None:
     assert f.candidates and f.candidates[0] == "fall_head_strike", f.candidates
     assert "pain_location" not in f.candidates, f.candidates
     assert f.eligible.index("fall_head_strike") < f.eligible.index("pain_location"), f.eligible
+
+
+def test_s8_a_told_opener_of_red_flags_keeps_its_place() -> None:
+    """The reorder demotes only a told value that opens no red flag: a told chest pain (it opens the
+    chest-pain red flags) is still among the first candidates (``test_r20_story_close`` C2)."""
+    from test_r9_reader import REG
+
+    from onvizit_protocols.frontier import FrontierInput, compute_frontier
+
+    pack = REG.pack("kardiyoloji")
+    told = {"chest_pain_present": "yes", "cp_breathless": "yes"}
+    inp = FrontierInput(
+        answers={},
+        skipped=frozenset(),
+        planner_added=(),
+        elapsed_s=30,
+        questions_answered=0,
+        finish_early=False,
+        urgent=frozenset(told),
+        told=told,
+    )
+    f = compute_frontier(pack, inp)
+    assert "chest_pain_present" in f.candidates, f.candidates
