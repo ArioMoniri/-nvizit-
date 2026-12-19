@@ -20,6 +20,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `SHA256SUMS`; `import` checks that folder and rebuilds the filesystem clip store layout. Only manifest clips
   are copied, so on-demand session clips never leave the store; a missing or changed clip exits non-zero and
   nothing is written. Steps in `docs/RUNBOOK-onprem.md`.
+- **Developer tools for the on-prem rebuild (RB-05):** new workspace package `tools/devtools`
+  (`onvizit-devtools`, test code only, never in the pod bundle; service source may not import it). Loopback
+  stand-in servers for the Responses-style model endpoint, STT, TTS and the appointment lookup, each with
+  selectable behaviours (slow, error, malformed, over ceiling and per-server extras), added latency and an
+  in-flight counter with a ceiling (default 256); they bind to loopback only, mark every answer with
+  `x-onvizit-stub` and write nothing to output. A seeded generator of synthetic identities (TC numbers made at
+  run time with valid check digits, role-word names only; a person's age always agrees with the birth date
+  on the reference day). One contract kit per adapter (model, STT, TTS,
+  appointment lookup) that runs against the stand-in or, by environment variable, a real endpoint, and fails
+  on an empty adapter. Start from a pytest fixture (`onvizit_devtools.fixtures`) or
+  `python -m onvizit_devtools serve <kind>`. CI runs the package in the python matrix (coverage gate 85 %).
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,

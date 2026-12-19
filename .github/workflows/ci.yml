@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [protocols, clinical-schemas, observability, api, inference, metrics]
+        package: [protocols, clinical-schemas, observability, devtools, api, inference, metrics]
     # The api suite needs a real Postgres (services/api/tests/conftest.py, ONVIZIT_TEST_PG); without one
     # every database test errors at setup.
     services:
@@ -69,7 +69,7 @@ jobs:
         env:
           PKG: ${{ matrix.package }}
         run: |
-          dir="packages/$PKG"; [ -d "$dir" ] || dir="services/$PKG"
+          dir="packages/$PKG"; [ -d "$dir" ] || dir="services/$PKG"; [ -d "$dir" ] || dir="tools/$PKG"
           uv run --no-sync ruff check "$dir"
           uv run --no-sync ruff format --check "$dir"
       - name: pytest + coverage gate
