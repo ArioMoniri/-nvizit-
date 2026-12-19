@@ -136,6 +136,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   no, never on a red flag (M10); "ilk hamileliğim" is 1 and "hiç / hiç yapmadım" to "kaç kez …?" is 0, checked (M11);
   "yok düşmedim ki, sadece ayağım döndü" is a checked no, and the normaliser writes "ayağım döndü", "hep aynı",
   "taş düşürdüm" (m2).
+- **Sim review r23, reply reader, after review (code only).** Four of those readings were too wide and are
+  narrowed; each reply named reads again as it did before round 23. "hareket yok" is the baby not moving only as
+  the exact word with "yok" right after it (`item_vocab.NEGATED_SYMPTOM_PHRASES`): "hareketlerinde azalma yok",
+  "yok hareket ediyor" are a no again, not a yes (C2). "birden değil / hep öyle" never lowers a swelling said new,
+  worse, lasting or of the face and hands, nor when "hep öyle" is denied or a "but" brings more ("hep öyle değildi,
+  yeni şişti", "aniden olmadı ama yüzüm çok şiş"); "eskiden beri" is no longer a cue (M10). "yok düşmedim" decides
+  the head-strike red flag only when nothing or another body part follows; the face, a "but" or another blow
+  ("top geldi suratıma", "ama duvara tosladım") is asked again (m2). "ilk" is 1 pregnancy only when said plainly:
+  "ilk değil ikinci", "ilk hamileliğimde düşük oldu" give no reading (M11). A yes in a clause of its own beside a
+  relative's clause ("he doğru, dedem kimseyi tanımıyo") is a checked yes with or without a proxy, as "evet, dedem
+  sürekli uyuyo" already was; the tests now exercise the proxy path with one-clause replies (M5).
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

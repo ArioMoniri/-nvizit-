@@ -17,8 +17,11 @@ the booth reads them.
 * M9: "bilmiyorum" followed by content is a checked unknown, never a confident one.
 * M10: the question's "birden" negated in the reply ("birden değil, hep öyle") is a checked no.
 * M11: "ilk hamileliğim" is 1 pregnancy; "hiç", "hiç yapmadım" to "kaç kez …?" is 0 (checked).
-* m2: a leading "yok" with the question's premise denied ("düşmedim") decides, whatever follows about
-  another matter ("sadece ayağım döndü").
+* m2: a leading "yok" with the question's premise denied ("düşmedim") decides when nothing or another
+  body part follows ("sadece ayağım döndü"); the face, a "but" or another blow is asked again.
+
+The cases marked "Review of round 23" narrow C2, M10, M11 and m2 after an independent review: each reply
+there reads as it did before the round.
 """
 
 from __future__ import annotations
@@ -91,6 +94,40 @@ def test_c2_a_denial_beside_other_words_is_unchanged(text: str) -> None:
     # As before round 23: no cue of the flag, so a denial beside other content is asked again.
     got = understand(MOVEMENTS, text, lexicon=LEX)
     assert (got.candidates, got.abstain) == ((), "episodic")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hareketlerinde azalma yok",
+        "hareketlerde degisiklik yok",
+        "hareketlerinde bir sorun yok",
+        "hareketi normal bir azalma yok",
+        "yok hareketleri ayni",
+        "yok hareket ediyor",
+        "hareket var azalma yok",
+        "yok kıpırtıları aynı",
+    ],
+)
+def test_c2_a_denial_in_the_questions_own_words_is_no_yes(text: str) -> None:
+    # Review of round 23: "hareket … yok" in any order read these denials as a checked yes. "hareket yok"
+    # is a cue only as two adjacent words in that order; every reading here is the one of round 22.
+    assert "yes" not in [v for v, _ in read(MOVEMENTS, text)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["hareketlerinde azalma yok", "hareketlerde degisiklik yok", "hareketlerinde bir sorun yok"],
+)
+def test_c2_the_plain_denials_are_a_no_again(text: str) -> None:
+    assert read(MOVEMENTS, text) == [("no", N)]
+
+
+@pytest.mark.parametrize(
+    "text", ["hareket yok", "hic hareket yok", "bebekte hareket yok", "bebeğin hareketi yok", "kıpırtı yok"]
+)
+def test_c2_no_movement_said_with_yok_is_a_checked_yes(text: str) -> None:
+    assert read(MOVEMENTS, text) == [("yes", N)]
 
 
 def test_c2_a_denied_cue_is_no_yes() -> None:
@@ -190,15 +227,28 @@ def test_m4_rates_that_disagree_with_no_baseline_still_abstain() -> None:
 @pytest.mark.parametrize("kin", ["dedem", "annem", "babam"])
 def test_m5_the_proxied_relative_is_the_patient(kin: str) -> None:
     told = replace(CONFUSED, told_yes=True)
-    # P1, live: abstained (episodic), RED one turn late.
-    assert read(replace(told, proxy=kin), f"he dogru, {kin} kimseyi tanimiyo") == [("yes", N)]
-    text = f"evet {kin} surekli uyuyo"
-    assert abstain(told, text) == "other_person"  # not a proxy session: someone else's
-    assert read(replace(told, proxy=kin), text) == [("yes", N)]
+    # The proxy path: one clause that names the relative. Not a proxy session: someone else's.
+    for text in (f"evet {kin} surekli uyuyo", f"he dogru {kin} kimseyi tanimiyo"):
+        assert (read(told, text), abstain(told, text)) == ([], "other_person")
+        assert read(replace(told, proxy=kin), text) == [("yes", N)]
     assert abstain(CONFUSED, f"{kin} kimseyi tanimiyo") == "other_person"
     # Read as the patient's own words ("kimseyi tanımıyo"): the negated verb is the symptom, asked again.
     got = understand(replace(CONFUSED, proxy=kin), f"{kin} kimseyi tanimiyo", lexicon=LEX)
     assert (got.candidates, got.abstain) == ((), "symptom_negation")
+
+
+@pytest.mark.parametrize("kin", ["dedem", "annem", "babam"])
+def test_m5_a_yes_in_its_own_clause_is_the_answer_with_or_without_proxy(kin: str) -> None:
+    # P1, live: "he dogru, dedem kimseyi tanimiyo" abstained (episodic), RED one turn late. The yes stands
+    # in a clause of its own, so it is the answer of whoever types, and the relative's clause is set aside:
+    # a checked yes in any session, as "evet, dedem sürekli uyuyo" already was before round 23. It
+    # abstained only because "tanımıyo" was taken for a denial beside the yes; that verb is the symptom
+    # (``_SYMPTOM_NEG``). Accepted: a checked yes on a red flag, shown back to the patient.
+    for item in (CONFUSED, replace(CONFUSED, told_yes=True)):
+        for text in (f"he dogru, {kin} kimseyi tanimiyo", f"evet, {kin} surekli uyuyo"):
+            assert read(item, text) == [("yes", N)]
+            assert read(replace(item, proxy=kin), text) == [("yes", N)]
+            assert read(replace(item, proxy="halam"), text) == [("yes", N)]  # another relative's clause
 
 
 @pytest.mark.parametrize("text", ["kimseyi tanimiyo", "beni tanımıyor", "tanıyamadı beni"])
@@ -225,6 +275,10 @@ def test_m5_a_question_about_relatives_is_read_as_before() -> None:
 def test_m5_another_relative_is_still_someone_else() -> None:
     proxy = replace(CONFUSED, proxy="dedem")
     assert abstain(proxy, "babam kimseyi tanimiyo") == "other_person"
+    assert abstain(proxy, "evet babam kimseyi tanimiyo") == "other_person"
+    # A leading yes in a clause of its own is the answer; the other relative's clause is still set aside.
+    assert read(proxy, "he dogru, annem kimseyi tanimiyo") == [("yes", N)]
+    assert abstain(proxy, "annem kimseyi tanimiyo, babam da") == "other_person"
     # The relative written for is denied in their own clause: read as the patient's "değil".
     assert read(proxy, "babamin kafasi karisik, dedemin degil") == [("no", N)]
 
@@ -290,6 +344,36 @@ def test_m10_a_sudden_swelling_stays_a_yes(text: str) -> None:
     assert [v for v, _ in read(SWELLING, text)] == ["yes"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hep oyle degildi, yeni sisti",  # "as always" denied, and new
+        "yuzum sisti hep oyle duruyor",  # it stays swollen: not "as always"
+        "ellerim ayaklarim sisti hep oyle kaliyo inmiyo",
+        "dun yuzum sisti, eskiden beri tansiyonum var",  # "eskiden beri" is about something else
+        "aniden olmadi ama yuzum cok sis",  # the swelling affirmed after the negated word
+        "yuzum sisiyo ama hep oyle",  # the face: never lowered by "hep öyle"
+        "ellerim hep oyle sisiyo",
+    ],
+)
+def test_m10_a_swelling_said_new_worse_or_lasting_stays_a_yes(text: str) -> None:
+    # Review of round 23: the item feeds y_obs_preeclampsia_symptom; each read "yes" before and "no" after.
+    assert read(SWELLING, text) == [("yes", N)]
+
+
+def test_m10_a_negated_sudden_with_a_worsening_after_a_but_is_asked_again() -> None:
+    got = understand(SWELLING, "birden degil ama son iki gunde cok artti", lexicon=LEX)
+    assert (got.candidates, got.abstain) == ((), "episodic")  # as before round 23
+
+
+def test_m10_a_negated_sudden_with_more_after_a_but_keeps_the_earlier_reading() -> None:
+    assert read(SWELLING, "birden değil ama sabahları kalkınca şiş") == [("yes", N)]
+
+
+def test_m10_as_always_after_a_but_is_still_a_no() -> None:
+    assert read(SWELLING, "birden degil ama hep oyle") == [("no", N)]
+
+
 def test_m10_never_lowers_a_red_flag() -> None:
     # "birden değil ama çok şiddetli": the other part of the flag is affirmed; never a no from "birden değil".
     assert "no" not in [v for v, _ in read(ABD_SUDDEN, "birden degil ama cok siddetli")]
@@ -310,6 +394,31 @@ def test_m11_the_first_pregnancy_is_one() -> None:
 )
 def test_m11_never_is_zero(item, text: str) -> None:
     assert read(item, text) == [(0, N)]  # P8, live: no reading
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ilk degil",
+        "bu ilk degil",
+        "ilk degil ikinci",
+        "ilk hamileligim degil ucuncu",
+        "ilk hamileligimde dusuk oldu",  # in the first one: at least two
+        "ilk hamileliğimi düşürdüm",
+        "ilkinde sezaryen oldum",
+        "ilk değil 2.",
+    ],
+)
+def test_m11_a_negated_or_locative_first_is_no_one(text: str) -> None:
+    # Review of round 23: each read 1 (checked), a wrong prefill of the pregnancy count.
+    assert 1 not in [v for v, _ in read(GRAVIDA, text)]
+
+
+@pytest.mark.parametrize(
+    "text", ["ilk", "ilk bebeğim", "ilk kez hamileyim", "ilk hamileligim bu", "ilk dedim"]
+)
+def test_m11_the_first_said_plainly_is_still_one(text: str) -> None:
+    assert read(GRAVIDA, text) == [(1, N)]
 
 
 def test_m11_first_is_no_count_of_births() -> None:
@@ -352,6 +461,30 @@ def test_m2_a_no_with_the_premise_denied_decides(text: str) -> None:
 )
 def test_m2_the_head_named_after_it_is_never_a_no(text: str) -> None:
     assert "no" not in [v for v, _ in read(HEAD_STRIKE, text)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hayir dusmedim, yuzumun ustune kapaklandim",
+        "yok dusmedim, top geldi suratima",
+        "yok dusmedim ama duvara tosladim",
+        "yok düşmedim ama ayağım kapıya çarptı",  # a "but" with content after it
+        "yok düşmedim, alnım kanadı",
+        "hayır düşmedim, bir şey değdi",
+        "yok düşmedim, merdivenden kaydım",  # no other body part named
+    ],
+)
+def test_m2_a_blow_or_another_event_after_the_denial_is_asked_again(text: str) -> None:
+    # Review of round 23: the item is a red flag (r_anticoag_head_strike); these abstained before and read
+    # "no" after. The no decides only when nothing follows or another body part is what follows.
+    got = understand(HEAD_STRIKE, text, lexicon=LEX)
+    assert (got.candidates, got.abstain) == ((), "episodic")
+
+
+@pytest.mark.parametrize("text", ["yok düşmedim", "yok dusmedim dizim agriyo", "hayır düşmedim ki"])
+def test_m2_nothing_or_another_body_part_after_the_denial_decides(text: str) -> None:
+    assert read(HEAD_STRIKE, text) == [("no", N)]
 
 
 @pytest.mark.parametrize(

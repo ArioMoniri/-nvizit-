@@ -79,6 +79,7 @@ Red-flag items are never ``confident``: the patient always confirms them explici
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from collections.abc import Sequence
@@ -104,6 +105,7 @@ from .item_vocab import (
     ALARM_STEMS,
     ITEM_SYNONYMS,
     NEGATED_SYMPTOM_CUES,
+    NEGATED_SYMPTOM_PHRASES,
     OTHER_TOPIC_STEMS,
     OTHER_TOPIC_WORDS,
     REASSURE_CUES,
@@ -5285,7 +5287,9 @@ def understand(
     Sim review r23 M5: in a proxy session (``ItemTerms.proxy``, the relative the story is written for)
     that relative is the patient: the reply is read without the word naming them ("he doğru, dedem
     kimseyi tanımıyo" is read as "he doğru, kimseyi tanımıyo"), always checked, so their clause is never
-    set aside as someone else's. Any other relative's clause still is."""
+    set aside as someone else's. Any other relative's clause still is; a yes in a clause of its own
+    beside it ("he doğru, annem kimseyi tanımıyo") is the answer of whoever types, in any session, as
+    "evet, dedem sürekli uyuyo" was before round 23 (a checked yes)."""
     if item.proxy:
         plain = replace(item, proxy="")
         # Never on a question about relatives ("Anne, baba ya da kardeşlerinizde …"): read as before.
@@ -5455,19 +5459,41 @@ def _content_beside_unknown(c: _Ctx) -> bool:
 _SUDDEN_WORDS = frozenset({"birden", "aniden", "ani", "birdenbire", "ansizin"})
 _SUDDEN_NOT = _NOT_FINE | frozenset({"olmadi", "olmuyor", "olmuyo", "yok"})
 _SUDDEN_GAP = frozenset({"de", "da", "ki", "hic", "pek", "oyle", "yani"})
-_AS_ALWAYS = (("hep", "oyle"), ("hep", "boyle"), ("her", "zamanki"), ("hep", "ayni"), ("eskiden", "beri"))
+_AS_ALWAYS = (("hep", "oyle"), ("hep", "boyle"), ("her", "zamanki"), ("hep", "ayni"))
+#: After "hep öyle": it stays as it is ("hep öyle duruyor", "hep öyle kalıyo"), not "as it always was".
+_STAYS = ("dur", "kal", "gecm", "inm")
+#: Said new, worse, as an event or of the face and hands: never lowered by "birden değil / hep öyle".
+_NEW_OR_WORSE = (
+    *("yeni", "art", "cok", "inm", "kotu", "fazla", "daha", "gittikce", "buyu", "sist", "ilk"),
+    *("yuz", "goz", "elim", "ellerim", "dudak"),
+)
+_BUT_WORDS = frozenset({"ama", "fakat", "ancak", "lakin"})
 
 
 def _qualifier_denied(c: _Ctx) -> bool:
     """Sim review r23 M10: the question asks about something sudden ("… birden artan bir şişlik oldu
     mu?") and the reply negates that very word ("birden değil", "aniden olmadı") or says it is as always
     ("hep öyle", "her zamanki gibi"), with no explicit yes first and the sudden word nowhere affirmed.
-    Never on a red flag or an item that guards one (there "birden değil" alone decides nothing)."""
+    Never on a red flag or an item that guards one (there "birden değil" alone decides nothing).
+
+    Review of round 23 (the item feeds a pre-eclampsia rule): never when the reply says the finding is
+    new, worse, lasting or of the face or hands (``_NEW_OR_WORSE``: "yeni şişti", "çok arttı", "inmiyo",
+    "yüzüm …"), when "hep öyle" is itself denied or means it stays ("hep öyle değildi", "hep öyle
+    duruyor"), or when a "but" after the negated word brings anything other than "as always" ("aniden
+    olmadı ama sabahları şiş"). Then the earlier reading stands."""
     item, toks = c.item, c.toks
     if item.red_flag or item.item_id in RED_FLAG_GUARDS or not _SUDDEN_QUESTION.search(fold(item.question)):
         return False
     if not toks or toks[0] in _EXPLICIT_YES:
         return False
+    if any(w.startswith(_NEW_OR_WORSE) for w in toks):
+        return False
+    always: set[int] = set()
+    for a, b in _phrase_spans_ranges(toks, _AS_ALWAYS):
+        after = toks[b : b + 2]
+        if any(w in _NOT_FINE for w in after) or (after and after[0].startswith(_STAYS)):
+            return False
+        always.update(range(a, b))
     denied = affirmed = False
     for k, w in enumerate(toks):
         if w not in _SUDDEN_WORDS:
@@ -5477,11 +5503,17 @@ def _qualifier_denied(c: _Ctx) -> bool:
             j += 1
         if j < len(toks) and toks[j] in _SUDDEN_NOT:
             denied = True
+            but = next((i for i in range(j + 1, len(toks)) if toks[i] in _BUT_WORDS), None)
+            if but is not None and any(
+                i not in always and len(toks[i]) >= 3 and toks[i] not in _GLUE and toks[i] not in _FILLERS
+                for i in range(but + 1, len(toks))
+            ):
+                return False
         else:
             affirmed = True
     if affirmed:
         return False
-    return denied or bool(_phrase_spans(toks, _AS_ALWAYS))
+    return denied or bool(always)
 
 
 #: M11: a count question ("Kaç kez doğum yaptınız?", "… haftada kaç kez …?"), folded.
@@ -5491,6 +5523,16 @@ _NEVER_WORDS = frozenset({"hic", "hicbir", "yok", "olmadi", "asla", "yoktur"})
 #: hamileliğim" is 1. Never the births ("ilk doğumum olacak" is none yet).
 _FIRST_IS_ONE = frozenset({"gravida"})
 _FIRST_WORDS = frozenset({"ilk", "ilki", "birinci"})
+#: The only words beside "ilk" that leave it a plain "this is my first": the pregnancy or the baby in the
+#: nominative ("hamileliğim", "gebelik", "hamileyim", "bebeğim"), "kez/defa", glue and "dedim" (folded).
+_FIRST_NOUN = re.compile(
+    r"^(?:(?:hamile|gebe)(?:li[kg](?:im|imiz)?|yim)?|bebe(?:k|gim|gimiz)|cocu(?:k|gum|gumuz))$"
+)
+_FIRST_GLUE = frozenset({"kez", "kere", "defa", "sefer", "olacak", "olcak"})
+
+
+def _first_plain(w: str) -> bool:
+    return bool(_FIRST_NOUN.match(w)) or w in _FIRST_GLUE or w in _GLUE or w in _FILLERS or w in _SAID_WORDS
 
 
 def _count_in_words(c: _Ctx) -> Understood | None:
@@ -5508,7 +5550,9 @@ def _count_in_words(c: _Ctx) -> Understood | None:
     never = any(w in _NEVER_WORDS for w in words)
     first = any(w in _FIRST_WORDS for w in words)
     if first and not never and item.item_id in _FIRST_IS_ONE and _in_range(item, 1):
-        if not any(_TR_NEG_VERB(w) for w in words):
+        # Review of round 23: only "the first" said plainly. "ilk değil (ikinci)", "ilk hamileliğimde
+        # düşük oldu", "ilk hamileliğimi düşürdüm" say it is not the first: no reading.
+        if all(w in _FIRST_WORDS or len(w) < 3 or _first_plain(w) for w in c.toks):
             return Understood(1, c.text.strip(), "needs_check")
         return None
     if not never or first or not _in_range(item, 0) or not _COUNT_QUESTION.search(fold(item.question)):
@@ -5583,13 +5627,30 @@ def _told_number_yes(c: _Ctx) -> Understood | None:
 _PREMISE_CONVERB = re.compile(r"^(\w{3,}?)[ae]rken$")
 _PREMISE_NO_GLUE = _GLUE | _FILLERS | _SAID_WORDS | frozenset({"ki", "hic"})
 _HEAD_STARTS = ("bas", "kafa")
+#: Review of round 23 (the item is a red flag): the face and neck, and a blow said another way (folded
+#: word starts). After "yok düşmedim" any of them is no denial of a blow to the head.
+_BLOW_STARTS = (
+    *("yuz", "surat", "alin", "alni", "ense", "cene", "burun", "burn", "goz", "kulak", "kulag"),
+    *("dis", "dudak", "dudag", "boyun", "boyn", "sakak", "sakag", "kas"),
+    *("tosla", "kapaklan", "carp", "vur", "gel", "deg", "isabet", "yed"),
+)
+#: The other body parts the denial may go on to ("sadece ayağım döndü", "bileğim burkuldu").
+_ELSEWHERE = (
+    *("ayak", "ayag", "bilek", "bileg", "diz", "bacak", "bacag", "kalca", "topuk", "topug"),
+    *("parmak", "parmag", "omuz", "omz", "dirsek", "dirseg"),
+)
 
 
 def _premise_denied_no(c: _Ctx) -> bool:
     """Sim review r23 m2: "yok düşmedim ki, sadece ayağım döndü" to "Düşerken ya da çarparken başınızı
     bir yere vurdunuz mu?". The reply starts with a no word and negates the verb of the question's own
     premise ("düşmedim"); what follows is another matter: it names neither the item, the head, a word of
-    the question nor an alarm word, and holds no negation. Then the no decides (checked)."""
+    the question nor an alarm word, and holds no negation. Then the no decides (checked).
+
+    Review of round 23 (a red flag, an input of a RED rule): only when nothing follows the denial or what
+    follows names another body part (``_ELSEWHERE``). A "but", the face or neck, or a blow said another
+    way (``_BLOW_STARTS``: "yüzümün üstüne kapaklandım", "top geldi suratıma", "ama duvara tosladım")
+    leaves the reply unread, as before round 23."""
     item, toks = c.item, c.toks
     question = [q for q in tokens(item.question) if len(q) >= 4]
     stems = [m.group(1) for q in question if (m := _PREMISE_CONVERB.match(q))]
@@ -5607,13 +5668,16 @@ def _premise_denied_no(c: _Ctx) -> bool:
         return False
     labels = list(item.labels)
     starts = tuple({q[:3] for q in question} | {t[:3] for lb in labels for t in tokens(lb) if len(t) >= 4})
-    for w in toks[end:]:
-        if w in CONTRAST_WORDS or w in _GLUE or len(w) < 3:
-            continue
+    rest = [w for w in toks[end:] if w not in _GLUE and w not in _FILLERS and len(w) >= 3]
+    for w in rest:
+        if w in _BUT_WORDS or w.startswith(_BLOW_STARTS):
+            return False  # "ama duvara tosladım", "top geldi suratıma": asked again
         if w.startswith(starts) or w.startswith(_HEAD_STARTS) or _alarm_word(w):
             return False
         if _is_negation(w, labels) or _names_item(w, item.item_id, labels):
             return False
+    if [w for w in rest if w not in CONTRAST_WORDS] and not any(w.startswith(_ELSEWHERE) for w in rest):
+        return False  # something else happened and no other body part is named
     return not (item.cues and _cue_reading(list(toks), _flag_cues(item), labels)[0])
 
 
@@ -5621,13 +5685,25 @@ def _negated_symptom_said(c: _Ctx) -> bool:
     """Sim review r23 C2: a clause of the patient's own says one of the item's negated-verb cues
     (``item_vocab.NEGATED_SYMPTOM_CUES``: "hiç kıpırdamıyo", "bebek oynamıyor") and does not deny it after
     ("kıpırdamıyor değil"), ask about it or fear it (``_cue_reading``)."""
-    stems = NEGATED_SYMPTOM_CUES.get(c.item.item_id)
-    if not stems:
+    stems = NEGATED_SYMPTOM_CUES.get(c.item.item_id, ())
+    phrases = NEGATED_SYMPTOM_PHRASES.get(c.item.item_id, ())
+    if not stems and not phrases:
         return False
-    cues = [(cue, False) for cue in stems]
-    clauses = [cl for cl in _clauses(_marked(c.toks, c.text)) if not _other_voice(cl)]
     segments = _question_segments(c.text)
-    return any(_cue_reading(cl, cues, c.item.labels, _ends_asked(cl, segments))[0] for cl in clauses)
+    for cl in _clauses(_marked(c.toks, c.text)):
+        if _other_voice(cl):
+            continue
+        cues = [(cue, False) for cue in stems]
+        # "hareket yok": the exact word with "yok" right after it, never "hareketlerinde azalma yok".
+        cues += [
+            ((a, b), True)
+            for words, tail in phrases
+            for a, b in itertools.pairwise(cl)
+            if a in words and b.startswith(tail)
+        ]
+        if _cue_reading(cl, cues, c.item.labels, _ends_asked(cl, segments))[0]:
+            return True
+    return False
 
 
 def negated_symptom_said(item: ItemTerms, text: str) -> bool:

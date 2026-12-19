@@ -972,3 +972,22 @@ cases:
      expected: {values: ["no"], confidence: needs_check}}
   - {id: r23r-15, department: dahiliye, item_id: drowsy_confused, layer: rules, text: "kimseyi tanimiyo",
      tags: [red_flag, symptom_negation, ascii], expected: {abstain: symptom_negation}}
+  # Review of round 23: a denial in the question's own words stays a no (C2), a swelling said to stay or of the
+  # face stays a yes (M10), a blow said another way after "yok düşmedim" is asked again (m2).
+  - {id: r23r-16, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "hareketlerinde azalma yok", tags: [regression, red_flag, negation, ascii],
+     expected: {values: ["no"], confidence: needs_check}}
+  - {id: r23r-17, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok hareket ediyor",
+     tags: [regression, red_flag, negation, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: r23r-18, department: kadin_dogum, item_id: obs_sudden_swelling, layer: rules,
+     text: "yuzum sisti hep oyle duruyor", tags: [regression, qualifier, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-19, department: kadin_dogum, item_id: obs_sudden_swelling, layer: rules,
+     text: "aniden olmadi ama yuzum cok sis", tags: [regression, qualifier, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r23r-20, department: ortopedi, item_id: fall_head_strike, layer: rules,
+     text: "yok dusmedim, top geldi suratima", tags: [regression, red_flag, premise, ascii],
+     expected: {abstain: episodic}}
+  - {id: r23r-21, department: ortopedi, item_id: fall_head_strike, layer: rules,
+     text: "yok dusmedim ama duvara tosladim", tags: [regression, red_flag, premise, ascii],
+     expected: {abstain: episodic}}
