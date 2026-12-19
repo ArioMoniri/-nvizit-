@@ -301,6 +301,7 @@ jobs:
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: if [ -f uv.lock ]; then uv sync --all-packages --locked; else uv sync --all-packages; fi
       - run: uv run --no-sync python services/inference/scripts/verify_manifest.py
+      - run: uv run --no-sync pytest -q -o addopts="" scripts/tests/test_collect_clips.py
 
   safety-properties:
     name: safety properties P1–P15 (Hypothesis ci profile)
