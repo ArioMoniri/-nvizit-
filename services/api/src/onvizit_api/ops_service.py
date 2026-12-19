@@ -103,18 +103,6 @@ async def durations(db: AsyncSession, range_: str) -> dict[str, Any] | None:
     return {"completed": row[0], "mean_s": float(row[1]), "p50_s": float(row[2]), "p90_s": float(row[3])}
 
 
-async def fatigue(db: AsyncSession, range_: str) -> dict[str, Any]:
-    total, early = (
-        await db.execute(
-            select(
-                func.count(),
-                func.coalesce(func.sum(case((SessionProjection.finish_early, 1), else_=0)), 0),
-            ).where(SessionProjection.started_at >= since(range_))
-        )
-    ).one()
-    return {"sessions": total, "finish_early": int(early), "rate": (int(early) / total) if total else None}
-
-
 async def red_events(db: AsyncSession, range_: str) -> list[dict[str, Any]]:
     rows = (
         await db.execute(
@@ -240,17 +228,6 @@ async def request_action(
     )
     PENDING_ACTIONS.labels(kind=kind, outcome="requested").inc()
     return action_dict(action)
-
-
-async def pending_actions(db: AsyncSession) -> list[dict[str, Any]]:
-    rows = (
-        await db.execute(
-            select(PendingAction)
-            .where(PendingAction.status == "pending", PendingAction.expires_at > utcnow())
-            .order_by(PendingAction.created_at)
-        )
-    ).scalars()
-    return [action_dict(a) for a in rows]
 
 
 def _distinct_authenticators(a: dict[str, Any], b: Principal) -> bool:
@@ -406,19 +383,6 @@ async def secret_setters(db: AsyncSession) -> dict[str, dict[str, Any]]:
         }
         for r in rows
     }
-
-
-async def packs(db: AsyncSession) -> list[dict[str, Any]]:
-    rows = (await db.execute(select(PackPromotion).order_by(PackPromotion.id.desc()))).scalars()
-    return [
-        {
-            "department": r.department,
-            "pack_hash": r.pack_hash,
-            "action_id": str(r.action_id),
-            "promoted_at": iso(r.promoted_at),
-        }
-        for r in rows
-    ]
 
 
 # ---------------------------------------------------------------- services/metrics contract

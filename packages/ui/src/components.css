@@ -516,8 +516,6 @@
 }
 [data-motion="reduce"] .ov-orb :is(.ov-orb__aura, .ov-orb__body) { transform: none !important; transition: none; }
 [data-motion="reduce"] .ov-orb .ov-orb__icon { opacity: 1; }
-@keyframes ov-breathe { 0%, 100% { transform: scale(0.97); } 50% { transform: scale(1.03); } }
-@keyframes ov-ripple { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.55); opacity: 0; } }
 
 /* VoiceOrb "mini": a chat avatar or the thinking orb in a bubble. Idle minis stay still (many avatars in
    a log never animate); thinking and speaking minis turn and breathe. */

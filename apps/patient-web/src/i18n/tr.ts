@@ -16,7 +16,6 @@ export const tr = {
   platform: "Önvizit",
   common: {
     continue: "Devam",
-    back: "Geri",
     retry: "Tekrar deneyin",
     loading: "Yükleniyor",
     save: "Kaydet",
@@ -69,6 +68,11 @@ export const tr = {
       correction_noted: "{said} olarak not aldım.",
       correction_skip: "Bu soruyu geçiyorum.",
       correction_still_ask: "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum.",
+      /** Pack revision 20 (sign-off item 11): said once before the first RED-core question. */
+      red_core_bridge: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
+      /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
+      confirm_absent_ending: "yok, doğru mu?",
+      confirm_present_ending: "var, doğru mu?",
     },
     /** Instead of `voice_or_type` when the patient did not agree to voice. */
     typeOnly: "Cevaplarınızı aşağıdaki kutuya yazabilirsiniz. Kısa cümleler yeterli.",
@@ -87,13 +91,9 @@ export const tr = {
     deptClear: "Aramayı temizle",
     deptCount: (n: number) => `${n} bölüm bulundu`,
     deptBookedTag: "Randevunuz",
-    factIntro: "Anlattıklarınızdan birkaç şeyi doğru anlamış mıyım, bir bakalım.",
-    factCheck: (label: string, value: string) => `${label}: ${value}. Doğru anlamış mıyım?`,
     factYes: "Evet, doğru",
-    factFix: "Hayır, düzelteyim",
     factNotSaid: "Bunu söylemedim",
     factFixPrompt: "Tabii. Doğrusunu yazabilir ya da söyleyebilirsiniz.",
-    factFixConfirm: (text: string) => `Şöyle not alıyorum: “${text}”. Doğru mu?`,
     confirmAnswer: (prefix: string, answer: string) => `${prefix} ${answer}, doğru mu?`,
     confirmNo: "Hayır, düzelteyim",
     yourWords: (quote: string) => `Sizin sözleriniz: “${quote}”`,
@@ -109,7 +109,6 @@ export const tr = {
     replay: "Tekrar dinle",
     stopSpeaking: "Sesi durdur",
     help: "Bu ne demek?",
-    count: (a: number, total: number) => `${a}/${total}`,
     fewLeft: "Birkaç soru kaldı",
     /** Pack revision 15 (sign-off item 18), signed 2026-12-14: the answer to "kaç soru kaldı?". */
     remaining: (n: number) => `Yaklaşık ${n} soru kaldı.`,
@@ -161,7 +160,6 @@ export const tr = {
     sectionDone: "tamamlandı",
     sectionNow: "şu an",
     cheer: {
-      early: "Güzel gidiyoruz.",
       half: "Yarıyı geçtik, teşekkür ederim.",
       almost: "Az kaldı, birkaç soru daha.",
     },
@@ -207,7 +205,6 @@ export const tr = {
     elapsed: "Kayıt süresi",
     somethingElse: "Başka bir şey",
     whyAsk: "Neden soruyoruz?",
-    count: (n: number, total: number) => `${n} / ${total}`,
     /** Scroll the conversation back to its newest message. */
     latest: "En yeni mesaja git",
     /** The voice orb's state, announced politely (never the words being said). */
@@ -258,7 +255,6 @@ export const tr = {
     expired: "Giriş süresi doldu. Lütfen tekrar deneyin.",
   },
   identity: {
-    meta: "Görevli",
     title: "Hasta bilgileri",
     staffGreeting: (name: string) => (name ? `Görevli: ${name}` : "Görevli girişi yapıldı"),
     firstName: "Ad",
@@ -405,7 +401,6 @@ export const tr = {
       unknown: "“Bilmiyorum” dediniz",
       skipped: "Geçtiniz",
     },
-    empty: "Özet hazırlanıyor.",
   },
   readback: {
     listen: "Dinle",
@@ -435,7 +430,6 @@ export const tr = {
     leanSign: "Onaylıyorum ve imzalıyorum",
     leanBody: "Metni dikkatlice okuyun, sonra aşağıda imzalayın.",
     signLabel: "İmzanız",
-    signHint: "Parmağınızla kutunun içine imzanızı atın.",
     typedSignatureHint: "Adınızı ve soyadınızı yazın.",
     typedSignature: "Klavye ile imzala",
     drawSignature: "Çizerek imzala",

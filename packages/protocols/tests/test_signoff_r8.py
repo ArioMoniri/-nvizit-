@@ -107,7 +107,7 @@ def test_b2_only_kardiyoloji_asks_it(repo: PackRegistry) -> None:
         assert ("cp_duration" in repo.pack(d.code).items) == (d.code == "kardiyoloji"), d.code
 
 
-def _duration_terms(repo: PackRegistry):  # noqa: ANN202
+def _duration_terms(repo: PackRegistry):
     locs = [repo.localized("kardiyoloji", lang) for lang in ("tr", "en", "ar", "ru")]
     return item_terms(repo.pack("kardiyoloji"), "cp_duration", locs)
 
@@ -253,7 +253,7 @@ def test_revision_8_is_recorded() -> None:
         assert built in row, built
     assert "D2 not adopted (unsafe)" in row
     assert "keep as today" in row
-    assert re.search(r"\*\*Signed \(revision (8|9|1\d)\)\.\*\*", signoff)
+    assert re.search(r"\*\*Signed \(revision (8|9|1\d|20)\)\.\*\*", signoff)
     # Roles only: no person is named for revision 8.
     assert "ArioMoniri" not in row
 
@@ -282,6 +282,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 18  # pack revision 18 (2026-12-16): alert cues and yes codes; test_signoff_r18
         if path.stem in {"dahiliye", "ortopedi", "uroloji"}:
             want = 19  # pack revision 19 (2026-12-18): alert and stone cues, covers; test_signoff_r19
+        if path.stem in {"kadin_dogum", "gogus_hastaliklari"}:
+            want = 20  # pack revision 20 (2026-12-19): obstetric and reliever alert rows; test_signoff_r20
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

@@ -1,4 +1,4 @@
-# Prometheus for the compose stack. k8s uses the same rules via a ConfigMap (infra/k8s/base/observability).
+# Prometheus for the compose stack.
 global:
   scrape_interval: 15s
   evaluation_interval: 30s

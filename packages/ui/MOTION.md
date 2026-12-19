@@ -1,7 +1,7 @@
 # Önvizit motion principles
 
 Motion explains change; it never decorates. The booth should feel like a calm person talking with you,
-the clinician and ops consoles like a quiet instrument panel.
+the ops console like a quiet instrument panel.
 
 ## Tokens
 
@@ -24,8 +24,7 @@ SuccessMark — is ≈ 5.5 kB gzip). Exit animations use an internal `usePresenc
 for its exit duration, then unmounts it. Reduced motion collapses all `--dur-*` to 0 in CSS, so the same code path
 simply cuts.
 
-JS mirrors live in `tokens.motion` and `@onvizit/ui/motion` (`questionVariants`, `riseVariants`,
-`confirmTransition`, `usePrefersReducedMotion`) as plain objects, for apps that bring their own animation library.
+The JS side is the `motion` token object (`src/tokens.ts`) and `usePrefersReducedMotion` from `@onvizit/ui/motion`.
 
 ## Rules
 
@@ -34,7 +33,7 @@ JS mirrors live in `tokens.motion` and `@onvizit/ui/motion` (`questionVariants`,
 3. Movement distance ≤ 48 px. Scale changes ≤ 3 %. No bounce on anything clinical.
 4. Progress never animates backwards (`ProgressHonest` keeps the high-water mark per `resetKey`).
 5. **Reduced motion** (`prefers-reduced-motion: reduce` or `<html data-motion="reduce">`): all `--dur-*` become 0,
-   loops stop, slides become a 120 ms crossfade (`questionVariants(true)`), the orb no longer scales with the mic level
+   loops stop, slides become a 120 ms crossfade, the orb no longer scales with the mic level
    (state colour + label still change), the typewriter shows text at once, completion marks appear fully drawn.
 6. Colour change is never the only cue; motion is never the only cue either. Every animated state also has a label.
 
@@ -74,7 +73,7 @@ becomes solid green over `--dur-2`, the surface dims to 70 % and `SuccessMark` p
 without jitter. idle = 4.8 s breathing, thinking = slow sheen rotation + 1.8 s breathing, speaking = two staggered
 ripples. The orb label (`aria-live="polite"`) states the mode in words.
 
-### Data surfaces (clinician / ops)
+### Data surfaces (ops)
 Skeleton shimmer 1.6 s while loading; content replaces it without a slide. Drawer slides in from the right
 (`--dur-3`, `--ease-out`) and out in `--dur-2`; the command palette scales from .98 in `--dur-2` and leaves in 120 ms. KPI link cards lift 2 px on hover.
 Toasts enter from 16 px below with `--ease-spring`; alarm toasts do not auto-dismiss. Charts do not animate on data refresh.
@@ -85,7 +84,7 @@ Tokens (tokens.css): `--ease-emph` `cubic-bezier(.22,1,.36,1)`, `--ease-exit` `c
 `ov-fade-in`.
 - **Enter** = opacity + translateY(var(--rise)) + scale .98 + blur(var(--blur-in)) → none, `--dur-3`, `--ease-emph`.
   Booth surfaces never overshoot: in the patient app `--ease-spring` is remapped to `--ease-emph` on `.pw-shell`;
-  `--ease-spring` stays for console toggles only (segmented thumb in clinician and ops).
+  `--ease-spring` stays for console toggles only (segmented thumb in ops).
 - **Container first**: inline content starts `--dur-1` after its bubble or card. Stagger is `min(i,5) × --stagger (40ms)`.
 - **Swap, never cut**: text or label changes = old `ov-swap-out` (`--dur-1`, `--ease-exit`) + new `ov-swap-in` (`--dur-2`)
   in one grid cell, with the width held.

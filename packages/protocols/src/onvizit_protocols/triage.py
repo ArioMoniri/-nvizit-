@@ -16,7 +16,6 @@ from .compiler import CompiledPack
 from .dsl import Predicate
 
 __all__ = [
-    "LEVELS",
     "Level",
     "TriageResult",
     "evaluate",
@@ -26,7 +25,6 @@ __all__ = [
 ]
 
 Level = Literal["GREEN", "YELLOW", "RED"]
-LEVELS: tuple[Level, ...] = ("GREEN", "YELLOW", "RED")
 _CODE_CHARS = re.compile(r"[^a-z0-9_.-]")
 _CODE_KEYS = ("code", "reason_code", "item_id")
 

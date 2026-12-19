@@ -3,6 +3,59 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 20, the review of the build
+
+New rules-layer rows, no gold label changed. `answers_tr.yaml`: `s20-12`–`s20-18` (item 1: a reply that says the
+baby moves less or not at all, "kımıldamıyor", "hayır hissetmiyorum", "hayır durdu tamamen", "yok azaldı", "yok az
+kıpırdıyor", "… bilmiyorum ama bugün hissetmedim", "oynuyor ama eskisi gibi değil", is a checked yes; each was read
+"no"), `s20-19`–`s20-20` (an affirmative "-mış" past after a no word, "yok sabah hareket etmişti", is a checked no,
+never the yes the negated cue stem gave it), `s20-21` (item 4: "2-3 saatte bir" is 84, the range's frequent end) and
+`s20-22` ("ventolin 2 saatte geçiyor etkisi": hours with no "bir" are no rate and no count). `localise_tr.yaml`:
+`s20-02`–`s20-06` (a baby that does not move, told in the forms the signed present-tense cues do not say), `s20-07`–
+`s20-09` (a baby that moved, and the patient's own movement, tell nothing) and `s20-10`–`s20-13` (item 4: a reported,
+past or conditional rate is not the use now; a range of hours). The localise runner (`onvizit_evals.data`) reads a
+red flag told in the reader's own forms as the API's cue fill does (`narrative_fill.story_symptom_fact`).
+
+## 2026-12-19 — pack revision 20, the code of sign-off item 4 (24-hour count)
+
+### Gold changes (owner-approved with item 4)
+
+- `answers_tr.yaml`, `r22r-01` ("2 saatte bi sikiyorum" to the reliever uses a week): `values: [56]` →
+  `values: [84]`. Pack revision 20 (item 4, sim review r23 M2, owner-approved 2026-12-19: "do not lower 84; read
+  N saatte bir over 24 hours"): the signed threshold is "every two hours or more often (12 a day, 84 a week)", so
+  a rate said per hours is counted over the 24 hours of a day (it was 16 waking hours, r22 C4).
+- `localise_tr.yaml`, `r22-02` ("2 saatte bi sikiyorum ventolini …" in the story): told `reliever_per_week: 56`
+  → `84`, for the same reason.
+
+### New rows (no gold label changed)
+
+- `answers_tr.yaml`: `s20-09`–`s20-11` ("2 saatte bir" is 84, "3 saatte bir" 56, "4 saatte bir" 42).
+- `localise_tr.yaml`: `s20-01` (round-23 P3, first turn as typed: the two-hourly reliever is told as 84).
+
+## 2026-12-19 — pack revision 20 (sign-off items 1, 2 and 8)
+
+### Gold changes
+
+- `answers_tr.yaml`, `r23r-07` ("azalmadı, normal oynuyor" to the reduced-movements red flag): `abstain: episodic` →
+  `values: ["no"], confidence: needs_check`. Pack revision 20 (item 1, sim review r23 C1 and C2, owner-approved
+  2026-12-19, option A) gives the flag its own reader cues in the kadin_dogum decision table 0.1.3; with them a
+  denial beside "normal oynuyor" is a checked no (it was asked again while the flag had no cue).
+- `story_alerts_tr.yaml`: the rows of the cues "bebegim hareket" and "bebek kipirda" are removed with their cues
+  (item 1: the positive stems are no longer alert cues, so a moving baby does not alert; the dataset holds exactly
+  the signed cues). Their sentences live on under the new cues ("hareketleri azaldi", "kipirdami").
+
+### New rows (no gold label changed)
+
+- `story_alerts_tr.yaml`: one row for each of the 19 movement cues and the 2 new fluid cues of kadin_dogum, each
+  with `alerted` (`preg_reduced_movements`, `preg_fluid_leak`); `alerted` added to the three "kanama" rows
+  (`preg_vaginal_bleeding`) and to "suyum geldi" and "suyum akti" (`preg_fluid_leak`): the staff pre-alert must
+  name the red flag, not only match the cue. One row for each of the 45 reliever cues of gogus_hastaliklari
+  (item 2), without `alerted`: `reliever_failing` is a RED-rule input, not a red flag.
+- `answers_tr.yaml`: `s20-01`–`s20-05` (item 1: the reply reader with the obstetric flags' own cues: "yok iyi
+  hareket ediyor" is a no, "yok, bebek az oynuyor bugün" a checked yes, "hamileyim kanamam var" a checked yes
+  under option A, "suyum geldi" / "suyum gelmedi") and `s20-06`–`s20-08` (item 8: "epey rahatsız ediyo" is "Çok",
+  "idare eder" is "Orta", "biraz" is "Az" on the verbal severity question).
+
 ## 2026-12-19 — RB-27, grounding, doctor note and patient story
 
 Three new sets, no existing gold label changed, no model in the loop. `grounding_adversarial.yaml`: one planted

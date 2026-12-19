@@ -56,7 +56,6 @@ __all__ = [
     "NOUN_LISTS",
     "STEPS",
     "TEMPLATES",
-    "VOICES",
     "TemplateSentence",
     "brief_text",
     "cut_words",
@@ -73,7 +72,6 @@ __all__ = [
     "with_onset_range",
 ]
 
-VOICES = ("patient", "staff")
 
 #: The anamnez steps, in the order the brief reads them.
 STEPS = ("complaint", "symptoms", "negatives", "past", "medicines", "allergies", "family", "social", "other")

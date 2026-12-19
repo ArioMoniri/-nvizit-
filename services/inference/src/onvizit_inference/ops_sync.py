@@ -200,6 +200,6 @@ class OpsSync:
         while True:
             try:
                 await self.run_once()
-            except Exception as exc:  # noqa: BLE001 - the loop must survive any single failure
+            except Exception as exc:  # the loop must survive any single failure
                 log.warning("ops sync round failed", extra={"error_type": type(exc).__name__})
             await self.sleep(self.interval_s)

@@ -50,8 +50,15 @@ from typing import TYPE_CHECKING, Any
 
 from .answer_support import TR_AFFIRM_VERB, fold, tr_negative_verb
 from .engine import _FREE_TEXT_MAX
-from .item_vocab import CONTACT_CODES, CUE_STEMS, RED_FLAG_CUES, fever_simile_spans, term_word
-from .normalise_tr import cue_forms, normalise_tr
+from .item_vocab import (
+    CONTACT_CODES,
+    CUE_STEMS,
+    RED_FLAG_CUES,
+    STORY_SYMPTOM_CONTEXT,
+    fever_simile_spans,
+    term_word,
+)
+from .normalise_tr import cue_forms, normalise_tr, stem_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -64,6 +71,7 @@ from .understand import (
     parse_duration,
     reported_speech,
     strip_said_words,
+    symptom_clause_said,
     symptom_negative,
     tokens,
     yes_no_reply,
@@ -100,6 +108,7 @@ __all__ = [
     "MEDICINES_ITEM",
     "age_from_narrative",
     "alert_fact_from_narrative",
+    "story_symptom_fact",
     "medicine_facts_from_narrative",
     "medicine_list_from_reply",
     "medicine_names_from_reply",
@@ -2504,23 +2513,66 @@ def _reliever_count(words: list[str]) -> int | None:
     return max(value, rate or 0)  # sim review r22 C14: "2 saatte bir, günde 10 kere": the higher count
 
 
-#: Sim review r22 C14: the waking hours of a day, for a reliever used "every N hours".
-_WAKING_HOURS = 16
+#: Pack revision 20 (sign-off item 4, sim review r23 M2): the hours of a day a reliever used "every N
+#: hours" is counted over. The signed threshold of 84 a week is defined as "every two hours or more often
+#: (12 a day, 84 a week)", so the day is 24 hours (it was 16 waking hours, sim review r22 C14, and
+#: "2 saatte bir" could never reach 84).
+_RATE_HOURS = 24
 
 
 def _reliever_rate(words: list[str]) -> int | None:
-    """Sim review r22 C14: the puffs a week of a reliever used "every N hours" ("2 saatte bi sıkıyorum":
-    7 × 16 / 2 = 56, over the waking hours), or None; None too above the item's bound ("saatte bir":
-    asked, never guessed)."""
+    """Sim review r22 C14: the puffs a week of a reliever used "every N hours", or None; None too above
+    the item's bound ("saatte bir": asked, never guessed). Pack revision 20 (sign-off item 4): counted
+    over 24 hours ("2 saatte bi sıkıyorum": 7 × 24 / 2 = 84, the signed threshold as its comment
+    defines it). Review of the build: a range is read on its frequent end ("2-3 saatte bir": every two
+    hours, as a count is read on its higher end), and only the patient's use now is a rate
+    (``_rate_not_now``)."""
+    if _rate_not_now(words):
+        return None
     for k, w in enumerate(words):
         if w != "saatte" or k == 0 or k + 1 >= len(words) or words[k + 1] not in ("bir", "bi", "1"):
             continue
-        hours = next((n.value for n in _numbers(words[:k]) if n.end == k and not n.typo), None)
-        if hours is None or hours <= 0:
+        nums = [n for n in _numbers(words[:k]) if not n.typo]
+        last = next((n for n in nums if n.end == k), None)
+        if last is None or last.value <= 0:
             return None
-        value = round(7 * _WAKING_HOURS / hours)
+        low = next((n for n in nums if n.end == last.start and 0 < n.value < last.value), None)
+        hours = low.value if low is not None else last.value
+        value = round(7 * _RATE_HOURS / hours)
         return value if value <= _RELIEVER_MAX else None
     return None
+
+
+#: Pack revision 20 (review of the build): a rate that is not what the patient does now. Someone's advice
+#: ("doktor 2 saatte bir sık dedi"): a prescriber word with a verb of saying or prescribing.
+_PRESCRIBER = ("doktor", "doktur", "hekim", "hoca", "eczaci", "hemsire")
+_SAID_SO = re.compile(r"^(?:de(?:di|mis|r)\w*|diyo\w*|soyle\w*|oner\w*|yaz(?:di|mis)\w*|tembih\w*)$")
+#: The past ("geçen sene krizde … sıkıyordum", "sıkardım o zaman").
+_LAST = frozenset({"gecen", "gecenlerde", "evvelki", "onceki"})
+_PAST_SPAN = ("sene", "yil", "ay", "kis", "yaz", "bahar", "sonbahar", "kriz", "atak")
+_PAST_HABIT = re.compile(r"^\w{2,}(?:[iu]yor|[iu]yo)(?:d[iu]|mus|mis)\w*$")
+#: A condition ("kötüleşirsem … sıkarım", "nefesim daralırsa", "gerekirse").
+_IF_VERB = re.compile(r"^\w{3,}(?:[aeiu]?rs[ae]|[dt][iu]ys[ae]|m[ae]zs[ae])(?:m|n|k|niz|lar|ler)?$")
+#: The relief, not the use ("sıkınca 2 saatte bir rahatlıyorum", "2 saatte bir açılıyor").
+_RELIEF_VERB = ("rahatl", "ferahl", "duzel")
+
+
+def _rate_not_now(words: list[str]) -> bool:
+    """Pack revision 20 (review of the build): is the rate of this clause ("2 saatte bir") someone's
+    advice ("doktor … sık dedi"), the past ("geçen sene … sıkıyordum"), a condition ("kötüleşirsem …
+    sıkarım") or the relief ("sıkınca … rahatlıyorum") and so no count of the reliever used now? With
+    84 a week for "2 saatte bir" (sign-off item 4) such a clause would pre-alert the staff for a patient
+    who uses it twice a day."""
+    if any(w.startswith(_PRESCRIBER) for w in words) and any(_SAID_SO.match(w) for w in words):
+        return True
+    past = any(
+        a in _LAST and b.startswith(_PAST_SPAN) for a, b in zip(words, words[1:], strict=False)
+    ) or any(_PAST_HABIT.match(w) for w in words)
+    if past and not any(w in _NOW_WORDS for w in words):
+        return True
+    if any(_IF_VERB.match(w) for w in words):
+        return True
+    return any(w.startswith(_RELIEF_VERB) and not tr_negative_verb(w) for w in words)
 
 
 def _inhaler_named(words: list[str]) -> bool:
@@ -2798,10 +2850,10 @@ def _r18_story_cues(
 
 # ---------------------------------------------------------------- r19 story cues (M1, M5, m9)
 
-#: Sim review r19 M1: red flags a story tells across its clauses (a pregnancy told anywhere and spotting in
-#: an own clause; an exertional chest pain and a later episode at rest). Only ever a told "yes": an urgent
-#: told fact, asked directly and first, and the staff's story alert (P2, P6, P9); never a "no".
-STORY_RED_FLAGS = frozenset({"preg_vaginal_bleeding", "cp_crescendo"})
+#: Sim review r19 M1: two red flags (``preg_vaginal_bleeding``, ``cp_crescendo``) are told across the
+#: clauses of a story (a pregnancy told anywhere and spotting in an own clause; an exertional chest pain
+#: and a later episode at rest). Only ever a told "yes": an urgent told fact, asked directly and first,
+#: and the staff's story alert (P2, P6, P9); never a "no".
 #: "hamileyim", "gebeyim" (first person, sim review r19 m9); a bare "hamile"/"gebe" only after a
 #: gestational age ("9 haftalık hamile"). Never "hamile miyim", "hamile değilim", "hamile kalmaya …".
 _PREGNANT_SELF = re.compile(r"^(?:hamile|gebe)(?:yim|im|yiz|iz)$")
@@ -2828,7 +2880,6 @@ _OTHER_BLEED_WORDS = frozenset({"dis", "disim", "dislerim", "el", "elim", "parma
 _EPISODE = ("gel", "oldu", "oluy", "olu", "basl", "tut", "sikis", "agri", "bask", "sanci")
 #: Where the belly pain is (``abd_location`` codes, sim review r19 M5): "göbek etrafı", "sağ alt".
 _NAVEL = ("gobe",)
-_AROUND = ("etraf", "cevre", "civar")
 _MOVED = re.compile(r"^(?:kay|gec(?:ti|ti\w+|mis\w*|iyo\w*)|ind|yer)\w*$")
 _ABD_PAIN = (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci"), ("karn", "aci"))
 
@@ -2897,7 +2948,7 @@ def _r19_story_cues(
     (``specs``), pending told facts for the patient's check (P2):
 
     - ``pregnancy`` "yes" and ``sex`` "kadin": "hamileyim", "9 haftalık gebeyim" (never in pediatrics);
-    - ``preg_vaginal_bleeding`` "yes" (a red flag, ``STORY_RED_FLAGS``): that pregnancy told anywhere in
+    - ``preg_vaginal_bleeding`` "yes" (a red flag): that pregnancy told anywhere in
       the story and spotting or bleeding in an own clause ("lekelenme oldu, biraz kanama gibi");
     - ``cp_crescendo`` "yes" (a red flag): a chest pain on exertion told, then a later clause of an episode
       at rest ("bugün sabah otururken de geldi, 10 dakka sürdü");
@@ -3216,8 +3267,8 @@ def _weight_gain_words(words: list[str]) -> bool:
 
 def _reliever_often(words: list[str]) -> bool:
     """The reliever used every 4 hours or more often ("2 saatte bir sıkıyorum"), sim review r21 C3."""
-    if not any(w.startswith(_INHALER_USE) for w in words):
-        return False
+    if not any(w.startswith(_INHALER_USE) for w in words) or _rate_not_now(words):
+        return False  # pack revision 20 (review of the build): advice, the past or a condition is no use now
     for k, w in enumerate(words):
         if w == "saatte" and k + 1 < len(words) and words[k + 1] in ("bir", "1"):
             return k == 0 or words[k - 1] in _HOURS_BACK or not words[k - 1].isdigit()
@@ -3676,17 +3727,18 @@ def alert_fact_from_narrative(
     when no clause says one."""
     # Sim review r22 C1: each cue also in the forms a story says it in ("sacmaliyor" → "sacmaliyo").
     phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
+    unborn = item_id in _UNBORN_ALERT_ITEMS
     for start, end, raw in _clauses(text):
         clause = text[start:end]
         if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _alert_said(raw, phrases, pediatric):
+        if _alert_said(raw, phrases, pediatric, unborn):
             return item_id, "yes", start, end
         # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
         # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
         written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
         if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
-            if _alert_said(written, phrases, pediatric):
+            if _alert_said(written, phrases, pediatric, unborn):
                 return item_id, "yes", start, end
     return None
 
@@ -3705,25 +3757,77 @@ def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric
     return item_id in AT_REST_NOW_ITEMS and nocturnal_only(words)
 
 
-def _alert_said(words: list[str], phrases: list[tuple[str, ...]], pediatric: bool) -> bool:
+#: Pack revision 20 (sign-off item 1): the fetal-movement cues are verb stems with no "bebek" word
+#: ("kipirdami", "hareket etmi"), so "bebeğim" stands beside the cue, not in it. For the items of that
+#: alert row it is the pregnant patient's own baby, never another patient ("bebeğim hiç hareket etmiyor").
+_UNBORN_ALERT_ITEMS = frozenset({"pregnancy", "preg_reduced_movements"})
+_OWN_BABY = re.compile(r"^bebegim\w*$")
+
+
+def _alert_said(
+    words: list[str], phrases: list[tuple[str, ...]], pediatric: bool, unborn: bool = False
+) -> bool:
     """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
     story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
-    pregnant patient's baby) names no other patient."""
+    pregnant patient's baby) names no other patient. ``unborn`` (pack revision 20, sign-off item 1):
+    "bebeğim" beside the cue names no other patient either (another child word still does)."""
     for phrase in phrases:
         n = len(phrase)
         at = [
-            i for i in range(len(words) - n + 1) if all(words[i + k].startswith(phrase[k]) for k in range(n))
+            i for i in range(len(words) - n + 1) if all(stem_said(words[i + k], phrase[k]) for k in range(n))
         ]
         # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
         # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said
         # as an affirmed verb ("bayıldım, kusmadım") is denied by a no word only: the negated verb beside
         # it is another symptom's.
         for i in at:
-            if not pediatric and _child_named(words[:i] + words[i + n :]):
+            rest = words[:i] + words[i + n :]
+            if unborn:
+                rest = [w for w in rest if not _OWN_BABY.match(w)]
+            if not pediatric and _child_named(rest):
                 continue
             if not _cue_denied(words, i, n):
                 return True
     return False
+
+
+def story_symptom_fact(
+    text: str, item_id: str, before: str = "", pediatric: bool = False
+) -> tuple[str, str, int, int] | None:
+    """Pack revision 20 (review of the build), the story's second layer beside the signed table cues:
+    ``(item_id, "yes", start, end)`` for the first own clause of ``text`` that says the red flag's
+    symptom in the reader's own forms (``item_vocab.NEGATED_SYMPTOM_CUES``: "bebek hiç kıpırdamadı",
+    "bebeğin hareketleri çok azaldı", "bebekte hareket yok", "bebek az kıpırdıyor"), not denied, asked
+    about, feared or reported. Only where the words name whose symptom it is
+    (``item_vocab.STORY_SYMPTOM_CONTEXT``): the baby in the clause, or the pregnancy anywhere in the story
+    (``before`` and ``text``); never the patient's own movement ("yerimden kıpırdamadım"). A told fact
+    like the table's (``alert_fact_from_narrative``): asked first, never an answer (P2). None for an item
+    with no such context."""
+    context = STORY_SYMPTOM_CONTEXT.get(item_id)
+    if context is None:
+        return None
+    subject, condition, own_verbs = context
+    told = any(w.startswith(condition) for w in tokens(f"{before}\n{text}"))
+    for start, end, raw in _clauses(text):
+        clause = text[start:end]
+        named = any(w.startswith(subject) for w in raw)
+        if not named and not told:
+            continue
+        rest = [w for w in raw if not w.startswith(subject)]
+        if rest and _alert_clause_skipped(rest, clause, item_id, pediatric):
+            continue
+        if not pediatric and _child_named(rest):
+            continue
+        if any(w.startswith(own_verbs) and _FIRST_PERSON.search(w) for w in raw):
+            continue
+        ends_asked = clause.rstrip().endswith("?") or text[end : end + 3].lstrip().startswith("?")
+        if symptom_clause_said(item_id, raw, ends_asked=ends_asked):
+            return item_id, "yes", start, end
+    return None
+
+
+#: A first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket etmiyom", "oynamıyoruz".
+_FIRST_PERSON = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
 
 
 #: Sim review r22 C6: a rate ("2 saatte bi", "her 4 saatte bir", "yarım saatte bir", "günde 3 kere") is

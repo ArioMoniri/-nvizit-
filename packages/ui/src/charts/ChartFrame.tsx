@@ -129,8 +129,6 @@ export const margin = { top: 24, right: 36, bottom: 26, left: 4 };
 
 export const seriesRoles = ["teal", "green", "orange", "indigo", "blue", "pink", "brown"] as const;
 
-export const roleVar = (role: string, part: "" | "-fg" | "-bg" = "") => `var(--c-${role}${part})`;
-
 /** Turkish time-axis label: clock for spans under 36 h, else "9 Ara". */
 export function timeTickFormat(spanMs: number) {
   const short = spanMs < 36 * 3600 * 1000;

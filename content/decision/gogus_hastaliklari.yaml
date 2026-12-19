@@ -6,10 +6,15 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-19, pack revision 20, sign-off item 2, sim review r23 M3): an alert row for a reliever that
+# no longer helps ("sprey", "ventolin" or "nefes acici" with a negated "ise yara", "etki et", "fayda et",
+# "ac" or "yet", with or without "pek" / "artik") → `reliever_failing`. The row closes the story and asks
+# the signed question first; the item is a RED-rule input (`r_reliever_failing_severe`), not a red flag, so
+# the row alone sends no staff pre-alert. No prior, likelihood, other alert or dedupe rule changed.
 department: gogus_hastaliklari
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 20}
 sources:
   - "GINA 2024 Global Strategy for Asthma Management and Prevention"
   - "GOLD 2025 Global Strategy for Prevention, Diagnosis and Management of COPD"
@@ -63,6 +68,21 @@ alerts:
     items: [coughing_blood]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 20 (sign-off item 2, sim review r23 M3): a reliever that no longer helps, told in the
+  # story. 45 cues: 3 subjects x 5 negated verbs x with or without "pek" / "artik" (a cue matches consecutive
+  # words only). `reliever_failing` is a RED-rule input, not a red flag: asked first, no staff pre-alert of its own.
+  - cues: [
+      "sprey ise yarami", "sprey pek ise yarami", "sprey artik ise yarami", "sprey etki etmi", "sprey pek etki etmi",
+      "sprey artik etki etmi", "sprey fayda etmi", "sprey pek fayda etmi", "sprey artik fayda etmi", "sprey acmi",
+      "sprey pek acmi", "sprey artik acmi", "sprey yetmi", "sprey pek yetmi", "sprey artik yetmi",
+      "ventolin ise yarami", "ventolin pek ise yarami", "ventolin artik ise yarami", "ventolin etki etmi", "ventolin pek etki etmi",
+      "ventolin artik etki etmi", "ventolin fayda etmi", "ventolin pek fayda etmi", "ventolin artik fayda etmi", "ventolin acmi",
+      "ventolin pek acmi", "ventolin artik acmi", "ventolin yetmi", "ventolin pek yetmi", "ventolin artik yetmi",
+      "nefes acici ise yarami", "nefes acici pek ise yarami", "nefes acici artik ise yarami", "nefes acici etki etmi", "nefes acici pek etki etmi",
+      "nefes acici artik etki etmi", "nefes acici fayda etmi", "nefes acici pek fayda etmi", "nefes acici artik fayda etmi", "nefes acici acmi",
+      "nefes acici pek acmi", "nefes acici artik acmi", "nefes acici yetmi", "nefes acici pek yetmi", "nefes acici artik yetmi",
+    ]
+    items: [reliever_failing]
 likelihoods:
   breathless_at_rest:
     p_yes: {pulmonary_embolism: 0.5, pneumonia_lrti: 0.25, copd: 0.2, asthma: 0.15, interstitial_lung: 0.2, default: 0.03}
