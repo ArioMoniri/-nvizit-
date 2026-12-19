@@ -237,7 +237,9 @@ CREATE TABLE lookup_ticket (
 CREATE INDEX lookup_ticket_expiry ON lookup_ticket (expires_at);
 ```
 
-A ticket holds one lookup result for `lookup.ticket_ttl_s` seconds and is swept after it expires. The TC and the
+A ticket holds one lookup result for `lookup.ticket_ttl_s` seconds and is swept after it expires. The sweep is
+`SELECT onvizit_sweep_lookup_tickets();`: it deletes the expired tickets, returns how many, and touches no other
+table; only the booth's own database user may run it. The TC and the
 identifiers exist only in `previsit_record` and `lookup_ticket`: never in events, the vault, logs, metrics,
 traces or URL paths.
 
