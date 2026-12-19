@@ -408,3 +408,113 @@ def test_a_candidate_round_trips_through_its_dict():
     for c in [*all_candidates(), *ask(all_candidates(), disclosure="open")[0]]:
         assert Candidate.from_dict(c.as_dict()) == c
     assert cq.reject_question(Candidate.from_dict({}), CTX, FRAMES) == "kind"
+
+
+# ------------------------------------------------------------------------------------------ the corners
+
+
+def test_frames_file_corners():
+    import yaml
+
+    data = FRAMES.as_dict()
+    for change in (
+        lambda d: d.update(why=""),
+        lambda d: d.update(version=""),
+        lambda d: d["questions"].update(relation="x" * 300 + "?"),
+        lambda d: d["record"]["doctor"].update(other={}),
+        lambda d: d["record"]["doctor"].update(medicine={"still_used": ""}),
+        lambda d: d.update(question_words="şu an"),
+        lambda d: d.update(record=[]),
+    ):
+        broken = yaml.safe_load(yaml.safe_dump(data, allow_unicode=True))
+        change(broken)
+        with pytest.raises(cq.FramesError):
+            cq.parse_frames(broken)
+    with pytest.raises(cq.FramesError):
+        cq.loads_frames("a: [")
+    with pytest.raises(cq.FramesError):
+        cq.loads_frames("- 1")
+    assert FRAMES.line("doctor", "medicine", "no_such_status", name="x") is None
+
+
+def test_a_note_keeps_its_own_line_breaks_and_the_text_is_capped():
+    doc = {
+        "visits": [{"note": "Efor testi normal.\nBeloc kullanıyor."}, "not a visit"],
+        "free_text": "a" * 30000,
+    }
+    text = cq.flatten_context(doc)
+    assert text.startswith("Efor testi normal.\nBeloc kullanıyor.\n") and len(text) == cq.MAX_CONTEXT
+
+
+def test_open_mention_and_relation_replies_and_lines():
+    kept, _ = ask(all_candidates(), disclosure="open")
+    medicines, conditions = kept
+    assert cq.read_answer(medicines, choice="no") == cq.Reading("no_change", confirmed=True)
+    assert cq.read_answer(medicines, text="tansiyon ilacım değişti") == cq.Reading(
+        "said", "tansiyon ilacım değişti"
+    )
+    s, e = span("Efor testi")
+    mention = cq.framed(MENTION, CTX, s, e, FRAMES)
+    assert cq.read_answer(mention, choice="yes").status == "change_reported"
+    assert cq.read_answer(mention, text="hayır").status == "no_change"
+    cond = cq.framed(CONDITION, CTX, *span("hipertansiyon"), FRAMES)
+    rel = cq.relation_question(cond, FRAMES)
+    assert cq.read_answer(rel, text="hayır") == cq.Reading("none_said")
+    asked = [
+        Asked("cq-1", medicines, "confirmed", "no_change"),
+        Asked("cq-2", conditions, "confirmed", "said", "tansiyonum düzeldi"),
+        Asked("cq-3", mention, "confirmed", "change_reported"),
+        Asked("cq-4", cond, "confirmed", "resolved"),
+        Asked("cq-5", rel, "confirmed", "none_said", parent_id="cq-4"),
+        Asked("cq-6", cq.medicine_candidates(CTX, FRAMES)[0], "confirmed", "bogus_status"),
+    ]
+    block = cq.outcome_block(CTX, asked, mode="all", disclosure="open")
+    assert [o["group"] for o in block["open"]] == ["medicines", "conditions"]
+    assert (
+        block["mentions"][0]["status"] == "change_reported" and block["conditions"][0]["relation_said"] == ""
+    )
+    lines = [t["text"] for t in cq.fact_sheet_additions(CTX, asked, FRAMES)["templates"]]
+    assert lines == [
+        "Önceki ilaçlarında değişiklik olmadığını belirtti.",
+        "Önceki sağlık sorunları için hastanın sözü: “tansiyonum düzeldi”.",
+        "Önceki kayıttaki Efor testi: değişiklik olduğunu belirtti.",
+        "Önceki kayıttaki hipertansiyon: artık olmadığını belirtti.",
+    ]
+    with pytest.raises(ValueError, match="voice"):
+        cq.fact_sheet_additions(CTX, asked, FRAMES, voice="nurse")
+
+
+def test_gate_corners():
+    medicines, conditions = ask(all_candidates(), disclosure="open")[0]
+    assert cq.reject_question(
+        Candidate(MEDICINE, 0, 8, medicines.text, "open", "ramipril", spans=((0, 8),)), CTX, FRAMES
+    ) == ("not_the_frame")
+    bad = Candidate(MEDICINE, 0, 8, medicines.text, "open", spans=(span("Aspirin"), (0, 9)))
+    assert cq.reject_question(bad, CTX, FRAMES) == "span_bounds"
+    s, e = span("ramipril")
+    assert (
+        cq.reject_question(Candidate(MENTION, s, e, "x", "frame", "ramipril"), CTX, FRAMES)
+        == "medicine_in_span"
+    )
+    s, e = span("hipertansiyon")
+    assert cq.reject_question(Candidate(MENTION, s, e, "x", "frame", "hipertansiyon"), CTX, FRAMES) == (
+        "condition_in_span"
+    )
+    assert (
+        cq.reject_question(Candidate(CONDITION, s, e, "x", "frame", "başka"), CTX, FRAMES)
+        == "span_not_quoted"
+    )
+    rel = Candidate(CONDITION, s, e, "Neden?", "frame", "hipertansiyon", "short_text", "relation")
+    assert cq.reject_question(rel, CTX, FRAMES) == "not_the_frame"
+    assert cq.reject_span(CTX, 1, 8) == "span_bounds" and cq.reject_span(CTX, 0, 7) == "span_bounds"
+    assert (
+        cq.select(
+            [Candidate("x", 0, 1, "", "frame"), *ask(all_candidates(), disclosure="open")[0]],
+            context=CTX,
+            frames=FRAMES,
+            mode="all",
+            disclosure="named",
+            max_questions=5,
+        )[0]
+        == []
+    )  # noqa: E501

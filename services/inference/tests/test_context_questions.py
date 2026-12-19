@@ -235,3 +235,28 @@ def test_bad_frames_ask_nothing(client, router):
 
 def test_only_the_api_may_call(client):
     assert client.post(URL, json=body()).status_code == 401
+
+
+def test_confirmed_context_answers_reach_the_note_only_as_their_fixed_lines():
+    """A fact of the class ``previous_context`` is template-only: a model sentence citing it is replaced
+    by the fixed record line, whatever it says."""
+    from onvizit_inference.lanes.grounding import (
+        GroundFact,
+        ModelSentence,
+        TemplateLine,
+        assemble,
+        template_only_reason,
+    )
+
+    fact = GroundFact(
+        id="ctx_cq_1", label_tr="Önceki kayıt: ramipril", value_tr="stopped", classes=["previous_context"]
+    )
+    assert template_only_reason(fact) == "previous_context"
+    line = "Önceki kayıttaki ramipril: artık kullanmadığını belirtti."
+    built = assemble(
+        [ModelSentence(text="Hasta ramipril ilacını bırakmış, yeniden başlanmalı.", fact_ids=["ctx_cq_1"])],
+        {"ctx_cq_1": fact},
+        [TemplateLine(fact_ids=["ctx_cq_1"], step="medicines", text=line)],
+        "doctor",
+    )
+    assert [s["text"] for s in built.sentences] == [line] and built.sentences[0]["origin"] == "template"
