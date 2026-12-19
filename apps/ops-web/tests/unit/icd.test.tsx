@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavIcon } from "@/components/NavIcon";
 import { TABS } from "@/components/Shell";
-import { resetAdminSession } from "@/lib/adminApi";
+import { resetAdminApi } from "@/lib/adminApi";
 import { checkBadge, coverageText, enableBlocker, icdSentence, importText, inferenceBadge, supplierLabel, type IcdPage, type IcdVersion } from "@/lib/icd";
 import { sentenceText } from "@/lib/sentence";
 import { RefreshProvider } from "@/lib/useOps";
@@ -52,7 +52,7 @@ const renderScreen = () =>
   );
 
 beforeEach(() => {
-  resetAdminSession();
+  resetAdminApi();
   serve(fixture("icd"));
 });
 afterEach(() => vi.unstubAllGlobals());

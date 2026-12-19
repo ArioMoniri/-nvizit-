@@ -175,7 +175,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                             "name": {"type": "string", "minLength": 1},
                             "status": {"enum": ["still_used", "stopped", "changed", "unknown", "not_asked"]},
                             "said": {"type": "string"},
-                            "question_id": {"type": ["string", "None"]},
+                            "question_id": {"type": ["string", "null"]},
                             "source": {
                                 "type": "object",
                                 "properties": {
@@ -199,7 +199,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                             "mention": {"type": "string", "minLength": 1},
                             "status": {"enum": ["ongoing", "resolved", "unknown", "said"]},
                             "said": {"type": "string"},
-                            "question_id": {"type": ["string", "None"]},
+                            "question_id": {"type": ["string", "null"]},
                             "source": {
                                 "type": "object",
                                 "properties": {
@@ -224,7 +224,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                             "mention": {"type": "string", "minLength": 1},
                             "status": {"enum": ["change_reported", "no_change", "unknown", "said"]},
                             "said": {"type": "string"},
-                            "question_id": {"type": ["string", "None"]},
+                            "question_id": {"type": ["string", "null"]},
                             "source": {
                                 "type": "object",
                                 "properties": {
@@ -304,8 +304,8 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                                     "expired",
                                 ]
                             },
-                            "status": {"type": ["string", "None"]},
-                            "asked_at": {"type": ["string", "None"]},
+                            "status": {"type": ["string", "null"]},
+                            "asked_at": {"type": ["string", "null"]},
                         },
                         "required": [
                             "asked_at",

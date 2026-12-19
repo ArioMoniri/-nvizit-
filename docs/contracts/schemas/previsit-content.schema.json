@@ -877,7 +877,7 @@
                   "question_id": {
                     "type": [
                       "string",
-                      "None"
+                      "null"
                     ]
                   },
                   "source": {
@@ -937,7 +937,7 @@
                   "question_id": {
                     "type": [
                       "string",
-                      "None"
+                      "null"
                     ]
                   },
                   "source": {
@@ -1001,7 +1001,7 @@
                   "question_id": {
                     "type": [
                       "string",
-                      "None"
+                      "null"
                     ]
                   },
                   "source": {
@@ -1169,13 +1169,13 @@
                   "status": {
                     "type": [
                       "string",
-                      "None"
+                      "null"
                     ]
                   },
                   "asked_at": {
                     "type": [
                       "string",
-                      "None"
+                      "null"
                     ]
                   }
                 },

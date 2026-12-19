@@ -1,10 +1,10 @@
 "use client";
 import { Button, Card, CardHeader, StatusBadge } from "@onvizit/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
-import { useState, type FormEvent } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
-import { adminSend, useAdmin, type AdminError } from "@/lib/adminApi";
+import { adminApi, isAdminApiError } from "@/lib/adminApi";
 import {
   checkBadge,
   checkReason,
@@ -24,9 +24,45 @@ import {
   type IcdVersion,
 } from "@/lib/icd";
 import { metaLine } from "@/lib/meta";
+import { RefreshContext, type OpsError, type OpsState } from "@/lib/useOps";
 
 type Note = { ok: boolean; text: string; detail?: string };
-const failed = (e: unknown): Note => ({ ok: false, text: (e as AdminError).message ?? "İşlem tamamlanamadı.", detail: (e as AdminError).detail });
+const failed = (e: unknown): Note =>
+  isAdminApiError(e) ? { ok: false, text: e.serverMessage ?? "İşlem tamamlanamadı.", detail: e.detail ?? undefined } : { ok: false, text: "İşlem tamamlanamadı." };
+
+function opsError(e: unknown): OpsError {
+  if (isAdminApiError(e) && e.status === 0) return { code: "network", message: "Bağlantı kurulamadı.", retryable: true, source: "api", reason: "unreachable" };
+  if (isAdminApiError(e)) return { code: e.code, message: e.serverMessage ?? "Beklenmeyen bir hata oluştu.", retryable: e.retryable, source: "api" };
+  return { code: "internal", message: "Beklenmeyen bir hata oluştu.", retryable: true, source: "api" };
+}
+
+/** `GET /admin/v1/icd` through the panel's one admin client, in the shape the console's cards take. */
+function useIcdPage() {
+  const refreshToken = useContext(RefreshContext).token;
+  const [state, setState] = useState<OpsState<IcdPage>>({ status: "loading" });
+  const [nonce, setNonce] = useState(0);
+  const hasData = useRef(false);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    if (!hasData.current) setState({ status: "loading" });
+    adminApi
+      .get<IcdPage>("/icd", ctrl.signal)
+      .then((data) => {
+        hasData.current = true;
+        setState({ status: "ready", data: { source: "api", updated_at: new Date().toISOString(), data } });
+      })
+      .catch((e: unknown) => {
+        if ((e as { name?: string }).name === "AbortError") return;
+        hasData.current = false;
+        setState({ status: "error", error: opsError(e) });
+      });
+    return () => ctrl.abort();
+  }, [nonce, refreshToken]);
+
+  return { ...state, reload } as OpsState<IcdPage> & { reload: () => void };
+}
 
 /**
  * ICD code tables (on-prem admin): which version is in use, importing the ICD-10 list, the ICD-11 list and
@@ -34,7 +70,7 @@ const failed = (e: unknown): Note => ({ ok: false, text: (e as AdminError).messa
  * and source statements only: no code title is shown or sent from here.
  */
 export function IcdScreen() {
-  const page = useAdmin<IcdPage>("icd");
+  const page = useIcdPage();
   const d = page.status === "ready" ? page.data.data : null;
   const active = d?.versions.find((v) => v.id === d.active) ?? null;
   const onPremOnly = page.status === "error" && (page.error.code === "not_found" || page.error.code === "http_404");
@@ -133,7 +169,7 @@ function StatusPanel({ page, onDone }: { page: IcdPage; onDone: () => void }) {
 
   const selfCheck = () =>
     run("check", async () => {
-      const r = await adminSend<{ self_check: { state: string; code: string | null } }>({ method: "POST", path: "icd/self-check" });
+      const r = await adminApi.post<{ self_check: { state: string; code: string | null } }>("/icd/self-check");
       return r.self_check.state === "passed"
         ? { ok: true, text: "Öz denetim geçti." }
         : { ok: false, text: `Öz denetim başarısız. ${checkReason(r.self_check.code)}`, detail: r.self_check.code ?? undefined };
@@ -141,7 +177,7 @@ function StatusPanel({ page, onDone }: { page: IcdPage; onDone: () => void }) {
 
   const setEnabled = (value: boolean) =>
     run("switch", async () => {
-      await adminSend({ method: "PUT", path: "settings/icd.enabled", body: { value }, headers: { "If-Match": String(page.settings_version) } });
+      await adminApi.settings.write("icd.enabled", value, page.settings_version);
       return { ok: true, text: value ? "ICD önerileri açıldı." : "ICD önerileri kapatıldı." };
     });
 
@@ -213,17 +249,17 @@ function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
   const switchedOff = (r: { enabled_switched_off: boolean }) => (r.enabled_switched_off ? " ICD önerileri kapatıldı; öz denetimi yeniden çalıştırın." : " Öz denetimi yeniden çalıştırın.");
   const activate = (v: IcdVersion) =>
     act(`a:${v.id}`, async () => {
-      const r = await adminSend<{ enabled_switched_off: boolean }>({ method: "POST", path: `icd/versions/${encodeURIComponent(v.id)}/activate` });
+      const r = await adminApi.post<{ enabled_switched_off: boolean }>(`/icd/versions/${encodeURIComponent(v.id)}/activate`);
       return { ok: true, text: `${versionName(v)} etkinleştirildi.${switchedOff(r)}` };
     });
   const remove = (v: IcdVersion) =>
     act(`d:${v.id}`, async () => {
-      await adminSend({ method: "DELETE", path: `icd/versions/${encodeURIComponent(v.id)}` });
+      await adminApi.delete(`/icd/versions/${encodeURIComponent(v.id)}`);
       return { ok: true, text: `${v.id} silindi.` };
     });
   const rollback = () =>
     act("rollback", async () => {
-      const r = await adminSend<{ active: string; enabled_switched_off: boolean }>({ method: "POST", path: "icd/rollback" });
+      const r = await adminApi.post<{ active: string; enabled_switched_off: boolean }>("/icd/rollback");
       return { ok: true, text: `Önceki sürüme dönüldü: ${r.active === "builtin" ? "Yerleşik (WHO ICD-11)" : r.active}.${switchedOff(r)}` };
     });
 
@@ -339,7 +375,7 @@ function ImportCard({ page, onDone }: { page: IcdPage; onDone: () => void }) {
     setBusy("upload");
     setNote(null);
     try {
-      const v = await adminSend<IcdVersion>({ method: "POST", path: `icd/${kind}`, form: fields });
+      const v = await adminApi.upload<IcdVersion>(`/icd/${kind}`, fields);
       setNote(done(v, kind));
       form.reset();
       onDone();
@@ -354,7 +390,7 @@ function ImportCard({ page, onDone }: { page: IcdPage; onDone: () => void }) {
     setBusy("fetch");
     setNote(null);
     try {
-      const v = await adminSend<IcdVersion>({ method: "POST", path: "icd/map/fetch", body: base ? { base } : {} });
+      const v = await adminApi.post<IcdVersion>("/icd/map/fetch", base ? { base } : {});
       setNote(done(v, "map"));
       onDone();
     } catch (err) {

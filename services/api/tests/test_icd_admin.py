@@ -703,12 +703,15 @@ def test_0012_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
         return {r["tablename"] for r in rows}
 
     cfg = alembic_config(db_url)
+    command.downgrade(cfg, "0012_icd_tables")  # this test is about this revision alone
     before = tables()
     assert TABLES <= before
     command.downgrade(cfg, "0011_runtime_settings")
     assert tables() == before - TABLES
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0012_icd_tables")
     assert tables() == before
+    command.upgrade(cfg, "head")
+    assert TABLES <= tables()
 
 
 async def test_the_activation_history_is_write_once(pod, raw_dsn):

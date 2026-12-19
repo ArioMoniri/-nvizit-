@@ -5,15 +5,15 @@ context: where the question is grounded in that context (offsets and a hash), it
 and, once the patient confirmed it, the answer. It belongs to the pre-visit row and is deleted with it by
 the erasure procedure. Additive: no existing table changes, and with no rows nothing is asked.
 
-Revision ID: 0015_context_questions
-Revises: 0011_runtime_settings
+Revision ID: 0013_context_questions
+Revises: 0012_icd_tables
 Create Date: 2026-12-19
 """
 
 from alembic import op
 
-revision = "0015_context_questions"
-down_revision = "0011_runtime_settings"
+revision = "0013_context_questions"
+down_revision = "0012_icd_tables"
 branch_labels = None
 depends_on = None
 

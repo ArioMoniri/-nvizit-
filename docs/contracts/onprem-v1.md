@@ -39,6 +39,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 9 | Secrets | RB-07, RB-11 |
 | 10 | Form JSON keyed by field ids | RB-26, RB-29 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
+| 12 | Admin sign-in, accounts and the read-only records page | RB-10, RB-38 |
 | 13 | Previous-visit context questions asked by the colleague | RB-46 |
 
 ## 1 Migration chain
@@ -48,7 +49,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
 | `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
-| `0015_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
+| `0013_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
 
 All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -1002,11 +1003,15 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}], limits: {<key>: {…}}}` |
 | `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
 | `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`limits` repeats the bounds of every key in the form an input can use: the key's entry of
+`schemas/runtime-settings.schema.json` without its default (`minimum`, `maximum`, `enum`, `maxLength`,
+`pattern`, `items`). The panel builds its fields from `items` and `limits` and names no key itself.
 
 `version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
 the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
@@ -1441,6 +1446,104 @@ that travels with the bundle: ICD-11 only, in use on a fresh install, never dele
   tables in use stay. A service started with a table directory of its own (`ONVIZIT_ICD_TABLES_DIR`) keeps
   that directory and does not fetch. It applies `icd.enabled`, `icd.seats`, `icd.quorum` and
   `icd.max_suggestions` from the settings pull.
+
+## 12 Admin sign-in and accounts
+
+There are two panels only, the booth and the admin panel, and no identity server: the admin panel signs in
+against local accounts in PostgreSQL (`admin_users`, `admin_sessions`, migration `0009`). The routes exist only
+in the on-prem profile. The panel's static export asks `GET /admin/v1/auth/info` once per page; a well-formed
+answer means "sign in here with the form", anything else leaves the console's identity-server flow as it is.
+
+Sign-in and the signed-in account:
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings}` |
+| `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
+| `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
+| `POST /admin/v1/auth/first-login/complete` | `{new_password, code}` | `{status: "ok", csrf_token}` and a new cookie; `422 weak_password`, `409 first_login_not_begun` |
+| `GET /admin/v1/auth/session` | none | `{sub, username, roles, status, csrf_token, idle_expires_at, expires_at, idle_timeout_s, expires_in_s, two_person_approval, scheme, warnings}` |
+| `POST /admin/v1/auth/logout` | none | `204`, cookie cleared |
+| `POST /admin/v1/auth/password` | `{current_password, code, new_password}` | `{status, csrf_token}` and a new cookie, every other session of the account ended; `403 reauth_failed`, `422 weak_password` |
+| `POST /admin/v1/auth/totp/begin` | `{current_password, code}` | `{totp_secret, otpauth_uri}`; the old secret stays in force |
+| `POST /admin/v1/auth/totp/complete` | `{code}` (from the new secret) | `{status, csrf_token}` and a new cookie; `409 code_change_not_begun`, `403 reauth_failed` |
+
+Rules:
+
+- `status` is `ok`, or `password_change_required` for a session opened with a one-time password; that session
+  can do nothing but the two first-login steps.
+- A wrong password, a wrong or used code, an unknown, closed or locked account all get `401 invalid_credentials`.
+  Five failures of one source address for one username hold that pair back for 15 minutes; ten failures in a
+  row lock the account for 15 minutes. A wrong password or code on `/auth/password` or `/auth/totp/*` counts
+  the same way and is `403 reauth_failed`, not `401`, because the session is still good.
+- The cookie is `__Host-onvizit_admin; Secure; HttpOnly; SameSite=Strict; Path=/` over HTTPS. Over plain HTTP,
+  which is allowed on a trusted network only, it is `onvizit_admin` with the same attributes but no `Secure`
+  and no `__Host-` prefix (a browser drops a `__Host-` cookie that is not `Secure`), and `warnings` carries
+  `plain_http`, which the panel shows on every page, the sign-in page included. No token is ever returned for
+  the page to keep: `csrf_token` is derived from the cookie and is useless without it.
+- Every request that is not a `GET` needs `Origin` equal to the address the panel was opened on (the gateway
+  states it in `X-Forwarded-Host`) and, with a session, `X-CSRF: <csrf_token>`: `403 origin_mismatch`,
+  `403 csrf_failed`.
+- A session ends after `idle_timeout_s` without a request and after `expires_in_s` in any case. The panel
+  leaves for the sign-in page at that moment by itself and never polls to stay signed in.
+
+Accounts (`platform_operator` changes, `auditor` reads, every other role gets `403 forbidden`):
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/accounts` | none | `{accounts: [{id, username, roles, status, code_enrolled, locked_until, one_time_password_expires_at, last_login_at, created_at, open_sessions}], pending, roles, two_person_approval}` |
+| `POST /admin/v1/accounts` | `{username, roles}` | `201 {status: "applied", account, one_time_password, one_time_password_expires_at}`; `422 invalid_username`, `422 invalid_role`, `409 username_taken` |
+| `POST /admin/v1/accounts/{id}/reset` | none | as above with `200`: new one-time password, code secret dropped, sessions ended |
+| `POST /admin/v1/accounts/{id}/lock` | none | `{status, account}`: the account is closed and its sessions end |
+| `POST /admin/v1/accounts/{id}/unlock` | none | `{status, account}`: reopened, and a lock from failed sign-ins cleared |
+| `PUT /admin/v1/accounts/{id}/roles` | `{roles}` | `{status, account}`; holds for open sessions at once |
+| `POST /admin/v1/accounts/{id}/sessions/revoke` | none | `{revoked}`; for the caller's own account (any role) the session in use is kept |
+| `POST /admin/v1/accounts/approvals/{action_id}/approve` | none | the result of the change, with `action` |
+| `POST /admin/v1/accounts/approvals/{action_id}/reject` | none | `{status: "rejected", action}` |
+
+- Account `status` is `active`, `first_login`, `first_login_expired`, `locked` (failed sign-ins) or `closed`.
+- The very first account is made on the pod by `onvizit-admin create-first-admin`; there is no open web form.
+- A one-time password is returned once, to the admin whose request applied the change, and is stored hashed.
+- Nobody closes or changes the roles of their own account (`409 self_action_refused`), and the last open
+  `platform_operator` account cannot be closed or lose the role (`409 last_operator`).
+- Two-person approval (`ONVIZIT_TWO_PERSON_APPROVAL`, off by default on the pod): add, reset, close, reopen
+  and role changes answer `202 {status: "pending_approval", action}` and are applied when a different account
+  with a different authenticator approves within 60 minutes (`403 four_eyes_same_user`,
+  `403 four_eyes_same_authenticator`); the rules above are checked again at that moment. Ending sessions is
+  never held back.
+- Every change is one row of the admin audit stream with the acting account's id and the target's id; no
+  username, password, code or secret is logged or audited.
+
+Pre-visit rows, read-only (decision 82: check what was written to the database). `platform_operator` and
+`records_viewer` read; every other role gets `403 forbidden`. There is no route that changes, removes,
+exports or downloads a row.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/previsit` | query: `from`, `to` (visit date, `YYYY-MM-DD`), `department` (code), `red` (`true`/`false`), `status` (`empty`, `in_progress`, `filled`), `limit` (1-100, default 25), `offset` | `{items: [{id, visit_date, department, department_code, status, red, revision, updated_at, story_approved, icd_present, tc_masked, initials, erased}], total, limit, offset, departments: [{code, name}], statuses}`, newest visit first; `422 invalid_filter` |
+| `GET /admin/v1/previsit/{id}` | none | the list fields and `appointment_time, created_at, written_at, content_json, html, patient_story, patient_story_approved_at, red_detail: {value, at, rule_ids}, icd, structure: {complete, missing, unknown}, revisions: [{revision, change_kind, changed_parts, written_at, red, content_sha256}]` (the latest revision; the revision list without content); `404 record_not_found` |
+| `POST /admin/v1/previsit/{id}/reveal` | none | `{id, tc, first_name, last_name}` of that row only; `410 record_erased`, `429 too_many_reveals` with `Retry-After` |
+
+- The list and the opened row carry the TC number as `*` and its last two digits (`tc_masked`) and the name as
+  initials; an erased row (`erased: true`) carries neither. The full TC and name come only from `reveal`,
+  ten times per account in ten minutes (counted in the API's memory).
+- `content_json` is returned as stored and is read defensively: a block that is missing (for example
+  `_onvizit.icd_suggestions` from a booth that does not write it yet) is `null` or absent, never an error.
+  `icd` is `_onvizit.icd_suggestions`; `icd_present` is true when it has items or the form's diagnosis rows
+  are filled. `red_detail.rule_ids` are the `rule_id`s of `_onvizit.red.sources`. `structure` names the
+  required top-level parts and `_onvizit` blocks of `previsit-content.schema.json` that are missing, and
+  unexpected top-level keys; it is not a full schema validation and carries no value.
+- Every list, open and reveal is one admin audit row (`previsit.listed`, `previsit.opened`,
+  `previsit.identity_revealed`) with the account's id and roles, the row id and, for a list, the filters
+  and the count; never content, TC or name. Nothing of a row is logged or counted in a metric (metrics
+  carry the route template only). Every answer has `Cache-Control: no-store`.
+- The panel shows the stored HTML in an `iframe` with `sandbox=""` and `srcdoc`, with its own
+  Content-Security-Policy (`default-src 'none'; style-src 'unsafe-inline'; img-src data:`) as the first
+  element of its head. The panel's page policy also applies to that frame, so the page's own `<style>` block
+  is not applied there; its text and structure are shown as stored, and the source is shown beside it.
+
+Operator steps: `docs/ops/admin-sign-in.md`.
+
 ## 13 Previous-visit context questions
 
 Owner decision 73: when the row carries a previous-visit context, the booth asks patient-specific questions
@@ -1588,7 +1691,7 @@ template-only class `previous_context`, each with its fixed record line, so the 
 story state them through the existing grounding path and a model never words them. The form has no field for
 them; they read under "İlaçlar" and "Özgeçmiş" in `9900_TC`. They never set or clear red.
 
-`context_question` holds the questions and answers of a session on the pod (migration `0015_context_questions`)
+`context_question` holds the questions and answers of a session on the pod (migration `0013_context_questions`)
 and is deleted with its row by the erasure procedure. Audit rows (`context.questions_planned`,
 `context.question_asked`, `context.question_answered`), metrics and logs carry offsets, hashes, codes and
 counts only.
@@ -1603,7 +1706,7 @@ two settings stay: a site without that control at the door sets `context.disclos
 nothing: "Daha önce kullandığınız ilaçlarda değişiklik oldu mu?") or `context.questions_mode = off`. The context
 text itself is never shown on the screen, in any mode.
 
-## 12 Changing this document
+## 14 Changing this document
 
 - A shape changes here first, with its schema and example in the same change; the code follows.
 - Every JSON example carries the comment line naming its schema, and every schema has at least one example.
