@@ -667,7 +667,7 @@ class PrevisitFlow:
         if str(m.texts["story"]["story_sha256"]) != story_sha256:
             raise _refused("story_changed", "Öykünüz değişti. Lütfen yeniden dinleyin.")
         await svc.append(db, loaded, "story_decided", {"decision": decision, "story_sha256": story_sha256})
-        PREVISIT_STORY_DECISIONS.labels(decision=decision).inc()
+        PREVISIT_STORY_DECISIONS.labels(outcome=decision).inc()
         return loaded, *before
 
     def _require_story(self, loaded: Loaded) -> uuid.UUID:

@@ -93,7 +93,7 @@ metrics:
   - name: onvizit_api_previsit_story_decisions_total
     type: counter
     help: "Patient decisions on the story read back to them (approved, not_approved)"
-    labels: [decision]
+    labels: [outcome]
     service: api
   - name: onvizit_api_red_core_total
     type: counter

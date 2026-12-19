@@ -65,12 +65,14 @@ __all__ = [
     "WriteResult",
     "apply_retention",
     "canonical_json",
+    "check",
     "checkpoint_head",
     "create_or_bind",
     "erase_person",
     "find_for_appointment",
     "find_for_day",
     "history",
+    "list_day",
     "read",
     "read_context",
     "read_revision",
@@ -684,6 +686,47 @@ def _check_row(row: PrevisitRecord, revisions: list[PrevisitRevision]) -> str | 
     if any(r.red for r in revisions) and not row.red:
         return f"{last.revision}:red"
     return None
+
+
+async def check(db: AsyncSession, previsit_id: uuid.UUID) -> str | None:
+    """:func:`verify` for one row (the admin panel's check of what was written): the first thing wrong
+    with the row and its history as ``<revision>:<what>``, or None. Codes only, never a value."""
+    row = await _load(db, previsit_id)
+    revisions = list(
+        (
+            await db.execute(
+                select(PrevisitRevision)
+                .where(PrevisitRevision.previsit_id == previsit_id)
+                .order_by(PrevisitRevision.revision)
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+    )
+    return _check_row(row, revisions)
+
+
+async def list_day(
+    db: AsyncSession,
+    on: date,
+    *,
+    status: str | None = None,
+    red: bool | None = None,
+    department_code: str | None = None,
+    limit: int = 200,
+) -> list[PrevisitRow]:
+    """The rows of one visit day for the admin panel, by appointment time, at most ``limit``."""
+    query = select(PrevisitRecord).where(PrevisitRecord.visit_date == on)
+    if status is not None:
+        query = query.where(PrevisitRecord.status == status)
+    if red is not None:
+        query = query.where(PrevisitRecord.red.is_(red))
+    if department_code is not None:
+        query = query.where(PrevisitRecord.department_code == department_code)
+    query = query.order_by(
+        PrevisitRecord.appointment_time.asc().nulls_last(), PrevisitRecord.created_at, PrevisitRecord.id
+    ).limit(limit)
+    rows = (await db.execute(query.execution_options(populate_existing=True))).scalars()
+    return [_as_row(r) for r in rows]
 
 
 async def verify(db: AsyncSession) -> ChainReport:

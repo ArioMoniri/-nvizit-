@@ -46,6 +46,7 @@ from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.routes_pod import router as pod_router
+from onvizit_api.routes_previsit_admin import router as admin_previsit_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
@@ -302,6 +303,7 @@ def create_app(
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
         app.include_router(admin_icd_router)
+        app.include_router(admin_previsit_router)  # the check of what was written (decision 82)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
     else:

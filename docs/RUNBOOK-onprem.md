@@ -172,3 +172,10 @@ a signed red rule and never returns to false. Nobody is alerted and the intervie
 ICD suggestions are asked for after the row is first written and arrive as a new revision a little later; while
 `icd.enabled` is off, or the tables or the model cannot serve, the row says `disabled` or `unavailable` and the
 page has no suggestion section.
+
+To look at the rows themselves without SQL, the admin API has a read-only check (signed in as an operator or
+an auditor; contract section 10.7, `GET /admin/v1/previsit`; its admin panel page is not built yet). It lists the rows of a day and opens
+one row as stored: the form JSON, the page, the patient story, red, the ICD suggestions and every revision,
+each with the checks the write path runs (history, form JSON against its signed map, page hash, red, story
+approval, ICD block). A failed check means the row was changed outside the booth or a write went wrong: report
+the check name and its code. Every opened row is recorded in the data-access audit.

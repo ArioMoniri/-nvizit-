@@ -152,5 +152,5 @@ PREVISIT_RED = Counter(
     ["outcome"],
 )
 PREVISIT_STORY_DECISIONS = Counter(
-    "onvizit_api_previsit_story_decisions", "Patient decisions on the story read back to them", ["decision"]
+    "onvizit_api_previsit_story_decisions", "Patient decisions on the story read back to them", ["outcome"]
 )

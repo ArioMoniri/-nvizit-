@@ -7,9 +7,10 @@ for flow 1; where this document and an older one disagree about the pod, this do
 The owner decisions of 2026-12-19 are applied throughout:
 
 - Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
-- There are two panels only, the booth and the admin panel. There is no doctor page and no read API: the owner
-  moves the row from the database to the doctor's side. ICD-10 and ICD-11 suggestions are part of the row, in the
-  form JSON and on the page.
+- There are two panels only, the booth and the admin panel. There is no doctor page and no read API for the
+  doctor's side: the owner moves the row from the database to the doctor's side. The admin panel can check what
+  was written, read only (section 10.7). ICD-10 and ICD-11 suggestions are part of the row, in the form JSON and
+  on the page.
 - The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
   questions.
 - The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet.
@@ -37,7 +38,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 7 | Speech to text, text to speech, speaking rate, spoken lines | RB-16, RB-31, RB-33, RB-35, RB-41 |
 | 8 | Runtime settings keys | RB-11, RB-38 |
 | 9 | Secrets | RB-07, RB-11 |
-| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back | RB-26, RB-29, RB-30 |
+| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back, the admin check of the rows | RB-26, RB-29, RB-30 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
 
 ## 1 Migration chain
@@ -1395,6 +1396,68 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
 - `not_approved` finishes without approving. The row is written either way, with the approval state.
 - The decision event holds the decision and the hash, nothing of the text.
 - `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
+
+### 10.7 Checking the written rows in the admin panel
+
+Owner decision 82: the admin panel shows what the booth wrote, read only. Nothing here changes a row; the rows
+still reach the doctor's side only through the owner's own SQL. The routes are mounted in the on-prem profile
+only, need a signed-in admin with the role `platform_operator` or `auditor` (`401` signed out, `403` another
+role), answer with `Cache-Control: no-store`, and write one `data_access` audit row per call
+(`previsit.listed` with the day and a count, `previsit.viewed` with the row id and a revision number).
+
+`GET /admin/v1/previsit?day=YYYY-MM-DD&status=&red=&department_code=&limit=` lists the rows of one visit day
+(today on the pod's clock when `day` is left out; `limit` 1 to 500, default 200), by appointment time. A row of
+the list carries no TC, no appointment id, no name and no text:
+
+<!-- example: admin-previsit-list.schema.json -->
+```json
+{
+  "day": "2026-12-21",
+  "truncated": false,
+  "rows": [
+    {
+      "previsit_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0e",
+      "visit_date": "2026-12-21",
+      "appointment_time": "09:40",
+      "department_code": "dahiliye",
+      "department": "Dahiliye",
+      "status": "filled",
+      "revision": 3,
+      "red": true,
+      "red_at": "2026-12-21T06:52:10Z",
+      "written_at": "2026-12-21T06:58:31Z",
+      "story_approved": true,
+      "icd_status": "ok",
+      "form_map_version": "muayene-1",
+      "has_previous_context": false
+    }
+  ]
+}
+```
+
+`GET /admin/v1/previsit/{previsit_id}` is one row as the database holds it now: the fields of the list plus
+`written_on`, `patient_story_approved_at`, `content_json`, `html`, `patient_story`, `icd_suggestions` (the block of
+section 11 as stored, or null), `revisions` (per revision: `revision`, `change_kind`, `changed_parts`,
+`written_at`, `red`, `content_sha256`) and `checks`. The page shows who the patient is, as it does in the row;
+the TC, the appointment id and `identifiers` are never in the answer.
+
+`checks` runs again, on what is stored now, what the write path checks before a write. Each entry is
+`{ "check", "ok", "problems" }`, problems as codes and field paths, never values:
+
+| `check` | Fails when |
+| --- | --- |
+| `history` | The revisions have a gap, a revision's digest is not its content, or the row is not its last revision (`<revision>:sequence`, `content_sha256`, `head`, `red`, `erased`). |
+| `form_json` | The form JSON breaks its signed map or the `_onvizit` block (the problem codes of section 10.3, as `code:path`), or the map it names is not loaded (`form_map_unknown`). |
+| `page` | The page does not carry the hash of this content (`page_not_of_content`). |
+| `red` | `_onvizit.red.value` is not the `red` column (`red_column_differs`). |
+| `story` | The approval in the content and `patient_story_approved_at` disagree (`approval_differs`, `approved_at_differs`), or there is no story (`no_story`). |
+| `icd` | Present only when the row holds a suggestion block; fails as the write would (`bad_icd`). |
+
+A row that is empty, in progress or erased has the `history` check only.
+
+`GET /admin/v1/previsit/{previsit_id}/revisions/{n}` is one stored revision whole: `revision`, `change_kind`,
+`changed_parts`, `written_at`, `red`, `content_json`, `html`, `patient_story`. `404 not_found` for an unknown row
+or revision.
 
 ## 11 ICD suggestion block
 
