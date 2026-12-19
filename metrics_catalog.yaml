@@ -514,6 +514,36 @@ metrics:
     help: STT relay sessions by outcome.
     labels: [outcome]
     emitted_by: [inference]
+  - name: onvizit_inference_model_requests_total
+    type: counter
+    help: Model calls through the model client seam, by job and outcome code. No prompt or response text, ids, hosts or model names.
+    labels: [lane, outcome]   # ok|schema_invalid|timeout|unreachable|http_4xx|http_5xx|bad_response|error
+    emitted_by: [inference]
+  - name: onvizit_inference_model_latency_seconds
+    type: histogram
+    help: Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint).
+    labels: [lane, stage]
+    emitted_by: [inference]
+  - name: onvizit_inference_model_tokens_total
+    type: counter
+    help: Tokens the model endpoint reported, by job and kind (input, output). Nothing is counted when the endpoint reports none.
+    labels: [lane, kind]
+    emitted_by: [inference]
+  - name: onvizit_inference_model_in_flight
+    type: gauge
+    help: Model calls in flight, bounded by the configured parallelism (1 to 256).
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_model_retries_total
+    type: counter
+    help: Model call retries by job and reason code (unreachable, http_429, http_502, http_503).
+    labels: [lane, reason]
+    emitted_by: [inference]
+  - name: onvizit_inference_model_repairs_total
+    type: counter
+    help: Repair calls after a structured answer failed validation, by job and outcome (ok, failed).
+    labels: [lane, outcome]
+    emitted_by: [inference]
   - name: onvizit_inference_clip_cache_total
     type: counter
     help: TTS clip lookups by result.

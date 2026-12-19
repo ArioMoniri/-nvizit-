@@ -6,6 +6,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Model client seam and Responses-style adapter (RB-14)** (`services/inference/src/onvizit_inference/model/`).
+  Every model call of every lane now goes through one `ModelGateway` (`complete(lane, ModelRequest) ->
+  ModelResult`). Provider `openai_compatible` is the existing chat client, unchanged (same request, same
+  answer, same error codes). New provider `openai_responses` posts `{model, instructions, input}` to
+  `.../responses` and reads either the flat `output_text` or the nested `output[].content[].text` answer;
+  reasoning items and `<think>` blocks are dropped; token counts are read when reported, never estimated.
+  Per-call timeout; bounded retries (connection error, 429, 502, 503; never a timeout) with jittered
+  exponential backoff and `Retry-After` up to 2 s; a limit on calls in flight (1 to 256, changeable while
+  running); structured output checked on our side (first JSON object, JSON Schema or a fixed choice list) with
+  one repair call that names a reject code only. Settings: `ONVIZIT_LLM_PROVIDER`, `ONVIZIT_LLM_MAX_PARALLEL`,
+  `ONVIZIT_LLM_RETRIES`, `ONVIZIT_LLM_BACKOFF_MS`, `ONVIZIT_LLM_REPAIR`, next to the existing base URL, model
+  and timeout. Probe: `onvizit-model-probe --endpoint http://127.0.0.1:8790/v1/responses --model <name>`
+  (also `services/inference/scripts/probe_endpoint.py` and `POST /internal/probe/{lane}`) sends a fixed
+  content-free canary and prints reachability, latency and which optional request fields the endpoint takes.
+  Telemetry: `onvizit_inference_model_{requests_total,latency_seconds,tokens_total,in_flight,retries_total,
+  repairs_total}` with lane and code labels only, no prompt or response text.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,

@@ -59,6 +59,13 @@ def _env_bool(name: str, default: bool) -> bool:
     raise ValueError(f"{name}: not a boolean: {raw!r}")
 
 
+def _env_choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
+    value = _env(name) or default
+    if value not in allowed:
+        raise ValueError(f"{name}: {value!r} is not one of {', '.join(allowed)}")
+    return value
+
+
 def _env_list(name: str, default: str = "") -> tuple[str, ...]:
     return tuple(p.strip() for p in _env(name, default).split(",") if p.strip())
 
@@ -98,6 +105,17 @@ class Settings:
     llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
     llm_timeout_ms: int = 20000
+    # Wire format of the env-fallback endpoint: openai_compatible (chat completions) or
+    # openai_responses (POST …/responses with {model, instructions, input}; the on-prem endpoint).
+    llm_provider: str = "openai_compatible"
+    # Model calls in flight at once, all lanes together (1..256).
+    llm_max_parallel: int = 64
+    # Retries of a call that got no answer (connection error, 429, 502, 503), with backoff
+    # llm_backoff_ms x 2^n and jitter. A timeout is not retried.
+    llm_retries: int = 1
+    llm_backoff_ms: int = 200
+    # One repair call when a structured answer fails validation (openai_responses and new jobs).
+    llm_repair: bool = True
     registry_ttl_s: float = 15.0
     # ElevenLabs
     elevenlabs_api_key: str = ""
@@ -200,6 +218,8 @@ class Settings:
 
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
+LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
 TTS_SEED_MAX = 4294967295
 TTS_SPEED_MIN, TTS_SPEED_MAX = 0.7, 1.2
@@ -224,6 +244,11 @@ def load_settings() -> Settings:
         llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
+        llm_provider=_env_choice("ONVIZIT_LLM_PROVIDER", "openai_compatible", LLM_PROVIDERS),
+        llm_max_parallel=int(_env_bounded("ONVIZIT_LLM_MAX_PARALLEL", 64, 1, LLM_MAX_PARALLEL_LIMIT)),
+        llm_retries=int(_env_bounded("ONVIZIT_LLM_RETRIES", 1, 0, 5)),
+        llm_backoff_ms=int(_env_bounded("ONVIZIT_LLM_BACKOFF_MS", 200, 0, 5000)),
+        llm_repair=_env_bool("ONVIZIT_LLM_REPAIR", True),
         registry_ttl_s=_env_float("ONVIZIT_REGISTRY_TTL_S", 15.0),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),

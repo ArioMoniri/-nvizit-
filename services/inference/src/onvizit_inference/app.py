@@ -9,7 +9,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 import boto3
@@ -34,13 +34,14 @@ from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
-from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.model import ModelGateway
+from onvizit_inference.model.probe import probe_lane
 from onvizit_inference.ops_sync import OpsSync
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
-from onvizit_inference.registry import LLM_LANES, ModelRegistry
+from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.anonymise import (
     ElevenLabsVoiceChanger,
@@ -181,7 +182,13 @@ def build_services(
     registry = ModelRegistry(
         settings, http, metrics, managed_endpoint=gpu.endpoint, llm_key=secrets.getter("llm")
     )
-    deps = LaneDeps(settings=settings, registry=registry, llm=LlmClient(http), metrics=metrics, gpu=gpu)
+    deps = LaneDeps(
+        settings=settings,
+        registry=registry,
+        llm=ModelGateway(http, settings, metrics),
+        metrics=metrics,
+        gpu=gpu,
+    )
     if clip_store is None:
         if settings.clip_store == "s3":
             s3 = boto3.client(
@@ -355,6 +362,19 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def models() -> dict[str, Any]:
         lanes = await svc.registry.lanes()
         return {"lanes": [cfg.public() for cfg in lanes.values()], "gpu": svc.gpu.status()["state"]}
+
+    @app.post("/internal/probe/{lane}", dependencies=callers(STATUS_CALLERS))
+    async def probe_ep(lane: str) -> JSONResponse:
+        """Send a fixed, content-free canary to a model lane's endpoint: reachability and latency."""
+        if lane not in LLM_LANES and (await svc.registry.lanes()).get(lane) is None:
+            return _code(404, "unknown_lane")
+        cfg = await svc.registry.lane(lane)
+        if cfg.provider not in (*LLM_PROVIDERS, MANAGED):
+            return _code(404, "unknown_lane")
+        resolved = await svc.registry.resolve(lane)
+        if resolved is None:
+            return JSONResponse({"ok": False, "code": "not_ready", "latency_ms": 0})
+        return JSONResponse(asdict(await probe_lane(svc.deps.llm, resolved)))
 
     # ---- GPU lifecycle
     @app.get("/internal/gpu/status", dependencies=callers(STATUS_CALLERS))

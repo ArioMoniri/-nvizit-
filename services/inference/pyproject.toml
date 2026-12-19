@@ -8,6 +8,8 @@ dependencies = [
   "uvicorn[standard]>=0.30",
   "pydantic>=2.7",
   "httpx>=0.28",
+  # Structured model output is validated on our side (model/jsonout.py).
+  "jsonschema>=4.21",
   "websockets>=14",
   "prometheus-client>=0.20",
   "boto3>=1.35",
@@ -23,6 +25,7 @@ gepa = ["dspy>=3.0"]
 
 [project.scripts]
 onvizit-clipbuild = "onvizit_inference.clipbuild:main"
+onvizit-model-probe = "onvizit_inference.model.probe:main"
 
 [dependency-groups]
 dev = [

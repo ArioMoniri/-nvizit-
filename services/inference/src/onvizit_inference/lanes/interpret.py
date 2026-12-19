@@ -22,7 +22,7 @@ from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.extract import locate, normalise_value
 from onvizit_inference.lanes.guards import has_terms, is_negative, negated_term_score
-from onvizit_inference.llm import LlmError, parse_json_object
+from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.pii import scrub
 from onvizit_inference.prompts import Prompt, load_prompt
 
