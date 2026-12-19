@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **On-prem rebuild plan (RB-01).** `docs/roadmap/onprem-rebuild.md` (goals, the owner decisions of 2026-12-19 with
+  the risk of each, pod architecture, milestones, the issue list after the decisions, test-first strategy, agent
+  team, simulator loop), `docs/roadmap/team-charter.md` (roles, who reviews what, how disagreements end) and
+  `docs/contracts/safety-properties-v2-draft.md` (P1–P15 as holds / changes / retired, new properties N1–N11).
+  `docs/GOALS.md`, `docs/DEFINITION_OF_DONE.md` and `docs/ROADMAP.md` point to the plan and mark what it
+  supersedes; `docs/contracts/safety-properties.md` is unchanged apart from a pointer. Documents only: no code,
+  content pack or test behaviour changes. Checked by `scripts/tests/test_rebuild_docs.py`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
