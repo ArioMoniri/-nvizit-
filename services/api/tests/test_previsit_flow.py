@@ -156,7 +156,7 @@ async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused
 
 
 async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_screen_are_refused(
-    pod_factory,
+    pod_factory, staff_headers
 ) -> None:
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
@@ -164,9 +164,17 @@ async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_sc
     url, ticket = "/api/v1/booth/sessions", {"lookup_id": found["lookup_id"]}
     r = await pod.client.post(url, json=ticket | {"choice_id": "c1", "confirmed": False})
     assert r.status_code == 422
-    # The staff-started body of the cloud profile means nothing on the pod.
-    r = await pod.client.post(url, json={"first_name": "Deneme", "last_name": "Hasta", "protocol_no": "P-1"})
-    assert r.status_code == 422
+    r = await pod.client.post(url, json=ticket | {"choice_id": "c1", "confirmed": True, "extra": 1})
+    assert r.status_code == 422 and "c1" not in r.text
+    # A body without a ticket is the staff-started session, as in the cloud profile: it asks for the
+    # staff token, and with one it starts flow 1 (the fallback when the appointment service is down).
+    staff_body = {"first_name": "Deneme", "last_name": "Hasta", "protocol_no": "P-000001"}
+    assert (await pod.client.post(url, json=staff_body)).status_code == 401
+    assert (await pod.client.post(url, json={"first_name": "Deneme"})).status_code == 422
+    r = await pod.client.post(url, json=staff_body, headers=staff_headers)
+    assert r.status_code == 201, r.text
+    started = await pod.fetch("SELECT payload::text AS p FROM events WHERE type = 'session_started'")
+    assert len(started) == 1 and "flow" not in json.loads(started[0]["p"])
     r = await pod.client.post(url, json=ticket | {"choice_id": "c9", "confirmed": True})
     assert r.status_code == 422 and r.json()["error"]["code"] == "choice_unknown"
     r = await pod.client.post(
@@ -174,7 +182,7 @@ async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_sc
     )
     assert r.status_code == 410 and r.json()["error"]["code"] == "lookup_expired"
     assert await pod.fetch("SELECT 1 FROM previsit_record") == []
-    assert await pod.fetch("SELECT 1 FROM events") == []
+    assert len(await pod.fetch("SELECT DISTINCT session_id FROM events")) == 1  # the staff-started one
 
 
 async def test_a_filled_row_needs_restart_and_restart_writes_a_new_revision(pod_factory) -> None:
@@ -259,6 +267,28 @@ async def test_red_is_latched_with_the_answer_and_the_interview_goes_on(pod_fact
     row = await pod.row(one.person.tc)
     assert row["red"] is True and content_of(row)["_onvizit"]["red"]["value"] is True
     assert row["revision"] == 2 and 'data-red="true"' in row["html"]
+
+
+async def test_red_latched_by_a_session_that_left_stays_on_the_row_the_next_session_writes(
+    pod_factory,
+) -> None:
+    one = case(gen(), "dahiliye", age=61, sex="M")
+    pod = pod_factory(one)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(sid, await pod.narrate(sid), until=RED_ITEM)
+    await pod.answer(sid, RED_ITEM, "yes", 900)
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200  # the patient left
+    row = await pod.row(one.person.tc)
+    assert (row["status"], row["red"], row["revision"]) == ("empty", True, 0)
+    # The next session answers "no" to everything: the row is written, and it is still red.
+    sid2, state = await pod.interview(one.person.tc)
+    assert state["screen"] == "story"
+    row = await pod.row(one.person.tc)
+    red = content_of(row)["_onvizit"]["red"]
+    assert (row["status"], row["red"], red["value"]) == ("filled", True, True)
+    assert [s["rule_id"] for s in red["sources"]] == ["earlier_session"]
+    assert 'data-red="true"' in row["html"]
+    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
 
 
 async def test_the_same_answer_ends_the_questions_in_the_cloud_profile(

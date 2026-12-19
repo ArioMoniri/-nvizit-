@@ -1,24 +1,29 @@
 """Booth endpoints of the pod only (docs/contracts/onprem-v1.md, sections 5.4 and 10.6): a session
 started from a lookup ticket, and the read-back and approval of the patient story.
 
-This router is mounted in the on-prem profile and nowhere else. There ``POST /booth/sessions`` takes a
-lookup ticket (the pod has no staff sign-in, so the staff-started route of the cloud profile is not
-mounted); in the cloud profile that path keeps its staff-started meaning, unchanged.
+This router is mounted in the on-prem profile and nowhere else, in front of the booth router. There
+``POST /booth/sessions`` with a ``lookup_id`` starts a session from a lookup ticket; any other body is
+handed to the staff-started route unchanged (the fallback when the appointment service is down). In
+the cloud profile this router does not exist and that path is the staff-started route alone.
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Body, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ValidationError
 
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
 from onvizit_api.deps import booth_guard, issue_cookie, kiosk_id, services, set_booth_cookie, tx
 from onvizit_api.previsit_flow import PrevisitFlow
+from onvizit_api.routes_booth import start_session as staff_start_session
 from onvizit_api.schemas import (
     SessionState,
+    StartSession,
     StoryDecisionBody,
     StoryView,
     TicketSessionBody,
@@ -26,8 +31,6 @@ from onvizit_api.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["booth"])
-#: The path this router takes over on the pod; the staff-started route on it is left out there.
-START_PATH = "/api/v1/booth/sessions"
 
 
 def _flow(request: Request) -> PrevisitFlow:
@@ -37,13 +40,28 @@ def _flow(request: Request) -> PrevisitFlow:
     return flow
 
 
+def _parsed[T: BaseModel](model: type[T], payload: dict[str, Any]) -> T:
+    try:
+        return model.model_validate(payload)
+    except ValidationError as exc:
+        # The same 422 a typed body gives; the input is left out of the answer and of every log.
+        errors = [{**e, "loc": ("body", *e["loc"]), "input": None} for e in exc.errors(include_url=False)]
+        raise RequestValidationError(errors) from None
+
+
 @router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=TicketSessionCreated)
 async def start_session_from_lookup(
-    body: TicketSessionBody, request: Request, response: Response
+    request: Request,
+    response: Response,
+    payload: Annotated[dict[str, Any], Body()],
 ) -> dict[str, Any]:
     """The patient confirmed the verification screen: a session for the chosen appointment, bound to
-    that appointment's pre-visit row. The kiosk that looked the person up is the credential. Name, sex,
-    age, department and doctor are taken from the appointment and are not asked."""
+    that appointment's pre-visit row (body: ``TicketSessionBody``). The kiosk that looked the person up
+    is the credential. Name, sex, age, department and doctor are taken from the appointment and are not
+    asked. A body without ``lookup_id`` is the staff-started session of the cloud contract."""
+    if "lookup_id" not in payload:
+        return await staff_start_session(_parsed(StartSession, payload), request, response)
+    body = _parsed(TicketSessionBody, payload)
     settings = services(request).settings
     async with tx(request) as db:
         sid, resume_until, state, resumed = await _flow(request).start_from_ticket(

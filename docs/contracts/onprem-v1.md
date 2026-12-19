@@ -565,9 +565,11 @@ deleted, nothing else is created, and one `appointment.lookup_rejected` audit ro
 ### 5.4 Session from a lookup
 
 `POST /api/v1/booth/sessions` starts the interview once the patient has confirmed the verification screen. The
-kiosk that made the lookup is the credential: there is no staff sign-in on the pod. On the pod this path takes
-the body below and nothing else; the staff-started body of the cloud profile is not mounted there. In the cloud
-profile the path, its body and its staff token are unchanged, and the story routes of section 10.6 do not exist.
+kiosk that made the lookup is the credential: no staff sign-in is needed. On the pod a body with `lookup_id` is
+the body below; a body without it is the staff-started session of the cloud contract, with its staff token,
+which stays the fallback when the appointment service is down. In the cloud profile the path, its body and its
+staff token are unchanged, a ticket body is refused there (`422`), and the story routes of section 10.6 do not
+exist.
 
 <!-- example: booth-session-request.schema.json -->
 ```json

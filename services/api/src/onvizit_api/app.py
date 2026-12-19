@@ -42,11 +42,9 @@ from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
-from onvizit_api.routes_booth import start_session as staff_start_session
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
-from onvizit_api.routes_pod import START_PATH as POD_START_PATH
 from onvizit_api.routes_pod import router as pod_router
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
@@ -298,18 +296,10 @@ def create_app(
 
     if settings.local_accounts:
         # The guard passes everyone unless booth_require_device_token is on.
-        # On the pod a session starts from a lookup ticket; the staff-started route (it needs the
-        # identity server the pod does not have) is left out so the path has one meaning.
+        # On the pod a session starts from a lookup ticket: its router answers POST /booth/sessions
+        # first and hands a staff-started body on to the booth router's route.
         app.include_router(pod_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
-        app.router.routes[:] = [
-            route
-            for route in app.router.routes
-            if not (
-                getattr(route, "path", None) == POD_START_PATH
-                and getattr(route, "endpoint", None) is staff_start_session
-            )
-        ]
         app.include_router(admin_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_device_router)
