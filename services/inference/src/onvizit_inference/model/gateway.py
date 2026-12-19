@@ -237,9 +237,14 @@ class ModelGateway:
         structured: dict[str, Any] | None = None,
         max_tokens: int = 512,
         timeout_s: float | None = None,
-        retries: int = 1,
+        retries: int | None = None,
     ) -> LlmResult:
-        """The call the existing lanes make. Same arguments and result as ``LlmClient.chat``."""
+        """The call the existing lanes make. Same arguments and result as ``LlmClient.chat``.
+
+        ``retries=None`` means the default: on ``openai_responses`` the configured count
+        (``ONVIZIT_LLM_RETRIES`` / :meth:`set_retries`), on ``openai_compatible`` the old client's
+        one retry, so today's lanes behave exactly as before. A lane that passes a number keeps it.
+        """
         job = lane.config.lane
         if lane.config.provider in self._adapters:
             instructions, user = _split_messages(messages)
@@ -270,7 +275,7 @@ class ModelGateway:
                 structured=structured,
                 max_tokens=max_tokens,
                 timeout_s=timeout_s,
-                retries=retries,
+                retries=1 if retries is None else retries,
             )
         except LlmError as exc:
             self._leave(job, started)

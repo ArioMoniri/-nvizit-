@@ -350,3 +350,68 @@ async def test_no_prompt_or_response_text_in_logs_or_metrics(server, http, caplo
     haystack = "\n".join([caplog.text, exposition, str(err.value), repr(err.value)])
     assert CANARY_WORD not in haystack and CANARY_NUMBER not in haystack
     assert "127.0.0.1" not in exposition and MODEL not in exposition
+
+
+# ---- review round: the lane-style chat() call honours the configured retry count
+
+
+def chat_messages() -> list[dict[str, str]]:
+    return [{"role": "system", "content": "I"}, {"role": "user", "content": "X"}]
+
+
+async def test_lane_style_chat_uses_the_configured_retry_count(server, http):
+    server.script = [Reply(status=503, body={})] * 3 + [flat("tamam")]
+    gw = gateway(http, llm_retries=3)
+    answer = await gw.chat(lane(server), chat_messages())
+    assert answer.text == "tamam"
+    assert len(server.requests) == 4  # one call + three retries
+
+
+async def test_lane_style_chat_with_zero_configured_retries_sends_one_request(server, http):
+    server.script = [Reply(status=503, body={})]
+    gw = gateway(http, llm_retries=0)
+    with pytest.raises(LlmError, match="http_5xx"):
+        await gw.chat(lane(server), chat_messages())
+    assert len(server.requests) == 1
+
+
+async def test_lane_style_chat_explicit_retries_override_the_configured_count(server, http):
+    # rank and rank_plan pass retries=0 whatever the setting says.
+    server.script = [Reply(status=503, body={})]
+    gw = gateway(http, llm_retries=3)
+    with pytest.raises(LlmError, match="http_5xx"):
+        await gw.chat(lane(server), chat_messages(), retries=0)
+    assert len(server.requests) == 1
+
+
+async def test_set_retries_changes_lane_style_chat_while_running(server, http):
+    server.script = [Reply(status=503, body={})] * 2 + [flat("tamam")]
+    gw = gateway(http, llm_retries=0)
+    gw.set_retries(2)
+    assert (await gw.chat(lane(server), chat_messages())).text == "tamam"
+    assert len(server.requests) == 3
+
+
+async def test_http_500_is_not_retried(server, http):
+    server.script = [Reply(status=500, body={})]
+    gw = gateway(http, llm_retries=3)
+    with pytest.raises(LlmError, match="http_5xx"):
+        await gw.complete(lane(server), ModelRequest(job="extraction", instructions="I", input="X"))
+    assert len(server.requests) == 1
+
+
+async def test_reasoning_item_with_content_is_not_part_of_the_answer(server, http):
+    server.script = [
+        Reply(
+            body={
+                "output": [
+                    {"type": "reasoning", "content": [{"type": "output_text", "text": "dusunce "}]},
+                    {"type": "message", "content": [{"type": "output_text", "text": "cevap"}]},
+                ]
+            }
+        )
+    ]
+    result = await gateway(http).complete(
+        lane(server), ModelRequest(job="extraction", instructions="I", input="X")
+    )
+    assert result.text == "cevap"

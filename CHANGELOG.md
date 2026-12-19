@@ -17,7 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   running); structured output checked on our side (first JSON object, JSON Schema or a fixed choice list) with
   one repair call that names a reject code only. Settings: `ONVIZIT_LLM_PROVIDER`, `ONVIZIT_LLM_MAX_PARALLEL`,
   `ONVIZIT_LLM_RETRIES`, `ONVIZIT_LLM_BACKOFF_MS`, `ONVIZIT_LLM_REPAIR`, next to the existing base URL, model
-  and timeout. Probe: `onvizit-model-probe --endpoint http://127.0.0.1:8790/v1/responses --model <name>`
+  and timeout. The retry count and backoff apply to `openai_responses` (lane calls included,
+  unless a lane sets its own count: the ranker lanes never retry); `openai_compatible` lanes keep their one
+  fixed retry. Probe: `onvizit-model-probe --endpoint http://127.0.0.1:8790/v1/responses --model <name>`
   (also `services/inference/scripts/probe_endpoint.py` and `POST /internal/probe/{lane}`) sends a fixed
   content-free canary and prints reachability, latency and which optional request fields the endpoint takes.
   Telemetry: `onvizit_inference_model_{requests_total,latency_seconds,tokens_total,in_flight,retries_total,

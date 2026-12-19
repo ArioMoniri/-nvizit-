@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -253,3 +254,66 @@ def test_probe_command_exit_code_on_failure(capsys):
     code = main(["--endpoint", "http://127.0.0.1:8790/v1", "--model", "m-1", "--json"], client=client)
     assert code == 1
     assert json.loads(capsys.readouterr().out)["code"] == "http_5xx"
+
+
+# ---- a failed or cancelled call gives its slot back (the path today's lanes use)
+
+
+async def test_chat_lane_error_releases_the_slot():
+    async with httpx.AsyncClient() as client:
+        gw = ModelGateway(client, Settings(llm_max_parallel=1), Metrics())
+        with respx.mock() as router:
+            route = router.post(f"{LLM}/chat/completions")
+            route.mock(return_value=httpx.Response(429))
+            with pytest.raises(LlmError, match="http_429"):
+                await gw.chat(CHAT_LANE, MESSAGES)
+            assert gw.in_flight == 0
+            route.mock(return_value=chat_response("ok", "m-1"))
+            answer = await asyncio.wait_for(gw.chat(CHAT_LANE, MESSAGES), timeout=2)
+    assert answer.text == "ok" and gw.in_flight == 0
+
+
+async def test_chat_lane_cancelled_by_a_deadline_releases_the_slot():
+    async def stall(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(30)
+        return chat_response("late", "m-1")
+
+    metrics = Metrics()
+    async with httpx.AsyncClient() as client:
+        gw = ModelGateway(client, Settings(llm_max_parallel=1), metrics)
+        with respx.mock() as router:
+            route = router.post(f"{LLM}/chat/completions")
+            route.mock(side_effect=stall)
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(gw.chat(CHAT_LANE, MESSAGES, retries=0), timeout=0.05)
+            assert gw.in_flight == 0
+            route.mock(side_effect=None, return_value=chat_response("ok", "m-1"))
+            answer = await asyncio.wait_for(gw.chat(CHAT_LANE, MESSAGES), timeout=2)
+    assert answer.text == "ok" and gw.in_flight == 0
+    labels = {"lane": "extraction", "outcome": "error"}
+    assert sample(metrics, "onvizit_inference_model_requests_total", **labels) == 1
+
+
+async def test_complete_error_releases_the_slot():
+    async with httpx.AsyncClient() as client:
+        gw = ModelGateway(client, Settings(llm_max_parallel=1), Metrics())
+        req = ModelRequest(job="note", instructions="S", input="U", retries=0)
+        with respx.mock() as router:
+            route = router.post(f"{LLM}/chat/completions")
+            route.mock(return_value=httpx.Response(429))
+            with pytest.raises(LlmError, match="http_429"):
+                await gw.complete(CHAT_LANE, req)
+            assert gw.in_flight == 0
+            route.mock(return_value=chat_response("ok", "m-1"))
+            result = await asyncio.wait_for(gw.complete(CHAT_LANE, req), timeout=2)
+    assert result.text == "ok" and gw.in_flight == 0
+
+
+async def test_chat_lane_keeps_one_retry_whatever_the_retry_setting():
+    # ONVIZIT_LLM_RETRIES is for the Responses provider; today's chat lanes stay as they were.
+    async with httpx.AsyncClient() as client:
+        with respx.mock() as router:
+            route = router.post(f"{LLM}/chat/completions").mock(return_value=httpx.Response(503))
+            with pytest.raises(LlmError, match="http_503"):
+                await ModelGateway(client, Settings(llm_retries=3), Metrics()).chat(CHAT_LANE, MESSAGES)
+    assert route.call_count == 2
