@@ -45,7 +45,8 @@ from onvizit_api.models import AdminSession, AdminUser, BoothDevice
 
 logger = logging.getLogger("onvizit.local_auth")
 
-ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
+#: ``clinical_approver`` approves and rolls back wording changed in the question catalogue.
+ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor", "clinical_approver")
 # A work alias: lower-case letters, digits, dot, dash, underscore. No spaces, so not a person's name.
 USERNAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,63}")
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")

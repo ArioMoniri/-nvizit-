@@ -498,3 +498,103 @@ class RuntimeSettingChange(Base):
     forced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     changed_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class QuestionOverlayDraft(Base):
+    """A wording typed in the admin panel for one text of one department in one language. Never shown or
+    spoken to a patient; it becomes active only through a ``question_overlay_signoff`` approval."""
+
+    __tablename__ = "question_overlay_draft"
+    __table_args__ = (
+        UniqueConstraint("department", "language", "item_key", name="uq_question_overlay_draft"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    department: Mapped[str] = mapped_column(String(64), nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    item_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    # Hash of the signed pack text the draft replaces: a re-signed pack makes the draft stale.
+    signed_text_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    author_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    author_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class QuestionOverlaySignoff(Base):
+    """Write-once: one row per approval of a wording (the exact text and hashes, by role) and one per
+    rollback to the signed pack text. The active wording of a text is its last row, when an approval."""
+
+    __tablename__ = "question_overlay_signoff"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    department: Mapped[str] = mapped_column(String(64), nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    item_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    signed_text_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    text: Mapped[str | None] = mapped_column(Text)
+    text_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    # The clip key of the approved wording (hash of its spoken form).
+    clip_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    author_sub: Mapped[str | None] = mapped_column(String(128))
+    author_role: Mapped[str | None] = mapped_column(String(64))
+    approver_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    approver_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MediaQuote(Base):
+    """A quoted regeneration waiting for the admin's confirmation. Ids and hashes only, no wording."""
+
+    __tablename__ = "media_quote"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    token_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    paid: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    characters: Mapped[int] = mapped_column(Integer, nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MediaJob(Base):
+    """One background regeneration. ``items`` lists what to render by key and hash, with each item's
+    outcome; never wording."""
+
+    __tablename__ = "media_job"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    paid: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(String(32))
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    done_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    characters: Mapped[int] = mapped_column(Integer, nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    requested_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MediaAsset(Base):
+    """What a regeneration rendered on this pod, keyed by the clip key of the text it was rendered from."""
+
+    __tablename__ = "media_asset"
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    clip_sha256: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("media_job.id"), nullable=False)
+    rendered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

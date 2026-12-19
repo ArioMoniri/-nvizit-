@@ -188,6 +188,17 @@ class Settings:
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
     tts_api_key: str = ""  # [tts.api_key] only when the endpoint needs one
+    # Video for the question catalogue (media.py), behind the interface of mascot/http_generator.py.
+    # On the pod: the endpoint of ``mascot.generator_url``. Outside it: the cloud video provider, which
+    # stays off until its address is set here and its key (``video_cloud``) is present; the address is
+    # deployment configuration, never typed in the panel.
+    mascot_generator_url: str = ""  # [mascot.generator_url]
+    mascot_generator_key: str = ""  # [mascot.generator_key] only when the endpoint needs one
+    media_video_cloud_url: str = ""
+    media_video_cloud_key: str = ""
+    # Where the pod keeps the character's plates and the videos rendered here, with their index.
+    media_video_root: str = "/var/lib/onvizit/mascot"
+    mascot_character_rev: str = "m1"
     # Live speech of a visit that never closed is removed after this long (voice/live.py).
     live_speech_ttl_s: float = 7200.0
     # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts and STT accept these.
@@ -372,6 +383,12 @@ def load_settings() -> Settings:
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
         tts_api_key=_env("ONVIZIT_TTS_API_KEY"),
+        mascot_generator_url=_env("ONVIZIT_MASCOT_GENERATOR_URL"),
+        mascot_generator_key=_env("ONVIZIT_MASCOT_GENERATOR_KEY"),
+        media_video_cloud_url=_env("ONVIZIT_MEDIA_VIDEO_CLOUD_URL"),
+        media_video_cloud_key=_env("ONVIZIT_MEDIA_VIDEO_CLOUD_API_KEY"),
+        media_video_root=_env("ONVIZIT_MEDIA_VIDEO_ROOT", "/var/lib/onvizit/mascot"),
+        mascot_character_rev=_env("ONVIZIT_MASCOT_CHARACTER_REV", "m1"),
         live_speech_ttl_s=_env_bounded("ONVIZIT_LIVE_SPEECH_TTL_S", 7200.0, 60.0, 86400.0),
         booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),
         research_voice_id=_env("ONVIZIT_RESEARCH_VOICE_ID"),

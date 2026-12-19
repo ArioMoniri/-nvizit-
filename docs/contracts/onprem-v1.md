@@ -842,6 +842,11 @@ and the database connection are needed before the table can be read.
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
+| `media.voice.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
+| `media.video.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
+| `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
+| `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -944,7 +949,12 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,
   "pen_sound.enabled": true,
-  "pen_sound.volume": 0.15
+  "pen_sound.volume": 0.15,
+  "media.voice.provider": "auto",
+  "media.video.provider": "auto",
+  "media.daily_cap.voice_chars": 5000,
+  "media.daily_cap.video_items": 20,
+  "followup.blocked_items": []
 }
 ```
 

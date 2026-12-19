@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .i18n import (
     localize,
     translation_problems,
 )
+from .overlay import Overlay, apply_overlays
 
 __all__ = ["FALLBACK_DEPARTMENT", "DepartmentInfo", "PackRegistry"]
 
@@ -46,7 +48,10 @@ class PackRegistry:
         found = translations or {}
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
         self._status = {lang: self._check_language(lang) for lang in LANGUAGES}
+        self._signed_localized: dict[tuple[str, str], LocalizedPack] = {}
         self._localized: dict[tuple[str, str], LocalizedPack] = {}
+        #: Approved wording overlays (``onvizit_protocols.overlay``); empty: the signed texts as they are.
+        self._overlays: tuple[Overlay, ...] = ()
         #: Where the signed booth phrases live (``PackRegistry.load``: content/phrases); None: none.
         self.phrases_dir: Path | None = None
 
@@ -126,16 +131,35 @@ class PackRegistry:
     def languages(self) -> list[LanguageStatus]:
         return [self._status[lang] for lang in LANGUAGES]
 
-    def localized(self, department: str, lang: str) -> LocalizedPack:
-        """Patient texts of ``department`` in ``lang``. KeyError if the language is incomplete."""
+    def signed_localized(self, department: str, lang: str) -> LocalizedPack:
+        """The signed patient texts of ``department`` in ``lang``, with no overlay. KeyError if the
+        language is incomplete."""
         key = (department, lang)
-        if key not in self._localized:
+        if key not in self._signed_localized:
             if not self.language_status(lang).complete:
                 raise KeyError(f"language '{lang}' has no complete translation")
             pack = self._packs[department]
             parts = [self._translations[lang][p] for p in pack.source_pack_ids] if lang != "tr" else []
-            self._localized[key] = localize(pack, parts, lang)
+            self._signed_localized[key] = localize(pack, parts, lang)
+        return self._signed_localized[key]
+
+    def localized(self, department: str, lang: str) -> LocalizedPack:
+        """Patient texts of ``department`` in ``lang`` as shown and spoken: the signed texts with the
+        approved overlays on top (wording only). KeyError if the language is incomplete."""
+        key = (department, lang)
+        if key not in self._localized:
+            signed = self.signed_localized(department, lang)
+            self._localized[key] = apply_overlays(self._packs[department], signed, self._overlays)
         return self._localized[key]
+
+    def set_overlays(self, overlays: Iterable[Overlay]) -> None:
+        """Replace the approved wording overlays. Compiled packs, hashes and rules are not touched."""
+        self._overlays = tuple(overlays)
+        self._localized = {}
+
+    @property
+    def overlays(self) -> tuple[Overlay, ...]:
+        return self._overlays
 
     def clip_manifest(self) -> dict[str, ClipText]:
         """sha256 → clip text for every verbatim text across all packs (input for content/clips)."""

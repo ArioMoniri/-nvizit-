@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 import boto3
+import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -42,6 +43,11 @@ from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
+from onvizit_inference.mascot.generator import MascotVideoGenerator
+from onvizit_inference.mascot.http_generator import HttpVideoGenerator
+from onvizit_inference.media import KINDS as MEDIA_KINDS
+from onvizit_inference.media import MediaService, VoiceProvider
+from onvizit_inference.media import failed as media_failed
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import ModelGateway
@@ -52,7 +58,7 @@ from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
 from onvizit_inference.runtime_settings import RuntimeSettings, apply_settings
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
-from onvizit_inference.voice.adapters import build_stt, build_tts
+from onvizit_inference.voice.adapters import ElevenLabsTtsAdapter, HttpTts, build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
     ElevenLabsVoiceChanger,
     TargetVoice,
@@ -85,6 +91,7 @@ GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
 GPU_TERMINATE_CALLERS = frozenset({"metrics"})
 TTS_CALLERS = frozenset({"api", "booth_bff"})
 VOICE_ANONYMISE_CALLERS = frozenset({"api"})
+MEDIA_CALLERS = frozenset({"api"})
 ACTOR_ROLE_HEADER = "x-onvizit-actor-role"
 
 
@@ -111,6 +118,19 @@ class TtsRequest(BaseModel):
     # The text in ``language`` (the field name predates other languages).
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
+
+
+class MediaRenderRequest(BaseModel):
+    """One signed or approved wording of the question catalogue to render as a clip or a video."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["voice", "video"]
+    provider: Literal["cloud", "on_prem"]
+    text: str = Field(min_length=1, max_length=600)
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
+    # Picks the silent plate a video is made from; a clip does not use it.
+    expression: Literal["neutral", "warm", "concerned", "encouraging", "celebrating"] = "neutral"
 
 
 class LiveSpeechRequest(BaseModel):
@@ -162,6 +182,8 @@ class Services:
     account: ElevenLabsAccount | None = None
     # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
     runtime: RuntimeSettings | None = None
+    # Clip and video rendering for the admin panel's question catalogue.
+    media: MediaService | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -206,6 +228,7 @@ def build_services(
             "elevenlabs": settings.elevenlabs_api_key,
             "llm": settings.llm_api_key,
             "lambda": settings.lambda_api_key,
+            "video_cloud": settings.media_video_cloud_key,
         },
         addr=settings.openbao_addr,
         token_file=settings.openbao_token_file,
@@ -268,6 +291,7 @@ def build_services(
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
+    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets)
     runtime = None
     if settings.deployment == "onprem":
         runtime = RuntimeSettings(
@@ -295,6 +319,59 @@ def build_services(
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
         runtime=runtime,
+        media=media,
+    )
+
+
+def build_media(
+    settings: Settings,
+    http: httpx.AsyncClient,
+    clips: ClipService,
+    store: ClipStore,
+    elevenlabs: ElevenLabsTts,
+    secrets: SecretSource,
+) -> MediaService:
+    """The providers a catalogue regeneration can use, by what is configured. Voice: the cloud provider
+    while its key is present, the on-prem endpoint while one is set. Video: the same two, both behind
+    the interface of ``mascot/http_generator.py``; the cloud one needs an address and a key."""
+    voice: dict[str, VoiceProvider] = {}
+    if elevenlabs.has_key:
+        voice["cloud"] = VoiceProvider(
+            ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings))
+        )
+    if settings.tts_adapter == "http" and settings.tts_url:
+        on_prem = HttpTts(
+            http,
+            settings.tts_url,
+            # A clip is rendered once and kept: it may take longer than a live line.
+            timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
+            api_key=settings.tts_api_key,
+            wire=settings.tts_wire,
+            voice=settings.tts_voice,
+            fmt="mp3",
+        )
+        voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice)
+    video: dict[str, MascotVideoGenerator] = {}
+    cloud_key = secrets.getter("video_cloud")
+    if settings.media_video_cloud_url and cloud_key():
+        video["cloud"] = HttpVideoGenerator(
+            http, settings.media_video_cloud_url, api_key=cloud_key, profile="cloud", spends=True
+        )
+    if settings.mascot_generator_url:
+        video["on_prem"] = HttpVideoGenerator(
+            http,
+            settings.mascot_generator_url,
+            api_key=settings.mascot_generator_key,
+            profile="on-prem",
+            spends=False,
+        )
+    return MediaService(
+        clips,
+        store,
+        voice=voice,
+        video=video,
+        video_root=settings.media_video_root,
+        character_rev=settings.mascot_character_rev,
     )
 
 
@@ -549,6 +626,37 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)
+
+    # ---- question catalogue of the admin panel: render the clip or the video of one wording (media.py)
+    def catalogue_media() -> MediaService:
+        assert svc.media is not None  # noqa: S101 - built with the services
+        return svc.media
+
+    @app.get("/internal/media/providers", dependencies=callers(MEDIA_CALLERS))
+    async def media_providers() -> dict[str, dict[str, bool]]:
+        """Which providers are connected, by presence only (never a key or an address)."""
+        return catalogue_media().status()
+
+    @app.post("/internal/media/render", dependencies=callers(MEDIA_CALLERS))
+    async def media_render(req: MediaRenderRequest) -> dict[str, Any]:
+        """``{"status": "done", …}`` or ``{"status": "failed", "reason": <closed code>}``, always 200."""
+        if req.language not in settings.booth_languages:
+            return media_failed("language_unavailable")
+        try:
+            if req.kind == "voice":
+                return await catalogue_media().render_voice(req.provider, req.text, req.language)
+            return await catalogue_media().render_video(req.provider, req.text, req.language, req.expression)
+        except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
+            logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
+            return media_failed("internal")
+
+    @app.get("/internal/media/file/{kind}/{sha}", dependencies=callers(MEDIA_CALLERS))
+    async def media_file(kind: str, sha: str) -> Response:
+        known = kind in MEDIA_KINDS and SHA_RE.match(sha)
+        found = await catalogue_media().file(kind, sha) if known else None
+        if found is None:
+            return _error(404, "not_found")
+        return Response(found[0], media_type=found[1], headers={"Cache-Control": "no-store"})
 
     # ---- live speech: lines with no pre-rendered clip, kept for the visit only (voice/live.py)
     @app.post("/internal/speech/live", dependencies=internal)
