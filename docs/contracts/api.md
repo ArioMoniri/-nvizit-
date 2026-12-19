@@ -1413,6 +1413,15 @@ pack revision 11). No applicable plan, or no
     "run_id" }` (RB-23). The previous-visit text mapped onto the signed topic list; a flag without a quote found
     in the context, or with an id outside the list, is dropped. An empty context or topic list makes no model
     call. `InferenceClient.context_flags`.
+  - `POST /internal/context-questions` (RB-46, on-prem profile; docs/contracts/onprem-v1.md section 13)
+    `{ "session_id", "context_text", "department", "complaint", "topics", "told_medicines", "told_conditions",
+    "mode", "disclosure", "identity_confirmed", "max_questions", "frames", "identifiers", "language",
+    "deadline_ms" }` → `{ "questions": [ { "kind", "span": {start, end}, "spans", "entity", "text", "wording",
+    "answer_type", "step" } ], "dropped": { code: n }, "frames_version", "validator", "degraded", "run_id" }`.
+    A background lane. Medicine questions come from the signed lexicon and the fixed frame with no model; the
+    model may only point at other spans and word a question, and every question passes the deterministic gate.
+    An empty context, mode `off`, a zero ceiling or a language other than Turkish makes no model call.
+    `InferenceClient.context_questions`.
   - Both lanes and `/internal/extract` scrub the text with `identifiers` (name tokens and the TC of the lookup)
     before the model call; a TC is also removed when read out in groups, digit by digit, as digit words or
     as a mix of these (split by spaces, line breaks, dashes, dots, commas or slashes; recognised by its
@@ -1428,13 +1437,16 @@ pack revision 11). No applicable plan, or no
     "polarity": "present|absent", "status": "confirmed|told", "origin": "visit|context", "side": ""|"Sağ"|"Sol"|"Bilateral" }],
     "age_years"?, "sex"?, "enabled"?, "seats"?, "quorum"?, "max_suggestions"?, "identifiers" (transient),
     "ai_processing_cross_border" }` → `{ "icd_suggestions": <block of onprem-v1.md section 11>, "run_id" }`, always 200.
-    `enabled`, `seats`, `quorum` and `max_suggestions` are the live settings `icd.*`; left out, the service's own
-    defaults apply (`enabled` false). Only confirmed facts of the visit are read; a fact of the previous-visit
+    `enabled`, `seats`, `quorum` and `max_suggestions` are the live settings `icd.*`; left out, the values set in
+    the admin panel apply, and without those the service's own defaults (`enabled` false). Only confirmed facts of the visit are read; a fact of the previous-visit
     context or an unconfirmed one is neither sent to the model nor citable. On-prem profile; not called today.
-  - `GET /internal/icd/status` → `{ "tables": "ready|synthetic|missing|invalid", "error", "synthetic", "editions",
-    "rows", "manifest_sha256", "self_check": { "state": "not_run|passed|failed", "code" }, "can_enable" }`:
-    `icd.enabled` may be switched on only while `can_enable` is true (licensed tables and a passed self-check).
-    `POST /internal/icd/self-check` runs one council on a made-up case and returns the `self_check` object.
+  - `GET /internal/icd/status` → `{ "tables": "ready|synthetic|missing|invalid", "error", "synthetic", "version",
+    "systems", "editions", "rows", "map_links", "manifest_sha256", "self_check": { "state":
+    "not_run|passed|failed", "code" }, "can_enable" }`: `icd.enabled` may be switched on only while `can_enable`
+    is true (real tables and a passed self-check). `version` is the table version activated in the admin panel
+    (`onprem-v1.md` section 11.1), which the service fetches before it answers; `systems` is `["icd11"]` until an
+    ICD-10 list has been imported. `POST /internal/icd/self-check` runs one council on a made-up case and
+    returns the `self_check` object.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
     "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and

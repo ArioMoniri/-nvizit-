@@ -1,0 +1,388 @@
+/**
+ * The one client of `/admin/v1` (the API of the on-prem admin panel). Every page of the panel goes
+ * through it: settings, accounts, and the pages other parts of the product add (code tables, question
+ * catalogue, ...).
+ *
+ * - The session is the cookie the API sets (`__Host-onvizit_admin` over HTTPS, HttpOnly). Nothing here
+ *   reads or stores it, and no token is kept in `localStorage` or `sessionStorage`.
+ * - Every state-changing call carries the session's CSRF value in `X-CSRF`. The value comes with the
+ *   sign-in answer and with `GET /auth/session`; it is kept in memory only and fetched again after a
+ *   reload.
+ * - A `401` means the session is over: the signed-out handler runs (by default: go to the sign-in page
+ *   and remember this page) and the call rejects.
+ * - A failure is an {@link AdminApiError} with the API's closed error code. Texts for the codes are in
+ *   `src/onprem/i18n.tsx` (`errorText`).
+ */
+import { apiUrl, credentialsMode } from "@onvizit/ui/runtime";
+
+export const ADMIN_BASE = "/admin/v1";
+export const CSRF_HEADER = "X-CSRF";
+
+export type Role = "platform_operator" | "content_author" | "content_reviewer" | "auditor" | "records_viewer";
+
+export class AdminApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly retryable: boolean;
+  /** Seconds to wait, from `Retry-After` (sign-in throttle). */
+  readonly retryAfterS: number | null;
+  /** The API's own Turkish sentence for the code, when it sent one. */
+  readonly serverMessage: string | null;
+  /** The API's `reason` for a refusal (an importer naming the column it missed), when it sent one. */
+  readonly detail: string | null;
+
+  constructor(
+    status: number,
+    code: string,
+    opts: { retryable?: boolean; retryAfterS?: number | null; serverMessage?: string | null; detail?: string | null } = {},
+  ) {
+    super(code);
+    this.name = "AdminApiError";
+    this.status = status;
+    this.code = code;
+    this.retryable = opts.retryable ?? status >= 500;
+    this.retryAfterS = opts.retryAfterS ?? null;
+    this.serverMessage = opts.serverMessage ?? null;
+    this.detail = opts.detail ?? null;
+  }
+}
+
+export const isAdminApiError = (e: unknown): e is AdminApiError => e instanceof AdminApiError;
+
+export type SignedOutReason = "expired" | "signed_out";
+type SignedOutHandler = (reason: SignedOutReason) => void;
+
+/** `/giris/?neden=<reason>&geri=<this page>`: the sign-in page, which returns here afterwards. */
+export function signInPath(reason?: "sure" | "cikis", back?: string): string {
+  const q = new URLSearchParams();
+  if (reason) q.set("neden", reason);
+  if (back && back !== "/" && !back.startsWith("/giris")) q.set("geri", back);
+  const s = q.toString();
+  return `/giris/${s ? `?${s}` : ""}`;
+}
+
+const goToSignIn: SignedOutHandler = (reason) => {
+  const back = window.location.pathname + window.location.search;
+  window.location.assign(signInPath(reason === "expired" ? "sure" : "cikis", reason === "expired" ? back : undefined));
+};
+
+let csrfToken: string | null = null;
+let signedOut: SignedOutHandler = goToSignIn;
+let lastActivity = 0;
+
+/** Replaces what happens when the API says the session is over. Returns a function that puts the default back. */
+export function onSignedOut(handler: SignedOutHandler): () => void {
+  signedOut = handler;
+  return () => {
+    signedOut = goToSignIn;
+  };
+}
+
+/** When the last authenticated call succeeded (ms since the epoch); 0 before the first. The API moves the idle window on every request. */
+export const lastActivityAt = () => lastActivity;
+
+/** Test and sign-out helper: forget the in-memory CSRF value. */
+export function resetAdminApi(): void {
+  csrfToken = null;
+  lastActivity = 0;
+  signedOut = goToSignIn;
+}
+
+type Options = {
+  body?: unknown;
+  /** A file upload, sent as it is (multipart); takes the place of `body`. */
+  form?: FormData;
+  /** `If-Match` (settings: the version the change was made on). */
+  ifMatch?: string | number;
+  /** A call made before or without a session (sign-in, the probe): a 401 is an answer, not a lost session. */
+  anonymous?: boolean;
+  signal?: AbortSignal;
+};
+
+function retryAfter(r: Response): number | null {
+  const raw = r.headers.get("Retry-After");
+  const n = raw === null ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+}
+
+async function toError(r: Response): Promise<AdminApiError> {
+  let code = `http_${r.status}`;
+  let retryable: boolean | undefined;
+  let serverMessage: string | null = null;
+  let detail: string | null = null;
+  try {
+    const body = (await r.json()) as { error?: { code?: unknown; message_tr?: unknown; retryable?: unknown; reason?: unknown } };
+    if (typeof body.error?.code === "string" && /^[a-z0-9_.-]{1,64}$/.test(body.error.code)) code = body.error.code;
+    if (typeof body.error?.message_tr === "string") serverMessage = body.error.message_tr;
+    if (typeof body.error?.retryable === "boolean") retryable = body.error.retryable;
+    if (typeof body.error?.reason === "string") detail = body.error.reason.slice(0, 500);
+  } catch {
+    // Not JSON (a gateway error page): the status is all there is.
+  }
+  return new AdminApiError(r.status, code, { retryable, retryAfterS: retryAfter(r), serverMessage, detail });
+}
+
+async function send(method: string, path: string, opts: Options): Promise<Response> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  // A form sets its own multipart Content-Type (with the boundary).
+  if (opts.body !== undefined && !opts.form) headers["Content-Type"] = "application/json";
+  if (opts.ifMatch !== undefined) headers["If-Match"] = String(opts.ifMatch);
+  if (method !== "GET" && csrfToken) headers[CSRF_HEADER] = csrfToken;
+  try {
+    return await fetch(apiUrl(`${ADMIN_BASE}${path}`), {
+      method,
+      headers,
+      body: opts.form ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
+      cache: "no-store",
+      credentials: credentialsMode(),
+      signal: opts.signal,
+    });
+  } catch (e) {
+    if ((e as { name?: string }).name === "AbortError") throw e;
+    throw new AdminApiError(0, "network", { retryable: true });
+  }
+}
+
+/** One call to `/admin/v1<path>`. Resolves with the parsed JSON body (`undefined` for 204). */
+export async function adminRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, opts: Options = {}): Promise<T> {
+  const mutating = method !== "GET";
+  // After a reload the CSRF value is gone from memory; the session endpoint hands it out again.
+  if (mutating && !opts.anonymous && !csrfToken) await adminApi.session();
+  let r = await send(method, path, opts);
+  if (r.status === 403 && mutating && !opts.anonymous) {
+    const err = await toError(r);
+    if (err.code !== "csrf_failed") throw err;
+    // The session was replaced in another tab (password change): take its CSRF value and try once more.
+    csrfToken = null;
+    await adminApi.session();
+    r = await send(method, path, opts);
+  }
+  if (r.status === 401 && !opts.anonymous) {
+    const err = await toError(r);
+    csrfToken = null;
+    signedOut("expired");
+    throw err;
+  }
+  if (!r.ok) throw await toError(r);
+  if (!opts.anonymous) lastActivity = Date.now();
+  if (r.status === 204) return undefined as T;
+  const body = (await r.json()) as T;
+  const fresh = (body as { csrf_token?: unknown } | null)?.csrf_token;
+  if (typeof fresh === "string" && fresh) {
+    csrfToken = fresh;
+    lastActivity = Date.now();
+  }
+  return body;
+}
+
+// --- shapes of the API (docs/contracts/onprem-v1.md, docs/RUNBOOK-onprem.md) ---------------------------
+
+export type Warning = { code: string; message_tr: string };
+export type AuthInfo = { scheme: "https" | "http"; warnings: Warning[] };
+export type SignInStatus = "ok" | "password_change_required";
+export type Opened = { status: SignInStatus; csrf_token: string };
+export type Enrolment = { totp_secret: string; otpauth_uri: string };
+export type SessionInfo = {
+  sub: string;
+  username: string;
+  roles: string[];
+  status: SignInStatus;
+  csrf_token: string;
+  idle_expires_at: string;
+  expires_at: string;
+  /** Seconds without a request after which the API ends the session. */
+  idle_timeout_s: number;
+  /** Seconds until the session ends in any case, counted from this answer. */
+  expires_in_s: number;
+  two_person_approval: boolean;
+  scheme: "https" | "http";
+  warnings: Warning[];
+};
+
+export type AccountStatus = "active" | "first_login" | "first_login_expired" | "locked" | "closed";
+export type Account = {
+  id: string;
+  username: string;
+  roles: string[];
+  status: AccountStatus;
+  code_enrolled: boolean;
+  locked_until: string | null;
+  one_time_password_expires_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  open_sessions: number;
+};
+export type PendingAccountAction = {
+  action_id: string;
+  kind: "account.create" | "account.reset" | "account.lock" | "account.unlock" | "account.roles";
+  account_id: string | null;
+  payload: { username?: string; roles?: string[] };
+  status: string;
+  requested_by: string;
+  created_at: string;
+  expires_at: string;
+};
+export type AccountList = { accounts: Account[]; pending: PendingAccountAction[]; roles: string[]; two_person_approval: boolean };
+/** `applied`: done (a new or reset account carries its one-time password, shown once). `pending_approval`: waits for a second account. */
+export type AccountChange =
+  | { status: "applied"; account: Account; one_time_password?: string; one_time_password_expires_at?: string | null; action?: PendingAccountAction }
+  | { status: "pending_approval"; action: PendingAccountAction }
+  | { status: "expired" | "rejected"; action: PendingAccountAction };
+
+export type SettingValue = string | number | boolean | null | string[] | Record<string, string>;
+export type SettingLimits = {
+  type?: string | string[];
+  enum?: Array<string | number>;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  minItems?: number;
+  maxItems?: number;
+  maxProperties?: number;
+  items?: { minLength?: number; maxLength?: number; pattern?: string };
+};
+export type SettingItem = {
+  key: string;
+  type: string;
+  bounds: string;
+  default: SettingValue;
+  /** The admin page the key belongs to, as the registry names it ("Settings › Voice"). */
+  page: string;
+  /** "live", or what has to restart. */
+  takes_effect: string;
+  applied_by: string;
+  editable: boolean;
+  last_probe: unknown;
+};
+export type SettingsDoc = {
+  version: number;
+  values: Record<string, SettingValue>;
+  changed: string[];
+  items: SettingItem[];
+  limits?: Record<string, SettingLimits>;
+};
+export type SettingSaved = { key: string; value: SettingValue; version: number };
+
+export type PrevisitStatus = "empty" | "in_progress" | "filled";
+/** One row of `GET /previsit`: no content, identity only as the TC's last two digits and the initials. */
+export type PrevisitSummary = {
+  id: string;
+  visit_date: string;
+  department: string | null;
+  department_code: string | null;
+  status: PrevisitStatus;
+  red: boolean;
+  revision: number;
+  updated_at: string;
+  story_approved: boolean;
+  icd_present: boolean;
+  tc_masked: string;
+  initials: string;
+  /** The person's identity was erased by the documented procedure. */
+  erased: boolean;
+};
+export type PrevisitList = {
+  items: PrevisitSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+  departments: Array<{ code: string; name: string | null }>;
+  statuses: PrevisitStatus[];
+};
+export type PrevisitFilters = { from?: string; to?: string; department?: string; red?: "true" | "false"; status?: string; limit?: number; offset?: number };
+export type PrevisitRevisionInfo = { revision: number; change_kind: string; changed_parts: string[]; written_at: string; red: boolean; content_sha256: string };
+/** `GET /previsit/{id}`: the latest revision of one row. `content_json` is whatever the booth wrote: read it defensively. */
+export type PrevisitDetail = PrevisitSummary & {
+  appointment_time: string | null;
+  created_at: string;
+  written_at: string | null;
+  content_json: unknown;
+  html: string | null;
+  patient_story: string | null;
+  patient_story_approved_at: string | null;
+  red_detail: { value: boolean; at: string | null; rule_ids: string[] };
+  icd: Record<string, unknown> | null;
+  /** Which required parts of the content document are there (names only); null without content. */
+  structure: { complete: boolean; missing: string[]; unknown: string[] } | null;
+  revisions: PrevisitRevisionInfo[];
+};
+export type PrevisitIdentity = { id: string; tc: string; first_name: string; last_name: string };
+
+const id = (s: string) => encodeURIComponent(s);
+
+export const adminApi = {
+  /** Generic calls for pages that own their part of `/admin/v1`. */
+  get: <T>(path: string, signal?: AbortSignal) => adminRequest<T>("GET", path, { signal }),
+  post: <T>(path: string, body?: unknown) => adminRequest<T>("POST", path, { body: body ?? {} }),
+  put: <T>(path: string, body: unknown, ifMatch?: string | number) => adminRequest<T>("PUT", path, { body, ifMatch }),
+  delete: <T>(path: string) => adminRequest<T>("DELETE", path),
+  /** A file upload (multipart form) to a page's part of the API. */
+  upload: <T>(path: string, form: FormData) => adminRequest<T>("POST", path, { form }),
+
+  /** Answers without a session; exists only where the panel signs in against local accounts. */
+  authInfo: (signal?: AbortSignal) => adminRequest<AuthInfo>("GET", "/auth/info", { anonymous: true, signal }),
+  signIn: (username: string, password: string, code?: string) =>
+    adminRequest<Opened>("POST", "/auth/login", { anonymous: true, body: code ? { username, password, code } : { username, password } }),
+  /** Who is signed in, or `null`. Never redirects: for the sign-in page. */
+  currentSession: async (signal?: AbortSignal): Promise<SessionInfo | null> => {
+    try {
+      return await adminRequest<SessionInfo>("GET", "/auth/session", { anonymous: true, signal });
+    } catch (e) {
+      if (isAdminApiError(e) && e.status === 401) return null;
+      throw e;
+    }
+  },
+  session: (signal?: AbortSignal) => adminRequest<SessionInfo>("GET", "/auth/session", { signal }),
+  firstLoginBegin: () => adminRequest<Enrolment>("POST", "/auth/first-login/begin", { body: {} }),
+  firstLoginComplete: (new_password: string, code: string) => adminRequest<Opened>("POST", "/auth/first-login/complete", { body: { new_password, code } }),
+  signOut: async (): Promise<void> => {
+    try {
+      // After a reload the CSRF value has to be read again; no session means there is nothing to end.
+      if (!csrfToken && !(await adminApi.currentSession())) return;
+      await adminRequest<void>("POST", "/auth/logout", { body: {}, anonymous: true });
+    } catch (e) {
+      if (!(isAdminApiError(e) && e.status === 401)) throw e;
+    } finally {
+      csrfToken = null;
+      lastActivity = 0;
+    }
+  },
+  changePassword: (current_password: string, code: string, new_password: string) =>
+    adminRequest<Opened>("POST", "/auth/password", { body: { current_password, code, new_password } }),
+  codeChangeBegin: (current_password: string, code: string) => adminRequest<Enrolment>("POST", "/auth/totp/begin", { body: { current_password, code } }),
+  codeChangeComplete: (code: string) => adminRequest<Opened>("POST", "/auth/totp/complete", { body: { code } }),
+
+  accounts: {
+    list: (signal?: AbortSignal) => adminRequest<AccountList>("GET", "/accounts", { signal }),
+    create: (username: string, roles: string[]) => adminRequest<AccountChange>("POST", "/accounts", { body: { username, roles } }),
+    reset: (accountId: string) => adminRequest<AccountChange>("POST", `/accounts/${id(accountId)}/reset`, { body: {} }),
+    close: (accountId: string) => adminRequest<AccountChange>("POST", `/accounts/${id(accountId)}/lock`, { body: {} }),
+    reopen: (accountId: string) => adminRequest<AccountChange>("POST", `/accounts/${id(accountId)}/unlock`, { body: {} }),
+    setRoles: (accountId: string, roles: string[]) => adminRequest<AccountChange>("PUT", `/accounts/${id(accountId)}/roles`, { body: { roles } }),
+    endSessions: (accountId: string) => adminRequest<{ revoked: number }>("POST", `/accounts/${id(accountId)}/sessions/revoke`, { body: {} }),
+    approve: (actionId: string) => adminRequest<AccountChange>("POST", `/accounts/approvals/${id(actionId)}/approve`, { body: {} }),
+    reject: (actionId: string) => adminRequest<AccountChange>("POST", `/accounts/approvals/${id(actionId)}/reject`, { body: {} }),
+  },
+
+  /** The pre-visit rows, read-only (`platform_operator`, `records_viewer`). Every call is audited by the API. */
+  previsit: {
+    list: (filters: PrevisitFilters = {}, signal?: AbortSignal) => {
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(filters)) if (v !== undefined && v !== "") q.set(k, String(v));
+      const s = q.toString();
+      return adminRequest<PrevisitList>("GET", `/previsit${s ? `?${s}` : ""}`, { signal });
+    },
+    open: (recordId: string, signal?: AbortSignal) => adminRequest<PrevisitDetail>("GET", `/previsit/${id(recordId)}`, { signal }),
+    /** Full TC and name of this one row; limited per account (`429 too_many_reveals`). */
+    reveal: (recordId: string) => adminRequest<PrevisitIdentity>("POST", `/previsit/${id(recordId)}/reveal`, { body: {} }),
+  },
+
+  settings: {
+    read: (signal?: AbortSignal) => adminRequest<SettingsDoc>("GET", "/settings", { signal }),
+    /** `version` is the one the page was read at; a change made elsewhere since then is a `409 version_conflict`. */
+    write: (key: string, value: SettingValue, version: number, force = false) =>
+      adminRequest<SettingSaved>("PUT", `/settings/${id(key)}`, { body: force ? { value, force } : { value }, ifMatch: version }),
+  },
+};

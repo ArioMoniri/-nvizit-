@@ -1,8 +1,10 @@
-# DRAFT neutral field map of the Muayene Formu. Not signed: the signed copy arrives under content/forms/
-# through an owner-approved revision. It holds field ids, labels, option values, the booth item that feeds
-# each field, option translations and the fill policy. Nothing else from the form may be written here.
+# Neutral field map of the Muayene Formu. Approved by the owner on 2026-12-19 in the roles of the clinician
+# and the pharmacist (roles only; record: docs/review/onprem-signoff-2026-12-19.md): the fall-risk rule, the
+# seven pain sites and the one pain type. The file keeps its place, name and version id until the maps move
+# under content/forms/. It holds field ids, labels, option values, the booth item that feeds each field,
+# option translations and the fill policy. Nothing else from the form may be written here.
 version: muayene-draft-1
-status: draft
+status: signed
 
 parts:
   - id: frmnewcomplaint

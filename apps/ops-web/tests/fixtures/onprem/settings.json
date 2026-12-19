@@ -1,0 +1,1221 @@
+{
+  "changed": [],
+  "items": [
+    {
+      "applied_by": "gateway",
+      "bounds": "IPv4 address or host name, ≤ 253 chars; empty = address detected at install",
+      "default": "",
+      "editable": false,
+      "key": "access.public_host",
+      "last_probe": null,
+      "page": "Access",
+      "takes_effect": "gateway restart",
+      "type": "string"
+    },
+    {
+      "applied_by": "gateway",
+      "bounds": "one of `https`, `http`",
+      "default": "https",
+      "editable": false,
+      "key": "access.scheme",
+      "last_probe": null,
+      "page": "Access",
+      "takes_effect": "gateway restart",
+      "type": "enum"
+    },
+    {
+      "applied_by": "gateway",
+      "bounds": "1024–65535, differs from `access.admin_port`",
+      "default": 8443,
+      "editable": false,
+      "key": "access.booth_port",
+      "last_probe": null,
+      "page": "Access",
+      "takes_effect": "gateway restart",
+      "type": "integer"
+    },
+    {
+      "applied_by": "gateway",
+      "bounds": "1024–65535, differs from `access.booth_port`",
+      "default": 8444,
+      "editable": false,
+      "key": "access.admin_port",
+      "last_probe": null,
+      "page": "Access",
+      "takes_effect": "gateway restart",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "host name or address, 1–253 chars",
+      "default": "127.0.0.1",
+      "editable": false,
+      "key": "database.host",
+      "last_probe": null,
+      "page": "Database",
+      "takes_effect": "api restart, automatic rollback",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–65535",
+      "default": 5432,
+      "editable": false,
+      "key": "database.port",
+      "last_probe": null,
+      "page": "Database",
+      "takes_effect": "api restart, automatic rollback",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "PostgreSQL identifier, ≤ 63 chars",
+      "default": "onvizit",
+      "editable": false,
+      "key": "database.name",
+      "last_probe": null,
+      "page": "Database",
+      "takes_effect": "api restart, automatic rollback",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "PostgreSQL identifier, ≤ 63 chars",
+      "default": "onvizit",
+      "editable": false,
+      "key": "database.user",
+      "last_probe": null,
+      "page": "Database",
+      "takes_effect": "api restart, automatic rollback",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "`http(s)` URL without path, loopback or private address; ≤ 2048 chars",
+      "default": "http://127.0.0.1:8790",
+      "editable": true,
+      "key": "model.base_url",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `responses`, `chat_completions`",
+      "default": "responses",
+      "editable": true,
+      "key": "model.api_style",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–128 chars, sent as `model`",
+      "default": "local-model",
+      "editable": true,
+      "key": "model.name",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–256",
+      "default": 64,
+      "editable": true,
+      "key": "model.max_parallel",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–64, below `model.max_parallel`",
+      "default": 16,
+      "editable": true,
+      "key": "model.background_reserve",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "500–60000",
+      "default": 8000,
+      "editable": true,
+      "key": "model.timeout_ms.interactive",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 20000,
+      "editable": true,
+      "key": "model.timeout_ms.background",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–3",
+      "default": 1,
+      "editable": true,
+      "key": "model.retries.interactive",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–3",
+      "default": 2,
+      "editable": true,
+      "key": "model.retries.background",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "100–60000",
+      "default": 1500,
+      "editable": true,
+      "key": "model.queue_timeout_ms.interactive",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "100–60000",
+      "default": 30000,
+      "editable": true,
+      "key": "model.queue_timeout_ms.background",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–50",
+      "default": 5,
+      "editable": true,
+      "key": "model.breaker.failures",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–300",
+      "default": 15,
+      "editable": true,
+      "key": "model.breaker.open_s",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `fake`, `http`",
+      "default": "fake",
+      "editable": true,
+      "key": "stt.adapter",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "`http(s)` URL, loopback or private address; empty = not set",
+      "default": "",
+      "editable": true,
+      "key": "stt.url",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `buffered`, `streaming`",
+      "default": "buffered",
+      "editable": true,
+      "key": "stt.mode",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "500–30000",
+      "default": 8000,
+      "editable": true,
+      "key": "stt.timeout_ms",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "300–2000",
+      "default": 700,
+      "editable": true,
+      "key": "stt.silence_commit_ms",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `fake`, `http`",
+      "default": "fake",
+      "editable": true,
+      "key": "tts.adapter",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "`http(s)` URL, loopback or private address; empty = not set",
+      "default": "",
+      "editable": true,
+      "key": "tts.url",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–64 chars, sent as `voice`",
+      "default": "default",
+      "editable": true,
+      "key": "tts.voice",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `mp3`, `wav`",
+      "default": "mp3",
+      "editable": true,
+      "key": "tts.format",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "500–30000",
+      "default": 4000,
+      "editable": true,
+      "key": "tts.timeout_ms",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "300–10000",
+      "default": 2500,
+      "editable": true,
+      "key": "tts.live_deadline_ms",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.5–2.0, between `voice.rate_min` and `voice.rate_max`",
+      "default": 1.2,
+      "editable": true,
+      "key": "voice.rate_default",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.5–2.0, not above `voice.rate_default`",
+      "default": 0.8,
+      "editable": true,
+      "key": "voice.rate_min",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.5–2.0, not below `voice.rate_default`",
+      "default": 1.6,
+      "editable": true,
+      "key": "voice.rate_max",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.05–0.25",
+      "default": 0.1,
+      "editable": true,
+      "key": "voice.rate_step",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "voice.barge_in",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `fake`, `http`",
+      "default": "fake",
+      "editable": true,
+      "key": "appointments.adapter",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "`http(s)` URL, loopback or private address; empty = not set",
+      "default": "",
+      "editable": true,
+      "key": "appointments.url",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "500–30000",
+      "default": 5000,
+      "editable": true,
+      "key": "appointments.timeout_ms",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "object, canonical field path → service field path, ≤ 64 entries",
+      "default": {},
+      "editable": true,
+      "key": "appointments.field_map",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "60–3600",
+      "default": 600,
+      "editable": true,
+      "key": "lookup.ticket_ttl_s",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–60",
+      "default": 5,
+      "editable": true,
+      "key": "lookup.rate_per_kiosk_per_min",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–1000",
+      "default": 60,
+      "editable": true,
+      "key": "lookup.rate_per_kiosk_per_hour",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–10000",
+      "default": 120,
+      "editable": true,
+      "key": "lookup.rate_global_per_min",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "30–36500, or null = rows are kept",
+      "default": null,
+      "editable": true,
+      "key": "previsit.retention_days",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "integer or null"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "followup.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0–10",
+      "default": 3,
+      "editable": true,
+      "key": "followup.max_per_session",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "500–10000",
+      "default": 2500,
+      "editable": true,
+      "key": "followup.deadline_ms",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `off`, `medicines_only`, `all`",
+      "default": "all",
+      "editable": true,
+      "key": "context.questions_mode",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `named`, `open`",
+      "default": "named",
+      "editable": true,
+      "key": "context.disclosure",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0–30; a safety ceiling, not a target",
+      "default": 12,
+      "editable": true,
+      "key": "context.max_questions",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "15–900",
+      "default": 180,
+      "editable": true,
+      "key": "context.time_budget_s",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "true or false; true only with the active tables loaded and a passed self-check (section 11.1)",
+      "default": false,
+      "editable": true,
+      "key": "icd.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "3–9",
+      "default": 3,
+      "editable": true,
+      "key": "icd.seats",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "2–9, not above `icd.seats`",
+      "default": 2,
+      "editable": true,
+      "key": "icd.quorum",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–3 per code system",
+      "default": 3,
+      "editable": true,
+      "key": "icd.max_suggestions",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `0`, `3`, `5`",
+      "default": 3,
+      "editable": true,
+      "key": "guard.judge_votes",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false; true only with `research.retention_days` set",
+      "default": false,
+      "editable": true,
+      "key": "research.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–3650, or null = not decided",
+      "default": 3650,
+      "editable": true,
+      "key": "research.retention_days",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer or null"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "mascot.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "`http(s)` URL, loopback or private address; empty = not set",
+      "default": "",
+      "editable": true,
+      "key": "mascot.generator_url",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder",
+      "default": [
+        "Merhaba, hoş geldiniz! Ben Viva.",
+        "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+        "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
+      ],
+      "editable": true,
+      "key": "host.intro_lines",
+      "last_probe": null,
+      "page": "Settings › Host and colleague",
+      "takes_effect": "live",
+      "type": "list"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "≤ 40 chars, no line break; empty = not named",
+      "default": "Vida",
+      "editable": true,
+      "key": "colleague.name",
+      "last_probe": null,
+      "page": "Settings › Host and colleague",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `video`, `voice_only`, `off`",
+      "default": "voice_only",
+      "editable": true,
+      "key": "colleague.mode",
+      "last_probe": null,
+      "page": "Settings › Host and colleague",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "1–200 chars, one line",
+      "default": "Meslektaşımın size bir sorusu var.",
+      "editable": true,
+      "key": "colleague.handover_line",
+      "last_probe": null,
+      "page": "Settings › Host and colleague",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "1–200 chars, one line",
+      "default": "Teşekkürler, not aldım. Devam edelim.",
+      "editable": true,
+      "key": "colleague.return_line",
+      "last_probe": null,
+      "page": "Settings › Host and colleague",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "mascot.clips_enabled",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "pen_sound.enabled",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "0.0–1.0",
+      "default": 0.15,
+      "editable": true,
+      "key": "pen_sound.volume",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "number"
+    }
+  ],
+  "limits": {
+    "access.admin_port": {
+      "maximum": 65535,
+      "minimum": 1024,
+      "type": "integer"
+    },
+    "access.booth_port": {
+      "maximum": 65535,
+      "minimum": 1024,
+      "type": "integer"
+    },
+    "access.public_host": {
+      "maxLength": 253,
+      "type": "string"
+    },
+    "access.scheme": {
+      "enum": [
+        "https",
+        "http"
+      ]
+    },
+    "appointments.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ]
+    },
+    "appointments.field_map": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "maxProperties": 64,
+      "type": "object"
+    },
+    "appointments.timeout_ms": {
+      "maximum": 30000,
+      "minimum": 500,
+      "type": "integer"
+    },
+    "appointments.url": {
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "colleague.handover_line": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^[^{}<>\\r\\n]*$",
+      "type": "string"
+    },
+    "colleague.mode": {
+      "enum": [
+        "video",
+        "voice_only",
+        "off"
+      ]
+    },
+    "colleague.name": {
+      "maxLength": 40,
+      "pattern": "^[^{}<>\\r\\n]*$",
+      "type": "string"
+    },
+    "colleague.return_line": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^[^{}<>\\r\\n]*$",
+      "type": "string"
+    },
+    "context.disclosure": {
+      "enum": [
+        "named",
+        "open"
+      ]
+    },
+    "context.max_questions": {
+      "maximum": 30,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "context.questions_mode": {
+      "enum": [
+        "off",
+        "medicines_only",
+        "all"
+      ]
+    },
+    "context.time_budget_s": {
+      "maximum": 900,
+      "minimum": 15,
+      "type": "integer"
+    },
+    "database.host": {
+      "maxLength": 253,
+      "minLength": 1,
+      "type": "string"
+    },
+    "database.name": {
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+      "type": "string"
+    },
+    "database.port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "database.user": {
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+      "type": "string"
+    },
+    "followup.deadline_ms": {
+      "maximum": 10000,
+      "minimum": 500,
+      "type": "integer"
+    },
+    "followup.enabled": {
+      "type": "boolean"
+    },
+    "followup.max_per_session": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "guard.judge_votes": {
+      "enum": [
+        0,
+        3,
+        5
+      ]
+    },
+    "host.intro_lines": {
+      "items": {
+        "maxLength": 400,
+        "minLength": 1,
+        "pattern": "^[^<>\\r\\n]*$",
+        "type": "string"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "type": "array"
+    },
+    "icd.enabled": {
+      "type": "boolean"
+    },
+    "icd.max_suggestions": {
+      "maximum": 3,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "icd.quorum": {
+      "maximum": 9,
+      "minimum": 2,
+      "type": "integer"
+    },
+    "icd.seats": {
+      "maximum": 9,
+      "minimum": 3,
+      "type": "integer"
+    },
+    "lookup.rate_global_per_min": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "lookup.rate_per_kiosk_per_hour": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "lookup.rate_per_kiosk_per_min": {
+      "maximum": 60,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "lookup.ticket_ttl_s": {
+      "maximum": 3600,
+      "minimum": 60,
+      "type": "integer"
+    },
+    "mascot.clips_enabled": {
+      "type": "boolean"
+    },
+    "mascot.enabled": {
+      "type": "boolean"
+    },
+    "mascot.generator_url": {
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "model.api_style": {
+      "enum": [
+        "responses",
+        "chat_completions"
+      ]
+    },
+    "model.background_reserve": {
+      "maximum": 64,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "model.base_url": {
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "model.breaker.failures": {
+      "maximum": 50,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "model.breaker.open_s": {
+      "maximum": 300,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "model.max_parallel": {
+      "maximum": 256,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "model.name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "model.queue_timeout_ms.background": {
+      "maximum": 60000,
+      "minimum": 100,
+      "type": "integer"
+    },
+    "model.queue_timeout_ms.interactive": {
+      "maximum": 60000,
+      "minimum": 100,
+      "type": "integer"
+    },
+    "model.retries.background": {
+      "maximum": 3,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "model.retries.interactive": {
+      "maximum": 3,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "model.timeout_ms.background": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.timeout_ms.interactive": {
+      "maximum": 60000,
+      "minimum": 500,
+      "type": "integer"
+    },
+    "pen_sound.enabled": {
+      "type": "boolean"
+    },
+    "pen_sound.volume": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "previsit.retention_days": {
+      "maximum": 36500,
+      "minimum": 30,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "research.enabled": {
+      "type": "boolean"
+    },
+    "research.retention_days": {
+      "maximum": 3650,
+      "minimum": 1,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "stt.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ]
+    },
+    "stt.mode": {
+      "enum": [
+        "buffered",
+        "streaming"
+      ]
+    },
+    "stt.silence_commit_ms": {
+      "maximum": 2000,
+      "minimum": 300,
+      "type": "integer"
+    },
+    "stt.timeout_ms": {
+      "maximum": 30000,
+      "minimum": 500,
+      "type": "integer"
+    },
+    "stt.url": {
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "tts.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ]
+    },
+    "tts.format": {
+      "enum": [
+        "mp3",
+        "wav"
+      ]
+    },
+    "tts.live_deadline_ms": {
+      "maximum": 10000,
+      "minimum": 300,
+      "type": "integer"
+    },
+    "tts.timeout_ms": {
+      "maximum": 30000,
+      "minimum": 500,
+      "type": "integer"
+    },
+    "tts.url": {
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "tts.voice": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "voice.barge_in": {
+      "type": "boolean"
+    },
+    "voice.rate_default": {
+      "maximum": 2.0,
+      "minimum": 0.5,
+      "type": "number"
+    },
+    "voice.rate_max": {
+      "maximum": 2.0,
+      "minimum": 0.5,
+      "type": "number"
+    },
+    "voice.rate_min": {
+      "maximum": 2.0,
+      "minimum": 0.5,
+      "type": "number"
+    },
+    "voice.rate_step": {
+      "maximum": 0.25,
+      "minimum": 0.05,
+      "type": "number"
+    }
+  },
+  "values": {
+    "access.admin_port": 8444,
+    "access.booth_port": 8443,
+    "access.public_host": "",
+    "access.scheme": "https",
+    "appointments.adapter": "fake",
+    "appointments.field_map": {},
+    "appointments.timeout_ms": 5000,
+    "appointments.url": "",
+    "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
+    "colleague.mode": "voice_only",
+    "colleague.name": "Vida",
+    "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
+    "context.disclosure": "named",
+    "context.max_questions": 12,
+    "context.questions_mode": "all",
+    "context.time_budget_s": 180,
+    "database.host": "127.0.0.1",
+    "database.name": "onvizit",
+    "database.port": 5432,
+    "database.user": "onvizit",
+    "followup.deadline_ms": 2500,
+    "followup.enabled": false,
+    "followup.max_per_session": 3,
+    "guard.judge_votes": 3,
+    "host.intro_lines": [
+      "Merhaba, hoş geldiniz! Ben Viva.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+      "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
+    ],
+    "icd.enabled": false,
+    "icd.max_suggestions": 3,
+    "icd.quorum": 2,
+    "icd.seats": 3,
+    "lookup.rate_global_per_min": 120,
+    "lookup.rate_per_kiosk_per_hour": 60,
+    "lookup.rate_per_kiosk_per_min": 5,
+    "lookup.ticket_ttl_s": 600,
+    "mascot.clips_enabled": true,
+    "mascot.enabled": true,
+    "mascot.generator_url": "",
+    "model.api_style": "responses",
+    "model.background_reserve": 16,
+    "model.base_url": "http://127.0.0.1:8790",
+    "model.breaker.failures": 5,
+    "model.breaker.open_s": 15,
+    "model.max_parallel": 64,
+    "model.name": "local-model",
+    "model.queue_timeout_ms.background": 30000,
+    "model.queue_timeout_ms.interactive": 1500,
+    "model.retries.background": 2,
+    "model.retries.interactive": 1,
+    "model.timeout_ms.background": 20000,
+    "model.timeout_ms.interactive": 8000,
+    "pen_sound.enabled": true,
+    "pen_sound.volume": 0.15,
+    "previsit.retention_days": null,
+    "research.enabled": false,
+    "research.retention_days": 3650,
+    "stt.adapter": "fake",
+    "stt.mode": "buffered",
+    "stt.silence_commit_ms": 700,
+    "stt.timeout_ms": 8000,
+    "stt.url": "",
+    "tts.adapter": "fake",
+    "tts.format": "mp3",
+    "tts.live_deadline_ms": 2500,
+    "tts.timeout_ms": 4000,
+    "tts.url": "",
+    "tts.voice": "default",
+    "voice.barge_in": true,
+    "voice.rate_default": 1.2,
+    "voice.rate_max": 1.6,
+    "voice.rate_min": 0.8,
+    "voice.rate_step": 0.1
+  },
+  "version": 0
+}

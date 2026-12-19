@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,7 +11,7 @@ import jsonschema
 import pytest
 from conftest import free_port
 
-from onvizit_ctl import config, health, keys
+from onvizit_ctl import config, health, keys, libc
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -254,3 +255,49 @@ def test_certificate_close_to_expiry_is_a_warning(tree, tmp_path: Path) -> None:
     assert health.check_tls(cfg)["status"] == "ok"
     cfg.tls_cert.write_text("not a certificate")
     assert health.check_tls(cfg)["code"] == "unreadable"
+
+
+def test_the_c_library_is_in_the_report(pod, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Owner decision 67: detected on the pod and recorded; too old for the installed wheels is a failure."""
+    cfg = pod()
+    check = by_name(health.collect(cfg, database=False))["libc"]
+    assert (check["status"], check["code"], check["required"]) == ("ok", "meets_wheels", True)
+    assert check["detail"]["family"] in ("glibc", "musl")
+    assert re.fullmatch(r"[0-9]+\.[0-9]+", check["detail"]["version"])
+    assert re.fullmatch(r"[0-9]+\.[0-9]+", check["detail"]["minimum"])
+
+    old = libc.judge(libc.Libc("glibc", (2, 17)), libc.need([["manylinux_2_34_x86_64"]]))
+    monkeypatch.setattr(libc, "check", lambda: old)
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    check = by_name(report)["libc"]
+    assert (check["status"], check["code"]) == ("fail", "too_old")
+    assert check["detail"] == {
+        "family": "glibc",
+        "version": "2.17",
+        "minimum": "2.34",
+        "wheels": 1,
+        "untagged": 0,
+    }
+    assert health.exit_code(report) == 1
+
+    unknown = libc.judge(libc.Libc("unknown", None), libc.need([]))
+    monkeypatch.setattr(libc, "check", lambda: unknown)
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    assert by_name(report)["libc"]["status"] == "warn" and health.exit_code(report) == 0
+
+
+def test_table_owner_check_is_skipped_without_a_driver_or_a_server(
+    pod, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = pod()
+    cfg.path.write_text(cfg.path.read_text().replace("127.0.0.1:5432", f"127.0.0.1:{free_port()}"))
+    cfg = config.load(cfg.path)
+    check = health.check_table_owner(cfg, "", 1.0)
+    assert (check["name"], check["status"], check["code"], check["required"]) == (
+        "database.owner", "skipped", "unreachable", False,
+    )  # fmt: skip
+    monkeypatch.setattr(health, "_load_driver", lambda: None)
+    assert health.check_table_owner(cfg, "", 1.0)["code"] == "driver_missing"
+    assert "database.owner" in by_name(health.collect(cfg, timeout=1.0))

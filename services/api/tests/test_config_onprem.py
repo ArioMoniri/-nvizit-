@@ -269,3 +269,17 @@ def test_alembic_config_takes_a_password_that_needs_escaping(password):
     assert cfg.get_main_option("sqlalchemy.url") == s.database_url
     assert cfg.get_section(cfg.config_ini_section, {})["sqlalchemy.url"] == s.database_url
     assert make_url(s.database_url).password == password
+
+
+def test_research_recordings_are_kept_ten_years_on_the_pod_and_capture_stays_off(tmp_path):
+    """Owner decision 69. The cloud profile keeps its own rule: no period until the approval states one."""
+    from onvizit_api import settings_registry
+    from onvizit_api.config import ONPREM_RESEARCH_RETENTION_DAYS
+
+    pod = onprem(tmp_path)
+    assert pod.research_retention_days == ONPREM_RESEARCH_RETENTION_DAYS == 3650
+    assert settings_registry.defaults()["research.retention_days"] == ONPREM_RESEARCH_RETENTION_DAYS
+    assert pod.research_enabled is False and pod.research_available is False
+    assert onprem(tmp_path, research_retention_days=365).research_retention_days == 365
+    assert Settings(env="production", database_url=PROD_DB).research_retention_days is None
+    assert Settings.model_fields["research_retention_days"].default is None
