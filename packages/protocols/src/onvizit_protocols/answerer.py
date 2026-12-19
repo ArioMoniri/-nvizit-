@@ -20,6 +20,7 @@ this for triage or for what is asked next).
 from __future__ import annotations
 
 import hashlib
+import json
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ __all__ = [
     "ADULT_AGE",
     "ANSWERERS",
     "AUDIENCES",
+    "CELEBRATION_LEVELS",
     "CHILD_MODES",
     "CHILD_REPORTED_LABEL_TR",
     "CHILD_REPORTED_PARENT_LABEL_TR",
@@ -53,6 +55,7 @@ __all__ = [
     "Wording",
     "active_wordings",
     "age_band",
+    "celebration",
     "child_mode",
     "child_pack",
     "child_reported",
@@ -63,6 +66,7 @@ __all__ = [
     "select_wording",
     "signed_sha256",
     "stale_entries",
+    "wording_sha256",
 ]
 
 #: Who answers. ``patient``: an adult visit, or nobody chose (every session before RB-47).
@@ -71,7 +75,10 @@ ANSWERERS = ("patient", "parent", "child")
 AUDIENCES = ("patient", "parent", "child")
 CHILD_MODES = ("off", "playful", "teen")
 REWARDS = ("star", "none")
-MASCOT_EXPRESSIONS = ("smile", "calm", "care")
+#: ``clap``: the child cheer clip (owner decision 80), only at a playful celebration.
+MASCOT_EXPRESSIONS = ("smile", "calm", "care", "clap")
+#: ``celebrations.level`` (owner decisions 78-79; the setting itself belongs to the adult stage layer).
+CELEBRATION_LEVELS = ("off", "subtle", "full")
 #: The first age that is not a child's: a pack whose age item stops below it is a child pack.
 ADULT_AGE = 18
 #: The overlay file, beside ``content/packs`` (``content/overlays``).
@@ -80,8 +87,7 @@ OVERLAY_FILE = "answerer_wording_tr.yaml"
 _AGE_ITEM = "age_years"
 _MEDICATIONS = "medications"
 
-#: Staff labels (Turkish, staff only, never spoken). Draft wording, pending clinician sign-off with
-#: the overlay.
+#: Staff labels (Turkish, staff only, never spoken). Signed with the overlay (clinician, 2026-12-19).
 CHILD_REPORTED_LABEL_TR = "çocuk bildirdi"
 CHILD_REPORTED_PARENT_LABEL_TR = "çocuk bildirdi, ebeveyn onayladı"
 
@@ -155,6 +161,10 @@ class ItemWording(_Strict):
     child_options_tr: dict[Ident, TextTr] | None = None
     #: For the reviewer; never shown.
     note: str | None = None
+    #: The hash of exactly the wording that was signed (:func:`wording_sha256`). In an approved overlay an
+    #: entry is used only while it matches: an edit after the sign-off (or an entry added later) is not
+    #: approved and the signed pack text is used until it is signed again.
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
     @model_validator(mode="after")
     def _child_parts_need_child_text(self) -> Self:
@@ -212,6 +222,19 @@ def signed_sha256(text: str) -> str:
     return hashlib.sha256(unicodedata.normalize("NFC", text).encode("utf-8")).hexdigest()
 
 
+def wording_sha256(entry: ItemWording) -> str:
+    """Hash of the words of one overlay entry (parent, child, child help and option labels; NFC), the
+    value its ``approved_sha256`` records at sign-off."""
+    words = {
+        "parent_tr": entry.parent_tr,
+        "child_tr": entry.child_tr,
+        "child_help_tr": entry.child_help_tr,
+        "child_options_tr": dict(sorted((entry.child_options_tr or {}).items())),
+    }
+    canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
 def load_overlay(path: Path) -> AnswererOverlay | None:
     """The overlay file, or None when there is none. A malformed file raises :class:`OverlayError`."""
     if not path.is_file():
@@ -233,9 +256,9 @@ def stale_entries(overlay: AnswererOverlay, signed_texts: Mapping[str, str]) -> 
 
 def active_wordings(overlay: AnswererOverlay | None, packs: Iterable[CompiledPack]) -> AnswererWordings:
     """What a session may use. Nothing unless the overlay is approved with a sign-off record; an entry
-    is kept only while its ``source_sha256`` matches the signed text of the item in some pack (and its
-    option labels name only codes that item has). :func:`select_wording` checks the same match against
-    the pack of the session."""
+    is kept only while its words are exactly the signed ones (``approved_sha256``), its ``source_sha256``
+    matches the signed text of the item in some pack (and its option labels name only codes that item
+    has). :func:`select_wording` checks the same match against the pack of the session."""
     if overlay is None or not overlay.approved or overlay.signoff is None:
         return EMPTY_WORDINGS
     items: dict[str, list[Any]] = {}
@@ -248,6 +271,8 @@ def active_wordings(overlay: AnswererOverlay | None, packs: Iterable[CompiledPac
     child_options: dict[str, Mapping[str, str]] = {}
     source: dict[str, str] = {}
     for item_id, entry in overlay.items.items():
+        if entry.approved_sha256 != wording_sha256(entry):
+            continue  # not exactly the words that were signed
         labelled = set(entry.child_options_tr or ())
         if not any(
             entry.source_sha256 == signed_sha256(i.text_tr) and labelled <= {o.code for o in i.options}
@@ -289,6 +314,22 @@ def child_mode(answerer: str, band: str) -> str:
     if answerer != "child" or band == "none":
         return "off"
     return "playful" if band == "playful" else "teen"
+
+
+def celebration(mode: str, setting: object, red_told: bool) -> tuple[str | None, str | None]:
+    """The celebration level of a child-mode session and the mascot expression of its cheer.
+
+    ``setting`` is ``celebrations.level`` as stored, read defensively (the key may not exist on this
+    install: any value other than the three levels counts as absent). Child mode uses ``full`` when
+    playful and ``subtle`` when restrained (teen); a site that set ``off`` is obeyed. Nothing celebrates
+    once a red-flag fact was told. ``(None, None)`` outside child mode: the adult layer decides there."""
+    if mode not in ("playful", "teen"):
+        return None, None
+    if red_told or setting == "off":
+        return "off", None
+    if mode == "teen":
+        return "subtle", None
+    return "full", "clap"
 
 
 @dataclass(frozen=True)

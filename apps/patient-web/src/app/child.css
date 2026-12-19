@@ -229,6 +229,29 @@
   position: absolute;
   inset: 0;
 }
+/* The child cheer clip: white background multiplied onto a soft circle, so no rectangle shows (decision 42). */
+.kid-celebrate[data-cheer] {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding-inline-start: var(--s-4);
+  text-align: start;
+}
+.kid-cheer {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #fff 0%, var(--c-blue-bg) 100%);
+}
+.kid-cheer__clip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
 .kid-celebrate__stars svg {
   position: absolute;
   inset-block-start: -14px;
@@ -289,6 +312,9 @@
   :not([data-low-power]) > .kid-celebrate {
     animation: kid-rise 1800ms var(--ease-out) both;
   }
+  :not([data-low-power]) > .kid-celebrate[data-cheer] {
+    animation-duration: 3600ms;
+  }
   :not([data-low-power]) > .kid-celebrate .kid-celebrate__stars svg {
     animation: kid-drift 1500ms var(--ease-out) both;
     animation-delay: calc(var(--i) * 40ms);
@@ -343,5 +369,12 @@
   100% {
     transform: translateY(-18px) scale(1);
     opacity: 0;
+  }
+}
+
+/* No clapping figure under reduced motion: the line and the still stars stay. */
+@media (prefers-reduced-motion: reduce) {
+  .kid-cheer {
+    display: none;
   }
 }

@@ -226,6 +226,8 @@ export class FixtureApi {
       audience: red && this.answerer ? "parent" : (this.answerer ?? "patient"),
       voice_rate: mode === "off" ? null : 1.0,
       celebrate: mode !== "off" && !this.redTold,
+      celebration_level: mode === "off" ? null : this.redTold ? "off" : mode === "playful" ? "full" : "subtle",
+      cheer_expression: mode === "playful" && !this.redTold ? "clap" : null,
       narrative_prompt_tr: this.answerer === "child" && s.screen === "narrative" ? "Bugün seni buraya ne getirdi? Kendi sözlerinle anlatabilirsin." : null,
       narrative_help_tr: this.answerer === "child" && s.screen === "narrative" ? "Seni en çok ne rahatsız ediyorsa onunla başla, acele etme." : null,
     };

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DICTS, LANGS } from "@/i18n";
 import { I18nProvider } from "@/i18n/context";
 import { AnswererChoice } from "@/child/AnswererChoice";
+import { CLAP_CLIP, SectionCelebrate } from "@/child/Celebrate";
 import { StarPath } from "@/child/StarPath";
 import { LOW_POWER_KEY, STAR_STEPS, childModeOf, lowPower, mayCelebrate, starsDone } from "@/child/childMode";
 import { chatReducer, initialChat } from "@/chat/model";
@@ -66,6 +68,41 @@ describe("decorations", () => {
   it("is null when the api sends none", () => {
     expect(q(null).decoration).toBeNull();
     expect(Question.parse(BASE.question).decoration ?? null).toBeNull();
+  });
+});
+
+describe("the celebration level and the child cheer", () => {
+  it("reads the level and the clap, and drops what it does not know", () => {
+    const s = state({ presentation: { child_mode: "playful", audience: "child", celebrate: true, celebration_level: "full", cheer_expression: "clap" } });
+    expect(s.presentation?.celebration_level).toBe("full");
+    expect(s.presentation?.cheer_expression).toBe("clap");
+    const odd = state({ presentation: { child_mode: "playful", audience: "child", celebrate: true, celebration_level: "party", cheer_expression: "dance" } });
+    expect(odd.presentation?.celebration_level ?? null).toBeNull();
+    expect(odd.presentation?.cheer_expression ?? null).toBeNull();
+    expect(Question.parse({ ...BASE.question, decoration: { topic: null, emoji: null, reward: "star", mascot_expression: "clap" } }).decoration?.mascot_expression).toBe("clap");
+  });
+
+  const wrap = (node: ReactNode) => <I18nProvider lang="tr">{node}</I18nProvider>;
+
+  it("shows a moment it is mounted with (the section-complete moment mounts on the render that counts it)", () => {
+    const { container } = render(wrap(<SectionCelebrate id={4} cheer="clap" />));
+    expect(container.querySelector(".kid-celebrate")).not.toBeNull();
+    expect(container.querySelector("video")?.getAttribute("src")).toBe(CLAP_CLIP);
+  });
+
+  it("plays the muted clap clip only with cheer `clap` and never on a low-power kiosk", () => {
+    const { container, rerender } = render(wrap(<SectionCelebrate id={0} cheer="clap" />));
+    rerender(wrap(<SectionCelebrate id={1} cheer="clap" />));
+    const video = container.querySelector("video");
+    expect(video?.getAttribute("src")).toBe(CLAP_CLIP);
+    expect((video as HTMLVideoElement).muted).toBe(true);
+    expect(video?.closest("[aria-hidden]")).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(DICTS.tr.child.sectionDone.title);
+    rerender(wrap(<SectionCelebrate id={2} cheer="clap" lowPower />));
+    expect(container.querySelector("video")).toBeNull();
+    rerender(wrap(<SectionCelebrate id={3} cheer={null} />));
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(DICTS.tr.child.sectionDone.title);
   });
 });
 

@@ -101,7 +101,7 @@ export const Decoration = z.object({
   topic: z.string().nullable().optional().default(null),
   emoji: z.string().nullable().optional().default(null).transform((e) => (e && (CHILD_EMOJI as readonly string[]).includes(e) ? e : null)),
   reward: z.enum(["star", "none"]).catch("none").default("none"),
-  mascot_expression: z.enum(["smile", "calm", "care"]).catch("calm").default("calm"),
+  mascot_expression: z.enum(["smile", "calm", "care", "clap"]).catch("calm").default("calm"),
 });
 export type Decoration = z.infer<typeof Decoration>;
 export const AnswererRole = z.enum(["parent", "child"]);
@@ -125,6 +125,10 @@ export const ChildPresentation = z.object({
   voice_rate: z.number().min(0.5).max(2).nullable().optional().catch(null),
   /** Rewards and the section-complete moment are allowed (never once a red-flag fact was told). */
   celebrate: z.boolean().catch(false).default(false),
+  /** `celebrations.level` for this session (playful: full, teen: subtle, off after a red-flag fact); null outside child mode. */
+  celebration_level: z.enum(["off", "subtle", "full"]).nullable().optional().catch(null),
+  /** The mascot expression of the cheer: `clap` (the child cheer clip) only when playful at full; unknown values are dropped. */
+  cheer_expression: z.enum(["clap"]).nullable().optional().catch(null),
   /** The opening question in the child's wording (approved overlay only); null: the booth's signed phrase. */
   narrative_prompt_tr: z.string().nullable().optional().catch(null),
   narrative_help_tr: z.string().nullable().optional().catch(null),

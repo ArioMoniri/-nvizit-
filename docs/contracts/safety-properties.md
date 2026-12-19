@@ -188,8 +188,10 @@ Owner decision 75: in a child pack a parent or the child answers; the words diff
   `packages/protocols/tests/properties/test_p16_answerer_blind.py` replays every generated session with a parent,
   a child and switches in the middle and compares the clinical state.
 - **P11 (verbatim text).** A parent or child wording is used only from an overlay with `approved: true` and a
-  sign-off record, and only for the exact signed text it rewords (`source_sha256`). An unapproved draft never
-  reaches a session; the child option is not offered without an approved child wording.
+  sign-off record, only while its words hash to the value recorded at sign-off (`approved_sha256`) and only for
+  the exact signed text it rewords (`source_sha256`). An unapproved draft or an edit after the sign-off never
+  reaches a session; the child option is not offered without an approved child wording. The shipped Turkish
+  wordings are signed (clinician, 2026-12-19).
 - **RED.** The RED script is the signed one; the RED core is adult wording addressed to the parent. Nothing
   playful is on a red-flag question, and no reward or section-complete moment shows once a red-flag fact was told.
 - **Child-reported.** A child's answer to a red-flag item, a RED-rule input, a medicine, allergy or dose item or a

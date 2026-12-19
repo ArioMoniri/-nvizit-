@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import answerer as wording
+from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.frontier import red_rule_inputs
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,11 +49,18 @@ def pack_of(svc: BoothService, loaded: Loaded) -> Any | None:
         pack = pack_fn(dept)
     except KeyError:
         return None
-    return pack if wording.child_pack(pack) else None
+    # Only a compiled pack carries the metadata (a registry facade without one has no child packs).
+    return pack if isinstance(pack, CompiledPack) and wording.child_pack(pack) else None
 
 
 async def settings(db: AsyncSession) -> dict[str, Any]:
-    return reg.child_settings((await settings_store.snapshot(db)).values)
+    values = (await settings_store.snapshot(db)).values
+    # ``celebrations.level`` belongs to the adult stage layer (another branch): read it defensively, as
+    # absent when this install's registry does not have it or holds something else.
+    level = values.get("celebrations.level")
+    return reg.child_settings(values) | {
+        "celebrations": level if level in wording.CELEBRATION_LEVELS else None
+    }
 
 
 def age_of(loaded: Loaded) -> tuple[float | None, str | None]:
@@ -146,6 +154,7 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
     started = any(e.type == "narrative_submitted" for e in loaded.events)
     red = screen in ("red_core", "red")
     mode = "off" if red else wording.child_mode(answerer or "patient", band)
+    level, cheer = wording.celebration(mode, cfg["celebrations"], mode != "off" and _red_told(loaded, pack))
     question = to_plain(get(state, "question")) or {}
     extra: dict[str, Any] = {}
     if question.get("item_id"):
@@ -171,7 +180,12 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
             # The speaking rate for a child (pitch kept); null: the booth's own rate.
             "voice_rate": cfg["voice_rate"] if mode != "off" else None,
             # Section-complete and star rewards are allowed only while no red-flag fact was told.
-            "celebrate": mode != "off" and not _red_told(loaded, pack),
+            "celebrate": level in ("subtle", "full"),
+            # ``celebrations.level`` for this session (child mode: full when playful, subtle for a teen,
+            # off once a red-flag fact was told or where the site set off); null outside child mode.
+            "celebration_level": level,
+            # The mascot expression of the cheer (``clap``, the child cheer clip): playful and full only.
+            "cheer_expression": cheer,
             # The opening question in the child's wording (approved overlay); null: the booth's phrase.
             "narrative_prompt_tr": prompt[0],
             "narrative_help_tr": prompt[1],

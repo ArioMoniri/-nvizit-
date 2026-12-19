@@ -340,7 +340,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       {/* RB-47: a playful child gets the star moment for the finished questions, never once a red-flag fact was told. */}
       {moment.kind === "questions" && childModeOf(state) === "playful" && mayCelebrate(state) ? (
         <div data-low-power={lowPower() ? "" : undefined}>
-          <SectionCelebrate id={moment.id} />
+          <SectionCelebrate id={moment.id} cheer={state.presentation?.cheer_expression ?? null} lowPower={lowPower()} />
         </div>
       ) : (
         <Milestone kind={moment.kind} id={moment.id} />

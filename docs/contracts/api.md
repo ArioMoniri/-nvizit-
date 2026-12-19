@@ -1005,17 +1005,22 @@ fields below are `null`, the endpoints answer `404 answerer_not_applicable`, and
 { "answerer": { "value": "parent|child|null", "required": false, "options": ["parent", "child"],
                 "age_band": "unknown|none|playful|teen", "age_source": "appointment|answer|null", "can_switch": true },
   "presentation": { "child_mode": "off|playful|teen", "audience": "patient|parent|child", "voice_rate": 1.0,
-                    "celebrate": true, "narrative_prompt_tr": "string|null", "narrative_help_tr": "string|null" },
+                    "celebrate": true, "celebration_level": "off|subtle|full|null", "cheer_expression": "clap|null",
+                    "narrative_prompt_tr": "string|null", "narrative_help_tr": "string|null" },
   "parent_check": { "required": false, "item_ids": ["allergies"] } }
 ```
 and, while an answerer is set, `question.audience` (`parent|child`) and `question.decoration`
-(`{ "topic", "emoji", "reward": "star|none", "mascot_expression": "smile|calm|care" }` or `null`). What a view
+(`{ "topic", "emoji", "reward": "star|none", "mascot_expression": "smile|calm|care" }` or `null`).
+`presentation.celebration_level` is `full` when playful, `subtle` for a teen and `off` once a red-flag fact was
+told; a stored `celebrations.level: "off"` (the adult stage layer's setting, read defensively) turns it off too.
+`cheer_expression: "clap"` (the child cheer clip) only when playful at `full`; both `null` outside child mode. What a view
 renders from these is in `docs/design/child-mode.md`.
 
 - **Choice.** `answerer.required` is true on `narrative` before the first turn while a child may answer; until
   then `POST /narrative` answers `409 answerer_required`. The child option needs an age at or above
   `child.min_age` (or no age known yet), a Turkish session and an approved child wording
-  (`content/overlays/answerer_wording_tr.yaml`, `approved: true` with a sign-off record). When only the parent may
+  (`content/overlays/answerer_wording_tr.yaml`, `approved: true` with a sign-off record and the entry's words
+  still hashing to its `approved_sha256`; signed in Turkish, clinician, 2026-12-19). When only the parent may
   answer there is no choice: the first `POST /narrative` records `answerer_set { answerer: "parent", reason: "auto" }`.
 - **Age.** From the appointment when the session was bound to one (below), else the confirmed answer to
   `age_years`. Bands: under `child.min_age` `none`; up to `child.playful_max_age` `playful`; above `teen`; no age

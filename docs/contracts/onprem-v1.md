@@ -877,7 +877,9 @@ offered from `child.min_age`; the playful presentation runs up to `child.playful
 it; `child.confirm_with_parent` asks a parent to confirm the child's red-flag, medicine and allergy answers
 before the session finishes; `child.voice_rate` is the speaking rate for a child (1.0, not the default 1.2;
 pitch kept). The child option also needs an approved child wording
-(`content/overlays/answerer_wording_tr.yaml`).
+(`content/overlays/answerer_wording_tr.yaml`). Child mode sets its own celebrations level (playful `full` with
+the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the stage layer's
+`celebrations.level` only to obey an `off`, and treats the key as absent where this registry has none.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing

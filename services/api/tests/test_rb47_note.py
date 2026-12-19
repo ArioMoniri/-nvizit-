@@ -117,3 +117,15 @@ def test_child_age_bounds_span_keys():
     for key, bad in (("child.min_age", 2), ("child.playful_max_age", 18), ("child.voice_rate", 2.5)):
         with pytest.raises(reg.SettingRefused):
             reg.validate(key, bad)
+
+
+def test_a_registry_without_compiled_packs_has_no_child_packs():
+    """The answerer code never breaks a session of a registry facade that serves plain packs."""
+    from types import SimpleNamespace
+
+    from onvizit_api import answerer
+
+    services = SimpleNamespace(registry=SimpleNamespace(pack=lambda dept: {"items": {}}))
+    loaded = SimpleNamespace(state={"department": "kardiyoloji"}, events=[])
+    assert answerer.pack_of(SimpleNamespace(s=services), loaded) is None
+    assert answerer.pack_of(SimpleNamespace(s=SimpleNamespace(registry=object())), loaded) is None

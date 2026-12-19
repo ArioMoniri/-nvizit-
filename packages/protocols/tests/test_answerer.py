@@ -29,8 +29,22 @@ def approved(overlay: an.AnswererOverlay) -> an.AnswererOverlay:
 
 @pytest.fixture(scope="module")
 def shipped() -> PackRegistry:
-    """The repository's packs with the overlay exactly as shipped."""
+    """The repository's packs with the overlay exactly as shipped (signed, clinician, 2026-12-19)."""
     return PackRegistry.load(REPO_PACKS)
+
+
+def unsigned(overlay: an.AnswererOverlay) -> an.AnswererOverlay:
+    return overlay.model_copy(update={"approved": False, "signoff": None})
+
+
+@pytest.fixture(scope="module")
+def draft() -> PackRegistry:
+    """The same packs with the overlay's gate closed again (what an unsigned draft gives)."""
+    registry = PackRegistry.load(REPO_PACKS)
+    overlay = an.load_overlay(OVERLAY)
+    assert overlay is not None
+    registry.use_answerer_overlay(unsigned(overlay))
+    return registry
 
 
 @pytest.fixture(scope="module")
@@ -77,17 +91,40 @@ def test_child_pack_comes_from_pack_metadata(shipped: PackRegistry):
 # --- the sign-off gate --------------------------------------------------------------------------------
 
 
-def test_the_shipped_overlay_is_an_unapproved_draft(shipped: PackRegistry):
-    draft = an.load_overlay(OVERLAY)
-    assert draft is not None and draft.approved is False and draft.signoff is None
-    assert "PENDING CLINICIAN SIGN-OFF" in OVERLAY.read_text(encoding="utf-8")
-    assert shipped.answerer_overlay == draft
-    assert shipped.answerer_wordings == an.EMPTY_WORDINGS
+def test_the_shipped_overlay_is_signed_by_role_for_exactly_the_reviewed_words(shipped: PackRegistry):
+    """Owner decision 86 item 9: the reviewed parent and child wordings are signed (clinician, 2026-12-19),
+    recorded by role, each entry with the hash of exactly the words signed."""
+    overlay = an.load_overlay(OVERLAY)
+    assert overlay is not None and overlay.approved is True and overlay.signoff is not None
+    assert (overlay.signoff.role, overlay.signoff.at) == ("clinician", dt.date(2026, 12, 19))
+    assert overlay.signoff.by == "Vivax Teknoloji"  # the organisation, never a person
+    assert "PENDING CLINICIAN SIGN-OFF" not in OVERLAY.read_text(encoding="utf-8")
+    assert len(overlay.items) == 28
+    for entry in overlay.items.values():
+        assert entry.approved_sha256 == an.wording_sha256(entry)
+    assert shipped.answerer_overlay == overlay
+    wordings = shipped.answerer_wordings
+    assert set(wordings.child) == {i for i, e in overlay.items.items() if e.child_tr}
+    assert set(wordings.parent) == {i for i, e in overlay.items.items() if e.parent_tr}
+
+
+def test_a_word_changed_after_the_signoff_is_not_used(shipped: PackRegistry):
+    overlay = shipped.answerer_overlay
+    assert overlay is not None
+    edited = overlay.items["cough"].model_copy(update={"child_tr": "Çok öksürüyor musun?"})
+    added = overlay.items["rash"].model_copy(update={"approved_sha256": None})
+    items = {**overlay.items, "cough": edited, "rash": added}
+    wordings = an.active_wordings(overlay.model_copy(update={"items": items}), [shipped.pack("pediatri")])
+    assert "cough" not in wordings.child and "rash" not in wordings.child
+    assert "ear_side" in wordings.child
 
 
 @pytest.mark.parametrize("answerer", ["parent", "child"])
-def test_an_unapproved_draft_never_reaches_a_session(shipped: PackRegistry, answerer: str):
-    """Every question of a paediatric session with the shipped overlay is a signed pack text."""
+def test_an_unapproved_draft_never_reaches_a_session(draft: PackRegistry, answerer: str):
+    """With the gate closed (approved: false, no sign-off record) every question of a paediatric session
+    is a signed pack text."""
+    assert draft.answerer_wordings == an.EMPTY_WORDINGS
+    shipped = draft
     pack = shipped.pack("pediatri")
     engine = SessionEngine(shipped)
     drafts = {t for e in shipped.answerer_overlay.items.values() for t in (e.parent_tr, e.child_tr) if t}
@@ -122,7 +159,8 @@ def test_an_unapproved_draft_never_reaches_a_session(shipped: PackRegistry, answ
 def test_approval_needs_a_signoff_record(tmp_path: Path):
     body = yaml.safe_load(OVERLAY.read_text(encoding="utf-8"))
     path = tmp_path / an.OVERLAY_FILE
-    path.write_text(yaml.safe_dump({**body, "approved": True}, allow_unicode=True), encoding="utf-8")
+    no_record = {**body, "approved": True, "signoff": None}
+    path.write_text(yaml.safe_dump(no_record, allow_unicode=True), encoding="utf-8")
     with pytest.raises(an.OverlayError):
         an.load_overlay(path)
     signed_body = {
@@ -434,6 +472,32 @@ def test_decorations_come_from_the_closed_vocabulary(shipped: PackRegistry):
             assert playful["reward"] == "star"
     assert an.decoration(pack, "ear_pain", "playful")["emoji"] == "👂"
     assert an.decoration(pack, "medicine_list", "playful")["topic"] == "medicine"
+
+
+@pytest.mark.parametrize(
+    ("mode", "setting", "red", "expected"),
+    [
+        ("off", "full", False, (None, None)),
+        ("off", None, True, (None, None)),
+        ("playful", None, False, ("full", "clap")),
+        ("playful", "subtle", False, ("full", "clap")),
+        ("playful", "full", False, ("full", "clap")),
+        ("playful", "nonsense", False, ("full", "clap")),
+        ("playful", "off", False, ("off", None)),
+        ("playful", None, True, ("off", None)),
+        ("teen", None, False, ("subtle", None)),
+        ("teen", "full", False, ("subtle", None)),
+        ("teen", "off", False, ("off", None)),
+        ("teen", None, True, ("off", None)),
+    ],
+)
+def test_celebration_level_and_the_child_cheer(mode: str, setting: object, red: bool, expected: tuple):
+    """Child mode uses ``full`` (playful, with the clap clip) or ``subtle`` (teen); ``celebrations.level``
+    is read defensively and only its ``off`` is obeyed; nothing celebrates after a red-flag fact."""
+    level, cheer = an.celebration(mode, setting, red)
+    assert (level, cheer) == expected
+    assert level is None or level in an.CELEBRATION_LEVELS
+    assert cheer is None or cheer in an.MASCOT_EXPRESSIONS
 
 
 def test_child_reported_items(shipped: PackRegistry):

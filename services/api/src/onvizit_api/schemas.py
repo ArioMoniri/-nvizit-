@@ -500,6 +500,11 @@ class ChildPresentation(BaseModel):
     audience: Literal["patient", "parent", "child"] = "patient"
     voice_rate: float | None = None
     celebrate: bool = False
+    #: ``celebrations.level`` for this session: ``full`` (playful), ``subtle`` (teen), ``off`` (a red-flag
+    #: fact was told, or the site set off); null outside child mode.
+    celebration_level: Literal["off", "subtle", "full"] | None = None
+    #: The mascot expression of the cheer: ``clap`` (the child cheer clip) when playful and full; else null.
+    cheer_expression: Literal["clap"] | None = None
     #: The opening question (and its help) in the child's wording, from the approved overlay; null: the
     #: booth asks its own signed phrase.
     narrative_prompt_tr: str | None = None

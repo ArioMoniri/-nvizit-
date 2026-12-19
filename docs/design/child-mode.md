@@ -14,6 +14,7 @@ are `null`. A view that gets `null` renders exactly as it does today.
   "answerer": {"value": "child", "required": false, "options": ["parent", "child"],
                "age_band": "playful", "age_source": "appointment", "can_switch": true},
   "presentation": {"child_mode": "playful", "audience": "child", "voice_rate": 1.0, "celebrate": true,
+                   "celebration_level": "full", "cheer_expression": "clap",
                    "narrative_prompt_tr": null, "narrative_help_tr": null},
   "parent_check": {"required": false, "item_ids": []},
   "question": {"item_id": "ear_side", "text_tr": "Hangi kulağın ağrıyor?", "audience": "child",
@@ -33,6 +34,8 @@ are `null`. A view that gets `null` renders exactly as it does today.
 | `presentation.audience` | `patient`, `parent`, `child` | Who the words are for. On the RED core and the RED screen it is `parent`. |
 | `presentation.voice_rate` | number or `null` | Default playback rate while the patient picked none (`1.0` for a child, pitch kept); `null`: the view's own default. |
 | `presentation.celebrate` | boolean | `false`: show no reward star and no section-complete moment. It goes `false` for good once a red-flag fact was told (a red-flag item or RED-rule input answered or told "yes" or "don't know", or RED). |
+| `presentation.celebration_level` | `off`, `subtle`, `full`, `null` | The celebrations level of this session (owner decisions 78 and 79). Child mode decides it: `full` when playful, `subtle` for a teen, `off` once a red-flag fact was told or where the site set `celebrations.level` to `off` (the setting belongs to the adult stage layer; the server reads it defensively and obeys only its `off`). `null` outside child mode: the adult layer's own setting applies. |
+| `presentation.cheer_expression` | `clap`, `null` | The host's cheer at a celebration: `clap` (the child cheer clip, owner decision 80) only when playful at `full`. |
 | `presentation.narrative_prompt_tr`, `narrative_help_tr` | string or `null` | The opening question in the child's words; `null`: the view's signed opening phrase. |
 | `question.audience` | as above | Marker for the clip lookup (section 7). |
 | `question.decoration` | object or `null` | Section 4. `null` whenever `child_mode` is `off`. |
@@ -79,8 +82,10 @@ the character; the view draws it only if it is on this list, and draws nothing e
   inside the question text, never on an option, never spoken.
 - `reward`: `star` or `none`. After the answer to a question whose decoration said `star`, and only if the next
   state has `presentation.celebrate: true`, one star pops beside the tray (section 5). Decorative, `aria-hidden`.
-- `mascot_expression`: `smile`, `calm`, `care`. The stage view maps it to the host's expression plate; the chat
-  booth has no mascot and ignores it. `care` is for red-flag questions: attentive, never smiling.
+- `mascot_expression`: `smile`, `calm`, `care`, `clap`. The stage view maps it to the host's expression plate; the
+  chat booth has no host on a question and ignores it. `care` is for red-flag questions: attentive, never smiling
+  (the "attentive unsmiling" loop of decision 80). `clap` is never sent on a question: it is the cheer of a
+  celebration (`presentation.cheer_expression`, section 5).
 - Red-flag items and inputs of a RED rule always come with `emoji: null`, `reward: "none"`, `care`.
 - `teen`: every decoration is `emoji: null`, `reward: "none"`, `calm`. Only the progress cue differs from adult.
 
@@ -92,10 +97,14 @@ the character; the view draws it only if it is on this list, and draws nothing e
 | Star path step filled | fill to gold, scale 1.08 | 220 ms fill, 420 ms scale |
 | Reward star | rise 32 px, scale 0.6 to 1.1 to 1, fade out | 900 ms, `--ease-out`, once |
 | Section complete (`question` to `summary`, playful, `celebrate`) | card rises 12 px and fades; six stars drift up 26 px, 40 ms apart | 1800 ms card, 1500 ms stars, once |
+| The same with `cheer_expression: "clap"` | the host claps in an 88 px circle beside the line: clip `/child/clap.mp4` (white background, no audio track, muted), `mix-blend-mode: multiply` on a soft circle so no rectangle shows (decision 42) | card held 3600 ms, clip plays once |
 
 - Nothing loops and nothing blinks: every animation runs once, the shortest is 520 ms (no flashing).
-- `prefers-reduced-motion: reduce`: no child-mode animation at all; the end states are shown still.
+- `prefers-reduced-motion: reduce`: no child-mode animation at all; the end states are shown still; no clap clip.
 - Low-power kiosk (`localStorage["onvizit.low_power"] = "1"`, or the browser's save-data hint): the same.
+- Stage view: the clap is a host clip like the others (`clap` beside idle, speaking, notes); it plays in her own
+  window, once, at the section-complete moment, then she returns to idle. Never during a question, never after a
+  red-flag fact (`cheer_expression` is `null` then).
 - No sound is added for any of this. The pen sound and the voice are as the settings say.
 - No confetti, no dashed borders, no overshoot easing (the booth's motion rules).
 
@@ -148,6 +157,8 @@ Age 4: `answerer.options` is `["parent"]`, no choice screen, `child_mode: "off"`
 
 ## 11 Strings
 
-`child.*` in `apps/patient-web/src/i18n/{tr,en,ar,ru}.ts`: unsigned drafts, marked there. The child's own guide
+`child.*` in `apps/patient-web/src/i18n/{tr,en,ar,ru}.ts`: screen strings (choice screen, star path, parent check),
+unsigned drafts, marked there. The question wordings themselves (`content/overlays/answerer_wording_tr.yaml`) are
+signed in Turkish (clinician, 2026-12-19); en/ar/ru sessions use the signed pack texts. The child's own guide
 phrases (greeting, acknowledgements, "I did not understand") are still the booth's signed "siz" phrases; a child
 set needs wording and sign-off before it can replace them.

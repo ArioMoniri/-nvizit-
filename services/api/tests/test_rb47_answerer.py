@@ -15,7 +15,6 @@ from typing import Any
 import asyncpg
 import pytest
 from onvizit_protocols import answerer as wording
-from onvizit_protocols.dsl import SignOff
 
 from onvizit_api.booth_lookup import Ticket
 from tests.conftest import client_for
@@ -47,14 +46,20 @@ async def setting(raw_dsn: str, **values: Any) -> None:
 
 
 def approve_wording(app: Any) -> wording.AnswererOverlay:
-    """What a signed overlay gives: the shipped drafts, approved in memory for this app only."""
-    draft = wording.load_overlay(PACKS.parent / "overlays" / wording.OVERLAY_FILE)
-    assert draft is not None and not draft.approved
-    signed = draft.model_copy(
-        update={"approved": True, "signoff": SignOff(by="test", role="paediatrics", at=dt.date(2026, 12, 19))}
-    )
-    app.state.services.registry.use_answerer_overlay(signed)
+    """The shipped overlay, signed (clinician, 2026-12-19; owner decision 86 item 9), as this app uses it."""
+    signed = wording.load_overlay(PACKS.parent / "overlays" / wording.OVERLAY_FILE)
+    assert signed is not None and signed.approved and signed.signoff is not None
+    assert app.state.services.registry.answerer_overlay == signed
     return signed
+
+
+def unsign_wording(app: Any) -> None:
+    """The same overlay with its gate closed (``approved: false``, no sign-off record), for this app only."""
+    signed = wording.load_overlay(PACKS.parent / "overlays" / wording.OVERLAY_FILE)
+    assert signed is not None
+    app.state.services.registry.use_answerer_overlay(
+        signed.model_copy(update={"approved": False, "signoff": None})
+    )
 
 
 async def at_narrative(client, staff_headers, dept: str = "pediatri") -> tuple[str, dict[str, Any]]:
@@ -192,10 +197,11 @@ async def test_an_adult_department_never_gets_the_choice(gate_app, staff_headers
 
 
 async def test_unsigned_child_wording_means_no_child_option(gate_app, staff_headers, raw_dsn):
-    """The shipped drafts are unapproved: the child option is not offered, no choice screen is shown and
+    """With the overlay's gate closed: the child option is not offered, no choice screen is shown and
     the parent answers, with signed wording only."""
     await setting(raw_dsn, child__mode_enabled=True)
     app = gate_app()
+    unsign_wording(app)
     async with client_for(app) as client:
         sid, state = await at_narrative(client, staff_headers)
         assert state["answerer"]["options"] == ["parent"] and state["answerer"]["required"] is False
@@ -238,6 +244,8 @@ async def test_the_choice_comes_first_and_is_recorded(gate_app, staff_headers, r
             "audience": "child",
             "voice_rate": 1.0,
             "celebrate": True,
+            "celebration_level": "subtle",
+            "cheer_expression": None,
             "narrative_prompt_tr": PROMPT,
             "narrative_help_tr": PROMPT_HELP,
         }
@@ -304,6 +312,8 @@ async def test_below_the_minimum_age_child_mode_is_off(gate_app, staff_headers, 
             "audience": "child",
             "voice_rate": None,
             "celebrate": False,
+            "celebration_level": None,
+            "cheer_expression": None,
             "narrative_prompt_tr": None,
             "narrative_help_tr": None,
         }
@@ -372,6 +382,11 @@ async def test_a_red_flag_stops_every_reward_and_the_red_core_addresses_the_pare
             "mascot_expression": "care",
         }
         assert state["presentation"]["child_mode"] == "playful" and state["presentation"]["celebrate"] is True
+        # Playful: celebrations at full with the child cheer clip (owner decision 80).
+        assert (state["presentation"]["celebration_level"], state["presentation"]["cheer_expression"]) == (
+            "full",
+            "clap",
+        )
         body = {"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "rb47-red"}
         r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
         assert r.status_code == 200, r.text
@@ -383,6 +398,8 @@ async def test_a_red_flag_stops_every_reward_and_the_red_core_addresses_the_pare
             "audience": "parent",
             "voice_rate": None,
             "celebrate": False,
+            "celebration_level": None,
+            "cheer_expression": None,
             "narrative_prompt_tr": None,
             "narrative_help_tr": None,
         }
@@ -427,6 +444,45 @@ async def test_an_unknown_red_flag_answer_also_stops_the_rewards(gate_app, staff
         assert (
             state["presentation"]["child_mode"] == "playful" and state["presentation"]["celebrate"] is False
         )
+        assert (state["presentation"]["celebration_level"], state["presentation"]["cheer_expression"]) == (
+            "off",
+            None,
+        )
+
+
+@pytest.mark.parametrize(
+    ("stored", "level", "cheer"),
+    [(None, "full", "clap"), ("off", "off", None), ("subtle", "full", "clap"), (7, "full", "clap")],
+)
+async def test_the_celebrations_setting_is_read_defensively(
+    gate_app, staff_headers, raw_dsn, monkeypatch, stored, level, cheer
+):
+    """``celebrations.level`` belongs to the adult stage layer and may be absent from this registry
+    (``None``): a site that set ``off`` is obeyed, any other value leaves the child's own level
+    (playful: full, with the clap)."""
+    from onvizit_api import answerer as answerer_view
+    from onvizit_api import settings_store
+
+    real = settings_store.snapshot
+
+    async def with_level(db, overlay=None):
+        snap = await real(db, overlay)
+        if stored is not None:
+            snap.values["celebrations.level"] = stored
+        return snap
+
+    monkeypatch.setattr(answerer_view.settings_store, "snapshot", with_level)
+    await setting(raw_dsn, child__mode_enabled=True)
+    app = gate_app()
+    approve_wording(app)
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers)
+        await bind_age(app, client, sid, 8)
+        assert (await choose(client, sid, "child")).status_code == 200
+        presentation = (await tell(client, sid))["presentation"]
+        assert presentation["child_mode"] == "playful"
+        assert (presentation["celebration_level"], presentation["cheer_expression"]) == (level, cheer)
+        assert presentation["celebrate"] is (level != "off")
 
 
 # --- switch, child-reported marks, parent check -------------------------------------------------------
