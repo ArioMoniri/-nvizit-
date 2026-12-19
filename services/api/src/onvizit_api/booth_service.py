@@ -971,7 +971,7 @@ class BoothService:
         return next((i for i in open_items if i not in asked), None)
 
     def site_ask_view(self, loaded: Loaded) -> dict[str, Any] | None:
-        """ONVIZIT_SITE_ASK (default off): the booth's own site question (keys only; its draft texts are
+        """ONVIZIT_SITE_ASK (default off): the booth's own site question (keys only; its texts are
         the booth's i18n), when a symptom has no site and no signed location item can take it, or an
         ambiguous form ("kalçam", "arkam") waits. Only on the question screen, never on RED."""
         if not self.s.settings.site_ask or get(loaded.state, "screen") != "question":
@@ -1984,7 +1984,7 @@ class BoothService:
             ),
             # The RED core (screen ``red_core``): started, seconds left, question budget, early end.
             "red_core": red_core,
-            # ONVIZIT_SITE_ASK (default off, draft texts): the booth's "Nerede?" question, keys only.
+            # ONVIZIT_SITE_ASK (default off): the booth's "Nerede?" question, keys only.
             "site_ask": await self.optional(None, loaded, "site_ask", None, self.site_ask_view, loaded),
         }
 
@@ -2386,12 +2386,8 @@ class BoothService:
             alert = bool(affirmed) or negated_symptom_said(terms, story)
         return replace(terms, proxy=proxied_relative(story), story_alert=alert)
 
-    async def red_flag_said(self, loaded: Loaded, text: str) -> bool:
-        """A deterministic red-flag mention (the department's decision-table alerts) in ``text``."""
-        return bool(await self.red_flag_items(loaded, text))
-
     async def red_flag_items(self, loaded: Loaded, text: str) -> tuple[str, ...]:
-        """The red-flag items whose decision-table alerts ``text`` says (:meth:`red_flag_said`)."""
+        """The red-flag items whose decision-table alerts ``text`` says (a deterministic mention)."""
         entry = self.s.decision.get(department_code(loaded.state))
         if entry is None:
             return ()
@@ -6733,8 +6729,6 @@ def _kept_ingredients(entries: list[dict[str, Any]] | None, lex: Any) -> set[str
 #: Multi-choice codes that mean "none of these" (the engine's ``_NONE_CODES``).
 _NONE_CODES = frozenset({"none", "hicbiri"})
 SEX_ITEM = "sex"
-#: The universal bleeding red flag (``common.yaml``, ``common_cocuk.yaml``): its story alert is a told fact.
-BLEEDING_ITEM = "severe_bleeding"
 # "oğlum", "oğlumun", "kızım", "kızımın" … (the parent's own child), any case, with or without
 # Turkish letters.
 _SON = re.compile(r"(?<!\w)o[gğ]l[uü]m\w{0,4}(?!\w)", re.IGNORECASE)
