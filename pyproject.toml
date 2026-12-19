@@ -13,6 +13,7 @@ members = [
   "services/metrics",
   "services/gateway",
   "tools/devtools",
+  "packages/ctl",
 ]
 
 [tool.ruff]
@@ -32,3 +33,4 @@ onvizit-inference = { workspace = true }
 onvizit-metrics = { workspace = true }
 onvizit-gateway = { workspace = true }
 onvizit-devtools = { workspace = true }
+onvizit-ctl = { workspace = true }

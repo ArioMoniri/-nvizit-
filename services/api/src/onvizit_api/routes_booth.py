@@ -16,6 +16,7 @@ from onvizit_api.deps import (
     clear_booth_cookie,
     destroy_cookies,
     issue_cookie,
+    kiosk_id,
     services,
     set_booth_cookie,
     staff_principal,
@@ -40,6 +41,8 @@ from onvizit_api.schemas import (
     InterpretBody,
     InterpretResult,
     Language,
+    LookupBody,
+    LookupResponse,
     ModeBody,
     NarrativeBody,
     PatientRecords,
@@ -100,6 +103,21 @@ async def booth_phrases(request: Request, lang: str = "tr") -> dict[str, Any]:
     except (OSError, ValueError):
         raise SafeError("phrases_unavailable", "Metinler şu anda yüklenemedi.", status_code=503) from None
     return {"lang": lang, "phrases": found}
+
+
+@router.post("/booth/lookup", response_model=LookupResponse)
+async def booth_lookup(body: LookupBody, request: Request) -> dict[str, Any]:
+    """TC in, today's appointment(s) out for the verification screen (onprem-v1 section 5.3). No second
+    factor and nothing masked, by owner decision; the limits are per kiosk. The number comes in the body
+    only and is never part of the answer."""
+    return await services(request).lookup.lookup(kiosk_id(request), body.tc.get_secret_value())
+
+
+@router.post("/booth/lookup/{lookup_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+async def booth_lookup_reject(lookup_id: uuid.UUID, request: Request) -> Response:
+    """ "This is not me" on the verification screen: the ticket is deleted, nothing is created."""
+    await services(request).lookup.reject(kiosk_id(request), lookup_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/sessions/{session_id}/red/acknowledge", response_model=SessionState)

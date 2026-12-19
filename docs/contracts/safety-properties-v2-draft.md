@@ -100,7 +100,7 @@ here, when a row names a file that does not match its state, or when a property 
 | `P15` | `packages/protocols/tests/properties/test_p15_v2_replay_equality.py` | planned | RB-20 |
 | `N1` | `services/api/tests/test_n01_one_row_per_appointment.py` | planned | RB-18 |
 | `N2` | `services/api/tests/test_n02_appointment_isolation.py` | planned | RB-18 |
-| `N3` | `services/inference/tests/test_n03_model_text_containment.py` | planned | RB-27 |
+| `N3` | `services/inference/tests/test_n03_model_text_containment.py` | enforced | RB-27 |
 | `N4` | `services/inference/tests/test_n04_followup_guard.py` | planned | RB-41 |
 | `N5` | `services/inference/tests/test_n05_code_suggestions.py` | planned | RB-28 |
 | `N6` | `services/api/tests/test_n06_red_latch.py` | planned | RB-24 |

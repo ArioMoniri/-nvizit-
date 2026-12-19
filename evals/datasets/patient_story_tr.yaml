@@ -1,0 +1,113 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Patient-story lane (services/inference, lanes/story_text.py): the story in the patient's own voice.
+# Same shape as note_tr.yaml, without the complaint line. The template sentences are the signed
+# patient-voice ones (second person) until first-person templates are signed.
+cases:
+  - id: ps-nor-01
+    story: sb-nor-01
+    model:
+      sentences:
+        - {text: "Başımın bir tarafı ağrıyor.", fact_ids: [headache_present, headache_side]}
+        - {text: "Ağrım zonklayıcı.", fact_ids: [pain_qualities]}
+        - {text: "Başım zonklayarak ağrıyor, ışık beni rahatsız ediyor.", fact_ids: [headache_features]}
+        - {text: "Şu anda ağrım var.", fact_ids: [pain_present]}
+        - {text: "Ağrım başımda.", fact_ids: [pain_sites]}
+        - {text: "Midem bulanıyor.", fact_ids: [headache_present]}
+        - {text: "Görmem bozuldu.", fact_ids: [vision_change]}
+    expect:
+      mode: mixed
+      kept:
+        - "Başımın bir tarafı ağrıyor."
+        - "Ağrım zonklayıcı."
+        - "Başım zonklayarak ağrıyor, ışık beni rahatsız ediyor."
+        - "Şu anda ağrım var."
+        - "Ağrım başımda."
+        - "Görme değişikliği olmadığını belirttiniz."
+        - "Şikâyetiniz 3 gün önce başladı."
+      dropped:
+        - "Midem bulanıyor."
+        - "Görmem bozuldu."
+  - id: ps-nor-02
+    story: sb-nor-01
+    model: null
+    expect: {mode: template}
+  - id: ps-nor-03
+    story: sb-nor-01
+    model:
+      sentences:
+        - {text: "Senin başın ağrıyor.", fact_ids: [headache_present]}
+        - {text: "Başım ağrıyor ama merak etmeyin, geçecektir.", fact_ids: [headache_present]}
+        - {text: "Başım ağrıyor, bu migren.", fact_ids: [headache_present]}
+    expect:
+      mode: template
+      dropped:
+        - "Senin başın ağrıyor."
+        - "Başım ağrıyor ama merak etmeyin, geçecektir."
+        - "Başım ağrıyor, bu migren."
+  - id: ps-kar-01
+    story: sb-kar-01
+    model:
+      sentences:
+        - {text: "Göğsümde ağrı var.", fact_ids: [chest_pain_present]}
+        - {text: "Dinlenince göğüs ağrım geçiyor.", fact_ids: [cp_relief_rest]}
+        - {text: "Ağrım sol koluma yayılıyor.", fact_ids: [cp_radiation]}
+        - {text: "Şeker hastalığım ve yüksek tansiyonum var.", fact_ids: [diabetes, hypertension]}
+        - {text: "Sigara içiyorum.", fact_ids: [smoking]}
+        - {text: "Çok sık göğüs ağrım oluyor.", fact_ids: [chest_pain_present]}
+        - {text: "Merak etmeyin, ağrım geçecektir.", fact_ids: [chest_pain_present]}
+    expect:
+      mode: mixed
+      kept:
+        - "Göğsümde ağrı var."
+        - "Dinlenince göğüs ağrım geçiyor."
+        - "Ağrım sol koluma yayılıyor."
+        - "Şeker hastalığım ve yüksek tansiyonum var."
+        - "Sigara içiyorum."
+        - "Çarpıntı olmadığını belirttiniz."
+      dropped:
+        - "Çok sık göğüs ağrım oluyor."
+        - "Merak etmeyin, ağrım geçecektir."
+  - id: ps-kar-02
+    story: sb-kar-01
+    model: null
+    expect: {mode: template}
+  - id: ps-dah-01
+    story: sb-dah-01
+    model:
+      sentences:
+        - {text: "Karnım ağrıyor ve ateşim var.", fact_ids: [abdominal_pain, fever_present]}
+        - {text: "Ağrım gelip gidiyor.", fact_ids: [pain_frequency]}
+        - {text: "Bulantım ve ishalim var, halsizim.", fact_ids: [digestive_symptoms, fatigue]}
+        - {text: "Astımım var.", fact_ids: [chronic_illness, chronic_illness_list]}
+        - {text: "Kilo verdim.", fact_ids: [weight_loss]}
+    expect:
+      mode: mixed
+      kept:
+        - "Karnım ağrıyor ve ateşim var."
+        - "Ağrım gelip gidiyor."
+        - "Bulantım ve ishalim var, halsizim."
+        - "Astımım var."
+        - "İstemeden kilo kaybı olmadığını belirttiniz."
+        - "Şu konularda bilmediğinizi söylediniz: alerji."
+      dropped:
+        - "Kilo verdim."
+  - id: ps-dah-02
+    story: sb-dah-01
+    model: null
+    expect: {mode: template}
+  - id: ps-nor-04
+    department: noroloji
+    answers:
+      chief_complaint: başım dönüyor, ayakta duramıyorum
+      dizziness: 'yes'
+      worst_headache: 'no'
+      severe_bleeding: 'no'
+    model:
+      sentences:
+        - {text: "Başım dönüyor ve ayakta duramıyorum.", fact_ids: [chief_complaint, dizziness]}
+    expect:
+      mode: mixed
+      kept:
+        - "Başım dönüyor ve ayakta duramıyorum."
+        - "Hayatının en şiddetli baş ağrısı olmadığını belirttiniz."
+      rejected: {}

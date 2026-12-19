@@ -1,0 +1,405 @@
+"""The bootstrap file (``etc/onvizit.toml``) and the environment each process gets from it.
+
+The services keep reading the ``ONVIZIT_*`` variables they read today; this module is the one place
+that turns the bootstrap file and the owner-only secrets file into those variables. Messages name the
+key that is wrong and never repeat a value: a mistyped file can hold a password.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import re
+import stat
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+PHASES = ("commissioning", "production")
+ENVS = ("test", "dev", "staging", "production")
+SCHEMES = ("https", "http")
+ADAPTERS = ("fake", "http")
+#: ``defaults.model.api_style`` → the inference service's provider name.
+API_STYLES = {"responses": "openai_responses", "chat_completions": "openai_compatible"}
+#: Stand-in kind → (default loopback port, endpoint section, path the stand-in serves).
+STUB_KINDS: dict[str, tuple[int, str, str]] = {
+    "model": (8790, "model", ""),
+    "stt": (8791, "stt", "/v1/audio/transcriptions"),
+    "tts": (8792, "tts", "/v1/audio/speech"),
+    "appointment": (8793, "appointments", "/v1/appointments/lookup"),
+}
+PROCESS_NAMES = ("api", "inference", "gateway-booth", "gateway-admin")
+TOKEN_API = "ONVIZIT_INTERNAL_TOKEN_API"  # noqa: S105 - a variable name
+TOKEN_INFERENCE = "ONVIZIT_INTERNAL_TOKEN_INFERENCE"  # noqa: S105 - a variable name
+#: Names the secrets file may hold. Nothing else is read from it and nothing here is ever printed.
+SECRET_NAMES = (
+    "ONVIZIT_DATABASE_PASSWORD",
+    TOKEN_API,
+    TOKEN_INFERENCE,
+    "ONVIZIT_LLM_API_KEY",
+    "ONVIZIT_STT_API_KEY",
+    "ONVIZIT_TTS_API_KEY",
+)
+#: Rendered variables whose value is a secret; ``format_env`` prints ``<set>`` for them.
+SECRET_VARS = frozenset(
+    {*SECRET_NAMES, "ONVIZIT_INFERENCE_TOKEN", "ONVIZIT_INTERNAL_TOKEN", "ONVIZIT_INTERNAL_TOKENS"}
+)
+REDACTED = "<set>"
+_SECRET_LINE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
+
+
+class ConfigError(ValueError):
+    """A setting the tool cannot work with; the message names the key, never a value."""
+
+
+@dataclass(frozen=True)
+class Listener:
+    host: str
+    port: int
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    """An outside service the pod calls; ``adapter`` is ``http`` or ``fake`` (the model: always ``http``)."""
+
+    adapter: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Bootstrap:
+    path: Path
+    prefix: Path
+    env: str
+    phase: str
+    dsn: str
+    scheme: str
+    public_host: str
+    booth_port: int
+    admin_port: int
+    api: Listener
+    inference: Listener
+    kek_file: Path
+    signing_key: Path
+    objects: Path
+    knowledge: Path
+    clips: Path
+    run_dir: Path
+    log_dir: Path
+    secrets_file: Path
+    tls_cert: Path
+    tls_key: Path
+    model: Endpoint
+    model_api_style: str
+    model_name: str
+    model_max_parallel: int
+    stt: Endpoint
+    tts: Endpoint
+    appointments: Endpoint
+    stubs: tuple[str, ...]
+    stub_ports: Mapping[str, int]
+
+    @property
+    def commissioning(self) -> bool:
+        return self.phase == "commissioning"
+
+
+def _table(doc: Mapping[str, Any], *keys: str) -> Mapping[str, Any]:
+    node: Any = doc
+    for key in keys:
+        node = node.get(key, {}) if isinstance(node, Mapping) else {}
+    if not isinstance(node, Mapping):
+        raise ConfigError(f"{'.'.join(keys)}: expected a table")
+    return node
+
+
+def _text(table: Mapping[str, Any], key: str, name: str, default: str) -> str:
+    value = table.get(key, default)
+    if not isinstance(value, str):
+        raise ConfigError(f"{name}: expected text in quotes")
+    return value
+
+
+def _choice(table: Mapping[str, Any], key: str, name: str, default: str, allowed: tuple[str, ...]) -> str:
+    value = _text(table, key, name, default)
+    if value not in allowed:
+        raise ConfigError(f"{name}: choose one of {', '.join(allowed)}")
+    return value
+
+
+def _port(value: object, name: str, low: int = 1024) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= 65535:
+        raise ConfigError(f"{name}: the port must be a number between {low} and 65535")
+    return value
+
+
+def is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _listener(table: Mapping[str, Any], key: str, default: str) -> Listener:
+    name = f"services.{key}"
+    host, sep, port = _text(table, key, name, default).rpartition(":")
+    if not sep or not port.isdigit() or not is_loopback(host):
+        # The API and the inference service carry patient text and are never reachable from outside.
+        raise ConfigError(f"{name}: expected a loopback address and a port, for example 127.0.0.1:8000")
+    return Listener(host, _port(int(port), name))
+
+
+def _url(value: str, name: str, *, path_allowed: bool) -> str:
+    if not value:
+        return ""
+    parts = urlsplit(value)
+    bad_path = not path_allowed and parts.path not in ("", "/")
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or bad_path:
+        hint = "http(s)://host:port/path" if path_allowed else "http(s)://host:port with no path"
+        raise ConfigError(f"{name}: expected {hint} and no user name or password in it")
+    return value.rstrip("/") if not path_allowed else value
+
+
+def _dsn(value: str) -> str:
+    parts = urlsplit(value)
+    if parts.scheme not in ("postgresql", "postgres") or not parts.hostname:
+        raise ConfigError("database.dsn: expected postgresql://user@host:port/database")
+    if parts.password is not None:
+        raise ConfigError(
+            "database.dsn: leave the password out; it belongs in the secrets file "
+            "(onvizitctl secrets set ONVIZIT_DATABASE_PASSWORD)"
+        )
+    return value
+
+
+def load(path: Path | str) -> Bootstrap:
+    """Reads and checks the bootstrap file. Raises :class:`ConfigError` naming the first wrong key."""
+    path = Path(path)
+    try:
+        with path.open("rb") as handle:
+            doc = tomllib.load(handle)
+    except OSError as exc:
+        raise ConfigError(f"cannot read the bootstrap file {path} ({type(exc).__name__})") from None
+    except tomllib.TOMLDecodeError:
+        # No parser detail: the offending text could be a secret pasted into the wrong file.
+        raise ConfigError(f"the bootstrap file {path} is not valid TOML") from None
+
+    deployment = _table(doc, "deployment")
+    if _text(deployment, "mode", "deployment.mode", "onprem") != "onprem":
+        raise ConfigError("deployment.mode: onvizitctl runs the on-prem profile only; set it to onprem")
+    prefix = Path(_text(deployment, "prefix", "deployment.prefix", "") or path.resolve().parent)
+
+    def located(table: Mapping[str, Any], key: str, name: str, default: str) -> Path:
+        return prefix / _text(table, key, name, default)  # an absolute value stays as it is
+
+    access, keys, paths, tls = (_table(doc, n) for n in ("access", "keys", "paths", "tls"))
+    services, defaults = _table(doc, "services"), _table(doc, "defaults")
+    booth_port = _port(access.get("booth_port", 8443), "access.booth_port")
+    admin_port = _port(access.get("admin_port", 8444), "access.admin_port")
+    api = _listener(services, "api", "127.0.0.1:8000")
+    inference = _listener(services, "inference", "127.0.0.1:8001")
+    listeners = [("access.booth_port", booth_port), ("access.admin_port", admin_port)]
+    listeners += [("services.api", api.port), ("services.inference", inference.port)]
+
+    phase = _choice(deployment, "phase", "deployment.phase", "production", PHASES)
+    commissioning = _table(doc, "commissioning")
+    stubs = commissioning.get("stubs", [])
+    if (
+        not isinstance(stubs, list)
+        or any(s not in STUB_KINDS for s in stubs)
+        or len(set(stubs)) != len(stubs)
+    ):
+        raise ConfigError(f"commissioning.stubs: a list of {', '.join(STUB_KINDS)}, each at most once")
+    if stubs and phase == "production":
+        raise ConfigError(
+            "commissioning.stubs: stand-in servers are refused in the production phase; empty the list"
+        )
+    stub_ports = {
+        kind: _port(
+            _table(commissioning, "ports").get(kind, STUB_KINDS[kind][0]), f"commissioning.ports.{kind}"
+        )
+        for kind in stubs
+    }
+    listeners += [(f"commissioning.ports.{kind}", port) for kind, port in stub_ports.items()]
+    seen: dict[int, str] = {}
+    for name, port in listeners:
+        if port in seen:
+            raise ConfigError(f"{name} and {seen[port]} share a port; every listener needs its own")
+        seen[port] = name
+
+    model = _table(defaults, "model")
+    max_parallel = model.get("max_parallel", 64)
+    if isinstance(max_parallel, bool) or not isinstance(max_parallel, int) or not 1 <= max_parallel <= 256:
+        raise ConfigError("defaults.model.max_parallel: a number between 1 and 256")
+
+    def endpoint(section: str) -> Endpoint:
+        table = _table(defaults, section)
+        adapter = _choice(table, "adapter", f"defaults.{section}.adapter", "fake", ADAPTERS)
+        name = f"defaults.{section}.url"
+        return Endpoint(adapter, _url(_text(table, "url", name, ""), name, path_allowed=True))
+
+    if "kek_file" in keys:
+        kek_file = located(keys, "kek_file", "keys.kek_file", "")
+    else:
+        kek_file = located(keys, "kek_dir", "keys.kek_dir", "etc/keys") / "kek.bin"
+    base_url = _url(
+        _text(model, "base_url", "defaults.model.base_url", ""), "defaults.model.base_url", path_allowed=False
+    )
+    return Bootstrap(
+        path=path,
+        prefix=prefix,
+        env=_choice(deployment, "env", "deployment.env", "production", ENVS),
+        phase=phase,
+        dsn=_dsn(_text(_table(doc, "database"), "dsn", "database.dsn", "")),
+        scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
+        public_host=_text(access, "public_host", "access.public_host", ""),
+        booth_port=booth_port,
+        admin_port=admin_port,
+        api=api,
+        inference=inference,
+        kek_file=kek_file,
+        signing_key=located(keys, "signing_key", "keys.signing_key", "etc/keys/signing.pem"),
+        objects=located(_table(doc, "storage"), "objects", "storage.objects", "var/objects"),
+        knowledge=located(paths, "knowledge", "paths.knowledge", "knowledge/current"),
+        clips=located(paths, "clips", "paths.clips", "media/clips"),
+        run_dir=located(paths, "run", "paths.run", "var/run"),
+        log_dir=located(paths, "log", "paths.log", "var/log"),
+        secrets_file=located(_table(doc, "secrets"), "file", "secrets.file", "etc/secrets.env"),
+        tls_cert=located(tls, "cert", "tls.cert", "etc/tls/server.crt"),
+        tls_key=located(tls, "key", "tls.key", "etc/tls/server.key"),
+        model=Endpoint("http", base_url),
+        model_api_style=_choice(
+            model, "api_style", "defaults.model.api_style", "responses", tuple(API_STYLES)
+        ),
+        model_name=_text(model, "name", "defaults.model.name", "local-model"),
+        model_max_parallel=max_parallel,
+        stt=endpoint("stt"),
+        tts=endpoint("tts"),
+        appointments=endpoint("appointments"),
+        stubs=tuple(stubs),
+        stub_ports=stub_ports,
+    )
+
+
+def endpoints(cfg: Bootstrap) -> dict[str, Endpoint]:
+    """The four outside endpoints as the processes will use them at first start.
+
+    A stand-in server listed under ``commissioning.stubs`` fills an endpoint the file leaves empty; an
+    address typed in the file always wins.
+    """
+    out = {"model": cfg.model, "stt": cfg.stt, "tts": cfg.tts, "appointments": cfg.appointments}
+    for kind in cfg.stubs:
+        _, section, route = STUB_KINDS[kind]
+        if not out[section].url:
+            out[section] = Endpoint("http", f"http://127.0.0.1:{cfg.stub_ports[kind]}{route}")
+    return out
+
+
+def read_secrets(cfg: Bootstrap) -> dict[str, str]:
+    """The secrets file: ``NAME=value`` lines, owner-only. Values are never part of an error."""
+    path = cfg.secrets_file
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        raise ConfigError(
+            "secrets.file: the secrets file is missing or unreadable; create it with `onvizitctl keys init`"
+        ) from None
+    with os.fdopen(fd, encoding="utf-8") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o177:
+            raise ConfigError("secrets.file: the secrets file must be a regular file with mode 0600")
+        if info.st_uid != os.geteuid():
+            raise ConfigError("secrets.file: the secrets file must be owned by the user running onvizitctl")
+        out: dict[str, str] = {}
+        for number, raw in enumerate(handle.read().splitlines(), start=1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            match = _SECRET_LINE.match(line)
+            if not match or match.group(1) not in SECRET_NAMES:
+                raise ConfigError(
+                    f"secrets.file: line {number} is not NAME=value for one of {', '.join(SECRET_NAMES)}"
+                )
+            out[match.group(1)] = match.group(2)
+    return out
+
+
+def _need(secrets: Mapping[str, str], name: str) -> str:
+    value = secrets.get(name, "")
+    if not value:
+        raise ConfigError(f"secrets.file: {name} is not set; create it with `onvizitctl keys init`")
+    return value
+
+
+def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict[str, str]:
+    """The ``ONVIZIT_*`` variables of one process. Environment variables win over the bootstrap file in
+    every service, so what is rendered here is what the process runs with."""
+    if process.startswith("stub-") and process.removeprefix("stub-") in cfg.stubs:
+        return {}
+    if process not in PROCESS_NAMES:
+        raise ConfigError(f"unknown process {process!r}; choose one of {', '.join(PROCESS_NAMES)}")
+    if process.startswith("gateway-"):
+        return {
+            "ONVIZIT_CONFIG_FILE": str(cfg.path),
+            "ONVIZIT_GATEWAY_PANEL": process.removeprefix("gateway-"),
+            "ONVIZIT_GATEWAY_API_URL": cfg.api.url,
+        }
+    if process == "api":
+        env = {
+            "ONVIZIT_CONFIG_FILE": str(cfg.path),  # for the [api] table; everything below wins over it
+            "ONVIZIT_DEPLOYMENT": "onprem",
+            "ONVIZIT_ENV": cfg.env,
+            "ONVIZIT_DATABASE_URL": cfg.dsn,
+            "ONVIZIT_LOCAL_KEK_FILE": str(cfg.kek_file),
+            "ONVIZIT_LOCAL_SIGNING_KEY_FILE": str(cfg.signing_key),
+            "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
+            "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
+            "ONVIZIT_CLIPS_MANIFEST": str(cfg.knowledge / "content" / "clips" / "manifest.json"),
+            "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
+            # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
+            "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",
+            "ONVIZIT_INFERENCE_URL": cfg.inference.url,
+            "ONVIZIT_INFERENCE_TOKEN": _need(secrets, TOKEN_API),
+            "ONVIZIT_INTERNAL_TOKENS": f"inference={_need(secrets, TOKEN_INFERENCE)}",
+        }
+        if secrets.get("ONVIZIT_DATABASE_PASSWORD"):
+            env["ONVIZIT_DATABASE_PASSWORD"] = secrets["ONVIZIT_DATABASE_PASSWORD"]
+        return env
+    used = endpoints(cfg)
+    env = {
+        "ONVIZIT_DEPLOYMENT": "onprem",
+        "ONVIZIT_API_BASE_URL": cfg.api.url,
+        "ONVIZIT_INTERNAL_TOKEN": _need(secrets, TOKEN_INFERENCE),
+        "ONVIZIT_INTERNAL_TOKENS": f"api={_need(secrets, TOKEN_API)}",
+        "ONVIZIT_LLM_PROVIDER": API_STYLES[cfg.model_api_style],
+        "ONVIZIT_LLM_MODEL": cfg.model_name,
+        "ONVIZIT_LLM_MAX_PARALLEL": str(cfg.model_max_parallel),
+        "ONVIZIT_STT_ADAPTER": used["stt"].adapter,
+        "ONVIZIT_TTS_ADAPTER": used["tts"].adapter,
+        "ONVIZIT_CLIP_STORE": "fs",
+        "ONVIZIT_CLIP_FS_ROOT": str(cfg.clips),
+        "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
+    }
+    if used["model"].url:
+        env["ONVIZIT_LLM_BASE_URL"] = used["model"].url + "/v1"
+    for kind in ("stt", "tts"):
+        if used[kind].url:
+            env[f"ONVIZIT_{kind.upper()}_URL"] = used[kind].url
+    for name in ("ONVIZIT_LLM_API_KEY", "ONVIZIT_STT_API_KEY", "ONVIZIT_TTS_API_KEY"):
+        if secrets.get(name):
+            env[name] = secrets[name]
+    return env
+
+
+def format_env(env: Mapping[str, str]) -> str:
+    """``NAME=value`` lines, sorted, with every secret value replaced by ``<set>``."""
+    return "".join(f"{name}={REDACTED if name in SECRET_VARS else env[name]}\n" for name in sorted(env))

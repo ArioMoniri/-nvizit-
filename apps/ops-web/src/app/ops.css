@@ -399,6 +399,10 @@ body {
 }
 .ops-form input:focus-visible, .ops-form select:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 .ops-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+/* Research batch download: the controls sit above the records table; row checkboxes keep a 44 px target. */
+.ops-batch { margin-bottom: 16px; }
+.ops-batch h4 { margin: 0; }
+.ops-table input[type="checkbox"] { width: 20px; height: 20px; margin: 12px; }
 
 .ops-countdown { font-variant-numeric: tabular-nums; }
 

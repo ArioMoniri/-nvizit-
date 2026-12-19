@@ -998,6 +998,7 @@ ModelJob = Literal[
     "interpret",
     "list_name",
     "context_flags",
+    "red_check",
     "followup",
     "why",
     "summary",
@@ -1095,3 +1096,37 @@ class SecretBody(Strict):
     """A provider key typed in the panel. Write-only: it goes to OpenBao and nowhere else."""
 
     value: SecretStr = Field(min_length=8, max_length=4096)
+
+
+class LookupBody(Strict):
+    """``POST /booth/lookup``: the TC number only. Typed as a secret so that no validation error, log
+    line or repr can repeat it; shape and check digits are verified by ``onvizit_api.tc``."""
+
+    tc: SecretStr = Field(max_length=32)
+
+
+class LookupExisting(BaseModel):
+    status: Literal["in_progress", "filled"]
+    written_at: str | None
+    revision: int
+    parts: list[str]
+
+
+class LookupAppointment(BaseModel):
+    choice_id: str
+    display_name: str
+    sex: Literal["F", "M"] | None
+    age_years: int | None
+    department: str
+    doctor: str
+    date: str
+    time: str | None
+    existing: LookupExisting | None
+
+
+class LookupResponse(BaseModel):
+    """Never the TC, never a row id (docs/contracts/onprem-v1.md section 5.3)."""
+
+    lookup_id: uuid.UUID
+    expires_at: str
+    appointments: list[LookupAppointment]

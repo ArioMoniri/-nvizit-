@@ -1,0 +1,312 @@
+from __future__ import annotations
+
+import json
+import os
+import resource
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from conftest import SECRETS
+
+from onvizit_ctl import cli, config, health, keys, supervisor
+
+
+def run(capsys: pytest.CaptureFixture[str], *argv: str | Path) -> tuple[int, str, str]:
+    code = cli.main([str(a) for a in argv])
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def test_env_prints_the_redacted_environment(tree, capsys) -> None:
+    path = tree()
+    code, out, _ = run(capsys, "--config", path, "env", "api")
+    assert code == 0
+    assert f"ONVIZIT_CONFIG_FILE={path}\n" in out
+    assert "ONVIZIT_DATABASE_PASSWORD=<set>\n" in out
+    for value in SECRETS.values():
+        assert value not in out
+
+
+def test_config_file_from_the_environment(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ONVIZIT_CONFIG_FILE", str(tree()))
+    assert run(capsys, "env", "gateway-booth")[0] == 0
+
+
+def test_config_check_and_mistakes_exit_2(tree, capsys, tmp_path: Path) -> None:
+    path = tree()
+    code, out, _ = run(capsys, "--config", path, "config", "check")
+    assert (code, out.splitlines()[0]) == (0, "config: ok (commissioning)")
+    assert "api" in out and "gateway-admin" in out
+    code, _, err = run(capsys, "--config", tmp_path / "missing.toml", "env", "api")
+    assert code == 2 and err.startswith("onvizitctl: ")
+    code, _, err = run(capsys, "--config", path, "env", "metrics")
+    assert code == 2 and "unknown process" in err
+
+
+def test_no_command_takes_a_secret_as_an_argument() -> None:
+    """Secrets come from a prompt or a file: no option anywhere is named like a secret value."""
+    parser = cli.build_parser()
+
+    def options(p) -> list[str]:
+        found = []
+        for action in p._actions:
+            found += list(action.option_strings) + ([action.dest] if not action.option_strings else [])
+            for sub in (
+                (getattr(action, "choices", None) or {}).values()
+                if hasattr(action, "choices") and isinstance(action.choices, dict)
+                else ()
+            ):
+                found += options(sub)
+        return found
+
+    names = options(parser)
+    assert "--from-file" in names and "--passphrase-file" in names
+    for name in names:
+        assert not any(word in name.lower() for word in ("password", "token", "secret-value")), name
+        assert name.lower() not in ("--passphrase", "--value", "--key", "value")
+
+
+def test_secrets_set_reads_a_file_or_a_prompt(
+    tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    source = tmp_path / "pw"
+    source.write_text("from-file-canary\n")
+    code, out, err = run(
+        capsys, "--config", path, "secrets", "set", "ONVIZIT_DATABASE_PASSWORD", "--from-file", source
+    )
+    assert code == 0 and "from-file-canary" not in out + err
+    assert config.read_secrets(config.load(path))["ONVIZIT_DATABASE_PASSWORD"] == source.read_text().strip()
+    monkeypatch.setattr("getpass.getpass", lambda _prompt="": "from-prompt-canary")
+    code, out, err = run(capsys, "--config", path, "secrets", "set", "ONVIZIT_LLM_API_KEY")
+    assert code == 0 and "from-prompt-canary" not in out + err
+    assert config.read_secrets(config.load(path))["ONVIZIT_LLM_API_KEY"] == "from-prompt-canary"
+
+
+def test_keys_init_check_export(tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree(secrets=False)
+    code, _, err = run(capsys, "--config", path, "keys", "check")
+    assert code == 1 and "keys.kek_file: key_file_missing" in err
+    code, out, _ = run(capsys, "--config", path, "keys", "init")
+    assert code == 0 and "created keys.kek_file" in out
+    cfg = config.load(path)
+    for value in config.read_secrets(cfg).values():
+        assert value not in out
+    assert run(capsys, "--config", path, "keys", "check")[0] == 0
+    phrase = tmp_path / "phrase"
+    phrase.write_text("correct horse battery\n")
+    out_file = tmp_path / "escrow.json"
+    code, out, _ = run(
+        capsys, "--config", path, "keys", "export", "--to", out_file, "--passphrase-file", phrase
+    )
+    assert code == 0 and "correct horse" not in out
+    assert keys.read_export(out_file, "correct horse battery")["kek.bin"] == cfg.kek_file.read_bytes()
+    answers = iter(["typed passphrase 1", "typed passphrase 2"])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt="": next(answers))
+    code, _, err = run(capsys, "--config", path, "keys", "export", "--to", tmp_path / "other.json")
+    assert code == 2 and "do not match" in err
+
+
+def test_verify_exit_codes_and_json(tree, capsys) -> None:
+    path = tree()
+    code, out, _ = run(capsys, "--config", path, "verify")
+    assert code == 0 and out.startswith("verify: ok")
+    cfg = config.load(path)
+    (cfg.clips / "aa11.mp3").unlink()
+    code, out, _ = run(capsys, "--config", path, "verify", "--json")
+    assert code == 1
+    doc = json.loads(out)
+    assert doc["ok"] is False and doc["findings"] == [
+        {"code": "clip_missing", "path": "aa11.mp3", "severity": "error"}
+    ]
+    code, out, _ = run(capsys, "--config", path, "verify")
+    assert code == 1 and "error clip_missing aa11.mp3" in out
+
+
+def test_knowledge_manifest_writes_the_index(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "k"
+    (root / "content/packs").mkdir(parents=True)
+    (root / "content/packs/a.yaml").write_text("id: a\n")
+    code, out, _ = run(capsys, "knowledge", "manifest", root, "--pack-revision", "20")
+    assert code == 0
+    doc = json.loads((root / "KNOWLEDGE.json").read_text())
+    assert doc["pack_revision"] == "20" and out.strip() == doc["knowledge_hash"]
+
+
+def test_health_json_and_exit_code(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree()
+    report = {
+        "schema": "onvizit.health/1",
+        "phase": "commissioning",
+        "status": "fail",
+        "generated_at": "x",
+        "checks": [],
+    }
+    monkeypatch.setattr(health, "collect", lambda cfg, **_: report)
+    code, out, _ = run(capsys, "--config", path, "health", "--json")
+    assert code == 1 and json.loads(out) == report
+    report["status"] = "warn"
+    code, out, _ = run(capsys, "--config", path, "health")
+    assert code == 0 and out.startswith("health: warn")
+
+
+def test_selfcheck_runs_every_part_and_says_what_is_not_run(
+    tree, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    keys.init(config.load(path))
+    ok = {
+        "schema": "onvizit.health/1",
+        "phase": "commissioning",
+        "status": "ok",
+        "generated_at": "x",
+        "checks": [],
+    }
+    monkeypatch.setattr(health, "collect", lambda cfg, **_: ok)
+    code, out, _ = run(capsys, "--config", path, "selfcheck", "--json")
+    doc = json.loads(out)
+    assert code == 0
+    assert [p["name"] for p in doc["parts"]] == ["config", "keys", "knowledge", "health", "lanes"]
+    assert doc["parts"][-1] == {"name": "lanes", "status": "not_run", "code": "no_eval_runner"}
+    assert doc["status"] == "ok"
+    config.load(path).kek_file.chmod(0o644)
+    code, out, _ = run(capsys, "--config", path, "selfcheck")
+    assert code == 1 and "fail keys" in out
+
+
+def test_exec_replaces_the_process_with_the_rendered_environment(
+    tree, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    seen: dict[str, object] = {}
+
+    def fake_execve(program: str, argv: list[str], env: dict[str, str]) -> None:
+        seen.update(program=program, argv=argv, env=env, core=resource.getrlimit(resource.RLIMIT_CORE)[0])
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execve", fake_execve)
+    monkeypatch.setenv("ONVIZIT_LEAK_CANARY", "from-parent")
+    with pytest.raises(SystemExit):
+        cli.main(["--config", str(path), "exec", "gateway-admin"])
+    assert seen["program"] == sys.executable
+    assert seen["argv"][1:] == ["-m", "onvizit_gateway.app", "--panel", "admin"]
+    assert seen["env"]["ONVIZIT_GATEWAY_PANEL"] == "admin"
+    assert "ONVIZIT_LEAK_CANARY" not in seen["env"] and "PATH" in seen["env"]
+    assert seen["core"] == 0
+
+
+def test_status_stop_restart_without_a_running_stack(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree()
+    monkeypatch.setattr(cli.systemd, "available", lambda **_: False)
+    code, out, _ = run(capsys, "--config", path, "status")
+    assert code == 3 and "not running" in out
+    assert run(capsys, "--config", path, "stop")[0] == 3
+    code, _, err = run(capsys, "--config", path, "restart", "api")
+    assert code == 3 and "not running" in err
+    code, _, err = run(capsys, "--config", path, "restart", "metrics")
+    assert code == 2 and "unknown process" in err
+
+
+def test_restart_goes_to_systemd_when_no_supervisor_runs(
+    tree, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli.systemd, "available", lambda **_: True)
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert run(capsys, "--config", path, "restart", "gateway-booth")[0] == 0
+    assert calls == [["systemctl", "restart", "onvizit-gateway-booth.service"]]
+
+
+def test_systemd_render_writes_units(tree, capsys, tmp_path: Path) -> None:
+    path = tree()
+    out_dir = tmp_path / "units"
+    code, out, _ = run(
+        capsys, "--config", path, "systemd", "render", "--out", out_dir, "--service-user", "onvizit"
+    )
+    assert code == 0
+    assert sorted(p.name for p in out_dir.iterdir()) == [
+        "onvizit-api.service", "onvizit-gateway-admin.service", "onvizit-gateway-booth.service",
+        "onvizit-inference.service", "onvizit.target",
+    ]  # fmt: skip
+    assert "User=onvizit" in (out_dir / "onvizit-api.service").read_text()
+    assert "systemctl" in out  # the next step is printed, not run
+
+
+def test_admin_and_device_commands_run_the_api_tool_with_the_api_environment(
+    tree, capsys, monkeypatch
+) -> None:
+    path = tree()
+    calls: list[tuple[list[str], dict[str, str]]] = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: calls.append((argv, env)) or 0)
+    assert run(capsys, "--config", path, "admin", "create-first", "--username", "ops-admin-1")[0] == 0
+    assert run(capsys, "--config", path, "device", "add", "--label", "kiosk-1")[0] == 0
+    assert run(capsys, "--config", path, "migrate")[0] == 0
+    (argv, env), (argv2, _), (argv3, _) = calls
+    assert argv[0] == sys.executable and argv[-3:] == ["create-first-admin", "--username", "ops-admin-1"]
+    assert env["ONVIZIT_DATABASE_PASSWORD"] == SECRETS["ONVIZIT_DATABASE_PASSWORD"]
+    assert env["ONVIZIT_DEPLOYMENT"] == "onprem"
+    assert argv2[-3:] == ["device-add", "--label", "kiosk-1"]
+    assert argv3[1:] == ["-m", "onvizit_api.migrate"]
+
+
+def test_run_refuses_stand_ins_that_are_not_installed(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree(stubs=("model",))
+    monkeypatch.setattr(cli, "_module_installed", lambda name: name != "onvizit_devtools")
+    code, _, err = run(capsys, "--config", path, "run")
+    assert code == 2 and "onvizit_devtools" in err
+
+
+def test_run_and_control_commands_end_to_end(tree, tmp_path: Path) -> None:
+    """`run` as a real process with stand-in commands: status, restart and stop reach it."""
+    path = tree()
+    cfg = config.load(path)
+    keys.init(cfg)
+    script = f"""
+import dataclasses, sys, time
+from onvizit_ctl import cli, processes
+real = processes.table
+def table(cfg, python=sys.executable):
+    return tuple(
+        dataclasses.replace(s, argv=(sys.executable, "-c", "import time; time.sleep(120)"))
+        for s in real(cfg, python)
+    )
+processes.table = table
+cli.READY_PROBE = False
+raise SystemExit(cli.main(["--config", {str(path)!r}, "run"]))
+"""
+    proc = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", script], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT
+    )
+    try:
+        from test_supervisor import wait_for
+
+        def all_running() -> bool:
+            state = supervisor.status(cfg.run_dir) or {"processes": {}}
+            return len(state["processes"]) == 4 and all(
+                p["state"] == "running" for p in state["processes"].values()
+            )
+
+        wait_for(all_running, timeout=20)
+        first = supervisor.status(cfg.run_dir)["processes"]
+        base = [sys.executable, "-m", "onvizit_ctl", "--config", str(path)]
+        status = subprocess.run([*base, "status", "--json"], capture_output=True, text=True, check=False)  # noqa: S603
+        assert status.returncode == 0 and set(json.loads(status.stdout)["processes"]) == set(first)
+        assert subprocess.run([*base, "restart", "gateway-booth"], check=False).returncode == 0  # noqa: S603
+        wait_for(
+            lambda: (
+                all_running()
+                and supervisor.status(cfg.run_dir)["processes"]["gateway-booth"]["pid"]
+                != first["gateway-booth"]["pid"]
+            )
+        )
+        assert supervisor.status(cfg.run_dir)["processes"]["api"]["pid"] == first["api"]["pid"]
+        assert subprocess.run([*base, "stop"], check=False).returncode == 0  # noqa: S603
+        assert proc.wait(timeout=30) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    assert supervisor.status(cfg.run_dir) is None

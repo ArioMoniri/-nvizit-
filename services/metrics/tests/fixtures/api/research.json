@@ -5,6 +5,7 @@
     "research_available": true,
     "ethics_approval_ref_set": true,
     "retention_days": 365,
+    "batch_max_records": 200,
     "active_consents": 2,
     "totals": {"records": 2, "with_audio": 1, "with_passage": 1},
     "by_day": [{"day": "2026-12-08", "count": 1}, {"day": "2026-12-09", "count": 1}],

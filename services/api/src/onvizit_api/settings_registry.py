@@ -1,0 +1,901 @@
+"""The runtime settings registry: every value that can change after the move, as one typed key.
+
+A key has a type, bounds (a JSON-schema fragment, the same one as in
+``docs/contracts/schemas/runtime-settings.schema.json``), a default, the admin page it is edited on, when a
+change takes effect and the process that applies it. The contract document (section 8), that schema and
+this module list the same keys; ``tests/test_settings_registry.py`` fails when they differ. Values live in
+``runtime_settings`` (:mod:`onvizit_api.settings_store`); a key with no row has its default.
+
+Secrets are not settings (:data:`SECRET_NAMES`): they are write-only and never pass through here.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+API, INFERENCE, GATEWAY, BOOTH = "api", "inference", "gateway", "booth"
+#: The process that reads a key and acts on it.
+PROCESSES = (API, INFERENCE, GATEWAY, BOOTH)
+LIVE = "live"
+GATEWAY_RESTART = "gateway restart"
+API_RESTART = "api restart, automatic rollback"
+TAKES_EFFECT = (LIVE, GATEWAY_RESTART, API_RESTART)
+
+#: Write-only values kept outside the settings table (contract section 9).
+SECRET_NAMES = (
+    "database.password",
+    "model.api_key",
+    "stt.api_key",
+    "tts.api_key",
+    "appointments.api_key",
+    "mascot.generator_key",
+)
+#: The only placeholder a spoken line may carry.
+COLLEAGUE_PLACEHOLDER = "{colleague_name}"
+_PLACEHOLDER = re.compile(r"[{}]")
+
+
+class SettingRefused(Exception):
+    """``code`` is ``unknown_key`` or ``out_of_bounds``; ``key`` names the setting, never its value."""
+
+    def __init__(self, code: str, key: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.key = key
+
+
+@dataclass(frozen=True)
+class Spec:
+    key: str
+    type: str
+    bounds: str
+    page: str
+    takes_effect: str
+    applied_by: str
+    schema: dict[str, Any]
+
+    @property
+    def default(self) -> Any:
+        return _copy(self.schema["default"])
+
+    def public(self) -> dict[str, Any]:
+        """What the admin panel builds a field from."""
+        return {
+            "key": self.key,
+            "type": self.type,
+            "bounds": self.bounds,
+            "default": self.default,
+            "page": self.page,
+            "takes_effect": self.takes_effect,
+            "applied_by": self.applied_by,
+        }
+
+
+def _copy(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_copy(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _copy(v) for k, v in value.items()}
+    return value
+
+
+def _spec(
+    key: str, type_: str, bounds: str, page: str, takes_effect: str, applied_by: str, schema: dict[str, Any]
+) -> Spec:
+    return Spec(key, type_, bounds, page, takes_effect, applied_by, schema)
+
+
+#: The host's introduction as the owner approved it (decision 45). The third line waits for the name.
+_INTRO_LINES = (
+    "Merhaba, hoş geldiniz! Ben Viva.",
+    "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; "
+    "doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+    "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, "
+    "şaşırmayın. Hazırsanız başlayalım mı?",
+)
+
+_SPECS = (
+    _spec(
+        "access.public_host",
+        "string",
+        "IPv4 address or host name, ≤ 253 chars; empty = address detected at install",
+        "Access",
+        "gateway restart",
+        GATEWAY,
+        {"type": "string", "maxLength": 253, "default": ""},
+    ),
+    _spec(
+        "access.scheme",
+        "enum",
+        "one of `https`, `http`",
+        "Access",
+        "gateway restart",
+        GATEWAY,
+        {"enum": ["https", "http"], "default": "https"},
+    ),
+    _spec(
+        "access.booth_port",
+        "integer",
+        "1024–65535, differs from `access.admin_port`",
+        "Access",
+        "gateway restart",
+        GATEWAY,
+        {"type": "integer", "minimum": 1024, "maximum": 65535, "default": 8443},
+    ),
+    _spec(
+        "access.admin_port",
+        "integer",
+        "1024–65535, differs from `access.booth_port`",
+        "Access",
+        "gateway restart",
+        GATEWAY,
+        {"type": "integer", "minimum": 1024, "maximum": 65535, "default": 8444},
+    ),
+    _spec(
+        "database.host",
+        "string",
+        "host name or address, 1–253 chars",
+        "Database",
+        "api restart, automatic rollback",
+        API,
+        {"type": "string", "minLength": 1, "maxLength": 253, "default": "127.0.0.1"},
+    ),
+    _spec(
+        "database.port",
+        "integer",
+        "1–65535",
+        "Database",
+        "api restart, automatic rollback",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 65535, "default": 5432},
+    ),
+    _spec(
+        "database.name",
+        "string",
+        "PostgreSQL identifier, ≤ 63 chars",
+        "Database",
+        "api restart, automatic rollback",
+        API,
+        {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "default": "onvizit"},
+    ),
+    _spec(
+        "database.user",
+        "string",
+        "PostgreSQL identifier, ≤ 63 chars",
+        "Database",
+        "api restart, automatic rollback",
+        API,
+        {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$", "default": "onvizit"},
+    ),
+    _spec(
+        "model.base_url",
+        "string",
+        "`http(s)` URL without path, loopback or private address; ≤ 2048 chars",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+            "default": "http://127.0.0.1:8790",
+        },
+    ),
+    _spec(
+        "model.api_style",
+        "enum",
+        "one of `responses`, `chat_completions`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["responses", "chat_completions"], "default": "responses"},
+    ),
+    _spec(
+        "model.name",
+        "string",
+        "1–128 chars, sent as `model`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 128, "default": "local-model"},
+    ),
+    _spec(
+        "model.max_parallel",
+        "integer",
+        "1–256",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1, "maximum": 256, "default": 64},
+    ),
+    _spec(
+        "model.background_reserve",
+        "integer",
+        "0–64, below `model.max_parallel`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 64, "default": 16},
+    ),
+    _spec(
+        "model.timeout_ms.interactive",
+        "integer",
+        "500–60000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 500, "maximum": 60000, "default": 8000},
+    ),
+    _spec(
+        "model.timeout_ms.background",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 20000},
+    ),
+    _spec(
+        "model.retries.interactive",
+        "integer",
+        "0–3",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 3, "default": 1},
+    ),
+    _spec(
+        "model.retries.background",
+        "integer",
+        "0–3",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 3, "default": 2},
+    ),
+    _spec(
+        "model.queue_timeout_ms.interactive",
+        "integer",
+        "100–60000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 100, "maximum": 60000, "default": 1500},
+    ),
+    _spec(
+        "model.queue_timeout_ms.background",
+        "integer",
+        "100–60000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 100, "maximum": 60000, "default": 30000},
+    ),
+    _spec(
+        "model.breaker.failures",
+        "integer",
+        "1–50",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
+    ),
+    _spec(
+        "model.breaker.open_s",
+        "integer",
+        "1–300",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1, "maximum": 300, "default": 15},
+    ),
+    _spec(
+        "stt.adapter",
+        "enum",
+        "one of `fake`, `http`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"enum": ["fake", "http"], "default": "fake"},
+    ),
+    _spec(
+        "stt.url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = not set",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "stt.mode",
+        "enum",
+        "one of `buffered`, `streaming`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"enum": ["buffered", "streaming"], "default": "buffered"},
+    ),
+    _spec(
+        "stt.timeout_ms",
+        "integer",
+        "500–30000",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 500, "maximum": 30000, "default": 8000},
+    ),
+    _spec(
+        "stt.silence_commit_ms",
+        "integer",
+        "300–2000",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
+    ),
+    _spec(
+        "tts.adapter",
+        "enum",
+        "one of `fake`, `http`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"enum": ["fake", "http"], "default": "fake"},
+    ),
+    _spec(
+        "tts.url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = not set",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "tts.voice",
+        "string",
+        "1–64 chars, sent as `voice`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
+    ),
+    _spec(
+        "tts.format",
+        "enum",
+        "one of `mp3`, `wav`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"enum": ["mp3", "wav"], "default": "mp3"},
+    ),
+    _spec(
+        "tts.timeout_ms",
+        "integer",
+        "500–30000",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 500, "maximum": 30000, "default": 4000},
+    ),
+    _spec(
+        "tts.live_deadline_ms",
+        "integer",
+        "300–10000",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 300, "maximum": 10000, "default": 2500},
+    ),
+    _spec(
+        "voice.rate_default",
+        "number",
+        "0.5–2.0, between `voice.rate_min` and `voice.rate_max`",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.2},
+    ),
+    _spec(
+        "voice.rate_min",
+        "number",
+        "0.5–2.0, not above `voice.rate_default`",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 0.8},
+    ),
+    _spec(
+        "voice.rate_max",
+        "number",
+        "0.5–2.0, not below `voice.rate_default`",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.6},
+    ),
+    _spec(
+        "voice.rate_step",
+        "number",
+        "0.05–0.25",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.05, "maximum": 0.25, "default": 0.1},
+    ),
+    _spec(
+        "voice.barge_in",
+        "boolean",
+        "true or false",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "appointments.adapter",
+        "enum",
+        "one of `fake`, `http`",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"enum": ["fake", "http"], "default": "fake"},
+    ),
+    _spec(
+        "appointments.url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = not set",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "appointments.timeout_ms",
+        "integer",
+        "500–30000",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "integer", "minimum": 500, "maximum": 30000, "default": 5000},
+    ),
+    _spec(
+        "appointments.field_map",
+        "object",
+        "object, canonical field path → service field path, ≤ 64 entries",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "object", "additionalProperties": {"type": "string"}, "maxProperties": 64, "default": {}},
+    ),
+    _spec(
+        "lookup.ticket_ttl_s",
+        "integer",
+        "60–3600",
+        "Settings › Limits",
+        "live",
+        API,
+        {"type": "integer", "minimum": 60, "maximum": 3600, "default": 600},
+    ),
+    _spec(
+        "lookup.rate_per_kiosk_per_min",
+        "integer",
+        "1–60",
+        "Settings › Limits",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 60, "default": 5},
+    ),
+    _spec(
+        "lookup.rate_per_kiosk_per_hour",
+        "integer",
+        "1–1000",
+        "Settings › Limits",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
+    ),
+    _spec(
+        "lookup.rate_global_per_min",
+        "integer",
+        "1–10000",
+        "Settings › Limits",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 10000, "default": 120},
+    ),
+    _spec(
+        "previsit.retention_days",
+        "integer or null",
+        "30–36500, or null = rows are kept",
+        "Settings › Limits",
+        "live",
+        API,
+        {"type": ["integer", "null"], "minimum": 30, "maximum": 36500, "default": None},
+    ),
+    _spec(
+        "followup.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "followup.max_per_session",
+        "integer",
+        "0–10",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "integer", "minimum": 0, "maximum": 10, "default": 3},
+    ),
+    _spec(
+        "followup.deadline_ms",
+        "integer",
+        "500–10000",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "integer", "minimum": 500, "maximum": 10000, "default": 2500},
+    ),
+    _spec(
+        "icd.enabled",
+        "boolean",
+        "true or false; true only with tables present and a passed self-check",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "icd.seats",
+        "integer",
+        "3–9",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 3, "maximum": 9, "default": 3},
+    ),
+    _spec(
+        "icd.quorum",
+        "integer",
+        "2–9, not above `icd.seats`",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 2, "maximum": 9, "default": 2},
+    ),
+    _spec(
+        "icd.max_suggestions",
+        "integer",
+        "1–3 per code system",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1, "maximum": 3, "default": 3},
+    ),
+    _spec(
+        "guard.judge_votes",
+        "enum",
+        "one of `0`, `3`, `5`",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"enum": [0, 3, 5], "default": 3},
+    ),
+    _spec(
+        "research.enabled",
+        "boolean",
+        "true or false; true only with `research.retention_days` set",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "research.retention_days",
+        "integer or null",
+        "1–3650, or null = not decided",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": ["integer", "null"], "minimum": 1, "maximum": 3650, "default": None},
+    ),
+    _spec(
+        "mascot.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "mascot.generator_url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = not set",
+        "Settings › Features",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "host.intro_lines",
+        "list",
+        "1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder",
+        "Settings › Host and colleague",
+        "live",
+        BOOTH,
+        {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {"type": "string", "minLength": 1, "maxLength": 400, "pattern": "^[^<>\\r\\n]*$"},
+            "default": list(_INTRO_LINES),
+        },
+    ),
+    _spec(
+        "colleague.name",
+        "string",
+        "≤ 40 chars, no line break; empty = not named",
+        "Settings › Host and colleague",
+        "live",
+        BOOTH,
+        {"type": "string", "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vida"},
+    ),
+    _spec(
+        "colleague.mode",
+        "enum",
+        "one of `video`, `voice_only`, `off`",
+        "Settings › Host and colleague",
+        "live",
+        BOOTH,
+        {"enum": ["video", "voice_only", "off"], "default": "voice_only"},
+    ),
+    _spec(
+        "colleague.handover_line",
+        "string",
+        "1–200 chars, one line",
+        "Settings › Host and colleague",
+        "live",
+        BOOTH,
+        {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^{}<>\\r\\n]*$",
+            "default": "Meslektaşımın size bir sorusu var.",
+        },
+    ),
+    _spec(
+        "colleague.return_line",
+        "string",
+        "1–200 chars, one line",
+        "Settings › Host and colleague",
+        "live",
+        BOOTH,
+        {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^{}<>\\r\\n]*$",
+            "default": "Teşekkürler, not aldım. Devam edelim.",
+        },
+    ),
+    _spec(
+        "mascot.clips_enabled",
+        "boolean",
+        "true or false",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "pen_sound.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "pen_sound.volume",
+        "number",
+        "0.0–1.0",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.15},
+    ),
+)
+REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
+#: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
+URL_KEYS = frozenset({"model.base_url", "stt.url", "tts.url", "appointments.url", "mascot.generator_url"})
+#: Keys a restart applies. They are mirrored into the bootstrap file, so the table alone cannot change them.
+RESTART_KEYS = frozenset(k for k, s in REGISTRY.items() if s.takes_effect != LIVE)
+#: What the booth screen may read (no address, no limit, nothing about the model).
+BOOTH_KEYS = frozenset(k for k, s in REGISTRY.items() if s.applied_by == BOOTH)
+
+
+def defaults() -> dict[str, Any]:
+    return {key: spec.default for key, spec in REGISTRY.items()}
+
+
+def unregistered(names: Iterable[str]) -> set[str]:
+    """Of ``names`` (configuration fields marked changeable), those with no registry key or secret name."""
+    return set(names) - set(REGISTRY) - set(SECRET_NAMES)
+
+
+# --- one value ----------------------------------------------------------------------------------------
+
+_TYPES: dict[str, tuple[type, ...]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "object": (dict,),
+    "array": (list,),
+    "null": (type(None),),
+}
+
+
+def _is(value: Any, name: str) -> bool:
+    if isinstance(value, bool):  # in Python a boolean is an integer; in a setting it never is
+        return name == "boolean"
+    if name == "number" and isinstance(value, float):
+        return value == value and abs(value) != float("inf")
+    return isinstance(value, _TYPES[name])
+
+
+def _fits(value: Any, schema: Mapping[str, Any]) -> bool:
+    """``value`` against the keywords the settings schema uses. Not a general JSON-schema validator."""
+    if "enum" in schema:
+        return not isinstance(value, bool) and any(
+            value == option and type(value) is type(option) for option in schema["enum"]
+        )
+    names = schema.get("type", [])
+    names = [names] if isinstance(names, str) else list(names)
+    if names and not any(_is(value, name) for name in names):
+        return False
+    if value is None:
+        return True
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return schema.get("minimum", value) <= value <= schema.get("maximum", value)
+    if isinstance(value, str):
+        if not schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", len(value)):
+            return False
+        return "pattern" not in schema or re.search(schema["pattern"], value) is not None
+    if isinstance(value, list):
+        if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", len(value)):
+            return False
+        return all(_fits(item, schema.get("items", {})) for item in value)
+    if isinstance(value, dict):
+        if len(value) > schema.get("maxProperties", len(value)):
+            return False
+        extra = schema.get("additionalProperties", {})
+        return all(isinstance(k, str) and _fits(v, extra) for k, v in value.items())
+    return True
+
+
+def on_pod_network(url: str) -> bool:
+    """An ``http(s)`` address on loopback or a private range, with no user name or password in it.
+    The empty string (not set) passes. A typing mistake cannot send patient text off the pod."""
+    if url == "":
+        return True
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        parts.port  # noqa: B018 - raises on a port that is not a number
+    except ValueError:
+        return False
+    if parts.scheme not in {"http", "https"} or not host or parts.username or parts.password:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
+
+
+def host_of(url: str) -> str:
+    """Host and port of an address: what an audit row and a log line may carry."""
+    try:
+        return urlsplit(url).netloc.rsplit("@", 1)[-1]
+    except ValueError:
+        return ""
+
+
+def audit_value(key: str, value: Any) -> Any:
+    return host_of(value) if key in URL_KEYS and isinstance(value, str) else value
+
+
+# --- rules that span keys -----------------------------------------------------------------------------
+
+
+def _broken_rules(v: Mapping[str, Any]) -> list[str]:
+    broken = []
+    if not v["voice.rate_min"] <= v["voice.rate_default"] <= v["voice.rate_max"]:
+        broken.append("voice.rate")
+    if v["model.background_reserve"] >= v["model.max_parallel"]:
+        broken.append("model.background_reserve")
+    if v["icd.quorum"] > v["icd.seats"]:
+        broken.append("icd.quorum")
+    if v["access.booth_port"] == v["access.admin_port"]:
+        broken.append("access.ports")
+    if v["research.enabled"] and v["research.retention_days"] is None:
+        broken.append("research.retention_days")
+    for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
+        lines = v[key] if isinstance(v[key], list) else [v[key]]
+        if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):
+            broken.append(key)
+    return broken
+
+
+def check_rules(values: Mapping[str, Any]) -> None:
+    broken = _broken_rules(values)
+    if broken:
+        raise SettingRefused("out_of_bounds", broken[0])
+
+
+def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, rules: bool = True) -> Any:
+    """``value`` when it may be stored under ``key``; :class:`SettingRefused` otherwise.
+
+    ``current`` is every value as it stands now (defaults when omitted): with ``rules`` the new value must
+    also keep the rules that span keys, so a refused change leaves a valid whole behind."""
+    spec = REGISTRY.get(key)
+    if spec is None:
+        raise SettingRefused("unknown_key", key)
+    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value)):
+        raise SettingRefused("out_of_bounds", key)
+    if rules:
+        merged = {**defaults(), **(current or {}), key: value}
+        if _broken_rules(merged):
+            raise SettingRefused("out_of_bounds", key)
+    return value
+
+
+# --- what the booth screen reads ----------------------------------------------------------------------
+
+
+def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
+    """The host, colleague, voice, mascot and pen-sound settings as the booth uses them.
+
+    A line that introduces the colleague is left out while the colleague has no name or is switched off,
+    so the host never speaks a sentence with a gap in it."""
+    name = str(values["colleague.name"]).strip()
+    mode = values["colleague.mode"]
+    with_colleague = bool(name) and mode != "off"
+    intro = [
+        line.replace(COLLEAGUE_PLACEHOLDER, name)
+        for line in values["host.intro_lines"]
+        if with_colleague or COLLEAGUE_PLACEHOLDER not in line
+    ]
+
+    def group(prefix: str) -> dict[str, Any]:
+        return {
+            k.split(".", 1)[1]: _copy(values[k]) for k in sorted(BOOTH_KEYS) if k.startswith(prefix + ".")
+        }
+
+    return {
+        "host": {"intro_lines": intro},
+        "colleague": group("colleague")
+        | {
+            "handover_line": values["colleague.handover_line"].replace(COLLEAGUE_PLACEHOLDER, name),
+            "return_line": values["colleague.return_line"].replace(COLLEAGUE_PLACEHOLDER, name),
+        },
+        "voice": group("voice"),
+        "mascot": group("mascot"),
+        "pen_sound": group("pen_sound"),
+    }

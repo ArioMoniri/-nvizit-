@@ -473,3 +473,28 @@ class LookupTicket(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RuntimeSetting(Base):
+    """One changed runtime setting (``settings_registry``). A key with no row has its default. No secrets."""
+
+    __tablename__ = "runtime_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    # The number of the change that wrote this value; one counter for the whole table.
+    version: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class RuntimeSettingChange(Base):
+    """Write-once history of ``runtime_settings``: one row per change, numbered without gaps."""
+
+    __tablename__ = "runtime_settings_history"
+    version: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    old_value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    new_value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    forced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    changed_by: Mapped[str] = mapped_column(String(128), nullable=False)

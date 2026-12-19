@@ -54,11 +54,36 @@ async function fetchOrThrow(url: string, accept: string): Promise<Response> {
 const asError = (e: unknown): OpsError =>
   typeof e === "object" && e !== null && "message" in e ? (e as OpsError) : { code: "network", message: "Bağlantı kurulamadı.", retryable: true };
 
+/** What a batch download asks for: chosen records, or every record created in a span of days. */
+type BatchSelection = { research_ids: string[] } | { date_from: string; date_to: string };
+type BatchState = { state: "idle" } | { state: "loading" } | { state: "done"; name: string } | { state: "error"; error: OpsError };
+const DEFAULT_BATCH_LIMIT = 200;
+
+function archiveName(r: Response): string {
+  const m = /filename="([A-Za-z0-9._-]+\.zip)"/.exec(r.headers.get("content-disposition") ?? "");
+  return m?.[1] ?? "onvizit-arastirma.zip";
+}
+
+/** Hands a fetched archive to the browser's download. */
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export function ResearchScreen() {
   const research = useOps<Research>("research");
   const d = research.status === "ready" ? research.data.data : null;
   const [reading, setReading] = useState<Reading | null>(null);
   const [playing, setPlaying] = useState<Playing | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [batch, setBatch] = useState<BatchState>({ state: "idle" });
 
   useEffect(() => () => {
     if (playing?.url) URL.revokeObjectURL(playing.url);
@@ -83,6 +108,85 @@ export function ResearchScreen() {
       setPlaying({ id, clip, error: asError(e) });
     }
   };
+
+  // Batch download: one request, one archive, one audit entry (services/api lists what was included).
+  const limit = d?.batch_max_records ?? DEFAULT_BATCH_LIMIT;
+  const listed = d?.items.filter((i) => i.status === "complete").map((i) => i.research_id) ?? [];
+  const chosen = listed.filter((id) => selected.has(id));
+  const overLimit = chosen.length > limit;
+  const rangeBackwards = range.from !== "" && range.to !== "" && range.to < range.from;
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const download = async (selection: BatchSelection) => {
+    setBatch({ state: "loading" });
+    try {
+      const r = await fetch(opsUrl("research/batch"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/zip, application/json" },
+        body: JSON.stringify(selection),
+        cache: "no-store",
+        ...opsCredentials(),
+      });
+      if (r.status === 401) {
+        goToLogin();
+        return;
+      }
+      if (!r.ok) throw await readError(r);
+      const name = archiveName(r);
+      saveBlob(await r.blob(), name);
+      setBatch({ state: "done", name });
+    } catch (e) {
+      setBatch({ state: "error", error: asError(e) });
+    }
+  };
+  const batchControls = (
+    <div className="ops-form ops-batch" role="group" aria-labelledby="toplu-indirme">
+      <h4 id="toplu-indirme">Toplu indirme</h4>
+      <p className="ops-sub">
+        Anonimleştirilmiş sesler, döküm parçaları ve içerik listesi tek arşivde iner; dosya adlarında ve listede ad ya da kimlik numarası yoktur. Tek seferde en çok {fmtNumber(limit)} kayıt
+        indirilebilir. Yalnızca platform operatörü indirebilir; her indirme, içindeki kayıtlarla birlikte denetim kaydına yazılır.
+      </p>
+      <div className="ops-actions">
+        <Button variant="secondary" loading={batch.state === "loading"} disabled={!chosen.length || overLimit} onClick={() => void download({ research_ids: chosen })}>
+          {`Seçilenleri indir (${fmtNumber(chosen.length)})`}
+        </Button>
+        <label>
+          Başlangıç tarihi
+          <input type="date" value={range.from} max={range.to || undefined} onChange={(e) => setRange({ ...range, from: e.currentTarget.value })} />
+        </label>
+        <label>
+          Bitiş tarihi
+          <input type="date" value={range.to} min={range.from || undefined} onChange={(e) => setRange({ ...range, to: e.currentTarget.value })} />
+        </label>
+        <Button
+          variant="secondary"
+          loading={batch.state === "loading"}
+          disabled={!range.from || !range.to || rangeBackwards}
+          onClick={() => void download({ date_from: range.from, date_to: range.to })}
+        >
+          Tarih aralığını indir
+        </Button>
+      </div>
+      {overLimit ? (
+        <p className="ops-sub" role="status">{`${fmtNumber(chosen.length)} kayıt seçildi; tek seferde en çok ${fmtNumber(limit)} kayıt indirilebilir. Seçimi daraltın.`}</p>
+      ) : rangeBackwards ? (
+        <p className="ops-sub" role="status">Bitiş tarihi başlangıçtan önce olamaz.</p>
+      ) : batch.state === "loading" ? (
+        <p className="ops-sub" role="status">Arşiv hazırlanıyor…</p>
+      ) : batch.state === "done" ? (
+        <p className="ops-sub" role="status">
+          Arşiv indirildi: <code>{batch.name}</code>
+        </p>
+      ) : batch.state === "error" ? (
+        <p className="ops-sub" role="status">{batch.error.message}</p>
+      ) : null}
+    </div>
+  );
 
   return (
     <Screen
@@ -133,10 +237,20 @@ export function ResearchScreen() {
       <DataCard title="Kayıtlar" meta="Ad, kimlik numarası, oturum ve personel bilgisi tutulmaz. Döküm ve ses yalnızca platform operatörü rolüne açılır; her açılış denetim kaydına yazılır." state={research} skeleton="row">
         {(r) =>
           r.items.length ? (
+            <>
+            {batchControls}
             <table className="ops-table">
               <caption className="ops-visually-hidden">Araştırma kayıtları</caption>
               <thead>
                 <tr>
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label="Tüm kayıtları seç"
+                      checked={listed.length > 0 && chosen.length === listed.length}
+                      onChange={(e) => setSelected(e.currentTarget.checked ? new Set(listed) : new Set())}
+                    />
+                  </th>
                   <th scope="col">Kayıt</th>
                   <th scope="col">Bölüm · dil</th>
                   <th scope="col">Onay sürümü</th>
@@ -148,6 +262,16 @@ export function ResearchScreen() {
               <tbody>
                 {r.items.map((item) => (
                   <tr key={item.research_id}>
+                    <td>
+                      {item.status === "complete" ? (
+                        <input
+                          type="checkbox"
+                          aria-label={`Kaydı seç ${item.research_id}`}
+                          checked={selected.has(item.research_id)}
+                          onChange={(e) => toggle(item.research_id, e.currentTarget.checked)}
+                        />
+                      ) : null}
+                    </td>
                     <th scope="row">
                       <ShortId id={item.research_id} />
                       <div className="ops-sub">{fmtDate(item.created_at)}</div>
@@ -195,6 +319,7 @@ export function ResearchScreen() {
                 ))}
               </tbody>
             </table>
+            </>
           ) : (
             <p>{r.totals.records ? "Gösterilebilecek kayıt yok; denetim hatalarına bakın." : "Henüz araştırma kaydı yok."}</p>
           )

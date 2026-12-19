@@ -49,6 +49,8 @@ class InferenceClient:
         rank_deadline_ms: int = 800,
         lane_timeout_ms: int = 8000,
         rank_plan_deadline_ms: int = 15000,
+        sweep_deadline_ms: int = 4000,
+        text_deadline_ms: int = 90000,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
@@ -56,6 +58,10 @@ class InferenceClient:
         self.rank_deadline_ms = rank_deadline_ms
         self.lane_timeout_ms = lane_timeout_ms
         self.rank_plan_deadline_ms = rank_plan_deadline_ms
+        # Red check and context flags: nobody waits for them, so their own short deadline.
+        self.sweep_deadline_ms = sweep_deadline_ms
+        # The note and the story are background work: a model call with retries, then the judge.
+        self.text_deadline_ms = text_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
 
@@ -281,6 +287,144 @@ class InferenceClient:
             self.lane_timeout_ms,
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
         )
+
+    def _skipped(self, lane: str, body: dict[str, Any], input_ref_obj: Any) -> LaneResult:
+        """A sweep with nothing to read: no call was made and the answer is the empty one."""
+        return LaneResult(
+            lane=lane,
+            run_id=uuid7(),
+            ok=True,
+            body=body,
+            latency_ms=0,
+            outcome="skipped",
+            input_ref=f"sha256:{hash_obj(input_ref_obj)}",
+            model_id="none",
+            model_version="none",
+        )
+
+    async def red_check(
+        self,
+        session_id: uuid.UUID,
+        text: str,
+        department: str,
+        catalogue: list[dict[str, Any]],
+        identifiers: list[str],
+        language: str = "tr",
+    ) -> LaneResult:
+        """Which signed red-flag questions to ask first, from what the patient told in their own words.
+
+        The answer is ``items``: ids of red-flag items of ``catalogue``, each with the span of a
+        verbatim quote in ``text``. It only orders signed questions. It never sets or clears red:
+        that is the rules engine over confirmed answers. A miss, a late answer or no model is an
+        empty result and the interview goes on as planned. ``identifiers`` (name tokens, TC) travel
+        transiently for the scrub and are never part of the MEDLOG input hash or any log line.
+        """
+        red = [c for c in catalogue if c.get("red_flag")]
+        ref = {"text_sha256": hash_obj(text), "department": department, "mode": "red_check"}
+        if not red or not text.strip():
+            return self._skipped("extraction", {"items": [], "degraded": False}, ref)
+        body = {
+            "session_id": str(session_id),
+            "text": text,
+            "department": department,
+            "catalogue": red,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "language": language,
+            "deadline_ms": self.sweep_deadline_ms,
+        }
+        return await self.call(
+            "extraction",
+            "/internal/red-check",
+            body,
+            self.sweep_deadline_ms + 500,
+            ref,
+            metric_lane="red_check",
+        )
+
+    async def context_flags(
+        self,
+        session_id: uuid.UUID,
+        context_text: str | None,
+        topics: list[dict[str, Any]],
+        identifiers: list[str],
+    ) -> LaneResult:
+        """Signed topics the previous-visit text brings forward: ``flags``, each a ``topic_id`` of
+        ``topics`` with the span of a verbatim quote in ``context_text``. The context supplies no
+        wording and sets nothing; an empty context or topic list makes no call."""
+        text = context_text or ""
+        ref = {"text_sha256": hash_obj(text), "topics": [t.get("topic_id") for t in topics]}
+        if not topics or not text.strip():
+            return self._skipped("extraction", {"flags": [], "degraded": False}, ref)
+        body = {
+            "session_id": str(session_id),
+            "context_text": text,
+            "topics": topics,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": self.sweep_deadline_ms,
+        }
+        return await self.call(
+            "extraction",
+            "/internal/context-flags",
+            body,
+            self.sweep_deadline_ms + 500,
+            ref,
+            metric_lane="context_flags",
+        )
+
+    async def _text(
+        self,
+        kind: str,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        judge_votes: int,
+        force_template: bool,
+    ) -> LaneResult:
+        body = {
+            "session_id": str(session_id),
+            # Confirmed facts and their signed template sentences (onvizit_protocols.story.fact_sheet).
+            "facts": sheet["facts"],
+            "templates": sheet["templates"],
+            "identifiers": [i for i in identifiers if i][:10],
+            "judge_votes": judge_votes,
+            "force_template": force_template,
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "summary",
+            f"/internal/{kind}",
+            body,
+            self.text_deadline_ms,
+            {"kind": kind, "facts_sha256": hash_obj(sheet["facts"])},
+            metric_lane=kind,
+        )
+
+    async def note(
+        self,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        *,
+        judge_votes: int = 1,
+        force_template: bool = False,
+    ) -> LaneResult:
+        """The doctor note (Yakınma and Öykü) from the confirmed facts of ``sheet`` (staff voice).
+        ``identifiers`` travel transiently for the scrubber and are never hashed or logged."""
+        return await self._text("note", session_id, sheet, identifiers, judge_votes, force_template)
+
+    async def story(
+        self,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        *,
+        judge_votes: int = 1,
+        force_template: bool = False,
+    ) -> LaneResult:
+        """The patient story from the confirmed facts of ``sheet`` (patient voice)."""
+        return await self._text("story", session_id, sheet, identifiers, judge_votes, force_template)
 
     async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
         """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
