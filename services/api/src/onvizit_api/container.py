@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.auth import TokenValidator
+from onvizit_api.booth_lookup import LookupService
 from onvizit_api.checkpoints import CheckpointJob
 from onvizit_api.codehash import CodeHasher
 from onvizit_api.config import Settings
@@ -43,6 +44,8 @@ class Services:
     ai: AiReadiness
     # Keyed hashes of research withdrawal codes (OpenBao transit HMAC; local key in test/dev).
     code_hasher: CodeHasher
+    # Appointment lookup for the booth: adapter, ticket store and the per-kiosk limits.
+    lookup: LookupService
     decision: DecisionTables = field(default_factory=lambda: DecisionTables({}))
     ddx: DdxWeights = field(default_factory=lambda: DdxWeights(None))
     rank_plans: RankPlanner = field(default_factory=RankPlanner)

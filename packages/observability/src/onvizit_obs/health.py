@@ -39,7 +39,7 @@ def health_router(
                 if inspect.isawaitable(outcome):
                     outcome = await outcome
                 results[name] = bool(outcome)
-            except Exception as exc:  # noqa: BLE001 - readiness reports, never raises
+            except Exception as exc:  # readiness reports, never raises
                 logger.warning("readiness_check_failed check=%s type=%s", name, type(exc).__name__)
                 results[name] = False
         ok = all(results.values())

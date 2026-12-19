@@ -1,6 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, CompareTable, Drawer, InlineError, KpiCard, Skeleton, SourceFooter, StatusBadge, type Status } from "@onvizit/ui";
-import { fmtDateTime, fmtDuration, fmtNumber, fmtPercent } from "@onvizit/ui/format";
+import { Button, Card, CardHeader, CompareTable, Drawer, KpiCard, Skeleton, SourceFooter, StatusBadge, type Status } from "@onvizit/ui";
+import { fmtDateTime, fmtDuration, fmtNumber } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { ResetStats } from "@/components/ResetStats";

@@ -207,25 +207,4 @@ export const type = {
   meta: { size: 13, weight: 600 },
 } as const;
 
-export type ModuleName = "patient" | "clinician" | "ops";
-export const moduleAccent: Record<ModuleName, ColorRole> = {
-  patient: "blue",
-  clinician: "pink",
-  ops: "indigo",
-};
-
-/** CSS variable references for use in inline styles and SVG. */
-export const cssVar = {
-  role: (r: ColorRole, part: "solid" | "fg" | "bg" | "on" = "solid") =>
-    part === "solid" ? `var(--c-${r})` : `var(--c-${r}-${part})`,
-  canvas: "var(--c-canvas)",
-  surface: "var(--c-surface)",
-  hairline: "var(--c-hairline)",
-  text: "var(--c-text)",
-  text2: "var(--c-text-2)",
-  text3: "var(--c-text-3)",
-  accent: "var(--accent)",
-} as const;
-
-export const tokens = { palette, contrastPairs, motion, radii, squircle, glass, type, moduleAccent, cssVar, colorRoles, roleMeaning };
-export default tokens;
+export type ModuleName = "patient" | "ops";

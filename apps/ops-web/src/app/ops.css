@@ -399,6 +399,10 @@ body {
 }
 .ops-form input:focus-visible, .ops-form select:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 .ops-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+/* Research batch download: the controls sit above the records table; row checkboxes keep a 44 px target. */
+.ops-batch { margin-bottom: 16px; }
+.ops-batch h4 { margin: 0; }
+.ops-table input[type="checkbox"] { width: 20px; height: 20px; margin: 12px; }
 
 .ops-countdown { font-variant-numeric: tabular-nums; }
 
@@ -484,5 +488,4 @@ body {
 .ops-errdetail { display: block; margin-top: 2px; font: 600 12px/1.4 var(--font-sans); color: var(--c-text-2); overflow-wrap: anywhere; }
 .ops-trends__bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ops-trends__title { margin: 0; font: 700 15px/1.3 var(--font-sans); }
-.ops-link-out { font: 600 13px/1.3 var(--font-sans); color: var(--c-blue-fg); }
 .ops-trends { display: flex; flex-direction: column; gap: var(--ops-gap); }

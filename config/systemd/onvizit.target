@@ -1,0 +1,7 @@
+[Unit]
+Description=Önvizit (all processes)
+Wants=onvizit-api.service onvizit-inference.service onvizit-gateway-booth.service onvizit-gateway-admin.service
+After=network-online.target
+
+[Install]
+WantedBy=multi-user.target

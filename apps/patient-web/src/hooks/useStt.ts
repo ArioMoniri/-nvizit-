@@ -291,6 +291,5 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     };
   }, []);
 
-  const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
+  return { status, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
 }

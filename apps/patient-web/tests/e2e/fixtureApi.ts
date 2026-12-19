@@ -40,8 +40,6 @@ export interface Scenario {
   lean?: boolean;
   /** Session language of a resumed session (a started one takes the start-session body's). */
   language?: Lang;
-  /** Languages `GET /booth/languages` lists; null answers 404 like an older api. */
-  languages?: Json[] | null;
   /** The api has no `GET /booth/phrases`, interpret, corrections or staff call (older api): the booth falls back. */
   legacy?: boolean;
   /** Correcting an answer to "yes" raises RED (a correction can raise RED, never clear it). */
@@ -272,9 +270,7 @@ export class FixtureApi {
       return this.json(route, { ok: true });
     }
     if (path === "/api/v1/booth/languages") {
-      const list = this.scenario.languages === undefined ? ALL_LANGUAGES : this.scenario.languages;
-      if (!list) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
-      return this.json(route, list);
+      return this.json(route, ALL_LANGUAGES);
     }
     if (path === "/api/v1/booth/phrases") {
       const lang = url.searchParams.get("lang") as Lang | null;

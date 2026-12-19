@@ -1,0 +1,112 @@
+# Önvizit bootstrap file (example). Copy it to <prefix>/etc/onvizit.toml on the pod.
+#
+# It holds only what is needed before the database can be read: paths, ports, the database address and
+# key files. Everything else is a setting in the admin panel. `onvizitctl env <process>` shows the
+# environment each process gets from it; `onvizitctl config check` reads it and reports the first mistake.
+# Every address here is a loopback example. No secret belongs in this file: the database password and
+# the internal tokens are in the owner-only file named under [secrets] (`onvizitctl keys init` creates
+# it, `onvizitctl secrets set` fills it from a prompt or a file).
+# Relative paths are taken from deployment.prefix.
+
+[deployment]
+mode = "onprem"          # cloud | onprem
+env = "production"
+prefix = "/opt/onvizit"
+# commissioning: stand-in endpoints (adapter "fake", or a stand-in server) are reported as a warning.
+# production: any stand-in fails `onvizitctl health`, and stand-in servers are not started at all.
+phase = "commissioning"   # commissioning | production
+
+[database]
+# External PostgreSQL through a connection string. The password comes from ONVIZIT_DATABASE_PASSWORD.
+dsn = "postgresql://onvizit@127.0.0.1:5432/onvizit"
+
+[keys]
+# Generated on the machine, never shipped. Each file: owned by the service user, mode 0400 (or 0600).
+kek_file = "etc/keys/kek.bin"            # 32 random bytes
+signing_key = "etc/keys/signing.pem"     # Ed25519 private key, PKCS#8 PEM
+
+[storage]
+# Recordings and research files: one sealed file per object (plus its .envelope.json) in this folder.
+objects = "var/objects"
+
+[api]
+# Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
+inference_url = "http://127.0.0.1:8001"
+
+[services]
+# Loopback listeners of the two inner processes; the gateways are the only doors from outside.
+api = "127.0.0.1:8000"
+inference = "127.0.0.1:8001"
+
+[secrets]
+file = "etc/secrets.env"   # owner-only (mode 0600): ONVIZIT_DATABASE_PASSWORD and the internal tokens
+
+[paths]
+knowledge = "knowledge/current"   # the hash-addressed knowledge directory (`onvizitctl verify`)
+clips = "media/clips"             # rendered voice clips named in the clip manifest
+run = "var/run"                   # pid files and the supervisor's state
+log = "var/log"                   # one rotated log per process under `onvizitctl run`
+
+# First-start values only. After the first start these are settings in the admin panel and the panel wins.
+[defaults.model]
+base_url = "http://127.0.0.1:8790"   # loopback example; the pod's address is typed in the admin panel
+api_style = "responses"              # responses | chat_completions
+name = "local-model"                 # sent as `model`
+max_parallel = 64                    # 1-256
+
+[defaults.stt]
+adapter = "fake"   # fake | http
+url = ""
+
+[defaults.tts]
+adapter = "fake"   # fake | http
+url = ""
+
+[defaults.appointments]
+adapter = "fake"   # fake | http
+url = ""
+
+[commissioning]
+# Stand-in servers `onvizitctl run` starts in the commissioning phase, each on a loopback port:
+# any of "model", "stt", "tts", "appointment". An endpoint left empty above then points at its stand-in.
+# Refused in the production phase.
+stubs = []
+
+[commissioning.ports]
+model = 8790
+stt = 8791
+tts = 8792
+appointment = 8793
+
+# The sections below are read by the two gateways (services/gateway), one process per panel.
+
+[access]
+# Mirrors of the admin panel's Access settings; `onvizitctl ports assign` writes the ports it found free.
+scheme = "https"         # https | http (http: the kiosk browser needs the flag the gateway prints)
+public_host = ""         # address or host name shown in the links; empty = detected at install
+booth_port = 8443
+admin_port = 8444
+
+[gateway]
+bind = "0.0.0.0"                       # listen address of both panels
+api_url = "http://127.0.0.1:8000"      # the api; loopback only
+upstream_timeout_s = 60
+hsts_max_age = 0                       # seconds; 0 = no Strict-Transport-Security (see services/gateway/README.md)
+
+[gateway.booth]
+web_root = "web/patient"               # static export of apps/patient-web
+allowed_cidrs = []                     # optional: only these networks may open the panel, e.g. ["192.0.2.0/24"]
+
+[gateway.booth.mounts]
+"/media/mascot" = "var/media/mascot"   # folders served as files next to the export
+
+[gateway.admin]
+web_root = "web/admin"                 # static export of apps/ops-web
+allowed_cidrs = []
+
+[tls]
+# Used when access.scheme is https. Put the hospital's certificate and key at these paths; when neither
+# file exists the gateway creates a self-signed pair on first start and reuses it afterwards.
+cert = "etc/tls/server.crt"
+key = "etc/tls/server.key"
+valid_days = 825                       # for a generated certificate only

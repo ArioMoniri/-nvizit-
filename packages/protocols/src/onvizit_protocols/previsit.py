@@ -1,0 +1,346 @@
+"""From a finished interview to what the pre-visit row holds (docs/contracts/onprem-v1.md, sections 3
+and 10): the two fact sheets, the ``_onvizit`` block around the form JSON and the last check before a
+write. Pure: no I/O, no clock, no model.
+
+The steps, in order:
+
+1. :func:`sheets`: the confirmed answers as two fact sheets. The doctor's note is always built from
+   the Turkish pack text, whatever language the session ran in; the patient's story is in the
+   session's language.
+2. the two texts are written from the sheets (the model lanes, or the signed templates alone);
+3. ``form_map.build_form`` with the department's map (``form_maps.FormMapRegistry.select``), told by
+   :func:`build_inputs` how each answer was confirmed and what the patient said for an "other" answer;
+4. :func:`content`: the form JSON with the ``_onvizit`` block: red and why, the pack, the language,
+   the time of writing, what was not answered;
+5. :func:`problems`: every reason the result may not be written; an empty list means it may;
+6. ``previsit_html.render``: the page, from that content, its map and the row's identity columns.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from . import form_map, identity_number
+from .compiler import CompiledPack
+from .form_map import EXTRAS_KEY, FieldMap, FormBuild, Problem
+from .i18n import LANGUAGES, LocalizedPack
+from .narrative_fill import is_medicine_item
+from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
+from .summary import build_patient_summary
+from .triage import evaluate_predicate, matched_items
+
+__all__ = [
+    "Inputs",
+    "Sheets",
+    "build_inputs",
+    "content",
+    "problems",
+    "red_sources",
+    "sheets",
+    "states_a_dose",
+]
+
+#: Option codes that mean "something else", for which the patient's own words are kept.
+_OTHER_CODES = frozenset({"diger", "other"})
+#: The topics whose facts may state a dose: a number in them is the patient's, never a number to mask.
+_DOSE_TOPICS = frozenset({"medicines", "allergies"})
+_NO_ICD = {"status": "disabled", "kind": "suggestion", "items": []}
+_REQUIRED = (
+    "red",
+    "icd_suggestions",
+    "unfilled_required",
+    "followups",
+    "respondent",
+    "approval",
+    "used_previous_context",
+    "written_at",
+    "pack",
+    "language",
+)
+
+
+@dataclass(frozen=True)
+class Sheets:
+    """The fact sheets of one interview and the staff rows they were read from."""
+
+    #: Staff voice, Turkish: what the doctor's note is written from.
+    note: dict[str, list[dict[str, Any]]]
+    #: Patient voice, the session's language: what the patient's story is written from.
+    story: dict[str, list[dict[str, Any]]]
+    #: Every row of the staff summary, with its status (answered, unknown, skipped, not asked, told).
+    rows: list[dict[str, Any]]
+
+
+def _rows(
+    pack: CompiledPack,
+    answers: Mapping[str, Mapping[str, Any]],
+    active: Iterable[str],
+    skipped: Collection[str],
+    *,
+    voice: str,
+    localized: LocalizedPack | None,
+    told: Mapping[str, Any] | None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None,
+) -> list[dict[str, Any]]:
+    summary = build_patient_summary(
+        pack, active, answers, skipped, set(), "GREEN", localized, told, voice=voice, lists=lists
+    )
+    return [row for section in summary["sections"] for row in section["items"]]
+
+
+def sheets(
+    pack: CompiledPack,
+    answers: Mapping[str, Mapping[str, Any]],
+    *,
+    active: Iterable[str] = (),
+    skipped: Collection[str] = (),
+    told: Mapping[str, Any] | None = None,
+    localized: LocalizedPack | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> Sheets:
+    """The two fact sheets of the confirmed ``answers``.
+
+    ``localized`` is the pack in the session's language and is used for the patient's story only. The
+    note sheet never sees it: the examination form is Turkish, so its labels, option texts and
+    template sentences are always the Turkish pack's."""
+    active = list(active)
+    staff = _rows(pack, answers, active, skipped, voice="staff", localized=None, told=told, lists=lists)
+    patient = _rows(
+        pack, answers, active, skipped, voice="patient", localized=localized, told=None, lists=lists
+    )
+    language = localized.language if localized is not None else "tr"
+    return Sheets(
+        note=fact_sheet(pack, staff, answers, "tr", voice="staff", lists=lists),
+        story=fact_sheet(pack, patient, answers, language, voice="patient", localized=localized, lists=lists),
+        rows=staff,
+    )
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """What ``form_map.build_form`` is told about the answers besides their values."""
+
+    values: dict[str, Any]
+    statuses: dict[str, str]
+    other_texts: dict[str, str]
+
+
+def build_inputs(answers: Mapping[str, Mapping[str, Any]]) -> Inputs:
+    """The plain values of the engine's confirmed answers, how each was confirmed (a fact the patient
+    told in their own story and then confirmed is ``told_confirmed``) and, for an "other" answer, the
+    patient's own words."""
+    values = {item: answer.get("value") for item, answer in answers.items()}
+    statuses = {
+        item: "told_confirmed"
+        for item, answer in answers.items()
+        if str(answer.get("source") or "").startswith("narrative")
+    }
+    other: dict[str, str] = {}
+    for item, answer in answers.items():
+        value = answer.get("value")
+        if isinstance(value, list) and _OTHER_CODES & {code for code in value if isinstance(code, str)}:
+            said = [
+                str(e.get("ref"))
+                for e in answer.get("evidence") or []
+                if isinstance(e, Mapping) and e.get("kind") == "note" and e.get("ref")
+            ]
+            if said:
+                other[item] = said[-1]
+    return Inputs(values, statuses, other)
+
+
+def states_a_dose(item_ids: Iterable[str]) -> bool:
+    """Whether one of ``item_ids`` is a medicine or allergy fact. Such a fact may hold a dose ("300000
+    ünite"), and a confirmed medicine or allergy is never altered: the rule that masks any long number
+    in a stored text does not run on it. An identity number, a phone number and an e-mail address are
+    masked there as everywhere."""
+    return any(
+        is_medicine_item(item) or item.startswith("allerg") or CATEGORY.get(item) in _DOSE_TOPICS
+        for item in item_ids
+    )
+
+
+def red_sources(pack: CompiledPack, values: Mapping[str, Any], at: datetime) -> list[dict[str, Any]]:
+    """One entry per signed RED rule the confirmed ``values`` satisfy, with the labels of the answers
+    that satisfied it. Nothing else can make a row red: no model, no level, no other rule."""
+    out: list[dict[str, Any]] = []
+    for rule in pack.red_rules:
+        if not evaluate_predicate(rule.when, values):
+            continue
+        labels = [
+            pack.items[item].label_tr for item, _ in matched_items(rule.when, values) if item in pack.items
+        ]
+        source: dict[str, Any] = {"kind": "rule", "rule_id": rule.id, "at": at.isoformat()}
+        if labels:
+            source["label_tr"] = ", ".join(labels)
+        out.append(source)
+    return out
+
+
+def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
+    return {
+        "item_id": str(row["item_id"]),
+        "label_tr": str(row["label_tr"]),
+        **{k: str(row[k]) for k in keys},
+    }
+
+
+def content(
+    build: FormBuild,
+    *,
+    pack: CompiledPack,
+    language: str,
+    written_at: datetime,
+    red: Sequence[Mapping[str, Any]] = (),
+    rows: Iterable[Mapping[str, Any]] = (),
+    requested_department: str = "",
+    note: Mapping[str, Any] | None = None,
+    story_sha256: str | None = None,
+    approved_at: datetime | None = None,
+    respondent: str = "patient",
+    used_previous_context: bool = False,
+    followups: Sequence[Mapping[str, Any]] = (),
+    icd_suggestions: Mapping[str, Any] | None = None,
+    narrative_verbatim: Sequence[str] = (),
+) -> dict[str, Any]:
+    """``build.content`` with the whole ``_onvizit`` block.
+
+    ``red`` is :func:`red_sources` (or the sources recorded when the rule fired); ``rows`` are the staff
+    rows of :func:`sheets`, from which the questions left unanswered and the facts told but not
+    confirmed are listed, so the doctor can tell "not asked" from "nothing to report".
+    ``requested_department`` is the department code of the appointment; it is recorded only when it
+    is not the pack's own, i.e. when the department had no pack and the fallback pack was used."""
+    rows = list(rows)
+    sources = [dict(source) for source in red]
+    extras: dict[str, Any] = {
+        "red": {
+            "value": bool(sources),
+            "at": min((str(s["at"]) for s in sources), default=None),
+            "sources": sources,
+        },
+        "icd_suggestions": dict(icd_suggestions) if icd_suggestions is not None else dict(_NO_ICD),
+        **build.content[EXTRAS_KEY],
+        "followups": [dict(f) for f in followups],
+        "unanswered": [_row(r, "status") for r in rows if r.get("status") in ("skipped", "not_asked")],
+        "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
+        "narrative_verbatim": list(narrative_verbatim),
+        "respondent": {"kind": respondent},
+        "approval": {
+            "story_approved": approved_at is not None,
+            "approved_at": approved_at.isoformat() if approved_at is not None else None,
+            "story_sha256": story_sha256,
+        },
+        "used_previous_context": used_previous_context,
+        "written_at": written_at.isoformat(),
+        "pack": {"department": pack.department_code, "hash": pack.hash},
+        "language": language,
+    }
+    if note is not None:
+        extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
+    if requested_department and requested_department != pack.department_code:
+        extras["pack"]["requested"] = requested_department
+    return {**build.content, EXTRAS_KEY: extras}
+
+
+# ---------------------------------------------------------------- the last check before a write
+
+
+def _time_ok(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and datetime.fromisoformat(value).tzinfo is not None
+    except ValueError:
+        return False
+
+
+def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
+    path = f"{EXTRAS_KEY}.red"
+    if not isinstance(red, Mapping) or not isinstance(red.get("value"), bool):
+        return [Problem("bad_red", path)]
+    sources = red.get("sources")
+    ok = (
+        isinstance(sources, list)
+        and bool(sources) == red["value"]
+        and all(
+            isinstance(s, Mapping)
+            and _time_ok(s.get("at"))
+            and (
+                (s.get("kind") == "rule" and isinstance(s.get("rule_id"), str) and s["rule_id"])
+                or (
+                    s.get("kind") == "model_unconfirmed"
+                    and isinstance(s.get("item_id"), str)
+                    and s["item_id"]
+                )
+            )
+            for s in sources
+        )
+        and (_time_ok(red.get("at")) if red["value"] else red.get("at") is None)
+    )
+    out = [] if ok else [Problem("bad_red", path)]
+    if red_column is not None and red_column != red["value"]:
+        out.append(Problem("red_mismatch", f"{path}.value"))
+    return out
+
+
+def _story_problems(text: str, path: str) -> list[Problem]:
+    """The story field is one line per fixed sub-heading, each at most once, in the form's order."""
+    order = list(dict.fromkeys(NOTE_HEADINGS.values()))
+    found = [line.split(": ", 1)[0] for line in text.splitlines()]
+    ranks = [order.index(head) for head in found if head in order]
+    whole = len(ranks) == len(found) and ranks == sorted(set(ranks))
+    return [] if whole else [Problem("story_headings", path)]
+
+
+def _text_problems(body: Mapping[str, Any], field_map: FieldMap) -> list[Problem]:
+    out: list[Problem] = []
+    for part in field_map.parts:
+        block = body.get(part.id)
+        for field in part.fields if isinstance(block, Mapping) else ():
+            value = block.get(field.id)
+            if not isinstance(value, str) or not value:
+                continue
+            path = f"{part.id}.{field.id}"
+            if identity_number.found(value):
+                out.append(Problem("identifier_in_text", path))
+            if field.source is not None and field.source.rule == "story":
+                out += _story_problems(value, path)
+            elif "\n" in value or "\r" in value:
+                out.append(Problem("line_break", path))
+    return out
+
+
+def problems(
+    body: Mapping[str, Any],
+    field_map: FieldMap,
+    *,
+    visit_date: date | None = None,
+    pack: CompiledPack | None = None,
+    red_column: bool | None = None,
+) -> list[Problem]:
+    """Every reason ``body`` (the result of :func:`content`) may not be written to the row.
+
+    ``form_map.validate`` first; then the ``_onvizit`` block: every key the contract requires, a red
+    block that agrees with itself and, when given, with the row's ``red`` column, the pack that was
+    used (and that it is ``pack``), a time of writing, a known language; then the text fields: none
+    holds an identity number (``identity_number``: in a row, in groups or digit by digit), none but the
+    story field holds a line break, and the story field is one line per fixed sub-heading."""
+    out = form_map.validate(body, field_map, visit_date=visit_date)
+    if not isinstance(body, Mapping) or not isinstance(body.get(EXTRAS_KEY), Mapping):
+        return out
+    extras = body[EXTRAS_KEY]
+    out += [Problem("missing_key", f"{EXTRAS_KEY}.{key}") for key in _REQUIRED if key not in extras]
+    out += _red_problems(extras.get("red"), red_column)
+    used = extras.get("pack")
+    if not (
+        isinstance(used, Mapping)
+        and all(isinstance(used.get(key), str) and used.get(key) for key in ("department", "hash"))
+        and (pack is None or (used["department"], used["hash"]) == (pack.department_code, pack.hash))
+    ):
+        out.append(Problem("bad_pack", f"{EXTRAS_KEY}.pack"))
+    if not _time_ok(extras.get("written_at")):
+        out.append(Problem("bad_time", f"{EXTRAS_KEY}.written_at"))
+    if extras.get("language") not in LANGUAGES:
+        out.append(Problem("bad_language", f"{EXTRAS_KEY}.language"))
+    return out + _text_problems(body, field_map)

@@ -33,6 +33,7 @@ for tests and logs, and any other language falls back to Turkish.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -51,18 +52,26 @@ __all__ = [
     "MED_CLAUSES",
     "MED_LABELS",
     "NONE_CODES",
+    "NOTE_HEADINGS",
     "NOUN_LISTS",
     "STEPS",
     "TEMPLATES",
-    "VOICES",
+    "TemplateSentence",
     "brief_text",
+    "cut_words",
+    "fact_sheet",
+    "note_step",
     "medicine_entry_text",
+    "note_text",
+    "sentence_for",
+    "sentence_record",
+    "sheet_lines",
     "story_text",
+    "template_sentences",
     "tidy_story_text",
     "with_onset_range",
 ]
 
-VOICES = ("patient", "staff")
 
 #: The anamnez steps, in the order the brief reads them.
 STEPS = ("complaint", "symptoms", "negatives", "past", "medicines", "allergies", "family", "social", "other")
@@ -908,6 +917,36 @@ def _step_of(item_id: str, section: str) -> str:
     return CATEGORY.get(item_id) or _SECTION_STEP.get(section, "other")
 
 
+#: Where a fact is filed in the doctor's story field when that is not the step the brief reads it in:
+#: who the patient is and a current pregnancy open the complaint line, what the patient declared about
+#: their own record is past history, and only declared height and weight are declared measurements.
+_NOTE_STEP: Mapping[str, str] = {
+    **dict.fromkeys(
+        (
+            "age_years",
+            "sex",
+            "infant_under_3_months",
+            "pregnancy",
+            "pregnancy_confirmed",
+            "gestation_weeks",
+            "lmp_days_ago",
+        ),
+        "complaint",
+    ),
+    **dict.fromkeys(("fall_risk", "blood_group", "father_blood_group"), "past"),
+    "alcohol_use": "social",
+}
+
+
+def note_step(item_id: str, section: str) -> str:
+    """The :data:`NOTE_HEADINGS` key of a fact in the doctor's story field. It follows the fact's own
+    topic whatever the answer was: a "no" or a "don't know" about an allergy is filed under the
+    allergies, not among the symptoms."""
+    if item_id.startswith("allerg"):
+        return "allergies"
+    return _NOTE_STEP.get(item_id) or _step_of(item_id, section)
+
+
 #: Sim review r17 m3: a range said with the number ("4 5 ay", "4-5 ay", "4 ile 5"): two close numbers.
 _RANGE = re.compile(r"(?<![\d.,])(\d{1,3})\s*(?:-|–|/|,|\bile\b|\bveya\b|\bya da\b)?\s*(\d{1,3})(?![\d.,])")
 
@@ -1209,6 +1248,274 @@ def story_text(
         if pairs:
             out.append(say("told", value="; ".join(pairs)))
     return " ".join(out)
+
+
+# --------------------------------------------------------------------------- fact-cited sentences
+# The on-prem note and story lanes (services/inference, lanes/grounding.py) let a model write sentences
+# that cite the facts they state. A sentence that fails a check is replaced by the signed template
+# sentence of the facts it cited, and the whole text is these sentences when no model answers. So the
+# brief is also available sentence by sentence, each naming its facts.
+
+#: Facts the signed templates read in one sentence (the onset with its number, the cigarettes with the
+#: years, a list with the yes that opened it, ...). Any other fact is a sentence of its own.
+_TOGETHER: tuple[frozenset[str], ...] = (
+    frozenset({"onset", "onset_amount", "onset_unit", *_ONSET_COUNTS}),
+    frozenset({"smoking_years", "smoking_per_day"}),
+    frozenset(_OBSTETRIC),
+    frozenset(SITE_ITEMS),
+    frozenset({"severity", "pain_score"}),
+    *(frozenset(pair) for pair in _LIST_OF.items()),
+)
+#: The order the sentences are read in: the brief's own (a "no" of the complaint or of a symptom is a
+#: pertinent negative; the "don't know" answers follow them).
+_SENTENCE_ORDER = ("complaint", "symptoms", "negatives", "unknown", *STEPS[3:])
+
+#: The sub-headings of the doctor's story field, in the form's order (docs/contracts/onprem-v1.md,
+#: section 10.1), by the step a sentence belongs to.
+NOTE_HEADINGS: Mapping[str, str] = {
+    "complaint": "Şikâyet ve seyir",
+    "symptoms": "Eşlik eden belirtiler",
+    "negatives": "Eşlik eden belirtiler",
+    "unknown": "Eşlik eden belirtiler",
+    "past": "Özgeçmiş",
+    "medicines": "İlaçlar",
+    "allergies": "Alerjiler",
+    "family": "Soygeçmiş",
+    "social": "Alışkanlıklar",
+    "other": "Beyan edilen ölçümler",
+}
+
+
+@dataclass(frozen=True)
+class TemplateSentence:
+    """One signed template sentence (now and then two, read together) and the facts it states."""
+
+    fact_ids: tuple[str, ...]
+    #: A :data:`STEPS` member, or ``"unknown"`` for a "don't know" answer.
+    step: str
+    #: ``"yes"``, ``"no"``, ``"unknown"``, or ``"value"`` for anything that is not a plain yes or no.
+    polarity: str
+    text: str
+
+
+def _polarity(row: Mapping[str, Any], value: Any) -> str:
+    if row.get("status") == "unknown":
+        return "unknown"
+    if value == "no" or value == "never":
+        return "no"
+    if isinstance(value, list) and value and all(c in NONE_CODES for c in value):
+        return "no"
+    return "yes" if value == "yes" else "value"
+
+
+def template_sentences(
+    pack: CompiledPack,
+    rows: Iterable[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    language: str = "tr",
+    *,
+    voice: str = "patient",
+    localized: LocalizedPack | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> list[TemplateSentence]:
+    """The brief of :func:`story_text` as sentences that each name the facts they state, in the brief's
+    order. Same rows, answers and templates; nothing is worded here.
+
+    A "no" and a "don't know" are always a sentence of their own (one fact per negative sentence), so
+    replacing one sentence can never drop or flip another negative. Facts the templates read together
+    (:data:`_TOGETHER`) stay in one sentence."""
+    if voice not in TEMPLATES:
+        raise ValueError(f"unknown voice {voice!r}")
+    shown = [
+        r
+        for r in rows
+        if r.get("status") in {"answered", "unknown"}
+        and str(r.get("item_id")) in pack.items
+        and r.get("label_tr")
+        and r.get("value_tr") is not None
+    ]
+    by_id = {str(r["item_id"]): r for r in shown}
+
+    def value_of(item_id: str) -> Any:
+        return (answers.get(item_id) or {}).get("value")
+
+    polarity = {i: _polarity(r, value_of(i)) for i, r in by_id.items()}
+    # As in the brief: a "no" to the medicines question is not read once a medicine list is answered.
+    if by_id.get("medicine_list", {}).get("status") == "answered" and value_of("current_medicines") == "no":
+        polarity.pop("current_medicines", None)
+
+    groups: list[tuple[str, ...]] = []
+    placed: set[str] = set()
+    for item_id in polarity:
+        if item_id in placed:
+            continue
+        group = (item_id,)
+        if polarity[item_id] not in ("no", "unknown"):
+            together = next((t for t in _TOGETHER if item_id in t), frozenset())
+            group = tuple(
+                i
+                for i in polarity
+                if i == item_id or (i in together and polarity[i] not in ("no", "unknown"))
+            )
+        placed.update(group)
+        groups.append(group)
+
+    out: list[TemplateSentence] = []
+    for group in groups:
+        text = story_text(
+            pack, [by_id[i] for i in group], answers, language, voice=voice, localized=localized, lists=lists
+        )
+        if not text:
+            continue
+        first = group[0]
+        kind = polarity[first] if len(group) == 1 else "value"
+        step = _step_of(first, pack.items[first].section)
+        if kind == "unknown":
+            step = "unknown"
+        elif kind == "no" and step in ("complaint", "symptoms"):
+            step = "negatives"
+        out.append(TemplateSentence(group, step, kind, text))
+    out.sort(key=lambda s: _SENTENCE_ORDER.index(s.step))
+    return out
+
+
+def sentence_for(
+    pack: CompiledPack,
+    rows: Iterable[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    fact_ids: Iterable[str],
+    language: str = "tr",
+    *,
+    voice: str = "patient",
+    localized: LocalizedPack | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> str:
+    """The signed template text of exactly these facts, in ``voice`` ("" when none of them is shown)."""
+    wanted = set(fact_ids)
+    return story_text(
+        pack,
+        [r for r in rows if str(r.get("item_id")) in wanted],
+        answers,
+        language,
+        voice=voice,
+        localized=localized,
+        lists=lists,
+    )
+
+
+def fact_sheet(
+    pack: CompiledPack,
+    rows: Iterable[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    language: str = "tr",
+    *,
+    voice: str = "patient",
+    localized: LocalizedPack | None = None,
+    lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """What the note and story lanes are sent: the confirmed facts and their signed template sentences
+    in ``voice`` (``{"facts": [...], "templates": [...]}``).
+
+    Only confirmed answers are read (rows with status ``answered`` or ``unknown``, P2): a fact the patient
+    told but has not confirmed is never part of it. Each fact carries how it was answered (``polarity``)
+    and the template-only classes the signed pack knows: a red-flag item, an input of a RED rule, the
+    medicines, the allergies, pregnancy and the obstetric numbers, and the family history. A model never
+    words those."""
+    from .frontier import red_rule_inputs
+
+    rows = list(rows)
+    lines = template_sentences(pack, rows, answers, language, voice=voice, localized=localized, lists=lists)
+    by_id = {str(r.get("item_id")): r for r in rows}
+    rule_inputs = red_rule_inputs(pack)
+    facts: list[dict[str, Any]] = []
+    for line in lines:
+        for item_id in line.fact_ids:
+            item = pack.items[item_id]
+            step = _step_of(item_id, item.section)
+            classes = [
+                name
+                for name, holds in (
+                    ("red_flag", item.red_flag),
+                    ("red_rule_input", item_id in rule_inputs),
+                    ("medicine_dose", step == "medicines"),
+                    ("allergy", step == "allergies"),
+                    ("pregnancy", item_id.startswith("pregnan") or item_id in _OBSTETRIC),
+                    ("family_history", step == "family"),
+                )
+                if holds
+            ]
+            facts.append(
+                {
+                    "id": item_id,
+                    "label_tr": str(by_id[item_id]["label_tr"]),
+                    "value_tr": str(by_id[item_id]["value_tr"]),
+                    "polarity": line.polarity
+                    if len(line.fact_ids) == 1
+                    else _polarity(by_id[item_id], (answers.get(item_id) or {}).get("value")),
+                    "classes": classes,
+                }
+            )
+    templates = [
+        {
+            "fact_ids": list(line.fact_ids),
+            # The doctor's note files a sentence by its topic; the patient's story keeps the brief's steps.
+            "step": note_step(line.fact_ids[0], pack.items[line.fact_ids[0]].section)
+            if voice == "staff"
+            else line.step,
+            "text": line.text,
+        }
+        for line in lines
+    ]
+    return {"facts": facts, "templates": templates}
+
+
+def sheet_lines(sheet: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The signed template sentences of a :func:`fact_sheet`, plus the generic signed
+    "<label>: <value>." for a fact none of them states: every confirmed fact has a sentence."""
+    stated = {i for t in sheet["templates"] for i in t["fact_ids"]}
+    generic = [
+        {
+            "fact_ids": [f["id"]],
+            "step": "other",
+            "text": f"{f['label_tr'].strip().rstrip('.:') or 'Bilgi'}: {f['value_tr'].strip().rstrip('.')}.",
+        }
+        for f in sheet["facts"]
+        if f["id"] not in stated
+    ]
+    return [*sheet["templates"], *generic]
+
+
+def sentence_record(
+    n: int, text: str, fact_ids: Iterable[str], origin: str = "template", recordable: bool = True
+) -> dict[str, Any]:
+    """One sentence of a stored note or story: its number, text, the hash of that text, who worded it
+    (``"template"`` or ``"model"``), the facts it states and whether it may be read for a recording."""
+    return {
+        "n": n,
+        "text": text,
+        "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "origin": origin,
+        "fact_ids": list(fact_ids),
+        "recordable": recordable,
+    }
+
+
+def cut_words(text: str, limit: int) -> str:
+    """``text`` on one line within ``limit`` characters, cut at a word boundary (the complaint field)."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    return text[: limit + 1].rsplit(" ", 1)[0][:limit].rstrip(" ,;:")
+
+
+def note_text(sentences: Iterable[tuple[str, str]]) -> str:
+    """The doctor's story field from ``(step, sentence)`` pairs: one line per sub-heading of
+    :data:`NOTE_HEADINGS`, in the form's order; a heading with no sentence is left out."""
+    by_heading: dict[str, list[str]] = {h: [] for h in NOTE_HEADINGS.values()}
+    for step, text in sentences:
+        # One line per heading: a line break inside a reply must not read as a heading of its own.
+        by_heading[NOTE_HEADINGS.get(step, NOTE_HEADINGS["other"])].append(" ".join(text.split()))
+    return "\n".join(f"{h}: {' '.join(lines)}" for h, lines in by_heading.items() if lines)
 
 
 #: Sim review r16 m8: yes/no findings that say the same thing ("Eforla nefes darlığı" and "Göğüs ağrısıyla

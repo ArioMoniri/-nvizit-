@@ -383,9 +383,6 @@ class AllergenLexicon:
     def category_of(self, code: str | None) -> str | None:
         return next((a.category for a in self.allergens if a.code == code), None)
 
-    def display_of(self, code: str | None) -> str | None:
-        return next((a.display for a in self.allergens if a.code == code), None)
-
 
 @dataclass(frozen=True)
 class Lexicons:
@@ -2336,14 +2333,10 @@ def _entry_shown(kind: ListKind, e: Entry, text: str) -> str:
     return allergen_display(e.name, e.said)
 
 
-def _list_notes(text: str, entries: Sequence[Entry]) -> list[str]:
-    """The words of each clause that no entry names, said filler and glue at the edges left out; a
-    clause that adds nothing (only filler, denied, someone else's, "bilmiyorum") gives none."""
-    return list(dict.fromkeys(note for _, _, note in _list_notes_at(text, entries)))
-
-
 def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, str]]:
-    """``_list_notes`` with the span of each note's clause in ``text`` (sim review r16 M6)."""
+    """The words of each clause that no entry names, said filler and glue at the edges left out, with
+    the span of the clause in ``text`` (sim review r16 M6); a clause that adds nothing (only filler,
+    denied, someone else's, "bilmiyorum") gives none."""
     from .understand import says_not_known
 
     spans = [(e.start, e.end) for e in entries]

@@ -1,0 +1,256 @@
+"""``onvizitctl health``: one report of whether the pod can serve patients.
+
+Each check is a name, a status (``ok``, ``warn``, ``fail``, ``skipped``), a code and a few numbers.
+The report never holds an address, a path, a secret or anything a patient said: probes send nothing
+but a ``GET``. The exit code is 0 unless a *required* check fails.
+
+Stand-ins: an endpoint served by a stand-in server (it answers ``GET /_stub`` with the
+``x-onvizit-stub`` header) or by the built-in ``fake`` adapter is a warning in the commissioning phase
+and a failure in production. The same holds for an endpoint that is not set or does not answer, because
+while commissioning the hospital's services have not been handed over yet.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import shutil
+import ssl
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from functools import partial
+from importlib import resources
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+from urllib.parse import urlsplit
+
+from onvizit_ctl import config, keys, processes, verify
+from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
+
+SCHEMA_ID = "onvizit.health/1"
+STUB_HEADER = "x-onvizit-stub"
+CERT_WARN_DAYS = 14
+DISK_WARN_PERCENT = 10
+
+Check = dict[str, Any]
+
+
+def schema() -> dict[str, Any]:
+    text = resources.files("onvizit_ctl").joinpath("health_report.schema.json").read_text(encoding="utf-8")
+    return dict(json.loads(text))
+
+
+def _check(name: str, status: str, code: str, *, required: bool = True, **detail: Any) -> Check:
+    return {"name": name, "status": status, "required": required, "code": code, "ms": 0, "detail": detail}
+
+
+def _timed(make: Callable[[], Check]) -> Check:
+    start = time.monotonic()
+    check = make()
+    check["ms"] = int((time.monotonic() - start) * 1000)
+    return check
+
+
+def _get(url: str, timeout: float) -> tuple[int, str] | None:
+    """Status and the stand-in header of a ``GET``; None when nothing answered. No proxy is used: every
+    address asked here is on the pod or on the hospital's own network."""
+    context = None
+    if url.startswith("https://"):
+        # Reachability only, and nothing is sent: the certificate may be self-signed or issued for the
+        # address the kiosks use, not for the loopback address asked here.
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+    )
+    try:
+        with opener.open(url, timeout=timeout) as response:  # http(s) only, checked at load
+            return int(response.status), response.headers.get(STUB_HEADER, "")
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), exc.headers.get(STUB_HEADER, "")
+    except (OSError, ValueError):
+        return None
+
+
+def probe_ready(url: str, timeout: float = 2.0) -> bool:
+    """True when the process answers 200 on its readiness address (used by the supervisor too)."""
+    answer = _get(url, timeout)
+    return answer is not None and answer[0] == 200
+
+
+def check_process(spec: processes.ProcessSpec, timeout: float) -> Check:
+    name = f"process.{spec.name}"
+    answer = _get(spec.ready_url, timeout)
+    if answer is None:
+        return _check(name, "fail", "unreachable", port=spec.port)
+    if answer[0] != 200:
+        return _check(name, "fail", "not_ready", port=spec.port, http_status=answer[0])
+    return _check(name, "ok", "ready", port=spec.port)
+
+
+def check_endpoint(name: str, endpoint: Endpoint, *, commissioning: bool, timeout: float) -> Check:
+    """One outside service. Anything short of a real, answering endpoint is ``warn`` while
+    commissioning and ``fail`` in production."""
+    short = "warn" if commissioning else "fail"
+    label = f"endpoint.{name}"
+    if endpoint.adapter == "fake":
+        return _check(label, short, "stand_in", adapter="fake")
+    if not endpoint.url:
+        return _check(label, short, "not_configured")
+    parts = urlsplit(endpoint.url)
+    answer = _get(f"{parts.scheme}://{parts.netloc}/_stub", timeout)
+    if answer is None:
+        return _check(label, short, "unreachable")
+    if answer[1]:
+        return _check(label, short, "stand_in", adapter="http")
+    return _check(label, "ok", "reachable")
+
+
+def check_keys(cfg: Bootstrap) -> Check:
+    problems = keys.check(cfg)
+    if problems:
+        return _check("keys", "fail", problems[0][1], problems=len(problems))
+    return _check("keys", "ok", "usable")
+
+
+def check_knowledge(cfg: Bootstrap) -> Check:
+    result = verify.knowledge(
+        cfg.knowledge, cfg.clips, phase=cfg.phase, prompts_dir=verify.installed_prompts_dir()
+    )
+    errors = [f for f in result.findings if f.severity == "error"]
+    warnings = len(result.findings) - len(errors)
+    detail = {"findings": len(errors), "warnings": warnings, "knowledge_hash": result.knowledge_hash}
+    if errors:
+        return _check("knowledge", "fail", errors[0].code, **detail)
+    if warnings:
+        return _check("knowledge", "warn", result.findings[0].code, **detail)
+    return _check("knowledge", "ok", "verified", **detail)
+
+
+def _load_driver() -> ModuleType | None:
+    try:
+        import asyncpg
+    except ImportError:
+        return None
+    return asyncpg  # type: ignore[no-any-return]
+
+
+def _expected_head(cfg: Bootstrap) -> str:
+    """The schema revision the installed release was built for (``BUNDLE.json``), when one is there."""
+    for path in (cfg.prefix / "current" / "BUNDLE.json", cfg.prefix / "BUNDLE.json"):
+        try:
+            return str(json.loads(path.read_text(encoding="utf-8")).get("schema_head", ""))
+        except (OSError, ValueError, AttributeError):
+            continue
+    return ""
+
+
+def check_database(cfg: Bootstrap, password: str, timeout: float) -> Check:
+    driver = _load_driver()
+    if driver is None:
+        # The API's own readiness check (process.api) still covers "can the database be reached".
+        return _check("database", "skipped", "driver_missing", required=False)
+
+    async def revision() -> str:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return str(await connection.fetchval("SELECT version_num FROM alembic_version", timeout=timeout))
+        finally:
+            await connection.close()
+
+    try:
+        found = asyncio.run(revision())
+    except driver.UndefinedTableError:
+        return _check("database", "fail", "not_migrated")
+    except driver.InvalidPasswordError:
+        return _check("database", "fail", "login_refused")
+    except (OSError, TimeoutError, driver.PostgresError, driver.InterfaceError):
+        return _check("database", "fail", "unreachable")
+    expected = _expected_head(cfg)
+    if expected and found != expected:
+        return _check("database", "fail", "schema_differs", revision=found, expected=expected)
+    return _check("database", "ok", "reachable", revision=found)
+
+
+def check_tls(cfg: Bootstrap) -> Check:
+    if cfg.scheme != "https":
+        return _check("tls", "skipped", "plain_http", required=False)
+    if not cfg.tls_cert.is_file():
+        # The booth gateway creates a self-signed pair at its first start.
+        return _check("tls", "skipped", "not_created", required=False)
+    try:
+        from cryptography import x509
+
+        certificate = x509.load_pem_x509_certificate(cfg.tls_cert.read_bytes())
+    except (OSError, ValueError):
+        return _check("tls", "warn", "unreadable", required=False)
+    days = (certificate.not_valid_after_utc - dt.datetime.now(dt.UTC)).days
+    if days < CERT_WARN_DAYS:
+        return _check("tls", "warn", "expires_soon", required=False, days_left=days)
+    return _check("tls", "ok", "valid", required=False, days_left=days)
+
+
+def check_disk(cfg: Bootstrap) -> Check:
+    folder: Path = cfg.objects if cfg.objects.is_dir() else cfg.prefix
+    try:
+        usage = shutil.disk_usage(folder)
+    except OSError:
+        return _check("disk", "warn", "unreadable", required=False)
+    free = int(usage.free * 100 / usage.total) if usage.total else 0
+    if free < DISK_WARN_PERCENT:
+        return _check("disk", "warn", "low_space", required=False, free_percent=free)
+    return _check("disk", "ok", "enough_space", required=False, free_percent=free)
+
+
+def overall(checks: list[Check]) -> str:
+    if any(c["status"] == "fail" and c["required"] for c in checks):
+        return "fail"
+    if any(c["status"] in ("warn", "fail") for c in checks):
+        return "warn"
+    return "ok"
+
+
+def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> dict[str, Any]:
+    """Runs every check and returns the report (``health_report.schema.json``)."""
+    checks: list[Check] = []
+    try:
+        secrets = config.read_secrets(cfg)
+        checks.append(_check("secrets", "ok", "readable"))
+    except ConfigError:
+        secrets = {}
+        checks.append(_check("secrets", "fail", "unreadable"))
+    checks += [_timed(partial(check_process, spec, timeout)) for spec in processes.table(cfg)]
+    if database:
+        password = secrets.get("ONVIZIT_DATABASE_PASSWORD", "")
+        checks.append(_timed(partial(check_database, cfg, password, timeout)))
+    checks.append(_timed(partial(check_keys, cfg)))
+    checks.append(_timed(partial(check_knowledge, cfg)))
+    for name, endpoint in config.endpoints(cfg).items():
+        probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
+        checks.append(_timed(probe))
+    checks += [_timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
+    return {
+        "schema": SCHEMA_ID,
+        "phase": cfg.phase,
+        "status": overall(checks),
+        "generated_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "checks": checks,
+    }
+
+
+def exit_code(report: dict[str, Any]) -> int:
+    return 1 if report["status"] == "fail" else 0
+
+
+def format_text(report: dict[str, Any]) -> str:
+    lines = [f"health: {report['status']} ({report['phase']})"]
+    for check in report["checks"]:
+        detail = " ".join(f"{k}={v}" for k, v in check["detail"].items())
+        optional = "" if check["required"] else " (advisory)"
+        lines.append(f"{check['status']:<7} {check['name']:<24} {check['code']}{optional} {detail}".rstrip())
+    return "\n".join(lines) + "\n"

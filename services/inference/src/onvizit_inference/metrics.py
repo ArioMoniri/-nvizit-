@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
-LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
 GPU_STATES = ("cold", "launching", "loading", "ready", "draining")
 
 
@@ -50,6 +49,12 @@ class Metrics:
             "onvizit_inference_extraction_replaced_total",
             "Extracted free-text values replaced by the normalised patient quote",
             ["reason"],
+            registry=r,
+        )
+        self.icd_codes = Counter(
+            "onvizit_inference_icd_codes_total",
+            "Codes the ICD council handled, by stage (a stage word: never a code or a title)",
+            ["stage"],
             registry=r,
         )
         self.pii_redactions = Counter(

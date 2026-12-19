@@ -1,0 +1,105 @@
+"""RB-27 evals, no model in the loop: the adversarial grounding set (100 % floor), the doctor-note
+set and the patient-story set (zero ungrounded sentences, template share reported)."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+import pytest
+from onvizit_evals.data import FixtureError
+from onvizit_evals.model_text import (
+    ADVERSARIAL_KINDS,
+    load_grounding_adversarial,
+    load_note,
+    load_patient_story,
+    report,
+    run_grounding_adversarial,
+    run_note,
+    run_patient_story,
+    sheet,
+)
+from onvizit_inference.lanes.grounding import GroundFact, template_only_reason
+
+
+def test_adversarial_set_covers_every_kind_and_both_audiences():
+    cases = load_grounding_adversarial()
+    assert len({c.id for c in cases}) == len(cases) >= 60
+    kinds = Counter(c.kind for c in cases)
+    assert set(kinds) == ADVERSARIAL_KINDS
+    assert all(kinds[k] >= 5 for k in ADVERSARIAL_KINDS)
+    assert {c.audience for c in cases} == {"doctor", "patient"}
+    assert {c.expect for c in cases if c.expect} >= {
+        "term_not_in_facts",
+        "polarity",
+        "number_not_in_facts",
+        "diagnosis_word",
+        "identifier",
+        "modifier_not_in_facts",
+        "forbidden_wording",
+    }
+
+
+def test_every_adversarial_sentence_is_rejected_with_its_code_and_every_control_passes():
+    missed = {
+        c.id: codes
+        for c, codes in run_grounding_adversarial()
+        if (codes != [] if c.expect is None else c.expect not in codes)
+    }
+    assert not missed, missed
+
+
+def test_adversarial_sentences_fail_on_content_not_only_on_the_template_only_class():
+    """The set would prove little if every case was rejected just for citing a fixed fact."""
+    by_content = [
+        c for c, codes in run_grounding_adversarial() if c.expect and set(codes) - {"template_only"}
+    ]
+    assert len(by_content) == sum(1 for c in load_grounding_adversarial() if c.expect)
+
+
+def test_a_bad_adversarial_fixture_is_refused(tmp_path):
+    path = tmp_path / "x.yaml"
+    path.write_text(
+        "fact_sets: {a: [{id: x, label_tr: X, value_tr: Evet}]}\n"
+        'cases: [{id: a, kind: control, facts: a, fact_ids: [x], text: "X.", expect: polarity}]\n'
+    )
+    with pytest.raises(FixtureError):
+        load_grounding_adversarial(path)
+
+
+@pytest.mark.parametrize(
+    ("load", "run", "voice"),
+    [(load_note, run_note, "staff"), (load_patient_story, run_patient_story, "patient")],
+)
+def test_note_and_story_sets_hold(load, run, voice):
+    cases = load()
+    assert len({c.id for c in cases}) == len(cases) >= 8
+    assert len({c.department for c in cases}) >= 3
+    assert sum(c.model is None for c in cases) >= 3  # the model-down path, per department
+    results = run()
+    failures = {r.case.id: r.problems for r in results if r.problems}
+    assert not failures, failures
+    summary = report(results)
+    assert summary["ungrounded"] == 0
+    assert 0 < summary["template_share"] < 1
+    assert summary["modes"]["mixed"] >= 3 and summary["modes"]["template"] >= 3
+    for r in results:
+        # every sentence cites facts; a negative, a "don't know" and every other fixed class is a
+        # signed template sentence, never a model one
+        request = sheet(r.case, voice)
+        facts = {f["id"]: GroundFact(**f) for f in request["facts"]}
+        signed = {t["text"] for t in request["templates"]}
+        for s in r.built.sentences:
+            assert s["fact_ids"], r.case.id
+            if s["origin"] == "template":
+                assert s["text"] in signed, (r.case.id, s["n"])
+            else:
+                assert not any(template_only_reason(facts[i]) for i in s["fact_ids"]), (r.case.id, s["n"])
+        if r.case.model is None:
+            assert r.built.mode == "template" and r.built.template_share == 1.0
+
+
+def test_note_and_story_of_one_case_state_the_same_facts():
+    notes = {r.case.id.split("-", 1)[1]: r for r in run_note()}
+    stories = {r.case.id.split("-", 1)[1]: r for r in run_patient_story()}
+    for key in ("nor-01", "kar-01", "dah-01"):
+        assert notes[key].built.fact_polarity == stories[key].built.fact_polarity

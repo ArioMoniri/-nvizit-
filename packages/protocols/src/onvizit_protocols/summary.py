@@ -17,7 +17,6 @@ from .story import brief_text, story_text
 
 __all__ = [
     "COLLECTED_STATUSES",
-    "NOT_NEEDED_REASONS",
     "TOLD_PATIENT_TEXT",
     "TOLD_UNCONFIRMED_TEXT",
     "YES_NO_TEXT",
@@ -420,8 +419,6 @@ def build_patient_summary(
 
 #: Statuses of the patient's live "collected information" panel (:func:`build_collected`).
 COLLECTED_STATUSES = ("done", "to_check", "asking", "upcoming", "skipped", "not_needed")
-#: Why a row the previous panel planned is ``not_needed`` now (never the question budget).
-NOT_NEEDED_REASONS = ("covered_by", "out_of_scope")
 #: The statuses an item counts toward progress with (``skipped`` is the patient's choice: neither).
 _RELEVANT = frozenset({"done", "to_check", "asking", "upcoming"})
 

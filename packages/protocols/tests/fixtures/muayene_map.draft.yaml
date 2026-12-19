@@ -212,7 +212,7 @@ parts:
         kind: text
         max_length: 2
         fill: obstetric
-        source: {rule: number, item: gravida, max: 99}
+        source: {rule: number, item: gravida, max: 99, heading: past}
       - id: 201871_LS
         label: Parite
         kind: single
@@ -234,31 +234,31 @@ parts:
           - {value: "13", label: "13"}
           - {value: "14", label: "14"}
           - {value: "15", label: "15"}
-        source: {rule: number, item: parite, max: 15}
+        source: {rule: number, item: parite, max: 15, heading: past}
       - id: 8317_LS
         label: Abortus
         kind: single
         fill: obstetric
         options: *count_0_15
-        source: {rule: number, item: abortus, max: 15}
+        source: {rule: number, item: abortus, max: 15, heading: past}
       - id: 5432_LS
         label: D/C (Küretaj)
         kind: single
         fill: obstetric
         options: *count_0_15
-        source: {rule: number, item: dc_count, max: 15}
+        source: {rule: number, item: dc_count, max: 15, heading: past}
       - id: 8319_LS
         label: Ektopik
         kind: single
         fill: obstetric
         options: *count_0_15
-        source: {rule: number, item: ectopic_count, max: 15}
+        source: {rule: number, item: ectopic_count, max: 15, heading: past}
       - id: 4552_LS
         label: Yaşayan Sayısı
         kind: single
         fill: obstetric
         options: *count_0_15
-        source: {rule: number, item: living_children, max: 15}
+        source: {rule: number, item: living_children, max: 15, heading: past}
       - id: 2663_TC
         label: Son adet tarihi (SAT)
         kind: date
@@ -413,3 +413,10 @@ declared:
   items:
     - {item: height_cm, label: Boy, unit: cm}
     - {item: weight_kg, label: kilo, unit: kg}
+
+# When the "obstetric visits only" fields are filled: in the obstetrics department, or when the patient
+# confirmed a pregnancy in any department; never for a patient recorded as male.
+obstetric:
+  departments: [kadin_dogum]
+  when: {pregnancy: ["yes"]}
+  never: {sex: [erkek]}

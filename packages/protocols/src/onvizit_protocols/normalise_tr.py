@@ -323,7 +323,7 @@ def _softened(word: str) -> str | None:
         return None
     if word.endswith("nk"):
         return word[:-1] + "g"
-    soft = {"k": "ğ", "p": "b"}.get(word[-1:])  # ç → c keeps the folded form: see _with_stems
+    soft = {"k": "ğ", "p": "b"}.get(word[-1:])  # ç → c keeps the folded form: see _stem_parse
     return word[:-1] + soft if soft else None
 
 
@@ -670,18 +670,11 @@ def _unique(forms: Iterable[str] | None) -> str | None:
     return next(iter(forms)) if len(forms) == 1 else None
 
 
-def _with_stems(
-    key: str, table: dict[str, frozenset[str]], first: frozenset[str], then: frozenset[str], min_stem: int
-) -> str | None:
-    """Longest known stem of ``key`` + a suffix chain; None when unknown or the stem is ambiguous."""
-    return _stem_parse(key, table, first, then, min_stem)[1]
-
-
 def _stem_parse(
     key: str, table: dict[str, frozenset[str]], first: frozenset[str], then: frozenset[str], min_stem: int
 ) -> tuple[int, str | None]:
-    """(length of the folded stem, the restored word) of ``_with_stems``; (0, None) when unknown or
-    the stem is ambiguous."""
+    """(length of the folded stem, the restored word) for the longest known stem of ``key`` + a suffix
+    chain; (0, None) when unknown or the stem is ambiguous."""
     vowel_only = _tables()[3]
     for n in range(len(key) - 1, min_stem - 1, -1):
         forms = table.get(key[:n])

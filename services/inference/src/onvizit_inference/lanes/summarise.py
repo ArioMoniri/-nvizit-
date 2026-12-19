@@ -14,139 +14,20 @@ import json
 import re
 from typing import Any
 
-from onvizit_protocols import to_spoken_tr
 from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.lanes.grounding import CLINICAL_STEMS, FORBIDDEN, MAX_SENTENCE, _number_runs
 from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.pii import tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
 
-MAX_SENTENCE = 240
-
-# Diagnosis, treatment, prognosis and severity-assessment wording that must never reach the patient view.
-FORBIDDEN = (
-    r"tanı",
-    r"teşhis",
-    r"hastalığınız",
-    r"hastalığınızın",
-    r"tedavi",
-    r"reçete",
-    r"ilaç\s+al",
-    r"ilacınızı",
-    r"doz",
-    r"ameliyat",
-    r"kanser",
-    r"tümör",
-    r"kalp\s+krizi",
-    r"enfarktüs",
-    r"inme",
-    r"felç",
-    r"migren",
-    r"enfeksiyon",
-    r"zatürre",
-    r"pnömoni",
-    r"astım",
-    r"koah",
-    r"diyabet",
-    r"şeker\s+hastası",
-    r"hipertansiyon",
-    r"emboli",
-    r"kırık",
-    r"muhtemelen",
-    r"büyük\s+olasılıkla",
-    r"olası",
-    r"şüphe",
-    r"ciddi",
-    r"önemsiz",
-    r"endişe\s+etmeyin",
-    r"merak\s+etmeyin",
-    r"acil",
-    r"tehlikeli",
-    r"geçecektir",
-    r"iyileşeceksiniz",
-    r"önerilir",
-    r"öneririz",
-    r"yapmalısınız",
-    r"kullanmalısınız",
-)
+# The word lists and the number reader live in the shared grounding module (RB-27); this lane keeps
+# its own all-or-nothing validator below.
 _FORBIDDEN_RE = re.compile(r"(?<![a-zçğıöşü])(?:" + "|".join(FORBIDDEN) + r")", re.IGNORECASE)
 _SEN_FORM = re.compile(r"(?<![a-zçğıöşü])(?:sen|senin|sana|seni|sende|senden|seninle)(?![a-zçğıöşü])")
-# Clinical vocabulary: if any of these stems appears in a sentence, it must appear in the cited facts.
-CLINICAL_STEMS = (
-    "ağrı",
-    "ateş",
-    "öksür",
-    "balgam",
-    "nefes",
-    "bulantı",
-    "kusma",
-    "baş dön",
-    "çarpıntı",
-    "şişlik",
-    "ishal",
-    "kabız",
-    "halsiz",
-    "yorgun",
-    "uyuşma",
-    "karıncalan",
-    "bayıl",
-    "kanama",
-    "döküntü",
-    "kaşıntı",
-    "kilo",
-    "terleme",
-    "titreme",
-    "görme",
-    "konuşma",
-    "yutma",
-    "idrar",
-    "tansiyon",
-    "nabız",
-    "şeker",
-    "ilaç",
-    "alerji",
-    "sigara",
-    "alkol",
-    "ameliyat",
-    "hamile",
-    "gebelik",
-    "boğaz",
-    "göğüs",
-    "karın",
-    "boyun",
-    "dizim",
-    "dizler",
-    "omuz",
-    "kalça",
-    "bilek",
-    "sırt",
-    "eklem",
-)
 _STEM_RES = tuple((stem, re.compile(rf"(?<![a-zçğıöşü]){re.escape(stem)}")) for stem in CLINICAL_STEMS)
-_NUMBER_WORDS = frozenset(
-    "sıfır bir iki üç dört beş altı yedi sekiz dokuz on yirmi otuz kırk elli altmış yetmiş seksen doksan "
-    "yüz bin milyon buçuk virgül".split()
-)
-_WORD = re.compile(r"[a-zçğıöşüâîû0-9]+")
-
-
-def _number_runs(text: str) -> list[str]:
-    """Numbers said in ``text`` as normalised word runs: digits and number words compare equal
-    ("2 gün" ~ "iki gün", "38,5" ~ "otuz sekiz buçuk", "21" ~ "yirmi bir" but not "yirmi")."""
-    spoken = tr_lower(to_spoken_tr(text)).replace("virgül beş", "buçuk")
-    runs: list[str] = []
-    current: list[str] = []
-    for word in [*_WORD.findall(spoken), ""]:
-        if word in _NUMBER_WORDS:
-            current.append(word)
-            continue
-        # A lone "bir" is the article ("bir ağrı"), not the number one.
-        if current and current != ["bir"]:
-            runs.append(" ".join(current))
-        current = []
-    return runs
 
 
 class SummaryFact(BaseModel):

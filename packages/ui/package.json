@@ -50,7 +50,6 @@
     "@visx/shape": "^4.0.0"
   },
   "devDependencies": {
-    "@fontsource/manrope": "^5.3.2",
     "@playwright/test": "1.63.0",
     "@storybook/addon-a11y": "^9.1.21",
     "@storybook/addon-themes": "^9.1.21",

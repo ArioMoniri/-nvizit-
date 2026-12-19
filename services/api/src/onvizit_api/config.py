@@ -100,9 +100,10 @@ class Settings(BaseSettings):
     # Site questions (ONVIZIT_SITE_ASK=on|off, default off): a complaint still without a body site when
     # the questions start is asked "where" first (the pack's signed location item when it can take it,
     # else a body-site choice question), an ambiguous site word ("kalçam", "arkam", "midem") is settled
-    # with options, and a "Diğer" site fact shows the site's neutral label. The wording is a draft
-    # (apps/patient-web i18n ``siteAsk``, content/lexicon/body_sites_tr.yaml labels) is signed (revision
-    # 15, sign-off item 34); the switch stays a deployment choice because it changes every session's flow.
+    # with options, and a "Diğer" site fact shows the site's neutral label. The question wording
+    # (apps/patient-web i18n ``siteAsk``) is signed (revision 15, sign-off item 34); the body-site labels
+    # (content/lexicon/body_sites_tr.yaml) are still a draft. The switch stays a deployment choice
+    # because it changes every session's flow.
     # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
     # Sim review r10 M2: a red flag asked again after the patient denied its premise ("Bel ağrınızla
@@ -194,6 +195,27 @@ class Settings(BaseSettings):
     # On: booth routes answer only to a kiosk enrolled with a token from ``onvizit-admin device-add``.
     booth_require_device_token: bool = False
 
+    # Appointment lookup (docs/contracts/onprem-v1.md sections 5 and 8). ``http`` posts to
+    # ONVIZIT_APPOINTMENTS_URL, an address on the pod or the hospital network (example:
+    # http://127.0.0.1:8090/v1/appointments/lookup). ``fake`` names the in-process test double, which only
+    # tests put in place: in a running service it means "no service is set", every lookup answers "no
+    # result" and staff-started sessions keep working. Naming ``fake`` explicitly on the pod in production
+    # is refused.
+    appointments_adapter: Literal["fake", "http"] = "fake"
+    appointments_url: str = ""
+    appointments_timeout_ms: int = Field(default=5000, ge=500, le=30000)
+    # Canonical field path → the service's own path, as JSON (``{"patient.first_name": "hasta.ad"}``);
+    # see onvizit_api.appointments.CANONICAL_FIELDS. Empty: the service answers in canonical form.
+    appointments_field_map: dict[str, str] = Field(default_factory=dict)
+    # Bearer key of the appointment service (a secret: environment or the owner-only secrets file).
+    appointments_api_key: str = ""
+    # Seconds a lookup result is kept for the verification screen, and the abuse limits of
+    # POST /booth/lookup: per kiosk per minute and per hour, and every kiosk together per minute.
+    lookup_ticket_ttl_s: int = Field(default=600, ge=60, le=3600)
+    lookup_rate_per_kiosk_per_min: int = Field(default=5, ge=1, le=60)
+    lookup_rate_per_kiosk_per_hour: int = Field(default=60, ge=1, le=1000)
+    lookup_rate_global_per_min: int = Field(default=120, ge=1, le=10000)
+
     cookie_secure: bool = True
     resume_days: int = 7
     idle_minutes: int = 10
@@ -209,6 +231,13 @@ class Settings(BaseSettings):
     # committee approval. Unset: no due date is computed and nothing is purged; the ops "Araştırma"
     # screen says the retention period is not set. Expired records are deleted at session creation.
     research_retention_days: int | None = Field(default=None, ge=1, le=36500)
+    # Days a pre-visit row is kept after its visit date (ONVIZIT_PREVISIT_RETENTION_DAYS; the contract's
+    # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
+    # ``onvizit-admin previsit retention`` blanks the older rows the way an erasure does.
+    previsit_retention_days: int | None = Field(default=None, ge=30, le=36500)
+    # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
+    # selection is refused with a message that says the limit; the operator narrows the date range.
+    research_batch_max_records: int = Field(default=200, ge=1, le=5000)
     # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.
@@ -254,6 +283,7 @@ class Settings(BaseSettings):
             raise ValueError(
                 "a shared internal token is only allowed in test/dev; set ONVIZIT_INTERNAL_TOKENS"
             )
+        self._appointment_service()
         if self.deployment == "onprem":
             self._onprem_profile()
         elif self.vault_backend == "local" and self.env not in NON_PRODUCTION:
@@ -270,6 +300,25 @@ class Settings(BaseSettings):
 
         configured(self.booth_languages)  # unknown codes fail startup
         return self
+
+    def _appointment_service(self) -> None:
+        from onvizit_api.appointments import validate_field_map, validate_url
+
+        self.appointments_field_map = validate_field_map(self.appointments_field_map)
+        if self.appointments_url:
+            validate_url(self.appointments_url)
+        if self.appointments_adapter == "http" and not self.appointments_url:
+            raise ValueError("ONVIZIT_APPOINTMENTS_ADAPTER=http needs ONVIZIT_APPOINTMENTS_URL")
+        if (
+            self.appointments_adapter == "fake"
+            and "appointments_adapter" in self.model_fields_set
+            and self.deployment == "onprem"
+            and self.env not in NON_PRODUCTION
+        ):
+            raise ValueError(
+                "the fake appointment adapter is a test double: set ONVIZIT_APPOINTMENTS_ADAPTER=http and "
+                "ONVIZIT_APPOINTMENTS_URL, or leave the adapter unset until the service is handed over"
+            )
 
     def _onprem_profile(self) -> None:
         """Pick the on-prem backends and refuse what the profile drops. Outside test/dev: key files only."""

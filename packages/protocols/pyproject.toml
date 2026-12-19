@@ -36,7 +36,7 @@ source = ["onvizit_protocols"]
 branch = true
 
 [tool.coverage.report]
-# Package gate: 95 % lines. The triage gate (100 % branch) is enforced by scripts/coverage_gates.sh.
+# Package gate: 95 % lines. The triage gate (100 % branch) is enforced by scripts/ci/coverage_gates.sh.
 fail_under = 95
 show_missing = true
 skip_covered = false

@@ -2864,10 +2864,10 @@ def _r18_story_cues(
 
 # ---------------------------------------------------------------- r19 story cues (M1, M5, m9)
 
-#: Sim review r19 M1: red flags a story tells across its clauses (a pregnancy told anywhere and spotting in
-#: an own clause; an exertional chest pain and a later episode at rest). Only ever a told "yes": an urgent
-#: told fact, asked directly and first, and the staff's story alert (P2, P6, P9); never a "no".
-STORY_RED_FLAGS = frozenset({"preg_vaginal_bleeding", "cp_crescendo"})
+#: Sim review r19 M1: two red flags (``preg_vaginal_bleeding``, ``cp_crescendo``) are told across the
+#: clauses of a story (a pregnancy told anywhere and spotting in an own clause; an exertional chest pain
+#: and a later episode at rest). Only ever a told "yes": an urgent told fact, asked directly and first,
+#: and the staff's story alert (P2, P6, P9); never a "no".
 #: "hamileyim", "gebeyim" (first person, sim review r19 m9); a bare "hamile"/"gebe" only after a
 #: gestational age ("9 haftalık hamile"). Never "hamile miyim", "hamile değilim", "hamile kalmaya …".
 _PREGNANT_SELF = re.compile(r"^(?:hamile|gebe)(?:yim|im|yiz|iz)$")
@@ -2894,7 +2894,6 @@ _OTHER_BLEED_WORDS = frozenset({"dis", "disim", "dislerim", "el", "elim", "parma
 _EPISODE = ("gel", "oldu", "oluy", "olu", "basl", "tut", "sikis", "agri", "bask", "sanci")
 #: Where the belly pain is (``abd_location`` codes, sim review r19 M5): "göbek etrafı", "sağ alt".
 _NAVEL = ("gobe",)
-_AROUND = ("etraf", "cevre", "civar")
 _MOVED = re.compile(r"^(?:kay|gec(?:ti|ti\w+|mis\w*|iyo\w*)|ind|yer)\w*$")
 _ABD_PAIN = (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci"), ("karn", "aci"))
 
@@ -2963,7 +2962,7 @@ def _r19_story_cues(
     (``specs``), pending told facts for the patient's check (P2):
 
     - ``pregnancy`` "yes" and ``sex`` "kadin": "hamileyim", "9 haftalık gebeyim" (never in pediatrics);
-    - ``preg_vaginal_bleeding`` "yes" (a red flag, ``STORY_RED_FLAGS``): that pregnancy told anywhere in
+    - ``preg_vaginal_bleeding`` "yes" (a red flag): that pregnancy told anywhere in
       the story and spotting or bleeding in an own clause ("lekelenme oldu, biraz kanama gibi");
     - ``cp_crescendo`` "yes" (a red flag): a chest pain on exertion told, then a later clause of an episode
       at rest ("bugün sabah otururken de geldi, 10 dakka sürdü");

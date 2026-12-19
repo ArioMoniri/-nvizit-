@@ -16,7 +16,7 @@ from onvizit_inference.voice.tts import Voice
 from tests.conftest import FIXTURES, spoken_double
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import verify_manifest  # noqa: E402
+import verify_manifest
 
 TTS = "https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG"
 MP3 = b"ID3-test-audio"
@@ -104,7 +104,6 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_v4",
-        prefix="clips/",
         store=store,
         settings_sha=voice.fingerprint,
         strict_settings=True,
@@ -156,7 +155,6 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
             spoken_double,
             voice_id="NNn9dv8zq2kUo7d3JSGG",
             model_id="eleven_multilingual_v2",
-            prefix="clips/",
             allow_missing=True,  # other fixture texts have no clip at all
             **kwargs,
         )
@@ -174,7 +172,6 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
-        prefix="clips/",
         settings_sha=expected,
         strict_settings=True,
     )
@@ -311,7 +308,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         spoken_double,
         voice_id="NNn9dv8zq2kUo7d3JSGG",
         model_id="eleven_multilingual_v2",
-        prefix="clips/",
         store=store,
     )
     text = "\n".join(problems)
@@ -331,7 +327,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         spoken_double,
         voice_id="v",
         model_id="m",
-        prefix="clips/",
         allow_missing=True,
     )
     assert lenient == []
@@ -342,7 +337,6 @@ async def test_verify_manifest_detects_problems(tmp_path):
         lambda t: t,
         voice_id="v",
         model_id="m",
-        prefix="clips/",
         allow_missing=True,
     )
     assert any("numeral" in p for p in numerals)

@@ -8,6 +8,10 @@ const PATH_OK = /^[a-z0-9][a-z0-9\-/@._]{0,200}$/i;
 /** Query parameters forwarded upstream. Fixed names only: the browser can never send a raw Prometheus query. */
 export const QUERY_KEYS: ReadonlySet<string> = new Set(["range", "lane", "run_id", "limit", "topic", "panel"]);
 
+/** A research batch download is a long, streamed answer: the archive is passed on as it arrives. */
+const STREAMED: ReadonlyMap<string, number> = new Map([["research/batch", 15 * 60_000]]);
+const TIMEOUT_MS = 15_000;
+
 const errorBody = (code: string, message_tr: string, retryable: boolean, source = "ops-web", reason?: string) =>
   JSON.stringify({ error: { code, message_tr, retryable, source, ...(reason ? { reason } : {}) } });
 
@@ -45,9 +49,10 @@ export async function forward(request: Request, segments: string[]): Promise<Res
 
   const init: RequestInit = {
     method: request.method,
-    headers: { Authorization: `Bearer ${session.access_token}`, Accept: "application/json, text/csv" },
+    headers: { Authorization: `Bearer ${session.access_token}`, Accept: STREAMED.has(path) ? "application/zip, application/json" : "application/json, text/csv" },
     cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
+    // the signal also bounds reading the body, so a streamed archive needs more than a dataset does
+    signal: AbortSignal.timeout(STREAMED.get(path) ?? TIMEOUT_MS),
   };
   if (request.method === "POST" || request.method === "PUT") {
     const body = await request.text();

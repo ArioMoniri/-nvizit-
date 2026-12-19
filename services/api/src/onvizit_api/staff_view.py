@@ -479,11 +479,6 @@ async def panel_entries(
     return out
 
 
-async def _turn_texts(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str]]:
-    """``(seq, text)`` of every story turn, from the vault."""
-    return [(seq, text) for seq, _, text in await _turns(svc, db, loaded)]
-
-
 async def _turns(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[tuple[int, str, str]]:
     """``(seq, text_ref, text)`` of every story turn, from the vault."""
     out = []
@@ -769,11 +764,6 @@ def _told_list(loaded: Loaded, item_id: str, not_reply_to: str | None = None) ->
         )
         for f in e.payload.get("facts") or []
     )
-
-
-def _story_yes(loaded: Loaded, red_flags: set[str]) -> list[tuple[int, str]]:
-    """``(seq, item_id)`` of red-flag items extracted as "yes" from the story."""
-    return [(seq, item_id) for seq, item_id, _, _ in _story_yes_facts(loaded, red_flags)]
 
 
 def _story_yes_facts(

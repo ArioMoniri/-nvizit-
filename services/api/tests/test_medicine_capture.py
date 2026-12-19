@@ -128,7 +128,7 @@ async def test_confirmed_entries_are_kept_for_staff_and_the_value_is_the_text(
         body = {
             "item_id": "medicine_list",
             "value": text,
-            "mode": "voice" if False else "typed",
+            "mode": "typed",
             "client_ts": "med1",
             "text": text,
             "entries": entries,

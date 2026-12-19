@@ -81,6 +81,16 @@ red flag told in the reader's own forms as the API's cue fill does (`narrative_f
   under option A, "suyum geldi" / "suyum gelmedi") and `s20-06`–`s20-08` (item 8: "epey rahatsız ediyo" is "Çok",
   "idare eder" is "Orta", "biraz" is "Az" on the verbal severity question).
 
+## 2026-12-19 — RB-27, grounding, doctor note and patient story
+
+Three new sets, no existing gold label changed, no model in the loop. `grounding_adversarial.yaml`: one planted
+sentence per case (an invented symptom, a flipped negation, a changed number, an added diagnosis or medicine, a
+leaked identifier, a shifted frequency or cause, advice, an assessment) with the reject code it must carry, and
+grounded controls that must pass; the floor is 100 %. `note_tr.yaml` and `patient_story_tr.yaml`: the confirmed
+answers of the three `story_brief.yaml` cases and two small visits, each with an authored model output holding
+planted errors (or none: the model is down); the assembled text must state every confirmed fact, keep no planted
+sentence and hold no sentence that fails a grounding check. `tests/test_model_text.py` pins them and reports the
+template share.
 ## 2026-12-19 — sim review r23, reply reader and normaliser
 
 New rules-layer cases from the round-23 transcripts (`answers_tr.yaml`, no gold label changed): `r23r-01`–`r23r-05`

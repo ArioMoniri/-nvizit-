@@ -1,0 +1,224 @@
+"""The JSON Schema of ``content_json`` for one field map.
+
+docs/contracts/schemas/previsit-content.schema.json is this schema for the general form, written out
+for the owner's service. A department map adds parts, so its schema is made here from the map itself:
+the same envelope (``schema``, ``form_map_version``, the diagnosis block and ``_onvizit``) and one
+object per part of the map. A test keeps the two in step.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .form_map import EXTRAS_KEY, SCHEMA_ID, SOURCE_STATUSES, Field, FieldMap, text_limit
+
+__all__ = ["EXTRAS_SCHEMA", "content_schema"]
+
+_BASE = "https://onvizit.invalid/contracts/onprem-v1/"
+_DATE = r"^(|(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.(19|20)[0-9]{2})$"
+_ID = "^[A-Za-z0-9_]+$"
+_TIME = {"type": "string", "format": "date-time"}
+
+
+def _row(extra: str, schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "required": ["item_id", "label_tr", extra],
+        "additionalProperties": False,
+        "properties": {
+            "item_id": {"type": "string", "minLength": 1},
+            "label_tr": {"type": "string", "minLength": 1},
+            extra: schema,
+        },
+    }
+
+
+#: ``_onvizit``: the keys that are ours. The same for every map.
+EXTRAS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": [
+        "red",
+        "icd_suggestions",
+        "unfilled_required",
+        "followups",
+        "respondent",
+        "approval",
+        "used_previous_context",
+        "written_at",
+        "pack",
+        "language",
+    ],
+    "additionalProperties": False,
+    "properties": {
+        "red": {
+            "type": "object",
+            "required": ["at", "sources", "value"],
+            "additionalProperties": False,
+            "properties": {
+                "value": {"type": "boolean"},
+                "at": {"type": ["string", "null"], "format": "date-time"},
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["kind", "at"],
+                        "additionalProperties": False,
+                        "properties": {
+                            "kind": {"enum": ["rule", "model_unconfirmed"]},
+                            "rule_id": {"type": "string", "minLength": 1},
+                            "item_id": {"type": "string", "minLength": 1},
+                            "label_tr": {"type": "string", "minLength": 1},
+                            "at": _TIME,
+                        },
+                    },
+                },
+            },
+            "if": {"properties": {"value": {"const": True}}},
+            "then": {"properties": {"sources": {"minItems": 1}, "at": {"type": "string"}}},
+            "else": {"properties": {"sources": {"maxItems": 0}, "at": {"type": "null"}}},
+        },
+        "icd_suggestions": {"$ref": f"{_BASE}icd-suggestions.schema.json"},
+        "unfilled_required": {
+            "type": "array",
+            "uniqueItems": True,
+            "items": {"type": "string", "pattern": _ID},
+        },
+        "sources": {
+            "type": "object",
+            "propertyNames": {"type": "string", "pattern": _ID},
+            "additionalProperties": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string", "minLength": 1},
+                    "status": {"enum": sorted(SOURCE_STATUSES)},
+                },
+                "required": ["item", "status"],
+                "additionalProperties": False,
+            },
+        },
+        "note": {
+            "type": "object",
+            "required": ["mode", "prompt", "run_id"],
+            "additionalProperties": False,
+            "properties": {
+                "mode": {"enum": ["model", "mixed", "template"]},
+                "prompt": {"type": "string", "minLength": 1},
+                "run_id": {"type": "string", "format": "uuid"},
+            },
+        },
+        "followups": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["answer", "asked_at", "fact_ids", "id", "text", "text_sha256", "validator"],
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "text": {"type": "string", "minLength": 1},
+                    "text_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                    "fact_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                    "answer": {"type": ["string", "null"]},
+                    "asked_at": _TIME,
+                    "validator": {"type": "string", "minLength": 1},
+                },
+            },
+        },
+        "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
+        "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
+        "notable_findings": {"type": "array", "items": {"type": "object"}},
+        "context_discrepancies": {"type": "array", "items": {"type": "object"}},
+        "narrative_verbatim": {"type": "array", "items": {"type": "string"}},
+        "respondent": {
+            "type": "object",
+            "required": ["kind"],
+            "additionalProperties": True,
+            "properties": {"kind": {"type": "string", "minLength": 1}},
+        },
+        "approval": {
+            "type": "object",
+            "required": ["approved_at", "story_approved", "story_sha256"],
+            "additionalProperties": False,
+            "properties": {
+                "story_approved": {"type": "boolean"},
+                "approved_at": {"type": ["string", "null"], "format": "date-time"},
+                "story_sha256": {
+                    "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
+                },
+            },
+        },
+        "used_previous_context": {"type": "boolean"},
+        "written_at": _TIME,
+        "pack": {
+            "type": "object",
+            "required": ["department", "hash"],
+            "additionalProperties": False,
+            "properties": {
+                "department": {"type": "string", "minLength": 1},
+                "hash": {"type": "string", "minLength": 1},
+                "requested": {"type": "string", "minLength": 1},
+            },
+        },
+        "language": {"enum": ["tr", "en", "ar", "ru"]},
+    },
+}
+
+
+def _field_schema(field: Field, field_map: FieldMap) -> dict[str, Any]:
+    values = [option.value for option in field.options]
+    if field.kind == "multi":
+        if field.fill == "never":
+            return {"type": "array", "maxItems": 0}
+        return {"type": "array", "uniqueItems": True, "items": {"enum": values}}
+    if field.fill == "never":
+        return {"const": ""}
+    if field.kind == "single":
+        return {"enum": ["", *(field.writable or values)]}
+    if field.kind == "date":
+        return {"type": "string", "pattern": _DATE}
+    out: dict[str, Any] = {"type": "string"}
+    limit = text_limit(field, field_map)
+    if limit is not None:
+        out["maxLength"] = limit
+    if field.source is not None and field.source.rule in ("number", "onset"):
+        out["pattern"] = "^[0-9]*$"
+    return out
+
+
+def content_schema(field_map: FieldMap) -> dict[str, Any]:
+    """The schema a ``content_json`` built with ``field_map`` satisfies: every part and field of the
+    map is present, a never-fill field is empty, a choice is one of the options the booth may write."""
+    diagnosis = field_map.diagnosis
+    parts: dict[str, Any] = {
+        part.id: {
+            "type": "object",
+            "required": [field.id for field in part.fields],
+            "additionalProperties": False,
+            "properties": {field.id: _field_schema(field, field_map) for field in part.fields},
+        }
+        for part in field_map.parts
+    }
+    parts[diagnosis.part] = {
+        "type": "object",
+        "required": [diagnosis.code_field, diagnosis.version_field, diagnosis.rows_field],
+        "additionalProperties": False,
+        "properties": {
+            diagnosis.version_field: {"enum": list(diagnosis.versions)},
+            diagnosis.rows_field: {"type": "array", "maxItems": 0},
+            diagnosis.code_field: {"const": ""},
+        },
+    }
+    properties = {
+        "schema": {"const": SCHEMA_ID},
+        "form_map_version": {"const": field_map.version},
+        **parts,
+        EXTRAS_KEY: EXTRAS_SCHEMA,
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": f"{_BASE}previsit-content.{field_map.version}.schema.json",
+        "title": f"previsit_record.content_json for the form map {field_map.version}",
+        "type": "object",
+        "required": list(properties),
+        "additionalProperties": False,
+        "properties": properties,
+    }

@@ -1,6 +1,9 @@
 # ADR 0001: Architecture and hosting
 
-Date: 2026-12-10. Status: accepted for staging, revisit before pilot.
+Date: 2026-12-10. Status: accepted for staging, revisit before pilot. Superseded in part: the clinician app
+(`klinik.` origin) was never shipped and is not planned, so there are two web apps (booth, ops); for the on-prem
+rebuild, hosting, domains and the identity server are replaced by `docs/roadmap/onprem-rebuild.md`. The rest
+still describes the cloud deployment.
 
 ## Decision
 

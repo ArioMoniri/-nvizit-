@@ -47,12 +47,6 @@ metrics:
     help: Server-side calls from a Next.js BFF to an internal service.
     labels: [service, route, status_class]
     emitted_by: [patient-web, ops-web]
-  - name: onvizit_bff_upstream_duration_seconds
-    type: histogram
-    help: Latency of BFF calls to internal services.
-    labels: [service, route]
-    buckets: http
-    emitted_by: [patient-web, ops-web]
 
   # --- Booth sessions (api) ---------------------------------------------------------------------
   - name: onvizit_sessions_started_total
@@ -81,25 +75,10 @@ metrics:
     help: Screen entries; the funnel view in ops (A-funnel) is built from this.
     labels: [screen]
     emitted_by: [api]
-  - name: onvizit_questions_answered_total
-    type: counter
-    help: Answers recorded, by input mode and tier.
-    labels: [mode, tier]
-    emitted_by: [api]
-  - name: onvizit_questions_skipped_total
-    type: counter
-    help: Items skipped or answered "unknown"/"not_understood".
-    labels: [tier, reason]
-    emitted_by: [api]
   - name: onvizit_finish_early_total
     type: counter
     help: '"Yoruldum, bitir" requests.'
     labels: [reason]
-    emitted_by: [api]
-  - name: onvizit_mode_switches_total
-    type: counter
-    help: Voice/typed mode switches.
-    labels: [mode]
     emitted_by: [api]
   - name: onvizit_triage_level_total
     type: counter
@@ -126,27 +105,6 @@ metrics:
     help: Next-question choices, by who chose. Fallbacks use static pack order (P3, P4).
     labels: [result]   # model|fallback_timeout|fallback_invalid|fallback_error|disabled
     emitted_by: [api]
-  - name: onvizit_planner_additions_total
-    type: counter
-    help: Items the planner added from the pack catalogue (P5).
-    labels: [result]   # accepted|rejected_unknown|rejected_duplicate
-    emitted_by: [api]
-  - name: onvizit_consent_total
-    type: counter
-    help: Consent scopes granted.
-    labels: [scope]
-    emitted_by: [api]
-  - name: onvizit_signatures_total
-    type: counter
-    help: Signed documents produced.
-    labels: [result]
-    emitted_by: [api]
-  - name: onvizit_readback_transcript_match_ratio
-    type: histogram
-    help: Readback transcript similarity to the summary text.
-    labels: []
-    buckets: [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1]
-    emitted_by: [api]
   - name: onvizit_medlog_records_total
     type: counter
     help: MEDLOG records written, by lane.
@@ -157,27 +115,6 @@ metrics:
     help: Audit or MEDLOG hash-chain verification failures (P15). Must stay 0.
     labels: [kind]   # audit|medlog
     emitted_by: [api]
-  - name: onvizit_event_store_append_duration_seconds
-    type: histogram
-    help: Event store append latency.
-    labels: []
-    buckets: http
-    emitted_by: [api]
-  - name: onvizit_openbao_requests_total
-    type: counter
-    help: Calls to OpenBao (transit encrypt/decrypt/sign, kv read).
-    labels: [operation, result]
-    emitted_by: [api, inference]
-  - name: onvizit_db_pool_connections
-    type: gauge
-    help: Database pool connections by state.
-    labels: [state]
-    emitted_by: [api, metrics]
-  - name: onvizit_feature_flag_evaluations_total
-    type: counter
-    help: Unleash flag evaluations.
-    labels: [flag, result]
-    emitted_by: [api, inference, patient-web]
 
   # --- Inference lanes, STT, TTS (inference) ----------------------------------------------------
   - name: onvizit_inference_lane_requests_total
@@ -190,16 +127,6 @@ metrics:
     help: Lane latency including provider round-trip.
     labels: [lane]
     buckets: lane
-    emitted_by: [inference]
-  - name: onvizit_llm_tokens_total
-    type: counter
-    help: Provider tokens consumed.
-    labels: [lane, kind]   # kind: input|output
-    emitted_by: [inference]
-  - name: onvizit_model_info
-    type: gauge
-    help: Constant 1 per lane with the configured provider and model (ops only, never the browser).
-    labels: [lane, provider, model]
     emitted_by: [inference]
   - name: onvizit_stt_sessions_total
     type: counter
@@ -217,42 +144,11 @@ metrics:
     help: TTS clip requests.
     labels: [cache, result]   # cache: hit|miss
     emitted_by: [inference]
-  - name: onvizit_tts_synthesis_duration_seconds
-    type: histogram
-    help: Provider synthesis latency on cache miss.
-    labels: []
-    buckets: lane
-    emitted_by: [inference]
   - name: onvizit_clip_manifest_mismatches_total
     type: counter
     help: Scripted text whose normalised hash had no clip in the manifest (P11). Must stay 0.
     labels: []
     emitted_by: [inference]
-
-  # --- Ops console backend (metrics) ------------------------------------------------------------
-  - name: onvizit_ops_upstream_requests_total
-    type: counter
-    help: Queries to Prometheus/Loki/Tempo/event store/MEDLOG.
-    labels: [source, result]
-    emitted_by: [metrics]
-  - name: onvizit_ops_upstream_duration_seconds
-    type: histogram
-    help: Upstream query latency.
-    labels: [source]
-    buckets: http
-    emitted_by: [metrics]
-  - name: onvizit_ops_four_eyes_actions_total
-    type: counter
-    help: Four-eyes actions (pack promote, model change), by outcome.
-    labels: [kind, result]   # result: requested|approved|rejected|expired
-    emitted_by: [metrics]
-
-  # --- Browser-side (reported through the BFF) --------------------------------------------------
-  - name: onvizit_web_client_errors_total
-    type: counter
-    help: Unhandled client errors reported by the browser (no message text, code only).
-    labels: [kind]
-    emitted_by: [patient-web, ops-web]
 
   # --- As registered in services/api/src/onvizit_api/metrics.py ----------------------------------
   - name: onvizit_api_events_appended_total
@@ -283,6 +179,11 @@ metrics:
   - name: onvizit_api_staff_calls_total
     type: counter
     help: Patient calls for a staff member (outcome raised or rate_limited).
+    labels: [outcome]
+    emitted_by: [api]
+  - name: onvizit_api_appointment_lookups_total
+    type: counter
+    help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, bad_response, not_configured, tc_invalid, rate_limited or rejected).
     labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_red_core_total
@@ -513,6 +414,11 @@ metrics:
     type: counter
     help: STT relay sessions by outcome.
     labels: [outcome]
+    emitted_by: [inference]
+  - name: onvizit_inference_icd_codes_total
+    type: counter
+    help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.
+    labels: [stage]   # proposed|kept|unknown_code|title_mismatch|no_fact|out_of_scope|below_quorum|covered|side_unknown|verify_failed|over_limit
     emitted_by: [inference]
   - name: onvizit_inference_model_requests_total
     type: counter

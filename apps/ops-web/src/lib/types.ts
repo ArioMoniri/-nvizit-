@@ -153,7 +153,6 @@ export type Voice = {
 /** When a stats group was last reset (a four-eyes baseline; raw events are never deleted). */
 export type StatsReset = { reset_at: string; requested_by: string; approved_by: string | null } | null;
 export type StatsGroup = "models" | "gpu" | "voice" | "funnel";
-export type StatsResets = Partial<Record<StatsGroup, StatsReset>>;
 
 export type UsageWindow = "1h" | "24h" | "7d";
 export type LaneUsage = { calls: number | null; errors: number | null; p95_ms: number | null };
@@ -276,6 +275,8 @@ export type Research = {
   research_available: boolean;
   ethics_approval_ref_set: boolean;
   retention_days: number | null;
+  /** Most records one batch download may hold (services/api research_batch_max_records). */
+  batch_max_records?: number;
   active_consents: number;
   totals: { records: number; with_audio: number; with_passage: number };
   by_day: Array<{ day: string; count: number }>;

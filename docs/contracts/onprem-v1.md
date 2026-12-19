@@ -164,15 +164,15 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `visit_date` | same as `tc` | Date of the appointment. |
 | `appointment_time` | booth | Time of the appointment when the service gives one. |
 | `department`, `doctor` | booth | Display names as returned by the service; copies of values in `identifiers`. |
-| `department_code` | booth | The question pack the department maps to. |
+| `department_code` | booth | The question pack the department maps to. A department with no pack of its own uses the general pack; the code the appointment gave is then kept in `content_json` (`_onvizit.pack.requested`), so the fallback is on record. |
 | `previous_context` | owner's side, with SQL | Previous-visit context (section 4.2). NULL or `{}` means the interview runs as planned. The booth only reads it. |
 | `previous_context_at` | owner's side | When the context was written. |
 | `status` | booth | `empty` (identifiers or context only), `in_progress` (a session is bound), `filled` (at least one revision). |
 | `revision` | booth | Current revision number; 0 means no content. |
 | `session_id` | booth | The one session bound to the row. Every write locks the row and checks it. |
 | `content_json` | booth | The form JSON (section 10). |
-| `html` | booth | One self-contained page rendered from `content_json` only: inline CSS, no script, no external URL. It shows name, age, sex, department, doctor and appointment time, and not the TC. |
-| `patient_story` | booth | The patient's own-words story that the patient approved. Different text from the doctor's note inside `content_json`. |
+| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It carries the hash of the content it was rendered from. |
+| `patient_story` | booth | The patient's own-words story that the patient approved, in the language the session ran in (`content_json._onvizit.language`). Different text from the doctor's note inside `content_json`, which is always Turkish. |
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
@@ -287,6 +287,10 @@ SELECT red,
 FROM previsit_record
 WHERE tc = '00000000000' AND appointment_id = 'RV-0000000001';
 ```
+
+The complaint part and the general examination part are in every row, whatever the department. A department
+whose examination form has fields of its own adds parts of its own (section 10.5): read
+`content_json ->> 'form_map_version'` to know which parts a row holds.
 
 Read the history of one row:
 
@@ -447,6 +451,16 @@ Canonical `200` response, with one or several appointments for that date:
   change and at most one mapping function. Unmapped fields are kept under `identifiers.extra`.
 - The service does not carry the previous-visit context. The owner's side writes that with SQL (section 3.5).
 
+Field map keys (`onvizit_api.appointments.CANONICAL_FIELDS`): `patient.first_name`, `patient.last_name`,
+`patient.sex`, `patient.age_years`, `patient.birth_date`, `patient.patient_id`, `appointments` (where the list
+is), and inside each list element `appointments[].appointment_id`, `appointments[].date`, `appointments[].time`,
+`appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
+`appointments[].department.name`, `appointments[].department.code`, `appointments[].doctor.name`,
+`appointments[].doctor.id` and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
+`DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
+`onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
+
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
 | found | `200` with one or more appointments | `LookupResult` |
@@ -531,8 +545,24 @@ traced or used as a metric label, and never placed in a URL.
 {"error": {"code": "lookup_no_result", "message_tr": "Randevunuzu bulamadık. Lütfen danışmaya başvurun.", "retryable": false}}
 ```
 
-Each lookup writes one `data_access` audit row with the kiosk and the outcome, never the TC. Staff-started
+Each lookup writes one `data_access` audit row (`appointment.lookup`) with the kiosk and the outcome (`found`,
+`no_match`, `unavailable`, `unauthorized`, `bad_response`, `not_configured`), never the TC. Staff-started
 sessions stay as the fallback when the service is down.
+
+The routes sit under the API prefix: `POST /api/v1/booth/lookup`. Every attempt of a kiosk counts towards its
+limits, a refused number included; an attempt answered `429` (with `Retry-After`) does not, reaches neither
+the service nor the audit, and is counted in the `onvizit_api_appointment_lookups` metric only. A kiosk is the
+enrolled device when device tokens are on, else the source address.
+
+`POST /api/v1/booth/lookup/{lookup_id}/reject` is "this is not me" on the verification screen: the ticket is
+deleted, nothing else is created, and one `appointment.lookup_rejected` audit row is written. The answer is
+`204` whether or not that kiosk had such a ticket.
+
+`GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
+server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
+with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
+`not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
+routes answer the same way without reading or writing anything, so today's deployment is unchanged.
 
 ## 6 Model endpoint
 
@@ -808,10 +838,30 @@ and the database connection are needed before the table can be read.
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+| `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
+| `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
+| `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
+| `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
-below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ. A value that
-breaks its bounds or one of these rules is refused with `422 out_of_bounds` and the previous value stays.
+below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
+`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
+`422 out_of_bounds` and the previous value stays.
+
+Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
+window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
+colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
+`{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
+`pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
+`GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
+the panel has no pre-rendered clip and is spoken through live speech.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -821,8 +871,8 @@ Takes effect: `live` means within one settings pull (15 s) with no restart; `gat
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
 the previous values when the new connection fails.
 
-The widening of the ICD scope, the follow-up guard word lists and every spoken text are signed content, not
-settings.
+The widening of the ICD scope, the follow-up guard word lists and every spoken text other than the host and
+colleague lines above are signed content, not settings.
 
 Defaults as one document (what `GET /admin/v1/settings` returns under `values` on a fresh install):
 
@@ -886,7 +936,19 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.enabled": false,
   "research.retention_days": null,
   "mascot.enabled": true,
-  "mascot.generator_url": ""
+  "mascot.generator_url": "",
+  "host.intro_lines": [
+    "Merhaba, hoş geldiniz! Ben Viva.",
+    "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+    "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
+  ],
+  "colleague.name": "Vida",
+  "colleague.mode": "voice_only",
+  "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
+  "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
+  "mascot.clips_enabled": true,
+  "pen_sound.enabled": true,
+  "pen_sound.volume": 0.15
 }
 ```
 
@@ -894,10 +956,19 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, items: [{key, type, bounds, default, page, takes_effect, last_probe}]}` |
-| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `422 out_of_bounds`, `422 probe_failed` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
+| `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
+the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
+`inference`, `gateway` or `booth`). The inference service pulls `GET /internal/settings` every 15 s, applies
+only the keys in `changed`, passes over a value outside its bounds and keeps the last good values when a pull
+fails; a key nobody has changed keeps the value the process was started with. A key that a restart applies
+(`access.*`, `database.*`) is shown with `editable: false` and refused with `409 restart_apply_unavailable`
+until the supervisor can apply it and roll it back.
 
 Every change is one audit row: who, when, key, old and new value (host only for an address). A new key is added
 to the table above, to `schemas/runtime-settings.schema.json` and to the defaults example in the same change;
@@ -921,11 +992,31 @@ never returned, logged or audited by value; a read returns a fingerprint and the
 
 `content_json` is grouped by the form's own parts and keyed by the form's own field ids, so the owner's service
 can place each value without a lookup table. The field map that produces it (`content/forms/`, signed) holds only
-ids, labels, option values and fill rules.
+ids, labels, option values and fill rules. There is one general map, used by every department, and at most one
+more map per department (section 10.5); `form_map_version` names the map a row was built with.
 
-Value rules: a text field is a string; a single-choice field is the option value as a string; a multi-choice
-field is a list of option values; an unfilled field is `""` or `[]`, never null and never absent. Dates are
-`DD.MM.YYYY`.
+Value rules: a text field is a string on one line (only `9900_TC` has line breaks: one line per sub-heading); a
+single-choice field is the option value as a string; a multi-choice field is a list of option values in the
+form's own option order, whatever order the patient named them in; an unfilled field is `""` or `[]`, never null
+and never absent. Dates are `DD.MM.YYYY`. A jsonb column does not keep key order: the order of parts and fields
+is the field map's.
+
+No text field holds an identity number, a phone number, an e-mail address or another long number: one that a
+patient said in a reply is replaced by `[KİMLİK]` before the text is stored. This holds for every way a
+patient's words reach a field: the sentences of the complaint and the story, the words kept for an "other"
+answer (`4231_LM_D`) and a reply a department map places as free text. An identity number is eleven digits,
+the first not zero, said in a row, in groups ("100 000 001 46") or digit by digit; with separators it is
+taken for one when its last two digits are its check digits, when every digit was said on its own, or when
+the word for it ("TC", "kimlik numaram") stands right before it. A content that still holds one is refused
+at the write.
+
+A dose is never masked. A long number followed by a unit ("300000 ünite") is kept in every text, and in a
+medicine or allergy fact the long-number rule does not run at all, so the doctor's note and the patient's
+story state a confirmed medicine or allergy exactly as it was confirmed. An identity number, a phone number,
+an e-mail address and the patient's own protocol or patient number are masked there as everywhere.
+
+A field that takes the patient's words for an "other" answer holds at most 200 characters where the map gives
+it no length of its own.
 
 ### 10.1 `frmnewcomplaint` (Yakınma / Öykü)
 
@@ -935,14 +1026,35 @@ field is a list of option values; an unfilled field is `""` or `[]`, never null 
 | `checkIsSecretComplaint` | Yakınmayı Gizle | always `""` | Never. |
 | `calcDate` | Yakınma başlangıcı: kaç (sayı) önce | number as text | Yes, when the patient gave a count. |
 | `chkTime` | Yakınma başlangıcı birimi | `G` Gün, `W` Hafta, `M` Ay, `Y` Yıl | Yes, together with `calcDate`. |
-| `dtStartTime` | Yakınma Başlangıç Tarihi | date | Yes: visit date minus the count. Empty when no count was given; a start date is never invented. |
+| `dtStartTime` | Yakınma Başlangıç Tarihi | date | Yes: visit date minus the count. Empty when no count was given; a start date is never invented. The one exception is an onset of "today": the start date is the visit date itself, with no count and no unit. |
 | `9900_TC` | Öykü (Hikaye) | text | Yes: the story from the doctor's point of view, as listened to the patient. |
 
 Limits for the count: days ≤ 36500, weeks ≤ 5200, months ≤ 1200, years ≤ 100.
 
 `9900_TC` uses fixed sub-headings in this order: Şikâyet ve seyir; Eşlik eden belirtiler; Özgeçmiş; İlaçlar;
-Alerjiler; Soygeçmiş; Alışkanlıklar; Beyan edilen ölçümler. Anything the booth asked that has no structured
-field goes here, including declared height and weight ("beyan").
+Alerjiler; Soygeçmiş; Alışkanlıklar; Beyan edilen ölçümler. It is one line per sub-heading (`<heading>: <text>`),
+each heading at most once, a heading with nothing to say left out. Anything the booth asked that has no
+structured field goes here, including declared height and weight ("beyan"); every confirmed answer of every
+department is a sentence here, whether or not it also fills a field.
+
+Each fact is filed by its own topic, whatever the answer was:
+
+| Sub-heading | What is filed under it |
+| --- | --- |
+| Şikâyet ve seyir | The complaint, its onset, course, severity and pain; the patient's age and sex; a current pregnancy, its week and the last period. |
+| Eşlik eden belirtiler | Symptoms and warning signs, the department's own questions, pertinent negatives. |
+| Özgeçmiş | Past and chronic illness, surgery, obstetric history, declared blood groups, fall risk. |
+| İlaçlar | Medicines and how they are used. |
+| Alerjiler | Every allergy answer, including reactions to a medicine. |
+| Soygeçmiş | Family history. |
+| Alışkanlıklar | Smoking, alcohol, exposure. |
+| Beyan edilen ölçümler | Declared height and weight only. |
+
+A "no" and a "don't know" stay under the heading of their topic (an unknown allergy is under Alerjiler). A line
+break inside a patient's reply is written as a space, so a reply can never start a line that reads as a
+sub-heading. When the story text already states a fact, the form builder adds nothing for it; what it does add
+(an onset given without a count, a word with no option, a count above the form's list) is a sentence under the
+fixed sub-heading it belongs to, never a line of its own.
 
 ### 10.2 `ExaminationNoteForm` (Muayene Bulguları) and `other`
 
@@ -953,7 +1065,7 @@ field goes here, including declared height and weight ("beyan").
 | `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
 | `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
 | `4231_LM` | Ağrı yeri (çoklu) | `1` Ameliyat yeri, `2` Baş, `3` Boyun, `4` Sırt, `5` Göğüs, `6` Bel, `7` Karın, `8` Sağ Kol, `9` Sol Kol, `10` Sağ Bacak, `11` Sol Bacak, `12` Tüm Vücut, `999` Diğer | Only when `633_LS` is `1`. |
-| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. |
+| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. For "Diğer" it holds the patient's own words for the site, scrubbed as every stored text is and cut to 200 characters. |
 | `4233_LM` | Ağrı karakteri (çoklu) | `1` Künt, `2` Yanıcı, `3` Batıcı, `4` Derin, `5` Keskin, `6` Yayılan, `7` Hassasiyet, `8` Dolgunluk, `9` Zonklayıcı, `10` Saplanıcı, `11` Sıkıştırıcı, `999` Diğer | Only when `633_LS` is `1`. A word with no option also goes into `9900_TC`. |
 | `6000110_LS` | Diyabet hastası mı? | `2` Evet, `1` Hayır (inverted on the form) | Yes. |
 | `201870_TC` | Gravida | number as text | Obstetric visits only. |
@@ -979,6 +1091,9 @@ field goes here, including declared height and weight ("beyan").
 | `201478_TC` | BMI | text | Never: calculated by the form. |
 | `337_TC` | Muayene Notu (Fizik muayene) | text | Never: needs a clinician's examination. |
 
+A visit is obstetric when the department is the obstetrics department or the patient confirmed a pregnancy in any
+department, and never for a patient recorded as male. The rule is part of the field map (`obstetric`).
+
 `other` holds the two fields that sit outside a form part:
 
 | Field id | Label | Values | Filled by the booth |
@@ -1002,17 +1117,20 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
-| `sources` | For a filled field: the booth item it came from and how (`answered`, `told_confirmed`, `derived`, `model`). |
+| `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
 | `note` | How the complaint and story text were produced: `model`, `mixed` or `template`, with the prompt tag and run id. No model identifier. |
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
-| `unconfirmed_told`, `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
+| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
+| `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated. |
 | `respondent` | Who answered (the patient or someone with them). |
 | `approval` | Whether the patient approved the story, when, and the story hash. |
 | `used_previous_context` | Whether `previous_context` was present at session start. |
-| `written_at`, `pack` | Time of writing and the pack that was used. |
+| `written_at`, `pack` | Time of writing and the pack that was used: its department code and hash, and under `requested` the department code of the appointment when that department had no pack and the general pack was used. |
 
 <!-- example: previsit-content.schema.json -->
 ```json
@@ -1034,7 +1152,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
     "4232_LS": "1",
     "4231_LM": ["5", "9"],
     "4231_LM_D": "",
-    "4233_LM": ["11", "6"],
+    "4233_LM": ["6", "11"],
     "6000110_LS": "1",
     "201870_TC": "",
     "201871_LS": "",
@@ -1096,7 +1214,9 @@ Keys under `_onvizit` are ours; a form filler ignores them.
     },
     "used_previous_context": true,
     "written_at": "2026-12-19T09:41:10+03:00",
-    "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"}
+    "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"},
+    "language": "tr",
+    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}]
   }
 }
 ```
@@ -1104,6 +1224,47 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 A red row looks the same except for the column and this block:
 `"red": {"value": true, "at": "<time>", "sources": [{"kind": "rule", "rule_id": "<signed rule id>", "at": "<time>"}]}`.
 Nothing else in the row, the interview or the patient's screen changes.
+
+### 10.4 The page (`html`)
+
+The page is made by `onvizit_protocols.previsit_html.render(content, field_map, header, content_sha256)` and by
+nothing else. Its structure is fixed, so it can be read back and compared with the JSON:
+
+| Rule | Detail |
+| --- | --- |
+| Document | Starts with `<!DOCTYPE html>`, then `<html lang="tr" dir="ltr">`. One `head`, one `body`, one `style`. |
+| Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
+| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. |
+| Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then `<footer>`. |
+| Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
+| Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
+| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), ICD suggestions. |
+
+The page prints without any network access.
+
+### 10.5 Department forms
+
+A department whose examination form has fields of its own gets a file of its own under `content/forms/`:
+
+- a **department extension**: `extends: <version of the general map>`, `departments: [<pack codes>]` and the
+  parts the department's form adds. The department's map is the general map followed by those parts, so the
+  complaint part, the general examination part, the onset rules, the diagnosis block and the never-fill rules are
+  the same for every department;
+- or, for a form that shares nothing with the general one, a **whole map** that lists its `departments`.
+
+`FormMapRegistry.select(department_code)` picks the map; a department without a file uses the general map and its
+own questions are sentences of `9900_TC`. Two files may not claim one department, and a directory holds exactly
+one general map. A map in use is `status: signed`.
+
+Rules a department field may use, besides those of the general form: `text` (the map's own text for an option
+code, or the patient's reply on one line), `flags` (one option per yes/no question answered "yes") and `date` (a
+date the patient gave, never after the visit). A field with no rule is `fill: never` and stays empty; every field
+of a converted form starts that way (docs/ops/department-form-maps.md).
+
+`docs/contracts/schemas/previsit-content.schema.json` is the schema of a row built with the general map. The
+schema of a department's rows is the same envelope with that department's parts and is made from its map:
+`scripts/form_map_report.py --schema <department>`.
 
 ## 11 ICD suggestion block
 

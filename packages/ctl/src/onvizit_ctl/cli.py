@@ -1,0 +1,396 @@
+"""``onvizitctl``: one command for the pod.
+
+    onvizitctl config check              read the bootstrap file and list the processes
+    onvizitctl env <process>             the environment a process gets (secret values shown as <set>)
+    onvizitctl keys init|check|export    key files and internal tokens, made on this machine
+    onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file
+    onvizitctl migrate                   apply the database migrations
+    onvizitctl run                       start everything and keep it running (no service manager needed)
+    onvizitctl status | stop | restart [process]
+    onvizitctl systemd render --out DIR  unit files, where the operator has systemd
+    onvizitctl exec <process>            become one process (what a systemd unit runs)
+    onvizitctl health [--json]           exit 0 unless a required check fails
+    onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
+    onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool)
+
+The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
+A secret is never an argument: it is typed at a prompt or read from a file.
+
+Exit codes: 0 fine, 1 a check failed, 2 a setting or the command line is wrong, 3 nothing is running
+(or a supervisor already is).
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from onvizit_ctl import config, health, keys, processes, supervisor, systemd, verify
+from onvizit_ctl.config import Bootstrap, ConfigError
+
+DEFAULT_CONFIG = "etc/onvizit.toml"
+#: Off only in tests that run stand-in commands instead of the real services.
+READY_PROBE = True
+_ADMIN_TOOL = "from onvizit_api.cli import admin_main; raise SystemExit(admin_main())"
+_ADMIN_COMMANDS = {
+    ("admin", "create-first"): "create-first-admin",
+    ("admin", "create"): "create-admin",
+    ("admin", "reset"): "reset-admin",
+    ("device", "add"): "device-add",
+    ("device", "revoke"): "device-revoke",
+}
+
+
+def _module_installed(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _say(text: str) -> None:
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
+def _warn(text: str) -> None:
+    sys.stderr.write(f"onvizitctl: {text}\n")
+
+
+def _user_units() -> bool:
+    return os.geteuid() != 0
+
+
+# ── commands ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+def cmd_config_check(cfg: Bootstrap, _args: argparse.Namespace) -> int:
+    _say(f"config: ok ({cfg.phase})")
+    for spec in processes.table(cfg):
+        _say(f"  {spec.name:<16} port {spec.port}" + ("  (stand-in)" if spec.stand_in else ""))
+    return 0
+
+
+def cmd_env(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    sys.stdout.write(config.format_env(config.render_env(cfg, args.process, config.read_secrets(cfg))))
+    return 0
+
+
+def _process_env(cfg: Bootstrap, name: str, secrets: dict[str, str]) -> dict[str, str]:
+    return {**supervisor.base_env(), **config.render_env(cfg, name, secrets)}
+
+
+def cmd_exec(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    spec = processes.find(cfg, args.process)
+    env = _process_env(cfg, spec.name, config.read_secrets(cfg))
+    supervisor.disable_core_dumps()
+    os.chdir(cfg.prefix)
+    os.execve(spec.argv[0], list(spec.argv), env)  # noqa: S606 - the command comes from the process table
+    return 0  # not reached
+
+
+def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
+    specs = processes.table(cfg)
+    if any(s.stand_in for s in specs) and not _module_installed("onvizit_devtools"):
+        raise ConfigError(
+            "commissioning.stubs: the stand-in servers (onvizit_devtools) are not installed here; "
+            "empty the list or install them"
+        )
+    problems = keys.check(cfg)
+    if problems:
+        raise ConfigError(
+            f"{problems[0][0]}: {problems[0][1]}; create the key files with `onvizitctl keys init`"
+        )
+    secrets = config.read_secrets(cfg)
+
+    def ready(url: str) -> Any:
+        return (lambda: health.probe_ready(url)) if READY_PROBE else None
+
+    programs = [
+        supervisor.Program(
+            name=spec.name,
+            argv=spec.argv,
+            env=config.render_env(cfg, spec.name, secrets),
+            after=spec.after,
+            ready=ready(spec.ready_url),
+            cwd=cfg.prefix,
+        )
+        for spec in specs
+    ]
+    if any(s.stand_in for s in specs):
+        _warn("commissioning: stand-in servers are being started; this is not a production start")
+    sup = supervisor.Supervisor(programs, run_dir=cfg.run_dir, log_dir=cfg.log_dir, out=sys.stdout)
+    sup.install_signals()
+    try:
+        return sup.run()
+    except supervisor.AlreadyRunning as exc:
+        _warn(str(exc))
+        return 3
+
+
+def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    state = supervisor.status(cfg.run_dir)
+    if state is None:
+        if systemd.available():
+            return subprocess.call(systemd.status_command(user_units=_user_units()))  # noqa: S603
+        _say("not running (no supervisor holds the run folder)")
+        return 3
+    if args.json:
+        _say(json.dumps(state, sort_keys=True))
+        return 0
+    _say(f"supervisor pid {state['supervisor_pid']}")
+    for name, entry in state["processes"].items():
+        ready = "ready" if entry["ready"] else "not ready"
+        pid = entry["pid"] or "-"
+        _say(f"  {name:<16} {entry['state']:<8} pid {pid:<8} {ready}, restarts {entry['restarts']}")
+    return 0
+
+
+def cmd_stop(cfg: Bootstrap, _args: argparse.Namespace) -> int:
+    if supervisor.request_stop(cfg.run_dir):
+        return 0
+    if systemd.available():
+        return subprocess.call(systemd.stop_command(user_units=_user_units()))  # noqa: S603
+    _warn("not running")
+    return 3
+
+
+def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    names = (
+        [processes.find(cfg, args.process).name] if args.process else [s.name for s in processes.table(cfg)]
+    )
+    if supervisor.request_restart(cfg.run_dir, names):
+        return 0
+    if systemd.available():
+        return subprocess.call(systemd.restart_command(args.process, user_units=_user_units()))  # noqa: S603
+    _warn("not running: there is no supervisor and no systemd to ask")
+    return 3
+
+
+def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    report = health.collect(cfg)
+    _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
+    return health.exit_code(report)
+
+
+def _verify(cfg: Bootstrap) -> verify.Result:
+    return verify.knowledge(
+        cfg.knowledge, cfg.clips, phase=cfg.phase, prompts_dir=verify.installed_prompts_dir()
+    )
+
+
+def cmd_verify(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    result = _verify(cfg)
+    if args.json:
+        _say(json.dumps(result.as_dict(), indent=1))
+    else:
+        counts = ", ".join(f"{name} {count}" for name, count in result.counts.items())
+        _say(f"verify: {'ok' if result.ok else 'FAILED'} {result.knowledge_hash[:12]} ({counts})")
+        for finding in result.findings:
+            _say(f"  {finding.severity} {finding.code} {finding.path}".rstrip())
+    return 0 if result.ok else 1
+
+
+def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Configuration, keys, knowledge and health in one report. The per-lane model evaluation is not
+    part of this tool yet and is reported as ``not_run``, never as passed."""
+    problems = keys.check(cfg)
+    knowledge = _verify(cfg)
+    report = health.collect(cfg)
+    errors = [f for f in knowledge.findings if f.severity == "error"]
+    parts = [
+        {"name": "config", "status": "ok", "code": cfg.phase},
+        {
+            "name": "keys",
+            "status": "fail" if problems else "ok",
+            "code": problems[0][1] if problems else "usable",
+        },
+        {
+            "name": "knowledge",
+            "status": "fail" if errors else "ok",
+            "code": errors[0].code if errors else "verified",
+        },
+        {"name": "health", "status": report["status"], "code": "see_health"},
+        {"name": "lanes", "status": "not_run", "code": "no_eval_runner"},
+    ]
+    status = "fail" if any(p["status"] == "fail" for p in parts) else "ok"
+    if args.json:
+        _say(json.dumps({"schema": "onvizit.selfcheck/1", "status": status, "parts": parts}, indent=1))
+    else:
+        _say(f"selfcheck: {status}")
+        for part in parts:
+            _say(f"  {part['status']} {part['name']} {part['code']}")
+    return 1 if status == "fail" else 0
+
+
+def _api_tool(cfg: Bootstrap, argv: list[str]) -> int:
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    return subprocess.call(argv, env=env)  # noqa: S603 - this interpreter, a fixed module
+
+
+def cmd_migrate(cfg: Bootstrap, _args: argparse.Namespace) -> int:
+    return _api_tool(cfg, [sys.executable, "-m", "onvizit_api.migrate"])
+
+
+def cmd_admin(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    argv = [sys.executable, "-c", _ADMIN_TOOL, _ADMIN_COMMANDS[(args.command, args.action)]]
+    for option in ("username", "label", "id"):
+        if getattr(args, option, None):
+            argv += [f"--{option}", getattr(args, option)]
+    for role in getattr(args, "role", None) or []:
+        argv += ["--role", role]
+    if getattr(args, "valid_hours", None):
+        argv += ["--valid-hours", str(args.valid_hours)]
+    return _api_tool(cfg, argv)
+
+
+def _secret_input(source: Path | None, prompt: str) -> str:
+    if source is not None:
+        try:
+            return source.read_text(encoding="utf-8").rstrip("\r\n")
+        except OSError:
+            raise ConfigError("the file to read the value from cannot be read") from None
+    return getpass.getpass(prompt)
+
+
+def cmd_keys(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    if args.action == "init":
+        made = keys.init(cfg)
+        for setting in made:
+            _say(f"created {setting}")
+        if not made:
+            _say("nothing to create: the key files and the internal tokens are already there")
+        return 0
+    if args.action == "check":
+        problems = keys.check(cfg)
+        for setting, code in problems:
+            _warn(f"{setting}: {code}")
+        if not problems:
+            _say("keys: ok")
+        return 1 if problems else 0
+    passphrase = _secret_input(args.passphrase_file, "Passphrase for the export: ")
+    if args.passphrase_file is None and passphrase != getpass.getpass("Again: "):
+        raise ConfigError("the two passphrases do not match; nothing was exported")
+    keys.export(cfg, args.to, passphrase)
+    _say("exported: keep the file and the passphrase apart, and off this machine")
+    return 0
+
+
+def cmd_secrets(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    keys.set_secret(cfg, args.name, _secret_input(args.from_file, f"Value for {args.name}: "))
+    _say(f"set {args.name}; restart the processes that use it")
+    return 0
+
+
+def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    user_units = args.user
+    if not user_units and not args.service_user:
+        raise ConfigError("give --service-user NAME, or --user for units of your own account")
+    ctl = (
+        Path(sys.argv[0]).resolve()
+        if Path(sys.argv[0]).name == "onvizitctl"
+        else Path(sys.executable).with_name("onvizitctl")
+    )
+    units = systemd.render(cfg, ctl=ctl, service_user=args.service_user, user_units=user_units)
+    args.out.mkdir(parents=True, exist_ok=True)
+    for name, text in units.items():
+        (args.out / name).write_text(text, encoding="utf-8")
+    where = "~/.config/systemd/user" if user_units else "/etc/systemd/system"
+    tool = "systemctl --user" if user_units else "systemctl"
+    _say(f"wrote {len(units)} unit files to {args.out}")
+    _say(
+        f"next: copy them to {where}, then `{tool} daemon-reload` and `{tool} enable --now {systemd.TARGET}`"
+    )
+    return 0
+
+
+def cmd_knowledge_manifest(args: argparse.Namespace) -> int:
+    doc = verify.write_manifest(args.dir, pack_revision=args.pack_revision, requires_app=args.requires_app)
+    _say(doc["knowledge_hash"])
+    return 0
+
+
+# ── command line ─────────────────────────────────────────────────────────────────────────────────────
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="onvizitctl", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--config", type=Path, default=None, help="the bootstrap file (etc/onvizit.toml)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add(name: str, handler: Any, text: str) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=text)
+        p.set_defaults(handler=handler)
+        return p
+
+    p = add("config", cmd_config_check, "check the bootstrap file")
+    p.add_argument("action", choices=["check"])
+    add("env", cmd_env, "print a process's environment, secrets hidden").add_argument("process")
+    add("exec", cmd_exec, "become one process (for a service manager)").add_argument("process")
+    add("run", cmd_run, "start every process and keep it running, in the foreground")
+    add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
+    add("stop", cmd_stop, "stop every process")
+    add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")
+    add("health", cmd_health, "the health report").add_argument("--json", action="store_true")
+    add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
+    add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
+    add("migrate", cmd_migrate, "apply the database migrations")
+
+    p = add("admin", cmd_admin, "local admin accounts")
+    p.add_argument("action", choices=["create-first", "create", "reset"])
+    p.add_argument("--username", required=True, help="a work alias, not a person's name")
+    p.add_argument("--role", action="append", help="repeatable")
+    p.add_argument("--valid-hours", type=int, help="how long the one-time password works")
+    p = add("device", cmd_admin, "kiosk device tokens")
+    p.add_argument("action", choices=["add", "revoke"])
+    p.add_argument("--label", help="for add")
+    p.add_argument("--id", help="for revoke")
+
+    p = add("keys", cmd_keys, "key files and internal tokens")
+    p.add_argument("action", choices=["init", "check", "export"])
+    p.add_argument("--to", type=Path, help="export: the file to write")
+    p.add_argument("--passphrase-file", type=Path, help="export: read the passphrase from this file")
+    p = add("secrets", cmd_secrets, "the owner-only secrets file")
+    p.add_argument("action", choices=["set"])
+    p.add_argument("name", choices=config.SECRET_NAMES, metavar="NAME")
+    p.add_argument("--from-file", type=Path, help="read the value from this file instead of a prompt")
+
+    p = add("systemd", cmd_systemd, "unit files for a machine with systemd")
+    p.add_argument("action", choices=["render"])
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--user", action="store_true", help="units for `systemctl --user` (no root)")
+    p.add_argument("--service-user", help="the account the processes run as (root-managed units)")
+
+    p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
+    p.add_argument("action", choices=["manifest"])
+    p.add_argument("dir", type=Path)
+    p.add_argument("--pack-revision", default="")
+    p.add_argument("--requires-app", default="")
+    p.set_defaults(handler=None)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "keys" and args.action == "export" and args.to is None:
+        parser.error("keys export needs --to FILE")
+    if args.command == "device" and not (args.label if args.action == "add" else args.id):
+        parser.error("device add needs --label, device revoke needs --id")
+    try:
+        if args.command == "knowledge":
+            return cmd_knowledge_manifest(args)
+        path = args.config or Path(os.environ.get("ONVIZIT_CONFIG_FILE") or DEFAULT_CONFIG)
+        return int(args.handler(config.load(path), args))
+    except ConfigError as exc:
+        _warn(str(exc))
+        return 2
