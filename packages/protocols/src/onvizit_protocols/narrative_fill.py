@@ -3291,6 +3291,12 @@ def _r22_story_cues(
 #: darlığından uyandım"): could not sleep, or woke (never "uyanmıyorum"), with a chest symptom named.
 _SLEEPLESS = re.compile(r"^(?:uyuyam\w*|uyan(?:d|iy|io|ir(?!d))\w*)$")
 _CHEST_NIGHT = ("oksur", "nefes", "hiril", "tikan", "sikis", "bogul")
+#: "olmuyor", "yapmıyor", "gelmiyor" said of the chest symptom beside it ("hırıltı olmuyor").
+_NOT_HAPPENING = re.compile(r"^(?:olm|yapm|gelm|tutm)\w*$")
+#: Sim review r23 M7: "ateş basıyor", "sıcak basıyor", "ter bastı": a flush, never a step.
+_FLUSH = ("ates", "sicak", "sikinti", "fenalik", "uyku")
+_FLUSH_WORDS = frozenset({"ter", "teri"})
+_FLUSH_VERB = re.compile(r"^bas(?:iy|ti|ar|mis)\w*$")
 #: Sim review r23 M7: cannot bear weight ("basamıyorum", "basamadım", "basabilmiyorum"; never "basamak",
 #: a stair step, nor the past "basamıyordum"), can ("basabiliyorum"), and with difficulty ("zor
 #: basıyorum").
@@ -3351,20 +3357,43 @@ def _r23_story_cues(
         if (
             not past
             and has("night_waking_per_week", "number")
-            and any(w.startswith(_NIGHT) for w in words)
+            and any(w.startswith(_NIGHT) or w == "hergece" for w in words)
             and any(w.startswith(_CHEST_NIGHT) for w in words)
             and any(_SLEEPLESS.match(w) for w in words)
             and not any(w in _NO_WORDS or w.startswith(("yok", "degil")) for w in words)
+            # a chest verb denied ("nefesim tıkanmıyor", "hırıltı olmuyor") is no chest symptom
+            and not any(
+                tr_negative_verb(w) and (w.startswith(_CHEST_NIGHT) or _NOT_HAPPENING.match(w)) for w in words
+            )
         ):
-            out["night_waking_per_week"] = ("night_waking_per_week", 1, start, end)
+            every = "hergece" in words or any(
+                a == "her" and b.startswith(_NIGHT) for a, b in zip(words, words[1:], strict=False)
+            )
+            # "her gece": a stated frequency, seven nights a week; else the least the words say
+            out["night_waking_per_week"] = ("night_waking_per_week", 7 if every else 1, start, end)
         # cannot_bear_weight
         spec = by_id.get("cannot_bear_weight")
         if not past and spec is not None and has("cannot_bear_weight", "single_choice"):
             unable = any(_STEP_UNABLE.match(w) and "yord" not in w for w in words)
-            able = any(_STEP_ABLE.match(w) and "yord" not in w for w in words)
-            hardly = any(  # "zor basıyorum": said of the step itself, never "zor nefes … ateş basıyor"
-                a in _HARDLY and _STEP_ABLE.match(b) for a, b in zip(words, words[1:], strict=False)
+            flushed = {
+                k + 1
+                for k, (a, b) in enumerate(zip(words, words[1:], strict=False))
+                if (a.startswith(_FLUSH) or a in _FLUSH_WORDS) and _FLUSH_VERB.match(b)
+            }
+            able = any(
+                _STEP_ABLE.match(w) and "yord" not in w for k, w in enumerate(words) if k not in flushed
             )
+            hardly = any(  # "zor basıyorum": said of the step itself, never "zor nefes … ateş basıyor"
+                a in _HARDLY and _STEP_ABLE.match(b) and k + 1 not in flushed
+                for k, (a, b) in enumerate(zip(words, words[1:], strict=False))
+            )
+            if flushed:
+                # the clause speaks of a flush: "zor basıyor" beside it is read only with the limb or
+                # the first person named ("ayağıma zor basıyorum"); the question is asked otherwise
+                hardly = hardly and any(
+                    a in _HARDLY and _STEP_ABLE.match(b) and b.endswith(("m", "z"))
+                    for a, b in zip(words, words[1:], strict=False)
+                )
             code = "hic" if unable and not able else "zor" if able and hardly and not unable else None
             if code in _codes(spec) and not any(w.startswith("degil") for w in words):
                 out["cannot_bear_weight"] = ("cannot_bear_weight", code, start, end)
@@ -3376,10 +3405,16 @@ def _r23_story_cues(
             if (named or (pregnant and not child and not _symptom_words(words))) and not _denied(words):
                 low = spec.get("min") if isinstance(spec.get("min"), int | float) else _GESTATION_BOUNDS[0]
                 high = spec.get("max") if isinstance(spec.get("max"), int | float) else _GESTATION_BOUNDS[1]
+                # the week word ends the clause or stands right before the pregnancy word ("34
+                # haftalık", "34 haftalık hamileyim"); "2 haftalık gecikmem / izin / ilaç / kontrol" is
+                # that noun's weeks, never the pregnancy's
                 weeks = {
                     n.value
                     for n in _numbers(words)
-                    if not n.typo and n.end < len(words) and words[n.end].startswith(_WEEKS_ALONG)
+                    if not n.typo
+                    and n.end < len(words)
+                    and words[n.end].startswith(_WEEKS_ALONG)
+                    and (n.end + 1 == len(words) or words[n.end + 1].startswith(_PREGNANCY_WORDS))
                 }
                 if len(weeks) == 1:
                     (value,) = weeks

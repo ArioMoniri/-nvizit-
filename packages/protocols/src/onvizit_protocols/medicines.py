@@ -1668,6 +1668,27 @@ def condition_class(keys: Sequence[str], lex: MedicineLexicon) -> str | None:
 _LIST_JOINERS = frozenset("ve ile veya yada ayrica".split())
 
 
+#: Sim review r23 m4: words that say a class phrase is one more medicine, right after it in its clause.
+_MORE_WORDS = frozenset("de da daha ayrica".split())
+
+
+def _one_more(toks: Sequence[_Tok], a: _Anchor) -> bool:
+    """Is the class phrase of ``a`` said as a medicine of its own: an injection ("kan sulandırıcı iğne")
+    or an "also" in the rest of its clause ("… de var", "… bir ilaç daha var")?"""
+    if any(
+        toks[k].key.startswith("igne")
+        for k in range(a.i, min(a.j + 1, len(toks)))
+        if k < a.j or not toks[k].brk
+    ):
+        return True
+    for k in range(a.j, min(a.j + 4, len(toks))):
+        if toks[k].brk:
+            break
+        if toks[k].key in _MORE_WORDS:
+            return True
+    return False
+
+
 def _class_beside_name(
     toks: Sequence[_Tok], anchors: list[_Anchor], only: str | None = None
 ) -> list[_Anchor]:
@@ -1676,21 +1697,30 @@ def _class_beside_name(
     class-only anchor is dropped. ``only``: that class alone (the inhaler's form word beside a name read
     fuzzily; "tansiyon hapının adı belok" stays the class word the display links to Beloc)."""
     named = [a for a in anchors if a.name is not None]
+    nameless = [a for a in anchors if a.name is None]
 
     def beside(n: _Anchor, a: _Anchor) -> bool:
         if n.cls != a.cls:
             return False
         if n.j == a.i or a.j == n.i:
             # Sim review r23 m4: said right after one another, across a comma or a full stop too
-            # ("coumadin, kan sulandirici", "ventolin. mavi fısfıs"): what the named drug is.
-            return True
+            # ("coumadin, kan sulandirici", "ventolin. mavi fısfıs"): what the named drug is. Never
+            # across a break when the phrase is said as one more medicine: an injection ("kan
+            # sulandırıcı iğne"), an "also" ("… da var", "… bir ilaç daha"), or one of a list of
+            # described medicines ("beloc, tansiyon hapı, şeker hapı").
+            if not toks[max(n.i, a.i)].brk:
+                return True
+            return not (_one_more(toks, a) or any(o is not a and a.j == o.i for o in nameless))
         if not (n.j <= a.i <= n.j + 1 or a.j <= n.i <= a.j + 1):
             return False
         between = range(min(n.j, a.j), max(n.i, a.i))
         if any(toks[k].key in _LIST_JOINERS for k in between):
             return False  # r23 m4: "hamilelik vitamini ve demir hapı" are two medicines of one class
         if a.cls == "inhaler" and all(toks[k].key in _RELIEVER_COLOUR for k in between):
-            return True  # r23 m4: "ventolin, mavi fısfıs": the named inhaler described
+            # r23 m4: "ventolin, mavi fısfıs": the named inhaler described; "… de var" is one more
+            return not (toks[max(n.i, a.i)].brk or any(toks[k].brk for k in between)) or not _one_more(
+                toks, a
+            )
         return not any(toks[k].brk for k in range(min(n.j, a.j), max(n.i, a.i) + 1) if k < len(toks))
 
     return [
@@ -2189,6 +2219,10 @@ def _described_words(text: str, entries: Sequence[Mapping[str, Any]]) -> set[tup
         for k, key in enumerate(keys):
             nxt = keys[k + 1] if k + 1 < len(keys) and not toks[k + 1].brk else ""
             if key in _RELIEVER_COLOUR and nxt.startswith(_FORM_STARTS):
+                rest = keys[k + 2 : k + 5]
+                stop = next((q for q in range(k + 2, min(k + 5, len(toks))) if toks[q].brk), k + 5)
+                if any(w in _MORE_WORDS for w in rest[: stop - k - 2]):
+                    continue  # "mavi sprey de var": one more spray, the patient's words stay
                 out.add((toks[k].start, toks[k].end))
     return out
 

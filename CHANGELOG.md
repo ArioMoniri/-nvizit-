@@ -132,6 +132,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   class word right beside the drug of its class, across a comma too ("coumadin, kan sulandirici"), and the blue
   spray beside the one named reliever are one medicine and no extra "as told" row; "adını bilmiyorum" after a
   named list is no entry; two supplements joined by "ve" stay two ("hamilelik vitamini, demir").
+  Review of the branch: the week is taken only when "haftalık" ends the clause or stands before hamile/gebe
+  (never "2 haftalık gecikmem / izin / ilaç"); "her gece" tells 7 and a denied chest verb ("tıkanmıyor") tells
+  nothing; "sıcak basıyor zor basıyor" is no step; a class phrase after a break said as one more medicine
+  ("kan sulandırıcı iğne", "… de var", a list of described pills) stays its own entry.
 
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,

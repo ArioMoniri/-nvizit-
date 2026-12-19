@@ -71,6 +71,37 @@ def test_m3_no_night_waking_from_a_denial_the_past_or_someone_else(text: str) ->
     assert "night_waking_per_week" not in told_story("gogus_hastaliklari", [text], pediatric=False)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "her gece oksurukten uyaniyorum",
+        "gece oksurukten her gece uyaniyorum",
+        "hergece oksurukten uyaniyorum",
+        "her gece nefes darligindan uyuyamiyorum",
+    ],
+)
+def test_m3_every_night_is_seven_nights_a_week(text: str) -> None:
+    # Review of the branch: "her gece" is a stated frequency, never the least (1).
+    assert told_story("gogus_hastaliklari", [text], pediatric=False).get("night_waking_per_week") == 7
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "gece nefesim tikanmiyor uyuyamiyorum sicaktan",  # the chest verb is denied
+        "gece oksurmuyorum ama uyuyamiyorum",
+        "gece hirilti olmuyor uyuyamiyorum",
+    ],
+)
+def test_m3_no_night_waking_from_a_denied_chest_verb(text: str) -> None:
+    assert "night_waking_per_week" not in told_story("gogus_hastaliklari", [text], pediatric=False)
+
+
+def test_m3_a_counted_week_keeps_its_count_beside_every_night() -> None:
+    found = told_story("gogus_hastaliklari", ["haftada 4 gece oksurukten uyaniyorum"], pediatric=False)
+    assert found.get("night_waking_per_week") == 4
+
+
 def test_m3_a_counted_week_keeps_its_count() -> None:
     found = told_story("gogus_hastaliklari", ["bu hafta 3 kere gece nefessiz uyandim"], pediatric=False)
     assert found.get("night_waking_per_week") == 3
@@ -111,10 +142,20 @@ def test_m7_bearing_weight_is_told(text: str, code: str) -> None:
         "annem ayagina basamiyo",
         "basamiyor muyum bilmiyorum",
         "dun basamiyordum simdi iyi",
+        "sicak basiyor zor basiyor",  # a hot flush, never a step
+        "ates basiyor zor basiyor",
+        "ter basiyor zor basiyor geceleri",
     ],
 )
 def test_m7_no_weight_bearing_fact_from_other_words(text: str) -> None:
     assert "cannot_bear_weight" not in told_story("ortopedi", [text], pediatric=False)
+
+
+def test_m7_a_hot_flush_beside_a_hard_step_keeps_the_step() -> None:
+    found = told_story("ortopedi", ["ates basiyor, ayagima zor basiyorum"], pediatric=False)
+    assert found.get("cannot_bear_weight") == "zor"
+    found = told_story("ortopedi", ["sicak basiyor ayagima hic basamiyorum"], pediatric=False)
+    assert found.get("cannot_bear_weight") == "hic"
 
 
 # --------------------------------------------------------------------------- M11
@@ -134,6 +175,9 @@ def test_m11_the_r23_week_said_in_a_reply_is_the_gestation() -> None:
         ("tabi ki 34 haftalik hamileyim doktora gidiyorum", 34),
         ("otuz dort haftalik gebeyim", 34),
         ("34 haftadayim", 34),
+        ("34 haftalik", 34),
+        ("hamileyim 34 haftalik", 34),
+        ("34 haftalik gebelik", 34),
     ],
 )
 def test_m11_gestation_from_any_reply(text: str, weeks: int) -> None:
@@ -154,10 +198,37 @@ def test_m11_gestation_from_the_story() -> None:
         (P8_STORY, "90 haftalik"),  # out of the item's bounds
         (P8_STORY, "ablam 20 haftalik hamile"),
         (P8_STORY, "8 aylik hamileyim"),  # months are never converted
+        # Review of the branch: "N haftalık <another noun>" is that noun's weeks, never the pregnancy's.
+        (P8_STORY, "2 haftalik gecikmem var"),
+        (P8_STORY, "3 haftalik izin aldim"),
+        (P8_STORY, "en son 2 haftalik kontrol vardi"),
+        (P8_STORY, "evet 1 haftalik ilac verdiler"),
+        (P8_STORY, "3 haftalik kanamam var"),
+        (P8_STORY, "2 haftalik rapor verdiler"),
+        (P8_STORY, "hamileyim 2 haftalik gecikmem var"),
+        ("karnim agriyor", "2 haftalik gecikmem var hamilelik testi pozitif cikti"),
     ],
 )
 def test_m11_no_gestation_from_other_weeks(story: str, text: str) -> None:
     assert "gestation_weeks" not in reply_items("kadin_dogum", story, "pregnancy", text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hamileyim 2 haftalik gecikmem var",
+        "hamileyim 3 haftalik kanamam var",
+        "2 haftalik gecikmem var hamilelik testi pozitif cikti",
+        "hamileyim. 3 haftalik izin aldim",
+    ],
+)
+def test_m11_no_gestation_from_other_weeks_in_the_story(text: str) -> None:
+    assert "gestation_weeks" not in told_story("kadin_dogum", [text], pediatric=False)
+
+
+@pytest.mark.parametrize("item", ["lmp_days_ago", "pregnancy"])
+def test_m11_no_gestation_from_other_weeks_to_either_question(item: str) -> None:
+    assert "gestation_weeks" not in reply_items("kadin_dogum", P8_STORY, item, "2 haftalik gecikmem var")
 
 
 # --------------------------------------------------------------------------- m1
@@ -286,6 +357,31 @@ def test_m4_a_class_word_beside_its_drug_is_one_medicine(text: str) -> None:
     assert _as_told(text) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Review of the branch: a second medicine of the class, said as one ("iğne", "de var"), is its
+        # own entry (as on main), never folded into the named drug before it.
+        "coumadin. kan sulandirici igne de var",
+        "coumadin, kan sulandirici igne de yapiyorum",
+        "coumadin, kan sulandirici igne",
+        "coumadin, kan sulandirici da var",
+        "coumadin. kan sulandirici bir ilac daha var",
+    ],
+)
+def test_m4_another_medicine_of_the_class_stays_its_own_entry(text: str) -> None:
+    assert _entries(text) == [("Coumadin", None), (None, "class_only")]
+
+
+def test_m4_a_list_of_described_pills_keeps_each() -> None:
+    assert _entries("beloc, tansiyon hapi, seker hapi") == [
+        ("Beloc", None),
+        (None, "class_only"),
+        (None, "class_only"),
+    ]
+    assert _entries("beloc, tansiyon hapi") == [("Beloc", None)]
+
+
 def test_m4_a_class_word_of_another_class_stays_its_own_entry() -> None:
     assert _entries("coumadin, tansiyon hapi") == [("Coumadin", None), (None, "class_only")]
     assert _entries("coumadin, beloc, kan sulandirici") == [
@@ -311,6 +407,9 @@ def test_m4_a_described_inhaler_beside_the_named_one_is_no_second_entry(text: st
 def test_m4_another_inhaler_stays_as_told() -> None:
     assert _as_told("ventolin. turuncu sprey de var") == ["turuncu sprey de var"]
     assert _as_told("aspirin. mavi sprey") == ["mavi sprey"]  # no inhaler named: the patient's words stay
+    # Review of the branch: "de var" says one more spray; the words stay for staff (as on main).
+    assert _as_told("ventolin. mavi sprey de var") == ["mavi sprey de var"]
+    assert _entries("ventolin. mavi fisfis da var") == [("Ventolin", None), (None, "class_only")]
 
 
 @pytest.mark.parametrize(
