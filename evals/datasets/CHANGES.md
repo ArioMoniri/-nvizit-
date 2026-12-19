@@ -3,6 +3,13 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 22, the independent review of the build
+
+`story_alerts_tr.yaml`: two rows for the review's reduced-urine cues "idrar da az" and "cis de az" (`alerted:
+[low_urine]`). The rows of the third-person waters cues "suyu geldi", "suyu geliyo", "sulari geldi" now state the
+pregnancy ("esim hamile, suyu geldi"): the review restricted these cues to a story that states it (bare, the cue
+said nothing about whose water). No gold label changed.
+
 ## 2026-12-19 — pack revision 22 (sign-off items SC2 to SC9 and P1 to P8)
 
 `story_alerts_tr.yaml`: one row for each new alert cue: the 30 reduced-urine cues of dahiliye (SC2, `alerted:

@@ -417,6 +417,12 @@ REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("eskisi", "gibi", "degil"),
         ("eskisi", "kadar", "degil"),
     ),
+    # Review of revision 22 (SC4): "Dinlenirken de nefes darlığınız var mı?" answered "konuşurken yetmiyor",
+    # "konuşunca yetmiyor": the breath not enough for speech (the signed SC4 row without "nefes"); the
+    # negated verb is the finding. A checked yes.
+    "breathless_at_rest": tuple(
+        (when, f"yet{neg}") for when in ("konusurken", "konusunca") for neg in ("mi", "med", "mez")
+    ),
     # Pack revision 22 (sign-off item SC2, sim review r24): "Son bir günde her zamankinden çok daha az idrar
     # mı yapıyorsunuz?" (urology ``uro_low_urine``, internal medicine ``low_urine``) answered with no urine
     # at all ("hiç yapmadı sabahtan beri", "hiç gelmedi", "hiç çıkmadı") read as a checked no: the negated
@@ -486,7 +492,8 @@ REPLY_UNSURE: dict[str, ReplyUnsure] = {
         item: ReplyUnsure(
             none_at_all=("hic", "yok"),
             less=frozenset({"az", "azcik", "azicik"}),
-            unsure=(),
+            # Review of revision 22: "dikkat etmedim", "fark etmedim": not noticed, unknown, never a no.
+            unsure=tuple((w, f"etm{neg}") for w in ("fark", "dikkat") for neg in ("ed", "iyo", "iy")),
             fine=("yapiyo", "yapiyor", "yapiyom", "yapabiliyo", "yapti", "geliyo", "geldi", "cikiyo"),
             fine_after={},
             fine_words=frozenset(

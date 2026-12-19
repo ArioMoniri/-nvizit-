@@ -800,10 +800,10 @@ def test_sc9_hep_ayni(text: str, want: list[Any]) -> None:
 @pytest.mark.parametrize(
     "story",
     [
-        "ikizlerden biri hareket etmiyor",
+        "ikiz gebeyim, ikizlerden biri hareket etmiyor",
         "bebiş hiç kıpırdamıyo",
         "34 haftalığım, dünden beri hiç kıpırdamıyor",
-        "yavrum sabahtan beri hiç oynamıyor",
+        "hamileyim, yavrum sabahtan beri hiç oynamıyor",
         "çocuğum karnımda hiç tekme atmıyor",
     ],
 )
@@ -831,9 +831,10 @@ def test_p1_the_patients_own_movement_still_tells_nothing(story: str) -> None:
     assert "preg_reduced_movements" not in match_alerts(TABLES["kadin_dogum"], story)
 
 
-def test_p1_the_known_cost_a_child_who_is_born() -> None:
-    """ "cocu" is the unborn baby in everyday Turkish; the cost: a born child not playing closes the story."""
-    assert "preg_reduced_movements" in match_alerts(TABLES["kadin_dogum"], "çocuk parkta oynamıyo")
+def test_p1_a_child_who_is_born_closes_nothing() -> None:
+    """ "cocu" is the unborn baby only with the pregnancy stated and no born child's place (the independent
+    review of the build; ``test_signoff_r22_review``)."""
+    assert "preg_reduced_movements" not in match_alerts(TABLES["kadin_dogum"], "çocuk parkta oynamıyo")
 
 
 # --------------------------------------------------------------------------- P2 and P3: the fluid row
@@ -869,7 +870,7 @@ def test_p2_leaks_no_cue_said(story: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "story", ["eşim hamile, suyu geldi", "karımın suyu geldi", "kızım hamile suyu geldi"]
+    "story", ["eşim hamile, suyu geldi", "karım hamile, suyu geldi", "kızım hamile suyu geldi"]
 )
 def test_p2_a_relatives_report_of_the_waters(story: str) -> None:
     assert _told("kadin_dogum", story, "preg_fluid_leak", pediatric=True), story

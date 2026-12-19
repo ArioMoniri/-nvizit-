@@ -18,6 +18,7 @@ from tests.test_confirm_redflag import at_narrative, say
 from tests.test_decision_gate import events
 from tests.test_medicine_clarify_api import staff
 from tests.test_r23_flow import P1, R1, _story
+from tests.test_signoff_r22_review_api import interpret_shown
 
 pytestmark = pytest.mark.integration
 make_app = redflag.make_app
@@ -169,9 +170,9 @@ async def test_sc8_a_told_no_is_put_as_a_check_and_evet_confirms_it(make_app, st
         q = state["question"]
         assert q["item_id"] == "fever_present", q
         assert q["confirm_tr"] == "Anlattığınıza göre ateş yok, doğru mu?", q
-        read = await interpret(client, sid, "fever_present", "evet yok")
+        read = await interpret_shown(client, sid, "fever_present", "evet yok")
         assert [c.get("code") for c in read.get("candidates") or []] == ["no"], read
-        read = await interpret(client, sid, "fever_present", "var aslında biraz")
+        read = await interpret_shown(client, sid, "fever_present", "var aslında biraz")
         assert [c.get("code") for c in read.get("candidates") or []] == ["yes"], read
 
 
@@ -197,15 +198,13 @@ async def test_p6_a_bare_bogrum_in_urology_is_never_the_chest(make_app, staff_he
 # --------------------------------------------------------------------------- P1
 
 
-async def test_p1_the_cost_a_born_child_closes_the_story_and_alerts_nobody(
-    make_app, staff_headers, inference
-):
-    """ "cocu" is a subject word again (P1): the story closes and the flag's question comes first; a born
-    child's place ("parkta") keeps it from the told fact and the staff alert (cloud flow)."""
+async def test_p1_a_born_child_closes_nothing_and_alerts_nobody(make_app, staff_headers, inference):
+    """ "cocu" is the unborn baby only with the pregnancy stated (the independent review of the build): a
+    born child's place ("parkta") closes nothing and alerts nobody (cloud flow)."""
     app = make_app(decision_model=True)
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
         state = await say(client, sid, text="çocuk parkta oynamıyo, ben de yorgunum")
-        assert state["narrative"].get("closed_reason") == "red_flag", state["narrative"]
+        assert state["narrative"].get("closed_reason") != "red_flag", state["narrative"]
         assert await events(app, sid, "story_red_flag_alerted") == []
         assert "preg_reduced_movements" not in _told(state), state.get("pending_confirmations")

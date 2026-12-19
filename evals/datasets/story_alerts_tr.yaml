@@ -378,6 +378,8 @@ cases:
 - {cue: cis az, ascii: "cis az", dialect: "cis az bi gundur", alerted: [low_urine]}
 - {cue: cisi de az, ascii: "cisi de az", dialect: "cisi de az bi gundur", alerted: [low_urine]}
 - {cue: cisim de az, ascii: "cisim de az", dialect: "cisim de az bi gundur", alerted: [low_urine]}
+- {cue: idrar da az, ascii: "kusuyorum idrar da az", dialect: "kusuyom idrar da az geliyo", alerted: [low_urine]}
+- {cue: cis de az, ascii: "atesi var cis de az", dialect: "atesi var cis de az yapiyo", alerted: [low_urine]}
 - {cue: az idrar, ascii: "az idrar", dialect: "az idrar bi gundur", alerted: [low_urine]}
 - {cue: az cis, ascii: "az cis", dialect: "az cis bi gundur", alerted: [low_urine]}
 - {cue: idrari azaldi, ascii: "idrari azaldi", dialect: "idrari azaldi bi gundur", alerted: [low_urine]}
@@ -474,6 +476,6 @@ cases:
 - {cue: amniyon sivi, ascii: "amniyon sivi", dialect: "amniyon sivi bi anda", alerted: [preg_fluid_leak]}
 - {cue: su gibi akinti, ascii: "su gibi akinti", dialect: "su gibi akinti bi anda", alerted: [preg_fluid_leak]}
 - {cue: asagi su akti, ascii: "asagi su akti", dialect: "asagi su akti bi anda", alerted: [preg_fluid_leak]}
-- {cue: suyu geldi, ascii: "suyu geldi", dialect: "suyu geldi bi anda", alerted: [preg_fluid_leak]}
-- {cue: suyu geliyo, ascii: "suyu geliyor", dialect: "suyu geliyo", alerted: [preg_fluid_leak]}
-- {cue: sulari geldi, ascii: "sulari geldi", dialect: "sulari geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyu geldi, ascii: "esim hamile, suyu geldi", dialect: "esim hamile, suyu geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyu geliyo, ascii: "gelinim hamile, suyu geliyor", dialect: "gelinim hamile, suyu geliyo", alerted: [preg_fluid_leak]}
+- {cue: sulari geldi, ascii: "kizim hamile, sulari geldi", dialect: "kizim hamile, sulari geldi bi anda", alerted: [preg_fluid_leak]}

@@ -59,6 +59,7 @@ from .item_vocab import (
     term_word,
 )
 from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
+from .story_context import cue_context_ok, subject_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
@@ -3862,23 +3863,26 @@ def _alert_fact(
     phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
     guarded = frozenset(f for c in third_person if c for f in cue_forms(tuple(c)))
     unborn = item_id in _UNBORN_ALERT_ITEMS
+    story = tuple(w for w in tokens(text) if w != "?")
     sentences = list(_r21_sentences(text)) if subject else []
     for start, end, raw in _clauses(text):
         clause = text[start:end]
         if subject:
             # Pack revision 21 (N4): the row's subject ("bebek") somewhere in the clause's sentence.
             a, b = next(((a, b) for a, b in sentences if a <= start < b), (start, end))
-            if not any(w.startswith(subject) for w in tokens(text[a:b])):
-                continue
+            if not subject_said(tokens(text[a:b]), story, subject):
+                continue  # review of revision 22 (P1)
         if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _alert_said(_deny_set_aside(raw, deny), phrases, pediatric, unborn, guarded, not_after):
+        if _alert_said(_deny_set_aside(raw, deny), phrases, pediatric, unborn, guarded, not_after, story):
             return item_id, "yes", start, end
         # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
         # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
         written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
         if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
-            if _alert_said(_deny_set_aside(written, deny), phrases, pediatric, unborn, guarded, not_after):
+            if _alert_said(
+                _deny_set_aside(written, deny), phrases, pediatric, unborn, guarded, not_after, story
+            ):
                 return item_id, "yes", start, end
     # Pack revision 22 (item P5 of the review of revision 21): a signed cue that says "ama" itself
     # ("ventolini çekiyorum ama rahatlamıyorum") spans two clauses; it is read in its sentence.
@@ -3886,11 +3890,11 @@ def _alert_fact(
     for start, end in _r21_sentences(text) if across else ():
         sentence = text[start:end]
         raw = [w for w in tokens(sentence) if w != "?"]
-        if subject and not any(w.startswith(subject) for w in raw):
+        if subject and not subject_said(raw, story, subject):
             continue
         if _alert_clause_skipped(raw, sentence, item_id, pediatric):
             continue
-        if _alert_said(_deny_set_aside(raw, deny), across, pediatric, unborn, guarded, not_after):
+        if _alert_said(_deny_set_aside(raw, deny), across, pediatric, unborn, guarded, not_after, story):
             return item_id, "yes", start, end
     return None
 
@@ -3964,6 +3968,7 @@ def _alert_said(
     unborn: bool = False,
     third_person: frozenset[tuple[str, ...]] = frozenset(),
     not_after: tuple[str, ...] = (),
+    story: Sequence[str] | None = None,
 ) -> bool:
     """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
     story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
@@ -3978,6 +3983,8 @@ def _alert_said(
             if all(stem_said(words[i + k], phrase[k]) for k in range(n))
             and not (phrase in third_person and FIRST_PERSON_VERB.search(words[i + n - 1]))
             and not (not_after and i > 0 and words[i - 1].startswith(not_after))
+            # Review of revision 22 (P2, SC4): "evin suyu geldi", "yetmiyordu, şimdi iyiyim".
+            and (story is None or cue_context_ok(phrase, words, i, story))
         ]
         # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
         # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said

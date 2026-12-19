@@ -467,10 +467,10 @@ def test_item_1_the_known_cost_is_one_question_not_a_staff_alert(
     # closed and the question was asked first) though nobody was alerted. Pack revision 21 (N4): the cue
     # needs the baby in its sentence, so the story no longer closed on it either. Pack revision 22 (P1):
     # "cocu"
-    # is a subject word again, so the story closes on it (the question first) and still alerts nobody: a born
-    # child's place ("parkta") is never the unborn baby.
+    # is a subject word again; the independent review of revision 22: only with the pregnancy stated and
+    # never beside a born child's place ("parkta"), so the story does not close on it and nobody is alerted.
     story = "cocugum parkta oynamiyo"
-    assert "preg_reduced_movements" in match_alerts(tables["kadin_dogum"], story)
+    assert "preg_reduced_movements" not in match_alerts(tables["kadin_dogum"], story)
     assert _staff_alerted(repo, tables, "kadin_dogum", story) == set()
 
 

@@ -1607,6 +1607,18 @@ class BoothService:
             }
         return question
 
+    def _plain_absent_confirm(self, loaded: Loaded, item_id: str, text: str) -> bool:
+        """Review of pack revision 22 (SC8): the reply to the check of a told "no" is a plain confirmation
+        ("evet", "doğru", "evet ateşim yok"; never a dialect "he" or a name of the item alone) and the item is
+        read by no RED rule. Anything else is the "no" with its read-back."""
+        words = fold(text).replace(",", " ").replace(".", " ").split()
+        if not words or words[0] not in _PLAIN_ABSENT_CONFIRM:
+            return False
+        try:
+            return item_id not in red_rule_inputs(self.s.registry.pack(department_code(loaded.state) or ""))
+        except (AttributeError, KeyError, TypeError, ValueError):  # no compiled pack: checked
+            return False
+
     @staticmethod
     def _list_check_confirmed(text: str | None) -> bool:
         """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
@@ -5215,6 +5227,8 @@ class BoothService:
         item_id: str,
         text: str,
         stt_words: list[dict[str, Any]] | None = None,
+        *,
+        check_shown: bool = False,
     ) -> dict[str, Any]:
         """Free-text answer → candidate values for the patient to confirm. Records nothing: the
         confirmed value comes back through ``POST /answers`` and only that reaches triage.
@@ -5238,6 +5252,10 @@ class BoothService:
             )
             or {}
         )
+        if not check_shown and told_absent_check(question):
+            # Review of pack revision 22 (SC8): the check of a told "no" was not shown (the plain question
+            # after "Hayır", or an older booth): the reply answers the question itself, never the told "no".
+            question = {k: v for k, v in question.items() if k != "confirm_tr"}
         red_flag = bool(spec.get("red_flag"))
         terms = self.reader_terms(loaded, spec, question)
         terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
@@ -5426,6 +5444,11 @@ class BoothService:
             # Pack revision 22 (P6, option (i)): a bare "böğrüm" in urology is the flank, never the chest.
             out = [c for c in out if c.get("code") != _CHEST_CODE]
         told_confirmed = told_check_confirmed(question, spec, out, intent, abstain, correction, stt_unsure)
+        plain = told_confirmed and self._plain_absent_confirm(loaded, item_id, text)
+        if told_confirmed and told_absent_check(question) and not plain:
+            # Review of pack revision 22 (SC8): a told "no" is taken unchecked only on a plain "evet" /
+            # "doğru" / "aynen" / "tamam" to the check, and never on an item a RED rule reads.
+            told_confirmed = False
         if told_confirmed:
             for c in out:
                 c["confidence"], c["confirm_explicitly"] = "confident", False
@@ -7329,6 +7352,21 @@ def flank_not_chest(dept: str | None, text: str, facts: list[dict[str, Any]]) ->
     return out
 
 
+def told_absent_check(question: Mapping[str, Any]) -> bool:
+    """Review of pack revision 22 (SC8): is the question a yes/no item put as the check of a told "no"?"""
+    told = question.get("told")
+    return (
+        question.get("kind") == "yes_no"
+        and isinstance(told, Mapping)
+        and told.get("value") == "no"
+        and bool(str(question.get("confirm_tr") or "").strip())
+    )
+
+
+#: Review of pack revision 22 (SC8): the plain confirmations of a told "no" taken without a read-back.
+_PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
+
+
 def told_check_confirmed(
     question: Mapping[str, Any],
     spec: Mapping[str, Any],
@@ -7418,7 +7456,11 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
         # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.
-        told_value=question["told"].get("value") if isinstance(question.get("told"), dict) else None,
+        # Review of pack revision 22 (SC8): a told "no" only when its check is the question as shown.
+        told_value=question["told"].get("value")
+        if isinstance(question.get("told"), dict)
+        and (question["told"].get("value") != "no" or str(question.get("confirm_tr") or "").strip())
+        else None,
     )
 
 

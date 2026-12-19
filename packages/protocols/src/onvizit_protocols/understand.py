@@ -5300,7 +5300,11 @@ def partial_options(item: ItemTerms, text: str) -> list[str]:
 
 
 #: Pack revision 22 (sim review r24 S3): "ölçmedik", "ölçemedim", "olcmedim" (not measured), any letters.
-_NOT_MEASURED_WORDS = re.compile(r"\b[öo]l[çc](?:me|eme)(?:d|y|z|m)\w*", re.IGNORECASE)
+#: Review of revision 22: "termometre yok", "evde termometrem yok" (nothing to measure with), the same.
+_NOT_MEASURED_WORDS = re.compile(
+    r"\b[öo]l[çc](?:me|eme)(?:d|y|z|m)\w*|\b(?:evde\s+)?termometre\w*\s+yok\w*(?:\s+evde)?",
+    re.IGNORECASE,
+)
 
 
 def understand(
@@ -5884,6 +5888,8 @@ _ABSENT_CONFIRM = frozenset(
     {"evet", "evt", "aynen", "tamam", "tamamdir", "tmm", "dogru", "dogrudur", "he", "hee"}
 )
 _ABSENT_GLUE = frozenset({"yok", "yoktu", "ki", "hic", "zaten", "oyle", "dedim", "ya", "valla", "evet"})
+#: Review of revision 22: the negations that keep the item's own words a confirmation ("evet ateşim yok").
+_ABSENT_NEGATION = frozenset({"yok", "yoktu", "degil", "olmadi", "olmuyo", "olmuyor", "hic"})
 #: The words that say the check is wrong ("hayır", "yanlış", "doğru değil"): the item's own question is asked.
 _ABSENT_WRONG = frozenset({"hayir", "hayr", "yanlis", "degil", "dogru"})
 
@@ -5906,6 +5912,10 @@ def _told_absent_check(item: ItemTerms, text: str) -> Understanding | None:
     if words[0] in _ABSENT_CONFIRM and all(
         w in _ABSENT_CONFIRM or w in _ABSENT_GLUE or _label_word(w, labels) for w in words[1:]
     ):
+        if any(_label_word(w, labels) for w in words[1:]) and not any(w in _ABSENT_NEGATION for w in words):
+            # Review of revision 22: the item named with no negation ("evet ateş", "he ateşim") is the
+            # item itself, a yes (checked), never the told "no".
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
         return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
     if all(w in _ABSENT_WRONG for w in words) and (words[0] != "dogru" or "degil" in words):
         return Understanding(abstain="episodic")
@@ -5956,6 +5966,31 @@ _NEVER_DRINK_WORDS = frozenset(
 )
 
 
+#: Review of revision 22 (SC9): words that undo an "içmem" ("dersem yalan olur"), a drinking verb in the
+#: present ("içerim", "içiyorum").
+_DRINK_DENIAL_UNDONE = frozenset({"dersem", "yalan"})
+_DRINK_NOW = ("icerim", "iceriz", "iciyo", "icerk")
+
+
+#: Review of revision 22 (SC5): "Bu kiloyu ne kadar sürede aldınız?" answered in digits ("3 gün içinde",
+#: "1 hafta", "15 günde"): the option whose span holds those days, always checked.
+_PERIOD_ITEM = "weight_gain_period"
+_PERIOD_SAID = re.compile(r"\b(\d{1,3})\s*(gun|hafta|ay)\w*")
+_PERIOD_DAYS = {"gun": 1, "hafta": 7, "ay": 30}
+_PERIOD_OPTIONS = ((3, "days_1_3"), (7, "week_1"), (10_000, "weeks_2_plus"))
+
+
+def _period_in_digits(item: ItemTerms, text: str) -> Understood | None:
+    if item.item_id != _PERIOD_ITEM:
+        return None
+    said = _PERIOD_SAID.findall(fold(text))
+    if len(said) != 1 or int(said[0][0]) == 0:
+        return None
+    days = int(said[0][0]) * _PERIOD_DAYS[said[0][1]]
+    code = next(c for limit, c in _PERIOD_OPTIONS if days <= limit)
+    return Understood(code, text.strip(), "needs_check") if code in item.options else None
+
+
 def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """The round-23 rules over the reading ``got`` of the earlier rounds (see the tests of
     ``test_r23_reader``): a count said in words (M11) and a yes to a told number (M4) where nothing was
@@ -5981,6 +6016,16 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     ):
         # Pack revision 22 (sign-off item SC9): "normalde içmem", "sigara içmem": a read-back.
         got = replace(got, candidates=(replace(got.candidates[0], confidence="needs_check"),))
+    if item.item_id == _NEVER_DRINK_ITEM and [u.value for u in got.candidates] in (["hic"], ["ara_sira"]):
+        drink = [w for w in tokens(text) if w != "?"]
+        undone = any(w in _DRINK_DENIAL_UNDONE or w.startswith(_DRINK_NOW) for w in drink)
+        if "?" in text or (undone and got.candidates[0].value == "hic"):
+            # Review of revision 22 (SC9): "içmem dersem yalan olur", "içmem mi? içerim": the "içmem" is
+            # undone; no reading (asked again).
+            return replace(got, candidates=(), abstain="conflicting_options")
+        if any(w in _BUT_WORDS for w in drink):
+            # "pek içmem ama her akşam bir bira": more is said after it; a read-back, never confident.
+            got = replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
     words = [t for t in tokens(text) if t != "?"]
     if not words:
         return got
@@ -5990,6 +6035,10 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
         current = _current_rate(c)
         if current is not None:
             found, abstain = current, None
+    if not found and abstain is None:
+        period = _period_in_digits(item, text)
+        if period is not None:
+            found = [period]
     if item.kind in {"number", "scale"} and not found and abstain is None:
         read = _count_in_words(c) or _told_number_yes(c)
         if read is not None:

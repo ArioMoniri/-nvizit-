@@ -74,7 +74,8 @@ hypotheses:
     cues: ["kilo kayb", "zayifla", "istahsiz", "gece terle"]
 alerts:
   # 0.1.7 (pack revision 22, sign-off item SC2, sim review r24 S4): much less urine, said with a urine word.
-  - cues: ["idrari az", "idrarim az", "idrar az", "idrari da az", "idrarim da az", "cisi az", "cisim az", "cis az", "cisi de az", "cisim de az", "az idrar", "az cis", "idrari azaldi", "idrarim azaldi", "cisi azaldi", "cisim azaldi", "idrar yapmiyo", "idrar yapmadi", "cis yapmiyo", "cis yapmadi", "idrari damla damla", "cisi damla damla", "hic idrar yapmadi", "hic cis yapmadi", "hic idrar yapmiyo", "hic cis yapmiyo", "idrari cok az", "idrarim cok az", "cisi cok az", "cisim cok az"]
+  # The independent review of the build added "idrar da az" and "cis de az" ("kusuyorum idrar da az").
+  - cues: ["idrari az", "idrarim az", "idrar az", "idrari da az", "idrarim da az", "cisi az", "cisim az", "cis az", "cisi de az", "cisim de az", "idrar da az", "cis de az", "az idrar", "az cis", "idrari azaldi", "idrarim azaldi", "cisi azaldi", "cisim azaldi", "idrar yapmiyo", "idrar yapmadi", "cis yapmiyo", "cis yapmadi", "idrari damla damla", "cisi damla damla", "hic idrar yapmadi", "hic cis yapmadi", "hic idrar yapmiyo", "hic cis yapmiyo", "idrari cok az", "idrarim cok az", "cisi cok az", "cisim cok az"]
     items: [low_urine]
   - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran", "kapkara", "komur gibi", "kara diski", "simsiyah", "siyah kaka"]
     items: [blood_vomit_stool]

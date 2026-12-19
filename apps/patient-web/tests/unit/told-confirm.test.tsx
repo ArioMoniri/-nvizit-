@@ -119,3 +119,40 @@ describe("told-confirm on the page", () => {
     expect(posts(calls, "/confirmations")).toHaveLength(0);
   });
 });
+
+/**
+ * Review of pack revision 22 (SC8): the check of a told "no" ("Anlattığınıza göre ateş yok, doğru mu?") is
+ * decided locally only by the plain "evet"; "he", "var", "aynen öyle" go to the server with `check_shown`.
+ */
+describe("told-confirm of a told 'no'", () => {
+  const ABSENT = "Anlattığınıza göre ateş yok, doğru mu?";
+  const absentState = () =>
+    confirmState({
+      item_id: "fever_present",
+      kind: "yes_no",
+      text_tr: "Ateşiniz var mı?",
+      label_tr: "Ateş",
+      options: [],
+      told: { label_tr: "Ateş", value_tr: "Hayır", origin: "narrative", value: "no", fact_id: "f-2" },
+      confirm_tr: ABSENT,
+    });
+
+  it("'evet' (typed) answers with the told 'no'", async () => {
+    const calls = mockApi(await absentState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/ateş yok, doğru mu/);
+    await userEvent.type(composer(), "evet{Enter}");
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "fever_present", value: "no" });
+  });
+
+  it.each(["he", "var", "aynen öyle"])("'%s' is read by the server with check_shown, never taken as the 'no' here", async (said) => {
+    const calls = mockApi(await absentState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/ateş yok, doğru mu/);
+    await userEvent.type(composer(), `${said}{Enter}`);
+    await vi.waitFor(() => expect(posts(calls, "/answers/fever_present/interpret")).toHaveLength(1));
+    expect(posts(calls, "/answers/fever_present/interpret")[0]).toMatchObject({ text: said, check_shown: true });
+    expect(posts(calls, "/answers").filter((b) => b.value === "no")).toHaveLength(0);
+  });
+});
