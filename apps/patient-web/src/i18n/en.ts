@@ -217,6 +217,13 @@ export const en: Dict = {
     smaller: "Smaller text",
     group: "Text size",
   },
+  // DRAFT — needs native review (RB-31).
+  speechRate: {
+    group: "Speaking speed",
+    slower: "Speak slower",
+    faster: "Speak faster",
+    names: ["Slow", "Calm", "Recommended", "Fast", "Very fast"],
+  },
   // DRAFT — needs native review.
   intro: {
     label: "How does the pre-visit talk work?",

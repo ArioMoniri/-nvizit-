@@ -241,6 +241,13 @@ export const tr = {
     smaller: "Yazıyı küçült",
     group: "Yazı boyutu",
   },
+  // Konuşma hızı (RB-31): beş kademe, en yavaştan en hızlıya; ortadaki varsayılan (1,2x).
+  speechRate: {
+    group: "Konuşma hızı",
+    slower: "Daha yavaş konuş",
+    faster: "Daha hızlı konuş",
+    names: ["Yavaş", "Sakin", "Önerilen", "Hızlı", "Çok hızlı"],
+  },
   signin: {
     meta: "Ön görüşme noktası",
     title: "Hoş geldiniz",

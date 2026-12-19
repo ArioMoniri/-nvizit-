@@ -1,13 +1,126 @@
-/**
- * Playback speed of every booth voice clip. The eleven_v4 voice (Derya) already speaks at the pace the
- * 1.15x speed-up gave the old voice (8.7 s for the same audition text), and time-stretching made the
- * delivery sound mechanical, so clips play at their natural speed.
- */
-export const SPEECH_RATE = 1.0;
+"use client";
+import { useSyncExternalStore } from "react";
 
-/** Call after setting `src`: loading a new source resets `playbackRate` to `defaultPlaybackRate`. */
-export function applySpeechRate(a: HTMLMediaElement): void {
-  a.defaultPlaybackRate = SPEECH_RATE;
-  a.playbackRate = SPEECH_RATE;
-  a.preservesPitch = true;
+/**
+ * How fast the booth speaks. Every voice (stored clips, synthesised speech, the summary read aloud) plays at
+ * 1.2x unless the patient picks a slower or faster stop; the pick lasts for this patient's session only
+ * (sessionStorage, wiped by `resetBooth()`). It is applied as the media element's playback rate with the
+ * pitch kept; clips are never rendered again for a rate. The stops are constants here until the booth reads
+ * them from its configuration.
+ */
+export const SPEECH_RATE = 1.2;
+export const RATE_STEPS = [0.8, 1.0, 1.2, 1.4, 1.6] as const;
+export const SPEECH_RATE_KEY = "onvizit.speech_rate";
+/** Set once the rate was lowered automatically or the patient picked one: no automatic change after that. */
+const SETTLED_KEY = "onvizit.speech_rate_settled";
+const EVENT = "onvizit:speech-rate";
+
+const MIN = RATE_STEPS[0];
+const MAX = RATE_STEPS[RATE_STEPS.length - 1] ?? SPEECH_RATE;
+
+/** The nearest stop inside the range; anything that is not a number is the default. */
+function toStop(rate: number): number {
+  if (!Number.isFinite(rate)) return SPEECH_RATE;
+  const clamped = Math.min(MAX, Math.max(MIN, rate));
+  return RATE_STEPS.reduce<number>((best, s) => (Math.abs(s - clamped) < Math.abs(best - clamped) ? s : best), SPEECH_RATE);
+}
+
+function stored(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // storage unavailable: the rate still applies to what is playing
+  }
+}
+
+export function getSpeechRate(): number {
+  if (typeof window === "undefined") return SPEECH_RATE;
+  const raw = stored(SPEECH_RATE_KEY);
+  return raw === null ? SPEECH_RATE : toStop(Number(raw));
+}
+
+type Pitched = HTMLMediaElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
+
+/** The elements that were given the rate (and the pace their clip was rendered at), so a change reaches them. */
+const live = new Set<WeakRef<HTMLMediaElement>>();
+const bases = new WeakMap<HTMLMediaElement, number>();
+
+function setRate(a: HTMLMediaElement, base: number): void {
+  const rate = getSpeechRate() / (Number.isFinite(base) && base > 0 ? base : 1);
+  a.defaultPlaybackRate = rate;
+  a.playbackRate = rate;
+  const p = a as Pitched;
+  p.preservesPitch = true;
+  // Older WebKit and Gecko only know their own name for it.
+  p.webkitPreservesPitch = true;
+  p.mozPreservesPitch = true;
+}
+
+/**
+ * Call after setting `src`: loading a new source resets `playbackRate` to `defaultPlaybackRate`.
+ * `baseRate` is the pace the clip was rendered at (1.0 unless its manifest says otherwise).
+ */
+export function applySpeechRate(a: HTMLMediaElement, baseRate = 1): void {
+  if (!bases.has(a) && typeof WeakRef === "function") live.add(new WeakRef(a));
+  bases.set(a, baseRate);
+  setRate(a, baseRate);
+}
+
+/**
+ * Picks a rate (clamped to the stops). What is playing changes speed at once and is not restarted.
+ * `chosen` marks the patient's own pick: the booth never changes the speed by itself after that.
+ */
+export function setSpeechRate(rate: number, opts: { chosen?: boolean } = {}): number {
+  const next = toStop(rate);
+  if (typeof window === "undefined") return next;
+  store(SPEECH_RATE_KEY, String(next));
+  if (opts.chosen) store(SETTLED_KEY, "1");
+  for (const ref of live) {
+    const a = ref.deref();
+    if (a) setRate(a, bases.get(a) ?? 1);
+    else live.delete(ref);
+  }
+  window.dispatchEvent(new Event(EVENT));
+  return next;
+}
+
+/** One stop slower (-1) or faster (+1), as the patient's own pick. */
+export function stepSpeechRate(dir: -1 | 1): number {
+  const at = RATE_STEPS.indexOf(getSpeechRate() as (typeof RATE_STEPS)[number]);
+  const to = RATE_STEPS[Math.min(RATE_STEPS.length - 1, Math.max(0, at + dir))] ?? SPEECH_RATE;
+  return setSpeechRate(to, { chosen: true });
+}
+
+/**
+ * The patient asked to hear it again or did not understand: one stop slower, once per session, and never
+ * after they picked a speed themselves. Returns whether the rate changed.
+ */
+export function slowDownOnce(): boolean {
+  if (typeof window === "undefined" || stored(SETTLED_KEY) !== null) return false;
+  store(SETTLED_KEY, "1");
+  const now = getSpeechRate();
+  if (now <= MIN) return false;
+  setSpeechRate(now - 0.2);
+  return true;
+}
+
+function subscribe(fn: () => void): () => void {
+  window.addEventListener(EVENT, fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    window.removeEventListener(EVENT, fn);
+    window.removeEventListener("storage", fn);
+  };
+}
+
+export function useSpeechRate(): number {
+  return useSyncExternalStore(subscribe, getSpeechRate, () => SPEECH_RATE);
 }
