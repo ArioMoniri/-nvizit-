@@ -1,8 +1,10 @@
 # RB-47 wording review: who answers in a paediatric visit (parent or child)
 
-Status: **unsigned drafts, pending clinician sign-off** (written by an AI, 2026-12-19). Nothing here is shown
-or spoken to a patient until `content/overlays/answerer_wording_tr.yaml` says `approved: true` with a sign-off
-record. No voice clip was rendered and no paid service was called.
+Status: **signed, clinician, 2026-12-19** (owner decision 86 item 9; recorded by role only). Drafted by an AI and
+approved as written. `content/overlays/answerer_wording_tr.yaml` now says `approved: true` with the sign-off record,
+and each entry carries `approved_sha256`, the hash of exactly the words signed here: a later edit is unsigned and
+the signed pack text is used until it is signed again. Turkish only; en/ar/ru sessions keep the signed pack texts.
+No voice clip was rendered and no paid service was called (the new lines are spoken live until clips exist).
 
 Scope: every question a paediatric session can ask: the pack `pediatri` and its include `common_cocuk`
 (29 askable items; the three derived items `onset_unit`, `onset_amount`, `severity_peak` are never
@@ -59,7 +61,7 @@ and words a 7 to 10 year old understands. Ids, option codes, rules, thresholds a
 New characters to voice if every draft is approved as written: 284 (parent) + 1861 (child) = 2145.
 Counts are characters as written (the spoken form writes "0" and "10" as words, a few characters more).
 
-## What the clinician decides
+## What the clinician decided (2026-12-19: approved as written)
 
 1. Each child draft: same clinical meaning as the signed text (especially the red-flag rows).
 2. `rash` and `child_seizure`: a hard word was said in plain words; confirm the meaning holds.

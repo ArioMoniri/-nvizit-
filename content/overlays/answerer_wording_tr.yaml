@@ -1,40 +1,42 @@
 # Parent and child wordings of the paediatric questions (RB-47, owner decision 75).
 #
-# PENDING CLINICIAN SIGN-OFF. These are unsigned drafts written by an AI. Nothing in this file is
-# shown or spoken to a patient while `approved` is false: `onvizit_protocols.answerer.active_wordings`
-# returns no wording without `approved: true` and a `signoff` record, and the child option of the
-# answerer choice is not offered while no child wording is approved.
+# SIGNED (clinician, 2026-12-19; owner decision 86 item 9), recorded by role only, as reviewed in
+# docs/review/child-wording-rb47-2026-12-19.md. Turkish only: en/ar/ru sessions keep the signed pack text.
 #
-# To sign: a clinician reads each entry against the signed text (review sheet:
-# docs/review/child-wording-rb47-2026-12-19.md), corrects it here, then sets
-#   approved: true
-#   signoff: {by: "<clinician id>", role: "<speciality>", at: "<date>"}
-# Never sign on someone's behalf. An entry is used only while `source_sha256` matches the signed text
-# it rewords: after a pack edit the entry is stale and the signed text is used until it is reviewed
-# again. Option labels are labels only: option codes, rules, thresholds and order are the pack's.
+# The gate stays: `onvizit_protocols.answerer.active_wordings` returns no wording unless `approved: true`
+# with a `signoff` record, and then only entries whose words still hash to `approved_sha256` (exactly
+# the signed words) and whose `source_sha256` still matches the signed pack text they reword. An edit
+# here, a new entry or a changed pack text is therefore unsigned: the signed pack text is used until a
+# clinician signs it again and the hash is re-recorded. Never sign on someone's behalf. Option labels
+# are labels only: option codes, rules, thresholds and order are the pack's.
 #
 # parent_tr: only where the signed text does not already address the parent about "çocuğunuz".
 # child_tr: informal "sen", words a 7 to 10 year old understands, same clinical meaning.
 overlay_version: 1
 language: tr
-approved: false
-signoff: null
+approved: true
+signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}
 items:
   chief_complaint:
     source_sha256: 69b5d1e7cf5bd099e4152a29ad599faad7d3657ff533f4ec2fc9bf9441755463
+    approved_sha256: e74e03de2b54cf24e5e1efdc123b07f06faecb6b51b8e08f8ea372d1f43108e2
     child_tr: "Bugün seni buraya ne getirdi? Kendi sözlerinle anlatabilirsin."
     child_help_tr: "Seni en çok ne rahatsız ediyorsa onunla başla, acele etme."
   onset:
     source_sha256: 323084d6191c99b33af8c258e88211de1572ee982d271a5a29ee13f61787c195
+    approved_sha256: a32275c38eb9d9fddbdf45beac0e99948dae051cb3aa17691863deb3d9e89332
     child_tr: "Bu rahatsızlığın ne zaman başladı?"
   severity:
     source_sha256: b9e7bfe911858c643988b556a5bfd7ec1fbe43ef8a03b0ec8a58ea553a47ff3a
+    approved_sha256: 1272d75756a4b498e16aa123919a930e1b7eb7fcb5a5b7ca2e522d1c6af67155
     child_tr: "Bu rahatsızlık seni şu anda ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötüsü demek."
   age_years:
     source_sha256: 0973c2fea9bb36ca6c54012190f360182e62dad9877775d8142d60839b5f7c24
+    approved_sha256: 6ab0fc7079811028a66bc9eb256b1f765389dd8862070ffee9aa13dea87977b2
     child_tr: "Kaç yaşındasın?"
   sex:
     source_sha256: 2cb3734b204737e63b277e04c717cfcb1999b01fc94aef29caf7549279fec9bc
+    approved_sha256: 194a25ebcf20cfa6bce4c596fe07057614e35bdcadba5740acbf880c11aece06
     child_tr: "Kız mısın, erkek misin?"
     child_options_tr:
       kadin: "Kızım"
@@ -42,56 +44,72 @@ items:
       belirtmek_istemiyorum: "Söylemek istemiyorum"
   child_fever:
     source_sha256: 6b48a8d3964dc618afd02b54b99029c280e6ffba35d9e39ede3a771b7d9dc2d2
+    approved_sha256: 903a3dbab8cb7a3fed28d6697ca6d32c46a35069ffe2aadab07c0849d1ac8408
     child_tr: "Ateşin var mı, ya da son günlerde ateşin çıktı mı?"
   pregnancy:
     source_sha256: 8c289b47340e9cc870e8b37e701c894ed6036f3aade627fdc4c3e186f97c05de
+    approved_sha256: 664a24172a0c275b849579622289582343f221099cac7599b0a350f278434921
     child_tr: "Şu anda hamile olma ihtimalin var mı?"
     child_help_tr: "Bunu, yapılacak tetkiklerin senin için güvenli olması için soruyoruz."
   allergies:
     source_sha256: 6a5974ca4bfb24745f08bbcad54e0b4b5e48d279ab682f310bdf896b00e39730
+    approved_sha256: cb10016c87fcb2e418c0d67d190d2b2b239d26cf4bea35bb65431124bd1bf82f
     child_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjin var mı?"
   allergy_list:
     source_sha256: 46dffb30ae61ad674d3bf77e17637332515ab74c3e230f228753e11dc5cb0828
+    approved_sha256: 675b97886204ffb422e7b210b62e4df4c91dcfcc236c45b140f0447880c098c9
     parent_tr: "Çocuğunuzun neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     child_tr: "Neye alerjin var? Aklına gelenleri söyleyebilir ya da yazabilirsin."
   current_medicines:
     source_sha256: cb45d3326944e51bd94dbe962b160f72a136b62171248f3b0e6971f4145a81e6
+    approved_sha256: 7cdb9e6e064dc4c05a51ee26377982de06c48126541dea4268d451de553471f1
     child_tr: "Her gün ya da düzenli kullandığın bir ilaç var mı?"
   medicine_list:
     source_sha256: ad1800a2d5afff6afd75ba30f3ae93da3bdaa55cb0ce6905e4c8efb5430e183a
+    approved_sha256: 955e7d16141e343f17ceda495283b3016e4b656670ea4dcd1c163e36d7e27db7
     parent_tr: "Çocuğunuz hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
     child_tr: "Hangi ilaçları kullanıyorsun? Hatırladığın kadarını söylemen yeterli."
     child_help_tr: "Kutusu yanındaysa, ilacın adını üzerinden okuyabilirsin."
   severe_bleeding:
     source_sha256: 1fbdf34566733de2c2c5619280485679c5fbf99e18f47c2edb39e7ef73f7dcc3
+    approved_sha256: fe632f3c94187e1dd1f0aa8fec4bed905775f739494b67b75c75759e9d90d981
     child_tr: "Şu anda vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
   child_lethargy:
     source_sha256: f6114adf3f564165005b34581a0bccc3b0e5547c83c002184b98e8bb7d1a7d09
+    approved_sha256: 37e2320aa8be64c60c1633f910fc6556582eab4a655ffdba5bd8443dff014de9
     child_tr: "Her zamankinden çok daha uykulu ve gevşek misin, ya da seni uyandırmak çok zor oluyor mu?"
   child_breathing_difficulty:
     source_sha256: ecbc33e9ece11a19c63d9f3369e9ef5456e2700ba51af124ab6745da0173fffa
+    approved_sha256: 46722a21b06ff297e74b79448d833568f5a2955ea77bc8cf8ca9b6e0ae54eda4
     child_tr: "Nefes almakta zorlanıyor musun, ya da nefes alırken kaburgalarının arası içeri çekiliyor mu?"
   child_dehydration:
     source_sha256: 059382c49c91fc2ec2aed742bceba8499c2db2d31f648d6a134ad681884770c5
+    approved_sha256: 6e513300ee90485f297c1fd7c76ecb31a07825b30f06eda4902d4352bc67d85b
     child_tr: "Her zamankinden çok daha az çiş yapıyor musun, ya da ağzın çok kuru ve ağlarken gözyaşın gelmiyor mu?"
   child_seizure:
     source_sha256: aacd3e0538ba879033179ea21b6aea4e2450eab2dcea020f4931e6f3cc534d1a
+    approved_sha256: 28edba946e9257e85143abf0c11077dff81be10dd936dca02302266f8534a45c
     child_tr: "Bu hastalık sırasında, kendinden geçip kasıldığın ya da titrediğin bir nöbet geçirdin mi?"
   child_stiff_neck:
     source_sha256: ffb548529edb1a0a0ebfac828f826656e633e72f9cad696bb8038a3ffd8920db
+    approved_sha256: 2fa22d8ff295128bff08d9ffaedbbca4ce2ff27de5bb4b38231f2c76431e567d
     child_tr: "Ateşinle birlikte ensen sertleşti mi, yani başını öne eğmekte zorlanıyor musun?"
   child_non_fading_rash:
     source_sha256: e68dd090fbd0f49a1223b995a644d03b8d40f831b57551495ebd1678639f4410
+    approved_sha256: e7f88762469b0c018b994d870bb3017d0337fdc1a3f58120f8c8511de6bb7cbc
     child_tr: "Ateşinle birlikte vücudunda, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
   ear_pain:
     source_sha256: 0a6ceba9a40ebcfea2b165350c025430cbccf9ca23c3feb6bdc8ac5ea24ccc1c
+    approved_sha256: a616cf2324c749319a2f7bd916dde5a0ce5d5467e86fcf92bbd749a975437380
     child_tr: "Kulağın ağrıyor mu?"
   ear_discharge:
     source_sha256: aa0cb62862515bf63791ff4c83f67ad2a79eb0227fa03ea378605a251f41c25f
+    approved_sha256: 99fb5db22f6e92b7bee266e28a6136e042fb8eec86efd399df82f15dca5fefa6
     parent_tr: "Çocuğunuzun kulağından akıntı geliyor mu?"
     child_tr: "Kulağından bir şey akıyor mu?"
   ear_side:
     source_sha256: cbd279e381ab013667fe0311d5536c502e8d934e19c39c9886694888b527c71a
+    approved_sha256: 6d9e88a536d7bd3f2c5592e88b7283ff129aac94490910521ad9127601aa4a7d
     parent_tr: "Çocuğunuzun hangi kulağı ağrıyor?"
     child_tr: "Hangi kulağın ağrıyor?"
     child_options_tr:
@@ -100,12 +118,15 @@ items:
       iki: "İkisi de"
   cough:
     source_sha256: c86acc42af045c6b8736e790c2a47e3718129e468ab3024ddd61858df2bfe498
+    approved_sha256: 1e86f33cc0eb27f4158d81f3f7c27d1db5cf3fbea2b78de9368942e1a4eb6d58
     child_tr: "Öksürüyor musun?"
   rash:
     source_sha256: fa7cb1fa2e4cf9aa6948f0cdc857a711b0d43e1da11b64feaaf82f24cfa39ee8
+    approved_sha256: 41764f18728781acfee6736e6dd8e1a85d0c7270568c59738e2e1ab0c1ddb176
     child_tr: "Vücudunda yeni çıkan lekeler ya da kabarcıklar var mı?"
   vomiting_diarrhoea:
     source_sha256: 6c6edf196d37d2f605de65ecafe683e2bc31c87bc32d6b707a9110d8dd858ca0
+    approved_sha256: 235737e12bc789e8605cf49a318fc7177ddf427c9fafaa6d947a1ec8e717589a
     child_tr: "Sende bunlardan hangileri var? Birden fazlasını seçebilirsin."
     child_options_tr:
       kusma: "Kustum"
@@ -113,16 +134,20 @@ items:
       hicbiri: "Hiçbiri"
   child_fever_max:
     source_sha256: 9c8f0f617e6156765f5579a4160f63d001bd125f13645632b6e7709c6caf65b2
+    approved_sha256: 4c8cef7578f07fcadff6a54f7a95f0cb40457aa5f6db06456fe6f698f43a4ffe
     child_tr: "Ateşin ölçüldüyse en yüksek kaç dereceydi?"
   antipyretic_given:
     source_sha256: 2ae019163bff1a2d3752374bf1e13559b2c41de30baf96146e1ecc142f58546c
+    approved_sha256: 9e8de0cbb5a33ecc1230df1a65ab8b18a3e3fab0c0502de9b41f46826d32048b
     child_tr: "Bu hastalıkta sana ateş düşürücü ilaç ya da şurup verildi mi?"
   antipyretic_hours_ago:
     source_sha256: e367e26687b24cb79811f87c5080dfaaba7719d1786caad503c96241d3c87702
+    approved_sha256: b5294ffe10fe0996bf5034565e0d3edcfcd2210ec265b409e8ac1f8b88f2923a
     parent_tr: "Ateş düşürücüyü en son kaç saat önce verdiniz?"
     child_tr: "Ateş düşürücü sana en son kaç saat önce verildi?"
   child_vaccines:
     source_sha256: e42f732361c066d12415aa66688cc245b6072eddace24604db2ec5f6b95a3ef8
+    approved_sha256: 2e8abe4374cac4e19ae1d5d3144b5c063c7efd3c759003686d9de88124384c30
     child_tr: "Aşıların tam mı?"
     child_options_tr:
       tam: "Evet, tam"
