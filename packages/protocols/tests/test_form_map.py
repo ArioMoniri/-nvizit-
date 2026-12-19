@@ -451,12 +451,48 @@ def test_a_pain_quality_with_no_option_survives_as_text_in_the_story() -> None:
     assert built.content[COMPLAINT]["9900_TC"] == "Ağrı tarif ediyor.\nAğrı karakteri: Sızlayıcı"
 
 
-def test_a_note_the_story_already_says_is_not_repeated() -> None:
-    built = build(
-        {"pain_present": "yes", "pain_qualities": ["sizlayici"]}, story="SIZLAYICI bir ağrı tarif ediyor."
-    )
+def test_a_note_line_the_story_already_carries_is_not_repeated() -> None:
+    story = "Ağrı tarif ediyor.\n  AĞRI KARAKTERİ: SIZLAYICI "
+    built = build({"pain_present": "yes", "pain_qualities": ["sizlayici"]}, story=story)
     assert built.notes == ()
-    assert built.content[COMPLAINT]["9900_TC"] == "SIZLAYICI bir ağrı tarif ediyor."
+    assert built.content[COMPLAINT]["9900_TC"] == story.strip()
+
+
+@pytest.mark.parametrize(
+    "story",
+    [
+        "SIZLAYICI bir ağrı tarif ediyor.",
+        "Sızlayıcı olmayan bir ağrı tarif ediyor.",
+        "Ağrı karakteri: Sızlayıcı değil",
+    ],
+)
+def test_a_note_is_kept_when_the_story_only_uses_the_same_word(story: str) -> None:
+    built = build({"pain_present": "yes", "pain_qualities": ["sizlayici"]}, story=story)
+    assert built.notes == ("Ağrı karakteri: Sızlayıcı",)
+    assert built.content[COMPLAINT]["9900_TC"] == f"{story}\nAğrı karakteri: Sızlayıcı"
+
+
+@pytest.mark.parametrize(
+    "story",
+    [
+        "Şikâyet ve seyir: 16.12.2026 tarihinde başlayan ağrı.",
+        "Boy 160 cm, 16 yaşından beri ağrı.",
+        "Parite: 160",
+    ],
+)
+def test_a_count_above_the_forms_list_is_not_swallowed_by_digits_in_the_story(story: str) -> None:
+    built = build({"parite": 16}, obstetric=True, story=story)
+    assert built.content[EXAM]["201871_LS"] == ""
+    assert built.notes == ("Parite: 16",)
+    assert built.content[COMPLAINT]["9900_TC"] == f"{story}\nParite: 16"
+    assert form_map.validate(built.content, MAP, visit_date=VISIT) == []
+
+
+def test_an_over_limit_onset_is_not_swallowed_by_digits_in_the_story() -> None:
+    story = "Şikâyet ve seyir: 101 yıl önce doğmuş, uzun süredir ağrı."
+    built = build({"onset_amount": 101, "onset_unit": "yil"}, story=story)
+    assert built.notes == ("Yakınma başlangıcı: 101 Yıl",)
+    assert built.content[COMPLAINT]["9900_TC"].endswith("\nYakınma başlangıcı: 101 Yıl")
 
 
 def test_an_option_code_the_map_does_not_know_is_reported_not_guessed() -> None:
@@ -827,6 +863,20 @@ def _no_pain(content: dict[str, Any]) -> None:
     content[EXAM]["633_LS"] = "2"
 
 
+def _no_count(start: str) -> Any:
+    """An onset with no count and no unit, and `start` in the start date."""
+
+    def apply(content: dict[str, Any]) -> None:
+        content[COMPLAINT].update(calcDate="", chkTime="", dtStartTime=start)
+        owed = [f for f in _owed(content) if f != "dtStartTime"]
+        content["_onvizit"]["unfilled_required"] = owed if start else [*owed, "dtStartTime"]
+        for key in ("calcDate", "chkTime", "dtStartTime"):
+            if not content[COMPLAINT][key]:
+                content["_onvizit"]["sources"].pop(key, None)
+
+    return apply
+
+
 def _owed(content: dict[str, Any]) -> list[str]:
     owed: list[str] = content["_onvizit"]["unfilled_required"]
     return owed
@@ -926,6 +976,9 @@ VALIDATOR_ROWS = [
     ("count_without_date", _set(COMPLAINT, "dtStartTime", ""), f"{COMPLAINT}.dtStartTime"),
     ("date_mismatch", _set(COMPLAINT, "dtStartTime", "15.12.2026"), f"{COMPLAINT}.dtStartTime"),
     ("date_mismatch", _set(COMPLAINT, "calcDate", "4"), f"{COMPLAINT}.dtStartTime"),
+    # No count was given: a start date other than the visit date itself would be invented.
+    ("date_without_count", _no_count("01.01.2020"), f"{COMPLAINT}.dtStartTime"),
+    ("date_without_count", _no_count("18.12.2026"), f"{COMPLAINT}.dtStartTime"),
     ("unfilled_required_mismatch", _extras(unfilled_required=[]), "_onvizit.unfilled_required"),
     ("unfilled_required_mismatch", _extras(unfilled_required="337_TC"), "_onvizit.unfilled_required"),
     ("unfilled_required_mismatch", lambda c: _owed(c).append("633_LS"), "_onvizit.unfilled_required"),
@@ -963,6 +1016,25 @@ def test_validator_rows(code: str, mutate: Any, path: str) -> None:
     assert form_map.validate(content, MAP, visit_date=VISIT) == []
     mutate(content)
     assert Problem(code, path) in form_map.validate(content, MAP, visit_date=VISIT)
+
+
+@pytest.mark.parametrize("start", ["", "19.12.2026"])
+def test_an_onset_with_no_count_may_carry_no_date_or_the_visit_date(start: str) -> None:
+    content = valid_content()
+    _no_count(start)(content)
+    assert form_map.validate(content, MAP, visit_date=VISIT) == []
+
+
+def test_a_date_without_a_count_fails_when_the_map_has_no_same_day_category() -> None:
+    data = raw_map()
+    del data["onset"]["categories"]["today"]
+    strict = form_map.loads(yaml.safe_dump(data, allow_unicode=True))
+    content = valid_content()
+    _no_count("19.12.2026")(content)
+    path = f"{COMPLAINT}.dtStartTime"
+    assert Problem("date_without_count", path) in form_map.validate(content, strict, visit_date=VISIT)
+    assert Problem("date_without_count", path) in form_map.validate(content, strict)
+    assert form_map.validate(content, MAP) == []
 
 
 def test_content_that_is_not_an_object_is_one_problem() -> None:

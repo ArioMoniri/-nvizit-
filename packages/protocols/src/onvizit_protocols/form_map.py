@@ -10,7 +10,9 @@ Rules the builder keeps and the validator enforces:
 * never-fill fields (physical examination, vitals, measured height and weight, laboratory, plan)
   stay empty; what the patient declared goes into the story text as declared;
 * a structured negative that lowers vigilance is not written (fall risk is positive only);
-* an onset without a count leaves the start date empty and lists it as owed: a date is never invented;
+* an onset without a count leaves the start date empty and lists it as owed: a date is never
+  invented. The one exception is the same-day category ("today"), where the start date is the visit
+  date itself and nothing else;
 * the diagnosis rows and the diagnosis code field are always empty.
 
 Nothing here logs, and a :class:`Problem` carries a code and a path, never a value.
@@ -542,7 +544,10 @@ def build_form(
                     "status": cell.status or how.get(cell.item, "answered"),
                 }
 
-    added = [f"{label}: {text}" for label, text in notes if _fold(text) not in _fold(story)]
+    # A note is left out only when the story already carries that whole line. Looking for the bare
+    # text would let any story that happens to hold the same digits or word swallow the answer.
+    carried = {_fold(row.strip()) for row in story.splitlines()}
+    added = [row for label, text in notes if _fold(row := f"{label}: {text}") not in carried]
     declared = [
         f"{entry.label} {number} {entry.unit}"
         for entry in field_map.declared.items
@@ -619,8 +624,15 @@ def _onset_problems(field_map: FieldMap, flat: Mapping[str, Any], visit: date | 
     count_path, date_path = paths["count"][0], paths["date"][0]
     if bool(count) != bool(unit):
         return [Problem("count_without_unit", count_path)]
+    if not count:
+        # No count was given, so the only start date that is not invented is the visit date
+        # itself, and only where the map has a same-day category.
+        same_day = any(c.count == 0 for c in field_map.onset.categories.values())
+        if start and not (same_day and (visit is None or _parse(start) == visit)):
+            return [Problem("date_without_count", date_path)]
+        return []
     limit = field_map.onset.limits.get(unit)
-    if not count or limit is None:
+    if limit is None:
         return []
     if not _COUNT.fullmatch(count):
         return [Problem("bad_count", count_path)]
