@@ -168,7 +168,11 @@ def run_envs(envs: list[RunEnv], parallel: int) -> list[RunResult]:
 def not_on_instance(personas: list[Persona]) -> tuple[list[Persona], dict[str, str]]:
     """Personas a real on-prem API cannot run yet, with the reason: changing one part of a filled row is
     not built (docs/contracts/onprem-v1.md section 5.4), only the fixture booth plays it."""
-    skipped = {p.id: "changing_one_part_not_built" for p in personas if any(v.on_existing == "reopen" for v in p.visits)}
+    skipped = {
+        p.id: "changing_one_part_not_built"
+        for p in personas
+        if any(v.on_existing == "reopen" for v in p.visits)
+    }
     return [p for p in personas if p.id not in skipped], skipped
 
 

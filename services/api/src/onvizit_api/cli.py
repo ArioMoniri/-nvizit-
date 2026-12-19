@@ -18,6 +18,8 @@ import asyncio
 import json
 import sys
 import uuid
+from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 
@@ -129,6 +131,8 @@ async def _previsit(args: argparse.Namespace, database_url: str) -> tuple[int, l
 
     engine = make_engine(database_url, "null")
     try:
+        if args.previsit_command == "check":
+            return await _previsit_check(engine, args.session_id)
         if args.previsit_command == "verify":
             async with make_sessionmaker(engine)() as db:
                 report = await previsit_store.verify(db)
@@ -165,6 +169,30 @@ async def _previsit(args: argparse.Namespace, database_url: str) -> tuple[int, l
         await engine.dispose()
 
 
+async def _previsit_check(engine: Any, session_id: uuid.UUID) -> tuple[int, list[str]]:
+    """``onvizit-admin previsit check``: what the admin panel checks on a row, for the row one session wrote
+    (``onvizitctl acceptance``). Codes and check names only, never a value."""
+    from onvizit_protocols.form_maps import FormMapRegistry
+
+    from onvizit_api import admin_previsit, previsit_store
+    from onvizit_api.config import get_settings
+    from onvizit_api.models import PrevisitRecord
+
+    settings = get_settings()
+    forms = Path(settings.forms_dir) if settings.forms_dir else Path(settings.packs_dir).parent / "forms"
+    maps = FormMapRegistry.load(forms)
+    async with make_sessionmaker(engine)() as db:
+        row = (
+            await db.execute(select(PrevisitRecord).where(PrevisitRecord.session_id == session_id))
+        ).scalar_one_or_none()
+        if row is None:
+            return 1, [json.dumps({"status": "not_found", "checks": []})]
+        chain = await previsit_store.check(db, row.id)
+        found = admin_previsit.checks(row, chain, maps.by_version)
+    ok = row.status == "filled" and all(c["ok"] for c in found)
+    return (0 if ok else 1), [json.dumps({"status": row.status, "checks": found}, sort_keys=True)]
+
+
 def admin_main(argv: list[str] | None = None) -> int:
     from onvizit_api import local_auth
     from onvizit_api.config import get_settings
@@ -196,6 +224,10 @@ def admin_main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--actor", required=True, help="work alias of the operator, for the audit row")
     psub.add_parser("retention", parents=[common], help="apply previsit retention; does nothing when unset")
+    p = psub.add_parser(
+        "check", parents=[common], help="the admin panel's checks of the row one session wrote (JSON)"
+    )
+    p.add_argument("--session-id", required=True, type=uuid.UUID)
     args = parser.parse_args(argv)
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")

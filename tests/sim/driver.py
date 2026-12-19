@@ -116,11 +116,17 @@ class BoothClient:
 
     def correct(self, item_id: str, say: str) -> tuple[int, Any]:
         """A story sentence corrected: the patient's words for one fact it states (section 10.6)."""
-        body = {"value": say, "mode": "typed", "client_ts": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}
+        body = {
+            "value": say,
+            "mode": "typed",
+            "client_ts": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+        }
         return self._call("PUT", self._s(f"/answers/{item_id}"), body)
 
     def story_decision(self, story_sha256: str, decision: str = "approved") -> tuple[int, Any]:
-        return self._call("POST", self._s("/story/decision"), {"decision": decision, "story_sha256": story_sha256})
+        return self._call(
+            "POST", self._s("/story/decision"), {"decision": decision, "story_sha256": story_sha256}
+        )
 
     def done(self) -> tuple[int, Any]:
         return self._call("GET", self._s("/done"))

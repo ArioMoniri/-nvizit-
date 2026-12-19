@@ -11,6 +11,7 @@ import asyncio
 import datetime as dt
 import hashlib
 import io
+import json
 import logging
 import uuid
 from collections.abc import Iterator
@@ -115,6 +116,14 @@ async def _execute(raw_dsn: str, sql: str, *args: Any) -> None:
     conn = await asyncpg.connect(raw_dsn)
     try:
         await conn.execute(sql, *args)
+    finally:
+        await conn.close()
+
+
+async def _fetchval(raw_dsn: str, sql: str, *args: Any) -> Any:
+    conn = await asyncpg.connect(raw_dsn)
+    try:
+        return await conn.fetchval(sql, *args)
     finally:
         await conn.close()
 
@@ -918,3 +927,22 @@ def test_previsit_retention_command_does_nothing_while_the_setting_is_unset(
     assert "retention is not set" in capsys.readouterr().out
     rows = asyncio.run(_fetch(raw_dsn, "SELECT count(*) AS n FROM previsit_record WHERE status = 'filled'"))
     assert rows[0]["n"] == 2
+
+
+def test_previsit_check_command_reports_one_session_row(db_url, raw_dsn, storage, capsys, monkeypatch):
+    """``onvizit-admin previsit check`` (``onvizitctl acceptance``): the panel's checks for the row of one
+    session, check names and codes only."""
+    monkeypatch.setenv("ONVIZIT_FORMS_DIR", str(Path(__file__).resolve().parents[3] / "content" / "forms"))
+    get_settings.cache_clear()
+    case = _case()
+    ids = _seed(db_url, raw_dsn, storage, case)
+    session = asyncio.run(_fetchval(raw_dsn, "SELECT session_id FROM previsit_record WHERE id = $1", ids[0]))
+    code = _cli(db_url, "previsit", "check", "--session-id", str(session))
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "filled"
+    assert {c["check"] for c in report["checks"]} >= {"history", "form_json", "page", "red", "story"}
+    assert code == (0 if all(c["ok"] for c in report["checks"]) else 1)
+    assert case.person.tc not in json.dumps(report)
+    assert _cli(db_url, "previsit", "check", "--session-id", str(uuid.uuid4())) == 1
+    assert json.loads(capsys.readouterr().out) == {"status": "not_found", "checks": []}
+    get_settings.cache_clear()

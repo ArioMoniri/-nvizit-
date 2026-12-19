@@ -189,10 +189,14 @@ The build fails when its forbidden-content scan finds any of them.
 uv sync --all-packages && pnpm install --frozen-lockfile
 python3 scripts/bundle/collect_clips.py export --clips "$CLIP_STORE" \
   --manifest content/clips/manifest.json --out /path/to/clip-export      # docs/RUNBOOK-onprem.md
-scripts/bundle/build_bundle.sh --clips /path/to/clip-export
+scripts/bundle/build_bundle.sh --clips /path/to/clip-export --videos /path/to/lipsync
 ```
 
-`--no-clips` makes a bundle without voice clips (the booth then speaks through the text-to-speech
+`--videos DIR` adds the lip-synced line videos (`<text sha>.mp4`, as the render wrote them): each one listed in
+`assets/mascot/line_videos.json` is checked by size and sha256 and must match the voice clip it was synced to,
+then lands in `media/mascot/lines/` with the booth's `index.json`; the gateway serves that folder at
+`/media/mascot`. Videos the panel renders later on the pod live in the same folder. Without `--videos` the
+stage plays its generic speaking loop. `--no-clips` makes a bundle without voice clips (the booth then speaks through the text-to-speech
 service). `--glibc-ceiling 2.17` limits the wheels to an older C library when the server needs it; the build
 fails if a dependency has no such wheel. `--with-stubs` adds the stand-in servers for commissioning drills.
 
@@ -200,6 +204,19 @@ fails if a dependency has no such wheel. `--with-stubs` adds the stand-in server
 write `SHA256SUMS.sig`, for example a script that runs
 `openssl dgst -sha256 -sign <private key> -out SHA256SUMS.sig SHA256SUMS` on a signing machine. On the
 server, `--verify-key <public key>` makes the installer refuse a bundle whose signature does not verify.
+
+## Acceptance (go-live check)
+
+```sh
+sudo onvizitctl acceptance --identities /root/acceptance-ids.json
+```
+
+One pass/fail table: every health check, both panels and the admin sign-in, one scripted interview per entry
+of the file through the booth (T.C. → appointment → consent → complaint → every question → story approved →
+done; use one identity per department, three for go-live), and the admin panel's checks of each written row
+(form JSON against its field map, page, red, story, ICD block, revision history). The file stays outside the
+bundle: `{"kardiyoloji": {"tc": "<11 digits>"}, ...}`, people the appointment service (or its stand-in while
+commissioning) has an appointment for today. Numbers are never printed. Exit 0 only when every row passes.
 
 ## Troubleshooting
 

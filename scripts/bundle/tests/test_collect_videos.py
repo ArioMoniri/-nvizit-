@@ -28,7 +28,12 @@ def _setup(tmp_path: Path, body: bytes = b"video") -> tuple[Path, Path, Path]:
     videos.mkdir()
     (videos / f"{TEXT}.mp4").write_bytes(body)
     index = tmp_path / "index.json"
-    entry = {"bytes": 5, "video_sha256": hashlib.sha256(b"video").hexdigest(), "duration_ms": 2100, "audio_sha256": AUDIO}
+    entry = {
+        "bytes": 5,
+        "video_sha256": hashlib.sha256(b"video").hexdigest(),
+        "duration_ms": 2100,
+        "audio_sha256": AUDIO,
+    }
     index.write_text(json.dumps({"schema": 1, "lines": {TEXT: entry}}))
     clips = tmp_path / "clips.json"
     clips.write_text(json.dumps({TEXT: {"audio_sha256": AUDIO}}))

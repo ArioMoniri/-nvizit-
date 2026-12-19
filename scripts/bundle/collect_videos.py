@@ -76,7 +76,10 @@ def install(index_path: Path, clips_path: Path, videos: Path, out: Path) -> int:
     lines.mkdir(parents=True, exist_ok=True)
     for sha in index["lines"]:
         shutil.copyfile(videos / f"{sha}.mp4", lines / f"{sha}.mp4")
-    booth = {"schema": 1, "lines": {s: {"duration_ms": e["duration_ms"]} for s, e in sorted(index["lines"].items())}}
+    booth = {
+        "schema": 1,
+        "lines": {s: {"duration_ms": e["duration_ms"]} for s, e in sorted(index["lines"].items())},
+    }
     (lines / "index.json").write_text(json.dumps(booth, indent=1) + "\n", encoding="utf-8")
     print(f"collect_videos: {len(index['lines'])} videos installed: OK")
     return 0

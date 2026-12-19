@@ -1,0 +1,134 @@
+"""``onvizitctl acceptance`` (RB-40) against a stand-in booth that answers the way the pod's api does."""
+
+from __future__ import annotations
+
+import http.server
+import json
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import free_port
+
+from onvizit_ctl import acceptance, config, health
+
+TC = "10000000146"
+QUESTION = {"item_id": "fever", "kind": "yes_no", "options": [], "allow_skip": False, "allow_unknown": False}
+
+
+class Booth(http.server.BaseHTTPRequestHandler):
+    calls: list[tuple[str, str, Any]] = []
+    story_reads = 0
+
+    def log_message(self, *_: Any) -> None:
+        pass
+
+    def _send(self, status: int, body: Any = None, cookie: bool = False) -> None:
+        data = json.dumps(body).encode() if body is not None else b"<!doctype html>"
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        if cookie:
+            self.send_header("Set-Cookie", "onvizit_booth=t0k; Path=/; HttpOnly")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _route(self, method: str) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length)) if length else None
+        path = self.path
+        Booth.calls.append((method, path, body))
+        state = lambda screen, **kw: {"screen": screen, "question": None, **kw}  # noqa: E731
+        if path in ("/", "/api/v1/booth/presentation"):
+            return self._send(200, {} if path != "/" else None)
+        if path == "/admin/v1/auth/session":
+            return self._send(401, {"error": {"code": "signin_required"}})
+        if path == "/api/v1/booth/lookup":
+            return self._send(200, {"lookup_id": "L", "appointments": [{"choice_id": "c1"}]})
+        if path == "/api/v1/booth/sessions":
+            return self._send(201, {"session_id": "S", "state": state("consent")}, cookie=True)
+        if "onvizit_booth=t0k" not in (self.headers.get("Cookie") or ""):
+            return self._send(401, {"error": {"code": "booth_cookie_missing"}})
+        tail = path.removeprefix("/api/v1/sessions/S")
+        if tail == "/consent":
+            return self._send(200, state("narrative"))
+        if tail == "/narrative":
+            if body.get("done"):
+                return self._send(200, state("confirm", pending_confirmations=[{"fact_id": "f1"}]))
+            return self._send(200, state("narrative"))
+        if tail == "/confirmations":
+            return self._send(200, state("question", question=QUESTION))
+        if tail == "/answers":
+            return self._send(200, state("story"))
+        if tail == "/story":
+            Booth.story_reads += 1
+            if Booth.story_reads == 1:
+                return self._send(409, {"error": {"code": "story_not_ready"}})
+            sentences = [{"n": 1, "text": "x", "fact_ids": ["fever"]}]
+            return self._send(200, {"story_sha256": "a" * 64, "sentences": sentences})
+        if tail == "/story/decision":
+            return self._send(200, state("done"))
+        if tail == "/done":
+            return self._send(200, {"marked": True})
+        return self._send(404, {"error": {"code": "not_found"}})
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._route("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._route("POST")
+
+
+@pytest.fixture
+def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap]:
+    numbers = [free_port(), free_port()]
+    ports = {"booth_port = 8443": f"booth_port = {numbers[0]}", "admin_port = 8444": f"admin_port = {numbers[1]}"}
+    servers = [http.server.ThreadingHTTPServer(("127.0.0.1", p), Booth) for p in numbers]
+    for s in servers:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    path: Path = tree(scheme="http", ports=ports)
+    checks = [{"name": "process.api", "status": "ok", "required": True, "code": "ready"}]
+    monkeypatch.setattr(health, "collect", lambda _cfg: {"checks": checks})
+    Booth.calls, Booth.story_reads = [], 0
+    yield config.load(path)
+    for s in servers:
+        s.shutdown()
+
+
+def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, capsys: Any) -> None:
+    seen: list[str] = []
+    rows = acceptance.run(pod, {"kardiyoloji": {"tc": TC}}, lambda sid: (seen.append(sid), (True, "schema_valid"))[1])
+    assert [(r.name, r.ok, r.code) for r in rows] == [
+        ("health process.api", True, "ready"),
+        ("booth panel", True, "ok"),
+        ("booth settings", True, "ok"),
+        ("admin panel", True, "ok"),
+        ("admin sign-in", True, "ok"),
+        ("interview kardiyoloji", True, "done"),
+        ("row kardiyoloji", True, "schema_valid"),
+    ]
+    assert seen == ["S"]
+    start = next(b for m, p, b in Booth.calls if p == "/api/v1/booth/sessions")
+    assert start == {"lookup_id": "L", "choice_id": "c1", "confirmed": True, "on_existing": "restart", "language": "tr", "mode": "typed"}
+    assert ("POST", "/api/v1/sessions/S/story/decision", {"decision": "approved", "story_sha256": "a" * 64}) in Booth.calls
+    assert acceptance.main_output(rows) == 0
+    out = capsys.readouterr().out
+    assert TC not in out and out.strip().endswith("acceptance: PASS (7/7)")
+
+
+def test_no_identities_or_a_bad_row_fails(pod: config.Bootstrap) -> None:
+    rows = acceptance.run(pod, {}, lambda _sid: (True, "x"))
+    assert ("interview", False, "no_identities") in [(r.name, r.ok, r.code) for r in rows]
+    rows = acceptance.run(pod, {"a": {"tc": TC}}, lambda _sid: (False, "bad:form_json"))
+    assert rows[-1].ok is False and rows[-1].code == "bad:form_json"
+    assert acceptance.main_output(rows) == 1
+
+
+def test_identities_file_shape(tmp_path: Path) -> None:
+    good = tmp_path / "ids.json"
+    good.write_text(json.dumps({"a": {"tc": TC}}))
+    assert acceptance.load_identities(good) == {"a": {"tc": TC}}
+    good.write_text(json.dumps({"a": {"tc": "name"}}))
+    with pytest.raises(ValueError):
+        acceptance.load_identities(good)

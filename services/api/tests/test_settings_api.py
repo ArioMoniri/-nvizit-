@@ -322,7 +322,17 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["celebrations"] == {"level": "subtle"}
     # Research capture is offered only when switched on in the panel (off by default).
     assert body["research"] == {"enabled": False}
-    assert set(body) == {"version", "host", "colleague", "voice", "mascot", "pen_sound", "ui", "celebrations", "research"}
+    assert set(body) == {
+        "version",
+        "host",
+        "colleague",
+        "voice",
+        "mascot",
+        "pen_sound",
+        "ui",
+        "celebrations",
+        "research",
+    }
     assert "127.0.0.1" not in r.text  # no endpoint address reaches the booth
 
 
