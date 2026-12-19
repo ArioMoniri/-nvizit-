@@ -97,7 +97,13 @@ class IdentityGenerator:
         day = on or dt.date.today()
         self._people += 1
         age = self._rng.randint(0, 95)
-        birth = dt.date(day.year - age, 1, 1) - dt.timedelta(days=self._rng.randint(1, 360))
+        # The latest birth date that still gives ``age`` on ``day`` is the birthday falling on
+        # ``day``; up to 364 days earlier the age is the same, so the two fields always agree.
+        try:
+            latest = day.replace(year=day.year - age)
+        except ValueError:  # 29 February in a year that has none
+            latest = dt.date(day.year - age, 2, 28)
+        birth = latest - dt.timedelta(days=self._rng.randint(0, 364))
         return SyntheticPerson(
             tc=self.tc(),
             first_name="Deneme",

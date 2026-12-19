@@ -12,7 +12,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   selectable behaviours (slow, error, malformed, over ceiling and per-server extras), added latency and an
   in-flight counter with a ceiling (default 256); they bind to loopback only, mark every answer with
   `x-onvizit-stub` and write nothing to output. A seeded generator of synthetic identities (TC numbers made at
-  run time with valid check digits, role-word names only). One contract kit per adapter (model, STT, TTS,
+  run time with valid check digits, role-word names only; a person's age always agrees with the birth date
+  on the reference day). One contract kit per adapter (model, STT, TTS,
   appointment lookup) that runs against the stand-in or, by environment variable, a real endpoint, and fails
   on an empty adapter. Start from a pytest fixture (`onvizit_devtools.fixtures`) or
   `python -m onvizit_devtools serve <kind>`. CI runs the package in the python matrix (coverage gate 85 %).

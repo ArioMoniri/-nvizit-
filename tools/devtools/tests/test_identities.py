@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import random
 
 import pytest
 from onvizit_devtools.identities import (
@@ -15,6 +16,18 @@ from onvizit_devtools.identities import (
 DAY = dt.date(2031, 3, 4)
 
 
+def _checksum_holds(tc: str) -> bool:
+    """The published rule, written out here so the generator is not checked against itself."""
+    d = [int(ch) for ch in tc]
+    tenth = (7 * (d[0] + d[2] + d[4] + d[6] + d[8]) - (d[1] + d[3] + d[5] + d[7])) % 10
+    eleventh = sum(d[:10]) % 10
+    return d[9] == tenth and d[10] == eleventh
+
+
+def _age_on(day: dt.date, birth: dt.date) -> int:
+    return day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
+
+
 def test_tc_numbers_are_eleven_digits_with_a_valid_checksum_and_the_reserved_prefix() -> None:
     gen = IdentityGenerator(seed=7)
     numbers = [gen.tc() for _ in range(200)]
@@ -23,6 +36,47 @@ def test_tc_numbers_are_eleven_digits_with_a_valid_checksum_and_the_reserved_pre
         assert len(tc) == 11 and tc.isdigit()
         assert tc.startswith(RESERVED_PREFIX)
         assert tc_checksum_ok(tc)
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_generated_numbers_satisfy_the_rule_written_out_independently(seed: int) -> None:
+    gen = IdentityGenerator(seed=seed)
+    for _ in range(50):
+        tc = gen.tc()
+        assert len(tc) == 11 and tc.isdigit() and tc[0] != "0"
+        assert _checksum_holds(tc)
+        assert tc_checksum_ok(tc)
+
+
+def test_checker_agrees_with_the_independent_rule_on_arbitrary_digit_strings() -> None:
+    rng = random.Random(99)  # noqa: S311 - test data
+    accepted = 0
+    for _ in range(20000):
+        candidate = str(rng.randrange(1, 10)) + "".join(str(rng.randrange(10)) for _ in range(10))
+        assert tc_checksum_ok(candidate) == _checksum_holds(candidate)
+        accepted += tc_checksum_ok(candidate)
+    assert accepted > 0
+
+
+@pytest.mark.parametrize(
+    "day",
+    [DAY, dt.date(2032, 2, 29), dt.date(2031, 1, 1), dt.date(2031, 12, 31), dt.date(2033, 3, 1)],
+)
+def test_age_agrees_with_the_birth_date_on_the_reference_day(day: dt.date) -> None:
+    ages = set()
+    for seed in range(60):
+        for case in IdentityGenerator(seed=seed).cases(len(SCENARIOS) * 2, on=day):
+            person = case.person
+            assert person.birth_date <= day
+            assert _age_on(day, person.birth_date) == person.age_years
+            ages.add(person.age_years)
+    assert min(ages) == 0 and max(ages) == 95
+
+
+def test_birthdays_fall_on_both_sides_of_the_reference_day() -> None:
+    people = [IdentityGenerator(seed=s).person(on=DAY) for s in range(200)]
+    passed = sum((p.birth_date.month, p.birth_date.day) <= (DAY.month, DAY.day) for p in people)
+    assert 0 < passed < len(people)
 
 
 def test_same_seed_gives_the_same_numbers_and_another_seed_does_not() -> None:
