@@ -16,7 +16,6 @@ export function StateButton({
   done,
   disabled,
   onClick,
-  className,
 }: {
   phase: StatePhase;
   idle: ReactNode;
@@ -24,14 +23,13 @@ export function StateButton({
   done: string;
   disabled?: boolean;
   onClick: () => void;
-  className?: string;
 }) {
   const label = (p: StatePhase) => ({ "data-active": phase === p, "aria-hidden": phase === p ? undefined : true });
   return (
     <>
       <button
         type="button"
-        className={["ov-btn ov-btn--primary ov-btn--booth pw-statebtn", className].filter(Boolean).join(" ")}
+        className="ov-btn ov-btn--primary ov-btn--booth pw-statebtn"
         data-phase={phase}
         disabled={disabled || phase !== "idle"}
         aria-busy={phase === "busy" || undefined}

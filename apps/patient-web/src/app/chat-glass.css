@@ -65,15 +65,6 @@
   inline-size: 100%;
   block-size: 4px;
 }
-/* The count sits in its segment ("Sorular · 3/8"), visible now that the eyebrow is gone. */
-.pw-progress .pw-legend--header .pw-legend__count {
-  position: static;
-  inline-size: auto;
-  block-size: auto;
-  overflow: visible;
-  clip-path: none;
-  white-space: nowrap;
-}
 
 /* ── The transcript: generous air, a clear hierarchy ── */
 .pw-chat__pane {
