@@ -117,6 +117,8 @@ async def _names(conn: asyncpg.Connection) -> tuple[set[str], set[str]]:
 
 def test_0008_is_additive_and_round_trips(db_url, raw_dsn):
     cfg = alembic_config(db_url)
+    # Later revisions sit on top of 0008; this test is about 0008 alone.
+    command.downgrade(cfg, "0008")
     head_tables, head_functions = _run(raw_dsn, _names)
     assert NEW_TABLES <= head_tables
     assert NEW_FUNCTIONS <= head_functions

@@ -8,8 +8,8 @@ prompt or response text, no ids. Text-to-speech rows are unchanged (``purpose`` 
 Additive and safe to run twice (the on-prem runtime revision of the same number names these columns
 too; whichever runs first adds them).
 
-Revision ID: 0009_usage_event_model
-Revises: 0007
+Revision ID: 0010
+Revises: 0009
 Create Date: 2026-12-19
 """
 

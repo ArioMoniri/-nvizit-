@@ -15,13 +15,10 @@ Revises: 0008 (0007 while the pre-visit revision is not in the tree)
 Create Date: 2026-12-19
 """
 
-from pathlib import Path
-
 from alembic import op
 
 revision = "0009"
-# 0008 (pre-visit tables, RB-17) is written in parallel with this revision. It is the parent as soon as
-# its file is in this folder; until then the chain continues from 0007 so each branch tests on its own.
+# 0008 (pre-visit tables, RB-17) is the parent revision.
 down_revision = "0008"
 branch_labels = None
 depends_on = None

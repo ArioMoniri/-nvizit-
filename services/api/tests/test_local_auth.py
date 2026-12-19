@@ -693,7 +693,7 @@ def test_0009_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
     before = tables()
     assert new <= before
     cfg = alembic_config(db_url)
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "0008")  # the parent of 0009; later revisions add no tables
     assert tables() == before - new
     command.upgrade(cfg, "head")
     assert tables() == before
