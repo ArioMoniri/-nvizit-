@@ -4,6 +4,9 @@ Strict anonymiser (owner decision: text may leave Türkiye only anonymised). Rem
 own identifiers (name tokens and protocol number, passed transiently in the request and never stored
 or logged), Turkish national id numbers (TC kimlik), any other long digit run (protocol, file or card
 numbers), phone numbers, e-mail addresses, street addresses and dates of birth / full dates.
+A TC number is also caught when it was read out in groups ("123 456 789 01"), digit by digit or as
+digit words, by its check digits; a number passed as an identifier (the TC of the lookup) is removed
+in any grouping, check digits or not.
 Replacements are bracketed Turkish tags. The scrub keeps an offset map so that
 spans the model reports against the scrubbed text can be mapped back onto the original text.
 """
@@ -55,6 +58,24 @@ _TCKN = re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")
 _PHONE = re.compile(
     r"(?<![\d/])(?:\+?90[\s\-.]?)?\(?0?\s?[2-5]\d{2}\)?[\s\-.]?\d{3}[\s\-.]?\d{2}[\s\-.]?\d{2}(?![\d/])"
 )
+# Runs of digit groups split by a space, dash or dot (how speech-to-text writes a number read aloud).
+_DIGIT_GROUP = re.compile(r"\d+")
+_GROUP_GAP = re.compile(r"[ \-.]{1,3}")
+_DIGIT_WORDS = {
+    "sifir": "0",
+    "bir": "1",
+    "iki": "2",
+    "uc": "3",
+    "dort": "4",
+    "bes": "5",
+    "alti": "6",
+    "yedi": "7",
+    "sekiz": "8",
+    "dokuz": "9",
+}
+_WORD_RUN = re.compile(r"(?<!\w)(?:{w})(?:[\s,\-]+(?:{w})){{10,}}(?!\w)".format(w="|".join(_DIGIT_WORDS)))
+_WORD = re.compile(r"[a-z]+")
+TC_TAG = "[KİMLİK NO]"
 _LONG_NUMBER = re.compile(r"(?<!\d)(?<![.,]\d)\d{7,}(?!\d|[.,]\d)")
 _UP = "A-ZÇĞİÖŞÜ"
 _LETTER = "A-Za-zÇĞİÖŞÜçğıöşüâîû"
@@ -82,6 +103,76 @@ _BIRTH = re.compile(
     r"|doğum\s+tarih\w*\s*[:\-]?\s*[\w./\- ]{4,20}?(?=[,.;!?]\s|[,.;!?]?$|\s+ve\s)",
     re.IGNORECASE,
 )
+
+
+def tc_checksum_ok(number: str) -> bool:
+    """Shape and check digits of a TC identity number (11 digits, the first not zero)."""
+    if len(number) != 11 or not number.isascii() or not number.isdigit() or number[0] == "0":
+        return False
+    d = [int(ch) for ch in number]
+    tenth = (sum(d[0:9:2]) * 7 - sum(d[1:8:2])) % 10
+    return d[9] == tenth and d[10] == (sum(d[:9]) + tenth) % 10
+
+
+def _grouped_tc(text: str) -> list[tuple[int, int]]:
+    """Spans of digit groups that together are a TC number with valid check digits."""
+    groups = list(_DIGIT_GROUP.finditer(text))
+    spans: list[tuple[int, int]] = []
+    i = 0
+    while i < len(groups):
+        digits = groups[i].group()
+        j = i
+        hit = False
+        # A value written with a slash or a decimal comma ("140/90", "38,5") is never part of one.
+        if not (groups[i].start() and text[groups[i].start() - 1] in "/,"):
+            while len(digits) < 11 and j + 1 < len(groups):
+                if not _GROUP_GAP.fullmatch(text, groups[j].end(), groups[j + 1].start()):
+                    break
+                j += 1
+                digits += groups[j].group()
+            after = text[groups[j].end() : groups[j].end() + 1]
+            hit = j > i and after not in {"/", ","} and tc_checksum_ok(digits)
+        if hit:
+            spans.append((groups[i].start(), groups[j].end()))
+            i = j + 1
+        else:
+            i += 1
+    return spans
+
+
+def _worded_tc(folded: str, index: list[int]) -> list[tuple[int, int]]:
+    """Spans (in the original text) of eleven digit words in a row that spell a TC number."""
+    spans: list[tuple[int, int]] = []
+    for run in _WORD_RUN.finditer(folded):
+        words = list(_WORD.finditer(run.group()))
+        for k in range(len(words) - 10):
+            window = words[k : k + 11]
+            if tc_checksum_ok("".join(_DIGIT_WORDS[w.group()] for w in window)):
+                spans.append((index[run.start() + window[0].start()], index[run.start() + window[-1].end()]))
+                break
+    return spans
+
+
+def scrub_tc(text: str) -> tuple[str, int]:
+    """Last-line guard on any text about to leave for a model: TC numbers only (eleven digits in a
+    row, or grouped or spelled with valid check digits). Returns the text and the number removed."""
+    folded, index = fold(text)
+    spans = [(m.start(), m.end()) for m in _TCKN.finditer(text)]
+    spans += _grouped_tc(text) + _worded_tc(folded, index)
+    if not spans:
+        return text, 0
+    out: list[str] = []
+    cursor = 0
+    count = 0
+    for start, end in sorted(spans):
+        if start < cursor:
+            continue
+        out.append(text[cursor:start])
+        out.append(TC_TAG)
+        cursor = end
+        count += 1
+    out.append(text[cursor:])
+    return "".join(out), count
 
 
 @dataclass(frozen=True)
@@ -127,6 +218,9 @@ def _name_pattern(term: str) -> re.Pattern[str] | None:
     term = fold(term.strip())[0]
     if len(term) < 2:
         return None
+    if term.isdigit() and len(term) >= 5:
+        # A number of the lookup (the TC): the same digits in any grouping, read out or typed.
+        return re.compile(r"(?<!\d)" + r"[\s\-.]{0,3}".join(term) + r"(?!\d)")
     return re.compile(
         rf"(?<![{_FOLDED_WORD}]){re.escape(term)}(?:['’][{_FOLDED_WORD}]*)?(?![{_FOLDED_WORD}])"
     )
@@ -148,7 +242,9 @@ def scrub(text: str, identifiers: Iterable[str] = ()) -> ScrubResult:
                 (index[m.start()], index[m.end()], "[KİŞİSEL BİLGİ]") for m in pattern.finditer(folded)
             )
     matches.extend((m.start(), m.end(), "[E-POSTA]") for m in _EMAIL.finditer(text))
-    matches.extend((m.start(), m.end(), "[KİMLİK NO]") for m in _TCKN.finditer(text))
+    matches.extend((m.start(), m.end(), TC_TAG) for m in _TCKN.finditer(text))
+    matches.extend((start, end, TC_TAG) for start, end in _grouped_tc(text))
+    matches.extend((start, end, TC_TAG) for start, end in _worded_tc(folded, index))
     matches.extend((m.start(), m.end(), "[TELEFON]") for m in _PHONE.finditer(text))
     matches.extend((m.start(), m.end(), "[NUMARA]") for m in _LONG_NUMBER.finditer(text))
     matches.extend((m.start(), m.end(), "[TARİH]") for m in _DATE.finditer(text))
