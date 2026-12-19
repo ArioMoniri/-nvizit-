@@ -413,6 +413,13 @@
       "minimum": 0,
       "maximum": 1,
       "default": 0.15
+    },
+    "ui.mode": {
+      "enum": [
+        "stage",
+        "chat"
+      ],
+      "default": "stage"
     }
   },
   "additionalProperties": false

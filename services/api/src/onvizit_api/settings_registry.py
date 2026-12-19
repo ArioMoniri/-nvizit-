@@ -717,6 +717,15 @@ _SPECS = (
         BOOTH,
         {"type": "number", "minimum": 0, "maximum": 1, "default": 0.15},
     ),
+    _spec(
+        "ui.mode",
+        "enum",
+        "one of `stage`, `chat`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["stage", "chat"], "default": "stage"},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -870,7 +879,7 @@ def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, 
 
 
 def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
-    """The host, colleague, voice, mascot and pen-sound settings as the booth uses them.
+    """The host, colleague, voice, mascot, pen-sound and view settings as the booth uses them.
 
     A line that introduces the colleague is left out while the colleague has no name or is switched off,
     so the host never speaks a sentence with a gap in it."""
@@ -898,4 +907,5 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "voice": group("voice"),
         "mascot": group("mascot"),
         "pen_sound": group("pen_sound"),
+        "ui": group("ui"),
     }
