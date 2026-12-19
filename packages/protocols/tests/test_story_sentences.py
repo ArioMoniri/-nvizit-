@@ -252,3 +252,13 @@ def test_a_fact_the_brief_does_not_read_has_no_sentence(monkeypatch: pytest.Monk
     monkeypatch.setattr(story, "story_text", silent_on_dizziness)
     out = template_sentences(repo().pack("noroloji"), rows_of("noroloji", HEADACHE), HEADACHE)
     assert all("dizziness" not in s.fact_ids for s in out) and len(out) > 5
+
+
+def test_a_family_history_fact_carries_its_template_only_class() -> None:
+    """Review round 2: whose disease it is must not move, so a model never words the family history."""
+    pack = repo().pack("noroloji")
+    answers = {**HEADACHE, "family_history": a(["diabetes"])}
+    sheet = fact_sheet(pack, rows_of("noroloji", answers), answers, voice="staff")
+    facts = {f["id"]: f for f in sheet["facts"]}
+    assert "family_history" in facts["family_history"]["classes"]
+    assert all("family_history" not in f["classes"] for i, f in facts.items() if i != "family_history")

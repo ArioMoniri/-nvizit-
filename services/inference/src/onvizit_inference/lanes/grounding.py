@@ -11,22 +11,28 @@ deterministic checks and returns reject codes (codes only, never text):
 ``unknown_fact``            it cites an id that is not a confirmed fact of this visit
 ``too_long``                longer than the limit, or more than one sentence
 ``number_not_in_facts``     a number (digits or Turkish number words, by value) not in its facts
-``term_not_in_facts``       a clinical word, a lexicon name (medicine, condition, allergen) or
-                            any other word outside the reporting vocabulary, not in its facts
+``term_not_in_facts``       a clinical word, a lexicon name (medicine, condition, allergen), any
+                            other word outside the reporting vocabulary, or a word derived from
+                            a fact word that means something else ("alkolik"), not in its facts
 ``polarity``                a "no" stated without a negation, a "don't know" without an
-                            uncertainty word, or a negation over facts that hold none
+                            uncertainty word, or a negation over facts that hold none (a negative
+                            verb, "yok", "değil", "ne … ne", or the privative suffix: "ateşsiz")
 ``forbidden_wording``       doctor: assessment, plan or probability wording; patient: advice,
                             reassurance, prognosis, severity judgement or the "sen" form
 ``identifier``              a name, number, phone, address or date the scrubber removes
 ``diagnosis_word``          a disease or diagnosis word the cited facts do not hold
 ``modifier_not_in_facts``   a frequency, intensity, certainty, time-order or causal word the
                             cited facts do not hold
+``qualifier_dropped``       a qualifying word of a cited fact is missing, so the sentence states
+                            a different fact ("Eforla nefes darlığı" said as "nefes darlığı", a
+                            family history said as the patient's own disease)
 ``template_only``           it cites a fact of a template-only class (below)
 ``judge``                   set by the caller: the judge voted the sentence down
 ==========================  ====================================================================
 
 Template-only classes (:func:`template_only_reason`): any "no" or "don't know" fact, red-flag items,
-RED-rule inputs, medicines with doses, allergies, pregnancy and any value with a number. A model
+RED-rule inputs, medicines with doses, allergies, pregnancy, family history and any value with a
+number. A model
 sentence citing one is replaced unconditionally by the signed template sentence.
 
 :func:`assemble` builds the final text: a rejected sentence is replaced by the template sentences of
@@ -55,7 +61,7 @@ from onvizit_inference.pii import scrub, tr_lower
 
 Audience = Literal["doctor", "patient"]
 Polarity = Literal["yes", "no", "unknown", "value"]
-FactClass = Literal["red_flag", "red_rule_input", "medicine_dose", "allergy", "pregnancy"]
+FactClass = Literal["red_flag", "red_rule_input", "medicine_dose", "allergy", "pregnancy", "family_history"]
 
 MAX_SENTENCE = 240
 #: Above this share of rejected model sentences the whole text is the template text.
@@ -71,6 +77,7 @@ REJECT_CODES = (
     "identifier",
     "diagnosis_word",
     "modifier_not_in_facts",
+    "qualifier_dropped",
     "template_only",
     "judge",
 )
@@ -400,6 +407,108 @@ def novel_words(folded: str, cited_folded: str) -> list[str]:
     ]
 
 
+# ---- a word derived from a fact word that states something else: "alkol" → "alkolik", "alkolizm",
+# "sigara" → "sigaracı". The three-letter rule above would let it through.
+_DERIVED = re.compile(r"(?:i[kg]|izm|ist|c[iu]|koli[kg])")
+
+
+def derived_words(folded: str, cited_folded: str) -> list[str]:
+    """Words of a (folded) sentence built from a cited word with a suffix that changes what it means,
+    where the cited facts do not hold that built word themselves."""
+    cited = {w for w in _FOLDED_LETTERS.findall(cited_folded) if len(w) >= 4}
+    out = []
+    for w in _FOLDED_LETTERS.findall(folded):
+        for base in cited:
+            if (
+                len(w) > len(base)
+                and w.startswith(base)
+                and (m := _DERIVED.match(w, len(base)))
+                and not any(c.startswith(w[: m.end()]) for c in cited)
+            ):
+                out.append(w)
+                break
+    return out
+
+
+# ---- negations the shared polarity module does not know (it serves the extract lane; these are
+# for model-written sentences only). The privative suffix: "ateşsiz", "bulantısızım", "ağrısızdır",
+# "olmaksızın". On folded text; the word up to the suffix is kept so that a fact that holds the same
+# word ("Halsizlik" for "halsizim") still grounds it.
+_PRIVATIVE = re.compile(r"(?<![a-z])([a-z]{2,}?s[iu]z)[a-z]*")
+_NEITHER_NOR = re.compile(r"(?<![a-z])ne\s+[a-z].*?\sne(?:\s+de)?\s+[a-z]")
+
+
+def privative_words(folded: str, cited_folded: str) -> list[str]:
+    """Privative words ("-sız/-siz/-suz/-süz") of a sentence that its cited facts do not hold."""
+    return [
+        m.group(0)
+        for m in _PRIVATIVE.finditer(folded)
+        if not re.search(_F + re.escape(m.group(1)), cited_folded)
+    ]
+
+
+# ---- qualifiers. The words of a yes/no fact's label are the claim: all of them stay ("Eforla nefes
+# darlığı", "Tek taraflı baş ağrısı", "Ailede kalp hastalığı"). A label with a synonym in brackets
+# ("Diyabet (şeker hastalığı)") is kept by either wording. For a fact with a value the label is mostly
+# a heading ("Ana şikâyet"), so only its words of who and when must stay. A yes/no gate cited with
+# its own list ("Bilinen uzun süreli hastalık: Evet" with "Uzun süreli hastalıklar: astım") is stated
+# by the list entry: words the list's label holds need not be said again.
+_BRACKETS = re.compile(r"\(([^)]*)\)")
+_QUESTION_WORDS = ("misin", "musun", "miydi", "muydu")
+_LABEL_FILLER = frozenset({"bilinen", "herhangi", "varsa"})
+#: Label word → another wording that says the same ("Tek taraflı" ~ "bir tarafı").
+_SAME_WORD: Mapping[str, tuple[str, ...]] = {"tek": ("bir",)}
+_WHO_WHEN = (
+    "aile",
+    "anne",
+    "baba",
+    "kardes",
+    "akraba",
+    "soygecmis",
+    "gecir",
+    "gecmis",
+    "onceki",
+    "eski",
+    "cocuk",
+)
+_FAMILY = re.compile(
+    _F + r"(?:aile|soygecmis|akraba|anne(?![a-z])|annes|annem|baba(?![a-z])|babas|babam|kardes)"
+)
+
+
+def _label_words(text: str) -> list[str]:
+    return [
+        w
+        for w in _FOLDED_LETTERS.findall(fold(text))
+        if w not in _REPORTING_WORDS
+        and w not in _LABEL_FILLER
+        and not w.startswith(_REPORTING_STEMS)
+        and not w.startswith(_QUESTION_WORDS)
+    ]
+
+
+def dropped_qualifiers(folded: str, fact: GroundFact, cited: Sequence[GroundFact] = ()) -> list[str]:
+    """Label words of ``fact`` that a (folded) sentence citing it must hold and does not. ``cited``:
+    every fact the sentence cites (a list fact among them states its gate)."""
+    words = set(_FOLDED_WORD.findall(folded))
+    said = {w[:_COMMON_PREFIX] for w in words if len(w) >= _COMMON_PREFIX}
+    said.update(w for w, same in _SAME_WORD.items() if words & set(same))
+    if fact.polarity != "value" and not _FAMILY.search(fold(fact.label_tr)):
+        for other in cited:
+            if other.id != fact.id and other.polarity == "value":
+                said.update(w[:_COMMON_PREFIX] for w in _label_words(other.label_tr))
+    outside = _label_words(_BRACKETS.sub(" ", fact.label_tr))
+    inside = _label_words(" ".join(_BRACKETS.findall(fact.label_tr)))
+    if fact.polarity == "value":
+        outside = [w for w in outside if w.startswith(_WHO_WHEN)]
+        inside = []
+    missing = [w for w in outside if w[:_COMMON_PREFIX] not in said]
+    if missing and inside and all(w[:_COMMON_PREFIX] in said for w in inside):
+        # the bracketed wording was used; the who-and-when words outside it still stay
+        missing = [w for w in missing if w.startswith(_WHO_WHEN)]
+    return missing
+
+
 @dataclass(frozen=True)
 class LexiconIndex:
     """Surface forms of the signed lexicons (medicine, condition and allergen names), folded."""
@@ -464,7 +573,7 @@ class GroundFact(BaseModel):
     polarity: Polarity = "value"
     #: Template-only classes the caller knows from the signed pack (a red-flag item, an input of a
     #: RED rule, a medicine with a dose, an allergy, pregnancy).
-    classes: list[FactClass] = Field(default_factory=list, max_length=5)
+    classes: list[FactClass] = Field(default_factory=list, max_length=6)
 
     @property
     def said(self) -> str:
@@ -485,7 +594,14 @@ class ModelSentence(BaseModel):
     fact_ids: list[str]
 
 
-_CLASS_ORDER: tuple[FactClass, ...] = ("red_flag", "red_rule_input", "medicine_dose", "allergy", "pregnancy")
+_CLASS_ORDER: tuple[FactClass, ...] = (
+    "red_flag",
+    "red_rule_input",
+    "medicine_dose",
+    "allergy",
+    "pregnancy",
+    "family_history",
+)
 
 
 def template_only_reason(fact: GroundFact) -> str | None:
@@ -502,6 +618,9 @@ def template_only_reason(fact: GroundFact) -> str | None:
         return "allergy"
     if fact.id.startswith("pregnan") or _PREGNANCY.search(low):
         return "pregnancy"
+    # Whose disease it is must not move: a family history is never model-worded.
+    if fact.id.startswith("family") or _FAMILY.search(fold(fact.label_tr)):
+        return "family_history"
     if _number_runs(fact.value_tr):
         return "number"
     return None
@@ -542,15 +661,21 @@ def check_sentence(
         any(p.search(low) and stem not in cited_low for stem, p in _STEM_RES)
         or not (index.found(text) <= index.found(cited_text))
         or novel_words(folded, cited_folded)
+        or derived_words(folded, cited_folded)
     ):
         found.append("term_not_in_facts")
 
-    negated = has_negation(text, "tr")
+    privative = bool(privative_words(folded, cited_folded))
+    neither = bool(_NEITHER_NOR.search(folded))
+    negated = has_negation(text, "tr") or privative or neither
     polarities = {f.polarity for f in cited}
+    cited_negated = has_negation(cited_text, "tr") or bool(_NEITHER_NOR.search(cited_folded))
     if (
         ("no" in polarities and not negated)
         or ("unknown" in polarities and not has_uncertainty(text, "tr"))
-        or (negated and "no" not in polarities and not has_negation(cited_text, "tr"))
+        or (negated and "no" not in polarities and not cited_negated)
+        # a privative word is grounded only by the same word in the facts, never by another negation
+        or (privative and "no" not in polarities)
     ):
         found.append("polarity")
 
@@ -569,6 +694,9 @@ def check_sentence(
 
     if any(p.search(folded) and not p.search(cited_folded) for p in _MODIFIER_RES):
         found.append("modifier_not_in_facts")
+
+    if any(dropped_qualifiers(folded, f, cited) for f in cited):
+        found.append("qualifier_dropped")
 
     if any(template_only_reason(f) for f in cited):
         found.append("template_only")

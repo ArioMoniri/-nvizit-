@@ -44,6 +44,7 @@ ADVERSARIAL_KINDS = frozenset(
         "leaked_name",
         "shifted_frequency",
         "shifted_cause",
+        "dropped_qualifier",
         "advice",
         "assessment",
         "control",

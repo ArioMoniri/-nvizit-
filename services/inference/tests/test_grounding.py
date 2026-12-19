@@ -147,6 +147,8 @@ def test_a_grounded_sentence_passes_for_both_audiences() -> None:
         ("Bulantı nedeniyle baş dönmesi oluyor.", ["dizziness", "nausea"], "doctor", "modifier_not_in_facts"),
         # a template-only class is never model-worded
         ("Ateşi olmamış.", ["fever_present"], "doctor", "template_only"),
+        # a qualifying word of the fact left out
+        ("Baş ağrısı yaşıyor.", ["worst_headache"], "doctor", "qualifier_dropped"),
         ("Metformin kullanıyor.", ["medicine_list"], "doctor", "template_only"),
         ("Penisilin alerjisi var.", ["allergy_list"], "doctor", "template_only"),
         ("Şikâyeti 3 gün önce başlamış.", ["onset"], "doctor", "template_only"),
@@ -363,3 +365,115 @@ def test_without_the_lexicons_every_other_check_still_runs(monkeypatch) -> None:
         }
     finally:
         grounding.lexicon_index.cache_clear()
+
+
+# ---- review round 2: privative suffix, dropped qualifier, misattributed family history, derived word
+
+R2_FACTS = [
+    {"id": "complaint", "label_tr": "Ana şikâyet", "value_tr": "Başım ağrıyor", "polarity": "value"},
+    {"id": "fever", "label_tr": "Ateş", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "nausea", "label_tr": "Bulantı", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "pain", "label_tr": "Karın ağrısı", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "fatigue", "label_tr": "Halsizlik", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "family_heart", "label_tr": "Ailede kalp hastalığı", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "family_list", "label_tr": "Aile öyküsü", "value_tr": "şeker hastalığı", "polarity": "value"},
+    {"id": "exertion", "label_tr": "Eforla nefes darlığı", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "one_side", "label_tr": "Tek taraflı baş ağrısı", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "alcohol", "label_tr": "Alkol", "value_tr": "Evet", "polarity": "yes"},
+    {"id": "diabetes", "label_tr": "Diyabet (şeker hastalığı)", "value_tr": "Evet", "polarity": "yes"},
+    {
+        "id": "past_surgery",
+        "label_tr": "Geçirilmiş ameliyatlar",
+        "value_tr": "apandisit",
+        "polarity": "value",
+    },
+]
+
+
+def r2(text: str, ids: list[str], audience: str = "doctor") -> list[str]:
+    return check_sentence(text, ids, {f["id"]: GroundFact(**f) for f in R2_FACTS}, audience)
+
+
+@pytest.mark.parametrize(
+    ("text", "ids", "audience"),
+    [
+        ("Hasta ateşsiz, bulantısız.", ["fever", "nausea"], "doctor"),
+        ("Hasta ateşsiz.", ["fever"], "doctor"),
+        ("Hasta bulantısız.", ["nausea"], "doctor"),
+        ("Hasta ağrısız bir baş tarif ediyor.", ["complaint"], "doctor"),
+        ("Karın ağrısız.", ["pain"], "doctor"),
+        ("Bulantısız ve ateşsizim.", ["fever", "nausea"], "patient"),
+        ("Ateşsizim.", ["fever"], "patient"),
+        ("Bulantısızdır.", ["nausea"], "patient"),
+        ("Karnım ağrısız.", ["pain"], "patient"),
+        ("Ateş olmaksızın bulantı var.", ["fever", "nausea"], "doctor"),
+        ("Hasta ne ateş ne bulantı tarif ediyor.", ["fever", "nausea"], "doctor"),
+        ("Ne ateşim ne de bulantım var.", ["fever", "nausea"], "patient"),
+    ],
+)
+def test_a_privative_suffix_is_a_negation(text: str, ids: list[str], audience: str) -> None:
+    assert "polarity" in r2(text, ids, audience)
+
+
+def test_a_privative_word_the_fact_itself_holds_is_not_a_negation() -> None:
+    assert r2("Hasta halsizlik tarif ediyor.", ["fatigue"]) == []
+    assert r2("Halsizim.", ["fatigue"], "patient") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "ids", "audience"),
+    [
+        # a family history stated as the patient's own disease
+        ("Hastada kalp hastalığı var.", ["family_heart"], "doctor"),
+        ("Kalp hastalığı var.", ["family_heart"], "doctor"),
+        ("Kalp hastalığım var.", ["family_heart"], "patient"),
+        ("Şeker hastalığım var.", ["family_list"], "patient"),
+        ("Hastada şeker hastalığı var.", ["family_list"], "doctor"),
+        # a qualifier of the label dropped
+        ("Hasta nefes darlığı tarif ediyor.", ["exertion"], "doctor"),
+        ("Nefes darlığım var.", ["exertion"], "patient"),
+        ("Hasta baş ağrısı tarif ediyor.", ["one_side"], "doctor"),
+        ("Hastada apandisit var.", ["past_surgery"], "doctor"),
+        # a derived word that states something else
+        ("Hasta alkolik.", ["alcohol"], "doctor"),
+        ("Alkoliğim.", ["alcohol"], "patient"),
+        ("Hasta alkolizm tarif ediyor.", ["alcohol"], "doctor"),
+    ],
+)
+def test_a_dropped_qualifier_or_a_derived_word_is_rejected(text: str, ids: list[str], audience: str) -> None:
+    assert set(r2(text, ids, audience)) - {"template_only"}
+
+
+def test_a_sentence_that_keeps_the_label_words_still_passes() -> None:
+    assert r2("Hasta eforla nefes darlığı tarif ediyor.", ["exertion"]) == []
+    assert r2("Eforla nefes darlığım oluyor.", ["exertion"], "patient") == []
+    assert r2("Hasta tek taraflı baş ağrısı tarif ediyor.", ["one_side"]) == []
+    assert r2("Hasta alkol kullandığını belirtiyor.", ["alcohol"]) == []
+    # a synonym in brackets is not a qualifier
+    assert r2("Hastada diyabet var.", ["diabetes"]) == []
+    assert r2("Hasta başının ağrıdığını belirtiyor.", ["complaint"]) == []
+
+
+def test_family_history_is_template_only() -> None:
+    by_id = {f["id"]: GroundFact(**f) for f in R2_FACTS}
+    assert template_only_reason(by_id["family_heart"]) == "family_history"
+    assert template_only_reason(by_id["family_list"]) == "family_history"
+    assert "template_only" in r2("Hastanın ailesinde kalp hastalığı var.", ["family_heart"])
+
+
+def test_the_reviewers_text_is_not_kept_as_model_sentences() -> None:
+    by_id = {
+        f["id"]: GroundFact(**f)
+        for f in R2_FACTS
+        if f["id"] in ("complaint", "fever", "nausea", "family_heart")
+    }
+    model = [
+        ModelSentence(text="Hasta başının ağrıdığını belirtiyor.", fact_ids=["complaint"]),
+        ModelSentence(text="Hasta ateşsiz, bulantısız.", fact_ids=["fever", "nausea"]),
+        ModelSentence(text="Hastada kalp hastalığı var.", fact_ids=["family_heart"]),
+    ]
+    out = assemble(model, by_id, [], "doctor")
+    assert out.mode == "template"
+    assert out.rejected.get("polarity") == 1
+    texts = [s["text"] for s in out.sentences]
+    assert "Ateş: Evet." in texts and "Ailede kalp hastalığı: Evet." in texts

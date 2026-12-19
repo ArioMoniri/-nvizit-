@@ -39,7 +39,7 @@ cases:
   - id: note-kar-01
     story: sb-kar-01
     model:
-      yakinma: {text: "Merdiven çıkınca göğüste sıkışma, dinlenince geçiyor", fact_ids: [chief_complaint, cp_relief_rest]}
+      yakinma: {text: "Merdiven çıkınca göğüs ağrısı, dinlenince geçiyor", fact_ids: [chief_complaint, cp_relief_rest]}
       sentences:
         - {text: "Hasta göğüs ağrısı tarif ediyor.", fact_ids: [chest_pain_present]}
         - {text: "Göğüs ağrısı dinlenince geçiyor.", fact_ids: [cp_relief_rest]}

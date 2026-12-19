@@ -1389,7 +1389,8 @@ def fact_sheet(
     Only confirmed answers are read (rows with status ``answered`` or ``unknown``, P2): a fact the patient
     told but has not confirmed is never part of it. Each fact carries how it was answered (``polarity``)
     and the template-only classes the signed pack knows: a red-flag item, an input of a RED rule, the
-    medicines, the allergies, pregnancy and the obstetric numbers. A model never words those."""
+    medicines, the allergies, pregnancy and the obstetric numbers, and the family history. A model never
+    words those."""
     from .frontier import red_rule_inputs
 
     rows = list(rows)
@@ -1409,6 +1410,7 @@ def fact_sheet(
                     ("medicine_dose", step == "medicines"),
                     ("allergy", step == "allergies"),
                     ("pregnancy", item_id.startswith("pregnan") or item_id in _OBSTETRIC),
+                    ("family_history", step == "family"),
                 )
                 if holds
             ]
