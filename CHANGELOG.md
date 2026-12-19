@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Research recordings are kept for 10 years on the pod: `research.retention_days` defaults to 3650 (editable in the admin panel); the cloud profile is unchanged and research capture stays off by default.
+- New `onvizitctl preflight`: detects the pod's C library (glibc or musl and its version) and refuses, with a clear message, a machine older than the installed wheels need; the health report carries it as `libc`.
+- `onvizitctl migrate` and the health check `database.owner` verify that the pod's login owns the pre-visit tables, which the erase command needs; a from-scratch install by a non-superuser login is covered by a test.
+- Recorded by role (clinician and pharmacist, 2026-12-19): the examination-form map is marked signed, and the grounding check's closed word lists are approved and pinned by digest (`docs/review/onprem-signoff-2026-12-19.md`).
 - On-prem: runtime settings registry and store (RB-11). Every changeable value is one typed key with bounds, default, admin page and the process that applies it; changes are versioned, audited and kept in a write-once history (migration `0011_runtime_settings`). New routes: `GET /admin/v1/settings`, `PUT /admin/v1/settings/{key}`, `GET /api/v1/booth/presentation`, `GET /internal/settings`. The inference service pulls the settings every 15 s and applies model pool and speech changes with no restart.
 - On-prem: host and colleague settings from the owner decisions of 2026-12-19: intro lines, colleague name and mode (`video` / `voice_only` / `off`, default `voice_only`), hand-over and return lines, mascot clips switch, pen sound switch and volume (low by default). (RB-11)
 - `onvizitctl` (new package `packages/ctl`): renders `etc/onvizit.toml` and the owner-only secrets file to each process's environment, supervises the API, the inference service and the two gateways without Docker or systemd (restart with backoff, signals passed on, rotated logs, core dumps off), and writes systemd units where the operator has them. (RB-12)
