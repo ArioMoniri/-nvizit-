@@ -125,12 +125,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 - **Sim review r23, the flow (M3 alert part, M6, M8, M11, m7, m8, time caps, C1 code part).** A told medicine
   list that names a blood thinner is checked once ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru
-  mu?", the signed template with the lexicon's names): the "Evet" answers the medicine gate and confirms the
-  list, so the anticoagulant + head-strike RED fires on the second answer after the story (it was the third).
-  The medicine list question is the same one-tap check wherever the told list holds only names the lexicon
-  reads exactly. The RED core in ortopedi asks the signed head-injury red flags (vomiting, loss of
-  consciousness, drowsiness) after a confirmed head strike; every RED-core staff item carries the reply
-  verbatim, and what the reply tells for other items is listed as "Hasta anlattı (doğrulanmadı)". The story
+  mu?", the signed template with the lexicon's names): a tapped or bare "Evet" answers the medicine gate and
+  confirms the list, so the anticoagulant + head-strike RED fires on the second answer after the story (it
+  was the third); a yes with other words answers the gate alone and the list follows as the same one-tap
+  check, no longer a cold question. The medicine list question is that check wherever the told list holds
+  only names the lexicon reads exactly. The RED core in ortopedi asks the signed head-injury red flags
+  (vomiting, loss of consciousness, drowsiness) after a confirmed head strike, and gastroenteroloji's signed
+  orthostatic slot (revision 15 item 28), which the engine had dropped as a red flag, is now asked; every
+  RED-core staff item carries the reply verbatim, and what the reply tells for other items is listed as "Hasta anlattı (doğrulanmadı)". The story
   pre-alert also counts a told number of a RED rule's input (reliever use, nights woken), and the ops
   safety view lists every told input of the rule (`item_ids`, `rule_id`). The worst-severity follow-up is
   not asked once the patient said there is no pain (never in uroloji, where the colic rule reads it). Words

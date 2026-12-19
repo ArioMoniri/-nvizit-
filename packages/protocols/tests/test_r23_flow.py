@@ -262,3 +262,19 @@ def test_c1_warnings_name_table_rows_only(dept: str) -> None:
     for line in table_warnings(table, REG.pack(dept)):
         n = int(line.split("[", 1)[1].split("]", 1)[0])
         assert 0 <= n < len(table.alerts) and ", ".join(table.alerts[n].items) in line
+
+
+def test_m6_the_signed_gastro_slot_is_asked_once_the_event_names_it() -> None:
+    """Pack revision 15 (sign-off item 28) planned the orthostatic red flag (``abd_faint``) for gastro's
+    RED core, but the engine dropped every red flag of the plan, so it was never asked. Named in
+    ``flag_slots`` it is asked after sex, once the abdominal pain that opens it is confirmed."""
+    pack = REG.pack("gastroenteroloji")
+    plan = red_core_plan(pack, follow_ups=True)
+    assert plan == red_core_plan(pack) and ["abd_faint"] in plan
+    assert red_core_flag_slots(pack, plan) == ["abd_faint"]
+    log = Log().start("gastroenteroloji").answer("abdominal_pain", "yes").answer("severe_bleeding", "yes")
+    log.add("red_core_started", slots=plan, max_questions=RED_CORE_MAX_QUESTIONS, flag_slots=["abd_faint"])
+    assert _core(log)[:3] == ["age_years", "sex", "abd_faint"]
+    old = Log().start("gastroenteroloji").answer("abdominal_pain", "yes").answer("severe_bleeding", "yes")
+    old.add("red_core_started", slots=plan, max_questions=RED_CORE_MAX_QUESTIONS)
+    assert "abd_faint" not in _core(old)

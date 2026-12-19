@@ -75,7 +75,9 @@ P2 = [
 ]
 R2 = {
     "fall_head_strike": "evet dedim ya kafamin arkasini kuvete vurdum",
-    "current_medicines": "evet coumadin iciyorum",
+    # To the list check ("… Kullanılan ilaçlar: Coumadin. Doğru mu?"); live, to the gate's own check:
+    # "evet coumadin iciyorum" (see the case with those words below).
+    "current_medicines": "evet",
     "age_years": "70",
     "sex": "kadinim",
     "head_injury_vomiting": "evet iki kere kustum",
@@ -119,12 +121,16 @@ async def test_m8_a_tapped_yes_to_the_list_check_confirms_the_list(make_app, sta
         assert r.json()["red"] is not None, r.json()["screen"]
 
 
-async def test_m8_a_qualified_yes_answers_the_gate_only_and_the_list_is_checked_next(
-    make_app, staff_headers, inference
+@pytest.mark.parametrize("gate", ["evet coumadin iciyorum", "evet ama bazen unutuyorum"])
+async def test_m8_a_yes_with_other_words_answers_the_gate_only_and_the_list_is_checked_next(
+    make_app, staff_headers, inference, gate
 ):
+    """A gate reply with words beside the yes is still followed by the list (pinned by the r21 C2 and r22
+    C2 cases: "evet coumadin kullaniyo", then the list question); the list is now the one-tap check of the
+    told list, no longer the cold "Hangi ilaçları kullanıyorsunuz?" (P2 live)."""
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", P2)
-        replies = {**R2, "current_medicines": "evet ama bazen unutuyorum"}
+        replies = {**R2, "current_medicines": gate}
         state, _ = await replay(client, sid, state, replies, stop="medicine_list")
         # The words say more than "yes": nothing of the list is taken as confirmed (P2).
         assert state["red"] is None and state["screen"] == "question", state["screen"]

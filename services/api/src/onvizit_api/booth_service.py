@@ -1561,23 +1561,16 @@ class BoothService:
                 "told": {**told, "label_tr": label, "value_tr": ", ".join(found[2])},
                 "confirm_tr": confirm,
                 "told_list_gate": gate_of,
-                "told_list_names": found[2],
             }
         return question
 
-    def _list_check_confirmed(self, question: Mapping[str, Any], text: str | None) -> bool:
+    @staticmethod
+    def _list_check_confirmed(text: str | None) -> bool:
         """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
-        tap, a bare yes ("evet", "he"), or words that name every told medicine again ("evet coumadin
-        içiyorum"); any other reply answers the gate only and the list is then asked as its own check."""
-        if not isinstance(text, str) or not text.strip() or yes_no_reply(text) == "yes":
-            return True
-        if self.lexicons is None:
-            return False
-        said = {
-            fold(str(e.name)) for e in parse_medicines(text, self.lexicons) if e.name and e.match == "exact"
-        }
-        names = {fold(str(n)) for n in question.get("told_list_names") or []}
-        return bool(names) and names <= said
+        tap or a bare yes ("evet", "he", "evet doğru") only. A reply with any other words ("evet coumadin
+        kullanıyo", "evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its
+        own check, as before (the r21 C2 and r22 C2 cases)."""
+        return not isinstance(text, str) or not text.strip() or yes_no_reply(text) == "yes"
 
     async def _confirm_told_list(self, db: AsyncSession, loaded: Loaded, item_id: str) -> None:
         """Sim review r23 M8: the told medicine list the patient just confirmed through the gate's check
@@ -4230,7 +4223,7 @@ class BoothService:
             and checked.get("told_list_gate")
             and not skipped
             and stored == "yes"
-            and self._list_check_confirmed(checked, text)
+            and self._list_check_confirmed(text)
         ):
             # Sim review r23 M8: "Evet" to the gate put as the check of the told medicine list confirms
             # that list too (the blood-thinner marker with it), so RED is not one question later.
