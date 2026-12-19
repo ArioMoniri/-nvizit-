@@ -9,8 +9,10 @@
   signed head-injury flags after a confirmed head strike. Older logs name none and replay as they were.
 * M8: a told source of a derived RED input (the told medicine list) whose gate is confirmed is asked now,
   never left to the end check, with or without the API's early check.
-* C1 (code part): an alert row that names no red-flag RED-rule input is reported as a warning, never a
-  rejection (the signed kadın doğum table holds one until its next sign-off).
+* C1 (code part): an alert row that names no red-flag RED-rule input is reported as a warning. Since pack
+  revision 20 (the kadın doğum table signed again) a row that names no red flag and no RED-rule input at
+  all is rejected (``validate_table``), but for the four signed gate rows listed in
+  ``decision_model.STORY_CLOSE_ONLY_ROWS``.
 """
 
 from __future__ import annotations
@@ -137,7 +139,9 @@ def _core(log: Log) -> list[str]:
             break
         item = state.question["item_id"]
         asked.append(item)
-        log.answer(item, {"age_years": 70, "sex": "kadin"}.get(item, "no"), chosen_by="red_core")
+        # Pack revision 20 (sign-off item 5): the ortopedi core also asks weight bearing (three options).
+        values = {"age_years": 70, "sex": "kadin", "cannot_bear_weight": "normal"}
+        log.answer(item, values.get(item, "no"), chosen_by="red_core")
     return asked
 
 
@@ -269,7 +273,7 @@ def _table(alerts: list[dict[str, object]]):
     return parse_table({**raw, "alerts": alerts})
 
 
-def test_c1_an_alert_row_without_a_red_flag_red_rule_input_is_a_warning() -> None:
+def test_c1_an_alert_row_without_a_red_flag_red_rule_input_is_a_warning_and_now_an_error() -> None:
     pack = REG.pack("kadin_dogum")
     table = _table(
         [
@@ -281,8 +285,12 @@ def test_c1_an_alert_row_without_a_red_flag_red_rule_input_is_a_warning() -> Non
     warnings = table_warnings(table, pack)
     assert len(warnings) == 1, warnings
     assert warnings[0].startswith("alerts[0] (pregnancy; first cue: bebek kipirda)"), warnings
-    # A warning never rejects the table (the signed one holds such a row until its next sign-off).
-    assert validate_table(table, pack) == []
+    # Pack revision 20 (sim review r23 C1, with the kadın doğum table signed again in item 1): the row
+    # that names no red flag and no RED-rule input is rejected too (it was a warning only while the
+    # signed table held such a row). See test_signoff_r20_wiring.py.
+    assert validate_table(table, pack) == [
+        "alerts[0] (pregnancy): names no red-flag item and no RED-rule input"
+    ]
 
 
 def test_c1_the_loader_logs_the_warnings_and_keeps_every_signed_table(caplog) -> None:

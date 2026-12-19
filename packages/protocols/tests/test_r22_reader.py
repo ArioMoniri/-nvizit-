@@ -2,7 +2,8 @@
 transcripts (or a probe next to one), read against the real pack items as the booth reads them.
 
 * C4: a per-week count ("haftada kaç kez?") said as a rate is converted: "N saatte bir" is
-  round(16/N × 7) a week (waking hours, never above 168/N), "günde N" 7N, "haftada N" N; rates that
+  round(24/N × 7) a week (24 hours a day since pack revision 20 item 4; it was 16 waking
+  hours), "günde N" 7N, "haftada N" N; rates that
   disagree abstain (``conflicting_options``), never the first number. Above the signed maximum: the
   maximum, checked.
 * C5: days to a weeks item: under 7 days is 0 (checked), more is the nearest whole week; "bir haftadan
@@ -54,13 +55,13 @@ def abstain(item, text: str) -> object:
 @pytest.mark.parametrize(
     ("text", "value"),
     [
-        ("2 saatte bir", 56),  # 16 / 2 × 7
-        ("2 saatte bi sikiyorum", 56),
+        ("2 saatte bir", 84),  # 24 / 2 × 7 (pack revision 20 item 4, owner-approved: it was 56 over 16 hours)
+        ("2 saatte bi sikiyorum", 84),
         ("günde 10", 70),
         ("gunde 10 kere falan", 70),
-        ("4 saatte bir", 28),
+        ("4 saatte bir", 42),
         ("haftada 3", 3),
-        ("her saat", 100),  # 112 a week: above the signed maximum 100, the maximum
+        ("her saat", 100),  # 168 a week: above the signed maximum 100, the maximum
     ],
 )
 def test_c4_a_rate_is_read_as_a_weekly_count(text: str, value: int) -> None:

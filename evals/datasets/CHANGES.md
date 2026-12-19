@@ -3,6 +3,22 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 20, the code of sign-off item 4 (24-hour count)
+
+### Gold changes (owner-approved with item 4)
+
+- `answers_tr.yaml`, `r22r-01` ("2 saatte bi sikiyorum" to the reliever uses a week): `values: [56]` →
+  `values: [84]`. Pack revision 20 (item 4, sim review r23 M2, owner-approved 2026-12-19: "do not lower 84; read
+  N saatte bir over 24 hours"): the signed threshold is "every two hours or more often (12 a day, 84 a week)", so
+  a rate said per hours is counted over the 24 hours of a day (it was 16 waking hours, r22 C4).
+- `localise_tr.yaml`, `r22-02` ("2 saatte bi sikiyorum ventolini …" in the story): told `reliever_per_week: 56`
+  → `84`, for the same reason.
+
+### New rows (no gold label changed)
+
+- `answers_tr.yaml`: `s20-09`–`s20-11` ("2 saatte bir" is 84, "3 saatte bir" 56, "4 saatte bir" 42).
+- `localise_tr.yaml`: `s20-01` (round-23 P3, first turn as typed: the two-hourly reliever is told as 84).
+
 ## 2026-12-19 — pack revision 20 (sign-off items 1, 2 and 8)
 
 ### Gold changes

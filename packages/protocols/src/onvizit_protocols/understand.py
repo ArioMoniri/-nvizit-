@@ -6277,7 +6277,9 @@ _PER_HOUR_WORDS = frozenset({"saatte", "saatde", "saatlerde"})
 _PER_DAY_WORDS = frozenset({"gunde", "gunlük", "gunluk"})
 _PER_WEEK_WORDS = frozenset({"haftada"})
 _ONE_WORDS = frozenset({"bir", "bi"})
-_WAKING_HOURS = 16
+#: Pack revision 20 (sign-off item 4, sim review r23 M2): "N saatte bir" is counted over the 24 hours of
+#: a day (it was 16 waking hours), as the signed reliever threshold defines it (2-hourly: 84 a week).
+_RATE_HOURS = 24
 
 
 def _weekly_item(item: ItemTerms) -> bool:
@@ -6287,11 +6289,11 @@ def _weekly_item(item: ItemTerms) -> bool:
 
 
 def _weekly_count(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
-    """Sim review r22 C4: a per-week count said as a rate. "N saatte bir" is round(16/N × 7) a week (16
-    waking hours; never above 168/N), "her saat" N = 1, "günde N" 7N, "haftada N" N, "her gece" 7 (a
-    nights item); a range gives its upper end first. Rates that disagree abstain
-    (``conflicting_options``), never the first number. Above the signed maximum: the maximum. A converted
-    value is checked. None: no rate said (read as before)."""
+    """Sim review r22 C4: a per-week count said as a rate. "N saatte bir" is round(24/N × 7) a week (24
+    hours a day, pack revision 20 item 4; it was 16 waking hours), "her saat" N = 1, "günde N" 7N,
+    "haftada N" N, "her gece" 7 (a nights item); a range gives its upper end first. Rates that disagree
+    abstain (``conflicting_options``), never the first number. Above the signed maximum: the maximum. A
+    converted value is checked. None: no rate said (read as before)."""
     item, toks = c.item, c.toks
     if not _weekly_item(item):
         return None
@@ -6319,7 +6321,7 @@ def _weekly_count(c: _Ctx) -> tuple[list[Understood], Abstain | None] | None:
                 continue
             if hours <= 0:
                 continue
-            phrases.append(([min(round(_WAKING_HOURS / hours * 7), math.floor(168 / hours))], True))
+            phrases.append(([round(_RATE_HOURS / hours * 7)], True))
         elif w in _PER_DAY_WORDS and (said := after(k + 1)):
             phrases.append(([7 * v for v in reversed(said)], True))
         elif w in _PER_WEEK_WORDS and (said := after(k + 1)):
