@@ -36,7 +36,8 @@ class DecisionTables:
     @classmethod
     def build(cls, settings: Settings, registry: Any) -> DecisionTables:
         try:
-            loaded = load_tables(decision_dir(settings))
+            # Sim review r23 C1: with the packs, an alert row that can alert no staff is logged.
+            loaded = load_tables(decision_dir(settings), registry)
         except DecisionError:
             logger.warning("decision_tables_invalid")
             return cls({})

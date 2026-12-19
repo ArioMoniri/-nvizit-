@@ -19,6 +19,8 @@ __all__ = [
     "CUE_STEMS",
     "GENERIC_LABEL_WORDS",
     "ITEM_SYNONYMS",
+    "NEGATED_SYMPTOM_CUES",
+    "NEGATED_SYMPTOM_PHRASES",
     "LABEL_TIME_WORDS",
     "OTHER_TOPIC_STEMS",
     "OTHER_TOPIC_WORDS",
@@ -318,6 +320,32 @@ RED_FLAG_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("komur",),
         ("kara", "diski"),
         ("kara", "kaka"),
+    ),
+}
+
+#: Sim review r23 C2: red flags said with a negated verb that is the symptom itself, never a denial. The
+#: baby not moving: "hiç kıpırdamıyo", "bebek oynamıyor", "hareket etmiyor", "tekme atmıyor", "bebeği
+#: hissetmiyorum". Stems that must all occur in one clause, in any order; negative forms only (present,
+#: past, aorist): "oynuyor", "kıpırdıyor" and the noun "oynaması" start with none of these. A clause that
+#: says one, not denied after it, is a checked yes whatever the reading was (``understand``); the item's
+#: other readings are unchanged.
+NEGATED_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "preg_reduced_movements": (
+        *((f"{verb}{neg}",) for verb in ("kipirdam", "oynam") for neg in ("iyo", "iyi", "ad", "az", "iy")),
+        *(("hareket", f"etm{neg}") for neg in ("iyo", "ed", "ez", "iy")),
+        *(("tekme", f"atm{neg}") for neg in ("iyo", "ad", "az", "iy")),
+        *(("bebe", f"hisse{neg}") for neg in ("tmiyo", "tmed", "demiyo", "demed", "tmiy", "demiy")),
+    ),
+}
+
+#: The same said with "yok" ("hareket yok", "bebeğin hareketi yok", "kıpırtı yok"): the exact word, then a
+#: "yok" form right after it. Never the question's own words denied ("hareketlerinde azalma yok",
+#: "hareket var azalma yok") nor a leading no ("yok hareket ediyor", "yok hareketleri aynı"): those read
+#: as they did (review of round 23).
+NEGATED_SYMPTOM_PHRASES: dict[str, tuple[tuple[frozenset[str], str], ...]] = {
+    "preg_reduced_movements": (
+        (frozenset({"hareket", "hareketi", "hareketleri"}), "yok"),
+        (frozenset({"kipirti", "kipirtisi"}), "yok"),
     ),
 }
 

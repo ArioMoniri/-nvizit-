@@ -160,6 +160,9 @@ class GpuController:
             "enabled": self.enabled,
             "last_error": s.last_error,
             "eta_s": self._eta_s(),
+            # Sim review r23 C5: what a whole cold start is expected to take (the last one observed,
+            # the typical one before any), so the booth's estimate for a cold GPU is the observed one.
+            "cold_start_s": round(s.last_cold_start_s or float(self.settings.gpu_cold_start_typical_s)),
             "cap_reached": self._cap_reached(),
             "cost_cap_reached": self._cost_cap_reached(),
             "daily_cost_cap_cents": self.ops_policy.daily_cost_cap_cents,

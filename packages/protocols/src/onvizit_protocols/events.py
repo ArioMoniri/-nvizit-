@@ -139,6 +139,11 @@ class FactsExtracted(_Base):
     origin: Literal["narrative", "reply", "implied", "late"] = "narrative"
     text_ref: StrictStr | None = None
     source: StrictStr | None = None
+    #: Sim review r23 (time caps): a story turn only the rules read while the GPU warms with no AI wait
+    #: open (the wait ended or never started), queued for the model. The engine pauses the narrative
+    #: time cap and the pack's time budget from this turn until the story closes or the model's late
+    #: read arrives. Older logs have none, so they replay as they were (P15).
+    queued: bool = False
 
 
 class FactDecided(_Base):
@@ -287,6 +292,10 @@ class AiWaitEnded(_Base):
 
     type: Literal["ai_wait_ended"]
     reason: StrictStr | None = None
+    #: Sim review r23 (time caps): the wait ended on its maximum while the GPU still warms and the story
+    #: turns told meanwhile stay queued for the model: the time limits stay paused while the story is
+    #: open (as ``FactsExtracted.queued``). Older logs have none.
+    queued: bool = False
 
 
 class RedCoreStarted(_Base):
@@ -303,6 +312,10 @@ class RedCoreStarted(_Base):
     #: Sim review r20 (major): ``{yes/no item: list item}``: the yes/no passed over once its list is
     #: answered with entries ("Hangi ilaçları …" answered: the patient takes medicines). Old logs: none.
     skip_listed: dict[StrictStr, StrictStr] = Field(default_factory=dict)
+    #: Sim review r23 M6: the red-flag items among ``slots`` the core may ask (a department slot's signed
+    #: red flag, the head-injury flags after a confirmed head strike), each with its signed text once its
+    #: module is open. Every other red flag in ``slots`` is dropped as before. Old logs: none.
+    flag_slots: list[StrictStr] = Field(default_factory=list)
 
 
 class RedCoreEnded(_Base):

@@ -1280,6 +1280,12 @@ _DONT_KNOW_NAME = re.compile(
 )
 
 
+#: Sim review r23 m4: the words of a clause that says only that the name is not known.
+_DONT_KNOW_ONLY = re.compile(
+    r"^(?:adini|adi|adlarini|ismini|ismi|isim|isimlerini|bilm\w*|hatirlam\w*|aklimda|degil|unuttum"
+    r"|ama|fakat|ancak|hic|tam|simdi|onun|onlarin|bunun|bunlarin|valla)$"
+)
+
 _LEAD = frozenset("ama fakat ancak ve bir bi de da ayrica".split())
 
 
@@ -1459,6 +1465,42 @@ def _hedged(toks: Sequence[_Tok], entries: list[Entry]) -> list[Entry]:
 _Rival = Callable[[int, str], "tuple[float, _Anchor] | None"]
 
 
+def _compound_head(toks: Sequence[_Tok], keys: Sequence[str], i: int, used: set[int]) -> bool:
+    """Sim review r23 m4: the class word at ``i`` is the head of a noun compound with the word before it
+    ("hamilelik vitamin-i", "çocuk vitamin-i"): it carries the compound ending, and the word before is in
+    its clause, not taken, and could be a name (no joiner, verb, time or filler word)."""
+    if i == 0 or toks[i].brk or i - 1 in used or not keys[i].endswith(("i", "u")):
+        return False
+    before = keys[i - 1]
+    return _candidate(before) and before not in _LIST_JOINERS and before not in _LEAD
+
+
+def _class_phrases(
+    keys: Sequence[str], lex: MedicineLexicon, used: set[int]
+) -> list[tuple[int, int, str, bool]]:
+    """(first token, end token, class, suffixed) of each class phrase of the signed lexicon said in
+    ``keys`` ("tansiyon hapı", "ağrı kesici", "insülin"), longest phrase first; its tokens are added to
+    ``used``. ``suffixed``: a one-word class name said alone with an ending ("vitamini")."""
+    out: list[tuple[int, int, str, bool]] = []
+    for h in sorted(lex.hints, key=lambda h: -len(h.words)):
+        m = len(h.words)
+        for i in range(len(keys) - m + 1):
+            if any(k in used for k in range(i, i + m)):
+                continue
+            if not all(_with_suffix(keys[i + q], h.words[q]) for q in range(m)):
+                continue
+            j = i + m
+            if h.cue:
+                if j >= len(keys) or not keys[j].startswith(("ilac", "hap", "igne", "tablet", "sprey")):
+                    continue
+                j += 1
+            elif j < len(keys) and keys[j].startswith(("ilac", "hap", "igne")):
+                j += 1
+            out.append((i, j, h.cls, m == 1 and not h.cue and j == i + 1 and keys[i] != h.words[0]))
+            used.update(range(i, j))
+    return out
+
+
 def _medicine_anchors(
     toks: Sequence[_Tok],
     keys: Sequence[str],
@@ -1497,22 +1539,11 @@ def _medicine_anchors(
             anchors.append(_Anchor(i, i + m, best.display, best.ingredient, best.cls, "exact", 1.0))
             used.update(range(i, i + m))
     # 2. Class words instead of a name ("tansiyon hapı", "ağrı kesici", "insülin").
-    for h in sorted(lex.hints, key=lambda h: -len(h.words)):
-        m = len(h.words)
-        for i in range(len(toks) - m + 1):
-            if any(k in used for k in range(i, i + m)):
-                continue
-            if not all(_with_suffix(keys[i + q], h.words[q]) for q in range(m)):
-                continue
-            j = i + m
-            if h.cue:
-                if j >= len(toks) or not keys[j].startswith(("ilac", "hap", "igne", "tablet", "sprey")):
-                    continue
-                j += 1
-            elif j < len(toks) and keys[j].startswith(("ilac", "hap", "igne")):
-                j += 1
-            anchors.append(_Anchor(i, j, None, None, h.cls, "unknown", 0.0, "class_only"))
-            used.update(range(i, j))
+    for i, j, cls, suffixed in _class_phrases(keys, lex, used):
+        if suffixed and _compound_head(toks, keys, i, used):
+            i -= 1  # sim review r23 m4: "hamilelik vitamini" is one phrase, the patient's own
+            used.add(i)
+        anchors.append(_Anchor(i, j, None, None, cls, "unknown", 0.0, "class_only"))
     # A long one-word class name heard a little differently ("ensülin" for insülin).
     for h in lex.hints:
         if len(h.words) != 1 or h.cue or len(h.words[0]) < 6:
@@ -1584,6 +1615,10 @@ def _medicine_anchors(
         before = [a for a in anchors if a.j <= c0]
         if before and max(before, key=lambda a: a.j).name is None:
             continue  # "tansiyon hapı, ama adını bilmiyorum": about the nameless entry just said
+        if before and all(_DONT_KNOW_ONLY.match(k) for k in keys[c0:c1]):
+            # Sim review r23 m4: "hamilelik vitamini ve demir hapı. adını bilmiyorum": the clause says
+            # nothing but that, about the medicines just listed; never a medicine of its own.
+            continue
         c0 = _lead(keys, c0, c1)
         # Sim review r17 M3: "tansiyonum var, hap içiyorum adını bilmiyorum": the pill is of the condition
         # the patient just named (a cue class word of the signed lexicon), class-only.
@@ -1629,6 +1664,31 @@ def condition_class(keys: Sequence[str], lex: MedicineLexicon) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+#: Sim review r23 m4: a word that joins two entries of a list ("vitamin ve demir"), folded.
+_LIST_JOINERS = frozenset("ve ile veya yada ayrica".split())
+
+
+#: Sim review r23 m4: words that say a class phrase is one more medicine, right after it in its clause.
+_MORE_WORDS = frozenset("de da daha ayrica".split())
+
+
+def _one_more(toks: Sequence[_Tok], a: _Anchor) -> bool:
+    """Is the class phrase of ``a`` said as a medicine of its own: an injection ("kan sulandırıcı iğne")
+    or an "also" in the rest of its clause ("… de var", "… bir ilaç daha var")?"""
+    if any(
+        toks[k].key.startswith("igne")
+        for k in range(a.i, min(a.j + 1, len(toks)))
+        if k < a.j or not toks[k].brk
+    ):
+        return True
+    for k in range(a.j, min(a.j + 4, len(toks))):
+        if toks[k].brk:
+            break
+        if toks[k].key in _MORE_WORDS:
+            return True
+    return False
+
+
 def _class_beside_name(
     toks: Sequence[_Tok], anchors: list[_Anchor], only: str | None = None
 ) -> list[_Anchor]:
@@ -1637,17 +1697,36 @@ def _class_beside_name(
     class-only anchor is dropped. ``only``: that class alone (the inhaler's form word beside a name read
     fuzzily; "tansiyon hapının adı belok" stays the class word the display links to Beloc)."""
     named = [a for a in anchors if a.name is not None]
+    nameless = [a for a in anchors if a.name is None]
+
+    def beside(n: _Anchor, a: _Anchor) -> bool:
+        if n.cls != a.cls:
+            return False
+        if n.j == a.i or a.j == n.i:
+            # Sim review r23 m4: said right after one another, across a comma or a full stop too
+            # ("coumadin, kan sulandirici", "ventolin. mavi fısfıs"): what the named drug is. Never
+            # across a break when the phrase is said as one more medicine: an injection ("kan
+            # sulandırıcı iğne"), an "also" ("… da var", "… bir ilaç daha"), or one of a list of
+            # described medicines ("beloc, tansiyon hapı, şeker hapı").
+            if not toks[max(n.i, a.i)].brk:
+                return True
+            return not (_one_more(toks, a) or any(o is not a and a.j == o.i for o in nameless))
+        if not (n.j <= a.i <= n.j + 1 or a.j <= n.i <= a.j + 1):
+            return False
+        between = range(min(n.j, a.j), max(n.i, a.i))
+        if any(toks[k].key in _LIST_JOINERS for k in between):
+            return False  # r23 m4: "hamilelik vitamini ve demir hapı" are two medicines of one class
+        if a.cls == "inhaler" and all(toks[k].key in _RELIEVER_COLOUR for k in between):
+            # r23 m4: "ventolin, mavi fısfıs": the named inhaler described; "… de var" is one more
+            return not (toks[max(n.i, a.i)].brk or any(toks[k].brk for k in between)) or not _one_more(
+                toks, a
+            )
+        return not any(toks[k].brk for k in range(min(n.j, a.j), max(n.i, a.i) + 1) if k < len(toks))
+
     return [
         a
         for a in anchors
-        if a.name is not None
-        or (only is not None and a.cls != only)
-        or not any(
-            n.cls == a.cls
-            and (n.j <= a.i <= n.j + 1 or a.j <= n.i <= a.j + 1)
-            and not any(toks[k].brk for k in range(min(n.j, a.j), max(n.i, a.i) + 1) if k < len(toks))
-            for n in named
-        )
+        if a.name is not None or (only is not None and a.cls != only) or not any(beside(n, a) for n in named)
     ]
 
 
@@ -2110,20 +2189,65 @@ def strip_list_filler(text: str) -> str:
     return kept.lstrip(" .,;:").rstrip(" ,;:")
 
 
-def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str]:
+#: Sim review r23 m4: the reliever's colour ("mavi sprey", "mavi fısfıs") and the reliever it describes.
+_RELIEVER_COLOUR = frozenset({"mavi"})
+_RELIEVER_INGREDIENT = "salbutamol"
+
+
+def _described_words(text: str, entries: Sequence[Mapping[str, Any]]) -> set[tuple[int, int]]:
+    """Sim review r23 m4: the (start, end) of the words of ``text`` that only describe a medicine the
+    entries name: a class phrase of the signed lexicon whose class is a named entry's ("coumadin … kan
+    sulandirici"), and the blue of a spray beside the one reliever named ("ventolin. mavi sprey"). Empty
+    when the entries name no medicine of the lexicon (an allergy or condition list) or it cannot load."""
+    named = [e for e in entries if e.get("name") and e.get("ingredient")]
+    if not named:
+        return set()
+    try:
+        lex = load_lexicons().medicines
+    except LexiconError:
+        return set()
+    classes = {str(e.get("drug_class") or lex.class_of(str(e["ingredient"])) or "") for e in named} - {""}
+    toks = _tokens(text)
+    keys = [t.key for t in toks]
+    out: set[tuple[int, int]] = set()
+    for i, j, cls, _ in _class_phrases(keys, lex, set()):
+        if cls in classes:
+            out.update((toks[k].start, toks[k].end) for k in range(i, j))
+    relievers = [e for e in named if e.get("ingredient") == _RELIEVER_INGREDIENT]
+    inhalers = [e for e in named if (e.get("drug_class") or lex.class_of(str(e["ingredient"]))) == "inhaler"]
+    if len(relievers) == 1 and len(inhalers) == 1:
+        for k, key in enumerate(keys):
+            nxt = keys[k + 1] if k + 1 < len(keys) and not toks[k + 1].brk else ""
+            if key in _RELIEVER_COLOUR and nxt.startswith(_FORM_STARTS):
+                rest = keys[k + 2 : k + 5]
+                stop = next((q for q in range(k + 2, min(k + 5, len(toks))) if toks[q].brk), k + 5)
+                if any(w in _MORE_WORDS for w in rest[: stop - k - 2]):
+                    continue  # "mavi sprey de var": one more spray, the patient's words stay
+                out.add((toks[k].start, toks[k].end))
+    return out
+
+
+def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]], describing: bool = False) -> list[str]:
     """The parts of a list answer no entry names, exactly as the patient typed them ("yumos ve
     zırtapoz" with Yumuşatıcı read → ["zırtapoz"]): staff see them as said, never dropped because the
     lexicon has no match. A part is a clause (punctuation, "ama") or a side of "ve", "ile". A part is left
     out when every word of it is an entry's (its words, name or ingredient) or filler ("alerjim var",
     "günde 2"), when it is denied ("yumoşa alerjim yok"), when it says the patient does not know, and
     when it is about someone else ("annemin çilek alerjisi var"). Deterministic, display only (P2:
-    nothing is filled from it)."""
+    nothing is filled from it).
+
+    Sim review r23 m4: words that only describe a medicine the entries name (``_described_words``: its
+    class phrase, the reliever's blue spray) make no part of their own, so staff never read one medicine
+    as two. ``describing``: keep them (the list's display shows them beside the name: "Coumadin (kan
+    sulandırıcı)")."""
     from .understand import says_not_known
 
+    entries = list(entries)
     covered: set[str] = set()
     for e in entries:
         for field_ in ("said", "heard", "name", "ingredient", "display"):
             covered.update(t.key for t in _tokens(str(e.get(field_) or "")))
+    described = set() if describing else _described_words(text, entries)
     parts: list[list[_Tok]] = []
     for t in _tokens(text):
         if t.key in _JOINERS:
@@ -2152,6 +2276,7 @@ def unmatched_parts(text: str, entries: Iterable[Mapping[str, Any]]) -> list[str
             for i, k in enumerate(keys)
             if not said[i]
             and k not in covered
+            and (part[i].start, part[i].end) not in described
             and len(k) > 1
             and not _filler(k)
             and k not in _SHORT_STOP
@@ -2183,6 +2308,12 @@ _JOINER_EDGE = frozenset("de da ve ile ya ki".split())
 #: When and how often, kept in a note though the entry reader treats them as filler ("ara sıra").
 _NOTE_TIME = ("ara", "sira", "sabah", "aksam", "gece", "ogle", "gunde", "haftada", "ayda", "bazen", "her")
 _CLAUSE_SPAN = re.compile(r"[^.,;!?\n]+")
+
+
+#: Sim review r23 m4: "bi de", "bir de" between two entries of a list.
+_ALSO_WORDS = frozenset("bi bir de da bide birde".split())
+#: Sim review r23 m4: a medicine word said right after a name ("demir hapı", "Beloc tableti").
+_AFTER_NAME = ("hap", "ilac", "tablet", "kapsul")
 
 
 def _taken(e: Entry) -> bool:
@@ -2222,6 +2353,11 @@ def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, 
         toks = [t for t in _tokens(m.group()) if not any(a <= m.start() + t.start < b for a, b in spans)]
         keys = [t.key for t in toks]
         drop = {k for k in range(len(keys)) if _said_filler(keys, k)}
+        for k, t in enumerate(toks):
+            # Sim review r23 m4: "demir hapı": the medicine word right after a name is its form.
+            at = m.start() + t.start
+            if t.key.startswith(_AFTER_NAME) and any(0 <= at - b <= 1 for _, b in spans):
+                drop.add(k)
         for k in range(len(keys)):
             for run in _DISPLAY_FILLER:
                 if tuple(keys[k : k + len(run)]) == run:
@@ -2244,7 +2380,7 @@ def _list_notes_at(text: str, entries: Sequence[Entry]) -> list[tuple[int, int, 
             not _filler(t.key) and t.key not in _SHORT_STOP and not _TOOK.match(t.key) for t in kept
         )
         # "adını bilmem" stays: staff read that the patient does not know the name.
-        if (content and (unmatched_parts(note, dicts) or says_not_known(note))) or timed:
+        if (content and (unmatched_parts(note, dicts, describing=True) or says_not_known(note))) or timed:
             out.append((m.start(), m.end(), note))
     return out
 
@@ -2292,7 +2428,13 @@ def list_display_tr(kind: ListKind | None, text: str, lexicon: Lexicons | None =
 
     def linked(e: Entry) -> Entry | None:
         found = named.get(e.drug_class or "", [])
-        return found[0] if e.reason == "class_only" and len(found) == 1 else None
+        if e.reason != "class_only" or len(found) != 1:
+            return None
+        m = found[0]
+        between = [t.key for t in _tokens(text[min(e.end, m.end) : max(e.start, m.start)])]
+        if between and all(k in _LIST_JOINERS or k in _ALSO_WORDS for k in between):
+            return None  # sim review r23 m4: "hamilelik vitamini ve demir hapı": two medicines
+        return m
 
     def extra(e: Entry) -> str:
         """The dose and frequency words said with the name ("ara sıra parol" → "ara sıra")."""

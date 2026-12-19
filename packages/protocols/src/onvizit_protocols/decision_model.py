@@ -30,6 +30,7 @@ import functools
 import hashlib
 import itertools
 import json
+import logging
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -39,10 +40,12 @@ from typing import Any
 
 import yaml
 
-from .answer_support import fold
+from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
 from .normalise_tr import cue_forms, normalise_tr
 from .told_derivations import PAIN_ITEMS
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "CORE_DESCRIPTORS",
@@ -80,6 +83,7 @@ __all__ = [
     "settled",
     "settled_capped",
     "table_terms",
+    "table_warnings",
     "validate_table",
 ]
 
@@ -505,8 +509,10 @@ def _dedupe(dept: str, raw: Any) -> tuple[tuple[str, ...], tuple[Cover, ...], tu
     return order_last, tuple(covers), tuple(implies)
 
 
-def load_tables(directory: Path) -> dict[str, DecisionTable]:
-    """Every ``<dept>.yaml`` in ``directory`` (none when it does not exist)."""
+def load_tables(directory: Path, registry: Any = None) -> dict[str, DecisionTable]:
+    """Every ``<dept>.yaml`` in ``directory`` (none when it does not exist). With ``registry`` (the
+    compiled packs, ``registry.pack(code)``), each table's :func:`table_warnings` are logged (sim review
+    r23 C1): a warning never rejects a table."""
     out: dict[str, DecisionTable] = {}
     if not directory.is_dir():
         return out
@@ -515,6 +521,15 @@ def load_tables(directory: Path) -> dict[str, DecisionTable]:
         if table.department != path.stem:
             raise _err(table.department, f"file name {path.name} must be <department>.yaml")
         out[table.department] = table
+        if registry is not None:
+            try:
+                pack = registry.pack(table.department)
+            except (KeyError, AttributeError, ValueError):
+                continue  # no pack for the table: the caller's validation decides
+            if not hasattr(pack, "red_rules") or not hasattr(pack, "items"):
+                continue  # a registry without compiled packs
+            for line in table_warnings(table, pack):
+                logger.warning("decision_table_warning department=%s %s", table.department, line)
     return out
 
 
@@ -563,6 +578,27 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
                 errors.append(f"deny_cues item {item_id}: a red flag with alert cues takes no deny cues")
     errors += _dedupe_errors(table, pack)
     return errors
+
+
+def table_warnings(table: DecisionTable, pack: CompiledPack) -> list[str]:
+    """Sim review r23 C1: findings of ``table`` against the pack that do not reject it (a signed table
+    may hold them until its next sign-off), for the loader's log. An alert row none of whose items is a
+    red flag that a RED rule reads closes the story but alerts no staff (the booth's story pre-alert
+    names red-flag RED-rule inputs only): "bebek kipirda" mapped to ``pregnancy`` alone. One line per
+    row: its index, its items and its first cue (table content, never patient words)."""
+    from .frontier import red_rule_inputs
+
+    reads = red_rule_inputs(pack)
+    out: list[str] = []
+    for n, alert in enumerate(table.alerts):
+        if any(i in pack.items and pack.items[i].red_flag and i in reads for i in alert.items):
+            continue
+        cue = " ".join(alert.cues[0]) if alert.cues else ""
+        out.append(
+            f"alerts[{n}] ({', '.join(alert.items)}; first cue: {cue}): names no red-flag RED-rule input, "
+            "so it closes the story without a staff alert"
+        )
+    return out
 
 
 def _dedupe_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:
@@ -658,6 +694,16 @@ def _with_forms(phrases: Iterable[tuple[str, ...]]) -> tuple[tuple[str, ...], ..
 _NEG_VERB_TAIL = re.compile(r"^m(?:[iu]y|[ae](?:d[ie]|z|m$))")
 
 
+#: Sim review r23 m1: a verb of occurrence, negated right after a hypothesis cue that has no verb of its
+#: own ("dalga dalga gelmiyo", "sanci olmadi"): the cue is denied. Never a verb whose negative is the
+#: finding ("sanci gecmiyo", "tas dusmedi").
+_OCCURRENCE_VERBS = ("gel", "ol", "yap", "hisset", "duy", "cek")
+
+
+def _denied_after(tok: str) -> bool:
+    return tok.startswith(_OCCURRENCE_VERBS) and tr_negative_verb(tok)
+
+
 def _stem_hit(tok: str, stem: str) -> bool:
     """``tok`` starts with the cue ``stem`` and does not go on with a negative verb ending."""
     return tok.startswith(stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
@@ -666,7 +712,8 @@ def _stem_hit(tok: str, stem: str) -> bool:
 def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
     """A phrase said and not negated: consecutive tokens starting with each stem. ``deny_verbs``
     (hypothesis cues only): a stem that goes on with a negative verb ending is not said ("kasiga vur" in
-    "kasiga vurmuyo"). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
+    "kasiga vurmuyo"), nor a phrase followed by a negated verb of occurrence ("dalga dalga gelmiyo", sim
+    review r23 m1). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
     for phrase in phrases:
         n = len(phrase)
         for i in range(len(toks) - n + 1):
@@ -676,8 +723,11 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs
             ):
                 after = toks[i + n] if i + n < len(toks) else ""
                 before = toks[i - 1] if i > 0 else ""
-                if after not in _NEGATIONS and before not in _NEGATION_BEFORE:
-                    return True
+                if after in _NEGATIONS or before in _NEGATION_BEFORE:
+                    continue
+                if deny_verbs and _denied_after(after):
+                    continue  # sim review r23 m1
+                return True
     return False
 
 

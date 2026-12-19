@@ -707,6 +707,9 @@ _ENGLISH = frozenset(
 )
 _PARTICLE = re.compile(r"^m[iu](?P<rest>|sin|sun|siniz|sunuz|yim|yum|ydi|ydu)$")
 _DIZZY = {"basim", "basi", "bas", "kafam"}
+#: Sim review r23 m2: a joint that "döndü" (twisted); hands and feet in the cold still "dondu" (froze).
+_TWISTED = {"ayagim", "ayagi", "bilegim", "bilegi", "dizim", "dizi"}
+_SAME = {"ayni": "aynı", "aynisi": "aynısı"}
 _UNITS = {"gun", "gundur", "hafta", "haftadir", "ay", "aydir", "saat", "saattir", "yil", "yildir",
           "sene", "senedir", "kez", "defa", "kere", "tane", "dakika"}  # fmt: skip
 
@@ -785,10 +788,16 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
     key = word.translate(_ASCII)
     if key in {"donuyor", "donuyorum", "dondu", "donmesi", "donmeye", "donme"} and previous_key in _DIZZY:
         return "dön" + _harmonise("dön", key[3:])
+    if key in {"dondu", "donmus"} and previous_key in _TWISTED:
+        return "dön" + _harmonise("dön", key[3:])  # sim review r23 m2: "ayağım döndü" (twisted), not froze
     if key == "uc" and next_key in _UNITS:
         return "üç"
-    if key == "tas" and next_key == "gibi":
-        return "taş"  # sim review r17 M9: "tas gibi" (heavy as a stone); "tas" alone is also a bowl
+    if key == "tas" and (next_key == "gibi" or next_key.startswith("dus")):
+        # Sim review r17 M9: "tas gibi" (heavy as a stone); "tas" alone is also a bowl. Sim review r23 m2:
+        # "taş düşürdüm" (passed a stone).
+        return "taş"
+    if key in _SAME:
+        return _SAME[key]  # sim review r23 m2: "hep ayni" → "hep aynı" ("ayni", in kind, is not said here)
     if key == "tip":
         # "tip" (type) is a word as typed; "tıp" (medicine) only before "fakültesi", "merkezi", …
         return "tıp" if next_key.startswith(_TIP_NEXT) else word

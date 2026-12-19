@@ -227,6 +227,82 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `E2E_WEBKIT=1`). The cause was found in the code, not reproduced: in headless Chromium and WebKit the
   shape test passes before the change as well as after it, so this is a hardening and the defect stays open
   until it is checked on the booth's own screen (or a photo of it shows what is drawn).
+- **Sim review r23, reply reader (code only; no pack, decision table or lexicon changed).** The baby not moving said
+  with a negated verb ("hiç kıpırdamıyo", "bebek oynamıyor", "hareket etmiyor": `item_vocab.NEGATED_SYMPTOM_CUES`) is
+  a checked yes on `preg_reduced_movements`, never the "no" it read, with a leading "evet" too (C2); "kimseyi
+  tanımıyo" is never a "no" to confusion. An end-check edit the reader abstains on lifts a red flag's recorded "no"
+  to unknown with the words kept (C3, `read_yes_no_edit(previous=)`). A "no" against the story's own alert cue
+  (`ItemTerms.story_alert`, set by the booth) is read only from a bare no word, checked and kept for the end check;
+  any other denial abstains (`Understanding.story_conflict`, C4). A yes to a told number check is the told value
+  (`ItemTerms.told_value`) and a current rate wins over a "normalde" baseline (M4). In a proxy story the relative
+  written for is the patient at every question (`ItemTerms.proxy`, `understand.proxied_relative`, M5). "bilmiyorum"
+  with content after it is a checked unknown (M9); "birden değil, hep öyle" to a "birden …?" question is a checked
+  no, never on a red flag (M10); "ilk hamileliğim" is 1 and "hiç / hiç yapmadım" to "kaç kez …?" is 0, checked (M11);
+  "yok düşmedim ki, sadece ayağım döndü" is a checked no, and the normaliser writes "ayağım döndü", "hep aynı",
+  "taş düşürdüm" (m2).
+- **Sim review r23, reply reader, after review (code only).** Four of those readings were too wide and are
+  narrowed; each reply named reads again as it did before round 23. "hareket yok" is the baby not moving only as
+  the exact word with "yok" right after it (`item_vocab.NEGATED_SYMPTOM_PHRASES`): "hareketlerinde azalma yok",
+  "yok hareket ediyor" are a no again, not a yes (C2). "birden değil / hep öyle" never lowers a swelling said new,
+  worse, lasting or of the face and hands, nor when "hep öyle" is denied or a "but" brings more ("hep öyle değildi,
+  yeni şişti", "aniden olmadı ama yüzüm çok şiş"); "eskiden beri" is no longer a cue (M10). "yok düşmedim" decides
+  the head-strike red flag only when nothing or another body part follows; the face, a "but" or another blow
+  ("top geldi suratıma", "ama duvara tosladım") is asked again (m2). "ilk" is 1 pregnancy only when said plainly:
+  "ilk değil ikinci", "ilk hamileliğimde düşük oldu" give no reading (M11). A yes in a clause of its own beside a
+  relative's clause ("he doğru, dedem kimseyi tanımıyo") is a checked yes with or without a proxy, as "evet, dedem
+  sürekli uyuyo" already was; the tests now exercise the proxy path with one-clause replies (M5).
+- **Sim review r23, story extraction and medicine list (rules only).** A night lost to the chest ("gece oksuruk
+  tutuyo uyuyamiyorum") is a told night waking (1, the least the words say); "hiç basamıyorum" / "zor basıyorum"
+  tell `cannot_bear_weight` ("basabiliyorum" alone tells nothing); "34 haftalık" in any reply of a pregnancy story
+  is `gestation_weeks`; a past stone ("taş düşürmüştüm") is `kidney_stone_history`; a sprained site ("sol ayak
+  bileğimi burktum") is where the complaint is (`pain_location`). All pending told facts the patient checks (P2).
+  A hypothesis cue followed by a negated verb of occurrence ("dalga dalga gelmiyo") is not said. Medicine list: a
+  class word right beside the drug of its class, across a comma too ("coumadin, kan sulandirici"), and the blue
+  spray beside the one named reliever are one medicine and no extra "as told" row; "adını bilmiyorum" after a
+  named list is no entry; two supplements joined by "ve" stay two ("hamilelik vitamini, demir").
+  Review of the branch: the week is taken only when "haftalık" ends the clause or stands before hamile/gebe
+  (never "2 haftalık gecikmem / izin / ilaç"); "her gece" tells 7 and a denied chest verb ("tıkanmıyor") tells
+  nothing; "sıcak basıyor zor basıyor" is no step; a class phrase after a break said as one more medicine
+  ("kan sulandırıcı iğne", "… de var", a list of described pills) stays its own entry.
+
+- **Sim review r23, the flow (M3 alert part, M6, M8, M11, m7, m8, time caps, C1 code part).** A told medicine
+  list that names a blood thinner is checked once ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru
+  mu?", the signed template with the lexicon's names): a tapped or bare "Evet" answers the medicine gate and
+  confirms the list, so the anticoagulant + head-strike RED fires on the second answer after the story (it
+  was the third); a yes with other words answers the gate alone and the list follows as the same one-tap
+  check, no longer a cold question. The medicine list question is that check wherever the told list holds
+  only names the lexicon reads exactly. The RED core in ortopedi asks the signed head-injury red flags
+  (vomiting, loss of consciousness, drowsiness) after a confirmed head strike, and gastroenteroloji's signed
+  orthostatic slot (revision 15 item 28), which the engine had dropped as a red flag, is now asked; every
+  RED-core staff item carries the reply verbatim, and what the reply tells for other items is listed as "Hasta anlattı (doğrulanmadı)". The story
+  pre-alert also counts a told number of a RED rule's input (reliever use, nights woken), and the ops
+  safety view lists every told input of the rule (`item_ids`, `rule_id`). The worst-severity follow-up is
+  not asked once the patient said there is no pain (never in uroloji, where the colic rule reads it). Words
+  added to the complaint at the end check are read like a reply ("3 kilo aldım" tells the weight gain). A
+  story turn queued for a warming GPU with no AI wait open pauses the story's time cap and the pack's time
+  budget until the story closes or the model reads it (new event mark, so older logs replay as they
+  were). A decision table's alert row that names no red-flag RED-rule input is logged as a warning at
+  load (never rejected), and a story-alert eval row can state the item the staff alert must name
+  (`alerted`, new rows only). Second review of the branch: after a confirmed head strike the RED core asks
+  the medicine gate and list right after age (the head-injury follow-ups had pushed them past the
+  six-question limit, so an untold blood thinner was never asked); a core reply to a list question or its
+  opener is never kept as another told list ("penisilin" to the allergy list was shown as a told medicine);
+  a "no" with words to the gate shown as the told-list check is not the gate's "Hayır" (no `no` candidate
+  from `/interpret`); the pain denial that skips the worst-severity follow-up also checks the words after it
+  ("ağrım yok değil", "ağrım yok şu an …" are no denial); "Şu anda ağrı: Hayır" alone no longer skips it.
+- **Sim review r23, AI availability and staff view hygiene (C5, m6, m9).** A rules-only intake is now visible:
+  each story turn records the AI state the session saw (`narrative_submitted.ai_state`, `ai_eta_s`), the staff
+  summary has an `ai` block (`intake: rules_only|ai`, the recorded state, a staff line), and the session state
+  carries a staff `ai_notice` while a session is opened when the AI is unreachable or its estimate is beyond the
+  signed story time limit. The estimate for a cold GPU is the warm-up observed (the controller's new
+  `cold_start_s`, else what the API saw), no longer a fixed 510 s. Nothing starts or keeps the GPU running; no
+  schedule or spend changes. An onset candidate carries `said_label` ("1 hafta önce" for "bi hafta oldu") and
+  the booth shows it instead of the bucket. Staff text: a reply's words are shown once beside its note, a
+  relative's clause in a proxy session reads "Yakınının sözleri", a condition the list names is not stated
+  twice in the staff story, and the question count at the end check already holds the told facts shown there
+  and the values they state with them (the amount and unit of "3 gündür"). Known limit: the count assumes
+  every told fact is confirmed, so a rejected one lowers it on the summary. A reply word written with its
+  Turkish letters is not taken as repeated by a different word that only folds the same ("açıyor"/"acıyor").
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

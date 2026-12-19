@@ -182,3 +182,8 @@ cases:
   - {id: r21-n03, text: "bagrim agriyor", expected: "göğsüm ağrıyor", tags: [deascii, dialect]}
   - {id: r21-n04, text: "dun geceden beri kanamam var", expected: "dün geceden beri kanamam var", tags: [deascii]}
   - {id: r21-n05, text: "o gecede", expected: "o gecede", tags: [keep]}
+  # --- sim review r23 m2: a twisted ankle "döndü" (hands in the cold still "dondu"), "aynı", a passed stone "taş".
+  - {id: r23-n01, text: "yok dusmedim ki, sadece ayagim dondu", expected: "yok düşmedim ki, sadece ayağım döndü", tags: [deascii]}
+  - {id: r23-n02, text: "ellerim dondu", expected: "ellerim dondu", tags: [keep]}
+  - {id: r23-n03, text: "dalga dalga gelmiyo hep ayni", expected: "dalga dalga gelmiyor hep aynı", tags: [deascii, colloquial]}
+  - {id: r23-n04, text: "bobregimden tas dusurmustum", expected: "böbreğimden taş düşürmüştüm", tags: [deascii]}
