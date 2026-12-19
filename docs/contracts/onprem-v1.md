@@ -1002,8 +1002,8 @@ and never absent. Dates are `DD.MM.YYYY`. A jsonb column does not keep key order
 is the field map's.
 
 No text field holds an identity number, a phone number, an e-mail address or another long number: one that a
-patient said in a reply is replaced by `[KİMLİK]` before the text is stored. A content that still holds eleven
-digits in a row is refused at the write.
+patient said in a reply is replaced by `[KİMLİK]` before the text is stored. A content that still holds
+something shaped like an identity number (eleven digits in a row, the first not zero) is refused at the write.
 
 ### 10.1 `frmnewcomplaint` (Yakınma / Öykü)
 
