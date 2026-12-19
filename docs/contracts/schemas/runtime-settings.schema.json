@@ -376,7 +376,7 @@
       "type": "string",
       "maxLength": 40,
       "pattern": "^[^{}<>\\r\\n]*$",
-      "default": ""
+      "default": "Vida"
     },
     "colleague.mode": {
       "enum": [

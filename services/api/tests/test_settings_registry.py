@@ -194,7 +194,7 @@ def test_host_and_colleague_keys_and_their_defaults():
     assert d["pen_sound.enabled"] is True
     assert 0 < d["pen_sound.volume"] <= 0.25  # low
     assert len(d["host.intro_lines"]) == 3 and "Viva" in d["host.intro_lines"][0]
-    assert d["colleague.name"] == ""
+    assert d["colleague.name"] == "Vida"  # owner decision 62
     assert d["colleague.handover_line"] and d["colleague.return_line"]
     for key in ("host.intro_lines", "colleague.name", "colleague.mode", "pen_sound.volume"):
         assert reg.REGISTRY[key].applied_by == "booth"
@@ -202,9 +202,10 @@ def test_host_and_colleague_keys_and_their_defaults():
 
 
 def test_presentation_resolves_the_colleague_in_the_intro():
-    values = reg.defaults()
-    # Not named yet: the line that introduces the colleague is left out, never spoken with a gap.
+    values = reg.defaults() | {"colleague.name": ""}
+    # Not named: the line that introduces the colleague is left out, never spoken with a gap.
     shown = reg.presentation(values)
+    assert reg.presentation(reg.defaults())["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Vida.")
     assert shown["host"]["intro_lines"] == values["host.intro_lines"][:2]
     assert shown["colleague"] == {
         "mode": "voice_only",

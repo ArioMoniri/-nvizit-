@@ -835,7 +835,7 @@ and the database connection are needed before the table can be read.
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
-| `colleague.name` | string | ≤ 40 chars, no line break; empty = not named yet | `""` | Settings › Host and colleague | live |
+| `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
 | `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
 | `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
 | `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
@@ -938,7 +938,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
     "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
     "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
   ],
-  "colleague.name": "",
+  "colleague.name": "Vida",
   "colleague.mode": "voice_only",
   "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",

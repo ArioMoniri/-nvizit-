@@ -645,11 +645,11 @@ _SPECS = (
     _spec(
         "colleague.name",
         "string",
-        "≤ 40 chars, no line break; empty = not named yet",
+        "≤ 40 chars, no line break; empty = not named",
         "Settings › Host and colleague",
         "live",
         BOOTH,
-        {"type": "string", "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": ""},
+        {"type": "string", "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vida"},
     ),
     _spec(
         "colleague.mode",
