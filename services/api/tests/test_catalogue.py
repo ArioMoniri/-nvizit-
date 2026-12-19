@@ -7,6 +7,7 @@ action. Accounts are work aliases made up for the tests; no patient data is invo
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 from contextlib import aclosing
@@ -482,6 +483,30 @@ async def test_an_overlay_clip_is_offered_to_the_booth_only_once_rendered():
     assert wording.clip_offered("a" * 64, shipped=True) is False  # new wording: live speech until rendered
     wording.rendered = frozenset({"a" * 64})
     assert wording.clip_offered("a" * 64, shipped=False) is True
+
+
+async def test_another_process_picks_an_approval_up_on_its_timer(db_url, tmp_path, issuer, inference):
+    first, clock, net = make_pod(db_url, tmp_path, issuer, inference)
+    second, _, net2 = make_pod(db_url, tmp_path, issuer, inference)  # its own registry, the same database
+    try:
+        before = first_question(second)
+        await approved_overlay(first, clock, f"item:{before['item_id']}:text")
+        assert first_question(first)["text_tr"] == NEW_TEXT and first_question(second) == before
+        ticks: list[float] = []
+
+        async def two_ticks(seconds: float) -> None:
+            ticks.append(seconds)
+            if len(ticks) > 2:
+                raise asyncio.CancelledError
+
+        with pytest.raises(asyncio.CancelledError):
+            await second.state.services.catalogue.keep_fresh(15.0, two_ticks)
+        assert ticks == [15.0, 15.0, 15.0]
+        assert first_question(second)["text_tr"] == NEW_TEXT
+    finally:
+        for app, client in ((first, net), (second, net2)):
+            await app.state.services.db_engine.dispose()
+            await client.aclose()
 
 
 # --- live follow-ups --------------------------------------------------------------------------------------

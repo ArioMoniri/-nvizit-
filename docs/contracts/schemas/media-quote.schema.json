@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/media-quote.schema.json",
+  "title": "Question catalogue: the quote of a regeneration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "provider",
+    "paid",
+    "item_count",
+    "characters",
+    "cap",
+    "within_cap",
+    "confirm_token",
+    "expires_at"
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "voice",
+        "video"
+      ]
+    },
+    "provider": {
+      "enum": [
+        "cloud",
+        "on_prem"
+      ]
+    },
+    "paid": {
+      "type": "boolean"
+    },
+    "item_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+    },
+    "characters": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cap": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "limit",
+        "used",
+        "remaining"
+      ],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "within_cap": {
+      "type": "boolean"
+    },
+    "confirm_token": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 32,
+      "maxLength": 128
+    },
+    "expires_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

@@ -12,9 +12,10 @@ Audit rows carry ids, roles and hashes, never wording. Nothing here reads or wri
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -214,6 +215,18 @@ class Catalogue:
         self.overlay_clips = frozenset(r.clip_sha256 for r in rows if r.clip_sha256)
         keys = select(MediaAsset.clip_sha256).where(MediaAsset.kind == VOICE)
         self.rendered = frozenset((await db.execute(keys)).scalars())
+
+    async def keep_fresh(
+        self, interval_s: float = 15.0, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    ) -> None:
+        """Reload on a timer, so an approval or a rollback made through another process of the service
+        reaches this one within ``interval_s``. A failed reload keeps what is loaded."""
+        while True:
+            await sleep(interval_s)
+            try:
+                await self.refresh()
+            except Exception as exc:  # noqa: BLE001 - the loop must outlive a database hiccup
+                logger.warning("catalogue_refresh_failed", extra={"error_type": type(exc).__name__})
 
     def clip_offered(self, clip_sha256: str, shipped: bool) -> bool:
         """Whether the booth may be given a clip URL for this key. An overlay wording has no shipped

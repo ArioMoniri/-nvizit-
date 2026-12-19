@@ -12,10 +12,12 @@ import datetime as dt
 import json
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.expression import EXPRESSIONS
 
@@ -38,6 +40,7 @@ from tests.test_catalogue import (
 from tests.test_local_auth import _rows
 
 pytestmark = pytest.mark.integration
+SCHEMAS = Path(__file__).resolve().parents[3] / "docs" / "contracts" / "schemas"
 CLOUD_VOICE = ProviderStatus(voice_cloud=True, voice_on_prem=True)
 ON_PREM_ONLY = ProviderStatus(voice_on_prem=True, video_on_prem=True)
 
@@ -544,6 +547,38 @@ async def test_the_panel_player_gets_a_file_only_for_a_known_clip_key(pod):
         transport=httpx.ASGITransport(app=app), base_url="https://testserver"
     ) as anonymous:
         assert (await anonymous.get(f"{BASE}/media/file/voice/{sha}")).status_code == 401
+
+
+async def test_answers_match_the_contract_schemas(pod):
+    app, clock = pod
+    question = first_question(app)
+    key = f"item:{question['item_id']}:text"
+    await approved_overlay(app, clock, key)
+    operator, oh = await signed_in(app, clock, "operator-x", "platform_operator")
+    async with aclosing(operator):
+        await save_draft_for_schema(operator, oh, question["item_id"])
+        quote = (await ask_quote(operator, oh, keys=[key])).json()
+        job = await run(app, operator, oh, quote["confirm_token"])
+        texts = (await detail(operator, question["item_id"]))["texts"]
+    assert {t["state"] for t in texts} == {"signed", "overlay"} and any(t["draft"] for t in texts)
+    for name, bodies in (("catalogue-text", texts), ("media-quote", [quote]), ("media-job", [job])):
+        schema = json.loads((SCHEMAS / f"{name}.schema.json").read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema, format_checker=FormatChecker())
+        for body in bodies:
+            assert sorted(e.message for e in validator.iter_errors(body)) == [], name
+
+
+async def save_draft_for_schema(c, h, item_id: str) -> None:
+    view = await detail(c, item_id)
+    other = next(t for t in view["texts"] if t["field"] != "text")
+    body = {
+        "department": DEPT,
+        "language": "tr",
+        "key": other["key"],
+        "text": "Taslak metin",
+        "base_sha256": other["signed_sha256"],
+    }
+    assert (await c.put(f"{BASE}/drafts", json=body, headers=h)).status_code == 200
 
 
 def test_the_day_starts_at_midnight_in_istanbul():

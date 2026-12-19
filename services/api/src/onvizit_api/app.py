@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -256,12 +257,16 @@ def create_app(
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
+        refresher: asyncio.Task[None] | None = None
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
+            refresher = asyncio.create_task(services.catalogue.keep_fresh())
         try:
             yield
         finally:
+            if refresher is not None:
+                refresher.cancel()
             if services.media is not None:
                 await services.media.wait()
             await checkpoint_job.stop()

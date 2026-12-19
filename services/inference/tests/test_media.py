@@ -98,6 +98,9 @@ async def test_voice_is_rendered_from_the_spoken_form_and_stored_under_the_clip_
     assert await svc.store.is_session(SHA) is False  # a kept clip, not a visit's
     assert await svc.file("voice", SHA) == (MP3, "audio/mpeg")
     assert await svc.file("voice", "0" * 64) is None
+    # A clip made for one visit (text spoken once for one patient) is never handed to the panel.
+    await svc.store.put("1" * 64, MP3, "abcdef0123456789", session=True)
+    assert await svc.file("voice", "1" * 64) is None
 
 
 @pytest.mark.parametrize("code", sorted(ADAPTER_ERROR_CODES))

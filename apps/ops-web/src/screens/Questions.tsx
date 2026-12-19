@@ -1,0 +1,649 @@
+"use client";
+import { Button, Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  FILTER_TR,
+  JOB_TR,
+  LANGUAGE_TR,
+  PROVIDER_TR,
+  VIDEO_TR,
+  VOICE_TR,
+  can,
+  changeCatalogue,
+  codeOf,
+  conditionTr,
+  fieldTr,
+  mediaUrl,
+  messageOf,
+  readCatalogue,
+  readSession,
+  reasonTr,
+  type Departments,
+  type Filter,
+  type Job,
+  type MediaKind,
+  type Providers,
+  type QuestionDetail,
+  type QuestionRow,
+  type QuestionTable,
+  type Quote,
+  type Session,
+  type TextEntry,
+} from "@/lib/catalogue";
+import { roleLabel } from "@/lib/labels";
+
+type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string; code: string };
+type Notice = { ok: boolean; text: string } | null;
+type QuoteAsk = { kind: MediaKind; department: string; language: string; keys?: string[]; stale_only?: boolean };
+type Pending = { ask: QuoteAsk; quote: Quote };
+
+const VOICE_STATUS: Record<string, Status> = { ready: "ok", stale: "waiting", missing: "neutral" };
+const JOB_STATUS: Record<Job["status"], Status> = { queued: "neutral", running: "info", done: "ok", failed: "waiting" };
+const FILTERS = (["all", "drafts_pending", "stale_media", "no_video"] as const).map((value) => ({ value, label: FILTER_TR[value] }));
+const JOB_POLL_MS = 3000;
+
+function useLoad<T>(path: string | null, query: Record<string, string | undefined>, nonce: number): Load<T> {
+  const [state, setState] = useState<Load<T>>({ status: "loading" });
+  const key = path ? `${path}?${new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => Boolean(e[1]))).toString()}` : null;
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    // Another question or department: nothing of the previous one stays on screen while this one loads.
+    if (shown.current !== key) setState({ status: "loading" });
+    shown.current = key;
+    readCatalogue<T>(path, query)
+      .then((data) => live && setState({ status: "ready", data }))
+      .catch((e: unknown) => live && setState({ status: "error", message: messageOf(e), code: codeOf(e) }));
+    return () => {
+      live = false;
+    };
+    // `key` is the path with its query; `query` itself is a new object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, nonce]);
+  return state;
+}
+
+/** Sorular: every department's questions with their wording, voice clip, video and follow-ups. Signed
+ * wording is shown as it is; a change is a draft until a clinical approver approves it. */
+export function QuestionsScreen() {
+  const [session, setSession] = useState<Load<Session>>({ status: "loading" });
+  const [department, setDepartment] = useState<string | null>(null);
+  const [language, setLanguage] = useState("tr");
+  const [filter, setFilter] = useState<Filter | "all">("all");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [nonce, setNonce] = useState(0);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+
+  useEffect(() => {
+    readSession()
+      .then((data) => setSession({ status: "ready", data }))
+      .catch((e: unknown) => setSession({ status: "error", message: messageOf(e), code: codeOf(e) }));
+  }, []);
+
+  const signedIn = session.status === "ready";
+  const departments = useLoad<Departments>(signedIn ? "departments" : null, {}, nonce);
+  const providers = useLoad<Providers>(signedIn ? "media/providers" : null, {}, nonce);
+  const jobs = useLoad<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
+  const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
+  const table = useLoad<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
+  const detail = useLoad<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
+
+  const running = jobs.status === "ready" && jobs.data.jobs.some((j) => j.status === "queued" || j.status === "running");
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(reload, JOB_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [running, reload]);
+
+  if (session.status !== "ready") {
+    return (
+      <>
+        <PageHeader className="ops-header" module="ops" meta="Soru kataloğu" title="Sorular" />
+        {session.status === "loading" ? (
+          <Skeleton variant="card" label="Oturum denetleniyor" />
+        ) : (
+          <EmptyState icon="info" title="Soru kataloğu bu kurulumda açık değil" description="Bu sayfa hastane içi kurulumun yönetim panelinde, yönetici oturumuyla çalışır." />
+        )}
+      </>
+    );
+  }
+
+  const { roles, csrf_token: csrf } = session.data;
+  const act = async (work: () => Promise<string>) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      setNotice({ ok: true, text: await work() });
+      reload();
+    } catch (e) {
+      setNotice({ ok: false, text: messageOf(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const askQuote = async (ask: QuoteAsk) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      setPending({ ask, quote: await changeCatalogue<Quote>(csrf, "POST", "media/quote", ask) });
+    } catch (e) {
+      const text = codeOf(e) === "provider_unavailable" && ask.kind === "video" ? "Bağlı bir video sağlayıcısı yok: bu satırlar yalnızca sesle, genel görüntüyle sunulur." : messageOf(e);
+      setNotice({ ok: false, text });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmQuote = () => {
+    const token = pending?.quote.confirm_token;
+    if (!token) return;
+    setPending(null);
+    void act(async () => {
+      await changeCatalogue<Job>(csrf, "POST", "media/regenerate", { confirm_token: token });
+      setSelected([]);
+      return "Yenileme işi başlatıldı. Durumu aşağıdaki iş listesinden izleyebilirsiniz.";
+    });
+  };
+
+  const rows = table.status === "ready" ? table.data.items : [];
+  const languages = departments.status === "ready" ? departments.data.languages : ["tr"];
+  const scope = current ? { department: current, language } : null;
+
+  return (
+    <>
+      <PageHeader
+        className="ops-header"
+        module="ops"
+        meta={`Soru kataloğu · ${roles.map(roleLabel).join(", ")}`}
+        title="Sorular"
+        subtitle="İmzalı metinler değişmez. Panelde yapılan değişiklik taslaktır; klinik onaylayıcı onaylayana kadar hastaya gösterilmez ve okunmaz."
+        primaryAction={
+          <Button variant="primary" className="ops-primary" onClick={reload}>
+            Yenile
+          </Button>
+        }
+      />
+      {notice ? (
+        <p role={notice.ok ? "status" : "alert"} className={notice.ok ? "ops-note ops-note--ok" : "ops-note ops-note--warn"}>
+          {notice.text}
+        </p>
+      ) : null}
+      {pending ? <QuoteDialog pending={pending} onConfirm={confirmQuote} onCancel={() => setPending(null)} /> : null}
+
+      <div className="ops-catalogue">
+        <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
+          <CardHeader label="Bölümler" icon="hospital" tone="accent" />
+          {departments.status === "loading" ? <Skeleton variant="row" label="Bölümler yükleniyor" /> : null}
+          {departments.status === "error" ? <InlineError reason={departments.message} onRetry={reload} /> : null}
+          {departments.status === "ready" ? (
+            <ul className="ops-catalogue__list">
+              {departments.data.departments.map((d) => (
+                <li key={d.code}>
+                  <button
+                    type="button"
+                    className={d.code === current ? "ops-catalogue__dept is-active" : "ops-catalogue__dept"}
+                    aria-current={d.code === current ? "true" : undefined}
+                    onClick={() => {
+                      setDepartment(d.code);
+                      setSelected([]);
+                      setOpen(null);
+                    }}
+                  >
+                    <span>{d.name}</span>
+                    <span className="ops-sub">
+                      {fmtNumber(d.questions)} soru
+                      {d.drafts_pending ? ` · ${fmtNumber(d.drafts_pending)} taslak` : ""}
+                      {d.overlays ? ` · ${fmtNumber(d.overlays)} onaylı değişiklik` : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Card>
+
+        <div className="ops-catalogue__main">
+          <Card as="section" aria-label="Sorular" className="ops-card glass-thick">
+            <CardHeader label={table.status === "ready" ? table.data.department.name : "Sorular"} icon="inbox" tone="accent" meta={table.status === "ready" ? `${fmtNumber(rows.length)} soru` : undefined} />
+            <form
+              className="ops-form ops-catalogue__toolbar"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setQuery(search.trim());
+              }}
+            >
+              <label>
+                Ara
+                <input type="search" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} placeholder="Soru metni, etiket ya da kimlik" />
+              </label>
+              <label>
+                Dil
+                <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+                  {languages.map((l) => (
+                    <option key={l} value={l}>
+                      {LANGUAGE_TR[l] ?? l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" variant="quiet">
+                Ara
+              </Button>
+            </form>
+            <SegmentedControl<Filter | "all"> label="Süzgeç" options={FILTERS} value={filter} onChange={setFilter} />
+            {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : null}
+            {scope && can.regenerate(roles) ? (
+              <div className="ops-actions ops-catalogue__bulk">
+                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, stale_only: true })}>
+                  Eski sesleri yenile
+                </Button>
+                <Button variant="quiet" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "voice", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
+                  Seçilenlerin sesini yenile
+                </Button>
+                <Button variant="quiet" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
+                  Seçilenlerin videosunu yenile
+                </Button>
+              </div>
+            ) : null}
+            {table.status === "loading" ? <Skeleton variant="row" label="Sorular yükleniyor" /> : null}
+            {table.status === "error" ? <InlineError reason={table.message} onRetry={reload} /> : null}
+            {table.status === "ready" && !rows.length ? <EmptyState compact title="Bu süzgece uyan soru yok" description="Aramayı ya da süzgeci değiştirin." /> : null}
+            {rows.length ? (
+              <QuestionRows
+                rows={rows}
+                selected={selected}
+                onToggle={(id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))}
+                onOpen={setOpen}
+              />
+            ) : null}
+          </Card>
+
+          <JobList jobs={jobs} onRetry={reload} />
+        </div>
+      </div>
+
+      <Drawer open={open !== null} onClose={() => setOpen(null)} title={detail.status === "ready" ? detail.data.item.label : "Soru"} description={open ?? undefined} className="ops-catalogue__drawer">
+        {detail.status === "loading" ? <Skeleton variant="card" label="Soru yükleniyor" /> : null}
+        {detail.status === "error" ? <InlineError reason={detail.message} onRetry={reload} /> : null}
+        {detail.status === "ready" && scope ? (
+          <QuestionDetailView
+            detail={detail.data}
+            roles={roles}
+            busy={busy}
+            onSave={(t, text) =>
+              act(async () => {
+                await changeCatalogue(csrf, "PUT", "drafts", { ...scope, key: t.key, text, base_sha256: t.signed_sha256 });
+                return "Taslak kaydedildi. Onaylanana kadar hastaya gösterilmez.";
+              })
+            }
+            onDiscard={(t) =>
+              act(async () => {
+                await changeCatalogue(csrf, "DELETE", `drafts/${t.draft!.id}`);
+                return "Taslak silindi.";
+              })
+            }
+            onApprove={(t) =>
+              act(async () => {
+                await changeCatalogue(csrf, "POST", `drafts/${t.draft!.id}/approve`, { text_sha256: t.draft!.text_sha256 });
+                return "Metin onaylandı ve yürürlüğe girdi. Ses kaydı yenilenene kadar canlı seslendirilir.";
+              })
+            }
+            onRollback={(t) =>
+              act(async () => {
+                await changeCatalogue(csrf, "POST", "rollback", { ...scope, key: t.key });
+                return "İmzalı metne dönüldü.";
+              })
+            }
+            onRegenerate={(kind, t) => void askQuote({ kind, ...scope, keys: [t.key] })}
+            onFollowups={(allowed) =>
+              act(async () => {
+                await changeCatalogue(csrf, "PUT", "followups", { department: scope.department, item_id: detail.data.item.item_id, allowed });
+                return allowed ? "Bu soru için canlı ek sorulara izin verildi." : "Bu soru için canlı ek sorular kapatıldı.";
+              })
+            }
+          />
+        ) : null}
+      </Drawer>
+    </>
+  );
+}
+
+function ProviderLine({ providers }: { providers: Providers }) {
+  const part = (name: string, p: Providers["voice"]) => `${name}: ${PROVIDER_TR[p.selected] ?? p.selected}`;
+  return (
+    <p className="ops-sub" aria-label="Sağlayıcı durumu">
+      {providers.reachable ? `${part("Ses", providers.voice)} · ${part("Video", providers.video)}` : "Ses servisine ulaşılamıyor; yenileme şu an yapılamaz."}
+      {providers.video.cloud.needs_vendor_details ? " · Bulut video sağlayıcısı bağlı değil (sağlayıcının arayüz bilgisi bekleniyor)." : ""}
+    </p>
+  );
+}
+
+function QuestionRows({ rows, selected, onToggle, onOpen }: { rows: QuestionRow[]; selected: string[]; onToggle: (id: string) => void; onOpen: (id: string) => void }) {
+  return (
+    <div className="ops-table-scroll" role="region" aria-label="Sorular tablosu" tabIndex={0}>
+      <table className="ops-table">
+        <caption className="ops-visually-hidden">Sorular</caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="ops-visually-hidden">Seç</span>
+            </th>
+            <th scope="col">Soru</th>
+            <th scope="col">Metin</th>
+            <th scope="col">Ses</th>
+            <th scope="col">Video</th>
+            <th scope="col">Ek sorular</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.item_id}>
+              <td>
+                <input type="checkbox" aria-label={`Seç: ${r.label}`} checked={selected.includes(r.item_id)} onChange={() => onToggle(r.item_id)} />
+              </td>
+              <th scope="row">
+                <button type="button" className="ops-catalogue__open" onClick={() => onOpen(r.item_id)}>
+                  {r.label}
+                </button>
+                <div className="ops-sub">{r.text}</div>
+              </th>
+              <td>
+                {r.drafts_pending ? <StatusBadge status="waiting" label="Taslak bekliyor" size="sm" /> : r.overlays ? <StatusBadge status="info" label="Onaylı değişiklik" size="sm" /> : <StatusBadge status="neutral" label="İmzalı" size="sm" />}
+              </td>
+              <td>
+                <StatusBadge status={VOICE_STATUS[r.voice] ?? "neutral"} label={VOICE_TR[r.voice]} size="sm" />
+              </td>
+              <td>{VIDEO_TR[r.video]}</td>
+              <td>
+                {fmtNumber(r.followups)}
+                {r.live_followups ? "" : " · canlı kapalı"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type DetailProps = {
+  detail: QuestionDetail;
+  roles: string[];
+  busy: boolean;
+  onSave: (t: TextEntry, text: string) => Promise<void>;
+  onDiscard: (t: TextEntry) => Promise<void>;
+  onApprove: (t: TextEntry) => Promise<void>;
+  onRollback: (t: TextEntry) => Promise<void>;
+  onRegenerate: (kind: MediaKind, t: TextEntry) => void;
+  onFollowups: (allowed: boolean) => Promise<void>;
+};
+
+function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, onFollowups }: DetailProps) {
+  const { item, texts, followups } = detail;
+  const [main, ...others] = [...texts].sort((a, b) => Number(b.field === "text") - Number(a.field === "text"));
+  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate };
+  return (
+    <div className="ops-catalogue__detail">
+      <p className="ops-sub">
+        {LANGUAGE_TR[detail.language] ?? detail.language} · {item.kind} · {item.tier}
+        {item.red_flag ? " · uyarı sorusu" : ""}
+        {item.options.length ? ` · seçenek kodları: ${item.options.join(", ")}` : ""}
+      </p>
+      <p className="ops-sub">Kimlikler, kurallar, eşikler ve seçenek kodları imzalı pakettedir ve buradan değişmez; yalnızca metin düzenlenir.</p>
+      {main ? <TextEditor key={`${detail.language}:${main.key}:${main.text_sha256}:${main.draft?.text_sha256 ?? ""}`} entry={main} {...actions} /> : null}
+      {others.map((t) => (
+        <details key={t.key} className="ops-catalogue__more">
+          <summary>
+            {fieldTr(t)}
+            {t.draft ? " · taslak bekliyor" : t.state === "overlay" ? " · onaylı değişiklik" : ""}
+          </summary>
+          <TextEditor key={`${detail.language}:${t.key}:${t.text_sha256}:${t.draft?.text_sha256 ?? ""}`} entry={t} {...actions} />
+        </details>
+      ))}
+
+      <section aria-label="Ek sorular" className="ops-catalogue__section">
+        <h3>Ek sorular</h3>
+        {followups.signed.length ? (
+          <ul className="ops-diff">
+            {followups.signed.map((f) => (
+              <li key={f.trigger_id}>
+                <p className="ops-sub">
+                  İmzalı kural <code>{f.trigger_id}</code>: {conditionTr(f.when)}
+                </p>
+                {f.items.length ? (
+                  <ul>
+                    {f.items.map((i) => (
+                      <li key={i.item_id}>
+                        <strong>{i.label}</strong>: {i.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="ops-sub">Bu kural başka bir soru açmıyor.</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ops-sub">Bu sorunun imzalı ek sorusu yok.</p>
+        )}
+        <Checkbox
+          label="Canlı ek sorulara izin ver"
+          description={followups.live.enabled ? "Model bu sorunun ardından kendi ek sorusunu sorabilir." : "Canlı ek sorular genel ayardan kapalı; bu anahtar açıldığında geçerli olur."}
+          checked={followups.live.allowed}
+          disabled={busy || !can.switchFollowups(roles)}
+          onChange={(e) => void onFollowups(e.target.checked)}
+        />
+        {followups.live.recent.length ? (
+          <ul>
+            {followups.live.recent.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ops-sub">{followups.live.records_available ? "Bu soru için henüz canlı ek soru sorulmadı." : "Sorulan canlı ek soruların kaydı bu sürümde tutulmuyor."}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry };
+
+function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate }: EditorProps) {
+  const [text, setText] = useState(entry.draft?.text ?? entry.text);
+  const changed = text.trim() !== "" && text !== entry.text && text !== entry.draft?.text;
+  const name = fieldTr(entry);
+  return (
+    <section aria-label={name} className="ops-catalogue__section">
+      <h3>{name}</h3>
+      {entry.state === "overlay" || entry.draft ? (
+        <p className="ops-sub">
+          İmzalı metin: <q>{entry.signed_text}</q>
+        </p>
+      ) : null}
+      {entry.state === "overlay" ? (
+        <p className="ops-sub">
+          Yürürlükteki onaylı metin: <q>{entry.text}</q>
+          {entry.signoff ? ` · ${roleLabel(entry.signoff.approver_role)} · ${fmtDateTime(entry.signoff.decided_at)}` : ""}
+        </p>
+      ) : null}
+      {entry.draft ? (
+        <p className="ops-sub">
+          <StatusBadge status="waiting" label="Taslak: hastaya gösterilmez" size="sm" /> {roleLabel(entry.draft.author_role)} · {fmtDateTime(entry.draft.updated_at)}
+          {entry.draft.stale ? " · imzalı metin değişti, bu taslak onaylanamaz" : ""}
+        </p>
+      ) : null}
+      <div className="ops-form">
+        <label>
+          {name} ({can.edit(roles) ? "düzenle" : "salt okunur"})
+          <textarea rows={3} maxLength={600} value={text} readOnly={!can.edit(roles)} onChange={(e) => setText(e.target.value)} />
+        </label>
+      </div>
+      <div className="ops-actions">
+        {can.edit(roles) ? (
+          <Button variant="quiet" disabled={busy || !changed} onClick={() => void onSave(entry, text)}>
+            Taslağı kaydet
+          </Button>
+        ) : null}
+        {entry.draft && (can.edit(roles) || can.approve(roles)) ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void onDiscard(entry)}>
+            Taslağı sil
+          </Button>
+        ) : null}
+        {entry.draft && can.approve(roles) ? (
+          <Button variant="accent" disabled={busy || entry.draft.stale} onClick={() => void onApprove(entry)}>
+            Taslağı onayla
+          </Button>
+        ) : null}
+        {entry.state === "overlay" && can.approve(roles) ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void onRollback(entry)}>
+            İmzalı metne dön
+          </Button>
+        ) : null}
+      </div>
+      <MediaBlock entry={entry} canRegenerate={can.regenerate(roles)} busy={busy} onRegenerate={onRegenerate} />
+    </section>
+  );
+}
+
+function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextEntry; canRegenerate: boolean; busy: boolean; onRegenerate: (kind: MediaKind, t: TextEntry) => void }) {
+  const { voice, video } = entry;
+  const name = fieldTr(entry);
+  const facts: ReactNode[] = [];
+  if (voice.provider) facts.push(voice.source === "shipped" ? "kurulumla gelen kayıt" : (PROVIDER_TR[voice.provider] ?? voice.provider));
+  if (voice.fingerprint) facts.push(<code key="fp">{voice.fingerprint}</code>);
+  if (voice.duration_ms) facts.push(`${(voice.duration_ms / 1000).toFixed(1)} sn`);
+  if (voice.rendered_at) facts.push(fmtDateTime(voice.rendered_at));
+  return (
+    <div className="ops-catalogue__media">
+      <div>
+        <StatusBadge status={VOICE_STATUS[voice.state] ?? "neutral"} label={VOICE_TR[voice.state]} size="sm" />
+        {voice.state === "ready" ? (
+          // The clip of a signed or approved wording; it has no captions track because the text is on screen.
+          <audio controls preload="none" src={mediaUrl("voice", voice.clip_sha256)} aria-label={`Ses kaydı: ${name}`} />
+        ) : (
+          <p className="ops-sub">{voice.state === "stale" ? "Metin değişti; eldeki kayıt eski metne ait. Yenilenene kadar bu satır canlı seslendirilir." : "Bu metnin ses kaydı yok; canlı seslendirilir."}</p>
+        )}
+        {facts.length ? (
+          <p className="ops-sub">
+            {facts.map((f, i) => (
+              <span key={i}>
+                {i ? " · " : ""}
+                {f}
+              </span>
+            ))}
+          </p>
+        ) : null}
+        {canRegenerate ? (
+          <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
+            Sesi yenile
+          </Button>
+        ) : null}
+      </div>
+      <div>
+        <StatusBadge status={video.state === "lip_sync" ? "ok" : "neutral"} label={VIDEO_TR[video.state]} size="sm" />
+        {video.state === "lip_sync" ? (
+          <video controls muted playsInline preload="none" src={mediaUrl("video", video.clip_sha256)} aria-label={`Video: ${name}`} />
+        ) : (
+          <p className="ops-sub">
+            {video.eligible === false ? "Seçenek metinleri için video üretilmez." : "Dudak eşlemeli video yok."} Kullanılan genel görüntü: <code>{video.plate}</code>
+          </p>
+        )}
+        {canRegenerate && video.eligible !== false ? (
+          <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry)}>
+            Videoyu yenile
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function QuoteDialog({ pending, onConfirm, onCancel }: { pending: Pending; onConfirm: () => void; onCancel: () => void }) {
+  const { quote } = pending;
+  const what = quote.kind === "voice" ? "ses kaydı" : "video";
+  return (
+    <div role="alertdialog" aria-modal="false" aria-labelledby="ops-quote-title" className="ops-card glass-thick ops-catalogue__quote">
+      <h2 id="ops-quote-title">Yenileme onayı</h2>
+      <p>
+        {fmtNumber(quote.item_count)} {what} yenilenecek
+        {quote.kind === "voice" ? ` (${fmtNumber(quote.characters)} karakter)` : ""}. Sağlayıcı: {PROVIDER_TR[quote.provider] ?? quote.provider}
+        {quote.paid ? " (ücretli)" : " (ücretsiz, kurum içi)"}.
+      </p>
+      {quote.cap ? (
+        <p className="ops-sub">
+          Günlük sınır: {fmtNumber(quote.cap.limit)} {quote.kind === "voice" ? "karakter" : "video"} · bugün kullanılan {fmtNumber(quote.cap.used)} · kalan {fmtNumber(quote.cap.remaining)}
+        </p>
+      ) : null}
+      {quote.within_cap ? null : <p role="alert">Bu iş günlük harcama sınırını aşıyor; başlatılamaz. Sınır, ayarlardan değiştirilebilir.</p>}
+      <div className="ops-actions">
+        {quote.confirm_token ? (
+          <Button variant="primary" onClick={onConfirm}>
+            Onayla ve başlat
+          </Button>
+        ) : null}
+        <Button variant="ghost" onClick={onCancel}>
+          Vazgeç
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function JobList({ jobs, onRetry }: { jobs: Load<{ jobs: Job[] }>; onRetry: () => void }) {
+  return (
+    <Card as="section" aria-label="Yenileme işleri" className="ops-card glass-thick">
+      <CardHeader label="Yenileme işleri" icon="clock" tone="neutral" />
+      {jobs.status === "loading" ? <Skeleton variant="row" label="İşler yükleniyor" /> : null}
+      {jobs.status === "error" ? <InlineError reason={jobs.message} onRetry={onRetry} /> : null}
+      {jobs.status === "ready" && !jobs.data.jobs.length ? <EmptyState compact title="Henüz yenileme işi yok" description="Bir sesi ya da videoyu yenilediğinizde iş burada görünür." /> : null}
+      {jobs.status === "ready" && jobs.data.jobs.length ? (
+        <div className="ops-table-scroll" role="region" aria-label="Yenileme işleri tablosu" tabIndex={0}>
+          <table className="ops-table">
+            <caption className="ops-visually-hidden">Yenileme işleri</caption>
+            <thead>
+              <tr>
+                <th scope="col">Başlangıç</th>
+                <th scope="col">Tür</th>
+                <th scope="col">Sağlayıcı</th>
+                <th scope="col">Durum</th>
+                <th scope="col">Öğe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.data.jobs.map((j) => (
+                <tr key={j.id}>
+                  <th scope="row">{fmtDateTime(j.created_at)}</th>
+                  <td>{j.kind === "voice" ? "Ses" : "Video"}</td>
+                  <td>
+                    {PROVIDER_TR[j.provider] ?? j.provider}
+                    {j.paid ? " (ücretli)" : ""}
+                  </td>
+                  <td>
+                    <StatusBadge status={JOB_STATUS[j.status]} label={JOB_TR[j.status]} size="sm" />
+                    {j.failure_reason ? <div className="ops-sub">{reasonTr(j.failure_reason)}</div> : null}
+                  </td>
+                  <td>
+                    {fmtNumber(j.done_count)}/{fmtNumber(j.item_count)}
+                    {j.failed_count ? ` · ${fmtNumber(j.failed_count)} başarısız: ${[...new Set(j.items.map((i) => reasonTr(i.reason)).filter(Boolean))].join(", ")}` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
+  );
+}

@@ -15,6 +15,7 @@ export const TABS: ReadonlyArray<NavTab & { href: string }> = [
   { id: "arastirma", label: "Araştırma", href: "/arastirma" },
   { id: "medlog", label: "MEDLOG", href: "/medlog" },
   { id: "icerik", label: "İçerik", href: "/icerik" },
+  { id: "sorular", label: "Sorular", href: "/sorular" },
   { id: "ses", label: "Ses", href: "/ses" },
   { id: "modeller", label: "Modeller", href: "/modeller" },
   { id: "erisim", label: "Erişim", href: "/erisim" },
@@ -24,7 +25,7 @@ export const TABS: ReadonlyArray<NavTab & { href: string }> = [
 /** Sidebar groups: what is happening (monitoring) vs. what can be changed (configuration). */
 const GROUPS: ReadonlyArray<{ label: string; ids: ReadonlyArray<string> }> = [
   { label: "İzleme", ids: ["izleme", "kapasite", "hasta-yuku", "guvenlik", "hatalar", "arastirma"] },
-  { label: "Yapılandırma", ids: ["medlog", "icerik", "ses", "modeller", "erisim", "api-ayarlari"] },
+  { label: "Yapılandırma", ids: ["medlog", "icerik", "sorular", "ses", "modeller", "erisim", "api-ayarlari"] },
 ];
 
 export function activeTab(pathname: string): string {

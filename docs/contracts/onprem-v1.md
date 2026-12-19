@@ -36,6 +36,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 9 | Secrets | RB-07, RB-11 |
 | 10 | Form JSON keyed by field ids | RB-26, RB-29 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
+| 12 | Question catalogue: wording overlays, approval, media regeneration | RB-45 |
 
 ## 1 Migration chain
 
@@ -43,6 +44,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+| `0012_question_catalogue` | `question_overlay_draft`, `question_overlay_signoff` (write-once), `media_quote`, `media_job`, `media_asset` | RB-45 |
 
 Both are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -864,6 +866,13 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
+Questions and media (owner decision 72, section 12): `media.voice.provider` and `media.video.provider` choose
+the provider a regeneration uses (`auto`: the cloud provider when its key is connected, else the on-prem
+endpoint; `cloud`; `on_prem`; `off`). `media.daily_cap.voice_chars` and `media.daily_cap.video_items` cap what
+a paid provider is sent in one day (Europe/Istanbul). `followup.blocked_items` lists the questions after which
+the model may not phrase a follow-up of its own, one `<department>/<item id>` per entry; the catalogue's
+per-question switch edits it, and the follow-up lane must skip a listed question.
+
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
 mistake cannot send patient text off the pod.
@@ -993,6 +1002,10 @@ never returned, logged or audited by value; a read returns a fingerprint and the
 | `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. |
 | `appointments.api_key` | Appointment service. |
 | `mascot.generator_key` | On-prem mascot generator. |
+
+The keys of the cloud voice and cloud video providers are deployment secrets of the speech service (its
+environment or the owner-only secrets file), not settings: the panel shows whether one is connected and never
+its value. The address of the cloud video provider is deployment configuration too, never typed in the panel.
 
 ## 10 Form JSON
 
@@ -1249,9 +1262,216 @@ To accept a suggestion the doctor's side adds a form row with the ICD-10 code, t
 given, and appends `"<code>, "` to `hdnPatientDiagnosisCode`. The form refuses a row without an ICD-10 code, so
 an item whose `icd10` is null cannot become a row until the doctor picks a counterpart.
 
-## 12 Changing this document
+## 12 Question catalogue
+
+The admin panel's page "Sorular" (owner decision 72): for every department its questions, each wording in every
+offered language, the voice clip and the video of each wording, and the follow-ups. On-prem profile only: in the
+cloud profile none of these routes, tables or behaviours exist.
+
+### 12.1 Signed wording and overlays
+
+- The signed packs are read and never written. Ids, rule logic, red-flag marks, thresholds, option codes and
+  the pack hash cannot be changed from the panel.
+- A wording typed in the panel is a **draft** (`question_overlay_draft`): the pack item key, department,
+  language, the hash of the signed text it replaces, the new text and its hash, the author's role and the time.
+  A draft is never shown or spoken to a patient and is never loaded into the engine.
+- A draft becomes active only through an approval by an account holding the role `clinical_approver`. The
+  approver names the hash of the text they read; the approval is one row of `question_overlay_signoff`
+  (write-once: the database refuses UPDATE, DELETE and TRUNCATE) with the exact text, its hash, the hash of the
+  signed text it replaces, the clip key of the new text, both roles and the time. With two-person approval on,
+  the author of a draft cannot approve it.
+- A **rollback** to the signed pack text is one action and one more write-once row. The active wording of a
+  text is its last sign-off row when that row is an approval.
+- The engine reads approved overlays through one seam: `PackRegistry.localized()` applies
+  `onvizit_protocols.overlay.apply_overlays` to the signed texts of the department and language. An overlay can
+  replace these wordings and nothing else: the question text, help, why, plain wording, relative's wording,
+  conditional wordings, option labels and the clarify text. RED scripts, triage texts, labels, units and titles
+  are not editable. An overlay whose signed text has changed since (the pack was re-signed) no longer applies.
+- How an answer is read (the reader's evidence words) always uses the signed texts.
+- The clip key of an overlaid text is the hash of the new text. A clip rendered for other wording is never
+  played for it: until a clip for the new text is rendered on the pod the line is spoken through live speech.
+
+Overlay key grammar (the clip key of the wording): `item:<id>:text`, `item:<id>:help`, `item:<id>:why`,
+`item:<id>:simple`, `item:<id>:proxy`, `item:<id>:variant:<n>`, `item:<id>:option:<code>`, `clarify:<id>`.
+Text form rules: one line, 1 to 600 characters, at most one question mark, no markup and no placeholder.
+
+One wording as the item detail returns it:
+
+<!-- example: catalogue-text.schema.json -->
+```json
+{
+  "key": "item:onset:text",
+  "field": "text",
+  "part": "",
+  "signed_text": "Şikâyetiniz ne zaman başladı?",
+  "signed_sha256": "5f0c3a1b9d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+  "text": "Şikâyetiniz ilk olarak ne zaman başladı?",
+  "text_sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+  "state": "overlay",
+  "draft": null,
+  "signoff": {
+    "action": "approve",
+    "approver_role": "clinical_approver",
+    "author_role": "content_author",
+    "decided_at": "2026-12-19T09:30:00Z",
+    "signed_text_sha256": "5f0c3a1b9d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+    "text_sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+    "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"
+  },
+  "voice": {"state": "stale", "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"},
+  "video": {
+    "state": "plate",
+    "plate": "speaking.neutral",
+    "eligible": true,
+    "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"
+  }
+}
+```
+
+- `voice.state`: `ready` (a clip for the active text exists: `source` is `shipped` or `regenerated`, with
+  provider, fingerprint, size, length when known and render time), `stale` (only audio of other wording of this
+  text exists) or `missing`.
+- `video.state`: `lip_sync` (a lip-synced video of the active text exists) or `plate` (the generic speaking
+  plate of the line's expression is used; `eligible` is false for an option label, which never gets a video).
+
+### 12.2 Follow-ups
+
+- Signed: every pack trigger an answer to the question can fire, with its condition, the modules it opens and
+  the questions those open. Structure is read-only; the wording of each opened question is its own entry.
+- Live: whether the model may phrase a follow-up after this question (`followup.enabled` and the question not
+  in `followup.blocked_items`). `recent` lists the follow-ups actually asked, wording only; no record of them is
+  kept in this build, so the list is empty and `records_available` is false.
+
+### 12.3 Media
+
+- Providers sit behind adapters with closed results. Voice: the cloud provider when its key is connected, else
+  the on-prem endpoint of `tts.url`. Video: the cloud provider when connected, else the on-prem endpoint of
+  `mascot.generator_url`, else **voice only** (owner decision 53), which is the baseline and never an error for
+  the patient. The speech service reads both addresses when it starts, as it does `tts.url`.
+- The video adapters speak one small HTTP interface of our own (`services/inference` module
+  `mascot/http_generator.py`): submit the silent plate and the approved clip, poll, download. A generator never
+  gets text. The cloud video provider NEEDS THE VENDOR'S API DETAILS: it has no address configured and stays
+  disabled until they are supplied.
+- A regeneration is asked in two steps. `quote` calls no provider and answers what would be sent (characters
+  for voice, items for video), to which provider, whether it is paid, the day's cap, and a confirm token.
+  `regenerate` needs that token: it works once, for the admin who asked, for ten minutes, while the same
+  provider is still selected and the cap still has room.
+- A job runs in the background: `queued`, `running`, `done`, `failed` with one closed reason. Each item is
+  rendered from the wording that is active when the job reaches it, and only when that wording still has the
+  quoted hash (`text_changed` otherwise). Media is keyed by the hash of its text, so it is active exactly while
+  that text is the active text. A job the service left unfinished at a restart is marked `failed`,
+  `interrupted`.
+- A video is made from the stored clip of the same text and passes the checks of the offline build (length
+  equal to the voice line plus the rest pose, no sound track of the generator's own) before it is indexed.
+- Every regeneration is one `admin_audit.v1` row: role, job id, kind, provider, counts and the keys and hashes
+  of the items. No wording, no key.
+
+<!-- example: media-quote.schema.json -->
+```json
+{
+  "kind": "voice",
+  "provider": "cloud",
+  "paid": true,
+  "item_count": 3,
+  "characters": 142,
+  "cap": {"limit": 5000, "used": 380, "remaining": 4620},
+  "within_cap": true,
+  "confirm_token": "example-confirm-token-000000000000000000000",
+  "expires_at": "2026-12-19T09:40:00Z"
+}
+```
+
+<!-- example: media-job.schema.json -->
+```json
+{
+  "id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d",
+  "kind": "voice",
+  "provider": "cloud",
+  "paid": true,
+  "status": "done",
+  "failure_reason": null,
+  "item_count": 2,
+  "done_count": 1,
+  "failed_count": 1,
+  "characters": 71,
+  "requested_role": "content_author",
+  "created_at": "2026-12-19T09:31:00Z",
+  "started_at": "2026-12-19T09:31:00Z",
+  "finished_at": "2026-12-19T09:31:04Z",
+  "items": [
+    {
+      "department": "kardiyoloji",
+      "language": "tr",
+      "key": "item:onset:text",
+      "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+      "status": "done",
+      "reason": null
+    },
+    {
+      "department": "kardiyoloji",
+      "language": "tr",
+      "key": "item:onset:help",
+      "clip_sha256": "7b1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091",
+      "status": "failed",
+      "reason": "quota"
+    }
+  ]
+}
+```
+
+Closed reasons: `provider_unavailable`, `text_changed`, `unreachable`, `timeout`, `quota`, `rejected`,
+`bad_response`, `language_unavailable`, `no_voice_clip`, `no_plate`, `qc_failed`, `interrupted`, `internal`.
+
+### 12.4 Admin API
+
+Session, origin and CSRF checks are those of the other `/admin/v1` routes. Reading is open to every signed-in
+admin.
+
+| Method and path | Role | Body | Result |
+| --- | --- | --- | --- |
+| `GET /admin/v1/catalogue/departments` | any | none | `{departments: [{code, name, questions, drafts_pending, overlays}], languages, filters}` |
+| `GET /admin/v1/catalogue/departments/{code}/questions?language=&q=&only=` | any | none | `{department, language, languages, items: [row]}`; `only` is `stale_media`, `drafts_pending` or `no_video`; `404 unknown_department`, `422 language_unavailable` |
+| `GET /admin/v1/catalogue/departments/{code}/questions/{item_id}?language=` | any | none | `{department, language, languages, item, texts: [wording], followups: {signed, live}}`; `404 unknown_item` |
+| `PUT /admin/v1/catalogue/drafts` | `content_author`, `platform_operator` | `{department, language, key, text, base_sha256}` | `{id, text_sha256, status}`; `404 unknown_text`, `409 signed_text_changed`, `422 invalid_text` (with `reason`), `422 no_change` |
+| `DELETE /admin/v1/catalogue/drafts/{id}` | `content_author`, `platform_operator`, `clinical_approver` | none | `204`; `404 unknown_draft` |
+| `POST /admin/v1/catalogue/drafts/{id}/approve` | `clinical_approver` | `{text_sha256}` | `{signoff_id, text_sha256, clip_sha256}`; `409 draft_changed`, `409 signed_text_changed`, `403 second_person_required` |
+| `POST /admin/v1/catalogue/rollback` | `clinical_approver` | `{department, language, key}` | `{signoff_id, signed_text_sha256}`; `409 no_overlay` |
+| `PUT /admin/v1/catalogue/followups` | `clinical_approver`, `platform_operator` | `{department, item_id, allowed}` | `{department, item_id, allowed}` (a change of `followup.blocked_items`) |
+| `GET /admin/v1/catalogue/media/providers` | any | none | `{reachable, voice, video}`, each `{choice, selected, cloud: {connected}, on_prem: {configured}, cap}`; presence only |
+| `POST /admin/v1/catalogue/media/quote` | `content_author`, `platform_operator` | `{kind, department, language, keys?, stale_only?}` | quote; `409 provider_unavailable` (with `mode`), `422 scope_required`, `422 nothing_to_render`, `422 too_many_items` |
+| `POST /admin/v1/catalogue/media/regenerate` | `content_author`, `platform_operator` | `{confirm_token}` | `202` job; `404 quote_not_found`, `409 quote_used`, `409 quote_outdated`, `409 daily_cap_reached`, `410 quote_expired` |
+| `GET /admin/v1/catalogue/media/jobs` | any | none | `{jobs: [job]}`, the last 50 |
+| `GET /admin/v1/catalogue/media/jobs/{id}` | any | none | job; `404 unknown_job` |
+| `GET /admin/v1/catalogue/media/file/{kind}/{clip_sha256}` | any | none | the clip (`audio/mpeg`) or video (`video/mp4`) for the panel's player; `404 no_media` |
+
+Without a real pack registry every route answers `503 catalogue_unavailable`. Audit actions:
+`catalogue.draft_saved`, `catalogue.draft_discarded`, `catalogue.approved`, `catalogue.rolled_back`,
+`catalogue.media_regenerate`; rows carry ids, roles and hashes only.
+
+Speech service routes the API calls (internal token of the API only):
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /internal/media/providers` | none | `{voice: {cloud, on_prem}, video: {cloud, on_prem}}`, booleans |
+| `POST /internal/media/render` | `{kind, provider, text, language, expression?}` | always `200`: `{status: "done", clip_sha256, fingerprint, bytes, duration_ms}` or `{status: "failed", reason}` |
+| `GET /internal/media/file/{kind}/{sha}` | none | the stored clip or video; `404` |
+
+### 12.5 Tables
+
+| Table | Holds | Mutability |
+| --- | --- | --- |
+| `question_overlay_draft` | one draft per (department, language, key): signed-text hash, text, text hash, author and role, times | changed and deleted freely |
+| `question_overlay_signoff` | approvals and rollbacks: key, action, signed-text hash, text and hashes (approval), roles, time | write-once |
+| `media_quote` | hash of the confirm token, kind, provider, paid, item keys and hashes, counts, who asked, expiry, used time | used once |
+| `media_job` | kind, provider, paid, status, closed failure reason, items with their outcome, counts, who and role, times | status and progress only |
+| `media_asset` | per (kind, clip key): language, provider, fingerprint, size, length, job, render time | replaced by a later render |
+
+No table holds wording other than drafts and approvals, and none holds a secret or anything from a patient.
+
+## 13 Changing this document
 
 - A shape changes here first, with its schema and example in the same change; the code follows.
 - Every JSON example carries the comment line naming its schema, and every schema has at least one example.
 - No real address, host name, person, TC or secret is written here. Addresses are loopback examples.
-- The medical officer reviews changes to sections 4.2, 10 and 11; the watchdog reviews sections 3, 5 and 8.
+- The medical officer reviews changes to sections 4.2, 10, 11 and 12.1; the watchdog reviews sections 3, 5, 8
+  and 12.3.

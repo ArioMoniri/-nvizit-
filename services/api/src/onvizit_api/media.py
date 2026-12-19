@@ -67,7 +67,6 @@ FAILURES = frozenset(
         "rejected",
         "bad_response",
         "language_unavailable",
-        "not_eligible",
         "no_voice_clip",
         "no_plate",
         "qc_failed",

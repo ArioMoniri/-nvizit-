@@ -224,6 +224,9 @@ class MediaService:
     # ------------------------------------------------------------------ files for the panel's player
     async def file(self, kind: str, sha: str) -> tuple[bytes, str] | None:
         if kind == "voice":
+            # A visit's own clip (text spoken once for one patient) is never handed to the panel.
+            if await self.store.is_session(sha):
+                return None
             data = await self.store.get(sha)
             return (data, "audio/mpeg") if data else None
         fingerprint = await self.store.fingerprint(sha)
