@@ -793,11 +793,10 @@ async def _erase_rows(
     revisions = research = 0
     # The history is append-only by trigger. Switching the trigger off needs the table's owner and locks
     # the table against every other writer until this transaction ends; it is back on before then.
-    enable = f"ALTER TABLE previsit_revision ENABLE TRIGGER {_REVISION_TRIGGER}"
     for row in rows:
         _research_folder(storage, row.research_refs)  # refuse before anything is changed
     try:
-        await db.execute(text(f"ALTER TABLE previsit_revision DISABLE TRIGGER {_REVISION_TRIGGER}"))
+        await db.execute(text("ALTER TABLE previsit_revision DISABLE TRIGGER previsit_revision_append_only"))
     except DBAPIError as exc:
         raise PermissionError("erasure must run as the owner of the pre-visit tables") from exc
     try:
@@ -849,9 +848,11 @@ async def _erase_rows(
         # A failed statement has already ended the transaction, and its rollback puts the trigger back;
         # for any other failure the trigger is switched back on here, whatever the caller does next.
         with contextlib.suppress(DBAPIError):
-            await db.execute(text(enable))
+            await db.execute(
+                text("ALTER TABLE previsit_revision ENABLE TRIGGER previsit_revision_append_only")
+            )
         raise
-    await db.execute(text(enable))
+    await db.execute(text("ALTER TABLE previsit_revision ENABLE TRIGGER previsit_revision_append_only"))
     return ErasureReport(
         rows=len(rows), revisions=revisions, research_objects=research, previsit_ids=tuple(r.id for r in rows)
     )
