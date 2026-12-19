@@ -1,0 +1,1172 @@
+# On-prem contracts v1
+
+Status: canonical for the on-prem rebuild (issue RB-02). Every other rebuild issue links to a section here
+instead of redefining a shape. The cloud contracts in `api.md`, `ui.md` and `safety-properties.md` stay in force
+for flow 1; where this document and an older one disagree about the pod, this document wins.
+
+The owner decisions of 2026-12-19 are applied throughout:
+
+- Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
+- The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
+  questions.
+- The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet.
+- The pre-visit row has plain readable columns. The owner's service reads it with SQL. Protection is database
+  roles and disk encryption on the pod, not per-record sealing.
+- Onboarding asks for the TC number only.
+- Everything that can change after the move is changed from the admin panel with no redeploy.
+- Both panels are reached by address and port. The installer picks free ports and prints the links.
+
+Conventions: all bodies are JSON in UTF-8. Timestamps are ISO 8601 with an offset. Dates in our own fields are
+`YYYY-MM-DD`; dates inside the form JSON are `DD.MM.YYYY` because the form expects that. Every address in this
+document is a loopback example; real addresses are configuration on the pod and are never committed. Every person
+in an example is invented, and the TC `00000000000` is deliberately not a valid number.
+
+Each JSON example below is checked against a JSON Schema in `docs/contracts/schemas/` by
+`packages/clinical-schemas/tests/test_onprem_contract_doc.py`. The comment line above an example names its schema.
+
+| Section | Contract | Built by |
+| --- | --- | --- |
+| 2 | Ports and printed access links | RB-09, RB-12, RB-42, RB-38 |
+| 3 | Pre-visit table, revision history, database roles, SQL for the owner's service | RB-17, RB-18, RB-29 |
+| 4 | Documents stored in the row: identifiers, previous-visit context, research references | RB-18, RB-19, RB-37 |
+| 5 | Appointment lookup adapter, its fake, and the booth lookup endpoint | RB-05, RB-19 |
+| 6 | Model endpoint | RB-14, RB-15 |
+| 7 | Speech to text, text to speech, speaking rate, spoken lines | RB-16, RB-31, RB-33, RB-35, RB-41 |
+| 8 | Runtime settings keys | RB-11, RB-38 |
+| 9 | Secrets | RB-07, RB-11 |
+| 10 | Form JSON keyed by field ids | RB-26, RB-29 |
+| 11 | ICD suggestion block | RB-28, RB-29 |
+
+## 1 Migration chain
+
+| Revision | Adds | Issue |
+| --- | --- | --- |
+| `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
+| `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+
+Both are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+run separately, because the database user handed over with the pod may not be allowed to create roles.
+
+## 2 Ports and access links
+
+| Listener | Bind | Preferred port | Setting | Reached by |
+| --- | --- | --- | --- | --- |
+| Patient booth gateway | pod network address | 8443 | `access.booth_port` | kiosk browser |
+| Admin panel gateway | pod network address | 8444 | `access.admin_port` | staff browser |
+| API | loopback | 8000 | bootstrap file only | gateways |
+| Inference | loopback | 8001 | bootstrap file only | API |
+
+Rules:
+
+- `onvizitctl ports assign` tries each preferred port by binding it. A taken port is skipped and the next free
+  one is used. The two gateways never share a port. The result is written to the bootstrap file, and a second run
+  keeps the same ports unless one has since been taken. `--booth-port` and `--admin-port` force a port; a forced
+  port that is taken fails with a clear message.
+- The pod address is read from the network interfaces without sending a packet. `--public-host` overrides it,
+  because the address seen from outside can differ. It is stored as `access.public_host`.
+- `--scheme https|http` sets `access.scheme`. The default is `https` with a certificate generated on the pod or
+  supplied by the hospital.
+- The model, STT, TTS and appointment endpoints are not our listeners. They are settings (section 8).
+
+At the end of setup the installer prints the two links and writes the same text to `var/access-links.txt`:
+
+```text
+Önvizit kurulumu tamamlandı.
+Hasta kabini   : https://<pod-ip>:8443
+Yönetim paneli : https://<pod-ip>:8444
+Mikrofon       : sayfa güvenli (HTTPS). Kiosk tarayıcısında sertifikaya bir kez güvenin.
+```
+
+With `--scheme http` the last line is replaced by the kiosk command, because browsers allow the microphone only
+on a secure page:
+
+```text
+Mikrofon       : HTTP üzerinde mikrofon kapalıdır. Kiosk tarayıcısını şu komutla başlatın:
+chromium --kiosk --user-data-dir=<profile-dir> --unsafely-treat-insecure-origin-as-secure=http://<pod-ip>:8443 http://<pod-ip>:8443
+```
+
+Without HTTPS and without that flag the booth works by typing only.
+
+`GET /admin/v1/access` returns the same values and the admin panel's Access page shows them. Changing the port or
+the scheme there restarts only the gateways.
+
+<!-- example: access-links.schema.json -->
+```json
+{
+  "scheme": "https",
+  "public_host": "127.0.0.1",
+  "booth_port": 8443,
+  "admin_port": 8444,
+  "booth_url": "https://127.0.0.1:8443",
+  "admin_url": "https://127.0.0.1:8444",
+  "microphone": "secure_context",
+  "kiosk_command": null
+}
+```
+
+`microphone` is `secure_context` for HTTPS and `kiosk_flag_required` for HTTP; `kiosk_command` is the command
+line above when the flag is needed and null otherwise.
+
+## 3 Pre-visit table
+
+One row per person per appointment. The booth writes it; the owner's service reads it with SQL and writes one
+column, `previous_context`. Rows are kept; nothing deletes them unless `previsit.retention_days` is set.
+
+### 3.1 `previsit_record`
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE previsit_record (
+  id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  tc                        text        NOT NULL CHECK (tc ~ '^[0-9]{11}$'),
+  appointment_id            text        NOT NULL CHECK (appointment_id <> ''),
+  identifiers               jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  visit_date                date        NOT NULL,
+  appointment_time          time,
+  department                text,
+  department_code           text,
+  doctor                    text,
+  previous_context          jsonb,
+  previous_context_at       timestamptz,
+  status                    text        NOT NULL DEFAULT 'empty'
+                            CHECK (status IN ('empty', 'in_progress', 'filled')),
+  revision                  integer     NOT NULL DEFAULT 0,
+  session_id                uuid,
+  content_json              jsonb,
+  html                      text,
+  patient_story             text,
+  patient_story_approved_at timestamptz,
+  red                       boolean     NOT NULL DEFAULT false,
+  red_at                    timestamptz,
+  research_refs             jsonb,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  written_on                date,
+  written_at                timestamptz,
+  CONSTRAINT previsit_one_per_appointment UNIQUE (tc, appointment_id),
+  CONSTRAINT previsit_filled_has_content CHECK (
+    status <> 'filled'
+    OR (content_json IS NOT NULL AND html IS NOT NULL AND revision >= 1
+        AND written_on IS NOT NULL AND written_at IS NOT NULL)
+  ),
+  CONSTRAINT previsit_red_has_time CHECK (NOT red OR red_at IS NOT NULL)
+);
+CREATE INDEX previsit_by_person_day ON previsit_record (tc, visit_date);
+CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
+```
+
+| Column | Written by | Meaning |
+| --- | --- | --- |
+| `id` | database | Row id. Never sent to the booth. |
+| `tc` | booth, or the owner's side when it creates the row first | TC number, 11 digits, plain text. |
+| `appointment_id` | same | Appointment id exactly as the appointment service returns it. |
+| `identifiers` | booth | Everything the appointment service returned for this appointment (section 4.1). `{}` until the booth has looked the person up. |
+| `visit_date` | same as `tc` | Date of the appointment. |
+| `appointment_time` | booth | Time of the appointment when the service gives one. |
+| `department`, `doctor` | booth | Display names as returned by the service; copies of values in `identifiers`. |
+| `department_code` | booth | The question pack the department maps to. |
+| `previous_context` | owner's side, with SQL | Previous-visit context (section 4.2). NULL or `{}` means the interview runs as planned. The booth only reads it. |
+| `previous_context_at` | owner's side | When the context was written. |
+| `status` | booth | `empty` (identifiers or context only), `in_progress` (a session is bound), `filled` (at least one revision). |
+| `revision` | booth | Current revision number; 0 means no content. |
+| `session_id` | booth | The one session bound to the row. Every write locks the row and checks it. |
+| `content_json` | booth | The form JSON (section 10). |
+| `html` | booth | One self-contained page rendered from `content_json` only: inline CSS, no script, no external URL. It shows name, age, sex, department, doctor and appointment time, and not the TC. |
+| `patient_story` | booth | The patient's own-words story that the patient approved. Different text from the doctor's note inside `content_json`. |
+| `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
+| `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
+| `red_at` | booth | When `red` first became true. |
+| `research_refs` | booth | Where the research read-aloud files are (section 4.3). NULL without research consent. |
+| `created_at`, `updated_at` | database | Row creation and last change. |
+| `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
+| `written_at` | booth | Time of the last content write. |
+
+The existing-row check at onboarding is `WHERE tc = $1 AND visit_date = $2`, run before the appointment service
+is called. A `filled` row is shown as already filled with `written_at` and its parts, and the patient chooses to
+change a part, restart or leave. Several appointments on one day are several rows; a session is bound to exactly
+one of them, so they cannot mix.
+
+Earlier drafts used `filled_at`; the column is `written_at`, with `written_on` beside it, because the owner asked
+for the date and the time of writing on every row.
+
+### 3.2 `previsit_revision`
+
+Every content write inserts a full snapshot and then updates the head row, in one transaction.
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE previsit_revision (
+  previsit_id    uuid        NOT NULL REFERENCES previsit_record (id),
+  revision       integer     NOT NULL CHECK (revision >= 1),
+  session_id     uuid        NOT NULL,
+  change_kind    text        NOT NULL CHECK (change_kind IN ('initial', 'part', 'restart')),
+  changed_parts  text[]      NOT NULL DEFAULT '{}',
+  content_json   jsonb       NOT NULL,
+  html           text        NOT NULL,
+  patient_story  text,
+  red            boolean     NOT NULL,
+  content_sha256 char(64)    NOT NULL,
+  written_on     date        NOT NULL,
+  written_at     timestamptz NOT NULL,
+  PRIMARY KEY (previsit_id, revision)
+);
+```
+
+`changed_parts` lists the form parts that differ from the previous revision, so the already-filled screen and the
+admin panel can say what changed without showing content. `content_sha256` is the SHA-256 of the canonical JSON
+(sorted keys, no extra whitespace, UTF-8).
+
+### 3.3 Triggers and `lookup_ticket`
+
+- **Red latch.** A `BEFORE UPDATE` trigger on `previsit_record` raises when `OLD.red` is true and `NEW.red` is
+  false, and keeps `red_at` once set. Edits, reopening and restart cannot clear red.
+- **Append-only history.** `UPDATE` and `DELETE` on `previsit_revision` raise. Erasure for one person is a
+  documented privileged procedure (RB-18), not an application path.
+- **`updated_at`.** Set to `now()` on every update of `previsit_record`.
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE lookup_ticket (
+  id         uuid        PRIMARY KEY,
+  kiosk_id   text        NOT NULL,
+  tc         text        NOT NULL,
+  result     jsonb       NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX lookup_ticket_expiry ON lookup_ticket (expires_at);
+```
+
+A ticket holds one lookup result for `lookup.ticket_ttl_s` seconds and is swept after it expires. The TC and the
+identifiers exist only in `previsit_record` and `lookup_ticket`: never in events, the vault, logs, metrics,
+traces or URL paths.
+
+### 3.4 Roles for the owner's service
+
+<!-- sql: roles -->
+```sql
+CREATE ROLE onvizit_previsit_reader NOLOGIN;
+GRANT SELECT ON previsit_record, previsit_revision TO onvizit_previsit_reader;
+
+CREATE ROLE onvizit_context_writer NOLOGIN;
+GRANT SELECT (id, tc, appointment_id, visit_date, status, previous_context, previous_context_at)
+  ON previsit_record TO onvizit_context_writer;
+GRANT INSERT (tc, appointment_id, visit_date, previous_context, previous_context_at)
+  ON previsit_record TO onvizit_context_writer;
+GRANT UPDATE (previous_context, previous_context_at)
+  ON previsit_record TO onvizit_context_writer;
+```
+
+The reader cannot write. The context writer cannot change `content_json`, `html`, `red` or any other booth
+column. The owner grants these roles to the login the service uses.
+
+### 3.5 SQL for the owner's service
+
+Read today's rows for one department:
+
+<!-- sql: reader -->
+```sql
+SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
+       content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
+FROM previsit_record
+WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled'
+ORDER BY appointment_time;
+```
+
+Read one appointment, and one part of the form JSON:
+
+<!-- sql: reader -->
+```sql
+SELECT red,
+       content_json -> 'frmnewcomplaint' ->> 'complaintdefination' AS yakinma,
+       content_json -> 'frmnewcomplaint' ->> '9900_TC'             AS oyku,
+       content_json -> '_onvizit' -> 'icd_suggestions' -> 'items'  AS icd_onerileri,
+       html
+FROM previsit_record
+WHERE tc = '00000000000' AND appointment_id = 'RV-0000000001';
+```
+
+Read the history of one row:
+
+<!-- sql: reader -->
+```sql
+SELECT r.revision, r.change_kind, r.changed_parts, r.red, r.written_at
+FROM previsit_revision r
+JOIN previsit_record p ON p.id = r.previsit_id
+WHERE p.tc = '00000000000' AND p.appointment_id = 'RV-0000000001'
+ORDER BY r.revision;
+```
+
+Write the previous-visit context before the patient arrives. The statement creates an `empty` row when the booth
+has not seen the appointment yet and otherwise touches only the context columns:
+
+<!-- sql: context-writer -->
+```sql
+INSERT INTO previsit_record (tc, appointment_id, visit_date, previous_context, previous_context_at)
+VALUES (
+  '00000000000', 'RV-0000000001', DATE '2026-12-19',
+  '{"schema": "onvizit.prev-context/1", "free_text": "Son ziyarette tansiyon ilacı değiştirildi."}'::jsonb,
+  now()
+)
+ON CONFLICT (tc, appointment_id) DO UPDATE
+SET previous_context = EXCLUDED.previous_context,
+    previous_context_at = EXCLUDED.previous_context_at;
+```
+
+The booth reads the context when the session starts. A context written after that does not change a running
+interview.
+
+## 4 Documents stored in the row
+
+### 4.1 `identifiers`
+
+What the appointment service returned for this appointment, in canonical form. Fields the service sends that
+this contract does not name are kept under `extra`, so nothing is lost.
+
+<!-- example: previsit-identifiers.schema.json -->
+```json
+{
+  "schema": "onvizit.identifiers/1",
+  "appointment_id": "RV-0000000001",
+  "patient": {
+    "first_name": "Deneme",
+    "last_name": "Hasta",
+    "sex": "F",
+    "age_years": 47,
+    "birth_date": null,
+    "patient_id": "P-000001"
+  },
+  "department": {"name": "Kardiyoloji", "code": "kardiyoloji"},
+  "doctor": {"name": "Dr. Deneme Hekim", "id": "D-0001"},
+  "appointment": {"date": "2026-12-19", "time": "10:30"},
+  "extra": {"protocol_no": "PR-000001"}
+}
+```
+
+Age and sex come from here and are not asked again. The verification screen shows name, sex, age, department and
+doctor once before the interview starts.
+
+### 4.2 `previous_context`
+
+Written by the owner's side. Every key is optional; the smallest useful document is `{"free_text": "..."}`.
+
+<!-- example: previous-context.schema.json -->
+```json
+{
+  "schema": "onvizit.prev-context/1",
+  "visits": [{"date": "2026-09-02", "department": "Kardiyoloji", "note": "Efor testi normal."}],
+  "known": {
+    "conditions": ["hipertansiyon"],
+    "medicines": ["ramipril"],
+    "allergies": ["penisilin"]
+  },
+  "vulnerabilities": ["dusme", "kan_sulandirici"],
+  "free_text": "Son ziyarette tansiyon ilacı değiştirildi."
+}
+```
+
+How the booth uses it: known conditions, medicines and allergies become items to confirm instead of asking from
+scratch; listed vulnerabilities move their signed questions to the front; `free_text` is read by the on-prem
+model only to find which signed topics to bring forward. The context never supplies wording, never sets red by
+itself, is never quoted in a follow-up question, and is never the basis of an ICD suggestion.
+
+### 4.3 `research_refs`
+
+<!-- example: research-refs.schema.json -->
+```json
+{
+  "consent": true,
+  "terms_version": "research-tr-3",
+  "research_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0b",
+  "folder": "research/2026/12/19/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0b",
+  "chunks": 7,
+  "duration_ms": 93000,
+  "stored_at": "2026-12-19T09:44:02+03:00"
+}
+```
+
+The files under `folder` are `chunks/NNN.wav` with the matching text beside each chunk. No file name and no file
+holds a TC, name, appointment id, red value or code. This column is the only link from a person to a recording;
+it exists so a deletion request can be honoured. While it exists the recordings are pseudonymised, not
+anonymous.
+
+## 5 Appointment lookup
+
+### 5.1 Adapter contract
+
+`AppointmentLookup.find(tc, on)` in `services/api/src/onvizit_api/appointments.py`. `appointments.adapter`
+selects `http` or `fake`.
+
+The `http` adapter sends `POST {appointments.url}` with `Content-Type: application/json`, a timeout of
+`appointments.timeout_ms`, and `Authorization: Bearer <appointments.api_key>` when that secret is set:
+
+<!-- example: appointment-lookup-request.schema.json -->
+```json
+{"tc": "00000000000", "date": "2026-12-19"}
+```
+
+Canonical `200` response, with one or several appointments for that date:
+
+<!-- example: appointment-lookup-response.schema.json -->
+```json
+{
+  "patient": {
+    "first_name": "Deneme",
+    "last_name": "Hasta",
+    "sex": "F",
+    "age_years": 47,
+    "patient_id": "P-000001"
+  },
+  "appointments": [
+    {
+      "appointment_id": "RV-0000000001",
+      "date": "2026-12-19",
+      "time": "10:30",
+      "department": {"name": "Kardiyoloji", "code": "kardiyoloji"},
+      "doctor": {"name": "Dr. Deneme Hekim", "id": "D-0001"},
+      "identifiers": {"protocol_no": "PR-000001"}
+    },
+    {
+      "appointment_id": "RV-0000000002",
+      "date": "2026-12-19",
+      "time": "14:00",
+      "department": {"name": "Kadın Hastalıkları ve Doğum", "code": "kadin_dogum"},
+      "doctor": {"name": "Dr. Örnek Hekim", "id": "D-0002"},
+      "identifiers": {}
+    }
+  ]
+}
+```
+
+- `appointment_id` is required for every appointment; a response without one is `bad_response`.
+- One of `age_years` and `birth_date` is expected. `sex` is `F`, `M` or null.
+- The real service's field names are not known yet. `appointments.field_map` maps canonical field paths to the
+  service's paths (for example `{"patient.first_name": "hasta.ad"}`), so wiring the real service is a settings
+  change and at most one mapping function. Unmapped fields are kept under `identifiers.extra`.
+- The service does not carry the previous-visit context. The owner's side writes that with SQL (section 3.5).
+
+| Outcome | Condition | Adapter result |
+| --- | --- | --- |
+| found | `200` with one or more appointments | `LookupResult` |
+| `no_match` | `404`, or `200` with an empty `appointments` list | `LookupNoMatch` |
+| `unavailable` | connect error, timeout, `429`, `5xx` | `LookupUnavailable` |
+| `unauthorized` | `401`, `403` | `LookupUnavailable`, health check shows a configuration fault |
+| `bad_response` | not JSON, a required field missing, a date that is not the requested one | `LookupUnavailable` |
+
+One retry on a connect error only. The TC is passed in memory and in the request body; it is never logged,
+traced or used as a metric label, and never placed in a URL.
+
+### 5.2 Fake and stub
+
+- `FakeAppointmentLookup` (in process, tests only) and the loopback stub server in `onvizit_devtools` (RB-05)
+  return the canonical response above.
+- Cases: one appointment, several appointments on one day, no match, unavailable, slow, malformed, unauthorized.
+- Synthetic TC numbers are generated at test time from a seed. No TC literal is committed, and a generated TC is
+  never paired with a realistic name.
+- `appointments.adapter = fake` is refused at start-up when the deployment is on-prem in production mode. Until
+  the real service is handed over the pod runs against the stub and the health check shows `fake`.
+
+### 5.3 Booth lookup endpoint
+
+`POST /booth/lookup`, TC only. No second factor and nothing masked.
+
+<!-- example: booth-lookup-request.schema.json -->
+```json
+{"tc": "00000000000"}
+```
+
+<!-- example: booth-lookup-response.schema.json -->
+```json
+{
+  "lookup_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c",
+  "expires_at": "2026-12-19T09:40:00+03:00",
+  "appointments": [
+    {
+      "choice_id": "c1",
+      "display_name": "Deneme Hasta",
+      "sex": "F",
+      "age_years": 47,
+      "department": "Kardiyoloji",
+      "doctor": "Dr. Deneme Hekim",
+      "date": "2026-12-19",
+      "time": "10:30",
+      "existing": {
+        "status": "filled",
+        "written_at": "2026-12-19T09:12:44+03:00",
+        "revision": 1,
+        "parts": ["complaint", "story", "onset", "pain", "diabetes", "fall_risk"]
+      }
+    },
+    {
+      "choice_id": "c2",
+      "display_name": "Deneme Hasta",
+      "sex": "F",
+      "age_years": 47,
+      "department": "Kadın Hastalıkları ve Doğum",
+      "doctor": "Dr. Örnek Hekim",
+      "date": "2026-12-19",
+      "time": "14:00",
+      "existing": null
+    }
+  ]
+}
+```
+
+- The database is checked for existing rows for that TC and date before the service is called.
+- All appointments of the day are returned. With more than one the patient picks; `choice_id` binds the session
+  to that appointment only.
+- The response never echoes the TC and never carries a row id.
+- `existing` is null when no row exists or the row is `empty`.
+
+| Status | `error.code` | When |
+| --- | --- | --- |
+| `422` | `tc_invalid` | Not 11 digits or the checksum fails. Checked before any query. |
+| `404` | `lookup_no_result` | No match and service unavailable give the same status and body; the audit row records which. |
+| `429` | `lookup_rate_limited` | A per-kiosk or global limit from section 8 is reached. |
+
+<!-- example: error.schema.json -->
+```json
+{"error": {"code": "lookup_no_result", "message_tr": "Randevunuzu bulamadık. Lütfen danışmaya başvurun.", "retryable": false}}
+```
+
+Each lookup writes one `data_access` audit row with the kiosk and the outcome, never the TC. Staff-started
+sessions stay as the fallback when the service is down.
+
+## 6 Model endpoint
+
+One endpoint on the pod, Responses style. The address and the model name are settings (`model.base_url`,
+`model.name`); the request path is `/v1/responses`.
+
+```text
+POST http://127.0.0.1:8790/v1/responses
+Content-Type: application/json
+```
+
+<!-- example: model-request.schema.json -->
+```json
+{
+  "model": "local-model",
+  "instructions": "Yalnızca verilen bilgilerden kısa bir yakınma cümlesi yaz. Yanıtı JSON olarak ver.",
+  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}"
+}
+```
+
+`model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
+`text.format` (a JSON schema) are sent only after the probe has shown the endpoint accepts them; a `400` on a
+request that used one of them drops that field once and retries without it.
+
+Either response shape is accepted:
+
+<!-- example: model-response.schema.json -->
+```json
+{"output_text": "{\"yakinma\": \"Göğüs ağrısı\"}", "usage": {"input_tokens": 212, "output_tokens": 14}}
+```
+
+<!-- example: model-response.schema.json -->
+```json
+{
+  "output": [
+    {"type": "reasoning", "content": []},
+    {"type": "message", "content": [{"type": "output_text", "text": "{\"yakinma\": \"Göğüs ağrısı\"}"}]}
+  ]
+}
+```
+
+Reading the response: top-level `output_text` first; otherwise the joined `text` of every `output[].content[]`
+part whose type is `output_text`. Reasoning items are skipped and a `<think>` block is stripped. `usage` is read
+when present; otherwise token counts are recorded as unknown, never estimated.
+
+Structured output is always checked on our side, whatever the endpoint supports: the first balanced JSON object
+is taken from the text and validated against the lane's schema; one repair call follows a failure; a second
+failure makes the lane take its fallback (a template, or no suggestion for ICD).
+
+What is sent: confirmed and told facts of this visit with neutral ids. Never a name, TC, appointment id or doctor
+name. Request and response bodies are never logged.
+
+### 6.1 Timeouts and retries
+
+| Class | Lanes | Timeout | Retries | Retried on |
+| --- | --- | --- | --- | --- |
+| interactive | extraction, interpretation, planner, context flags | `model.timeout_ms.interactive` | `model.retries.interactive` | connect error, `429`, `502`, `503` |
+| interactive | follow-up question | `followup.deadline_ms` for the whole lane | 0 | never; a late proposal is dropped |
+| background | doctor note, patient story, judge, ICD seats and verify | `model.timeout_ms.background` | `model.retries.background` | the above, plus one retry on timeout |
+
+Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to 2 s.
+
+### 6.2 Concurrency
+
+- One pool per endpoint. `model.max_parallel` requests are in flight at most: default 64, hard ceiling 256. A
+  change applies on the next acquire with no restart.
+- Two classes share the limit. Background work may hold at most `model.max_parallel` minus
+  `model.background_reserve` slots, so a patient waiting on an answer is never starved by report writing.
+- A wait longer than `model.queue_timeout_ms.*` ends with `queue_timeout` and the lane takes its fallback.
+- Circuit breaker: `model.breaker.failures` consecutive transport, `5xx` or timeout failures open it for
+  `model.breaker.open_s` seconds; while open every call fails at once with `breaker_open`. One trial call
+  half-opens it.
+- Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
+  `queue_timeout`, `breaker_open`. Codes only; never text.
+- One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
+
+### 6.3 Probe
+
+`POST /admin/v1/probe/{target}` with target `model`, `stt`, `tts`, `appointments` or `database` sends a fixed
+request with no patient-like text. The admin panel runs it before and after a settings change; a failed probe
+blocks the save unless the administrator forces it, and the force is audited.
+
+<!-- example: probe-result.schema.json -->
+```json
+{
+  "target": "model",
+  "ok": true,
+  "latency_ms": 412,
+  "code": null,
+  "checked_at": "2026-12-19T09:00:00+03:00",
+  "capabilities": {"structured": "prompt", "usage_reported": true, "max_output_tokens": false}
+}
+```
+
+## 7 Speech
+
+### 7.1 Adapters
+
+```python
+class TtsAdapter(Protocol):
+    name: str
+
+    async def synthesize(self, text: str, *, language: str, voice: str, fmt: str = "mp3") -> TtsAudio: ...
+    async def health(self) -> AdapterHealth: ...
+
+
+class SttAdapter(Protocol):
+    name: str
+
+    def session(self, *, language: str, sample_rate: int = 16000) -> SttSession: ...
+
+
+class SttSession(Protocol):
+    async def send(self, pcm16: bytes) -> None: ...
+    async def commit(self) -> None: ...
+    async def close(self) -> None: ...
+    def events(self) -> AsyncIterator[SttEvent]: ...  # partial | final, text, words
+```
+
+Errors are `AdapterError(code)` with a closed set: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `not_audio`,
+`bad_response`, `language_unavailable`, `quota`. `stt.adapter` and `tts.adapter` select `http` or `fake`. The
+real endpoints are handed over later; wiring one is a settings change and at most one adapter file, and it must
+pass the conformance suite (RB-16). Required of any endpoint: no retention and no request-body logging.
+
+Default wire shape of the `http` text-to-speech adapter: `POST {tts.url}`, JSON body, response `200` with the
+audio bytes and `Content-Type: audio/mpeg` or `audio/wav`.
+
+<!-- example: tts-request.schema.json -->
+```json
+{"text": "Şikâyetiniz ne zaman başladı?", "language": "tr", "voice": "default", "format": "mp3"}
+```
+
+Default wire shape of the `http` speech-to-text adapter in `buffered` mode: `POST {stt.url}?language=tr` with a
+`audio/wav` body (PCM 16-bit, 16 kHz, mono), response:
+
+<!-- example: stt-response.schema.json -->
+```json
+{
+  "text": "üç gündür göğsümde ağrı var",
+  "words": [
+    {"w": "üç", "start_ms": 120, "end_ms": 310, "p": 0.97},
+    {"w": "gündür", "start_ms": 320, "end_ms": 700, "p": 0.95}
+  ]
+}
+```
+
+- Booth to server, the STT protocol is unchanged: `WS /api/v1/sessions/{id}/stt`, binary PCM16 16 kHz frames,
+  `{"type": "commit"}` and `{"type": "end"}`, events `partial` and `final`.
+- With `stt.mode = buffered` the relay buffers audio, commits on the client's `commit` or `end` or after
+  `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode.
+- Text is normalised with the existing no-numeral rule before any adapter sees it.
+- Lines with no pre-rendered clip (model-phrased follow-up questions, the patient story) use the live path:
+  synthesised on request within `tts.live_deadline_ms`, kept for that visit only, removed when the visit closes.
+  A missed deadline or an unset endpoint returns a closed code and the line is shown as text.
+
+### 7.2 Speaking rate
+
+- The default rate is 1.2 (`voice.rate_default`). The patient can go slower or faster in steps of
+  `voice.rate_step` between `voice.rate_min` (0.8) and `voice.rate_max` (1.6).
+- Rate is a playback property: clips, live speech and mascot videos are produced at natural speed and played
+  with `playbackRate = rate` and pitch preserved. Rate is never a synthesis parameter and is not in the TTS
+  request, so changing it invalidates no clip and needs no render.
+- The booth reads the four values from its context endpoint at session start. The patient's choice is recorded
+  as a number only.
+
+### 7.3 Spoken line
+
+What the API sends the booth for each line the host speaks:
+
+<!-- example: utterance.schema.json -->
+```json
+{
+  "id": "q-onset",
+  "source": "signed",
+  "text": "Şikâyetiniz ne zaman başladı?",
+  "audio": {"kind": "clip", "url": "/api/v1/clips/3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3.mp3"},
+  "mascot": {"state": "speaking", "video_url": "/media/mascot/speaking/q-onset.mp4", "expression": "neutral"},
+  "interruptible": true
+}
+```
+
+<!-- example: utterance.schema.json -->
+```json
+{
+  "id": "fu-1",
+  "source": "followup",
+  "text": "Kullandığınız tansiyon ilacının adını söyleyebilir misiniz?",
+  "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/speech/fu-1"},
+  "mascot": {"state": "checking_notes", "video_url": null},
+  "interruptible": true
+}
+```
+
+- `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3), `story`
+  (the patient story).
+- `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
+- `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
+  has a lip-synced video; the booth plays the generic loop for the state.
+- Barge-in (`voice.barge_in`): when the patient starts to speak or taps, audio and video stop at once with a
+  short fade, the mascot goes to `listening_notes`, and the interrupted line is not replayed unless asked. This
+  holds for clips, live speech and video alike. Mascot videos carry no audio track; the only sound is the voice
+  line.
+
+## 8 Runtime settings
+
+Every value below lives in `runtime_settings`, is edited from the admin panel and takes effect with no redeploy.
+The four `access.*` and four `database.*` keys are also mirrored into the bootstrap file, because the gateways
+and the database connection are needed before the table can be read.
+
+| Key | Type | Bounds | Default | Admin page | Takes effect |
+| --- | --- | --- | --- | --- | --- |
+| `access.public_host` | string | IPv4 address or host name, ≤ 253 chars; empty = address detected at install | `""` | Access | gateway restart |
+| `access.scheme` | enum | one of `https`, `http` | `"https"` | Access | gateway restart |
+| `access.booth_port` | integer | 1024–65535, differs from `access.admin_port` | `8443` | Access | gateway restart |
+| `access.admin_port` | integer | 1024–65535, differs from `access.booth_port` | `8444` | Access | gateway restart |
+| `database.host` | string | host name or address, 1–253 chars | `"127.0.0.1"` | Database | api restart, automatic rollback |
+| `database.port` | integer | 1–65535 | `5432` | Database | api restart, automatic rollback |
+| `database.name` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
+| `database.user` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
+| `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
+| `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
+| `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
+| `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
+| `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
+| `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
+| `model.timeout_ms.background` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
+| `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
+| `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
+| `model.queue_timeout_ms.background` | integer | 100–60000 | `30000` | Settings › Model | live |
+| `model.breaker.failures` | integer | 1–50 | `5` | Settings › Model | live |
+| `model.breaker.open_s` | integer | 1–300 | `15` | Settings › Model | live |
+| `stt.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Speech to text | live |
+| `stt.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Speech to text | live |
+| `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
+| `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
+| `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `tts.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Text to speech | live |
+| `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
+| `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
+| `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
+| `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
+| `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
+| `voice.rate_default` | number | 0.5–2.0, between `voice.rate_min` and `voice.rate_max` | `1.2` | Settings › Voice | live |
+| `voice.rate_min` | number | 0.5–2.0, not above `voice.rate_default` | `0.8` | Settings › Voice | live |
+| `voice.rate_max` | number | 0.5–2.0, not below `voice.rate_default` | `1.6` | Settings › Voice | live |
+| `voice.rate_step` | number | 0.05–0.25 | `0.1` | Settings › Voice | live |
+| `voice.barge_in` | boolean | true or false | `true` | Settings › Voice | live |
+| `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
+| `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
+| `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
+| `appointments.field_map` | object | object, canonical field path → service field path, ≤ 64 entries | `{}` | Settings › Appointment service | live |
+| `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
+| `lookup.rate_per_kiosk_per_min` | integer | 1–60 | `5` | Settings › Limits | live |
+| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
+| `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
+| `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
+| `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
+| `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
+| `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
+| `icd.enabled` | boolean | true or false; true only with tables present and a passed self-check | `false` | Settings › Features | live |
+| `icd.seats` | integer | 3–9 | `3` | Settings › Features | live |
+| `icd.quorum` | integer | 2–9, not above `icd.seats` | `2` | Settings › Features | live |
+| `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
+| `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
+| `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
+| `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
+| `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
+| `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+
+Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
+below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ. A value that
+breaks its bounds or one of these rules is refused with `422 out_of_bounds` and the previous value stays.
+
+Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
+typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
+mistake cannot send patient text off the pod.
+
+Takes effect: `live` means within one settings pull (15 s) with no restart; `gateway restart` restarts only the
+two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
+the previous values when the new connection fails.
+
+The widening of the ICD scope, the follow-up guard word lists and every spoken text are signed content, not
+settings.
+
+Defaults as one document (what `GET /admin/v1/settings` returns under `values` on a fresh install):
+
+<!-- example: runtime-settings.schema.json -->
+```json
+{
+  "access.public_host": "",
+  "access.scheme": "https",
+  "access.booth_port": 8443,
+  "access.admin_port": 8444,
+  "database.host": "127.0.0.1",
+  "database.port": 5432,
+  "database.name": "onvizit",
+  "database.user": "onvizit",
+  "model.base_url": "http://127.0.0.1:8790",
+  "model.api_style": "responses",
+  "model.name": "local-model",
+  "model.max_parallel": 64,
+  "model.background_reserve": 16,
+  "model.timeout_ms.interactive": 8000,
+  "model.timeout_ms.background": 20000,
+  "model.retries.interactive": 1,
+  "model.retries.background": 2,
+  "model.queue_timeout_ms.interactive": 1500,
+  "model.queue_timeout_ms.background": 30000,
+  "model.breaker.failures": 5,
+  "model.breaker.open_s": 15,
+  "stt.adapter": "fake",
+  "stt.url": "",
+  "stt.mode": "buffered",
+  "stt.timeout_ms": 8000,
+  "stt.silence_commit_ms": 700,
+  "tts.adapter": "fake",
+  "tts.url": "",
+  "tts.voice": "default",
+  "tts.format": "mp3",
+  "tts.timeout_ms": 4000,
+  "tts.live_deadline_ms": 2500,
+  "voice.rate_default": 1.2,
+  "voice.rate_min": 0.8,
+  "voice.rate_max": 1.6,
+  "voice.rate_step": 0.1,
+  "voice.barge_in": true,
+  "appointments.adapter": "fake",
+  "appointments.url": "",
+  "appointments.timeout_ms": 5000,
+  "appointments.field_map": {},
+  "lookup.ticket_ttl_s": 600,
+  "lookup.rate_per_kiosk_per_min": 5,
+  "lookup.rate_per_kiosk_per_hour": 60,
+  "lookup.rate_global_per_min": 120,
+  "previsit.retention_days": null,
+  "followup.enabled": false,
+  "followup.max_per_session": 3,
+  "followup.deadline_ms": 2500,
+  "icd.enabled": false,
+  "icd.seats": 3,
+  "icd.quorum": 2,
+  "icd.max_suggestions": 3,
+  "guard.judge_votes": 3,
+  "research.enabled": false,
+  "research.retention_days": null,
+  "mascot.enabled": true,
+  "mascot.generator_url": ""
+}
+```
+
+Admin API:
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/settings` | none | `{version, values, items: [{key, type, bounds, default, page, takes_effect, last_probe}]}` |
+| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `422 out_of_bounds`, `422 probe_failed` |
+| `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
+| `GET /admin/v1/access` | none | access links (section 2) |
+
+Every change is one audit row: who, when, key, old and new value (host only for an address). A new key is added
+to the table above, to `schemas/runtime-settings.schema.json` and to the defaults example in the same change;
+the test fails when the three differ. The admin pages are generated from the registry, so a new key needs no
+page code.
+
+## 9 Secrets
+
+Secrets are not settings. They are write-only from the admin panel, stored encrypted in `runtime_secret`, and
+never returned, logged or audited by value; a read returns a fingerprint and the time of the last change.
+
+| Name | Used for |
+| --- | --- |
+| `database.password` | The PostgreSQL login. Mirrored into the root-only secrets file beside the bootstrap file. |
+| `model.api_key` | Model endpoint, when it needs a key. |
+| `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. |
+| `appointments.api_key` | Appointment service. |
+| `mascot.generator_key` | On-prem mascot generator. |
+
+## 10 Form JSON
+
+`content_json` is grouped by the form's own parts and keyed by the form's own field ids, so the owner's service
+can place each value without a lookup table. The field map that produces it (`content/forms/`, signed) holds only
+ids, labels, option values and fill rules.
+
+Value rules: a text field is a string; a single-choice field is the option value as a string; a multi-choice
+field is a list of option values; an unfilled field is `""` or `[]`, never null and never absent. Dates are
+`DD.MM.YYYY`.
+
+### 10.1 `frmnewcomplaint` (Yakınma / Öykü)
+
+| Field id | Label | Values | Filled by the booth |
+| --- | --- | --- | --- |
+| `complaintdefination` | Yakınma (Şikayet) | text, at most 200 characters | Yes: the brief chief complaint. |
+| `checkIsSecretComplaint` | Yakınmayı Gizle | always `""` | Never. |
+| `calcDate` | Yakınma başlangıcı: kaç (sayı) önce | number as text | Yes, when the patient gave a count. |
+| `chkTime` | Yakınma başlangıcı birimi | `G` Gün, `W` Hafta, `M` Ay, `Y` Yıl | Yes, together with `calcDate`. |
+| `dtStartTime` | Yakınma Başlangıç Tarihi | date | Yes: visit date minus the count. Empty when no count was given; a start date is never invented. |
+| `9900_TC` | Öykü (Hikaye) | text | Yes: the story from the doctor's point of view, as listened to the patient. |
+
+Limits for the count: days ≤ 36500, weeks ≤ 5200, months ≤ 1200, years ≤ 100.
+
+`9900_TC` uses fixed sub-headings in this order: Şikâyet ve seyir; Eşlik eden belirtiler; Özgeçmiş; İlaçlar;
+Alerjiler; Soygeçmiş; Alışkanlıklar; Beyan edilen ölçümler. Anything the booth asked that has no structured
+field goes here, including declared height and weight ("beyan").
+
+### 10.2 `ExaminationNoteForm` (Muayene Bulguları) and `other`
+
+| Field id | Label | Values | Filled by the booth |
+| --- | --- | --- | --- |
+| `281008_LS` | Düşme riski var mı? | `1` Evet, `2` Hayır | Only `1`. A negative is never written; empty means not established. |
+| `633_LS` | Ağrısı var mı? | `1` Evet, `2` Hayır | Yes. |
+| `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
+| `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
+| `4231_LM` | Ağrı yeri (çoklu) | `1` Ameliyat yeri, `2` Baş, `3` Boyun, `4` Sırt, `5` Göğüs, `6` Bel, `7` Karın, `8` Sağ Kol, `9` Sol Kol, `10` Sağ Bacak, `11` Sol Bacak, `12` Tüm Vücut, `999` Diğer | Only when `633_LS` is `1`. |
+| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. |
+| `4233_LM` | Ağrı karakteri (çoklu) | `1` Künt, `2` Yanıcı, `3` Batıcı, `4` Derin, `5` Keskin, `6` Yayılan, `7` Hassasiyet, `8` Dolgunluk, `9` Zonklayıcı, `10` Saplanıcı, `11` Sıkıştırıcı, `999` Diğer | Only when `633_LS` is `1`. A word with no option also goes into `9900_TC`. |
+| `6000110_LS` | Diyabet hastası mı? | `2` Evet, `1` Hayır (inverted on the form) | Yes. |
+| `201870_TC` | Gravida | number as text | Obstetric visits only. |
+| `201871_LS` | Parite | `0` to `15` | Obstetric visits only. |
+| `8317_LS` | Abortus | `0` to `15` | Obstetric visits only. |
+| `5432_LS` | D/C (Küretaj) | `0` to `15` | Obstetric visits only. |
+| `8319_LS` | Ektopik | `0` to `15` | Obstetric visits only. |
+| `4552_LS` | Yaşayan Sayısı | `0` to `15` | Obstetric visits only. |
+| `2663_TC` | Son adet tarihi (SAT) | date, not in the future | Obstetric visits only. |
+| `300188_LS` | İndirekt Coombs Testi | `1` Evet, `2` Hayır | Never: a laboratory result. |
+| `47_TC` | Ateş (°C) | text | Never: measured. |
+| `4225_LS` | Ateş ölçüm yeri | `1` Rektal, `2` Aksiller, `3` Oral, `4` Timpanik, `5` Mesane, `6` Alın, `7` Isı Probu | Never. |
+| `6533_TC` | Bel Çevresi (cm) | text | Never. |
+| `5997_TC` | SPO2 (%) | text | Never. |
+| `49_TC` | Solunum sayısı (/dk) | text | Never. |
+| `174_TC` | Nabız (/dk) | text | Never. |
+| `4328_LS` | Nabız ritmi | `1` Ritmik, `2` Aritmik | Never. |
+| `173_TC` | Kan Basıncı Sistolik (mmHg) | text | Never. |
+| `354_TC` | Kan Basıncı Diastolik (mmHg) | text | Never. |
+| `51_TC` | Boy (cm) | text | Never: the measured field. A declared value goes into `9900_TC`. |
+| `209_TC` | Kilo | text | Never, same reason. |
+| `6000040_LS` | Kilo birimi | `1` kg, `2` gr | Never. |
+| `201478_TC` | BMI | text | Never: calculated by the form. |
+| `337_TC` | Muayene Notu (Fizik muayene) | text | Never: needs a clinician's examination. |
+
+`other` holds the two fields that sit outside a form part:
+
+| Field id | Label | Values | Filled by the booth |
+| --- | --- | --- | --- |
+| `momBlood` | Beyan edilen kan grubu (anne) | `1` AB Rh Pozitif, `2` AB Rh Negatif, `3` A Rh Pozitif, `4` A Rh Negatif, `5` B Rh Pozitif, `6` B Rh Negatif, `7` 0 Rh Pozitif, `8` 0 Rh Negatif, `9` Bilinmiyor | Obstetric visits only. |
+| `dadBlood` | Baba Kan Grubu | same list | Obstetric visits only. |
+
+Never present in the JSON at all: the treatment note (`349_TC`), the next-visit plan fields, the surgery proposal
+(`6000143_LS`), the approving doctor and the approval tick (`chbOnay`), and every hidden field of the form. They
+are the doctor's decisions or belong to the hospital system.
+
+Required by the form on approval and left to the doctor when the booth could not fill them: listed in
+`_onvizit.unfilled_required`. `337_TC` is always in that list.
+
+### 10.3 `diagnosisPopup_TaniEkle` and `_onvizit`
+
+The booth never writes a diagnosis row: `rows` is always empty and `hdnPatientDiagnosisCode` is always `""`.
+Suggestions are in `_onvizit.icd_suggestions` (section 11) for the doctor to accept or ignore.
+
+Keys under `_onvizit` are ours; a form filler ignores them.
+
+| Key | Meaning |
+| --- | --- |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. |
+| `icd_suggestions` | Section 11. |
+| `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
+| `sources` | For a filled field: the booth item it came from and how (`answered`, `told_confirmed`, `derived`, `model`). |
+| `note` | How the complaint and story text were produced: `model`, `mixed` or `template`, with the prompt tag and run id. No model identifier. |
+| `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
+| `unconfirmed_told`, `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
+| `respondent` | Who answered (the patient or someone with them). |
+| `approval` | Whether the patient approved the story, when, and the story hash. |
+| `used_previous_context` | Whether `previous_context` was present at session start. |
+| `written_at`, `pack` | Time of writing and the pack that was used. |
+
+<!-- example: previsit-content.schema.json -->
+```json
+{
+  "schema": "onvizit.previsit/1",
+  "form_map_version": "muayene-1",
+  "frmnewcomplaint": {
+    "complaintdefination": "3 gündür eforla gelen göğüs ağrısı",
+    "checkIsSecretComplaint": "",
+    "calcDate": "3",
+    "chkTime": "G",
+    "dtStartTime": "16.12.2026",
+    "9900_TC": "Şikâyet ve seyir: 47 yaşında kadın hasta, 3 gün önce başlayan, merdiven çıkarken ortaya çıkan ve dinlenince geçen sıkıştırıcı göğüs ağrısı tarif ediyor. Ağrı sol kola yayılıyor. Şiddeti şu an 6/10.\nEşlik eden belirtiler: Eforla nefes darlığı var. Soğuk terleme ve bayılma yok.\nÖzgeçmiş: Hipertansiyon (hasta beyanı). Diyabet yok.\nİlaçlar: Ramipril (hasta beyanı).\nAlerjiler: Penisilin (hasta beyanı).\nSoygeçmiş: Babada kalp krizi.\nAlışkanlıklar: Sigara kullanıyor.\nBeyan edilen ölçümler: Boy 165 cm, kilo 72 kg (beyan)."
+  },
+  "ExaminationNoteForm": {
+    "281008_LS": "",
+    "633_LS": "1",
+    "4229_LS": "6",
+    "4232_LS": "1",
+    "4231_LM": ["5", "9"],
+    "4231_LM_D": "",
+    "4233_LM": ["11", "6"],
+    "6000110_LS": "1",
+    "201870_TC": "",
+    "201871_LS": "",
+    "8317_LS": "",
+    "5432_LS": "",
+    "8319_LS": "",
+    "4552_LS": "",
+    "2663_TC": "",
+    "300188_LS": "",
+    "47_TC": "",
+    "4225_LS": "",
+    "6533_TC": "",
+    "5997_TC": "",
+    "49_TC": "",
+    "174_TC": "",
+    "4328_LS": "",
+    "173_TC": "",
+    "354_TC": "",
+    "51_TC": "",
+    "209_TC": "",
+    "6000040_LS": "",
+    "201478_TC": "",
+    "337_TC": ""
+  },
+  "other": {"momBlood": "", "dadBlood": ""},
+  "diagnosisPopup_TaniEkle": {"icdVersion": "11", "rows": [], "hdnPatientDiagnosisCode": ""},
+  "_onvizit": {
+    "red": {"value": false, "at": null, "sources": []},
+    "icd_suggestions": {"status": "disabled", "kind": "suggestion", "items": []},
+    "unfilled_required": ["337_TC", "281008_LS"],
+    "sources": {
+      "633_LS": {"item": "pain_present", "status": "answered"},
+      "4231_LM": {"item": "pain_sites", "status": "answered"},
+      "6000110_LS": {"item": "diabetes", "status": "answered"},
+      "calcDate": {"item": "onset_days_count", "status": "answered"},
+      "complaintdefination": {"item": "chief_complaint", "status": "model"}
+    },
+    "note": {"mode": "model", "prompt": "note.v1", "run_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0e"},
+    "followups": [
+      {
+        "id": "fu-1",
+        "text": "Kullandığınız tansiyon ilacının adını söyleyebilir misiniz?",
+        "text_sha256": "6b1f0c2d3e4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4",
+        "fact_ids": ["hypertension", "current_medicines"],
+        "answer": "Ramipril kullanıyorum.",
+        "asked_at": "2026-12-19T09:31:20+03:00",
+        "validator": "followup-guard.v1"
+      }
+    ],
+    "unconfirmed_told": [],
+    "notable_findings": [],
+    "context_discrepancies": [],
+    "narrative_verbatim": ["Üç gündür merdiven çıkarken göğsüm sıkışıyor."],
+    "respondent": {"kind": "patient"},
+    "approval": {
+      "story_approved": true,
+      "approved_at": "2026-12-19T09:40:55+03:00",
+      "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708"
+    },
+    "used_previous_context": true,
+    "written_at": "2026-12-19T09:41:10+03:00",
+    "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"}
+  }
+}
+```
+
+A red row looks the same except for the column and this block:
+`"red": {"value": true, "at": "<time>", "sources": [{"kind": "rule", "rule_id": "<signed rule id>", "at": "<time>"}]}`.
+Nothing else in the row, the interview or the patient's screen changes.
+
+## 11 ICD suggestion block
+
+`_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, never shown to the patient
+and never in the patient story, a log line, a metric label or a trace.
+
+<!-- example: icd-suggestions.schema.json -->
+```json
+{
+  "status": "ok",
+  "kind": "suggestion",
+  "tables": {"icd10": "ICD-10 2019", "icd11": "ICD-11 MMS 2024-01"},
+  "council": {
+    "seats": 3,
+    "answered": 3,
+    "quorum": 2,
+    "run_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0f",
+    "tally": [
+      {"system": "icd10", "code": "R07.4", "votes": 3, "verified": true},
+      {"system": "icd11", "code": "MD30.Z", "votes": 2, "verified": true},
+      {"system": "icd10", "code": "I10", "votes": 2, "verified": true}
+    ]
+  },
+  "items": [
+    {
+      "icd10": {"code": "R07.4", "title": "Göğüs ağrısı, tanımlanmamış"},
+      "icd11": {"code": "MD30.Z", "title": "Göğüs ağrısı, tanımlanmamış"},
+      "mapped": true,
+      "group": "symptom",
+      "level": "leaf",
+      "side": "",
+      "fact_ids": ["main_complaint", "cp_trigger", "cp_radiation"]
+    },
+    {
+      "icd10": {"code": "I10", "title": "Esansiyel (primer) hipertansiyon"},
+      "icd11": null,
+      "mapped": false,
+      "group": "stated_condition",
+      "level": "leaf",
+      "side": "",
+      "fact_ids": ["hypertension"]
+    }
+  ]
+}
+```
+
+- `status`: `ok`; `unavailable` (fewer than half the seats answered, or the tables are missing); `disabled`
+  (`icd.enabled` is false). For the last two `items` is empty and `tables` and `council` may be absent. There is
+  no template fallback: no suggestion is the safe default.
+- `kind` is always `suggestion`. The page marks every item "Öneri: hekim onayı gerekir".
+- `items`: at most `icd.max_suggestions` per code system. An item pairs an ICD-10 and an ICD-11 code when the
+  shipped map links them (`mapped: true`); otherwise it carries one code and the other is null.
+- `group`: `symptom` (sign and symptom codes for this visit) or `stated_condition` (a condition the patient
+  said they have). A stated past condition is never offered as this visit's diagnosis.
+- `level`: `leaf`, or `category` when only the less specific code reached quorum.
+- `side`: `""`, `Sağ`, `Sol` or `Bilateral`. Filled only when the code needs a side and the answers give one; a
+  code that needs a side with none known is dropped.
+- `title` always comes from the shipped table, never from the model. A code that is not in the table, or whose
+  model title does not match the table title, is dropped and never repaired.
+- `fact_ids` are confirmed facts of this visit, at least one. Nothing from the previous-visit context alone, and
+  no suggestion when fewer than three confirmed complaint facts exist.
+- `council.tally` is for audit only. No confidence, score or band is stored for display.
+- The example codes and titles illustrate the shape; real values come from the tables the owner supplies.
+
+To accept a suggestion the doctor's side adds a form row with the ICD-10 code, type `F` (Ön tanı), the side when
+given, and appends `"<code>, "` to `hdnPatientDiagnosisCode`. The form refuses a row without an ICD-10 code, so
+an item whose `icd10` is null cannot become a row until the doctor picks a counterpart.
+
+## 12 Changing this document
+
+- A shape changes here first, with its schema and example in the same change; the code follows.
+- Every JSON example carries the comment line naming its schema, and every schema has at least one example.
+- No real address, host name, person, TC or secret is written here. Addresses are loopback examples.
+- The medical officer reviews changes to sections 4.2, 10 and 11; the watchdog reviews sections 3, 5 and 8.

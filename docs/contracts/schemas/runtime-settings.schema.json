@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/runtime-settings.schema.json",
+  "title": "Runtime settings: every key with its bounds",
+  "type": "object",
+  "properties": {
+    "access.public_host": {
+      "type": "string",
+      "maxLength": 253,
+      "default": ""
+    },
+    "access.scheme": {
+      "enum": [
+        "https",
+        "http"
+      ],
+      "default": "https"
+    },
+    "access.booth_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 8443
+    },
+    "access.admin_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 8444
+    },
+    "database.host": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "default": "127.0.0.1"
+    },
+    "database.port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 5432
+    },
+    "database.name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+      "default": "onvizit"
+    },
+    "database.user": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
+      "default": "onvizit"
+    },
+    "model.base_url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": "http://127.0.0.1:8790"
+    },
+    "model.api_style": {
+      "enum": [
+        "responses",
+        "chat_completions"
+      ],
+      "default": "responses"
+    },
+    "model.name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "default": "local-model"
+    },
+    "model.max_parallel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256,
+      "default": 64
+    },
+    "model.background_reserve": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "default": 16
+    },
+    "model.timeout_ms.interactive": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 60000,
+      "default": 8000
+    },
+    "model.timeout_ms.background": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 20000
+    },
+    "model.retries.interactive": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 1
+    },
+    "model.retries.background": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 2
+    },
+    "model.queue_timeout_ms.interactive": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000,
+      "default": 1500
+    },
+    "model.queue_timeout_ms.background": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000,
+      "default": 30000
+    },
+    "model.breaker.failures": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 5
+    },
+    "model.breaker.open_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "default": 15
+    },
+    "stt.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ],
+      "default": "fake"
+    },
+    "stt.url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "stt.mode": {
+      "enum": [
+        "buffered",
+        "streaming"
+      ],
+      "default": "buffered"
+    },
+    "stt.timeout_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 30000,
+      "default": 8000
+    },
+    "stt.silence_commit_ms": {
+      "type": "integer",
+      "minimum": 300,
+      "maximum": 2000,
+      "default": 700
+    },
+    "tts.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ],
+      "default": "fake"
+    },
+    "tts.url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "tts.voice": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "default": "default"
+    },
+    "tts.format": {
+      "enum": [
+        "mp3",
+        "wav"
+      ],
+      "default": "mp3"
+    },
+    "tts.timeout_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 30000,
+      "default": 4000
+    },
+    "tts.live_deadline_ms": {
+      "type": "integer",
+      "minimum": 300,
+      "maximum": 10000,
+      "default": 2500
+    },
+    "voice.rate_default": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0,
+      "default": 1.2
+    },
+    "voice.rate_min": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0,
+      "default": 0.8
+    },
+    "voice.rate_max": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0,
+      "default": 1.6
+    },
+    "voice.rate_step": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.25,
+      "default": 0.1
+    },
+    "voice.barge_in": {
+      "type": "boolean",
+      "default": true
+    },
+    "appointments.adapter": {
+      "enum": [
+        "fake",
+        "http"
+      ],
+      "default": "fake"
+    },
+    "appointments.url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "appointments.timeout_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 30000,
+      "default": 5000
+    },
+    "appointments.field_map": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "maxProperties": 64,
+      "default": {}
+    },
+    "lookup.ticket_ttl_s": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 3600,
+      "default": 600
+    },
+    "lookup.rate_per_kiosk_per_min": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5
+    },
+    "lookup.rate_per_kiosk_per_hour": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 60
+    },
+    "lookup.rate_global_per_min": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 120
+    },
+    "previsit.retention_days": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 30,
+      "maximum": 36500,
+      "default": null
+    },
+    "followup.enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "followup.max_per_session": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 3
+    },
+    "followup.deadline_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 10000,
+      "default": 2500
+    },
+    "icd.enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "icd.seats": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 9,
+      "default": 3
+    },
+    "icd.quorum": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 9,
+      "default": 2
+    },
+    "icd.max_suggestions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 3
+    },
+    "guard.judge_votes": {
+      "enum": [
+        0,
+        3,
+        5
+      ],
+      "default": 3
+    },
+    "research.enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "research.retention_days": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 3650,
+      "default": null
+    },
+    "mascot.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "mascot.generator_url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    }
+  },
+  "additionalProperties": false
+}

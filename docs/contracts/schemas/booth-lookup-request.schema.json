@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/booth-lookup-request.schema.json",
+  "title": "POST /booth/lookup request",
+  "type": "object",
+  "properties": {
+    "tc": {
+      "type": "string",
+      "pattern": "^[0-9]{11}$"
+    }
+  },
+  "required": [
+    "tc"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/icd-suggestions.schema.json",
+  "title": "_onvizit.icd_suggestions",
+  "type": "object",
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "unavailable",
+        "disabled"
+      ]
+    },
+    "kind": {
+      "const": "suggestion"
+    },
+    "tables": {
+      "type": "object",
+      "properties": {
+        "icd10": {
+          "type": "string",
+          "minLength": 1
+        },
+        "icd11": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "icd10",
+        "icd11"
+      ],
+      "additionalProperties": false
+    },
+    "council": {
+      "type": "object",
+      "properties": {
+        "seats": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 9
+        },
+        "answered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "quorum": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 9
+        },
+        "run_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "tally": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "system": {
+                "enum": [
+                  "icd10",
+                  "icd11"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "votes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "system",
+              "verified",
+              "votes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "answered",
+        "quorum",
+        "run_id",
+        "seats",
+        "tally"
+      ],
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "icd10": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][0-9]{2}(\\.[0-9A-Z]{1,2})?$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "code",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "icd11": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Z][0-9A-Z.&/]{2,}$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "code",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "mapped": {
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "symptom",
+              "stated_condition"
+            ]
+          },
+          "level": {
+            "enum": [
+              "leaf",
+              "category"
+            ]
+          },
+          "side": {
+            "enum": [
+              "",
+              "Sağ",
+              "Sol",
+              "Bilateral"
+            ]
+          },
+          "fact_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "fact_ids",
+          "group",
+          "icd10",
+          "icd11",
+          "level",
+          "mapped",
+          "side"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "icd10": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "properties": {
+              "icd11": {
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "status",
+    "kind",
+    "items"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "status": {
+        "enum": [
+          "unavailable",
+          "disabled"
+        ]
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "items": {
+        "maxItems": 0
+      }
+    }
+  },
+  "else": {
+    "required": [
+      "status",
+      "kind",
+      "items",
+      "tables",
+      "council"
+    ]
+  }
+}

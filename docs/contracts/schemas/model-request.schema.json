@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/model-request.schema.json",
+  "title": "Model endpoint: POST /v1/responses request",
+  "type": "object",
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instructions": {
+      "type": "string"
+    },
+    "input": {
+      "type": "string"
+    },
+    "max_output_tokens": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "temperature": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "json_schema"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "schema": {
+              "type": "object"
+            },
+            "strict": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "schema"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "format"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "model",
+    "instructions",
+    "input"
+  ],
+  "additionalProperties": false
+}

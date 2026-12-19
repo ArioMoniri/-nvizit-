@@ -59,6 +59,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - `docs/legal/compliance-review-2026-12.md`: technical compliance review for the hospital's lawyer and data
   protection officer (KVKK, cross-border transfer, Ministry of Health, research, e-signature, medical device,
   audit and accessibility), with open actions by role. Not legal advice and not a sign-off.
+- **On-prem contracts v1 (RB-02).** `docs/contracts/onprem-v1.md` is the one contracts document for the pod
+  rebuild after the owner decisions of 2026-12-19: the pre-visit table with plain columns (unique per TC and
+  appointment, revision history, reader and context-writer roles, SQL for the owner's service), the appointment
+  lookup adapter and its fake, the Responses-style model endpoint (timeouts, up to 256 parallel), the STT and TTS
+  adapters with the 1.2 default speaking rate, the runtime settings keys edited from the admin panel, ports and
+  printed access links, the form JSON keyed by field ids, and the ICD suggestion block. JSON Schemas are in
+  `docs/contracts/schemas/`; `packages/clinical-schemas/tests/test_onprem_contract_doc.py` validates every JSON
+  example in the document against them (dev dependency `jsonschema`). Documents and one test only.
 
 ### Changed
 
