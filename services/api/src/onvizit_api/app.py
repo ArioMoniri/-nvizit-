@@ -19,7 +19,9 @@ from onvizit_obs import (
 
 from onvizit_api import __version__, errors_i18n
 from onvizit_api.ai_readiness import AiReadiness
+from onvizit_api.appointments import build_lookup
 from onvizit_api.auth import TokenValidator
+from onvizit_api.booth_lookup import LookupService
 from onvizit_api.checkpoints import CheckpointJob
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
@@ -189,10 +191,12 @@ def create_app(
         lane_timeout_ms=settings.lane_timeout_ms,
     )
     pii_keys = key_provider or build_key_provider(settings, openbao)
+    sessionmaker = make_sessionmaker(db_engine)
     services = Services(
         settings=settings,
         db_engine=db_engine,
-        sessionmaker=make_sessionmaker(db_engine),
+        sessionmaker=sessionmaker,
+        lookup=LookupService(sessionmaker, settings, build_lookup(settings, http)),
         engine=engine,
         registry=registry,
         vault=PiiVault(pii_keys),
@@ -273,7 +277,9 @@ def create_app(
 
     @app.get("/healthz/profile", tags=["health"])
     async def healthz_profile() -> dict[str, str]:
-        return runtime_profile(settings)
+        # Plus the appointment service: which adapter answers (never its address) and how its last
+        # call ended, so a wrong key or a wrong field map shows here as a configuration fault.
+        return {**runtime_profile(settings), **services.lookup.status()}
 
     if settings.local_accounts:
         # The guard passes everyone unless booth_require_device_token is on.

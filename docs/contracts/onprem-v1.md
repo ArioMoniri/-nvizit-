@@ -447,6 +447,16 @@ Canonical `200` response, with one or several appointments for that date:
   change and at most one mapping function. Unmapped fields are kept under `identifiers.extra`.
 - The service does not carry the previous-visit context. The owner's side writes that with SQL (section 3.5).
 
+Field map keys (`onvizit_api.appointments.CANONICAL_FIELDS`): `patient.first_name`, `patient.last_name`,
+`patient.sex`, `patient.age_years`, `patient.birth_date`, `patient.patient_id`, `appointments` (where the list
+is), and inside each list element `appointments[].appointment_id`, `appointments[].date`, `appointments[].time`,
+`appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
+`appointments[].department.name`, `appointments[].department.code`, `appointments[].doctor.name`,
+`appointments[].doctor.id` and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
+`DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
+`onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
+
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
 | found | `200` with one or more appointments | `LookupResult` |
@@ -531,8 +541,24 @@ traced or used as a metric label, and never placed in a URL.
 {"error": {"code": "lookup_no_result", "message_tr": "Randevunuzu bulamadık. Lütfen danışmaya başvurun.", "retryable": false}}
 ```
 
-Each lookup writes one `data_access` audit row with the kiosk and the outcome, never the TC. Staff-started
+Each lookup writes one `data_access` audit row (`appointment.lookup`) with the kiosk and the outcome (`found`,
+`no_match`, `unavailable`, `unauthorized`, `bad_response`, `not_configured`), never the TC. Staff-started
 sessions stay as the fallback when the service is down.
+
+The routes sit under the API prefix: `POST /api/v1/booth/lookup`. Every attempt of a kiosk counts towards its
+limits, a refused number included; an attempt answered `429` (with `Retry-After`) does not, reaches neither
+the service nor the audit, and is counted in the `onvizit_api_appointment_lookups` metric only. A kiosk is the
+enrolled device when device tokens are on, else the source address.
+
+`POST /api/v1/booth/lookup/{lookup_id}/reject` is "this is not me" on the verification screen: the ticket is
+deleted, nothing else is created, and one `appointment.lookup_rejected` audit row is written. The answer is
+`204` whether or not that kiosk had such a ticket.
+
+`GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
+server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
+with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
+`not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
+routes answer the same way without reading or writing anything, so today's deployment is unchanged.
 
 ## 6 Model endpoint
 

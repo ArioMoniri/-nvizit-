@@ -122,3 +122,8 @@ OPENBAO_TOKEN_TTL = Gauge(
     "onvizit_api_openbao_token_ttl_seconds",
     "Remaining TTL of the OpenBao service token at the last renew or lookup",
 )
+
+# Appointment lookups by outcome (a closed set of codes; never an identity number or a kiosk).
+APPOINTMENT_LOOKUPS = Counter(
+    "onvizit_api_appointment_lookups", "Booth appointment lookups by outcome", ["outcome"]
+)
