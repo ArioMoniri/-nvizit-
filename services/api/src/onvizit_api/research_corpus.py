@@ -195,6 +195,7 @@ def view(corpus: Corpus, settings: Settings, today: date) -> dict[str, Any]:
         "research_available": settings.research_available,
         "ethics_approval_ref_set": bool(settings.ethics_approval_ref),
         "retention_days": settings.research_retention_days,
+        "batch_max_records": settings.research_batch_max_records,
         "active_consents": corpus.active_consents,
         "totals": {
             "records": len(rows),

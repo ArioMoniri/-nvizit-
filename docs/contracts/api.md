@@ -1216,6 +1216,10 @@ The pre-visit summary is sent nowhere: there is no clinician app, hospital (HIS)
   `GET /ops/v1/research/{research_id}/transcript` and `GET /ops/v1/research/{research_id}/audio/{n|passage}`
   (`platform_operator` only, the admin role: owner decision 2026-12-14, there is no researcher role; audio is
   `audio/mpeg`, `Cache-Control: no-store`).
+  `POST /ops/v1/research/batch` `{research_ids}` or `{date_from, date_to}` (`platform_operator` only): the batch
+  download of `POST /internal/ops/research/batch`, passed through as it arrives (`application/zip`,
+  `Cache-Control: no-store`); the API's refusals keep their code and message. ops-web forwards it at
+  `/bff/ops/research/batch` with a 15-minute limit instead of the 15 s of a dataset.
 - `GET /ops/v1/health` → `{ window_start, counts: {ok, warning, error, unknown}, components: [{id, name_tr, state:
   ok|warning|error|unknown, reason_tr, since, since_exact, action_tr, alerts: [rule names]}] }` (blackbox probes,
   scrape targets and firing alerts, last 24 h; `since_exact: false` = "at least since").
@@ -1266,7 +1270,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   content_reviewer, everything else by platform_operator only. `403 four_eyes_same_user|four_eyes_same_authenticator`,
   `410 action_expired`.
 - `GET /internal/ops/research` (ops user JWT required, any ops role; audited
-  `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days,
+  `research.corpus_viewed`) → enveloped `{research_available, ethics_approval_ref_set, retention_days, batch_max_records,
   active_consents, totals: {records, with_audio, with_passage}, by_day, by_language, by_department, items:
   [{research_id, created_at, language, department, terms_version, status, anonymisation: {version,
   text_redactions: {rule: count}, voice}, audio_clips, passage, retention_due}], errors: [{code, research_id?}]}`.
@@ -1277,6 +1281,29 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
 - `GET /internal/ops/research/{id}/transcript` and `GET /internal/ops/research/{id}/audio/{n|passage}`
   (`platform_operator` only; `404`, `409 research_consent_unverified`): the anonymised transcript (passed through the
   anonymiser again) and one voice-converted clip; audited `research.transcript_viewed` / `research.audio_played`.
+- `POST /internal/ops/research/batch` `{research_ids: [uuid, ...]}` or `{date_from, date_to}` (`YYYY-MM-DD`, both,
+  inclusive, by the record's date; never both forms) → `200 application/zip`, streamed, `Content-Disposition:
+  attachment; filename="onvizit-arastirma-YYYYMMDD-HHMMSS.zip"`. The access rule of a single read
+  (`platform_operator` only; `404` for an unknown id; `409 research_consent_unverified` while the consent check
+  fails or a chosen record has an error; a date range skips records with an error or still being built, as the
+  listing does). `422 research_batch_empty` (nothing chosen, or no record in the range), `413
+  research_batch_too_large` above `ONVIZIT_RESEARCH_BATCH_MAX_RECORDS` (default 200; the listing gives it as
+  `batch_max_records`; the message says the limit and the number chosen). One `research.batch_downloaded` entry
+  in `data_access.v1` per download, written before the first byte: `{mode: "ids"|"date_range", date_from?,
+  date_to?, records, audio_clips, included: [{research_id, clips: ["001", ..., "passage"], transcript: true}]}`.
+  Archive, records oldest first, `manifest.json` last:
+  `records/{research_id}/transcript.json` (`{schema: "onvizit.research_transcript.v1", research_id, created_at,
+  language, chunks: [{index, kind: "narrative"|"free_text_answer"|"summary", item_id?, text}]}`, the single read's
+  transcript, passed through the anonymiser again), `records/{research_id}/transcript.txt` (the same chunks as
+  text), `records/{research_id}/audio/NNN.mp3`, `records/{research_id}/passage/audio.mp3` (voice-converted only)
+  and `manifest.json` `{schema: "onvizit.research_batch.v1", generated_at, selection, totals: {records,
+  audio_files, bytes}, records: [{research_id, created_at, language, department, terms_version, anonymisation,
+  files: [{path, kind: "transcript_json"|"transcript_text"|"audio"|"passage_audio", bytes, sha256,
+  duration_ms}]}], omitted: [{research_id, reason: "record_gone"}]}`. `duration_ms` is read from the clip's MP3
+  frames (the passage falls back to the length the booth recorded; `null` when unknown and for text). No name,
+  identity or protocol number, session or staff user appears in a file name or the manifest. A record whose
+  files are gone when its turn comes (withdrawn after the audit entry was written) is left out whole and listed
+  in `omitted`. Works on every storage backend (S3, folder, sealed folder of the on-prem profile).
 - `POST /internal/ops/audit` `{action: "area.verb", target}` (any ops role) → `201 {id, hash}` in `admin_audit.v1`.
 - Also: `funnel`, `durations`, `red`, `medlog?range&lane&run_id`, `data-access`, `chains` (`?range=day|week|month|6m`,
   enveloped).

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
+from fastapi.responses import StreamingResponse
 from onvizit_obs import SafeError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from onvizit_api import (
     audit,
@@ -17,6 +18,7 @@ from onvizit_api import (
     medlog,
     ops_control,
     ops_service,
+    research_batch,
     research_corpus,
     settings_store,
 )
@@ -365,6 +367,105 @@ async def ops_research_audio(research_id: uuid.UUID, clip: str, request: Request
             db, who, "research.audio_played", "research_record", str(research_id), {"clip": label}
         )
     return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+class ResearchBatchBody(BaseModel):
+    """Either ``research_ids`` or both dates. The list bound only keeps the request small; the
+    operator-facing limit is ``research_batch_max_records``."""
+
+    research_ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
+    date_from: date | None = None
+    date_to: date | None = None
+
+
+def _batch_selection(body: ResearchBatchBody) -> research_batch.Selection:
+    has_range = body.date_from is not None or body.date_to is not None
+    if body.research_ids and has_range:
+        raise SafeError(
+            "validation_error",
+            "Kayıt listesi ya da tarih aralığı verin; ikisi birlikte olmaz.",
+            status_code=422,
+        )
+    if body.research_ids:
+        return research_batch.Selection("ids", requested=len(set(body.research_ids)))
+    if not has_range:
+        raise SafeError(
+            "research_batch_empty",
+            "İndirilecek kayıt seçilmedi. Kayıt seçin ya da tarih aralığı verin.",
+            status_code=422,
+        )
+    if body.date_from is None or body.date_to is None or body.date_from > body.date_to:
+        raise SafeError(
+            "validation_error", "Tarih aralığının başlangıcı ve bitişi sırasıyla verilmeli.", status_code=422
+        )
+    return research_batch.Selection("date_range", date_from=body.date_from, date_to=body.date_to)
+
+
+@router.post("/ops/research/batch")
+async def ops_research_batch(body: ResearchBatchBody, request: Request) -> StreamingResponse:
+    """Many records as one ZIP archive (voice-converted clips, anonymised transcript chunks, manifest).
+    The access rule of a single read; one ``research.batch_downloaded`` entry lists what is included."""
+    require_internal(request, "ops")
+    who = await principal(request, "ops", *RESEARCH_READER)
+    selection = _batch_selection(body)
+    svc = services(request)
+    now = utcnow()
+    limit = svc.settings.research_batch_max_records
+    async with tx(request) as db:
+        corpus = await research_corpus.load(db, svc.storage, now.date())
+        unverified = SafeError(
+            "research_consent_unverified",
+            "Araştırma onayı doğrulanamayan kayıt var; toplu indirme yapılamaz.",
+            status_code=409,
+        )
+        if corpus.blocked:
+            raise unverified
+        if selection.mode == "ids":
+            found = [research_corpus.readable(corpus, rid) for rid in dict.fromkeys(body.research_ids or [])]
+            if any(item is None for item in found):
+                raise SafeError("not_found", "Seçilen kayıtlardan biri bulunamadı.", status_code=404)
+            if any(item is False for item in found):
+                raise unverified
+            items = [item for item in found if isinstance(item, research_corpus.Item)]
+        else:
+            # as in the listing: a record with an error, or still being built, is not served
+            items = [
+                item
+                for item in corpus.items
+                if not item.errors
+                and item.record is not None
+                and body.date_from <= item.row.created_at <= body.date_to  # type: ignore[operator]
+            ]
+        rows = sorted((item.row for item in items), key=lambda r: (r.created_at, str(r.research_id)))
+        if not rows:
+            raise SafeError(
+                "research_batch_empty", "Seçilen aralıkta indirilebilecek kayıt yok.", status_code=422
+            )
+        if len(rows) > limit:
+            raise SafeError(
+                "research_batch_too_large",
+                f"Tek seferde en çok {limit} kayıt indirilebilir; seçiminizde {len(rows)} kayıt var. "
+                "Seçimi ya da tarih aralığını daraltın.",
+                status_code=413,
+            )
+        included = research_batch.included(rows)
+        details: dict[str, Any] = {"mode": selection.mode}
+        if selection.mode == "date_range":
+            details |= {k: v for k, v in selection.as_dict().items() if k != "mode"}
+        details |= {
+            "records": len(rows),
+            "audio_clips": sum(len(i["clips"]) for i in included),
+            "included": included,
+        }
+        await _research_audit(db, who, "research.batch_downloaded", "research_corpus", "research", details)
+        for row in rows:
+            db.expunge(row)  # read after the transaction, while the archive is written
+    name = f"onvizit-arastirma-{now:%Y%m%d-%H%M%S}.zip"
+    return StreamingResponse(
+        research_batch.stream(svc.storage, rows, selection, now),
+        media_type="application/zip",
+        headers={"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.post("/ops/audit", status_code=201)

@@ -234,6 +234,9 @@ class Settings(BaseSettings):
     # ``previsit.retention_days``). Unset: rows are kept, as the owner asked, and nothing is removed. Set:
     # ``onvizit-admin previsit retention`` blanks the older rows the way an erasure does.
     previsit_retention_days: int | None = Field(default=None, ge=30, le=36500)
+    # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
+    # selection is refused with a message that says the limit; the operator narrows the date range.
+    research_batch_max_records: int = Field(default=200, ge=1, le=5000)
     # Years a signed care record is kept (ONVIZIT_RECORD_RETENTION_YEARS), as set by the hospital's
     # retention and destruction policy. Shown to staff as the record's due date; signed documents and
     # the consent ledger are append-only, so destruction is a manual, recorded procedure.
