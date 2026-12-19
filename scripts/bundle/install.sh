@@ -227,6 +227,8 @@ switch_link() { # switch_link NAME TARGET: atomic replacement of a symlink
   mv -Tf "$PREFIX/.$1.new" "$PREFIX/$1"
 }
 
+# The inner script expands its own $1/$2 (passed as arguments), so single quotes are intended.
+# shellcheck disable=SC2016
 tcp_open() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; }
 
 dsn_host_port() { # prints "HOST PORT" of a postgresql:// address
