@@ -600,6 +600,8 @@ _SPECS = (
         API,
         {"type": "boolean", "default": False},
     ),
+    # Owner decision 69: research recordings are kept for 10 years. Capture itself stays off by default:
+    # the legal basis is the hospital's to state.
     _spec(
         "research.retention_days",
         "integer or null",
@@ -607,7 +609,7 @@ _SPECS = (
         "Settings › Features",
         "live",
         API,
-        {"type": ["integer", "null"], "minimum": 1, "maximum": 3650, "default": None},
+        {"type": ["integer", "null"], "minimum": 1, "maximum": 3650, "default": 3650},
     ),
     _spec(
         "mascot.enabled",
