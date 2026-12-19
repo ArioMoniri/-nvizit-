@@ -16,6 +16,7 @@ from conftest import REPO_PACKS
 from onvizit_protocols import PackRegistry, form_map, previsit, previsit_html
 from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.form_maps import FormMapRegistry
+from onvizit_protocols.story import cut_words, note_text, sheet_lines
 
 FIXTURES = Path(__file__).parent / "fixtures"
 VISIT = date(2026, 12, 19)
@@ -97,7 +98,12 @@ class Output:
         localized = packs().localized(department, language) if language != "tr" else None
         self.sheets = previsit.sheets(self.pack, self.answers, active=self.answers, localized=localized)
         self.inputs = previsit.build_inputs(self.answers)
-        complaint, story, stated = previsit.template_note(self.sheets.note)
+        # the two texts from the signed templates alone, as a session without a model writes them
+        lines = sheet_lines(self.sheets.note)
+        said = next((f["value_tr"] for f in self.sheets.note["facts"] if f["id"] == "chief_complaint"), "")
+        complaint = cut_words(said, 200).rstrip(".")
+        story = note_text((line["step"], line["text"]) for line in lines)
+        stated = {item for line in lines for item in line["fact_ids"]}
         self.build = form_map.build_form(
             self.inputs.values,
             visit_date=VISIT,

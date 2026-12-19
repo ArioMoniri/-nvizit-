@@ -7,7 +7,7 @@ The steps, in order:
 1. :func:`sheets`: the confirmed answers as two fact sheets. The doctor's note is always built from
    the Turkish pack text, whatever language the session ran in; the patient's story is in the
    session's language.
-2. the two texts are written from the sheets (the model lanes, or :func:`template_note`);
+2. the two texts are written from the sheets (the model lanes, or the signed templates alone);
 3. ``form_map.build_form`` with the department's map (``form_maps.FormMapRegistry.select``), told by
    :func:`build_inputs` how each answer was confirmed and what the patient said for an "other" answer;
 4. :func:`content`: the form JSON with the ``_onvizit`` block: red and why, the pack, the language,
@@ -28,12 +28,11 @@ from . import form_map
 from .compiler import CompiledPack
 from .form_map import EXTRAS_KEY, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
-from .story import NOTE_HEADINGS, cut_words, fact_sheet, note_text, sheet_lines
+from .story import NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary
 from .triage import evaluate_predicate, matched_items
 
 __all__ = [
-    "COMPLAINT_ITEM",
     "Inputs",
     "Sheets",
     "build_inputs",
@@ -41,11 +40,8 @@ __all__ = [
     "problems",
     "red_sources",
     "sheets",
-    "template_note",
 ]
 
-COMPLAINT_ITEM = "chief_complaint"
-MAX_COMPLAINT = 200
 #: Option codes that mean "something else", for which the patient's own words are kept.
 _OTHER_CODES = frozenset({"diger", "other"})
 #: Eleven digits in a row not starting with zero: the shape of an identity number.
@@ -120,16 +116,6 @@ def sheets(
         story=fact_sheet(pack, patient, answers, language, voice="patient", localized=localized, lists=lists),
         rows=staff,
     )
-
-
-def template_note(sheet: Mapping[str, Any]) -> tuple[str, str, frozenset[str]]:
-    """The note from the signed templates alone: the complaint, the story field and the facts the
-    story states. What a session falls back to when no model text holds."""
-    lines = sheet_lines(sheet)
-    fact = next((f for f in sheet["facts"] if f["id"] == COMPLAINT_ITEM), None)
-    complaint = cut_words(str(fact["value_tr"]), MAX_COMPLAINT).rstrip(".") if fact else ""
-    story = note_text((line["step"], line["text"]) for line in lines)
-    return complaint, story, frozenset(i for line in lines for i in line["fact_ids"])
 
 
 @dataclass(frozen=True)

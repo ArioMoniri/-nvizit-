@@ -55,11 +55,6 @@ def text_key(kind: str, sheet: dict[str, Any]) -> str:
     return hash_obj({"kind": kind, "facts": sheet["facts"], "templates": sheet["templates"]})
 
 
-def _lines(sheet: dict[str, Any]) -> list[dict[str, Any]]:
-    """The signed template sentences, plus the generic signed "<label>: <value>." for a fact none states."""
-    return sheet_lines(sheet)
-
-
 def _polarity(sheet: dict[str, Any], sentences: list[dict[str, Any]]) -> list[list[str]]:
     polarity = {f["id"]: f["polarity"] for f in sheet["facts"]}
     return [list(p) for p in sorted({(i, polarity[i]) for s in sentences for i in s["fact_ids"]})]
@@ -79,7 +74,7 @@ def local_template(
             ),
             "step": line["step"],
         }
-        for n, line in enumerate(_lines(sheet), start=1)
+        for n, line in enumerate(sheet_lines(sheet), start=1)
     ]
     run_id = str(uuid7())
     out: dict[str, Any] = {
@@ -142,7 +137,7 @@ def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
     if not isinstance(sentences, list) or not sentences:
         return False
     facts = {f["id"]: f for f in sheet["facts"]}
-    signed = {(tuple(t["fact_ids"]), t["text"]) for t in _lines(sheet)}
+    signed = {(tuple(t["fact_ids"]), t["text"]) for t in sheet_lines(sheet)}
     for n, s in enumerate(sentences, start=1):
         if not _line_ok(s, facts, 12000) or not s["fact_ids"] or s.get("n") != n:
             return False
