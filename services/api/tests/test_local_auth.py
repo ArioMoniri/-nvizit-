@@ -690,13 +690,16 @@ def test_0009_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
         rows = asyncio.run(_rows(raw_dsn, "SELECT tablename FROM pg_tables WHERE schemaname='public'"))
         return {r["tablename"] for r in rows}
 
+    head = tables()
+    cfg = alembic_config(db_url)
+    # Later revisions (0011 on) add tables of their own; this test is about 0009 alone.
+    command.downgrade(cfg, "0010")
     before = tables()
     assert new <= before
-    cfg = alembic_config(db_url)
-    command.downgrade(cfg, "0008")  # the parent of 0009; later revisions add no tables
+    command.downgrade(cfg, "0008")  # the parent of 0009; 0010 adds no tables
     assert tables() == before - new
     command.upgrade(cfg, "head")
-    assert tables() == before
+    assert tables() == head
 
 
 def test_settings_reject_an_unknown_scheme(tmp_path):
