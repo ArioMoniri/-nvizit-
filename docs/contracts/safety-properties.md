@@ -139,9 +139,9 @@ core information before the full "call staff" screen. The flow:
    after a confirmed head strike; a "yes" only adds the RED rule it fires). Pack revision 20 (absent in older
    logs): `told_open_slots` (sign-off item 5: ortopedi's signed weight-bearing question after the head-injury
    slots, asked once an injury is confirmed or told, or the item itself is told; it counts against the six) and
-   `closing_item` (sign-off item 6: the open closing question, asked once after the slots are done or the six
-   are reached, never after `red_core_ended`; free text that no rule, trigger or staff line reads, so it
-   cannot change triage). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
+   `closing_item` (sign-off item 6: the open closing question, asked once after the slots are done, within
+   the six like every core question, never after `red_core_ended`; free text that no rule, trigger or staff
+   line reads, so it cannot change triage). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
    `bleeding_risk` prompt cover it. At most 6 answers; derived items are never core items, and a red flag only when the event names it.
 3. Screen `red_core`: the next open core item; answered, skipped, waived or already confirmed items are
    skipped; a fact the patient told is asked as a quick check. The booth shows a calm banner with a stop

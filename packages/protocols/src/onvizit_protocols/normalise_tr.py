@@ -44,7 +44,24 @@ __all__ = [
     "normalise_tr",
     "progressive_stem",
     "respell_folded",
+    "stem_said",
 ]
+
+#: Pack revision 20 (review of the build): what follows a negated verb stem ("oynami", "hareket etmi", "ise
+#: yarami") in the affirmative "-mış" past: "oynamış", "etmişti", "yaramışlar". Never the possessive of a
+#: noun that only ends like one ("lösemisi", "aritmisi").
+_MIS_PAST = re.compile(r"^s(?:$|[tlsky]|i[mnz]$)")
+
+
+def stem_said(word: str, stem: str) -> bool:
+    """Does the folded ``word`` say the cue ``stem``? A word start, as every cue is matched. Pack revision
+    20 (review of the build): a stem that ends in the negative "mi" ("oynami", "etmi", "yarami": signed
+    for "oynamıyor", "etmiyor", "yaramıyor") is not said by the affirmative past that only looks like it
+    ("oynamış", "hareket etmişti", "işe yaramıştı")."""
+    if not word.startswith(stem):
+        return False
+    return not (len(stem) >= 4 and stem.endswith("mi") and _MIS_PAST.match(word[len(stem) :]))
+
 
 LEXICON_FILE = Path(__file__).with_name("normalise_tr_lexicon.txt")
 

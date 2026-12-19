@@ -98,8 +98,6 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
             "chronic_illness": "no",
             "age_years": 61,
             "sex": "erkek",
-            # Pack revision 20 (sign-off item 6): the open closing question, asked last.
-            "red_core_anything_else": "baska bir sey yok",
         }
         n = 0
         while state["screen"] == "red_core" and n < 10:
@@ -117,15 +115,13 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
             "allergy_list",
             "current_medicines",
             "chronic_illness",
-            "red_core_anything_else",
-        ]  # six questions at most; the medicine list told in the story is not asked again (r12 M8).
-        # Pack revision 20 (sign-off item 6, owner-approved): then the open closing question, once.
+        ]  # six questions at most; the medicine list told in the story is not asked again (r12 M8)
         assert state["screen"] == "red" and state["red"]["script_id"]
         handoff = state["red"]["staff_handoff"]
         assert handoff["level"] == "RED" and handoff["core_status"] == "done"
         # Sim review r16 m12: the core ran out of questions, not out of time; the RED-deciding answer is
         # not a core question.
-        assert state["red_core"]["closed_reason"] == "done" and state["red_core"]["asked"] == 6 + 1
+        assert state["red_core"]["closed_reason"] == "done" and state["red_core"]["asked"] == 6
         core = {r["item_id"]: r for r in handoff["core"]}
         assert core["allergies"]["value_tr"] == "Evet"
         assert "penisilin" in core["allergy_list"]["value_tr"].lower()

@@ -186,15 +186,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   reliever used every two hours is 84 a week and meets the signed threshold (it was 56 over 16 waking hours; the
   tests that fixed 16 hours change with the owner's approval). The ortopedi RED core asks the signed weight-bearing
   question after the head-injury questions (`red_core_started.told_open_slots`). The RED core ends with the open
-  closing question, once, after its slots or its six questions (`red_core_started.closing_item`); the reply is
-  stored and shown to staff word for word and no rule reads it. In a relative's session
+  closing question, once, after its slots and inside its six questions (`red_core_started.closing_item`; a core
+  that uses all six on its slots does not ask it); the reply is stored and shown to staff word for word and no rule
+  reads it. In a relative's session
   (`narrative_submitted.informant: proxy`) every question that has a signed third-person wording is shown and
   spoken with it, and the clip build and the manifest gate read `text_proxy_tr`. The Turkish read-back of a yes or
   a no names the fact ("Yani bebek hareketlerinde azalma yok, doğru mu?"); 28 labels that do not read in that frame
-  keep the old form. The signed bridging sentence is said once before the first RED-core question. Decision tables:
+  keep the old form by the build's choice, until the owner's read-through of the 198 labels listed in the record. The signed bridging sentence is said once before the first RED-core question. Decision tables:
   an alert row that names no red-flag item and no RED-rule input is rejected; four signed gate-only rows are exempt
   by name until their next sign-off. Older session logs replay as they were. Round-23 personas 3, 4 and 8 are
-  replayed end to end through the API (`services/api/tests/test_signoff_r20_wiring_api.py`).
+  replayed end to end through the API (`services/api/tests/test_signoff_r20_wiring_api.py`). Items 5, 6 and 10 are
+  partly built (reasons in the record).
+- **Pack revision 20, the review of the build.** Code and records only; no signed content changed. A baby that
+  does not move is read in every tense and form in the story and in the reply ("bebek hiç kıpırdamadı", "bebeğin
+  hareketleri çok azaldı", "bebekte hareket yok", "kımıldamıyor", "hissetmiyorum": the signed cues are present-tense
+  stems), by the reader's own second layer; an affirmative "-mış" past ("bebek bugün çok oynamış", "hareket
+  etmişti", "işe yaramıştı") no longer matches a negated cue stem, in any table. A reliever rate that is a doctor's
+  advice, the past, a condition or the relief is not the patient's use now and pre-alerts nobody; a range is read
+  on its frequent end ("2-3 saatte bir" is 84 a week); hours with no "bir" are no rate. The RED core's closing
+  question is inside the six questions (the first build asked it as a seventh). The record no longer claims an
+  owner read-through of the read-back labels, lists all 198 for it, and lists four new sign-off items the review
+  proposes (not built). `signoff.at` of the three translated phrase files is 2026-12-19.
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

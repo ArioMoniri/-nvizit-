@@ -42,7 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
-from .normalise_tr import cue_forms, normalise_tr
+from .normalise_tr import cue_forms, normalise_tr, stem_said
 from .told_derivations import PAIN_ITEMS
 
 logger = logging.getLogger(__name__)
@@ -742,7 +742,7 @@ def _denied_after(tok: str) -> bool:
 
 def _stem_hit(tok: str, stem: str) -> bool:
     """``tok`` starts with the cue ``stem`` and does not go on with a negative verb ending."""
-    return tok.startswith(stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
+    return stem_said(tok, stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
 
 
 def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
@@ -754,7 +754,7 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs
         n = len(phrase)
         for i in range(len(toks) - n + 1):
             if all(
-                _stem_hit(toks[i + k], phrase[k]) if deny_verbs else toks[i + k].startswith(phrase[k])
+                _stem_hit(toks[i + k], phrase[k]) if deny_verbs else stem_said(toks[i + k], phrase[k])
                 for k in range(n)
             ):
                 after = toks[i + n] if i + n < len(toks) else ""

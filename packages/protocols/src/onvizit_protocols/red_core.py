@@ -113,10 +113,10 @@ _THINNER = "on_blood_thinner"
 #: (:func:`onvizit_protocols.frontier.compute_frontier`), and no story or reply fact fills them (the engine
 #: drops it); an answered one is kept.
 RED_CORE_ONLY_ITEMS: frozenset[str] = frozenset({"red_core_anything_else"})
-#: Pack revision 20 (sign-off item 6): the open closing question, asked once as the core's last question,
-#: after its slots are done or its question limit is reached (one question more than
-#: :data:`RED_CORE_MAX_QUESTIONS`: the limit would otherwise leave it unasked in most sessions), never
-#: once the core ended early (:data:`RED_CORE_END_REASONS`). Never a slot: the API names it in
+#: Pack revision 20 (sign-off item 6): the open closing question, the core's last slot as approved: asked
+#: once after the other slots are done, inside :data:`RED_CORE_MAX_QUESTIONS` like every core question (a
+#: core that used its six questions on the slots does not ask it; a seventh question was not approved),
+#: never once the core ended early (:data:`RED_CORE_END_REASONS`). Kept out of ``slots``: the API names it in
 #: ``red_core_started.closing_item`` (:func:`red_core_closing`), so replay never reads this file (P15) and
 #: an older log, which names none, replays as it was. The reply goes to staff word for word; no rule,
 #: trigger or staff line reads it.

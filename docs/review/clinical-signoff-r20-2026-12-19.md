@@ -11,7 +11,9 @@ on the clinical owner's instruction, dated 2026-12-19. No person's name is recor
 review beyond this approval is claimed. The record is [content/packs/SIGNOFF.md](../../content/packs/SIGNOFF.md),
 revision 20. Each item is tested in `packages/protocols/tests/test_signoff_r20.py` (and
 `services/api/tests/test_signoff_r20_api.py` through the API); the code the items need is listed under "Built with
-this revision (code)" below.
+this revision (code)" below. Items 5, 6 and 10 are partly built (their rows say what is missing); the build was
+reviewed on 2026-12-19 and the fixes, the open points for the owner and the new sign-off items the review
+proposes (not built, not signed) are under "Review of the build" below.
 
 Source: the simulation review of round 23 (C1, C2, M1, M2, M3, M5, M6, M7, M9, m6, m8, m10). The round-23
 personas: the woman at 34 weeks whose baby does not move (P8) alerts the staff from the story under the
@@ -29,30 +31,33 @@ build decisions and limits the owner should check.
 
 | # | Item | Old → new (exact) | Status |
 | --- | --- | --- | --- |
-| 1 | Obstetric alert remap (r23 C1, C2, C4; decision table; owner choice A) | kadin_dogum alert row "hamileyim kanama", "gebeyim kanama", "hamileyken kanama", "bebegim hareket", "bebek kipirda", "suyum geldi", "suyum akti" → `pregnancy` (one row, no red flag named) → three rows (decision table 0.1.3): "hamileyim kanama", "gebeyim kanama", "hamileyken kanama" → `pregnancy`, `preg_vaginal_bleeding`; "kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi", "hareketi yok", "hareketleri yok", "hareketi azaldi", "hareketleri azaldi", "hareketi azaliyo", "hareketleri azaliyo", "hareketini hissetmi", "hareketlerini hissetmi", "az kipirda", "az oynuyo", "az hareket ed" → `pregnancy`, `preg_reduced_movements`; "suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo" → `pregnancy`, `preg_fluid_leak`. All three rows are read by the reply reader (option A). The positive stems "bebegim hareket" and "bebek kipirda" are removed, so a moving baby does not alert; the "severe_bleeding" and "pihti" rows are unchanged. Known cost, accepted: the verb stems carry no "bebek" word, so a story such as "çocuk parkta oynamıyo" closes the story in this department (one question asked first). With it, in code: "bebeğim" beside a fetal-movement cue is the patient's own baby, not another patient (`narrative_fill`), so "bebeğim hiç hareket etmiyor" tells the red flag and alerts the staff | Built |
-| 2 | Reliever cue row (r23 M3; decision table) | gogus_hastaliklari alerts: no reliever row → one row of 45 cues (decision table 0.1.2): "sprey", "ventolin" or "nefes acici", then (with or without "pek" or "artik") "ise yarami", "etki etmi", "fayda etmi", "acmi" or "yetmi" → `reliever_failing`. The row closes the story and the signed question "Son günlerde nefes açıcı (kurtarıcı) spreyinizin etkisi azaldı mı?" is asked first; the item is a RED-rule input (`r_reliever_failing_severe`), not a red flag, so the row sends no staff pre-alert by itself (the staff view lists the told item with the patient's words) | Built |
-| 3 | Colic rule: current severity (r23 M1) | uroloji `y_uncontrolled_colic` and staff line `d_uncontrolled_colic`: `severity_peak` ≥ 8 or `severity_worst` ≥ 8, and `uro_nausea` "yes" → also `severity` ≥ 8 as a third alternative (8 signed, in both); the line "Doktor dikkatine: Kontrolsüz kolik ağrısı: erken analjezi/antiemetik" is unchanged | Built |
-| 4 | Reliever threshold (r23 M2) | `reliever_per_week` ≥ 84 in gogus_hastaliklari `r_reliever_failing_severe` and `y_reliever_failing` → unchanged (the owner did not lower it to 56). Decision: "N saatte bir" is read over 24 hours in code, so "2 saatte bir" is 84 a week, the signed "every two hours or more often (12 a day, 84 a week)"; the tests that fix 16 waking hours change with the owner's approval | Built: the number is kept; a rate said per hours is counted over the 24 hours of a day in the reply reader and in the story (`understand`, `narrative_fill`: "2 saatte bir" is 84, "3 saatte bir" 56, "4 saatte bir" 42). The tests and eval rows that fixed 16 waking hours are changed with the owner's approval (listed in SIGNOFF.md) |
-| 5 | Staff line: fall, hip pain, no weight bearing (r23 M7) | ortopedi staff lines: `d_anticoag_head_strike` only → also `d_fall_hip_no_weight` "Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin" (`recent_injury` "yes"; `pain_location` `hip` or `pain_sites` `sag_kalca` or `sol_kalca`; `cannot_bear_weight` `hic`; confirmed answers only). The owner accepted the line as worded for the wider premise of `recent_injury` (a fall, a blow or an accident). Also approved: an ortopedi RED-core slot for the signed `cannot_bear_weight` question after the head-injury slots | Built: the line, and the slot (`red_core.RED_CORE_AFTER_FOLLOW_UP_SLOTS`: after the head-injury slots, inside the six questions; asked once an injury is confirmed or told, or the weight bearing itself is told, then as a check of the told value). Limit, for the owner: the line reads confirmed answers only, so in a RED session reached from the story (round-23 P2) the staff see the confirmed "Yaralı bölgeyi kullanabilme: Hiç basamıyorum ya da kullanamıyorum", but the line itself shows only where the injury and the hip are confirmed answers too (they are asked before RED in other sessions, not in P2) |
-| 6 | Open closing question in the RED core (r23 M6) | No free-text question in the RED core → common item `red_core_anything_else` (free text, T2, label "Hastanın eklediği"): "Eklemek istediğiniz başka bir şey var mı?", for a relative "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"; asked once as the last RED-core question and nowhere else; the reply goes to the staff word for word and no rule reads it | Built: asked once as the last RED-core question (`red_core_started.closing_item`), after the core's slots are done or its six questions are used (one question beyond the six, a build decision for the owner to check: inside the six it would be left unasked in most sessions); never after the patient stops, staff arrive or the time limit; the reply is stored and shown to staff word for word (`handoff.core`, label "Hastanın eklediği"); no rule, trigger or staff line reads it. Not in pediatri (the item is signed in the common pack, which the children's pack does not include) |
+| 1 | Obstetric alert remap (r23 C1, C2, C4; decision table; owner choice A) | kadin_dogum alert row "hamileyim kanama", "gebeyim kanama", "hamileyken kanama", "bebegim hareket", "bebek kipirda", "suyum geldi", "suyum akti" → `pregnancy` (one row, no red flag named) → three rows (decision table 0.1.3): "hamileyim kanama", "gebeyim kanama", "hamileyken kanama" → `pregnancy`, `preg_vaginal_bleeding`; "kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi", "hareketi yok", "hareketleri yok", "hareketi azaldi", "hareketleri azaldi", "hareketi azaliyo", "hareketleri azaliyo", "hareketini hissetmi", "hareketlerini hissetmi", "az kipirda", "az oynuyo", "az hareket ed" → `pregnancy`, `preg_reduced_movements`; "suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo" → `pregnancy`, `preg_fluid_leak`. All three rows are read by the reply reader (option A). The positive stems "bebegim hareket" and "bebek kipirda" are removed, so a moving baby does not alert; the "severe_bleeding" and "pihti" rows are unchanged. Known cost, accepted: the verb stems carry no "bebek" word, so a story such as "çocuk parkta oynamıyo" closes the story in this department (one question asked first). With it, in code: "bebeğim" beside a fetal-movement cue is the patient's own baby, not another patient (`narrative_fill`), so "bebeğim hiç hareket etmiyor" tells the red flag and alerts the staff | Built. After the review of the build, in code and with no cue changed: the forms the signed present-tense cues do not say ("bebek hiç kıpırdamadı", "bebeğin hareketleri çok azaldı", "bebekte hareket yok", "bebek kımıldamıyor") are read by the reader's own second layer, in the story and in the reply, and the affirmative "-mış" past ("bebek bugün çok oynamış", "hareket etmişti") matches no negated cue stem. The fluid row's cue coverage is a new sign-off item (N1 below) |
+| 2 | Reliever cue row (r23 M3; decision table) | gogus_hastaliklari alerts: no reliever row → one row of 45 cues (decision table 0.1.2): "sprey", "ventolin" or "nefes acici", then (with or without "pek" or "artik") "ise yarami", "etki etmi", "fayda etmi", "acmi" or "yetmi" → `reliever_failing`. The row closes the story and the signed question "Son günlerde nefes açıcı (kurtarıcı) spreyinizin etkisi azaldı mı?" is asked first; the item is a RED-rule input (`r_reliever_failing_severe`), not a red flag, so the row sends no staff pre-alert by itself (the staff view lists the told item with the patient's words) | Built. The review found the row's coverage narrow and a few false matches ("burun spreyi işe yaramıyor"): a new sign-off item (N2 below), not built |
+| 3 | Colic rule: current severity (r23 M1) | uroloji `y_uncontrolled_colic` and staff line `d_uncontrolled_colic`: `severity_peak` ≥ 8 or `severity_worst` ≥ 8, and `uro_nausea` "yes" → also `severity` ≥ 8 as a third alternative (8 signed, in both); the line "Doktor dikkatine: Kontrolsüz kolik ağrısı: erken analjezi/antiemetik" is unchanged | Built. For the owner (review of the build): the rule and the line have no flank or colic condition, so with the always-asked current severity any urology patient with pain 8 or more and nausea or vomiting gets the "kolik" line (N3 below) |
+| 4 | Reliever threshold (r23 M2) | `reliever_per_week` ≥ 84 in gogus_hastaliklari `r_reliever_failing_severe` and `y_reliever_failing` → unchanged (the owner did not lower it to 56). Decision: "N saatte bir" is read over 24 hours in code, so "2 saatte bir" is 84 a week, the signed "every two hours or more often (12 a day, 84 a week)"; the tests that fix 16 waking hours change with the owner's approval | Built: the number is kept; a rate said per hours is counted over the 24 hours of a day in the reply reader and in the story (`understand`, `narrative_fill`: "2 saatte bir" is 84, "3 saatte bir" 56, "4 saatte bir" 42). The tests and eval rows that fixed 16 waking hours are changed with the owner's approval (listed in SIGNOFF.md). After the review of the build, in code: only the patient's use now is a rate (a doctor's advice, the past, a condition or the relief said with "N saatte bir" tells no count and no failing reliever, so no staff pre-alert); a range is read on its frequent end ("2-3 saatte bir" is 84); hours with no "bir" are no rate ("2 saatte geçiyor etkisi" is asked again) |
+| 5 | Staff line: fall, hip pain, no weight bearing (r23 M7) | ortopedi staff lines: `d_anticoag_head_strike` only → also `d_fall_hip_no_weight` "Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin" (`recent_injury` "yes"; `pain_location` `hip` or `pain_sites` `sag_kalca` or `sol_kalca`; `cannot_bear_weight` `hic`; confirmed answers only). The owner accepted the line as worded for the wider premise of `recent_injury` (a fall, a blow or an accident). Also approved: an ortopedi RED-core slot for the signed `cannot_bear_weight` question after the head-injury slots | Partly built: the line, and the slot (`red_core.RED_CORE_AFTER_FOLLOW_UP_SLOTS`: after the head-injury slots, inside the six questions; asked once an injury is confirmed or told, or the weight bearing itself is told, then as a check of the told value). Limit, for the owner: the line reads confirmed answers only, so in a RED session reached from the story (round-23 P2) the staff see the confirmed "Yaralı bölgeyi kullanabilme: Hiç basamıyorum ya da kullanamıyorum", but the line itself shows only where the injury and the hip are confirmed answers too (they are asked before RED in other sessions, not in P2). So the line does not show in the session it was drafted for; showing it there needs the hip and the injury confirmed in the RED core (two more slots) or the line read from told facts: an owner decision, not built |
+| 6 | Open closing question in the RED core (r23 M6) | No free-text question in the RED core → common item `red_core_anything_else` (free text, T2, label "Hastanın eklediği"): "Eklemek istediğiniz başka bir şey var mı?", for a relative "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"; asked once as the last RED-core question and nowhere else; the reply goes to the staff word for word and no rule reads it | Partly built: asked once as the last RED-core question (`red_core_started.closing_item`), after the core's slots are done and inside the core's six questions, as approved ("the last slot"); never after the patient stops, staff arrive or the time limit. Limit, for the owner: a core that uses its six questions on the slots does not ask it. Round-23 P1 as typed is such a session (age, sex, allergy, the medicine question, the medicine list, the long-term illness): what the grandson added reaches the staff only as the words of his reply to the illness question. Asking it always needs a seventh question or one slot given up for it: an owner decision (the contract says at most six), not built. Where it is asked, the reply is stored and shown to staff word for word (`handoff.core`, label "Hastanın eklediği"); no rule, trigger or staff line reads it. Not in pediatri (the item is signed in the common pack, which the children's pack does not include) |
 | 7 | The relative's wording is shown (r23 M5; revision 19 item 7) | The 17 signed `text_proxy_tr` wordings "signed, not yet shown" → shown and spoken in a relative's session for every item that has one (the 18th is item 6's); no wording changed; the other questions keep the "siz" wording | Built: the API marks the story turn of a relative (`narrative_submitted.informant: proxy`, outside pediatri) and the engine asks every item that has a signed third-person wording with it, shown and spoken, in the questions and in the RED core, in every session language; "not understood" still gives the signed plain or clarify wording; staff quotes are labelled "Yakınının sözleri" (revision 18). The clip build and the manifest gate read `text_proxy_tr`; the 18 wordings (1011 + 56 characters) need clips |
 | 8 | Verbal severity (r23 M9) | `severity` 0–10 only → common item `severity_verbal` (single choice, T1, module `severity_verbal` "Şikâyetin şiddeti", label "Şikâyetin şiddeti (sözle)"): "Sayı vermek zor gelirse şöyle sorayım: şikâyetiniz sizi az mı, orta derecede mi, yoksa çok mu rahatsız ediyor?" with "Az" (aliases "biraz", "hafif", "çok değil"), "Orta" ("orta derecede", "idare eder"), "Çok" ("epey", "çok fazla", "fena", "dayanılmaz"); asked only when the 0–10 answer is "Bilmiyorum" (trigger `t_severity_verbal`); YELLOW `y_high_severity_verbal` on "Çok". The answer is stored as it is, never turned into a number | Built |
 | 9 | Staff line: weight gain on a diuretic (r23 m8; medicine checks) | `medicine_checks_tr.yaml` `symptom_checks`: `gi_bleed_bleeding_risk` only → also `hf_weight_gain_diuretic` (`weight_gain` "yes" with a medicine of class `diuretic`): "Doktor dikkatine: Diüretik kullanırken kısa sürede kilo artışı: kalp yetmezliği açısından değerlendirin" (lexicon 1.3.0; staff only, never triage) | Built |
-| 10 | Read-back of a yes/no answer (r23 m6) | "Yani Hayır, doğru mu?" / "Yani Evet, doğru mu?" → for a yes/no question the read-back names the fact with the item's signed label, first letter in lower case: "Yani {label} yok, doğru mu?" / "Yani {label} var, doğru mu?" (new phrases `confirm_absent_ending` "yok, doğru mu?" and `confirm_present_ending` "var, doğru mu?"); other question kinds keep "Yani {answer}, doğru mu?" | Built for Turkish (patient-web `readBack`): "Yani {label} yok, doğru mu?" / "Yani {label} var, doğru mu?" for a yes or a no to a yes/no question; "Bilmiyorum", other question kinds and a question with no label keep the old form. The owner check found 28 of the 198 yes/no labels that do not read as a sentence in the frame (10 of them red flags): they keep the old form "Yani {label} — Hayır, doğru mu?" until the owner words them (list below). English, Arabic and Russian keep their read-back: the approved frame is the Turkish one |
+| 10 | Read-back of a yes/no answer (r23 m6) | "Yani Hayır, doğru mu?" / "Yani Evet, doğru mu?" → for a yes/no question the read-back names the fact with the item's signed label, first letter in lower case: "Yani {label} yok, doğru mu?" / "Yani {label} var, doğru mu?" (new phrases `confirm_absent_ending` "yok, doğru mu?" and `confirm_present_ending` "var, doğru mu?"); other question kinds keep "Yani {answer}, doğru mu?" | Partly built, for Turkish (patient-web `readBack`): "Yani {label} yok, doğru mu?" / "Yani {label} var, doğru mu?" for a yes or a no to a yes/no question; "Bilmiyorum", other question kinds and a question with no label keep the old form. The owner's read-through of the labels, which the approved item asks for before this ships, has not happened: the owner has marked nothing. The build listed the 198 yes/no labels in the frame (the full list is below, for that read-through) and itself left 28 of them in the old form "Yani {label} — Hayır, doğru mu?" because they do not read as a sentence in the frame (a bracket or a slash in the label, a past event, a double negative on "no", third person, no noun). 10 of the 28 are red flags (`blood_vomit_stool`, `self_harm_thoughts`, `cp_rest_20min`, `cannot_swallow_saliva`, `worst_headache`, `child_lethargy`, `child_seizure`, `harm_to_others`, `urinary_retention`, `uro_no_fluids`), so for those the read-back this item was approved to replace is still in use. The 28 are the build's choice, not the owner's: the owner decides each (keep, reword the label, or use the frame). English, Arabic and Russian keep their read-back: the approved frame is the Turkish one |
 | 11 | Bridging sentence before the RED-core questions (r23 m10) | Nothing said between the RED script and the first RED-core question → new phrase `red_core_bridge`: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.", said once; the RED scripts "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin." are unchanged | Built: said and shown once on entering the RED core, after the line "Görevli geliyor, bu arada birkaç kısa soru" and before the first RED-core question (the phrase from `GET /booth/phrases`, in the session language) |
 
 ## Built with this revision (code)
 
 The code parts of items 4, 5, 6, 7, 10 and 11 are tested in `packages/protocols/tests/test_signoff_r20_wiring.py`,
-`services/api/tests/test_signoff_r20_wiring_api.py` (the round-23 transcripts of P1, P2, P3, P4 and P8 as typed) and
+`services/api/tests/test_signoff_r20_wiring_api.py` (the typed turns of the round-23 transcripts of P1, P2, P3, P4
+and P8; a turn or reply the transcripts do not hold is marked "constructed" in the file) and
 `apps/patient-web/tests/unit/signoffR20.test.tsx`.
 
-- Round-23 P8, the unsafe case, end to end: "hamileyim. sabahtan beri bebek kipirdamiyo" alerts the staff from the
+- Round-23 P8, the unsafe case, end to end: "hamileyim. sabahtan beri bebek kipirdamiyo. cok korkuyorum" alerts the staff from the
   story under `preg_reduced_movements`; the reply "azalmak ne hic kipirdamiyo diyorum sabahtan beri" is read as a
   yes and the session is RED (`r_preg_reduced_movements`); "bebeğim hareket ediyor" alerts nobody.
-- Round-23 P3: "2 saatte bir ventolin", "sprey pek ise yaramiyo artik", no night waking: RED
+- Round-23 P3: "2 saatte bir ventolin", "sprey pek ise yaramiyo artik" as typed, and no night waking (constructed,
+  the review's M2 case: live she had woken two nights and RED came from that alone): RED
   (`r_reliever_failing_severe`) within the first three questions after the story.
-- Round-23 P4: "dalga gelince 9 falan", "bi kere kustum": YELLOW with `y_uncontrolled_colic` and the line
+- Round-23 P4, the three story turns and the replies as typed ("dalga gelince 9 falan, cok kotu"; "bi kere kustum"
+  is in the story and confirmed at the end check): YELLOW with `y_uncontrolled_colic` and the line
   "Doktor dikkatine: Kontrolsüz kolik ağrısı: erken analjezi/antiemetik".
 - Sim review r23 C1, the table check: an alert row that names no red-flag item and no RED-rule input is rejected
   (`decision_model.validate_table`). Four signed rows name a gate item only (its "yes" opens the red-flag
@@ -63,3 +68,315 @@ The code parts of items 4, 5, 6, 7, 10 and 11 are tested in `packages/protocols/
   in its row, as item 1 did for kadın doğum.
 
 Read-back, old form kept (28): `diabetes`, `pregnancy_confirmed`, `periods_stopped`, `anti_d_received`, `cp_recent_immobility`, `cp_prior_clot`, `ha_pattern_change`, `ha_progressive`, `abd_no_stool_gas`, `blood_vomit_stool`, `atopy_history`, `self_harm_thoughts`, `oral_steroid_12m`, `cp_rest_20min`, `cannot_swallow_saliva`, `mouth_opening`, `worst_headache`, `headache_side`, `hormonal_contraception`, `cancer_history`, `infant_under_3_months`, `child_lethargy`, `child_seizure`, `antipyretic_given`, `harm_to_others`, `urinary_retention`, `uro_no_fluids`, `kidney_stone_history`.
+
+## Review of the build (2026-12-19)
+
+Two reviewers read the build. What they found is fixed below where the fix stays inside the 11 approved items (code
+and records only: no signed cue, question, rule, number or wording was changed for it); what needs signed content is
+listed as a new sign-off item with its proposed text, not built and not signed. The fixes are tested in
+`packages/protocols/tests/test_signoff_r20_review.py` and `services/api/tests/test_signoff_r20_review_api.py` with the
+reviewers' sentences.
+
+Fixed in code:
+
+- Item 1, a baby that does not move, said in a form the signed present-tense cues do not match: "hamileyim. bebek
+  sabahtan beri hiç hareket etmedi", "bebek dünden beri hiç kıpırdamadı", "bebek bugün hiç oynamadı", "bebek bugun
+  hic tekme atmadi", "bebeğin hareketleri çok azaldı", "bebek kımıldamıyor", "bebekte hareket yok", "bebek
+  hareketlerinde azalma var", "bebeğin hareketleri azalmış", "bebeği hissetmiyorum", "bebek hareket etmez oldu",
+  "bebeğim hareketsiz", "bebek az kıpırdıyor" (the signed "az kipirda" cannot match the present tense) and the two
+  past forms the removed stems used to close the story on ("bebek kıpırdamadı", "bebeğim hareket etmedi"). Each now
+  closes the story, tells `preg_reduced_movements` and alerts the staff. Read by code
+  (`item_vocab.NEGATED_SYMPTOM_CUES`, `narrative_fill.story_symptom_fact`: the second layer the draft of item 1
+  names), only where the clause names the baby or the story says the pregnancy, never for the patient's own movement
+  ("yerimden kıpırdamadım").
+- Item 1, the affirmative "-mış" past: a cue stem that ends in the negative "mi" ("oynami", "hareket etmi", "tekme
+  atmi", "ise yarami") is not matched by "oynamış", "hareket etmişti", "tekme atmıştı", "işe yaramıştı"
+  (`normalise_tr.stem_said`, for every table). "hamileyim. bebek sabah hareket etmişti, kontrol için geldim",
+  "hamileyim, bebek bugün çok oynamış" and "spiralim yerinden oynamış galiba" close no story and alert nobody; to the
+  question, "yok sabah hareket etmişti" and "yok, az önce tekme atmıştı" are a checked no.
+- Item 1, the reply reader: "kımıldamıyor", "yok kımıldamıyor", "hissetmiyorum", "hayır hissetmiyorum", "hissetmedim
+  bugün", "hayır durdu tamamen", "azalmadı durdu", "yok azaldı", "yok az kıpırdıyor", "hareketi azaldı mı bilmiyorum
+  ama bugün hissetmedim" and "oynuyor ama eskisi gibi değil" are a checked yes (each was a checked "no"); the
+  read-back then says "… var, doğru mu?".
+- Item 4: a rate that is not the patient's use now tells nothing: "doktor ventolini 2 saatte bir sık dedi ama ben
+  günde 2 kez sıkıyorum" (told: 14 a week), "geçen sene krizde 2 saatte bir ventolin sıkıyordum, şimdi iyiyim",
+  "kötüleşirsem 2 saatte bir ventolin sıkarım", "ventolin sıkınca 2 saatte bir rahatlıyorum". None pre-alerts the
+  staff any more (with 84 for "2 saatte bir" each satisfied `r_reliever_failing_severe` from the story). A range is
+  read on its frequent end, in the story and in the reply: "2-3 saatte bir" is 84 (it was 56, and a patient whose
+  reliever fails stayed YELLOW). Hours with no "bir" are no rate and no count: "ventolin 2 saatte geçiyor etkisi" is
+  asked again.
+- Item 6: the closing question is inside the core's six questions (it was a seventh). See its row.
+
+Corrected in the records: item 10 (no owner read-through has happened: the 28 are the build's choice), the status
+form (items 5, 6 and 10 partly built), `signoff.at` of the three translated phrase files (2026-12-19, the date of
+their newest signed phrases), and the API test's claim of transcript sentences.
+
+### For the owner
+
+1. Item 6: the closing question is asked only when the core has a question left. Decide: (a) keep it so; (b) a
+   seventh question, asked always (the contract "at most six" then changes); (c) the sixth question is always the
+   closing one (a slot question is then left unasked in long sessions).
+2. Item 10: read the 198 labels below in the frame and decide the 28 the build left in the old form, 10 of them
+   red flags.
+3. Item 5: the hip line cannot show in a RED session reached from the story (round-23 P2) unless the injury and the
+   hip are confirmed there too.
+4. Item 1, the accepted cost, seen in the review: the movement cues carry no baby word, so "kasıklarım ağrıyor
+   yerimden kıpırdamıyorum" (the patient's own movement) closes the story and alerts the staff under the
+   reduced-movements flag in this department. The same holds for "hamileyim kanamam vardı geçen ay geçti" (a
+   bleeding that has stopped alerts) and "suyum geldi mi bilmiyorum" (closes the story, no alert); these last two are
+   as they were before this revision.
+
+### New sign-off items proposed (not built, not signed)
+
+Each was tried offline on a scratch copy of the tables (`validate_table` clean); nothing in the repository was
+changed for them.
+
+- **N1. Fluid-leak cues (kadin_dogum).** The signed row matches "suyum" right before "geldi / akti / geliyo /
+  akiyo" only. No alert today for "sularım geldi", "suyum boşaldı", "suyum patladı", "kesem patladı", "hamileyim
+  alttan su geliyor", "suyum gelmeye başladı", "suyum hala geliyor", "suyum çok geldi" (the same before this
+  revision). Proposed row:
+  `cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", "sularim geldi", "sularim geliyo", "suyum bosaldi", "suyum patladi", "kesem patladi", "alttan su geliyo", "alttan su geldi", "suyum gelmeye", "suyum hala geliyo", "suyum cok geldi"]`,
+  `items: [pregnancy, preg_fluid_leak]`. Tried: all eight sentences match; "suyum gelmedi" and "su içtim" do not.
+  (The bleeding row needs none: "hamileyim ve kanamam var", "hamileyim sabah kanamam oldu", "12 haftalık gebeyim
+  dünden beri kanamam var", "kanamam var hamileyim", "hamileyim lekelenme var", "hamileyim kan geliyor", "hamileyim
+  alttan kan geldi" and "hamileyim, vajinal kanamam var" already alert the staff under `preg_vaginal_bleeding`
+  through the story reader; checked through the API.)
+- **N2. Reliever row coverage (gogus_hastaliklari).** The signed 45 cues miss "hiç" between the words, the past
+  ("sprey işe yaramadı"), other names of the inhaler and other verbs. Most of these are still told as a pending
+  `reliever_failing` by the older story reader, but the story is not closed for them; told nowhere: "sprey
+  rahatlatmıyor", "spreyin etkisi azaldı" (the signed question's own words), "ventolinin faydası olmuyor", "sprey
+  fayda vermiyor", "spreyden fayda görmüyorum", "ventolin etkisiz kalıyor". Proposed second row, `items:
+  [reliever_failing]`: the subjects "fisfis", "pompa", "inhaler", "salbutamol" with the five signed verbs, with or
+  without "pek" / "artik" (60 cues); every subject (the three signed and these four) with "hic" before the verb (35
+  cues: "sprey hic ise yarami", …); and "sprey ise yaramadi", "ventolin ise yaramadi", "sprey rahatlatmi",
+  "ventolin rahatlatmi", "spreyin etkisi azaldi", "ventolinin etkisi azaldi", "spreyin faydasi olmu", "ventolinin
+  faydasi olmu", "sprey fayda vermi", "ventolin fayda vermi", "spreyden fayda gormu", "ventolinden fayda gormu",
+  "sprey etkisiz", "ventolin etkisiz". Tried: the sentences above match; "spreyim ise yariyor" and "sprey işe
+  yaramıştı" do not. Still unmatched by consecutive cues: "ventolin de işe yaramıyor", "sprey bile işe yaramıyor",
+  "spreyi sıkıyorum işe yaramıyor", "sprey nefesimi açmıyor" (told by the older story reader, story not closed).
+  With it, a deny list for sprays that are no inhaler, which the signed row matches today ("burun spreyi işe
+  yaramıyor", "boğaz spreyi etki etmiyor", "sinek spreyi işe yaramıyor", "saç spreyi yetmiyor" close the story and
+  the first three tell `reliever_failing`; no staff alert, the item is not a red flag): cue words "burun spreyi",
+  "bogaz spreyi", "sinek spreyi", "sac spreyi" that cancel the row. The table has no such field for an alert row
+  yet (its `deny_cues` are read by the reply reader only), so this part needs a small code change with the sign-off.
+- **N3. The colic rule's premise (uroloji).** `y_uncontrolled_colic` and `d_uncontrolled_colic` read a severity of 8
+  or more with `uro_nausea` "yes" and nothing that says flank or colic. With the current severity added (item 3),
+  any urology patient with pain 8 or more and nausea or vomiting (an acute testicular pain with vomiting, for one)
+  gets "Doktor dikkatine: Kontrolsüz kolik ağrısı: erken analjezi/antiemetik". The level is unaffected (YELLOW by
+  `y_high_severity` already). Proposed, one of: (a) add a flank premise to the rule and the line,
+  the sites the signed `y_uro_fever_flank` already reads,
+  `any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]`;
+  or (b) keep the rule and word the line without "kolik": "Şiddetli
+  ağrı + bulantı/kusma: erken analjezi/antiemetik". Read from the pack, not run as a scenario.
+- **N4. The movement row and the patient's own movement (kadin_dogum).** To stop "yerimden kıpırdamıyorum" from
+  alerting: the cues "kipirdami", "oynami", "hareket etmi", "tekme atmi" do not match a first-person verb
+  ("kıpırdamıyorum", "oynamadım"). It narrows a signed cue, so it is the owner's to approve; the code layer of this
+  review already reads no first person.
+
+## Yes/no labels in the read-back frame (198), for the owner's read-through
+
+Item 10's approved text asks for one read-through of every yes/no label in the frame before it ships. This is that
+list: every yes/no item of the packs (197 items; `fever` has two labels), with the sentence a "Hayır" and an "Evet"
+would be read back as. "old form kept by the build" marks the 28 the build left in the old read-back; the owner has
+not yet read or marked any row.
+
+| Item | | "Hayır" read back as | "Evet" read back as | In the build |
+| --- | --- | --- | --- | --- |
+| `abd_after_fatty_meal` |  | Yani yağlı ya da ağır yemekten sonra gelen ağrı yok, doğru mu? | Yani yağlı ya da ağır yemekten sonra gelen ağrı var, doğru mu? | new frame |
+| `abd_anorexia` |  | Yani ağrı başladığından beri iştahsızlık yok, doğru mu? | Yani ağrı başladığından beri iştahsızlık var, doğru mu? | new frame |
+| `abd_dark_urine` |  | Yani koyu idrar ya da açık renkli dışkı yok, doğru mu? | Yani koyu idrar ya da açık renkli dışkı var, doğru mu? | new frame |
+| `abd_diarrhoea` |  | Yani ağrıyla birlikte ishal yok, doğru mu? | Yani ağrıyla birlikte ishal var, doğru mu? | new frame |
+| `abd_distension` |  | Yani karında belirgin şişlik yok, doğru mu? | Yani karında belirgin şişlik var, doğru mu? | new frame |
+| `abd_faint` | red flag | Yani karın ağrısıyla bayılma ya da ayağa kalkınca bayılacak gibi olma yok, doğru mu? | Yani karın ağrısıyla bayılma ya da ayağa kalkınca bayılacak gibi olma var, doğru mu? | new frame |
+| `abd_food_relief` |  | Yani yemek yiyince azalan ağrı yok, doğru mu? | Yani yemek yiyince azalan ağrı var, doğru mu? | new frame |
+| `abd_jaundice` |  | Yani gözde ya da tende sararma yok, doğru mu? | Yani gözde ya da tende sararma var, doğru mu? | new frame |
+| `abd_migration` |  | Yani göbek çevresinden sağ alta geçen ağrı yok, doğru mu? | Yani göbek çevresinden sağ alta geçen ağrı var, doğru mu? | new frame |
+| `abd_no_stool_gas` |  | Yani gaz ya da dışkı çıkaramama yok, doğru mu? | Yani gaz ya da dışkı çıkaramama var, doğru mu? | old form kept by the build |
+| `abd_period_late` |  | Yani geciken adet yok, doğru mu? | Yani geciken adet var, doğru mu? | new frame |
+| `abd_red_urine` |  | Yani idrarda kırmızı renk yok, doğru mu? | Yani idrarda kırmızı renk var, doğru mu? | new frame |
+| `abd_sudden_severe` | red flag | Yani ani ve çok şiddetli karın ağrısı yok, doğru mu? | Yani ani ve çok şiddetli karın ağrısı var, doğru mu? | new frame |
+| `abd_vaginal_bleeding` |  | Yani adet dışı vajinal kanama yok, doğru mu? | Yani adet dışı vajinal kanama var, doğru mu? | new frame |
+| `abd_vomiting` |  | Yani karın ağrısıyla kusma yok, doğru mu? | Yani karın ağrısıyla kusma var, doğru mu? | new frame |
+| `abdominal_pain` |  | Yani karın ağrısı yok, doğru mu? | Yani karın ağrısı var, doğru mu? | new frame |
+| `allergies` |  | Yani alerji yok, doğru mu? | Yani alerji var, doğru mu? | new frame |
+| `allergy_drug_reaction` |  | Yani ilaçtan sonra kaşıntı, döküntü ya da şişlik yok, doğru mu? | Yani ilaçtan sonra kaşıntı, döküntü ya da şişlik var, doğru mu? | new frame |
+| `allergy_group_clash` |  | Yani alerji grubundan ilaç kullanımı yok, doğru mu? | Yani alerji grubundan ilaç kullanımı var, doğru mu? | new frame |
+| `allergy_hives` | red flag | Yani şu anda kurdeşen yok, doğru mu? | Yani şu anda kurdeşen var, doğru mu? | new frame |
+| `anti_d_received` |  | Yani daha önce kan uyuşmazlığı iğnesi yok, doğru mu? | Yani daha önce kan uyuşmazlığı iğnesi var, doğru mu? | old form kept by the build |
+| `antipyretic_given` |  | Yani ateş düşürücü verildi yok, doğru mu? | Yani ateş düşürücü verildi var, doğru mu? | old form kept by the build |
+| `atopy_history` |  | Yani kendinde ya da ailede egzama, astım ya da saman nezlesi yok, doğru mu? | Yani kendinde ya da ailede egzama, astım ya da saman nezlesi var, doğru mu? | old form kept by the build |
+| `aura_present` |  | Yani baş ağrısından önce geçici belirti yok, doğru mu? | Yani baş ağrısından önce geçici belirti var, doğru mu? | new frame |
+| `bladder_bowel_change` | red flag | Yani bel ağrısıyla idrar veya dışkı tutmada yeni sorun yok, doğru mu? | Yani bel ağrısıyla idrar veya dışkı tutmada yeni sorun var, doğru mu? | new frame |
+| `blood_vomit_stool` | red flag | Yani kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı yok, doğru mu? | Yani kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı var, doğru mu? | old form kept by the build |
+| `breathing_difficulty_noisy` | red flag | Yani nefes almada zorluk veya hırıltılı ses yok, doğru mu? | Yani nefes almada zorluk veya hırıltılı ses var, doğru mu? | new frame |
+| `breathless_at_rest` | red flag | Yani dinlenirken ağır nefes darlığı yok, doğru mu? | Yani dinlenirken ağır nefes darlığı var, doğru mu? | new frame |
+| `cancer_history` |  | Yani daha önce kanser yok, doğru mu? | Yani daha önce kanser var, doğru mu? | old form kept by the build |
+| `cannot_swallow_saliva` | red flag | Yani tükürüğünü yutamama yok, doğru mu? | Yani tükürüğünü yutamama var, doğru mu? | old form kept by the build |
+| `chemical_eye_injury` | red flag | Yani göze kimyasal madde kaçması yok, doğru mu? | Yani göze kimyasal madde kaçması var, doğru mu? | new frame |
+| `chest_pain_present` |  | Yani göğüs ağrısı yok, doğru mu? | Yani göğüs ağrısı var, doğru mu? | new frame |
+| `chest_tightness` |  | Yani göğüste sıkışma ya da daralma hissi yok, doğru mu? | Yani göğüste sıkışma ya da daralma hissi var, doğru mu? | new frame |
+| `child_breathing_difficulty` | red flag | Yani nefes almada zorluk yok, doğru mu? | Yani nefes almada zorluk var, doğru mu? | new frame |
+| `child_dehydration` | red flag | Yani sıvı kaybı belirtileri yok, doğru mu? | Yani sıvı kaybı belirtileri var, doğru mu? | new frame |
+| `child_fever` |  | Yani ateş yok, doğru mu? | Yani ateş var, doğru mu? | new frame |
+| `child_lethargy` | red flag | Yani aşırı uykulu, uyandırılması zor yok, doğru mu? | Yani aşırı uykulu, uyandırılması zor var, doğru mu? | old form kept by the build |
+| `child_non_fading_rash` | red flag | Yani ateşle solmayan morumsu döküntü yok, doğru mu? | Yani ateşle solmayan morumsu döküntü var, doğru mu? | new frame |
+| `child_seizure` | red flag | Yani nöbet (kasılma veya titreme) yok, doğru mu? | Yani nöbet (kasılma veya titreme) var, doğru mu? | old form kept by the build |
+| `child_stiff_neck` | red flag | Yani ateşle ense sertliği yok, doğru mu? | Yani ateşle ense sertliği var, doğru mu? | new frame |
+| `chills` |  | Yani üşüme ve titreme yok, doğru mu? | Yani üşüme ve titreme var, doğru mu? | new frame |
+| `chronic_cough` |  | Yani uzun süredir devam eden öksürük yok, doğru mu? | Yani uzun süredir devam eden öksürük var, doğru mu? | new frame |
+| `chronic_illness` |  | Yani bilinen uzun süreli hastalık yok, doğru mu? | Yani bilinen uzun süreli hastalık var, doğru mu? | new frame |
+| `cold_painful_limb` | red flag | Yani kol veya bacakta ani ağrıyla soğukluk yok, doğru mu? | Yani kol veya bacakta ani ağrıyla soğukluk var, doğru mu? | new frame |
+| `controller_inhaler` |  | Yani düzenli koruyucu nefes ilacı yok, doğru mu? | Yani düzenli koruyucu nefes ilacı var, doğru mu? | new frame |
+| `cough` |  | Yani öksürük yok, doğru mu? | Yani öksürük var, doğru mu? | new frame |
+| `cough_present` |  | Yani öksürük yok, doğru mu? | Yani öksürük var, doğru mu? | new frame |
+| `coughing_blood` | red flag | Yani öksürükle kan gelmesi yok, doğru mu? | Yani öksürükle kan gelmesi var, doğru mu? | new frame |
+| `cp_abrupt_tearing` | red flag | Yani birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı yok, doğru mu? | Yani birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı var, doğru mu? | new frame |
+| `cp_breathless` |  | Yani göğüs ağrısıyla nefes darlığı yok, doğru mu? | Yani göğüs ağrısıyla nefes darlığı var, doğru mu? | new frame |
+| `cp_breathless_rest` | red flag | Yani dinlenince geçmeyen nefes darlığı yok, doğru mu? | Yani dinlenince geçmeyen nefes darlığı var, doğru mu? | new frame |
+| `cp_cold_sweat` | red flag | Yani göğüs ağrısıyla soğuk ter yok, doğru mu? | Yani göğüs ağrısıyla soğuk ter var, doğru mu? | new frame |
+| `cp_crescendo` | red flag | Yani son haftalarda artan göğüs ağrısı yok, doğru mu? | Yani son haftalarda artan göğüs ağrısı var, doğru mu? | new frame |
+| `cp_fever_cough` |  | Yani ateş ya da balgamlı öksürük yok, doğru mu? | Yani ateş ya da balgamlı öksürük var, doğru mu? | new frame |
+| `cp_haemoptysis` |  | Yani göğüs ağrısıyla öksürükte kan yok, doğru mu? | Yani göğüs ağrısıyla öksürükte kan var, doğru mu? | new frame |
+| `cp_meal_related` |  | Yani yemekten sonra ya da yatınca gelen ağrı yok, doğru mu? | Yani yemekten sonra ya da yatınca gelen ağrı var, doğru mu? | new frame |
+| `cp_movement` |  | Yani gövde ya da kol hareketiyle artan ağrı yok, doğru mu? | Yani gövde ya da kol hareketiyle artan ağrı var, doğru mu? | new frame |
+| `cp_nausea` |  | Yani göğüs ağrısıyla bulantı ya da kusma yok, doğru mu? | Yani göğüs ağrısıyla bulantı ya da kusma var, doğru mu? | new frame |
+| `cp_one_leg_swelling` |  | Yani tek bacakta yeni şişlik ya da ağrı yok, doğru mu? | Yani tek bacakta yeni şişlik ya da ağrı var, doğru mu? | new frame |
+| `cp_palpation` |  | Yani bastırınca artan göğüs ağrısı yok, doğru mu? | Yani bastırınca artan göğüs ağrısı var, doğru mu? | new frame |
+| `cp_pleuritic` |  | Yani derin nefesle artan göğüs ağrısı yok, doğru mu? | Yani derin nefesle artan göğüs ağrısı var, doğru mu? | new frame |
+| `cp_positional` |  | Yani sırtüstü yatınca artan, öne eğilince azalan ağrı yok, doğru mu? | Yani sırtüstü yatınca artan, öne eğilince azalan ağrı var, doğru mu? | new frame |
+| `cp_prior_clot` |  | Yani daha önce bacakta ya da akciğerde pıhtı yok, doğru mu? | Yani daha önce bacakta ya da akciğerde pıhtı var, doğru mu? | old form kept by the build |
+| `cp_recent_immobility` |  | Yani son dört haftada ameliyat ya da uzun süre yatma yok, doğru mu? | Yani son dört haftada ameliyat ya da uzun süre yatma var, doğru mu? | old form kept by the build |
+| `cp_recent_viral` |  | Yani son haftalarda grip benzeri hastalık yok, doğru mu? | Yani son haftalarda grip benzeri hastalık var, doğru mu? | new frame |
+| `cp_reflux` |  | Yani ağza ekşi ya da acı su gelmesi yok, doğru mu? | Yani ağza ekşi ya da acı su gelmesi var, doğru mu? | new frame |
+| `cp_relief_rest` |  | Yani dinlenince geçen göğüs ağrısı yok, doğru mu? | Yani dinlenince geçen göğüs ağrısı var, doğru mu? | new frame |
+| `cp_rest_20min` | red flag | Yani dinlenirken 20 dakikadan uzun göğüs ağrısı yok, doğru mu? | Yani dinlenirken 20 dakikadan uzun göğüs ağrısı var, doğru mu? | old form kept by the build |
+| `cp_similar_prior_mi` |  | Yani önceki kalp krizine benzeyen ağrı yok, doğru mu? | Yani önceki kalp krizine benzeyen ağrı var, doğru mu? | new frame |
+| `current_medicines` |  | Yani düzenli kullanılan ilaç yok, doğru mu? | Yani düzenli kullanılan ilaç var, doğru mu? | new frame |
+| `diabetes` |  | Yani diyabet (şeker hastalığı) yok, doğru mu? | Yani diyabet (şeker hastalığı) var, doğru mu? | old form kept by the build |
+| `dizziness` |  | Yani baş dönmesi yok, doğru mu? | Yani baş dönmesi var, doğru mu? | new frame |
+| `dka_vomiting` |  | Yani son bir iki günde kusma yok, doğru mu? | Yani son bir iki günde kusma var, doğru mu? | new frame |
+| `drowsy_confused` | red flag | Yani aşırı uyku hâli ya da kafa karışıklığı yok, doğru mu? | Yani aşırı uyku hâli ya da kafa karışıklığı var, doğru mu? | new frame |
+| `dry_mouth` |  | Yani ağız kuruluğu yok, doğru mu? | Yani ağız kuruluğu var, doğru mu? | new frame |
+| `ear_discharge` |  | Yani kulak akıntısı yok, doğru mu? | Yani kulak akıntısı var, doğru mu? | new frame |
+| `ear_pain` |  | Yani kulak ağrısı yok, doğru mu? | Yani kulak ağrısı var, doğru mu? | new frame |
+| `exertional_dyspnea` |  | Yani eforla nefes darlığı yok, doğru mu? | Yani eforla nefes darlığı var, doğru mu? | new frame |
+| `face_neck_swelling_airway` | red flag | Yani yüz veya boyunda şişlikle yutma ya da nefes güçlüğü yok, doğru mu? | Yani yüz veya boyunda şişlikle yutma ya da nefes güçlüğü var, doğru mu? | new frame |
+| `fall_fainted` |  | Yani düşmeden önce bayılma ya da baş dönmesi yok, doğru mu? | Yani düşmeden önce bayılma ya da baş dönmesi var, doğru mu? | new frame |
+| `fall_head_strike` |  | Yani düşme ya da çarpmada başa darbe yok, doğru mu? | Yani düşme ya da çarpmada başa darbe var, doğru mu? | new frame |
+| `fatigue` |  | Yani halsizlik yok, doğru mu? | Yani halsizlik var, doğru mu? | new frame |
+| `fever` |  | Yani ateş yok, doğru mu? | Yani ateş var, doğru mu? | new frame |
+| `fever` |  | Yani bel ağrısıyla ateş yok, doğru mu? | Yani bel ağrısıyla ateş var, doğru mu? | new frame |
+| `fever_after_chemo` | red flag | Yani kemoterapiden sonra ateş veya titreme yok, doğru mu? | Yani kemoterapiden sonra ateş veya titreme var, doğru mu? | new frame |
+| `fever_non_fading_rash` | red flag | Yani ateşle solmayan morumsu döküntü yok, doğru mu? | Yani ateşle solmayan morumsu döküntü var, doğru mu? | new frame |
+| `fever_present` |  | Yani ateş yok, doğru mu? | Yani ateş var, doğru mu? | new frame |
+| `fever_stiff_neck` | red flag | Yani ateşle ense sertliği yok, doğru mu? | Yani ateşle ense sertliği var, doğru mu? | new frame |
+| `gyn_discharge_fever` |  | Yani kasık ağrısıyla ateş ya da kötü kokulu akıntı yok, doğru mu? | Yani kasık ağrısıyla ateş ya da kötü kokulu akıntı var, doğru mu? | new frame |
+| `gyn_dizzy_tired` |  | Yani kanamayla baş dönmesi ya da aşırı yorgunluk yok, doğru mu? | Yani kanamayla baş dönmesi ya da aşırı yorgunluk var, doğru mu? | new frame |
+| `gyn_pain_intercourse` |  | Yani cinsel ilişkide ağrı yok, doğru mu? | Yani cinsel ilişkide ağrı var, doğru mu? | new frame |
+| `gyn_pain_with_periods` |  | Yani adetle birlikte artan kasık ağrısı yok, doğru mu? | Yani adetle birlikte artan kasık ağrısı var, doğru mu? | new frame |
+| `ha_activity_worse` |  | Yani günlük hareketle artan baş ağrısı yok, doğru mu? | Yani günlük hareketle artan baş ağrısı var, doğru mu? | new frame |
+| `ha_eye_autonomic` |  | Yani ağrıyan taraftaki gözde kızarıklık, yaşarma ya da burun akıntısı yok, doğru mu? | Yani ağrıyan taraftaki gözde kızarıklık, yaşarma ya da burun akıntısı var, doğru mu? | new frame |
+| `ha_fever` |  | Yani baş ağrısıyla ateş yok, doğru mu? | Yani baş ağrısıyla ateş var, doğru mu? | new frame |
+| `ha_fever_stiff_neck` | red flag | Yani baş ağrısıyla ateş ve ense sertliği yok, doğru mu? | Yani baş ağrısıyla ateş ve ense sertliği var, doğru mu? | new frame |
+| `ha_head_injury` |  | Yani baş ağrısından önce başa darbe yok, doğru mu? | Yani baş ağrısından önce başa darbe var, doğru mu? | new frame |
+| `ha_immuno_cancer` |  | Yani kanser ya da bağışıklığı zayıflatan hastalık veya ilaç yok, doğru mu? | Yani kanser ya da bağışıklığı zayıflatan hastalık veya ilaç var, doğru mu? | new frame |
+| `ha_jaw_claudication` |  | Yani çiğnerken çenede ağrı yok, doğru mu? | Yani çiğnerken çenede ağrı var, doğru mu? | new frame |
+| `ha_morning_worse` |  | Yani sabahları ya da uyanınca daha kötü olan baş ağrısı yok, doğru mu? | Yani sabahları ya da uyanınca daha kötü olan baş ağrısı var, doğru mu? | new frame |
+| `ha_nausea` |  | Yani baş ağrısıyla bulantı yok, doğru mu? | Yani baş ağrısıyla bulantı var, doğru mu? | new frame |
+| `ha_pattern_change` |  | Yani önceki baş ağrılarından farklı yok, doğru mu? | Yani önceki baş ağrılarından farklı var, doğru mu? | old form kept by the build |
+| `ha_pressing_band` |  | Yani bant gibi saran, sıkıştıran baş ağrısı yok, doğru mu? | Yani bant gibi saran, sıkıştıran baş ağrısı var, doğru mu? | new frame |
+| `ha_progressive` |  | Yani son günlerde/haftalarda artan baş ağrısı yok, doğru mu? | Yani son günlerde/haftalarda artan baş ağrısı var, doğru mu? | old form kept by the build |
+| `ha_scalp_tenderness` |  | Yani şakakta ya da saçlı deride hassasiyet yok, doğru mu? | Yani şakakta ya da saçlı deride hassasiyet var, doğru mu? | new frame |
+| `ha_sound` |  | Yani baş ağrısı sırasında sesten rahatsızlık yok, doğru mu? | Yani baş ağrısı sırasında sesten rahatsızlık var, doğru mu? | new frame |
+| `ha_thunderclap` | red flag | Yani bir dakika içinde en şiddetli hâline ulaşan baş ağrısı yok, doğru mu? | Yani bir dakika içinde en şiddetli hâline ulaşan baş ağrısı var, doğru mu? | new frame |
+| `ha_valsalva` |  | Yani öksürme, ıkınma ya da eğilmeyle başlayan veya artan ağrı yok, doğru mu? | Yani öksürme, ıkınma ya da eğilmeyle başlayan veya artan ağrı var, doğru mu? | new frame |
+| `ha_visual` |  | Yani baş ağrısıyla bulanık ya da çift görme veya görme kaybı yok, doğru mu? | Yani baş ağrısıyla bulanık ya da çift görme veya görme kaybı var, doğru mu? | new frame |
+| `ha_vomiting` |  | Yani baş ağrısıyla kusma yok, doğru mu? | Yani baş ağrısıyla kusma var, doğru mu? | new frame |
+| `ha_wakes_from_sleep` |  | Yani uykudan uyandıran baş ağrısı yok, doğru mu? | Yani uykudan uyandıran baş ağrısı var, doğru mu? | new frame |
+| `harm_to_others` | red flag | Yani başkasına zarar verme düşüncesi yok, doğru mu? | Yani başkasına zarar verme düşüncesi var, doğru mu? | old form kept by the build |
+| `head_injury_drowsy` | red flag | Yani başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı yok, doğru mu? | Yani başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı var, doğru mu? | new frame |
+| `head_injury_headache` |  | Yani başa darbeden sonra baş ağrısı yok, doğru mu? | Yani başa darbeden sonra baş ağrısı var, doğru mu? | new frame |
+| `head_injury_loc` | red flag | Yani başa darbede bayılma yok, doğru mu? | Yani başa darbede bayılma var, doğru mu? | new frame |
+| `head_injury_vomiting` | red flag | Yani başa darbeden sonra kusma yok, doğru mu? | Yani başa darbeden sonra kusma var, doğru mu? | new frame |
+| `headache_present` |  | Yani baş ağrısı yok, doğru mu? | Yani baş ağrısı var, doğru mu? | new frame |
+| `headache_side` |  | Yani tek taraflı baş ağrısı yok, doğru mu? | Yani tek taraflı baş ağrısı var, doğru mu? | old form kept by the build |
+| `high_cholesterol` |  | Yani yüksek kolesterol yok, doğru mu? | Yani yüksek kolesterol var, doğru mu? | new frame |
+| `hormonal_contraception` |  | Yani hormonlu doğum kontrolü yok, doğru mu? | Yani hormonlu doğum kontrolü var, doğru mu? | old form kept by the build |
+| `hot_swollen_joint` |  | Yani sıcak ve şiş eklem yok, doğru mu? | Yani sıcak ve şiş eklem var, doğru mu? | new frame |
+| `hypertension` |  | Yani yüksek tansiyon yok, doğru mu? | Yani yüksek tansiyon var, doğru mu? | new frame |
+| `infant_under_3_months` |  | Yani üç aylıktan küçük bebek yok, doğru mu? | Yani üç aylıktan küçük bebek var, doğru mu? | old form kept by the build |
+| `joint_fever` |  | Yani eklem şişliğiyle ateş yok, doğru mu? | Yani eklem şişliğiyle ateş var, doğru mu? | new frame |
+| `joint_swelling` |  | Yani eklemde şişlik yok, doğru mu? | Yani eklemde şişlik var, doğru mu? | new frame |
+| `kidney_stone_history` |  | Yani daha önce böbrek ya da idrar yolu taşı yok, doğru mu? | Yani daha önce böbrek ya da idrar yolu taşı var, doğru mu? | old form kept by the build |
+| `leg_numbness` |  | Yani bacakta ya da ayakta uyuşma yok, doğru mu? | Yani bacakta ya da ayakta uyuşma var, doğru mu? | new frame |
+| `leg_swelling` |  | Yani bacaklarda şişlik yok, doğru mu? | Yani bacaklarda şişlik var, doğru mu? | new frame |
+| `leg_weakness` |  | Yani bacakta güçsüzlük yok, doğru mu? | Yani bacakta güçsüzlük var, doğru mu? | new frame |
+| `limb_cold_numb` | red flag | Yani yaralı uzuvda soğukluk veya his kaybı yok, doğru mu? | Yani yaralı uzuvda soğukluk veya his kaybı var, doğru mu? | new frame |
+| `memory_change` |  | Yani unutkanlık yok, doğru mu? | Yani unutkanlık var, doğru mu? | new frame |
+| `morning_stiffness` |  | Yani sabah tutukluğu yok, doğru mu? | Yani sabah tutukluğu var, doğru mu? | new frame |
+| `mouth_opening` |  | Yani ağzını açmada zorluk yok, doğru mu? | Yani ağzını açmada zorluk var, doğru mu? | old form kept by the build |
+| `night_pain` |  | Yani gece ağrısı yok, doğru mu? | Yani gece ağrısı var, doğru mu? | new frame |
+| `night_sweats` |  | Yani gece terlemesi yok, doğru mu? | Yani gece terlemesi var, doğru mu? | new frame |
+| `nocturia` |  | Yani gece idrara kalkma yok, doğru mu? | Yani gece idrara kalkma var, doğru mu? | new frame |
+| `numbness_tingling` |  | Yani karıncalanma yok, doğru mu? | Yani karıncalanma var, doğru mu? | new frame |
+| `obs_previous_caesarean` |  | Yani önceki sezaryen yok, doğru mu? | Yani önceki sezaryen var, doğru mu? | new frame |
+| `obs_severe_headache_vision` |  | Yani gebelikte şiddetli baş ağrısı ya da görme bozukluğu yok, doğru mu? | Yani gebelikte şiddetli baş ağrısı ya da görme bozukluğu var, doğru mu? | new frame |
+| `obs_sudden_swelling` |  | Yani gebelikte yüzde, elde ya da ayakta ani şişlik yok, doğru mu? | Yani gebelikte yüzde, elde ya da ayakta ani şişlik var, doğru mu? | new frame |
+| `obs_upper_abdominal_pain` |  | Yani gebelikte mide üstünde ya da sağ üstte ağrı yok, doğru mu? | Yani gebelikte mide üstünde ya da sağ üstte ağrı var, doğru mu? | new frame |
+| `on_blood_thinner` |  | Yani kan sulandırıcı ya da kan pulcuğu ilacı kullanımı yok, doğru mu? | Yani kan sulandırıcı ya da kan pulcuğu ilacı kullanımı var, doğru mu? | new frame |
+| `one_side_swelling` |  | Yani boğazda ya da boyunda tek taraflı şişlik yok, doğru mu? | Yani boğazda ya da boyunda tek taraflı şişlik var, doğru mu? | new frame |
+| `oral_steroid_12m` |  | Yani son bir yılda nefes için kortizon hap ya da şurup yok, doğru mu? | Yani son bir yılda nefes için kortizon hap ya da şurup var, doğru mu? | old form kept by the build |
+| `orthopnea` |  | Yani düz yatınca nefes darlığı yok, doğru mu? | Yani düz yatınca nefes darlığı var, doğru mu? | new frame |
+| `pain_present` |  | Yani şu anda ağrı yok, doğru mu? | Yani şu anda ağrı var, doğru mu? | new frame |
+| `painful_red_eye_vision` | red flag | Yani ağrılı kızarık gözle görme değişikliği yok, doğru mu? | Yani ağrılı kızarık gözle görme değişikliği var, doğru mu? | new frame |
+| `palpitation_dizzy` |  | Yani çarpıntıyla baş dönmesi ya da bayılacak gibi olma yok, doğru mu? | Yani çarpıntıyla baş dönmesi ya da bayılacak gibi olma var, doğru mu? | new frame |
+| `palpitations` |  | Yani çarpıntı yok, doğru mu? | Yani çarpıntı var, doğru mu? | new frame |
+| `periods_stopped` |  | Yani adetlerin tamamen kesilmesi yok, doğru mu? | Yani adetlerin tamamen kesilmesi var, doğru mu? | old form kept by the build |
+| `pnd` |  | Yani gece nefes darlığıyla uyanma yok, doğru mu? | Yani gece nefes darlığıyla uyanma var, doğru mu? | new frame |
+| `polydipsia` |  | Yani çok su içme yok, doğru mu? | Yani çok su içme var, doğru mu? | new frame |
+| `polyphagia` |  | Yani çok yemek yeme yok, doğru mu? | Yani çok yemek yeme var, doğru mu? | new frame |
+| `polyuria` |  | Yani çok sık idrara çıkma yok, doğru mu? | Yani çok sık idrara çıkma var, doğru mu? | new frame |
+| `preg_fluid_leak` | red flag | Yani gebelikte su gelmesi yok, doğru mu? | Yani gebelikte su gelmesi var, doğru mu? | new frame |
+| `preg_reduced_movements` | red flag | Yani bebek hareketlerinde azalma yok, doğru mu? | Yani bebek hareketlerinde azalma var, doğru mu? | new frame |
+| `preg_severe_abdominal_pain` | red flag | Yani gebelikte şiddetli karın ağrısı yok, doğru mu? | Yani gebelikte şiddetli karın ağrısı var, doğru mu? | new frame |
+| `preg_vaginal_bleeding` | red flag | Yani gebelikte vajinal kanama yok, doğru mu? | Yani gebelikte vajinal kanama var, doğru mu? | new frame |
+| `pregnancy` |  | Yani gebelik olasılığı yok, doğru mu? | Yani gebelik olasılığı var, doğru mu? | new frame |
+| `pregnancy_confirmed` |  | Yani bilinen gebelik (test ya da doktor) yok, doğru mu? | Yani bilinen gebelik (test ya da doktor) var, doğru mu? | old form kept by the build |
+| `previous_surgery` |  | Yani geçirilmiş ameliyat yok, doğru mu? | Yani geçirilmiş ameliyat var, doğru mu? | new frame |
+| `rapid_breathing` | red flag | Yani hızlı ya da derin nefes alma yok, doğru mu? | Yani hızlı ya da derin nefes alma var, doğru mu? | new frame |
+| `rash` |  | Yani döküntü yok, doğru mu? | Yani döküntü var, doğru mu? | new frame |
+| `rash_fever_widespread` | red flag | Yani yaygın döküntüyle birlikte ateş yok, doğru mu? | Yani yaygın döküntüyle birlikte ateş var, doğru mu? | new frame |
+| `rash_with_mouth_eye_sores` | red flag | Yani döküntüyle ağızda veya gözde yara yok, doğru mu? | Yani döküntüyle ağızda veya gözde yara var, doğru mu? | new frame |
+| `recent_chemotherapy` |  | Yani son bir ayda kemoterapi yok, doğru mu? | Yani son bir ayda kemoterapi var, doğru mu? | new frame |
+| `recent_injury` |  | Yani yakın zamanda yaralanma yok, doğru mu? | Yani yakın zamanda yaralanma var, doğru mu? | new frame |
+| `reliever_failing` |  | Yani kurtarıcı spreyin etkisinde azalma yok, doğru mu? | Yani kurtarıcı spreyin etkisinde azalma var, doğru mu? | new frame |
+| `rigid_abdomen` | red flag | Yani tahta gibi sert karın yok, doğru mu? | Yani tahta gibi sert karın var, doğru mu? | new frame |
+| `saddle_anaesthesia` | red flag | Yani apış arasında uyuşma yok, doğru mu? | Yani apış arasında uyuşma var, doğru mu? | new frame |
+| `seizure` |  | Yani nöbet yok, doğru mu? | Yani nöbet var, doğru mu? | new frame |
+| `self_harm_thoughts` | red flag | Yani kendine zarar verme düşüncesi yok, doğru mu? | Yani kendine zarar verme düşüncesi var, doğru mu? | old form kept by the build |
+| `severe_bleeding` | red flag | Yani durmayan kanama yok, doğru mu? | Yani durmayan kanama var, doğru mu? | new frame |
+| `severe_pain_rigid_abdomen` | red flag | Yani çok şiddetli karın ağrısı yok, doğru mu? | Yani çok şiddetli karın ağrısı var, doğru mu? | new frame |
+| `skin_spreading` |  | Yani büyüyen ya da yayılan deri değişikliği yok, doğru mu? | Yani büyüyen ya da yayılan deri değişikliği var, doğru mu? | new frame |
+| `skin_wet_work` |  | Yani sık el yıkama ya da ıslak iş yok, doğru mu? | Yani sık el yıkama ya da ıslak iş var, doğru mu? | new frame |
+| `sudden_face_swelling` | red flag | Yani yüzde, dudakta veya dilde ani şişlik yok, doğru mu? | Yani yüzde, dudakta veya dilde ani şişlik var, doğru mu? | new frame |
+| `sudden_one_side_weakness` | red flag | Yani tek tarafta ani güçsüzlük veya uyuşma yok, doğru mu? | Yani tek tarafta ani güçsüzlük veya uyuşma var, doğru mu? | new frame |
+| `sudden_speech_difficulty` | red flag | Yani ani konuşma güçlüğü yok, doğru mu? | Yani ani konuşma güçlüğü var, doğru mu? | new frame |
+| `sudden_testicular_pain` | red flag | Yani ani başlayan testis ağrısı yok, doğru mu? | Yani ani başlayan testis ağrısı var, doğru mu? | new frame |
+| `sudden_vision_loss` | red flag | Yani ani görme kaybı yok, doğru mu? | Yani ani görme kaybı var, doğru mu? | new frame |
+| `syncope` | red flag | Yani bayılma yok, doğru mu? | Yani bayılma var, doğru mu? | new frame |
+| `tearing_chest_back_pain` | red flag | Yani göğüste veya sırtta ani yırtılır gibi ağrı yok, doğru mu? | Yani göğüste veya sırtta ani yırtılır gibi ağrı var, doğru mu? | new frame |
+| `urinary_retention` | red flag | Yani idrar yapamama yok, doğru mu? | Yani idrar yapamama var, doğru mu? | old form kept by the build |
+| `urination_change` |  | Yani idrarda değişiklik yok, doğru mu? | Yani idrarda değişiklik var, doğru mu? | new frame |
+| `uro_confused` | red flag | Yani ateşle kafa karışıklığı ya da aşırı uyku hâli yok, doğru mu? | Yani ateşle kafa karışıklığı ya da aşırı uyku hâli var, doğru mu? | new frame |
+| `uro_faint_standing` | red flag | Yani ayağa kalkınca bayılma ya da baş dönmesi yok, doğru mu? | Yani ayağa kalkınca bayılma ya da baş dönmesi var, doğru mu? | new frame |
+| `uro_low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? | Yani çok az idrar yapma var, doğru mu? | new frame |
+| `uro_nausea` |  | Yani bulantı ya da kusma yok, doğru mu? | Yani bulantı ya da kusma var, doğru mu? | new frame |
+| `uro_no_fluids` | red flag | Yani sıvıları içinde tutamama yok, doğru mu? | Yani sıvıları içinde tutamama var, doğru mu? | old form kept by the build |
+| `vision_change` |  | Yani görme değişikliği yok, doğru mu? | Yani görme değişikliği var, doğru mu? | new frame |
+| `voice_change` |  | Yani seste boğukluk ya da değişiklik yok, doğru mu? | Yani seste boğukluk ya da değişiklik var, doğru mu? | new frame |
+| `vomiting_blood` | red flag | Yani kan kusma yok, doğru mu? | Yani kan kusma var, doğru mu? | new frame |
+| `weakness_progressive` | red flag | Yani artan bacak güçsüzlüğü yok, doğru mu? | Yani artan bacak güçsüzlüğü var, doğru mu? | new frame |
+| `weight_gain` |  | Yani kısa sürede kilo alma yok, doğru mu? | Yani kısa sürede kilo alma var, doğru mu? | new frame |
+| `weight_loss` |  | Yani istemeden kilo kaybı yok, doğru mu? | Yani istemeden kilo kaybı var, doğru mu? | new frame |
+| `wheeze` |  | Yani hırıltılı solunum yok, doğru mu? | Yani hırıltılı solunum var, doğru mu? | new frame |
+| `worst_headache` | red flag | Yani hayatının en şiddetli baş ağrısı yok, doğru mu? | Yani hayatının en şiddetli baş ağrısı var, doğru mu? | old form kept by the build |

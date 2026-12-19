@@ -1711,10 +1711,11 @@ class SessionEngine:
         budget used, or nothing left (each slot answered, skipped, covered or not open). A list item is
         asked only once its module is open and pregnancy only when its signed trigger selects the
         patient, both over confirmed answers (P2). Pack revision 20 (sign-off item 6): once the slots
-        are done or the budget is used, the closing question the event named, once."""
+        are done, the closing question the event named, once, as the core's last question and inside
+        its question budget like every other (a core that used its budget on the slots does not ask it)."""
         if acc.red is None or acc.core_slots is None or acc.core_closed is not None or acc.closed:
             return None
-        if acc.department is None:
+        if len(acc.core_asked) >= acc.core_max or acc.department is None:
             return None
         closing = acc.core_closing
         if closing is not None and (
@@ -1724,8 +1725,8 @@ class SessionEngine:
         return self._core_slot_item(acc) or closing
 
     def _core_slot_item(self, acc: _Acc) -> str | None:
-        """The next slot question of the RED core, or None (budget used, or nothing left to ask)."""
-        if len(acc.core_asked) >= acc.core_max or acc.department is None:
+        """The next slot question of the RED core, or None (nothing left to ask)."""
+        if acc.department is None:
             return None
         pack = self.registry.pack(acc.department)
         answers = {k: v["value"] for k, v in acc.answers.items()}

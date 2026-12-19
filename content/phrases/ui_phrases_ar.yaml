@@ -4,7 +4,7 @@
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ar
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 source_sha256: "1d60000155373892cc88cdcaecd7d00f0ac9b2e64cbb7e26d874a6734b8b3dd2"
 phrases:
   - id: greeting
