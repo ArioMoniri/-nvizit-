@@ -1,0 +1,33 @@
+{
+  "$id": "onvizit.health/1",
+  "title": "onvizitctl health report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "phase", "status", "generated_at", "checks"],
+  "properties": {
+    "schema": {"const": "onvizit.health/1"},
+    "phase": {"enum": ["commissioning", "production"]},
+    "status": {"enum": ["ok", "warn", "fail"]},
+    "generated_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "required", "code", "ms", "detail"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]*$"},
+          "status": {"enum": ["ok", "warn", "fail", "skipped"]},
+          "required": {"type": "boolean"},
+          "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "ms": {"type": "integer", "minimum": 0},
+          "detail": {
+            "type": "object",
+            "additionalProperties": {"type": ["string", "integer", "number", "boolean"]}
+          }
+        }
+      }
+    }
+  }
+}

@@ -103,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [protocols, clinical-schemas, observability, devtools, api, inference, metrics, gateway]
+        package: [protocols, clinical-schemas, observability, devtools, api, inference, metrics, gateway, ctl]
     # The api suite needs a real Postgres (services/api/tests/conftest.py, ONVIZIT_TEST_PG); without one
     # every database test errors at setup.
     services:
