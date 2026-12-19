@@ -61,8 +61,6 @@ export function DepartmentPicker({
   copy,
   suggested,
   labelledBy,
-  disabled,
-  className,
 }: {
   departments: readonly Department[];
   lang: Lang;
@@ -74,8 +72,6 @@ export function DepartmentPicker({
   suggested?: string | null;
   /** Id of a visible label for the list (else `copy.list` names it). */
   labelledBy?: string;
-  disabled?: boolean;
-  className?: string;
 }) {
   const uid = useId();
   const [query, setQuery] = useState("");
@@ -97,7 +93,6 @@ export function DepartmentPicker({
     opts[n]?.focus();
   };
   const pick = (d: Department) => {
-    if (disabled) return;
     setActive(d.code);
     onPick(d);
   };
@@ -149,7 +144,7 @@ export function DepartmentPicker({
   const searchId = `${uid}-search`;
   const listId = `${uid}-list`;
   return (
-    <div className={["pw-dept", className].filter(Boolean).join(" ")}>
+    <div className="pw-dept">
       <div className="pw-dept__search">
         <label className="pw-dept__label" htmlFor={searchId}>
           {copy.search}
@@ -167,7 +162,6 @@ export function DepartmentPicker({
             spellCheck={false}
             enterKeyHint="go"
             aria-controls={listId}
-            disabled={disabled}
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(null);
@@ -214,7 +208,6 @@ export function DepartmentPicker({
         className="pw-dept__list"
         aria-label={labelledBy ? undefined : copy.list}
         aria-labelledby={labelledBy}
-        aria-disabled={disabled || undefined}
         hidden={shown.length === 0}
       >
         {shown.map((d, i) => {
