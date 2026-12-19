@@ -150,9 +150,21 @@ export default function StageScreen({
   const [byColleague, setByColleague] = useState<ReadonlySet<string>>(new Set());
   const followup = state.utterance?.source === "followup" && settings.colleagueMode !== "off";
   // Lines of the shared conversation the stage does not say: its opening (she has introduced herself), and
-  // the notice that staff are on their way (owner decision 1: on the stage red is a database column only;
-  // no word, colour or icon tells the patient).
-  const opening = useMemo(() => new Set(copy ? [...(introLines.length ? [copy.p.greeting, copy.p.how_it_works, copy.p.voice_or_type, copy.t.chat.typeOnly] : []), copy.t.redCore.banner] : []), [copy, introLines.length]);
+  // the notice that staff are on their way and the RED-core bridge that names them (pack revision 20; owner
+  // decision 1: on the stage red is a database column only; no word, colour or icon tells the patient).
+  const opening = useMemo(
+    () =>
+      new Set(
+        copy
+          ? [
+              ...(introLines.length ? [copy.p.greeting, copy.p.how_it_works, copy.p.voice_or_type, copy.t.chat.typeOnly] : []),
+              copy.t.redCore.banner,
+              ...(copy.p.red_core_bridge?.trim() ? [copy.p.red_core_bridge.trim()] : []),
+            ]
+          : [],
+      ),
+    [copy, introLines.length],
+  );
   useEffect(() => {
     if (!copy || holding) return;
     if (inIntro) {
