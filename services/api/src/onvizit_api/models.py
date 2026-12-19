@@ -318,3 +318,55 @@ class AuditCheckpointTimestamp(Base):
     gen_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     serial: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdminUser(Base):
+    """A local admin account (on-prem profile). ``username`` is a work alias, never a person's name."""
+
+    __tablename__ = "admin_users"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    roles: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # ``scrypt$n$r$p$salt$hash``; never the password.
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # End of life of a one-time password; NULL once the account holder has set their own.
+    password_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # One-time-code secrets, sealed with the key file: the confirmed one, and the one offered during
+    # first login until a code from it has been entered.
+    totp_secret: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    totp_pending: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    totp_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdminSession(Base):
+    """Server-side admin session; only the SHA-256 of the cookie value is stored."""
+
+    __tablename__ = "admin_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # ``full``, or ``enrol``: opened with a one-time password, good only for the first-login steps.
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    totp_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BoothDevice(Base):
+    """An enrolled kiosk (only used with ``booth_require_device_token``); the token is stored hashed."""
+
+    __tablename__ = "booth_devices"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    enrolled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    enrolled_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

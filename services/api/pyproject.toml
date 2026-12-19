@@ -26,6 +26,7 @@ dependencies = [
 
 [project.scripts]
 onvizit-audit-verify = "onvizit_api.cli:main"
+onvizit-admin = "onvizit_api.cli:admin_main"
 
 [dependency-groups]
 dev = [
