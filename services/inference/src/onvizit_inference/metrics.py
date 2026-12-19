@@ -72,6 +72,42 @@ class Metrics:
             "Outbound requests refused by the egress allow-list",
             registry=r,
         )
+        self.model_requests = Counter(
+            "onvizit_inference_model_requests_total",
+            "Model calls through the model client seam by job and outcome code",
+            ["lane", "outcome"],
+            registry=r,
+        )
+        self.model_latency = Histogram(
+            "onvizit_inference_model_latency_seconds",
+            "Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint)",
+            ["lane", "stage"],
+            buckets=(0.005, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3, 6, 12, 25, 60),
+            registry=r,
+        )
+        self.model_tokens = Counter(
+            "onvizit_inference_model_tokens_total",
+            "Tokens the model endpoint reported, by job and direction (nothing when not reported)",
+            ["lane", "kind"],
+            registry=r,
+        )
+        self.model_in_flight = Gauge(
+            "onvizit_inference_model_in_flight",
+            "Model calls in flight (bounded by the configured parallelism)",
+            registry=r,
+        )
+        self.model_retries = Counter(
+            "onvizit_inference_model_retries_total",
+            "Model call retries by job and reason code",
+            ["lane", "reason"],
+            registry=r,
+        )
+        self.model_repairs = Counter(
+            "onvizit_inference_model_repairs_total",
+            "Repair calls after a structured answer failed validation, by job and outcome",
+            ["lane", "outcome"],
+            registry=r,
+        )
         self.stt_rtf = Histogram(
             "onvizit_inference_stt_rtf",
             "Realtime factor per committed STT segment (finalisation time / audio duration)",

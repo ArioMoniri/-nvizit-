@@ -22,6 +22,9 @@ from onvizit_inference.metrics import Metrics
 LLM_LANES = ("ranker", "planner", "extraction", "summary")
 MANAGED = "lambda_managed"
 OPENAI_COMPATIBLE = "openai_compatible"
+# The on-prem request shape: POST …/responses with {model, instructions, input}.
+OPENAI_RESPONSES = "openai_responses"
+LLM_PROVIDERS = (OPENAI_COMPATIBLE, OPENAI_RESPONSES)
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,7 @@ class ResolvedLane:
 
 
 def env_lanes(settings: Settings) -> dict[str, LaneConfig]:
-    provider = MANAGED if settings.gpu_enabled else OPENAI_COMPATIBLE
+    provider = MANAGED if settings.gpu_enabled else settings.llm_provider
     endpoint = "managed:lambda" if settings.gpu_enabled else settings.llm_base_url
     lanes = {
         lane: LaneConfig(lane, provider, endpoint, settings.llm_model, settings.llm_timeout_ms)
