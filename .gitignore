@@ -17,7 +17,6 @@ htmlcov/
 *.wav
 *.webm
 .DS_Store
-.turbo/
 playwright-report/
 test-results/
 *.tsbuildinfo

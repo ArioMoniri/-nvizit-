@@ -242,8 +242,6 @@ services:
       # booth_bff caller token for inference (/tts, GPU warm-up).
       INTERNAL_TOKEN: ${INTERNAL_TOKEN_BOOTH_BFF:?}
       PUBLIC_ORIGIN: ${ONVIZIT_PUBLIC_SCHEME:-http}://${PUBLIC_HOST_PATIENT:-onvizit.localhost:8080}
-      # The BFF's sealed cookie; it also relays the api's own __Host-onvizit_booth cookie (STT WebSocket).
-      SESSION_COOKIE_NAME: __Host-onvizit_bff
       SESSION_SECRET: ${PATIENT_WEB_SESSION_SECRET:?}
       BOOTH_ISSUER: http://keycloak:8080/realms/booth
       BOOTH_CLIENT_ID: booth-device
@@ -253,7 +251,7 @@ services:
       STAFF_CLIENT_SECRET: ${KC_STAFF_CLIENT_SECRET:?}
       RESEARCH_ENABLED: ${ONVIZIT_RESEARCH_ENABLED:-false}
       ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
-      # Fewer confirmation taps (draft patient strings awaiting sign-off): off until signed.
+      # Fewer confirmation taps (signed 2026-12-12, content/packs/SIGNOFF.md): on by default.
       ONVIZIT_LEAN_CONFIRM: ${ONVIZIT_LEAN_CONFIRM:-on}
       TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v1}
       BOOTH_DEPARTMENTS: ${BOOTH_DEPARTMENTS:-}
