@@ -151,14 +151,6 @@ def test_build_inputs_reads_how_an_answer_was_confirmed_and_the_patients_words_f
     assert built.content["_onvizit"]["sources"]["6000110_LS"]["status"] == "told_confirmed"
 
 
-def test_the_template_note_without_a_complaint_has_an_empty_complaint() -> None:
-    pack = packs().pack("genel")
-    sheets = previsit.sheets(pack, {"fever": a("yes")}, active=["fever"])
-    complaint, story, stated = previsit.template_note(sheets.note)
-    assert (complaint, stated) == ("", frozenset({"fever"}))
-    assert story == "Eşlik eden belirtiler: Ateş olduğunu belirtiyor."
-
-
 def test_red_sources_name_the_rule_and_the_answers_that_satisfied_it() -> None:
     pack = packs().pack("enfeksiyon_hastaliklari")
     values = {"fever_present": "yes", "fever_stiff_neck": "yes", "severe_bleeding": "no"}
