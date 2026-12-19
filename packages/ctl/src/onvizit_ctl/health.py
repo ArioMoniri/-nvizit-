@@ -69,7 +69,7 @@ def _get(url: str, timeout: float) -> tuple[int, str] | None:
         urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
     )
     try:
-        with opener.open(url, timeout=timeout) as response:  # noqa: S310 - http(s) only, checked at load
+        with opener.open(url, timeout=timeout) as response:  # http(s) only, checked at load
             return int(response.status), response.headers.get(STUB_HEADER, "")
     except urllib.error.HTTPError as exc:
         return int(exc.code), exc.headers.get(STUB_HEADER, "")
