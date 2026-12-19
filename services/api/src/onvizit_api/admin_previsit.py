@@ -55,6 +55,8 @@ ONVIZIT_BLOCKS = (
     "approval",
     "used_previous_context",
     "written_at",
+    "pack",
+    "language",
 )
 
 
