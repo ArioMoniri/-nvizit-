@@ -229,26 +229,35 @@ class SttRelay:
         finally:
             for task in (*tasks, *commits):
                 task.cancel()
-            with contextlib.suppress(Exception):
-                await session.close()
             self.metrics.stt_sessions.labels(outcome=outcome).inc()
             latency = sum(stats.latencies_ms) / len(stats.latencies_ms) if stats.latencies_ms else 0.0
-            await self.record(
-                MedlogRecord(
-                    run_id=run_id,
-                    lane="stt",
-                    model_id=self.model_id,
-                    model_version=f"{self.model_id}:{language}",
-                    input_ref=stats.audio_hash.hexdigest(),
-                    output_ref=sha256_text("\n".join(stats.finals)),
-                    schema_valid=outcome == "ok",
-                    latency_ms=int(latency if stats.latencies_ms else (time.perf_counter() - started) * 1000),
-                    outcome=outcome,
-                    session_id=session_id,
+            # The record is written before the upstream is closed, and shielded: when the client has
+            # gone the handler is cancelled, and a slow upstream close must not cost the record.
+            record = asyncio.ensure_future(
+                self.record(
+                    MedlogRecord(
+                        run_id=run_id,
+                        lane="stt",
+                        model_id=self.model_id,
+                        model_version=f"{self.model_id}:{language}",
+                        input_ref=stats.audio_hash.hexdigest(),
+                        output_ref=sha256_text("\n".join(stats.finals)),
+                        schema_valid=outcome == "ok",
+                        latency_ms=int(
+                            latency if stats.latencies_ms else (time.perf_counter() - started) * 1000
+                        ),
+                        outcome=outcome,
+                        session_id=session_id,
+                    )
                 )
             )
-            with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-                await client.close()
+            try:
+                await asyncio.shield(record)
+            finally:
+                with contextlib.suppress(Exception):
+                    await session.close()
+                with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+                    await client.close()
 
     @staticmethod
     async def _send(client: WebSocket, payload: dict[str, Any]) -> None:

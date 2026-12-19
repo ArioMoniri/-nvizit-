@@ -162,3 +162,27 @@ def test_words_and_url_helpers():
     assert probability(None) is None and probability(True) is None and probability(float("nan")) is None
     assert probability(float("-inf")) == 0.0 and probability(0.4) == 1.0
     assert upstream_url("wss://h/p", "m", "tr").startswith("wss://h/p?model_id=m&language_code=tr")
+
+
+def test_stt_relay_writes_its_record_when_the_upstream_closes_slowly(make_client, router, monkeypatch):
+    """The medlog record must not depend on how long the upstream takes to close (seen in CI: the
+    client had gone and the handler was torn down before the record was written)."""
+    from onvizit_inference.voice.adapters import elevenlabs
+
+    real_close = elevenlabs.ElevenLabsSttSession.close
+
+    async def slow_close(self) -> None:
+        await asyncio.sleep(0.4)
+        await real_close(self)
+
+    monkeypatch.setattr(elevenlabs.ElevenLabsSttSession, "close", slow_close)
+    up = Upstream()
+    with up.running() as url:
+        client = make_client(elevenlabs_ws_url=url)
+        with client.websocket_connect("/internal/stt/s-2", headers=AUTH) as ws:
+            ws.send_bytes(PCM)
+            json.loads(ws.receive_text())
+            ws.send_text(json.dumps({"type": "end"}))
+            final = json.loads(ws.receive_text())
+    records = [r for r in medlog_bodies(router) if r["lane"] == "stt"]
+    assert [r["run_id"] for r in records] == [final["stt_run_id"]]
