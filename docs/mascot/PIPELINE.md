@@ -123,8 +123,13 @@ limits a run.
 
 QC (`mascot/qc.py`) rejects a clip with the wrong length, with a sound track of the generator's own, with
 an end pose or background that moved, or over the size cap. A rejected clip is retried once, then listed;
-it never enters the index. Output of the dry-run generator is marked `dry-run` in the index and is never
-returned by the serving lookup.
+it never enters the index. Every attempt counts against the ceiling, a rejected one included: nothing is
+credited back.
+
+Output of the dry-run generator is marked `dry-run` in the index and is never returned by the serving
+lookup. Such a rehearsal needs a scratch `--index`; it is refused on the repository index. Rehearsal clips
+count as present only for another rehearsal render: `--dry-run` and a run with any other generator still
+plan those lines, so a rehearsal never lowers the estimate, and a real render replaces its entries.
 
 ## Adding a generator
 

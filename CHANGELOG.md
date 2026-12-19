@@ -17,8 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   manifest, the `MascotVideoGenerator` adapter with a dry-run implementation, and QC. `python -m
   onvizit_inference.mascotbuild --dry-run` prints count, seconds and estimated credits and spends nothing; any
   other run needs `--yes`, a `--max-credits` ceiling and the approval record in `assets/mascot/approval.json`
-  matching the base frame at `ONVIZIT_MASCOT_BASE_FRAME` (the image is not in the repository). Described in
-  `docs/mascot/PIPELINE.md`.
+  matching the base frame at `ONVIZIT_MASCOT_BASE_FRAME` (the image is not in the repository). A rehearsal
+  with the dry-run generator needs a scratch `--index` and never lowers a later estimate: its clips count as
+  present only for another rehearsal. Described in `docs/mascot/PIPELINE.md`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,

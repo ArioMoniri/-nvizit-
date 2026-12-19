@@ -56,6 +56,7 @@ DEFAULT_RETAKE_FACTOR = 1.1
 STAGE_CLASSES = {1: ("phrase", "red_script"), 2: ("clarify_template",), 3: ()}
 RENDER_CLASSES = ("phrase", "red_script", "clarify_template", "question")
 GENERATORS = {"dry-run": DryRunGenerator}
+DEFAULT_INDEX = repo_root() / "assets" / "mascot" / "video_manifest.json"
 
 
 def clip_seconds(size: int, output_format: str) -> float:
@@ -110,7 +111,10 @@ def build_plan(
     stage: int | None = None,
     frequency: Mapping[str, Any] | None = None,
     top: int = 100,
+    allow_stub: bool = False,
 ) -> Plan:
+    """``allow_stub`` counts dry-run generator output as present. Only a rehearsal render may set it: an
+    estimate, and a run with any other generator, plan every line that has no real clip."""
     plan = Plan()
     wanted: dict[str, tuple[Line, str]] = {}
     for line in lines.values():
@@ -159,7 +163,7 @@ def build_plan(
             expression=expression_of(line),
             character_rev=character_rev,
         )
-        if manifest.lookup(indexes, allow_stub=True, **fields):
+        if manifest.lookup(indexes, allow_stub=allow_stub, **fields):
             plan.present += 1
             continue
         plan.render.append(
@@ -308,7 +312,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--booth-phrases", type=Path, default=UI_PHRASES)
     p.add_argument("--phrases", type=Path, action="append", default=[], help="extra phrase YAML files")
     p.add_argument("--audio-manifest", type=Path, default=root / "content" / "clips" / "manifest.json")
-    p.add_argument("--index", type=Path, default=root / "assets" / "mascot" / "video_manifest.json")
+    p.add_argument("--index", type=Path, default=DEFAULT_INDEX)
     p.add_argument("--approval", type=Path, default=root / "assets" / "mascot" / "approval.json")
     p.add_argument(
         "--base-frame",
@@ -371,6 +375,8 @@ async def run(
         return 2
     lines = collect_lines(args.packs, [args.booth_phrases, *args.phrases])
     frequency = json.loads(args.frequency.read_text(encoding="utf-8")) if args.frequency else {}
+    generator = generator or GENERATORS[args.generator]()
+    rehearsal = generator.profile == manifest.STUB_PROFILE
     plan = build_plan(
         lines,
         spoken or resolve_spoken(),
@@ -382,6 +388,7 @@ async def run(
         stage=args.stage,
         frequency=frequency,
         top=args.top,
+        allow_stub=rehearsal and not args.dry_run,
     )
     credits = estimate_credits(
         plan.seconds, per_second=args.credits_per_second, retake_factor=args.retake_factor
@@ -418,6 +425,12 @@ async def run(
     if args.out is None:
         print("refusing: set --out or ONVIZIT_MASCOT_ROOT", file=sys.stderr)
         return 2
+    if rehearsal and args.index.resolve() == DEFAULT_INDEX.resolve():
+        print(
+            "refusing: the dry-run generator does not write to the repository index; give a scratch --index",
+            file=sys.stderr,
+        )
+        return 2
     if credits > args.max_credits:
         print(f"refusing: {credits} credits exceeds --max-credits {args.max_credits:g}", file=sys.stderr)
         return 4
@@ -425,7 +438,6 @@ async def run(
     if problem:
         print(f"refusing: {problem}", file=sys.stderr)
         return 6
-    generator = generator or GENERATORS[args.generator]()
     return await render(plan, generator, index, args, settings, voice)
 
 

@@ -247,6 +247,41 @@ async def test_renders_end_to_end_against_the_dry_run_generator(tmp_path, capsys
     assert "orphan" in capsys.readouterr().err
 
 
+async def test_a_rehearsal_against_the_dry_run_generator_does_not_change_the_quote(tmp_path, capsys):
+    assert await run(tmp_path, "--yes", "--max-credits", "500") == 0
+    capsys.readouterr()
+    # the estimate the spend is approved on still counts every line: a stub clip is not a rendered clip
+    assert await run(tmp_path, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "present: 0" in out and f"to render: {RENDERABLE}" in out
+    assert f"seconds to render: {RENDERABLE * 3.0:.1f}" in out and "estimated credits: 143" in out
+    # a generator that is not the stub renders every line again, over the stub entries
+    paid = CountingGenerator()
+    assert await run(tmp_path, "--yes", "--max-credits", "500", generator=paid) == 0
+    assert len(paid.jobs) == RENDERABLE and "present: 0" in capsys.readouterr().out
+    index = manifest.load_index(tmp_path / "assets" / "video_manifest.json", "m1")
+    assert {e["generator_profile"] for e in index["clips"].values()} == {paid.profile}
+    audio = json.loads((tmp_path / "clips-manifest.json").read_text())
+    assert manifest.check_index(index, audio, tmp_path / "out") == []
+    # and its clips are present for every later run, dry or not
+    assert await run(tmp_path, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert f"present: {RENDERABLE}" in out and "to render: 0" in out and "estimated credits: 0" in out
+
+
+async def test_the_dry_run_generator_never_writes_to_the_repository_index(tmp_path, capsys):
+    args = args_for(tmp_path, "--yes", "--max-credits", "500")
+    args.index = mascotbuild.DEFAULT_INDEX
+    before = files_under(mascotbuild.DEFAULT_INDEX.parent)
+    stamps = [p.stat().st_mtime_ns for p in before]
+    generator = DryRunGenerator()
+    assert await mascotbuild.run(args, settings_for(tmp_path), spoken=spoken_double, generator=generator) == 2
+    assert "--index" in capsys.readouterr().err
+    assert generator.submitted == 0 and files_under(tmp_path / "out") == []
+    assert files_under(mascotbuild.DEFAULT_INDEX.parent) == before
+    assert [p.stat().st_mtime_ns for p in before] == stamps
+
+
 async def test_lines_whose_audio_is_missing_or_stale_are_not_rendered(tmp_path, capsys):
     stale = audio_manifest(tmp_path, fingerprint="ffffffffffffffff")
     generator = DryRunGenerator()
