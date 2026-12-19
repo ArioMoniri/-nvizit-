@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/story-decision-request.schema.json",
+  "title": "POST /sessions/{id}/story/decision request",
+  "type": "object",
+  "properties": {
+    "decision": {
+      "enum": [
+        "approved",
+        "not_approved"
+      ]
+    },
+    "story_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "decision",
+    "story_sha256"
+  ],
+  "additionalProperties": false
+}

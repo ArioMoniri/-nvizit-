@@ -7,6 +7,9 @@ for flow 1; where this document and an older one disagree about the pod, this do
 The owner decisions of 2026-12-19 are applied throughout:
 
 - Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
+- There are two panels only, the booth and the admin panel. There is no doctor page and no read API: the owner
+  moves the row from the database to the doctor's side. ICD-10 and ICD-11 suggestions are part of the row, in the
+  form JSON and on the page.
 - The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
   questions.
 - The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet.
@@ -29,12 +32,12 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 2 | Ports and printed access links | RB-09, RB-12, RB-42, RB-38 |
 | 3 | Pre-visit table, revision history, database roles, SQL for the owner's service | RB-17, RB-18, RB-29 |
 | 4 | Documents stored in the row: identifiers, previous-visit context, research references | RB-18, RB-19, RB-37 |
-| 5 | Appointment lookup adapter, its fake, and the booth lookup endpoint | RB-05, RB-19 |
+| 5 | Appointment lookup adapter, its fake, the booth lookup endpoint, and the session started from a lookup | RB-05, RB-19, RB-20 |
 | 6 | Model endpoint | RB-14, RB-15 |
 | 7 | Speech to text, text to speech, speaking rate, spoken lines | RB-16, RB-31, RB-33, RB-35, RB-41 |
 | 8 | Runtime settings keys | RB-11, RB-38 |
 | 9 | Secrets | RB-07, RB-11 |
-| 10 | Form JSON keyed by field ids | RB-26, RB-29 |
+| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back | RB-26, RB-29, RB-30 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
 
 ## 1 Migration chain
@@ -172,7 +175,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `revision` | booth | Current revision number; 0 means no content. |
 | `session_id` | booth | The one session bound to the row. Every write locks the row and checks it. |
 | `content_json` | booth | The form JSON (section 10). |
-| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It carries the hash of the content it was rendered from. |
+| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It shows the ICD-10 and ICD-11 suggestions of the content in a section of their own. It carries the hash of the content it was rendered from. |
 | `patient_story` | booth | The patient's own-words story that the patient approved, in the language the session ran in (`content_json._onvizit.language`). Different text from the doctor's note inside `content_json`, which is always Turkish. |
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
@@ -558,6 +561,61 @@ enrolled device when device tokens are on, else the source address.
 `POST /api/v1/booth/lookup/{lookup_id}/reject` is "this is not me" on the verification screen: the ticket is
 deleted, nothing else is created, and one `appointment.lookup_rejected` audit row is written. The answer is
 `204` whether or not that kiosk had such a ticket.
+
+### 5.4 Session from a lookup
+
+`POST /api/v1/booth/sessions` starts the interview once the patient has confirmed the verification screen. The
+kiosk that made the lookup is the credential: there is no staff sign-in on the pod. On the pod this path takes
+the body below and nothing else; the staff-started body of the cloud profile is not mounted there. In the cloud
+profile the path, its body and its staff token are unchanged, and the story routes of section 10.6 do not exist.
+
+<!-- example: booth-session-request.schema.json -->
+```json
+{
+  "lookup_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c",
+  "choice_id": "c1",
+  "confirmed": true,
+  "on_existing": null,
+  "language": "tr",
+  "mode": "voice"
+}
+```
+
+The answer is `201` with `{session_id, resume_until, state, resumed}` and the booth cookie; `state` is the
+session state every later call returns (`screen` is `consent` first). `confirmed` must be `true`.
+
+- The session is bound to the row of that appointment and to no other (`previsit_store.create_or_bind`): the row
+  is created when the owner's side has not created it, `identifiers`, `department`, `doctor` and
+  `appointment_time` are filled from the ticket, `status` becomes `in_progress`.
+- The department of the appointment is resolved to its question pack by code, then by name; a department with no
+  pack uses the general pack and the code the appointment gave is kept (`_onvizit.pack.requested`).
+- Name, sex, age, department and doctor are never asked. Right after the consent the department is set and age
+  and sex are recorded as answered (`identity_verified`), so their questions are not eligible. An age outside
+  what a pack takes is passed over, not asked. A sex the service did not give is the one thing still asked.
+- The session's events hold no TC, no name and no appointment id: the start event carries the row id, the pack
+  code and the kiosk. Nothing of the identity goes to the vault; the scrubbers read the names from the row.
+- A second request for an appointment whose session is still live (open, and used within the idle window):
+  the same kiosk gets that session back (`resumed: true`, a fresh cookie); another kiosk is refused. A session
+  that ended or went idle without writing is replaced by the new one, and can no longer write.
+- A row that is already `filled` needs `on_existing: "restart"`: a new interview whose first write is a
+  `restart` revision. Changing one part of a filled row is not built yet.
+
+| Status | `error.code` | When |
+| --- | --- | --- |
+| `410` | `lookup_expired` | The ticket is unknown, expired or another kiosk's. |
+| `422` | `choice_unknown` | The ticket holds no such `choice_id`. |
+| `422` | `department_unavailable` | No pack and no general pack. |
+| `409` | `previsit_busy` | Another kiosk's live session holds the row. |
+| `409` | `previsit_exists` | The row is filled and `on_existing` was not given. |
+
+The interview then runs on the same routes as before (`/api/v1/sessions/{id}/consent`, `/narrative`,
+`/answers`, `/confirmations`). What differs on the pod, and only there (`flow: 2` in the start event; a session
+started by staff is flow 1 and is unchanged):
+
+- no department screen, no RED screen, no RED core questions, no summary approval, no signature;
+- after the questions and the end check the screen is `story` (section 10.6), then `research` when the patient
+  asked for it, then `done`;
+- the state never carries a red value, a level or a rule.
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
 server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
@@ -1235,12 +1293,13 @@ nothing else. Its structure is fixed, so it can be read back and compared with t
 | --- | --- |
 | Document | Starts with `<!DOCTYPE html>`, then `<html lang="tr" dir="ltr">`. One `head`, one `body`, one `style`. |
 | Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
-| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. |
+| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. Nothing on the page is loaded or followed: the only addresses are WHO's (the URI of an ICD-11 code, the citation, the licence), printed as text inside the suggestions section. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
-| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then `<footer>`. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then, when there is a suggestion to show, `data-block="icd"`. Then `<footer>`. |
+| Suggestions | `<section class="icd" data-block="icd">`, titled "Tanı kodu önerileri (ICD-10 ve ICD-11)", only when `_onvizit.icd_suggestions.status` is `ok` and it has items. First a notice (`data-icd="notice"`): suggestions, not a diagnosis, made from what the patient confirmed in this interview, not shown to the patient. Then one `<li data-icd-item="n" data-mapped="true|false" data-group="…">` per item, in the JSON's order: the ICD-10 code and title (`<span data-system="icd10" data-code="…">`) beside the ICD-11 code, title and WHO URI (`data-system="icd11"`) when the item pairs them, else the one code; under them the group, "üst kategori" for a category, the side when given, and "Öneri: hekim onayı gerekir". Then the editions of the tables (`data-icd="tables"`). When an ICD-11 code is shown, the WHO citation and the licence address (`data-icd="citation"`). |
 | Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
 | Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
-| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), ICD suggestions. |
+| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), the council's tally. |
 
 The page prints without any network access.
 
@@ -1267,10 +1326,80 @@ of a converted form starts that way (docs/ops/department-form-maps.md).
 schema of a department's rows is the same envelope with that department's parts and is made from its map:
 `scripts/form_map_report.py --schema <department>`.
 
+### 10.6 When the row is written, and the story read-back
+
+The row is written by the booth and by nothing else, through one checked path
+(`previsit_output.build` → `previsit_output.write_output` → `previsit_store.write`). Each write is a full new
+revision (section 3.2).
+
+| When | What changes in the row |
+| --- | --- |
+| A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
+| The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
+| The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
+
+- The same state written again (a retry, a reload, a second device) is no new revision.
+- The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
+  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
+  template texts. A model text the last check refuses is replaced by the template text; it never refuses the
+  write.
+- `_onvizit.red.sources` lists every signed rule that held at some point in the session, from the event it first
+  held at, with the labels of the answers that satisfied it then. It is latched like the column: a corrected
+  answer removes nothing. A row whose red was latched by a session that ended before it wrote carries one source
+  with `rule_id: "earlier_session"`.
+- A write that fails never fails the patient's request. It is recorded on the session with a closed code
+  (`previsit_write_failed`) and written again by the API every `ONVIZIT_PREVISIT_RETRY_INTERVAL_S` (30 s), up to
+  20 times. `GET /healthz/profile` shows `form_map` (the version of the signed general map, or `missing`),
+  `previsit_write` (`ok`, `none`, `pending`, `stuck`), `previsit_pending` (a count) and `previsit_last` (`ok` or
+  the code of the last failure: `write_error`, `output_refused`, `form_map_unavailable`, a store code).
+- A session that ends before its questions are done wrote nothing; its row is `empty` again and free.
+- Metrics, with closed label values and no department, code or text: `onvizit_api_previsit_sessions_total`,
+  `onvizit_api_previsit_writes_total`, `onvizit_api_previsit_texts_total`, `onvizit_api_previsit_icd_total`,
+  `onvizit_api_previsit_red_total`, `onvizit_api_previsit_story_decisions_total`.
+
+The story read-back (screen `story`). `GET /api/v1/sessions/{id}/story` returns the patient's own story: never
+the doctor's note, a code suggestion or the red value. It is spoken through the session's speech route.
+
+<!-- example: story.schema.json -->
+```json
+{
+  "session_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d",
+  "language": "tr",
+  "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708",
+  "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var. Şikâyetiniz 3 gün önce başladı.",
+  "sentences": [
+    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"]},
+    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"]}
+  ],
+  "decision": null,
+  "can_decide": true
+}
+```
+
+`POST /api/v1/sessions/{id}/story/decision` records what the patient decided and returns the session state.
+
+<!-- example: story-decision-request.schema.json -->
+```json
+{"decision": "approved", "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708"}
+```
+
+- `story_sha256` is the hash of the story the patient heard. When it is no longer the story, the answer is
+  `409 story_changed` and the booth reads the new story back: a story is never approved after it changed.
+- "Düzelt" on a sentence corrects one of its `fact_ids` through the existing correction route,
+  `PUT /api/v1/sessions/{id}/answers/{item_id}`. The red rules run again (red only ever latches), the note and
+  the story are written again, and any earlier decision is void.
+- `not_approved` finishes without approving. The row is written either way, with the approval state.
+- The decision event holds the decision and the hash, nothing of the text.
+- `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
+
 ## 11 ICD suggestion block
 
-`_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, never shown to the patient
-and never in the patient story, a log line, a metric label or a trace.
+`_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, written to the row in the form
+JSON and on the page (section 10.4), never shown to the patient and never in the patient story, a log line, a
+metric label or a trace. The form's own diagnosis block stays empty (section 10.3): the field map marks it as the
+doctor's, so a suggestion is never placed there.
 
 <!-- example: icd-suggestions.schema.json -->
 ```json
@@ -1339,7 +1468,14 @@ and never in the patient story, a log line, a metric label or a trace.
   model title does not match the table title, is dropped and never repaired.
 - `fact_ids` are confirmed facts of this visit, at least one. Nothing from the previous-visit context alone, and
   no suggestion when fewer than three confirmed complaint facts exist.
-- `council.tally` is for audit only. No confidence, score or band is stored for display.
+- `council.tally` is for audit only. No confidence, score or band is stored for display: the order of `items` is
+  the rank (symptom codes first, then by the seats that agreed).
+- The booth sends the lane the confirmed facts of the doctor's note. A fact's role follows the topic the signed
+  pack files it under: the complaint, its course and the accompanying symptoms are complaint facts; a past or
+  chronic illness the patient said they have is a stated condition; medicines, allergies, family history, habits
+  and who the patient is support no code. A "don't know" is not sent; a "no" is sent as denied.
+- A block that breaks this section is refused at the write (`bad_icd`); one that arrives broken from the lane is
+  stored as `unavailable`.
 - The example codes and titles illustrate the shape; real values come from the tables the owner supplies.
 
 To accept a suggestion the doctor's side adds a form row with the ICD-10 code, type `F` (Ön tanı), the side when

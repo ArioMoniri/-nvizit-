@@ -5,7 +5,10 @@ What to do when the owner hands over the examination form of one department. The
 
 ## What exists
 
-- `content/forms/` holds the signed field maps: one general map and at most one file per department.
+- `content/forms/` holds the signed field maps: one general map and at most one file per department. The
+  general map is `muayene.yaml` (version `muayene-1`); its sign-off is recorded by role in
+  `content/forms/README.md`. The draft it was signed from stays under `packages/protocols/tests/fixtures/` for
+  the tests, and `test_signed_form_map.py` keeps the two equal.
 - A department with no file uses the general map. Its own questions are then sentences of the story field
   (`9900_TC`), under the fixed sub-headings; no confirmed answer is lost
   (`packages/protocols/tests/test_previsit_departments.py`).
