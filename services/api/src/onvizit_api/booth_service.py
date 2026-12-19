@@ -2042,6 +2042,8 @@ class BoothService:
             "answerer": child["answerer"],
             "presentation": child["presentation"],
             "parent_check": child["parent_check"],
+            # RB-41: the spoken line of a model-phrased follow-up on screen (pod only).
+            "utterance": None,
         }
         await followups.overlay(self, db, loaded, out)
         return out
