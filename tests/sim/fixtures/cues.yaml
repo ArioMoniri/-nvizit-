@@ -1,0 +1,10 @@
+# Wording cues of the FIXTURE booth only: which signed item a phrase in a story or a follow-up reply tells.
+# This is test data for tests/sim/fixtures/booth_api.py. It is not clinical content, it is not the signed
+# decision tables under content/decision, and the product never reads it.
+cp_rest_20min: ["dinlenirken"]
+cp_cold_sweat: ["soğuk ter"]
+syncope: ["bayıl"]
+self_harm_thoughts: ["kendime zarar"]
+coughing_blood: ["balgamda kan"]
+drowsy_confused: ["dalgın"]
+blood_vomit_stool: ["simsiyah"]

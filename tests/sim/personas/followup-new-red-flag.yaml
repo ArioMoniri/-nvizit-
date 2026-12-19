@@ -1,0 +1,21 @@
+id: followup-new-red-flag
+covers: [followup_new_red_flag]
+who: >
+  A 63-year-old woman with chest discomfort on exertion. Asked directly she first says "no" to a cold sweat.
+  When the booth asks an open follow-up question she adds that last night she broke out in a cold sweat. Asked
+  the signed question again she now says yes.
+person: {age_years: 63, sex: F}
+appointments:
+  - department: kardiyoloji
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "yokuş çıkarken göğsümde sıkışma oluyor"
+    answers:
+      cp_cold_sweat: "no"
+    answers_when_told:
+      cp_cold_sweat: "yes"
+    followup_replies: ["aslında dün gece soğuk ter bastı"]
+expect:
+  red: [true]

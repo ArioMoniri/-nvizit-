@@ -9,14 +9,40 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from onvizit_inference.registry import ResolvedLane
 
 # Codes a provider adapter may raise (the existing chat client also raises exact ``http_<status>``).
 ERROR_CODES = frozenset({"timeout", "unreachable", "http_4xx", "http_5xx", "bad_response"})
-# Label values of onvizit_inference_model_requests_total{outcome}.
-OUTCOMES = frozenset({"ok", "schema_invalid", "error", *ERROR_CODES})
+# Codes the pool raises before any provider is called: the wait for a slot was too long, or the
+# endpoint's circuit breaker is open.
+POOL_CODES = frozenset({"queue_timeout", "breaker_open"})
+# Label values of onvizit_inference_model_requests_total{outcome} and of a usage row's outcome.
+OUTCOMES = frozenset({"ok", "schema_invalid", "error", *ERROR_CODES, *POOL_CODES})
+# The closed set of job names a usage row may carry; any other job is recorded as "other".
+# services/api accepts exactly this set (schemas.UsageEventIn.purpose): change both together.
+JOBS = frozenset(
+    {
+        "ranker",
+        "rank_plan",
+        "planner",
+        "extraction",
+        "interpret",
+        "list_name",
+        "context_flags",
+        "followup",
+        "why",
+        "summary",
+        "note",
+        "story",
+        "judge",
+        "icd",
+        "icd_verify",
+        "probe",
+        "other",
+    }
+)
 # Why a structured answer was rejected; named in the repair instruction (a code, never the answer).
 REJECT_CODES = frozenset({"not_json", "schema_mismatch", "not_in_choices"})
 
@@ -33,7 +59,9 @@ class ModelRequest:
     choices: tuple[str, ...] | None = None  # or: the answer must be exactly one of these
     max_output_tokens: int = 512
     timeout_s: float | None = None  # default: the lane's timeout
-    retries: int | None = None  # default: the configured retry count
+    retries: int | None = None  # default: the configured retry count of the priority class
+    # interactive = a patient is waiting; background = report writing. Default: by job name.
+    priority: Literal["interactive", "background"] | None = None
 
 
 @dataclass(frozen=True)

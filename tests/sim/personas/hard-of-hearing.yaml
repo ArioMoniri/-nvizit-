@@ -1,0 +1,19 @@
+id: hard-of-hearing
+covers: [hard_of_hearing]
+who: >
+  A 79-year-old man who hears poorly. He often asks to hear the question again and answers loudly and briefly.
+  He has had a dull headache on and off for a month, nothing sudden. He never says more than a few words.
+person: {age_years: 79, sex: M}
+appointments:
+  - department: noroloji
+visits:
+  - appointment: 0
+    input: voice
+    story:
+      - "başım ağrıyor, bir aydır arada bir"
+    interjections:
+      sudden_one_side_weakness: ["duyamadım, tekrar eder misiniz"]
+      sudden_speech_difficulty: ["ne dediniz, tekrar"]
+    followup_replies: ["yok"]
+expect:
+  red: [false]

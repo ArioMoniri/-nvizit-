@@ -16,6 +16,7 @@ resolution-markers = [
 members = [
     "onvizit-api",
     "onvizit-devtools",
+    "onvizit-gateway",
     "onvizit-inference",
     "onvizit-metrics",
     "onvizit-obs",
@@ -1706,6 +1707,41 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest-cov", specifier = ">=5" }]
+
+[[package]]
+name = "onvizit-gateway"
+version = "0.1.0"
+source = { editable = "services/gateway" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "starlette" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=43" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+    { name = "websockets", specifier = ">=15" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-cov", specifier = ">=5" },
+    { name = "ruff", specifier = ">=0.6" },
+]
 
 [[package]]
 name = "onvizit-inference"

@@ -237,7 +237,9 @@ CREATE TABLE lookup_ticket (
 CREATE INDEX lookup_ticket_expiry ON lookup_ticket (expires_at);
 ```
 
-A ticket holds one lookup result for `lookup.ticket_ttl_s` seconds and is swept after it expires. The TC and the
+A ticket holds one lookup result for `lookup.ticket_ttl_s` seconds and is swept after it expires. The sweep is
+`SELECT onvizit_sweep_lookup_tickets();`: it deletes the expired tickets, returns how many, and touches no other
+table; only the booth's own database user may run it. The TC and the
 identifiers exist only in `previsit_record` and `lookup_ticket`: never in events, the vault, logs, metrics,
 traces or URL paths.
 
@@ -606,6 +608,12 @@ Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to
 - Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
   `queue_timeout`, `breaker_open`. Codes only; never text.
 - One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
+  The row goes to `usage_event` with `line = 'model'`, the job in `purpose` (a closed set; an unknown job
+  is `other`), the upstream time in `latency_ms`, plus `queue_ms`, `tokens_in`, `tokens_out` (NULL when the
+  endpoint reported none) and the code in `outcome` (`ok` or one of the codes above).
+- `GET /internal/models/live` on the inference service answers
+  `{"in_flight", "queue": {"interactive", "background"}, "breaker": "closed|half|open", "max_parallel"}`,
+  summed over endpoints, with the worst breaker state.
 
 ### 6.3 Probe
 

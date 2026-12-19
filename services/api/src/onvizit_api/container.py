@@ -18,6 +18,7 @@ from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
+from onvizit_api.local_auth import LocalAuth
 from onvizit_api.rank_planner import RankPlanner
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
@@ -49,3 +50,5 @@ class Services:
     provider_keys: ProviderKeyStore | None = None
     # Daily audit checkpoints and their time-stamps; set by create_app, started in its lifespan.
     checkpoints: CheckpointJob | None = None
+    # Local admin accounts and sessions; only in the on-prem profile (no identity server).
+    local_auth: LocalAuth | None = None

@@ -84,6 +84,25 @@ def _ensure_root_filter(handles: list[logging.Handler]) -> None:
     for handler in root.handlers:
         if not any(isinstance(f, PiiLogFilter) for f in handler.filters):
             handler.addFilter(PiiLogFilter())
+    filter_server_logs()
+
+
+# Loggers of the web server that keep handlers of their own and so never reach the root handlers.
+# Not "uvicorn.access": its formatter reads the raw arguments, and the access log is off in every launch
+# command (scripts/tests/test_access_logs.py).
+SERVER_LOGGERS = ("uvicorn", "uvicorn.error")
+
+
+def filter_server_logs() -> None:
+    """Put the redacting filter on the web server's own handlers.
+
+    After the application has answered 500, the framework raises the error again and the server logs
+    it with its message and traceback. Without the filter that text is printed as it is.
+    """
+    for name in SERVER_LOGGERS:
+        for handler in logging.getLogger(name).handlers:
+            if not any(isinstance(f, PiiLogFilter) for f in handler.filters):
+                handler.addFilter(PiiLogFilter())
 
 
 def setup_telemetry(

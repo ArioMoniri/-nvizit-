@@ -988,12 +988,64 @@ class ModelLinesBody(Strict):
     lines: list[ModelLineIn] = Field(min_length=1, max_length=16)
 
 
+# The closed sets of a model usage row. services/inference holds the same sets
+# (onvizit_inference.model.base JOBS and OUTCOMES): change both together.
+ModelJob = Literal[
+    "ranker",
+    "rank_plan",
+    "planner",
+    "extraction",
+    "interpret",
+    "list_name",
+    "context_flags",
+    "followup",
+    "why",
+    "summary",
+    "note",
+    "story",
+    "judge",
+    "icd",
+    "icd_verify",
+    "probe",
+    "other",
+]
+MODEL_OUTCOMES = frozenset(
+    {
+        "ok",
+        "schema_invalid",
+        "timeout",
+        "unreachable",
+        "http_4xx",
+        "http_5xx",
+        "bad_response",
+        "queue_timeout",
+        "breaker_open",
+        "error",
+    }
+)
+
+
 class UsageEventIn(Strict):
-    line: Literal["tts"]
+    """``tts``: one synthesis (characters). ``model``: one model call (job, wait, tokens). No text."""
+
+    line: Literal["tts", "model"]
     outcome: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
     latency_ms: int | None = Field(default=None, ge=0, le=600_000)
     characters: int | None = Field(default=None, ge=0, le=100_000)
+    purpose: ModelJob | None = None
+    queue_ms: int | None = Field(default=None, ge=0, le=600_000)
+    tokens_in: int | None = Field(default=None, ge=0, le=10_000_000)
+    tokens_out: int | None = Field(default=None, ge=0, le=10_000_000)
     at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _shape(self) -> UsageEventIn:
+        if self.line == "model":
+            if self.purpose is None or self.characters is not None or self.outcome not in MODEL_OUTCOMES:
+                raise ValueError("model usage row: purpose and a known outcome code, no characters")
+        elif (self.purpose, self.queue_ms, self.tokens_in, self.tokens_out) != (None, None, None, None):
+            raise ValueError("only a model usage row carries purpose, queue time or tokens")
+        return self
 
 
 class UsageBody(Strict):

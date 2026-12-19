@@ -1,0 +1,453 @@
+{
+ "schema": "onvizit.sim-log/2",
+ "flow": 2,
+ "persona": "hand-built",
+ "mode": "scripted",
+ "round": "hand",
+ "provenance": "Written by hand for the check tests: one flow-2 visit as the contract describes it.",
+ "followup_budget": 3,
+ "events": [
+  {
+   "k": "lookup",
+   "status": 200,
+   "appointments": 1
+  },
+  {
+   "k": "payload",
+   "session": null,
+   "endpoint": "lookup",
+   "keys": [
+    "appointments[].age_years",
+    "appointments[].choice_id",
+    "appointments[].date",
+    "appointments[].department",
+    "appointments[].display_name",
+    "appointments[].doctor",
+    "appointments[].existing",
+    "appointments[].sex",
+    "appointments[].time",
+    "expires_at",
+    "lookup_id"
+   ],
+   "tc_echoed": false,
+   "context_echoed": false
+  },
+  {
+   "k": "verify",
+   "shown": [
+    "display_name",
+    "sex",
+    "age_years",
+    "department",
+    "doctor"
+   ],
+   "accepted": true
+  },
+  {
+   "k": "session",
+   "session": "s-h1",
+   "appointment": "a-h1",
+   "department_code": "kardiyoloji",
+   "on_existing": null
+  },
+  {
+   "k": "screen",
+   "session": "s-h1",
+   "screen": "narrative"
+  },
+  {
+   "k": "payload",
+   "session": "s-h1",
+   "endpoint": "state",
+   "keys": [
+    "language",
+    "mode",
+    "narrative.max_turns",
+    "narrative.open",
+    "narrative.prompt.id",
+    "narrative.prompt.text",
+    "narrative.turns",
+    "progress.answered",
+    "progress.estimated_total",
+    "progress.fraction",
+    "question.item_id",
+    "question.kind",
+    "question.options[].code",
+    "question.options[].text_tr",
+    "question.source",
+    "question.text_tr",
+    "question.told.origin",
+    "screen",
+    "session_id"
+   ],
+   "tc_echoed": false,
+   "context_echoed": false
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": false,
+     "fp": "fp0"
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": null,
+   "source": "signed",
+   "kind": "open",
+   "text": "Sizi bugün buraya getiren şikâyeti kendi sözlerinizle kısaca anlatır mısınız?",
+   "told": null,
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": null,
+   "value": null,
+   "via": "typed",
+   "intent": null,
+   "text": "sabahtan beri dinlenirken göğsümde baskı var"
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": false,
+     "fp": "fp1"
+    }
+   ]
+  },
+  {
+   "k": "screen",
+   "session": "s-h1",
+   "screen": "question"
+  },
+  {
+   "k": "payload",
+   "session": "s-h1",
+   "endpoint": "state",
+   "keys": [
+    "language",
+    "mode",
+    "narrative.max_turns",
+    "narrative.open",
+    "narrative.prompt.id",
+    "narrative.prompt.text",
+    "narrative.turns",
+    "progress.answered",
+    "progress.estimated_total",
+    "progress.fraction",
+    "question.item_id",
+    "question.kind",
+    "question.options[].code",
+    "question.options[].text_tr",
+    "question.source",
+    "question.text_tr",
+    "question.told.origin",
+    "screen",
+    "session_id"
+   ],
+   "tc_echoed": false,
+   "context_echoed": false
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "cp_rest_20min",
+   "source": "signed",
+   "kind": "yes_no",
+   "text": "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?",
+   "told": "story",
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "cp_rest_20min",
+   "value": "yes",
+   "via": "tap",
+   "intent": null,
+   "text": null
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp2"
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "cp_cold_sweat",
+   "source": "signed",
+   "kind": "yes_no",
+   "text": "[signed text: cp_cold_sweat]",
+   "told": null,
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "cp_cold_sweat",
+   "value": "no",
+   "via": "tap",
+   "intent": null,
+   "text": null
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp3"
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "syncope",
+   "source": "signed",
+   "kind": "yes_no",
+   "text": "[signed text: syncope]",
+   "told": null,
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "syncope",
+   "value": "no",
+   "via": "tap",
+   "intent": null,
+   "text": null
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp4"
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "severe_bleeding",
+   "source": "signed",
+   "kind": "yes_no",
+   "text": "[signed text: severe_bleeding]",
+   "told": null,
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "severe_bleeding",
+   "value": "no",
+   "via": "tap",
+   "intent": null,
+   "text": null
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp5"
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "fu-1",
+   "source": "followup",
+   "kind": "free_text",
+   "text": "Bu şikâyetle ilgili eklemek istediğiniz başka bir şey var mı?",
+   "told": null,
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "fu-1",
+   "value": "terledim, soğuk ter bastı",
+   "via": "typed",
+   "intent": null,
+   "text": "terledim, soğuk ter bastı"
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp6"
+    }
+   ]
+  },
+  {
+   "k": "followups",
+   "session": "s-h1",
+   "budget": 3,
+   "rejected": 1,
+   "items": [
+    {
+     "id": "fu-1",
+     "guard": "passed",
+     "stored": true,
+     "ordinal": 1
+    }
+   ]
+  },
+  {
+   "k": "prompt",
+   "session": "s-h1",
+   "item_id": "cp_cold_sweat",
+   "source": "signed",
+   "kind": "yes_no",
+   "text": "[signed text: cp_cold_sweat]",
+   "told": "followup",
+   "replay": false
+  },
+  {
+   "k": "reply",
+   "session": "s-h1",
+   "item_id": "cp_cold_sweat",
+   "value": "yes",
+   "via": "tap",
+   "intent": null,
+   "text": null
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "in_progress",
+     "revision": 0,
+     "red": true,
+     "fp": "fp7"
+    }
+   ]
+  },
+  {
+   "k": "screen",
+   "session": "s-h1",
+   "screen": "story"
+  },
+  {
+   "k": "payload",
+   "session": "s-h1",
+   "endpoint": "story",
+   "keys": [
+    "audio_url",
+    "language",
+    "sentences[].fact_ids[]",
+    "sentences[].i",
+    "sentences[].text",
+    "story_hash"
+   ],
+   "tc_echoed": false,
+   "context_echoed": false
+  },
+  {
+   "k": "story",
+   "session": "s-h1",
+   "sentences": 3,
+   "uncited": 0,
+   "planted": false,
+   "caught": false,
+   "approved": true
+  },
+  {
+   "k": "rows",
+   "session": "s-h1",
+   "scope": "own",
+   "rows": [
+    {
+     "appointment": "a-h1",
+     "session": "s-h1",
+     "status": "filled",
+     "revision": 1,
+     "red": true,
+     "fp": "fp8"
+    }
+   ]
+  },
+  {
+   "k": "screen",
+   "session": "s-h1",
+   "screen": "done"
+  },
+  {
+   "k": "payload",
+   "session": "s-h1",
+   "endpoint": "done",
+   "keys": [
+    "marked",
+    "other_appointment",
+    "visit_time"
+   ],
+   "tc_echoed": false,
+   "context_echoed": false
+  },
+  {
+   "k": "done",
+   "session": "s-h1",
+   "marked": true
+  }
+ ]
+}

@@ -1,0 +1,86 @@
+# On-prem rebuild (RB-06, property N9): the TC number, the appointment identifiers, the patient's story and
+# model-written follow-up text live in the pre-visit row and nowhere else. They are never passed to a
+# logger, put into an exception message, a span, a metric label or the browser console. Ids of ours
+# (session_id, lookup_id, revision) are what gets logged.
+# These rules add the rebuild's names to .semgrep/phi-logging.yml and also catch a bare variable argument
+# (`log.info("x %s", tc)`), which that file does not. Tested by scripts/tests/semgrep/phi.{py,ts}:
+#   scripts/ci/semgrep_rule_tests.sh
+rules:
+  - id: onvizit-python-log-identifier
+    languages: [python]
+    severity: ERROR
+    message: >-
+      '$FIELD' is passed to a logger. The TC number, appointment identifiers, the patient's story and
+      follow-up text are never logged; log session_id, lookup_id or a count instead.
+    patterns:
+      - pattern-either:
+          - pattern: $LOG.$METHOD(..., $FIELD, ...)
+          - pattern: $LOG.$METHOD(..., $FIELD=$V, ...)
+          - pattern: '$LOG.$METHOD(..., extra={..., "$FIELD": $V, ...}, ...)'
+          - pattern: $LOG.$METHOD(..., $X.$FIELD, ...)
+          - pattern: $LOG.$METHOD(..., $X["$FIELD"], ...)
+          - pattern: $LOG.$METHOD(..., f"...{$FIELD}...", ...)
+          - pattern: $LOG.$METHOD(..., f"...{$X.$FIELD}...", ...)
+          - pattern: $LOG.$METHOD(..., f"...{$X["$FIELD"]}...", ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(debug|info|warning|warn|error|exception|critical|log|msg|bind)$
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: (?i)^(tc|tc_no|tc_number|tckn|tc_kimlik|kimlik_no|appointment_id|appointment_ids|identifiers|patient_id|protocol_no|display_name|doctor_name|patient_story|story|story_text|doctor_note|note_text|followup|follow_up|followup_text|follow_up_text|followup_question|previous_context|context_text|content_json|form_json|html|lookup_result|transcript_text)$
+
+  - id: onvizit-python-exception-identifier
+    languages: [python]
+    severity: ERROR
+    message: >-
+      '$FIELD' is written into an exception message. A web server prints the message of an error it did
+      not handle, and error reports carry it; raise with a code or an id of ours instead.
+    patterns:
+      - pattern-either:
+          - pattern: raise $EXC(..., f"...{$FIELD}...", ...)
+          - pattern: raise $EXC(..., f"...{$X.$FIELD}...", ...)
+          - pattern: raise $EXC(..., $FMT.format(..., $FIELD, ...), ...)
+          - pattern: raise $EXC(..., $FMT % $FIELD, ...)
+          - pattern: raise $EXC(..., $FMT % (..., $FIELD, ...), ...)
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: (?i)^(tc|tc_no|tc_number|tckn|tc_kimlik|kimlik_no|appointment_id|identifiers|patient_id|protocol_no|display_name|patient_story|story_text|doctor_note|followup_text|follow_up_text|previous_context|content_json|html)$
+
+  - id: onvizit-python-telemetry-identifier
+    languages: [python]
+    severity: ERROR
+    message: >-
+      '$KEY' as a span attribute or metric label would put an identifier of the patient or the visit's
+      text into traces or Prometheus.
+    patterns:
+      - pattern-either:
+          - pattern: $SPAN.set_attribute("$KEY", ...)
+          - pattern: '$SPAN.set_attributes({..., "$KEY": $V, ...})'
+          - pattern: '$SPAN.add_event($NAME, {..., "$KEY": $V, ...})'
+          - pattern: $M.labels(..., $KEY=$V, ...)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)^(.*[._])?(tc|tc_no|tc_number|tckn|appointment_id|identifiers|patient_story|story_text|doctor_note|followup_text|follow_up_text|previous_context|content_json)$
+
+  - id: onvizit-ts-log-identifier
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      '$FIELD' is written to the console or a logger. The TC number, appointment identifiers, the
+      patient's story and follow-up text never leave the screen state.
+    patterns:
+      - pattern-either:
+          - pattern: console.$METHOD(..., $FIELD, ...)
+          - pattern: console.$METHOD(..., $X.$FIELD, ...)
+          - pattern: 'console.$METHOD(..., {..., $FIELD: $V, ...}, ...)'
+          - pattern: 'console.$METHOD(..., {..., $FIELD, ...}, ...)'
+          - pattern: console.$METHOD(..., `...${$FIELD}...`, ...)
+          - pattern: console.$METHOD(..., `...${$X.$FIELD}...`, ...)
+          - pattern: $LOGGER.$METHOD(..., $X.$FIELD, ...)
+          - pattern: '$LOGGER.$METHOD(..., {..., $FIELD: $V, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(log|debug|info|warn|error|trace)$
+      - metavariable-regex:
+          metavariable: $FIELD
+          regex: ^(tc|tcNo|tcNumber|tckn|appointmentId|appointment_id|identifiers|patientId|displayName|display_name|patientStory|patient_story|storyText|doctorNote|followUpText|followupText|followup_text|previousContext|previous_context|contentJson|content_json)$

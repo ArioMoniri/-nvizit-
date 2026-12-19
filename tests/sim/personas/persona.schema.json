@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.local/sim/persona.schema.json",
+  "title": "Simulator persona (synthetic; never a real person)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "covers", "who", "appointments", "visits", "expect"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,40}$"},
+    "covers": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "who": {"type": "string", "minLength": 20, "description": "Brief for a persona agent, in English. No name."},
+    "respondent": {"enum": ["self", "adult_child", "parent"], "default": "self"},
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"age_years": {"type": "integer", "minimum": 0, "maximum": 110}, "sex": {"enum": ["F", "M"]}}
+    },
+    "appointments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["department"],
+        "properties": {
+          "department": {"type": "string", "pattern": "^[a-z_]+$"},
+          "previous_context": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "visits": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["appointment"],
+        "properties": {
+          "appointment": {"type": "integer", "minimum": 0},
+          "wrong_number_first": {"type": "boolean"},
+          "on_existing": {"enum": [null, "restart", "reopen"]},
+          "section": {"type": "string"},
+          "input": {"enum": ["typed", "tap", "voice"]},
+          "story": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
+          "answers": {"type": "object", "additionalProperties": {"enum": ["yes", "no", "unknown"]}},
+          "answers_when_told": {"type": "object", "additionalProperties": {"enum": ["yes", "no", "unknown"]}},
+          "default_answer": {"enum": ["yes", "no", "unknown"]},
+          "interjections": {
+            "type": "object",
+            "additionalProperties": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+          },
+          "followup_replies": {"type": "array", "items": {"type": "string"}},
+          "story_review": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["plant", "catches"],
+            "properties": {"plant": {"type": "string"}, "catches": {"type": "boolean"}}
+          }
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["red"],
+      "properties": {
+        "red": {"type": "array", "items": {"type": "boolean"}},
+        "sessions": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

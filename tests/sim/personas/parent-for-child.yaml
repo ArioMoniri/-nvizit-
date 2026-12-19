@@ -1,0 +1,17 @@
+id: parent-for-child
+covers: [parent_for_child]
+respondent: parent
+who: >
+  A father answering for his 4-year-old child, who has had a runny nose and a mild cough for three days. The
+  child plays and drinks normally. He answers briefly and gets impatient with questions meant for adults.
+person: {age_years: 4, sex: M}
+appointments:
+  - department: pediatri
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "oğlum için geldim, üç gündür burnu akıyor, biraz öksürüyor"
+    followup_replies: ["yok, oyununu oynuyor"]
+expect:
+  red: [false]

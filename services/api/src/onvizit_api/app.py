@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from onvizit_obs import (
     health_router,
     install_exception_handlers,
@@ -27,11 +27,15 @@ from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
+from onvizit_api.deps import booth_device_guard
 from onvizit_api.disk import data_dir_encryption
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
+from onvizit_api.local_auth import LocalAuth
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.routes_admin import device_router as admin_device_router
+from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_internal import router as internal_router
@@ -229,6 +233,8 @@ def create_app(
         interval_s=settings.audit_checkpoint_interval_s,
     )
     services.checkpoints = checkpoint_job
+    if settings.local_accounts:  # on-prem: login lives here, there is no identity server
+        services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -268,7 +274,13 @@ def create_app(
     async def healthz_profile() -> dict[str, str]:
         return runtime_profile(settings)
 
-    app.include_router(booth_router)
+    if settings.local_accounts:
+        # The guard passes everyone unless booth_require_device_token is on.
+        app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
+        app.include_router(admin_router)
+        app.include_router(admin_device_router)
+    else:
+        app.include_router(booth_router)
     app.include_router(documents_router)
     app.include_router(internal_router)
     app.include_router(stt_router)

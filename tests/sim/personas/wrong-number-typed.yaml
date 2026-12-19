@@ -1,0 +1,18 @@
+id: wrong-number-typed
+covers: [wrong_number_typed]
+who: >
+  A 50-year-old woman who first types her husband's identity number by habit. The verification screen then
+  shows a person who is not her. She says it is not her, types her own number and continues. Nothing may be
+  started or written for the other person.
+person: {age_years: 50, sex: F}
+appointments:
+  - department: kardiyoloji
+visits:
+  - appointment: 0
+    wrong_number_first: true
+    input: typed
+    story:
+      - "merdiven çıkarken çarpıntım oluyor"
+    followup_replies: ["yok"]
+expect:
+  red: [false]

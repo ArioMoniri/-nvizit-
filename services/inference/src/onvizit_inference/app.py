@@ -16,7 +16,7 @@ import boto3
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from onvizit_inference import __version__
 from onvizit_inference.config import Settings, load_settings
@@ -34,6 +34,7 @@ from onvizit_inference.lanes.rank import RankRequest, rank
 from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
+from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import ModelGateway
@@ -43,12 +44,14 @@ from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
+from onvizit_inference.voice.adapters import build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
     ElevenLabsVoiceChanger,
     TargetVoice,
     VoiceAnonymiseError,
     media_type,
 )
+from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
     SESSION_CACHE,
@@ -100,6 +103,30 @@ class TtsRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
 
 
+class LiveSpeechRequest(BaseModel):
+    """One line with no pre-rendered clip. No speaking rate: rate is a playback property."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(min_length=1, max_length=64)
+    line_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=2000)
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
+
+
+# Status of a live-speech refusal; every other closed code is an endpoint failure (502).
+LIVE_SPEECH_STATUS = {
+    "not_configured": 503,
+    "deadline": 504,
+    "timeout": 504,
+    "cancelled": 409,
+    "numeral_after_normalisation": 422,
+    "language_unavailable": 422,
+    "invalid_line": 422,
+    "too_many_lines": 429,
+}
+
+
 class ActivityRequest(BaseModel):
     active_sessions: int = Field(ge=0, le=10000)
 
@@ -117,6 +144,7 @@ class Services:
     store: ClipStore
     relay: SttRelay
     voice_changer: ElevenLabsVoiceChanger
+    live: LiveSpeech
     closers: list[Callable[[], Any]]
     secrets: SecretSource | None = None
     ops: OpsSync | None = None
@@ -185,7 +213,7 @@ def build_services(
     deps = LaneDeps(
         settings=settings,
         registry=registry,
-        llm=ModelGateway(http, settings, metrics),
+        llm=ModelGateway(http, settings, metrics, on_usage=ops.record_model),
         metrics=metrics,
         gpu=gpu,
     )
@@ -198,23 +226,31 @@ def build_services(
         else:
             clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
     others = [lang for lang in settings.booth_languages if lang != "tr"]
+    elevenlabs_tts = ElevenLabsTts(http, settings.elevenlabs_base_url, el_key)
     clips = ClipService(
-        ElevenLabsTts(http, settings.elevenlabs_base_url, el_key),
+        elevenlabs_tts,
         clip_store,
         spoken or resolve_spoken(),
         metrics,
         {lang: spoken or resolve_spoken(lang) for lang in others},
         on_synth=ops.record_tts,
     )
+    stt_adapter = build_stt(settings, http, policy, el_key, stt_connector)
     relay = SttRelay(
-        ws_url=settings.elevenlabs_ws_url,
-        api_key=el_key,
-        model_id=settings.stt_model_id,
+        adapter=stt_adapter,
+        # MEDLOG names the provider model in the cloud deployment and the adapter elsewhere.
+        model_id=settings.stt_model_id if settings.stt_adapter == "elevenlabs" else stt_adapter.name,
         language=settings.stt_language,
-        policy=policy,
         metrics=metrics,
         record=medlog.write,
-        connector=stt_connector,
+        silence_commit_ms=settings.stt_silence_commit_ms,
+    )
+    live = LiveSpeech(
+        build_tts(settings, http, elevenlabs_tts),
+        clips.spoken_text,
+        voice=settings.tts_voice,
+        fmt=settings.tts_format,
+        deadline_ms=settings.tts_live_deadline_ms,
     )
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
@@ -231,6 +267,7 @@ def build_services(
         clip_store,
         relay,
         voice_changer,
+        live,
         [http.aclose],
         secrets=secrets,
         ops=ops,
@@ -258,8 +295,18 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             await asyncio.sleep(settings.clip_purge_interval_s)
             await purge_clips()
 
+    async def live_speech_sweep() -> None:
+        """Live speech of visits that never closed (voice/live.py); counts only in the log."""
+        while True:
+            await asyncio.sleep(min(600.0, settings.live_speech_ttl_s))
+            if n := svc.live.sweep(settings.live_speech_ttl_s):
+                log.info("live_speech_swept", extra={"visits": n})
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Here and not at import: the web server sets its log handlers up before it starts the
+        # application, in every launch form.
+        filter_server_logs()
         tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback
@@ -270,6 +317,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             tasks.append(asyncio.create_task(svc.ops.run()))
         await purge_clips()
         tasks.append(asyncio.create_task(purge_loop()))
+        tasks.append(asyncio.create_task(live_speech_sweep()))
         try:
             yield
         finally:
@@ -363,6 +411,11 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         lanes = await svc.registry.lanes()
         return {"lanes": [cfg.public() for cfg in lanes.values()], "gpu": svc.gpu.status()["state"]}
 
+    @app.get("/internal/models/live", dependencies=callers(STATUS_CALLERS))
+    async def models_live() -> dict[str, Any]:
+        """The model pool now: calls in flight, queue depth per priority class, breaker state."""
+        return svc.deps.llm.live()
+
     @app.post("/internal/probe/{lane}", dependencies=callers(STATUS_CALLERS))
     async def probe_ep(lane: str) -> JSONResponse:
         """Send a fixed, content-free canary to a model lane's endpoint: reachability and latency."""
@@ -442,6 +495,34 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)
 
+    # ---- live speech: lines with no pre-rendered clip, kept for the visit only (voice/live.py)
+    @app.post("/internal/speech/live", dependencies=internal)
+    async def live_speech_prepare(req: LiveSpeechRequest) -> JSONResponse:
+        if req.language not in settings.booth_languages:
+            return _code(422, "language_unavailable")
+        try:
+            line = await svc.live.prepare(req.session_id, req.line_id, req.text, req.language)
+        except LiveSpeechError as exc:
+            return _code(LIVE_SPEECH_STATUS.get(exc.code, 502), exc.code)
+        return JSONResponse({"status": "ready", "mime": line.mime, "bytes": line.size})
+
+    @app.get("/internal/speech/live/{session_id}/{line_id}", dependencies=internal)
+    async def live_speech_audio(session_id: str, line_id: str) -> Response:
+        audio = svc.live.get(session_id, line_id)
+        if audio is None:
+            return _code(404, "not_found")
+        return Response(audio.data, media_type=audio.mime, headers={"Cache-Control": SESSION_CACHE})
+
+    @app.delete("/internal/speech/live/{session_id}/{line_id}", dependencies=internal)
+    async def live_speech_cancel(session_id: str, line_id: str) -> dict[str, bool]:
+        """Barge-in: stop the line if it is still being made and drop it."""
+        return {"cancelled": svc.live.cancel(session_id, line_id)}
+
+    @app.delete("/internal/speech/live/{session_id}", dependencies=internal)
+    async def live_speech_close(session_id: str) -> dict[str, int]:
+        """The visit closed: every live line of it is removed."""
+        return {"removed": svc.live.close_visit(session_id)}
+
     @app.post("/internal/voice/anonymise", dependencies=callers(VOICE_ANONYMISE_CALLERS))
     async def voice_anonymise(request: Request, background: BackgroundTasks) -> Response:
         counter = svc.metrics.voice_anonymise
@@ -515,4 +596,4 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host="0.0.0.0", port=8080, proxy_headers=True)  # noqa: S104
+    uvicorn.run(create_app(), host="0.0.0.0", port=8080, proxy_headers=True, access_log=False)  # noqa: S104

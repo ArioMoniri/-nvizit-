@@ -64,3 +64,76 @@ The import checks the index, the bundled manifest and every clip before it write
 `<store>/clips/` and checks the result. `--manifest` makes it refuse an export that was made from another
 manifest than the one of the installed release. Files already in the store that are not manifest clips are
 left alone; a damaged manifest clip is replaced. Running it twice changes nothing.
+
+## Admin accounts and booth devices (no identity server)
+
+On the pod the admin panel signs in against local accounts kept in PostgreSQL (`admin_users`, migration
+`0009`): a password and a six-digit one-time code from an authenticator app (time-based, 30 seconds). There is
+no default account and no built-in password. Usernames are work aliases (`yonetici-1`), never a person's name:
+lower-case letters, digits, dot, dash and underscore, 3 to 64 characters.
+
+`onvizit-admin` is installed with the api and reads the same configuration (`ONVIZIT_CONFIG_FILE`, or
+`--database-url`). It only writes to the database. A password or token is printed once on standard output and
+is stored only as a hash, so run it in a terminal that is not being recorded.
+
+### 1. First admin (installer, once)
+
+```sh
+onvizit-admin create-first-admin --username yonetici-1
+```
+
+It prints a one-time password, valid for 72 hours (`--valid-hours`), and refuses to run once any account
+exists. Hand the password to the administrator in person. At first login the panel:
+
+1. accepts the username and the one-time password and opens a session that can do nothing else;
+2. shows a one-time-code secret to add to an authenticator app (`POST /admin/v1/auth/first-login/begin`);
+3. asks for a new password (14 characters or more, not containing the username) and a code from the app
+   (`POST /admin/v1/auth/first-login/complete`).
+
+Only after step 3 does the account open the panel, and the one-time password stops working at that moment.
+If the steps are left half-way nothing is changed; start again with the same one-time password.
+
+### 2. More accounts, lost password or authenticator
+
+```sh
+onvizit-admin create-admin --username denetci-1 --role auditor   # roles: platform_operator (default), auditor
+onvizit-admin reset-admin --username yonetici-1                  # new one-time password, code secret dropped
+```
+
+`reset-admin` ends every open session of the account and clears a lock. Each command writes one row to the
+admin audit stream (actor realm `local-cli`, the account's id, no username).
+
+### 3. What the login does
+
+- A wrong password, a wrong or already used code, an unknown, closed or locked account all get the same answer.
+- Five failures from one source address for one username hold that pair back for 15 minutes (`429`). Ten
+  failures in a row on one account, from anywhere, lock it for 15 minutes. The first counter is kept in memory
+  and starts again when the api restarts; the lock is stored.
+- A session ends after 30 minutes without a request and after 8 hours in any case
+  (`ONVIZIT_ADMIN_IDLE_MINUTES`, `ONVIZIT_ADMIN_SESSION_HOURS`).
+- A code is accepted one step (30 seconds) early or late, so keep the pod's clock within about half a minute.
+- The source address is the last `X-Forwarded-For` entry when the request arrives from the pod's own gateway
+  (a loopback peer); state-changing requests must carry an `Origin` equal to the address the panel was opened
+  on. A panel reached under more than one address needs the others in `ONVIZIT_ADMIN_ALLOWED_ORIGINS`.
+- Over HTTPS the cookie is `__Host-onvizit_admin` with `Secure`. With `ONVIZIT_ACCESS_SCHEME=http` it cannot be
+  `Secure`, and the panel shows a standing warning on every page, the login page included, that the password
+  and the code cross the network unencrypted.
+
+### 4. Two-person approval
+
+Off by default on the pod (`ONVIZIT_TWO_PERSON_APPROVAL`), because there may be one administrator. When it is
+switched on, create a second account first: an approval must come from a different account.
+
+### 5. Booth device tokens (optional, off by default)
+
+With the default (`ONVIZIT_BOOTH_REQUIRE_DEVICE_TOKEN=false`) the printed booth link works as soon as it is
+opened and a kiosk is told apart by its source address. To let only enrolled kiosks use the booth:
+
+```sh
+onvizit-admin device-add --label kiosk-1     # prints the device id and the token, once
+onvizit-admin device-revoke --id <device id>
+```
+
+Enrol the kiosk by posting the token once to `POST /api/v1/booth/device/enrol` from the kiosk browser (it
+keeps it as a cookie), then switch the setting on. An unenrolled browser then gets `401 device_not_enrolled`
+on every booth route.

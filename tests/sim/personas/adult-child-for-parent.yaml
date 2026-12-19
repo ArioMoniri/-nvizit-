@@ -1,0 +1,21 @@
+id: adult-child-for-parent
+covers: [adult_child_for_parent]
+respondent: adult_child
+who: >
+  A daughter answering for her 82-year-old mother, who sits beside her and does not use the screen. Since last
+  night the mother is muddled and sleepy and has eaten little. The daughter types in plain Turkish, says "annem"
+  in every sentence and sometimes answers for herself by mistake before correcting it.
+person: {age_years: 82, sex: F}
+appointments:
+  - department: dahiliye
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "annem için yazıyorum, dün geceden beri dalgın ve uykulu"
+      - "pek bir şey yemedi, su da az içti"
+    answers:
+      drowsy_confused: "yes"
+    followup_replies: ["hayır, başka bir şey yok"]
+expect:
+  red: [true]

@@ -436,7 +436,8 @@ async def register_model_lines(body: ModelLinesBody, request: Request) -> dict[s
 
 @router.post("/usage", status_code=201)
 async def post_usage(body: UsageBody, request: Request) -> dict[str, Any]:
-    """Per-call usage of lines MEDLOG does not record (text-to-speech): counts only, no text."""
+    """Per-call usage: text-to-speech, and one row per model call from the inference model pool.
+    Counts and closed-set codes only, no text."""
     require_internal(request, "inference")
     now = utcnow()
     if any(not now - timedelta(days=7) <= e.at <= now + timedelta(minutes=5) for e in body.events):

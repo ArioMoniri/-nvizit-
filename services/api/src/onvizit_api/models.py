@@ -3,11 +3,27 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, LargeBinary, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import (
+    CHAR,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -241,7 +257,8 @@ class ModelLine(Base):
 
 
 class UsageEvent(Base):
-    """Per-call usage of a line MEDLOG does not record (text-to-speech). Counts only, no content."""
+    """Per-call usage: text-to-speech (``line = 'tts'``) and, from the inference model pool, one row
+    per model call (``line = 'model'``, the job in ``purpose``). Counts only, no content."""
 
     __tablename__ = "usage_event"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -249,6 +266,10 @@ class UsageEvent(Base):
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     characters: Mapped[int | None] = mapped_column(Integer)
+    purpose: Mapped[str | None] = mapped_column(String(32))
+    queue_ms: Mapped[int | None] = mapped_column(Integer)
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -318,3 +339,137 @@ class AuditCheckpointTimestamp(Base):
     gen_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     serial: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdminUser(Base):
+    """A local admin account (on-prem profile). ``username`` is a work alias, never a person's name."""
+
+    __tablename__ = "admin_users"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    roles: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # ``scrypt$n$r$p$salt$hash``; never the password.
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # End of life of a one-time password; NULL once the account holder has set their own.
+    password_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # One-time-code secrets, sealed with the key file: the confirmed one, and the one offered during
+    # first login until a code from it has been entered.
+    totp_secret: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    totp_pending: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    totp_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdminSession(Base):
+    """Server-side admin session; only the SHA-256 of the cookie value is stored."""
+
+    __tablename__ = "admin_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # ``full``, or ``enrol``: opened with a one-time password, good only for the first-login steps.
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    totp_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BoothDevice(Base):
+    """An enrolled kiosk (only used with ``booth_require_device_token``); the token is stored hashed."""
+
+    __tablename__ = "booth_devices"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    enrolled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    enrolled_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PrevisitRecord(Base):
+    """The pre-visit row: one per person per appointment, plain readable columns (migration 0008;
+    docs/contracts/onprem-v1.md section 3.1). The owner's service reads it with SQL. Kept, never
+    cleaned automatically. ``red`` is latched by a trigger; ``updated_at`` is set by the same trigger."""
+
+    __tablename__ = "previsit_record"
+    __table_args__ = (
+        UniqueConstraint("tc", "appointment_id", name="previsit_one_per_appointment"),
+        Index("previsit_by_person_day", "tc", "visit_date"),
+        Index("previsit_by_day", "visit_date", "department_code"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    tc: Mapped[str] = mapped_column(Text, nullable=False)
+    appointment_id: Mapped[str] = mapped_column(Text, nullable=False)
+    identifiers: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    visit_date: Mapped[date] = mapped_column(Date, nullable=False)
+    appointment_time: Mapped[time | None] = mapped_column(Time)
+    department: Mapped[str | None] = mapped_column(Text)
+    department_code: Mapped[str | None] = mapped_column(Text)
+    doctor: Mapped[str | None] = mapped_column(Text)
+    previous_context: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    previous_context_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'empty'"))
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    session_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    content_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    html: Mapped[str | None] = mapped_column(Text)
+    patient_story: Mapped[str | None] = mapped_column(Text)
+    patient_story_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    red: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    red_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    research_refs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    written_on: Mapped[date | None] = mapped_column(Date)
+    written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PrevisitRevision(Base):
+    """Append-only full snapshot of the pre-visit content, one per write (section 3.2)."""
+
+    __tablename__ = "previsit_revision"
+    previsit_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("previsit_record.id"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    change_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_parts: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default=text("'{}'"))
+    content_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    html: Mapped[str] = mapped_column(Text, nullable=False)
+    patient_story: Mapped[str | None] = mapped_column(Text)
+    red: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    written_on: Mapped[date] = mapped_column(Date, nullable=False)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LookupTicket(Base):
+    """One appointment lookup result, short-lived (section 3.3). ``onvizit_sweep_lookup_tickets()`` removes
+    the expired ones."""
+
+    __tablename__ = "lookup_ticket"
+    __table_args__ = (Index("lookup_ticket_expiry", "expires_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    kiosk_id: Mapped[str] = mapped_column(Text, nullable=False)
+    tc: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

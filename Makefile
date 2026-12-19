@@ -1,4 +1,6 @@
-# Önvizit developer entry points. Requires docker (compose v2), uv and pnpm.
+# Önvizit developer entry points. Requires uv and pnpm. Targets marked "cloud development only" also need
+# docker (compose v2): they run today's hosted stack. The on-prem pod has no Docker; its gates are
+# `make gates`, `make guards`, `make phi-canary`, `make test` and `make lint`.
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 .DEFAULT_GOAL := help
@@ -16,20 +18,20 @@ help: ## List targets
 	infra/scripts/gen-env.sh .env
 
 .PHONY: dev-up
-dev-up: .env ## Start infra + app services (builds app images); http://onvizit.localhost:8080, http://ops.localhost:8080
+dev-up: .env ## Cloud development only: start infra + app services (builds app images); http://onvizit.localhost:8080, http://ops.localhost:8080
 	$(COMPOSE) --profile apps up -d --build --wait --wait-timeout 900
 	@$(COMPOSE) --profile apps ps --format 'table {{.Service}}\t{{.Status}}'
 
 .PHONY: infra-up
-infra-up: .env ## Start platform services only (no app images needed)
+infra-up: .env ## Cloud development only: start platform services (no app images needed)
 	$(COMPOSE) up -d --wait --wait-timeout 600 $(INFRA)
 
 .PHONY: dev-down
-dev-down: ## Stop everything (keeps volumes; use dev-clean to delete data)
+dev-down: ## Cloud development only: stop everything (keeps volumes; use dev-clean to delete data)
 	$(COMPOSE) --profile apps --profile prod down --remove-orphans
 
 .PHONY: dev-clean
-dev-clean: ## Stop everything and delete all volumes
+dev-clean: ## Cloud development only: stop everything and delete all volumes
 	$(COMPOSE) --profile apps --profile prod down --remove-orphans --volumes
 
 .PHONY: test
@@ -46,21 +48,36 @@ lint: ## ruff, import-linter, typecheck, eslint, semgrep (custom PHI rules)
 	pnpm -r lint
 	uvx --python 3.12 semgrep scan --metrics=off --error --severity ERROR --config .semgrep/ \
 	  --exclude node_modules --exclude .next --exclude '**/tests/**'
+	SEMGREP="uvx --python 3.12 semgrep" scripts/ci/semgrep_rule_tests.sh
 
 .PHONY: gates
 gates: ## Repository gates that need no project dependencies
 	scripts/ci/no_placeholders.sh
 	scripts/ci/allowlist_shrinks.sh
+	python3 scripts/ci/check_no_raw_form.py
 	$(PYRUN) scripts/ci/check_egress.py
 	$(PYRUN) scripts/ci/check_metrics_catalog.py
 	$(PYRUN) scripts/ci/gen_slo_rules.py --check
+
+.PHONY: guards
+guards: ## Repository guards: raw form, property index, rebuild documents, access logs, CI wiring
+	python3 scripts/ci/check_no_raw_form.py
+	uv run pytest -q -o addopts="" scripts/tests --ignore=scripts/tests/test_apply_wording_proposal.py
+
+# Needs a PostgreSQL 16 the tests may create databases on. ONVIZIT_TEST_PG_LOG names its server log when
+# it is not under /var/log/postgresql; ONVIZIT_CANARY_REQUIRE_PG_LOG=1 fails instead of skipping that scan.
+ONVIZIT_TEST_PG ?= postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+.PHONY: phi-canary
+phi-canary: ## PHI canary: a planted TC, name and phrase appear only in the columns the contract names
+	cd services/api && ONVIZIT_TEST_PG=$(ONVIZIT_TEST_PG) uv run pytest -q -o addopts="" tests/test_phi_canary.py
+	cd services/inference && uv run pytest -q -o addopts="" tests/test_server_logs.py
 
 .PHONY: slo-rules
 slo-rules: ## Regenerate Prometheus SLO rules from docs/slo
 	$(PYRUN) scripts/ci/gen_slo_rules.py
 
 .PHONY: config-check
-config-check: .env ## Validate compose files, Prometheus rules and the OTel collector config
+config-check: .env ## Cloud development only: validate compose files, Prometheus rules and the OTel collector config
 	$(COMPOSE) config -q
 	$(COMPOSE) --profile apps --profile prod config -q
 	$(COMPOSE) -f docker-compose.yml -f infra/compose/prod.yml --profile apps --profile prod config -q

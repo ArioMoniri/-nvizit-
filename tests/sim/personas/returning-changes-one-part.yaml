@@ -1,0 +1,24 @@
+id: returning-changes-one-part
+covers: [returning_changes_one_part]
+who: >
+  A 38-year-old woman with low back pain for a month. She finishes the pre-visit, then remembers that the pain
+  started after lifting a heavy box, returns and changes only the complaint part. Everything else must stay as
+  she left it and nothing else may be asked again.
+person: {age_years: 38, sex: F}
+appointments:
+  - department: ortopedi
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "bir aydır belim ağrıyor"
+    followup_replies: ["yok"]
+  - appointment: 0
+    on_existing: reopen
+    section: complaint
+    input: typed
+    story:
+      - "bir aydır belim ağrıyor, ağır bir koli kaldırdıktan sonra başladı"
+expect:
+  red: [false]
+  sessions: 2
