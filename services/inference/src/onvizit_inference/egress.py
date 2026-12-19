@@ -1,7 +1,8 @@
 """Outbound network allow-list.
 
 The inference service may only talk to: the configured LLM endpoint(s), ElevenLabs (REST and
-realtime WebSocket host), the object store, services/api and the Lambda Cloud API. The managed GPU
+realtime WebSocket host), the speech endpoints of the ``http`` adapters when set, the object store,
+services/api and the Lambda Cloud API. The managed GPU
 instance's host is added at runtime by the GPU controller and removed again on terminate.
 
 Every outbound HTTP request goes through :class:`EgressGuardTransport`; WebSocket URLs are checked
@@ -45,6 +46,11 @@ class EgressPolicy:
         }
         if settings.llm_base_url:
             hosts.add(host_of(settings.llm_base_url))
+        # Speech endpoints of the ``http`` adapters (the on-prem pod); nothing is added when unset.
+        if settings.stt_adapter == "http" and settings.stt_url:
+            hosts.add(host_of(settings.stt_url))
+        if settings.tts_adapter == "http" and settings.tts_url:
+            hosts.add(host_of(settings.tts_url))
         if settings.gpu_enabled:
             hosts.add(host_of(settings.lambda_base_url))
         if settings.openbao_addr:

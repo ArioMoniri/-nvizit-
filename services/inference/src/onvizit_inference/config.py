@@ -137,6 +137,26 @@ class Settings:
     tts_speed: float = 1.0
     stt_model_id: str = "scribe_v2_realtime"
     stt_language: str = "tr"
+    # Speech adapters (voice/adapters). ``elevenlabs`` is the cloud deployment's provider and the
+    # default; the on-prem pod sets ``http`` (an endpoint on the pod) or ``fake`` (in process, calls
+    # nothing: the state before the endpoints are handed over). Runtime-settings names in brackets.
+    stt_adapter: str = "elevenlabs"  # [stt.adapter]
+    stt_url: str = ""  # [stt.url] full endpoint address; empty = not set
+    stt_mode: str = "buffered"  # [stt.mode] buffered | streaming
+    stt_wire: str = "contract"  # contract | multipart (voice/adapters/http_stt.py)
+    stt_timeout_ms: int = 8000  # [stt.timeout_ms]
+    stt_silence_commit_ms: int = 700  # [stt.silence_commit_ms]
+    stt_api_key: str = ""  # [stt.api_key] only when the endpoint needs one
+    tts_adapter: str = "elevenlabs"  # [tts.adapter]
+    tts_url: str = ""  # [tts.url] full endpoint address; empty = not set
+    tts_wire: str = "contract"  # contract | audio_speech (voice/adapters/http_tts.py)
+    tts_voice: str = "default"  # [tts.voice] sent as ``voice``
+    tts_format: str = "mp3"  # [tts.format] mp3 | wav
+    tts_timeout_ms: int = 4000  # [tts.timeout_ms]
+    tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
+    tts_api_key: str = ""  # [tts.api_key] only when the endpoint needs one
+    # Live speech of a visit that never closed is removed after this long (voice/live.py).
+    live_speech_ttl_s: float = 7200.0
     # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts and STT accept these.
     booth_languages: tuple[str, ...] = ("tr",)
     # Research voice anonymiser (ElevenLabs Speech-to-Speech). Empty voice id = the TTS voice.
@@ -219,6 +239,7 @@ class Settings:
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
 TTS_SEED_MAX = 4294967295
@@ -264,6 +285,22 @@ def load_settings() -> Settings:
         tts_speed=_env_bounded("ONVIZIT_TTS_SPEED", 1.0, TTS_SPEED_MIN, TTS_SPEED_MAX),
         stt_model_id=_env("ONVIZIT_STT_MODEL_ID", "scribe_v2_realtime"),
         stt_language=_env("ONVIZIT_STT_LANGUAGE", "tr"),
+        stt_adapter=_env_choice("ONVIZIT_STT_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
+        stt_url=_env("ONVIZIT_STT_URL"),
+        stt_mode=_env_choice("ONVIZIT_STT_MODE", "buffered", ("buffered", "streaming")),
+        stt_wire=_env_choice("ONVIZIT_STT_WIRE", "contract", ("contract", "multipart")),
+        stt_timeout_ms=int(_env_bounded("ONVIZIT_STT_TIMEOUT_MS", 8000, 500, 30000)),
+        stt_silence_commit_ms=int(_env_bounded("ONVIZIT_STT_SILENCE_COMMIT_MS", 700, 300, 2000)),
+        stt_api_key=_env("ONVIZIT_STT_API_KEY"),
+        tts_adapter=_env_choice("ONVIZIT_TTS_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
+        tts_url=_env("ONVIZIT_TTS_URL"),
+        tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech")),
+        tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
+        tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
+        tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
+        tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
+        tts_api_key=_env("ONVIZIT_TTS_API_KEY"),
+        live_speech_ttl_s=_env_bounded("ONVIZIT_LIVE_SPEECH_TTL_S", 7200.0, 60.0, 86400.0),
         booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),
         research_voice_id=_env("ONVIZIT_RESEARCH_VOICE_ID"),
         voice_anonymise_model_id=_env("ONVIZIT_VOICE_ANONYMISE_MODEL_ID", "eleven_multilingual_sts_v2"),
