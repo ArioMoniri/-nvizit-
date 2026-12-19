@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "tables": {
+    "icd10": {
+      "file": "icd10.tsv",
+      "edition": "ICD-10 sentetik fikstür (lisanslı baskı değildir)",
+      "source": "Önvizit test fikstürü; yalnızca test ve geliştirme içindir",
+      "sha256": "44d4fceff5be975609db2cbfb221717cc4e801d211d67a20bd00204357bc5e49",
+      "rows": 28,
+      "symptom_chapters": [
+        "18"
+      ]
+    },
+    "icd11": {
+      "file": "icd11.tsv",
+      "edition": "ICD-11 sentetik fikstür (lisanslı sürüm değildir)",
+      "source": "Önvizit test fikstürü; yalnızca test ve geliştirme içindir",
+      "sha256": "7cb03af5495dda777103a3785bef5dcb5d74af2c7ff4ec5d743c4b88807228af",
+      "rows": 24,
+      "symptom_chapters": [
+        "21"
+      ]
+    },
+    "map_10_11": {
+      "file": "map_10_11.tsv",
+      "sha256": "c272b81886aea5f3507e016709907b12c5c901c84de53e0bf04dfe68d01de470",
+      "rows": 22
+    }
+  }
+}

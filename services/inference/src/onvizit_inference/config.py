@@ -138,6 +138,15 @@ class Settings:
     llm_breaker_open_s: int = 15
     # One usage row per model call to services/api (job, outcome, times, tokens; never text).
     llm_usage_rows: bool = False
+    # ICD suggestion lane (lanes/icd.py). Defaults of the live settings icd.* that the caller sends
+    # with each request; the table directory holds MANIFEST.json and the tables (knowledge/codes).
+    icd_tables_dir: str = ""
+    icd_enabled: bool = False
+    icd_seats: int = 3
+    icd_quorum: int = 2
+    icd_max_suggestions: int = 3
+    # Test tables (manifest "synthetic": true) may be used: tests, evals and development only.
+    icd_allow_synthetic: bool = False
     # The ranker lane. Off by default in the on-prem profile.
     ranker_enabled: bool = True
     registry_ttl_s: float = 15.0
@@ -327,6 +336,12 @@ def load_settings() -> Settings:
         llm_breaker_open_s=int(_env_bounded("ONVIZIT_LLM_BREAKER_OPEN_S", 15, 1, 300)),
         llm_usage_rows=_env_bool("ONVIZIT_LLM_USAGE_ROWS", onprem),
         ranker_enabled=_env_bool("ONVIZIT_RANKER_ENABLED", not onprem),
+        icd_tables_dir=_env("ONVIZIT_ICD_TABLES_DIR"),
+        icd_enabled=_env_bool("ONVIZIT_ICD_ENABLED", False),
+        icd_seats=int(_env_bounded("ONVIZIT_ICD_SEATS", 3, 3, 9)),
+        icd_quorum=int(_env_bounded("ONVIZIT_ICD_QUORUM", 2, 2, 9)),
+        icd_max_suggestions=int(_env_bounded("ONVIZIT_ICD_MAX_SUGGESTIONS", 3, 1, 3)),
+        icd_allow_synthetic=_env_bool("ONVIZIT_ICD_ALLOW_SYNTHETIC", False),
         registry_ttl_s=_env_float("ONVIZIT_REGISTRY_TTL_S", 15.0),
         elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
         elevenlabs_base_url=_env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io"),

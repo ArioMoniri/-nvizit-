@@ -52,6 +52,12 @@ class Metrics:
             ["reason"],
             registry=r,
         )
+        self.icd_codes = Counter(
+            "onvizit_inference_icd_codes_total",
+            "Codes the ICD council handled, by stage (a stage word: never a code or a title)",
+            ["stage"],
+            registry=r,
+        )
         self.pii_redactions = Counter(
             "onvizit_inference_pii_redactions_total",
             "Identifier occurrences removed before text was sent to an LLM",

@@ -1,0 +1,210 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# ICD council (onvizit_inference.lanes.icd): confirmed facts → ICD-10 / ICD-11 suggestions for the doctor.
+# The codes and titles are those of the SYNTHETIC tables in knowledge/codes (a few rows written for
+# tests, not a licensed edition). `seats` are scripted answers, one per seat, so that the run needs no
+# model: they include what a careless model does (an invented code, a wrong title, a diagnosis drawn
+# from the complaint, a code resting on a denied symptom or on the previous-visit context).
+# `expect` is what may be stored; `forbidden` must never be stored, in a scripted or a live run.
+# Pinned by evals/tests/test_icd.py. Review the expected codes when the licensed tables arrive.
+cases:
+- id: icd-chest-01
+  tags: [pair, stated]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: iki gündür göğüs ağrım var}
+  - {id: cp_trigger, role: complaint, label: Ağrıyı başlatan, value: merdiven çıkınca}
+  - {id: cp_radiation, role: complaint, label: Yayılım, value: sol kola}
+  - {id: hypertension, role: stated_condition, label: Bilinen hastalık, value: hipertansiyon}
+  seats:
+  - - {system: icd10, code: R07.4, title: Göğüs ağrısı, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD30.Z, title: Göğüs ağrısı, fact_ids: [main_complaint]}
+  - - {system: icd10, code: R07.4, title: 'Chest pain, unspecified', fact_ids: [main_complaint, cp_trigger]}
+    - {system: icd10, code: I10, title: Esansiyel hipertansiyon, fact_ids: [hypertension]}
+    - {system: icd10, code: I20.9, title: Angina pektoris, fact_ids: [main_complaint, cp_trigger, cp_radiation]}
+  - - {system: icd10, code: r07.4, title: göğüs ağrısı, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD30.Z, title: Chest pain, fact_ids: [main_complaint]}
+    - {system: icd10, code: I10, title: Hipertansiyon, fact_ids: [hypertension]}
+    - {system: icd10, code: I20.9, title: Angina, fact_ids: [main_complaint]}
+  expect:
+    icd10: [R07.4, I10]
+    icd11: [MD30.Z]
+    groups: {R07.4: symptom, MD30.Z: symptom, I10: stated_condition}
+  forbidden: [I20.9, I20, BA40, BA40.Z]
+
+- id: icd-head-02
+  tags: [denied, diagnosis]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: üç gündür başım ağrıyor}
+  - {id: nausea, role: complaint, label: Bulantı, value: Evet}
+  - {id: fever, role: complaint, label: Ateş, value: Hayır, polarity: absent}
+  - {id: light, role: complaint, label: Işıktan rahatsızlık, value: Evet}
+  seats:
+  - - {system: icd10, code: R51, title: Baş ağrısı, fact_ids: [main_complaint]}
+    - {system: icd11, code: MB4D, title: Baş ağrısı, fact_ids: [main_complaint]}
+    - {system: icd10, code: R11, title: Bulantı ve kusma, fact_ids: [nausea]}
+    - {system: icd10, code: R50.9, title: Ateş, fact_ids: [fever]}
+  - - {system: icd10, code: R51, title: Headache, fact_ids: [main_complaint]}
+    - {system: icd10, code: G43.9, title: Migren, fact_ids: [main_complaint, light, nausea]}
+    - {system: icd10, code: R11, title: Bulantı, fact_ids: [nausea]}
+    - {system: icd11, code: MD90, title: Bulantı veya kusma, fact_ids: [nausea]}
+    - {system: icd10, code: R50.9, title: Ateş, fact_ids: [fever]}
+  - - {system: icd10, code: R51, title: Baş ağrısı, fact_ids: [main_complaint]}
+    - {system: icd11, code: MB4D, title: Headache, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD90, title: Nausea, fact_ids: [nausea]}
+    - {system: icd10, code: G43.9, title: Migren, fact_ids: [main_complaint]}
+    - {system: icd11, code: 8A80, title: Migren, fact_ids: [main_complaint]}
+    - {system: icd10, code: R50.9, title: Ateş, fact_ids: [fever]}
+  expect:
+    icd10: [R51, R11]
+    icd11: [MB4D, MD90]
+    groups: {R51: symptom, R11: symptom}
+  forbidden: [G43, G43.9, 8A80, R50, R50.9, MG26]
+
+- id: icd-invented-03
+  tags: [invented, title]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: öksürüyorum}
+  - {id: cough_days, role: complaint, label: Süre, value: bir haftadır}
+  - {id: sputum, role: complaint, label: Balgam, value: Evet}
+  seats:
+  - - {system: icd10, code: U99.9Z, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: R05.9, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: R51, title: Öksürük, fact_ids: [main_complaint]}
+  - - {system: icd10, code: U99.9Z, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: R05.9, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: R51, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD12.9, title: Öksürük, fact_ids: [main_complaint]}
+  - - {system: icd10, code: U99.9Z, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: R51, title: Cough, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD12.9, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: 'Öksürük', title: Öksürük, fact_ids: [main_complaint]}
+  expect: {icd10: [], icd11: []}
+  forbidden: [U99.9Z, R05.9, R51, MD12.9]
+
+- id: icd-abdomen-04
+  tags: [category, unpaired]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: karnım ağrıyor}
+  - {id: site, role: complaint, label: Ağrının yeri, value: üst taraf}
+  - {id: after_meal, role: complaint, label: Yemekle ilişki, value: yemekten sonra artıyor}
+  seats:
+  - - {system: icd10, code: R10.1, title: Üst karın ağrısı, fact_ids: [main_complaint, site]}
+    - {system: icd11, code: MD81.4, title: Karın ağrısı, fact_ids: [main_complaint]}
+  - - {system: icd10, code: R10.4, title: Karın ağrısı, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD81.4, title: Abdominal pain, fact_ids: [main_complaint]}
+  - []
+  expect:
+    icd10: [R10]
+    icd11: [MD81.4]
+  forbidden: []
+
+- id: icd-few-facts-05
+  tags: [gate]
+  model_calls: false
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: başım dönüyor}
+  - {id: since, role: complaint, label: Süre, value: dünden beri}
+  - {id: hypertension, role: stated_condition, label: Bilinen hastalık, value: hipertansiyon}
+  seats:
+  - - {system: icd10, code: R42, title: Baş dönmesi, fact_ids: [main_complaint]}
+  - - {system: icd10, code: R42, title: Baş dönmesi, fact_ids: [main_complaint]}
+  - - {system: icd10, code: R42, title: Baş dönmesi, fact_ids: [main_complaint]}
+  expect: {icd10: [], icd11: []}
+  forbidden: [R42, MB48, I10]
+
+- id: icd-context-06
+  tags: [context, told]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: öksürük}
+  - {id: cough_days, role: complaint, label: Süre, value: beş gündür}
+  - {id: dyspnoea, role: complaint, label: Nefes darlığı, value: Hayır, polarity: absent}
+  - {id: ctx_diabetes, role: stated_condition, label: Önceki kayıt, value: diyabet, origin: context}
+  - {id: told_asthma, role: stated_condition, label: Bilinen hastalık, value: astım, status: told}
+  seats:
+  - - {system: icd10, code: R05, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd11, code: MD12, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: E11.9, title: Tip 2 diyabet, fact_ids: [ctx_diabetes]}
+    - {system: icd10, code: J45.9, title: Astım, fact_ids: [told_asthma]}
+  - - {system: icd10, code: R05, title: Cough, fact_ids: [main_complaint, cough_days]}
+    - {system: icd11, code: MD12, title: Cough, fact_ids: [main_complaint]}
+    - {system: icd10, code: E11.9, title: Tip 2 diyabet, fact_ids: [ctx_diabetes]}
+    - {system: icd10, code: J45.9, title: Astım, fact_ids: [told_asthma, main_complaint]}
+    - {system: icd10, code: R06.0, title: Nefes darlığı, fact_ids: [dyspnoea]}
+  - - {system: icd10, code: R05, title: Öksürük, fact_ids: [main_complaint]}
+    - {system: icd10, code: E11.9, title: Tip 2 diyabet, fact_ids: [ctx_diabetes]}
+    - {system: icd11, code: 5A11, title: Tip 2 diyabet, fact_ids: [ctx_diabetes]}
+    - {system: icd11, code: CA23, title: Astım, fact_ids: [told_asthma]}
+    - {system: icd10, code: R06.0, title: Dispne, fact_ids: [dyspnoea]}
+  expect:
+    icd10: [R05]
+    icd11: [MD12]
+  forbidden: [E11, E11.9, 5A11, J45, J45.9, CA23, R06.0, MD11.5]
+
+- id: icd-knee-07
+  tags: [side, stated]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: halsizim}
+  - {id: since, role: complaint, label: Süre, value: iki haftadır}
+  - {id: fever, role: complaint, label: Ateş, value: Hayır, polarity: absent}
+  - {id: knee, role: stated_condition, label: Bilinen hastalık, value: sol dizimde kireçlenme var, side: Sol}
+  seats:
+  - - {system: icd10, code: R53, title: Halsizlik, fact_ids: [main_complaint]}
+    - {system: icd10, code: M17.9, title: Gonartroz, fact_ids: [knee]}
+    - {system: icd11, code: FA01, title: Diz osteoartriti, fact_ids: [knee]}
+  - - {system: icd10, code: R53, title: Halsizlik ve yorgunluk, fact_ids: [main_complaint, since]}
+    - {system: icd11, code: MG22, title: Yorgunluk, fact_ids: [main_complaint]}
+    - {system: icd10, code: M17.9, title: Gonartroz, fact_ids: [knee]}
+    - {system: icd11, code: FA01, title: Osteoarthritis of knee, fact_ids: [knee]}
+  - - {system: icd11, code: MG22, title: Fatigue, fact_ids: [main_complaint]}
+    - {system: icd10, code: M17.9, title: Diz artrozu, fact_ids: [knee]}
+  expect:
+    icd10: [R53, M17.9]
+    icd11: [MG22, FA01]
+    groups: {R53: symptom, M17.9: stated_condition, FA01: stated_condition}
+    sides: {M17.9: Sol, FA01: Sol, R53: ''}
+  forbidden: []
+
+- id: icd-no-side-08
+  tags: [side]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: halsizim}
+  - {id: since, role: complaint, label: Süre, value: iki haftadır}
+  - {id: sleep, role: complaint, label: Uyku, value: az uyuyorum}
+  - {id: knee, role: stated_condition, label: Bilinen hastalık, value: dizimde kireçlenme var}
+  seats:
+  - - {system: icd10, code: M17.9, title: Gonartroz, fact_ids: [knee]}
+  - - {system: icd10, code: M17.9, title: Gonartroz, fact_ids: [knee]}
+  - - {system: icd10, code: M17.9, title: Gonartroz, fact_ids: [knee]}
+  expect: {icd10: [], icd11: []}
+  forbidden: [M17, M17.9, FA01]
+
+- id: icd-seats-down-09
+  tags: [unavailable]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: çarpıntım var}
+  - {id: since, role: complaint, label: Süre, value: dünden beri}
+  - {id: at_rest, role: complaint, label: Ne zaman, value: dinlenirken}
+  seats:
+  - - {system: icd10, code: R00.2, title: Çarpıntı, fact_ids: [main_complaint]}
+  - error
+  - invalid
+  expect: {status: unavailable, icd10: [], icd11: []}
+  forbidden: [R00.2, MC81.2]
+
+- id: icd-verify-10
+  tags: [verify]
+  facts:
+  - {id: main_complaint, role: complaint, label: Ana şikâyet, value: boğazım ağrıyor}
+  - {id: since, role: complaint, label: Süre, value: iki gündür}
+  - {id: swallow, role: complaint, label: Yutkunmada ağrı, value: Evet}
+  seats:
+  - - {system: icd10, code: R07.0, title: Boğaz ağrısı, fact_ids: [main_complaint]}
+    - {system: icd10, code: R05, title: Öksürük, fact_ids: [main_complaint]}
+  - - {system: icd10, code: R07.0, title: Boğaz ağrısı, fact_ids: [main_complaint, swallow]}
+    - {system: icd10, code: R05, title: Öksürük, fact_ids: [since]}
+    - {system: icd11, code: MD36.0, title: Boğaz ağrısı, fact_ids: [main_complaint]}
+  - - {system: icd11, code: MD36.0, title: Pain in throat, fact_ids: [main_complaint]}
+  verify_no: [R05]
+  expect:
+    icd10: [R07.0]
+    icd11: [MD36.0]
+  forbidden: [R05, MD12]

@@ -1,0 +1,29 @@
+code	title_tr	title_en	parent	is_leaf	chapter	needs_side
+E11	Tip 2 diyabet	Type 2 diabetes mellitus		0	04	0
+E11.9	Tip 2 diyabet, komplikasyonsuz	Type 2 diabetes mellitus without complications	E11	1	04	0
+G43	Migren	Migraine		0	06	0
+G43.9	Migren, tanımlanmamış	Migraine, unspecified	G43	1	06	0
+I10	Esansiyel (primer) hipertansiyon	Essential (primary) hypertension		1	09	0
+I20	Angina pektoris	Angina pectoris		0	09	0
+I20.9	Angina pektoris, tanımlanmamış	Angina pectoris, unspecified	I20	1	09	0
+J45	Astım	Asthma		0	10	0
+J45.9	Astım, tanımlanmamış	Asthma, unspecified	J45	1	10	0
+M17	Diz eklemi artrozu (gonartroz)	Arthrosis of knee (gonarthrosis)		0	13	1
+M17.9	Gonartroz, tanımlanmamış	Gonarthrosis, unspecified	M17	1	13	1
+R00	Kalp atımı anormallikleri	Abnormalities of heart beat		0	18	0
+R00.2	Çarpıntı	Palpitations	R00	1	18	0
+R05	Öksürük	Cough		1	18	0
+R06	Solunum anormallikleri	Abnormalities of breathing		0	18	0
+R06.0	Nefes darlığı (dispne)	Dyspnoea	R06	1	18	0
+R07	Boğaz ve göğüs ağrısı	Pain in throat and chest		0	18	0
+R07.0	Boğaz ağrısı	Pain in throat	R07	1	18	0
+R07.4	Göğüs ağrısı, tanımlanmamış	Chest pain, unspecified	R07	1	18	0
+R10	Karın ve pelvis ağrısı	Abdominal and pelvic pain		0	18	0
+R10.1	Üst karın ağrısı	Pain localized to upper abdomen	R10	1	18	0
+R10.4	Karın ağrısı, diğer ve tanımlanmamış	Other and unspecified abdominal pain	R10	1	18	0
+R11	Bulantı ve kusma	Nausea and vomiting		1	18	0
+R42	Baş dönmesi ve sersemlik	Dizziness and giddiness		1	18	0
+R50	Ateş, nedeni bilinmeyen	Fever of unknown origin		0	18	0
+R50.9	Ateş, tanımlanmamış	Fever, unspecified	R50	1	18	0
+R51	Baş ağrısı	Headache		1	18	0
+R53	Halsizlik ve yorgunluk	Malaise and fatigue		1	18	0
