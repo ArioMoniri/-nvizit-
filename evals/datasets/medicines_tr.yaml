@@ -952,3 +952,24 @@ cases:
     expected:
       - {ingredient: amoksisilin + klavulanik asit, status: ok}
     tags: [live, brand]
+  # --- sim review r23 m4: a class word beside its drug is one medicine; "adını bilmiyorum" after a named
+  # list and "başka yok" are no entries; two supplements joined by "ve" are two.
+  - id: r23-med-01
+    list: medicines
+    text: "soyledim ya coumadin, kan sulandirici. baska yok"
+    expected:
+      - {ingredient: varfarin, status: ok}
+    tags: [live, brand, negative]
+  - id: r23-med-02
+    list: medicines
+    text: "ventolin dedim. mavi sprey. baska yok"
+    expected:
+      - {ingredient: salbutamol, status: ok}
+    tags: [live, brand, negative]
+  - id: r23-med-03
+    list: medicines
+    text: "dedim ya, hamilelik vitamini ve demir hapi. adini bilmiyorum"
+    expected:
+      - {status: unknown, class: supplement}
+      - {ingredient: demir, status: ok}
+    tags: [live, multi, class_only]

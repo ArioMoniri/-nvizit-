@@ -1792,6 +1792,8 @@ def cue_facts_from_narrative(
         out.setdefault(item_id, found)
     for item_id, found in _r22_story_cues(text, specs, pediatric).items():
         out.setdefault(item_id, found)
+    for item_id, found in _r23_story_cues(text, specs, pediatric, before).items():
+        out.setdefault(item_id, found)
     for item_id, found in denied.items():
         if item_id not in said_yes:
             out.setdefault(item_id, found)
@@ -3285,6 +3287,151 @@ def _r22_story_cues(
     return out
 
 
+#: Sim review r23 M3: a night lost to the chest ("gece oksuruk tutuyo uyuyamiyorum", "gece nefes
+#: darlığından uyandım"): could not sleep, or woke (never "uyanmıyorum"), with a chest symptom named.
+_SLEEPLESS = re.compile(r"^(?:uyuyam\w*|uyan(?:d|iy|io|ir(?!d))\w*)$")
+_CHEST_NIGHT = ("oksur", "nefes", "hiril", "tikan", "sikis", "bogul")
+#: "olmuyor", "yapmıyor", "gelmiyor" said of the chest symptom beside it ("hırıltı olmuyor").
+_NOT_HAPPENING = re.compile(r"^(?:olm|yapm|gelm|tutm)\w*$")
+#: Sim review r23 M7: "ateş basıyor", "sıcak basıyor", "ter bastı": a flush, never a step.
+_FLUSH = ("ates", "sicak", "sikinti", "fenalik", "uyku")
+_FLUSH_WORDS = frozenset({"ter", "teri"})
+_FLUSH_VERB = re.compile(r"^bas(?:iy|ti|ar|mis)\w*$")
+#: Sim review r23 M7: cannot bear weight ("basamıyorum", "basamadım", "basabilmiyorum"; never "basamak",
+#: a stair step, nor the past "basamıyordum"), can ("basabiliyorum"), and with difficulty ("zor
+#: basıyorum").
+_STEP_UNABLE = re.compile(r"^(?:basam(?:[iu]y\w*|ad\w*|am|az)|basab[ie]lm(?:[iu]y|ed)\w*)$")
+_STEP_ABLE = re.compile(r"^(?:basab[ie]l(?!m)\w*|basiy\w*|basarim)$")
+_HARDLY = frozenset({"zor", "zorla", "zorlukla", "guc", "gucbela"})
+#: Sim review r23 M11: the week of a pregnancy ("34 haftalık", "34 haftadayım"), 1 to 42 where the item
+#: says no bounds; a child named in the clause makes it the child's age.
+_WEEKS_ALONG = ("haftalik", "haftaday", "haftasinday")
+_PREGNANCY_WORDS = ("hamile", "gebe")
+_BABY_WORDS = ("bebek", "bebeg", "cocuk", "cocug", "oglum", "kizim", "torun")
+_GESTATION_BOUNDS = (1, 42)
+#: Sim review r23 m3: an own kidney stone in the past ("taş düşürmüştüm", "böbrek taşı kırdırdım",
+#: "böbreğimde taş vardı"); never "taş gibi" or "taşıdım" (carried).
+_STONE_WORD = re.compile(r"^tas(?:i|im|imi|ini|lar|lari|larim)?$")
+_STONE_PASSED = re.compile(r"^(?:dusur|dok(?:t|u)|kirdir|aldir)\w*$")
+_STONE_HAD = re.compile(r"^(?:vardi|varmis|cikmisti|cikti|olmustu|gecirdim|gecirmistim)$")
+
+
+def _r23_story_cues(
+    text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str
+) -> dict[str, tuple[str, Any, int, int]]:
+    """Sim review r23 (M3, M7, M11, m3): told facts the rules dropped, from clauses in the patient's own
+    voice (never someone else's, reported, a question or a hedge), only for items of the department's
+    pack (``specs``; never a red flag or a derived item), pending told facts for the patient's check (P2):
+
+    - ``night_waking_per_week`` 1: a night word, a chest symptom and a sleep lost or broken in one clause
+      ("gece oksuruk tutuyo uyuyamiyorum"): the least the words say; a count said ("bu hafta 3 kere") is
+      read before this and stands;
+    - ``cannot_bear_weight`` "hic" ("üstüne hiç basamıyorum") or "zor" ("zor basıyorum"); "basabiliyorum"
+      alone tells nothing and the question is asked;
+    - ``gestation_weeks``: "34 haftalık", "34 haftadayım" once the story or the clause names the
+      pregnancy, a whole number inside the item's bounds; never a child's age or months;
+    - ``kidney_stone_history`` "yes": "3 sene önce böbreğimden taş düşürmüştüm"."""
+    by_id = {str(c["item_id"]): c for c in specs if not c.get("derived_from") and not c.get("red_flag")}
+    out: dict[str, tuple[str, Any, int, int]] = {}
+
+    def has(item_id: str, kind: str) -> bool:
+        return by_id.get(item_id, {}).get("kind") == kind and item_id not in out
+
+    def voice(words: list[str]) -> bool:
+        if not words or has_kin(words) or reported_speech(words):
+            return False
+        if any(w.startswith(_NO_HEDGE) or _NO_QUESTION.match(w) or _QUESTION.match(w) for w in words):
+            return False
+        return pediatric or not _child_named(words)
+
+    pregnant = any(
+        any(w.startswith(_PREGNANCY_WORDS) for w in words) and not has_kin(words)
+        for src in (before, text)
+        for _, _, words in _clauses(src)
+    )
+    for start, end, words in _clauses(text):
+        if not voice(words):
+            continue
+        past = any(w in _LONG_AGO or w in _LONG_PAST for w in words)
+        # night_waking_per_week
+        if (
+            not past
+            and has("night_waking_per_week", "number")
+            and any(w.startswith(_NIGHT) or w == "hergece" for w in words)
+            and any(w.startswith(_CHEST_NIGHT) for w in words)
+            and any(_SLEEPLESS.match(w) for w in words)
+            and not any(w in _NO_WORDS or w.startswith(("yok", "degil")) for w in words)
+            # a chest verb denied ("nefesim tıkanmıyor", "hırıltı olmuyor") is no chest symptom
+            and not any(
+                tr_negative_verb(w) and (w.startswith(_CHEST_NIGHT) or _NOT_HAPPENING.match(w)) for w in words
+            )
+        ):
+            every = "hergece" in words or any(
+                a == "her" and b.startswith(_NIGHT) for a, b in zip(words, words[1:], strict=False)
+            )
+            # "her gece": a stated frequency, seven nights a week; else the least the words say
+            out["night_waking_per_week"] = ("night_waking_per_week", 7 if every else 1, start, end)
+        # cannot_bear_weight
+        spec = by_id.get("cannot_bear_weight")
+        if not past and spec is not None and has("cannot_bear_weight", "single_choice"):
+            unable = any(_STEP_UNABLE.match(w) and "yord" not in w for w in words)
+            flushed = {
+                k + 1
+                for k, (a, b) in enumerate(zip(words, words[1:], strict=False))
+                if (a.startswith(_FLUSH) or a in _FLUSH_WORDS) and _FLUSH_VERB.match(b)
+            }
+            able = any(
+                _STEP_ABLE.match(w) and "yord" not in w for k, w in enumerate(words) if k not in flushed
+            )
+            hardly = any(  # "zor basıyorum": said of the step itself, never "zor nefes … ateş basıyor"
+                a in _HARDLY and _STEP_ABLE.match(b) and k + 1 not in flushed
+                for k, (a, b) in enumerate(zip(words, words[1:], strict=False))
+            )
+            if flushed:
+                # the clause speaks of a flush: "zor basıyor" beside it is read only with the limb or
+                # the first person named ("ayağıma zor basıyorum"); the question is asked otherwise
+                hardly = hardly and any(
+                    a in _HARDLY and _STEP_ABLE.match(b) and b.endswith(("m", "z"))
+                    for a, b in zip(words, words[1:], strict=False)
+                )
+            code = "hic" if unable and not able else "zor" if able and hardly and not unable else None
+            if code in _codes(spec) and not any(w.startswith("degil") for w in words):
+                out["cannot_bear_weight"] = ("cannot_bear_weight", code, start, end)
+        # gestation_weeks
+        spec = by_id.get("gestation_weeks")
+        if spec is not None and has("gestation_weeks", "number") and not pediatric:
+            named = any(w.startswith(_PREGNANCY_WORDS) for w in words)
+            child = any(w.startswith(_BABY_WORDS) for w in words)
+            if (named or (pregnant and not child and not _symptom_words(words))) and not _denied(words):
+                low = spec.get("min") if isinstance(spec.get("min"), int | float) else _GESTATION_BOUNDS[0]
+                high = spec.get("max") if isinstance(spec.get("max"), int | float) else _GESTATION_BOUNDS[1]
+                # the week word ends the clause or stands right before the pregnancy word ("34
+                # haftalık", "34 haftalık hamileyim"); "2 haftalık gecikmem / izin / ilaç / kontrol" is
+                # that noun's weeks, never the pregnancy's
+                weeks = {
+                    n.value
+                    for n in _numbers(words)
+                    if not n.typo
+                    and n.end < len(words)
+                    and words[n.end].startswith(_WEEKS_ALONG)
+                    and (n.end + 1 == len(words) or words[n.end + 1].startswith(_PREGNANCY_WORDS))
+                }
+                if len(weeks) == 1:
+                    (value,) = weeks
+                    if float(value).is_integer() and low <= value <= high:
+                        out["gestation_weeks"] = ("gestation_weeks", int(value), start, end)
+        # kidney_stone_history
+        if has("kidney_stone_history", "yes_no") and not _denied(words):
+            stone = [k for k, w in enumerate(words) if _STONE_WORD.match(w)]
+            simile = any(k + 1 < len(words) and words[k + 1] == "gibi" for k in stone)
+            kidney = any(w.startswith(("bobre", "bobrek")) for w in words)
+            passed = any(_STONE_PASSED.match(w) for w in words)
+            had = kidney and any(_STONE_HAD.match(w) for w in words)
+            if stone and not simile and (passed or had):
+                out["kidney_stone_history"] = ("kidney_stone_history", "yes", start, end)
+    return out
+
+
 def _r21_story_cues(
     text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str, reply: bool, said: str
 ) -> dict[str, tuple[str, Any, int, int]]:
@@ -4413,6 +4560,12 @@ def site_facts_from_text(
                         waiting.remove(name)
                 elif name not in done and name not in waiting:
                     waiting.append(name)
+        elif hits and not correction and any(_SPRAINED.match(w) for w in words):
+            # Sim review r23 m3: "sol ayak bileğimi burktum" names where the complaint is (the items
+            # the table fills for any complaint: ``pain_location``), never a pain's own items.
+            settled = [h for h in hits if table.settled(h)]
+            if settled:
+                add(table.fills(_INJURY_SYMPTOM, settled, specs), start, end, False)
         elif hits and _site_only(words, said_sites, symptoms):
             targets = list(waiting) or ([*done] if correction else [])
             if reply and not _pain_named(words):
@@ -4442,6 +4595,10 @@ def site_facts_from_text(
 
 
 _NOT_WORDS_SITE = frozenset("degil degildi deyil".split())
+#: Sim review r23 m3: a sprain or strain said of a site ("burktum", "burkuldu", "incittim"), and the
+#: name it is placed under: no symptom of the body-site table, so only its ``symptoms: [any]`` items fill.
+_SPRAINED = re.compile(r"^(?:burk(?:t|ul)|incit(?:t|i)|incin)\w*$")
+_INJURY_SYMPTOM = "injury"
 #: The body-site table's pain symptom (``body_sites_tr.yaml`` ``symptoms``).
 _PAIN_SYMPTOM = "pain"
 

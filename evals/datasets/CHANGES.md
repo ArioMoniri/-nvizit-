@@ -14,6 +14,14 @@ tanımıyo" is never a "no" to confusion). New normaliser rows (`normalise_tr.ya
 After the review of that change (no gold label changed): `r23r-16`–`r23r-17` (a denial in the question's own words,
 "hareketlerinde azalma yok", stays a no), `r23r-18`–`r23r-19` (a swelling that stays or is of the face stays a yes),
 `r23r-20`–`r23r-21` (a blow said another way after "yok düşmedim" is asked again).
+## 2026-12-19 — sim review r23, story reader and medicine list
+
+New rules-layer cases from the round-23 transcripts, no gold label changed. `localise_tr.yaml`: `r23-01` (M3: "gece
+oksuruk tutuyo uyuyamiyorum" is a night waking, the failing reliever stays told), `r23-02` and `r23-03` (M7: "hic
+basamiyorum" and "zor basiyorum" tell the weight-bearing item), `r23-04` (m3: a past stone and a denied fever) and
+`r23-05` (M11: "34 haftalik hamileyim" is the gestation week). `medicines_tr.yaml`: `r23-med-01` and `r23-med-02`
+(m4: a class word or the blue spray beside the named drug is one medicine, "baska yok" none) and `r23-med-03` (m4:
+two supplements joined by "ve" are two entries, "adini bilmiyorum" after them none).
 
 ## 2026-12-16 — pack revision 18 (sign-off item 6)
 

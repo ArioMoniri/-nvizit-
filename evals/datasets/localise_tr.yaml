@@ -259,3 +259,30 @@ cases:
     turns: ["dun basketbol oynarken sag bilegimi burktum, ayagim ters dondu sanki", "simdi baya sisti, biraz da morardi. basabiliyorum ama zor, topallayarak yuruyorum. dun aksam buz koydum"]
     expect: {told: {recent_injury: "yes", joint_swelling: "yes"}}
     tags: [story_cue, later, colloquial]
+  # --- sim review r23 (rules only): M3 a night lost to the chest, M7 bearing weight, M11 the week of the
+  # pregnancy, m3 a past stone and a denied fever.
+  - id: r23-01
+    department: gogus_hastaliklari
+    turns: ["astımım var. 2 gündür kötü. 2 saatte bir ventolin cekiyorum", "sprey pek ise yaramiyo artik. gece oksuruk tutuyo uyuyamiyorum"]
+    expect: {told: {reliever_failing: "yes", night_waking_per_week: 1}}
+    tags: [story_cue, later, colloquial]
+  - id: r23-02
+    department: ortopedi
+    turns: ["sabah banyoda ayagim kaydi dustum sag kalcam cok agriyo ustune hic basamiyorum"]
+    expect: {told: {cannot_bear_weight: hic}}
+    tags: [story_cue, colloquial]
+  - id: r23-03
+    department: ortopedi
+    turns: ["dun merdivenden inerken sol ayak bilegimi burktum, sisti baya", "morardı da yan tarafı. ustune zor basiyorum, topallayarak geldim"]
+    expect: {told: {recent_injury: "yes", joint_swelling: "yes", cannot_bear_weight: zor}}
+    tags: [story_cue, later, colloquial]
+  - id: r23-04
+    department: uroloji
+    turns: ["sabahtan beri sag bogrum dalga dalga agriyo cok fena, kasiga vuruyo", "midem de bulanıyo bi kere kustum sabah. ates yok", "3 sene once bobregimden tas dusurmustum ona benziyo gibi"]
+    expect: {told: {uro_nausea: "yes", fever_present: "no", kidney_stone_history: "yes"}}
+    tags: [story_cue, later, colloquial]
+  - id: r23-05
+    department: kadin_dogum
+    turns: ["34 haftalik hamileyim. sabahtan beri bebek kipirdamiyo"]
+    expect: {told: {pregnancy: "yes", gestation_weeks: 34}}
+    tags: [story_cue, colloquial]

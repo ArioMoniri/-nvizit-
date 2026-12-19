@@ -39,7 +39,7 @@ from typing import Any
 
 import yaml
 
-from .answer_support import fold
+from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
 from .normalise_tr import cue_forms, normalise_tr
 from .told_derivations import PAIN_ITEMS
@@ -658,6 +658,16 @@ def _with_forms(phrases: Iterable[tuple[str, ...]]) -> tuple[tuple[str, ...], ..
 _NEG_VERB_TAIL = re.compile(r"^m(?:[iu]y|[ae](?:d[ie]|z|m$))")
 
 
+#: Sim review r23 m1: a verb of occurrence, negated right after a hypothesis cue that has no verb of its
+#: own ("dalga dalga gelmiyo", "sanci olmadi"): the cue is denied. Never a verb whose negative is the
+#: finding ("sanci gecmiyo", "tas dusmedi").
+_OCCURRENCE_VERBS = ("gel", "ol", "yap", "hisset", "duy", "cek")
+
+
+def _denied_after(tok: str) -> bool:
+    return tok.startswith(_OCCURRENCE_VERBS) and tr_negative_verb(tok)
+
+
 def _stem_hit(tok: str, stem: str) -> bool:
     """``tok`` starts with the cue ``stem`` and does not go on with a negative verb ending."""
     return tok.startswith(stem) and not _NEG_VERB_TAIL.match(tok[len(stem) :])
@@ -666,7 +676,8 @@ def _stem_hit(tok: str, stem: str) -> bool:
 def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs: bool = False) -> bool:
     """A phrase said and not negated: consecutive tokens starting with each stem. ``deny_verbs``
     (hypothesis cues only): a stem that goes on with a negative verb ending is not said ("kasiga vur" in
-    "kasiga vurmuyo"). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
+    "kasiga vurmuyo"), nor a phrase followed by a negated verb of occurrence ("dalga dalga gelmiyo", sim
+    review r23 m1). Never for alerts, whose finding can be the denied verb ("bebek kipirdamiyor")."""
     for phrase in phrases:
         n = len(phrase)
         for i in range(len(toks) - n + 1):
@@ -676,8 +687,11 @@ def _said(toks: Sequence[str], phrases: Iterable[tuple[str, ...]], *, deny_verbs
             ):
                 after = toks[i + n] if i + n < len(toks) else ""
                 before = toks[i - 1] if i > 0 else ""
-                if after not in _NEGATIONS and before not in _NEGATION_BEFORE:
-                    return True
+                if after in _NEGATIONS or before in _NEGATION_BEFORE:
+                    continue
+                if deny_verbs and _denied_after(after):
+                    continue  # sim review r23 m1
+                return True
     return False
 
 
