@@ -1,8 +1,14 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
+
+/** A clip framed differently is brought to the common framing (its own scale and offset from the manifest). */
+function fitOf(src: string): CSSProperties {
+  const fit = Object.values(MANIFEST.clips).find((c) => c?.file === src)?.fit;
+  return fit ? { transformOrigin: "0 0", transform: `translate(${fit[1] * 100}%, ${fit[2] * 100}%) scale(${fit[0]})` } : {};
+}
 
 /**
  * The host (or her colleague) in the page: the still image, and over it the clip the state machine names.
@@ -32,7 +38,21 @@ export function Mascot({
   /** Clips that would not load here: the still stands in, whatever the caller does with the report. */
   const [broken, setBroken] = useState<readonly string[]>([]);
   if (frame.src && !srcs.includes(frame.src) && !broken.includes(frame.src)) setSrcs([...srcs, frame.src]);
-  const [painted, setPainted] = useState<string | null>(null);
+  const [painted, setPaintedNow] = useState<string | null>(null);
+  /** The clip painted before: it stays up under the new one until the new one has faded in (no see-through moment). */
+  const [under, setUnder] = useState<string | null>(null);
+  const setPainted = useCallback((next: string | null | ((p: string | null) => string | null)) => {
+    setPaintedNow((p) => {
+      const n = typeof next === "function" ? next(p) : next;
+      if (n !== p) setUnder(p);
+      return n;
+    });
+  }, []);
+  useEffect(() => {
+    if (!under) return;
+    const id = window.setTimeout(() => setUnder(null), 260);
+    return () => window.clearTimeout(id);
+  }, [under, painted]);
   const host = useRef<HTMLDivElement>(null);
   /** The clip elements as they are in the page now, by address. */
   const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);
@@ -97,18 +117,36 @@ export function Mascot({
         void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
       });
     }
-    // The state is in the key on purpose: the same clip asked again (a new look-up) starts again.
-  }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, info, srcs, frame, video, videos]);
+    // One run per change of what she does (never per render: a clip restarted on every render would
+    // stand still, or show nothing at all). The state is in the key on purpose: the same clip asked
+    // again (a new look-up) starts again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the frame's own fields are the key
+  }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, info, video, videos]);
 
   // Pause what is covered once the new clip has painted.
   useEffect(() => {
-    for (const [s, v] of videos()) if (s !== frame.src && s !== painted) v.pause();
-  }, [painted, frame.src, videos]);
+    for (const [s, v] of videos()) if (s !== frame.src && s !== painted && s !== under) v.pause();
+  }, [painted, under, frame.src, videos]);
+
+  /**
+   * The clip counts as painted once a frame of it is really on screen (a "playing" event can come before
+   * the first frame is composited; the clip's white would then show the page through her for a moment).
+   */
+  const paint = (src: string, v: HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }) => {
+    if (src !== frameRef.current.src) return;
+    if (typeof v.requestVideoFrameCallback === "function") v.requestVideoFrameCallback(() => src === frameRef.current.src && setPainted(src));
+    else setPainted(src);
+  };
 
   const onTime = (src: string, v: HTMLVideoElement) => {
     const f = frameRef.current;
     if (src !== f.src) return;
     if (f.loop && v.currentTime < last.current - 1) cb.current.onWrapped?.();
+    // A reaction cut from a longer clip stops where the manifest says, and counts as ended.
+    if (!f.loop && f.to !== undefined && v.currentTime >= f.to && !v.paused) {
+      v.pause();
+      cb.current.onEnded?.();
+    }
     last.current = v.currentTime;
     const meta = info(src);
     if (meta?.sound) v.volume = Math.min(1, Math.max(0, f.volume * penGate(meta, v.currentTime)));
@@ -124,15 +162,17 @@ export function Mascot({
         <video
           key={src}
           data-src={src}
-          className={!still && src === painted ? "is-on" : ""}
+          className={!still && src === painted ? "is-on" : !still && src === under ? "is-on is-under" : ""}
           src={src}
           playsInline
           muted
           preload="auto"
           disablePictureInPicture
-          style={{ zIndex: src === frame.src ? 2 : 1 }}
-          onPlaying={() => src === frameRef.current.src && setPainted(src)}
-          onSeeked={() => src === frameRef.current.src && setPainted(src)}
+          style={{ zIndex: src === frame.src ? 2 : 1, ...fitOf(src) }}
+          onPlaying={(e) => paint(src, e.currentTarget)}
+          // A seek counts as painted only once the clip has a frame to show.
+          onSeeked={(e) => e.currentTarget.readyState >= 2 && paint(src, e.currentTarget)}
+          onLoadedData={(e) => paint(src, e.currentTarget)}
           onTimeUpdate={(e) => onTime(src, e.currentTarget)}
           onEnded={() => src === frameRef.current.src && cb.current.onEnded?.()}
           onError={() => {

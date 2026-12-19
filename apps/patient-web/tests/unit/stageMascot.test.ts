@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { HOST_CLIPS, MANIFEST, PEN_THIN, colleagueFrame, frame, initialMascot, mascotReducer, penGate, penPassLevel, type MascotEvent, type MascotSettings, type MascotState } from "@/stage/mascot";
+import { HOST_CLIPS, MANIFEST, PEN_THIN, colleagueFrame, finishFrame, frame, initialMascot, mascotReducer, notepadPoint, penGate, penPassLevel, type MascotEvent, type MascotSettings, type MascotState } from "@/stage/mascot";
 import type { Phase } from "@/stage/turn";
 
 const settings: MascotSettings = { clips: true, penSound: true, penVolume: 0.15, rate: 1.2 };
@@ -81,6 +81,57 @@ describe("mascot state machine", () => {
   });
 });
 
+describe("clips that are wired but may not be bundled yet", () => {
+  const withExtras = { ...MANIFEST, clips: { ...MANIFEST.clips, nod: { file: "/stage/clips/nod.mp4", duration: 2, loop: null, paced: false }, serious: { file: "/stage/clips/serious-loop.mp4", duration: 6, loop: [0, 6] as [number, number], paced: false }, close_proud: { file: "/stage/clips/close-proud.mp4", duration: 4, loop: null, paced: false } } };
+
+  it("a nod answers a settled item only when the clip exists, only from rest, and ends by itself", () => {
+    const rest = run([turn("listening")]);
+    expect(mascotReducer(rest, { type: "react", clip: "nod", has: false })).toBe(rest);
+    const nodding = mascotReducer(rest, { type: "react", clip: "nod", has: true });
+    expect(frame(nodding, settings, withExtras)).toMatchObject({ src: "/stage/clips/nod.mp4", loop: false, volume: 0 });
+    expect(frame(mascotReducer(nodding, { type: "ended" }), settings, withExtras).src).toBe(MANIFEST.clips.idle.file);
+    // Not over her speaking or writing; the next turn ends it.
+    const speaking = run([turn("speaking")]);
+    expect(mascotReducer(speaking, { type: "react", clip: "nod", has: true })).toBe(speaking);
+    expect(mascotReducer(nodding, turn("speaking")).reaction).toBeNull();
+    // The bundled nod: one nod cut from the clip (2.1 s to 3.6 s), at natural speed, silent.
+    expect(frame(nodding, settings)).toMatchObject({ src: "/stage/clips/nod.mp4", from: 2.1, to: 3.6, loop: false, rate: 1, volume: 0 });
+    // A manifest without it: she simply stays as she is.
+    expect(frame(nodding, settings, { ...MANIFEST, clips: { ...MANIFEST.clips, nod: undefined } }).src).toBe(MANIFEST.clips.idle.file);
+    // The clap belongs to the child tier: never played for adults, even if asked for.
+    expect(MANIFEST.clips.clap?.tier).toBe("child");
+    expect(frame({ ...rest, reaction: "clap" }, settings).src).toBe(MANIFEST.clips.idle.file);
+  });
+
+  it("after a red-flag answer: no nod, and the serious loop where she would idle (her idle loop if that clip is missing or fails)", () => {
+    const st = run([turn("listening"), { type: "serious" }]);
+    expect(st.serious).toBe(true);
+    expect(mascotReducer(st, { type: "react", clip: "nod", has: true })).toBe(st);
+    expect(frame(st, settings, withExtras)).toMatchObject({ src: "/stage/clips/serious-loop.mp4", loop: true });
+    expect(frame(st, settings)).toMatchObject({ src: "/stage/clips/serious-loop.mp4", loop: true });
+    expect(frame(mascotReducer(st, { type: "failed", clip: "serious" }), settings).src).toBe(MANIFEST.clips.idle.file);
+    // She still speaks and writes as before.
+    expect(frame(mascotReducer(st, turn("speaking")), settings, withExtras).src).toBe(MANIFEST.clips.speaking.file);
+    expect(frame(mascotReducer(st, turn("hearing")), settings, withExtras).src).toBe(MANIFEST.clips.notes.file);
+    expect(mascotReducer(st, { type: "serious" })).toBe(st);
+  });
+
+  it("the finish: she closes her notepad when that clip exists, else her idle loop; the still when clips are off or it fails", () => {
+    expect(finishFrame(settings, [], withExtras)).toMatchObject({ src: "/stage/clips/close-proud.mp4", loop: false });
+    // The bundled clip is framed a little closer than the others: its own scale and offset bring her back.
+    expect(finishFrame(settings, [])).toMatchObject({ src: "/stage/clips/close-proud.mp4", fit: [0.827, 0.076, 0.072], loop: false });
+    expect(finishFrame(settings, [], { ...MANIFEST, clips: { ...MANIFEST.clips, close_proud: undefined } }).src).toBe(MANIFEST.clips.idle.file);
+    expect(finishFrame(settings, ["close_proud"], withExtras).src).toBe(MANIFEST.clips.idle.file);
+    expect(finishFrame({ ...settings, clips: false }, [], withExtras).src).toBeNull();
+  });
+
+  it("every host clip says where the notepad is; the note card lands there", () => {
+    for (const f of ["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const) expect(MANIFEST.clips[f].notepad).toEqual([0.45, 0.77]);
+    expect(notepadPoint({ left: 100, top: 50, width: 400, height: 400 }, "notes")).toEqual({ x: 280, y: 358 });
+    expect(notepadPoint({ left: 0, top: 0, width: 100, height: 100 }, null)).toEqual({ x: 45, y: 77 });
+  });
+});
+
 describe("pen sound", () => {
   it("is heard only while she writes, at the volume of the setting", () => {
     expect(frame(run([turn("hearing")]), settings).volume).toBeCloseTo(0.15);
@@ -119,11 +170,14 @@ describe("clip manifest", () => {
   it("names a bundled file with its length and loop points for every state, and the stills", () => {
     const pub = resolve(__dirname, "../../public");
     for (const [key, c] of Object.entries(MANIFEST.clips)) {
+      if (!c) continue;
       expect(existsSync(pub + c.file), key).toBe(true);
       expect(c.duration, key).toBeGreaterThan(1);
       if (c.loop) expect(c.loop[1], key).toBeLessThanOrEqual(c.duration);
-      else expect(c.from ?? 0, key).toBeLessThan(c.duration);
+      else expect(c.from ?? 0, key).toBeLessThan(c.to ?? c.duration);
+      expect(c.to ?? 0, key).toBeLessThanOrEqual(c.duration);
     }
+    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking"]);
     expect(existsSync(pub + MANIFEST.still.host)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.colleague)).toBe(true);
     expect(HOST_CLIPS).toHaveLength(7);
@@ -132,8 +186,8 @@ describe("clip manifest", () => {
 
   it("the clips stay small and the font ships with its licence", () => {
     const pub = resolve(__dirname, "../../public");
-    const total = Object.values(MANIFEST.clips).reduce((n, c) => n + statSync(pub + c.file).size, 0);
-    expect(total).toBeLessThan(4 * 1024 * 1024);
+    const total = Object.values(MANIFEST.clips).reduce((n, c) => n + (c ? statSync(pub + c.file).size : 0), 0);
+    expect(total).toBeLessThan(5 * 1024 * 1024);
     expect(existsSync(`${pub}/stage/fonts/InterVariable.woff2`)).toBe(true);
     expect(existsSync(`${pub}/stage/fonts/LICENSE.txt`)).toBe(true);
   });

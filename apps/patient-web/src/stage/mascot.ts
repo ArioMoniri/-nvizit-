@@ -1,4 +1,5 @@
 import manifestJson from "../../public/stage/clips/manifest.json";
+import type { Anchors } from "./place";
 import type { Phase } from "./turn";
 
 /**
@@ -10,6 +11,12 @@ import type { Phase } from "./turn";
 
 export type MascotName = "idle" | "look_up" | "listening_notes" | "speaking" | "checking_notes" | "lookaway" | "hold" | "lookback";
 export type ClipKey = "idle" | "speaking" | "notes" | "check" | "lookaway" | "hold" | "lookback" | "colleague_idle" | "colleague_speaking";
+/**
+ * Clips that are wired but may not be bundled yet (owner decision 80): a small nod after a settled answer,
+ * closing the notepad at the end, a calm serious loop after a red-flag answer, and a clap for the child
+ * tier only. Each has a fallback to a clip above, so the booth never waits for one.
+ */
+export type OptionalClip = "nod" | "close_proud" | "serious" | "clap";
 
 export interface ClipInfo {
   file: string;
@@ -17,18 +24,27 @@ export interface ClipInfo {
   duration: number;
   /** Loop points in seconds, or null for a clip that plays once. */
   loop: [number, number] | null;
-  /** Where a one-shot clip starts (seconds). */
+  /** Where a one-shot clip starts (seconds), and where it stops when that is before its end. */
   from?: number;
+  to?: number;
+  /** A clip framed differently from the others: scale and offset (fractions of the frame) that bring the figure to the common framing. */
+  fit?: [number, number, number];
+  /** A clip of one tier only (the child mode's clap): never played for adults. */
+  tier?: "child";
   /** Plays at the speaking rate (speech and head turns); loops of waiting and writing keep natural speed. */
   paced: boolean;
   /** The pen: the stretches (seconds) in which the hand writes. The sound exists only there. */
   sound?: { kind: "pen"; writing: [number, number][] };
+  /** Where the notepad is in the frame (x, y as fractions): the note card lands there on its way. */
+  notepad?: [number, number];
 }
 
 export interface Manifest {
   version: number;
   still: { host: string; colleague: string };
-  clips: Record<ClipKey, ClipInfo>;
+  /** Each character's own proportions inside its square frame; placement is computed from these. */
+  characters: { host: Anchors; colleague: Anchors };
+  clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;
@@ -54,9 +70,13 @@ export interface MascotState {
   pass: number;
   /** Clips (keys or lip urls) that would not load or play: the still stands in for them. */
   failed: string[];
+  /** After a red-flag answer and in RED: no smile; the serious loop where she would idle or look up. */
+  serious: boolean;
+  /** A one-shot reaction in progress (a nod), over whatever she was doing; it ends by itself. */
+  reaction: OptionalClip | null;
 }
 
-export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [] };
+export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [], serious: false, reaction: null };
 
 export type MascotEvent =
   | { type: "turn"; phase: Phase; lip?: string | null }
@@ -64,7 +84,11 @@ export type MascotEvent =
   | { type: "ended" }
   /** The loop in progress wrapped round. */
   | { type: "wrapped" }
-  | { type: "failed"; clip: string };
+  | { type: "failed"; clip: string }
+  /** The visit turned serious (a red-flag fact was told), for good. */
+  | { type: "serious" }
+  /** A small reaction to a settled answer; ignored when the clip is not there or she is busy. */
+  | { type: "react"; clip: OptionalClip; has: boolean };
 
 const WANT: Record<Phase, MascotName> = {
   idle: "idle",
@@ -96,9 +120,16 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       if (want === st.want && lip === st.lip) return st;
       // A turn-back in progress is not cut short by what comes next: it finishes, then she goes on.
       const playing = st.playing === "lookback" && !AWAY.has(want) && want !== "lookback" ? "lookback" : step(st.playing, want);
-      return { ...st, want, lip, playing, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
+      return { ...st, want, lip, playing, reaction: null, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
     }
+    case "serious":
+      return st.serious ? st : { ...st, serious: true, reaction: null };
+    case "react":
+      // Only from rest, only when the clip exists, never after a red flag (no smile, no nod).
+      if (!e.has || st.serious || st.reaction || !(st.playing === "idle" || st.playing === "look_up") || st.failed.includes(e.clip)) return st;
+      return { ...st, reaction: e.clip };
     case "ended":
+      if (st.reaction) return { ...st, reaction: null };
       switch (st.playing) {
         case "lookaway":
           return { ...st, playing: st.want === "hold" || st.want === "lookaway" ? "hold" : "lookback" };
@@ -115,7 +146,7 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
     case "wrapped":
       return st.playing === "listening_notes" ? { ...st, pass: st.pass + 1 } : st;
     case "failed":
-      return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip };
+      return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }
 }
 
@@ -155,6 +186,10 @@ export interface Frame {
   src: string | null;
   loop: boolean;
   from: number;
+  /** Where a one-shot clip stops (seconds); absent: its end. */
+  to?: number;
+  /** Framing correction for this clip (scale, x, y), or absent. */
+  fit?: [number, number, number];
   rate: number;
   /** 0..1 at the loudest; the view multiplies by `penGate` as the clip plays. Speech clips are silent. */
   volume: number;
@@ -170,6 +205,10 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
   if (!settings.clips) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) ? st.lip : null;
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
+  // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
+  const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
+  const opt = extra && !st.failed.includes(extra) ? manifest.clips[extra] : undefined;
+  if (extra && opt && !opt.tier) return { ...base, clip: key, src: opt.file, loop: opt.loop !== null, from: opt.from ?? 0, to: opt.to, fit: opt.fit, rate: opt.paced ? settings.rate : 1, volume: 0 };
   if (st.failed.includes(key)) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const pen = info.sound?.kind === "pen" && settings.penSound ? Math.min(1, Math.max(0, settings.penVolume)) * penPassLevel(st.pass) : 0;
   return { ...base, clip: key, src: info.file, loop: info.loop !== null, from: info.from ?? 0, rate: info.paced ? settings.rate : 1, volume: pen };
@@ -186,3 +225,17 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
 
 /** The host's own clips, to load ahead of their first use. */
 export const HOST_CLIPS: readonly string[] = (["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file);
+
+/** The clip she closes the visit with: closing her notepad when that clip is bundled, else her idle loop. */
+export function finishFrame(settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {
+  const close = manifest.clips.close_proud;
+  const idle = frame(initialMascot, settings, manifest);
+  if (!settings.clips || !close || failed.includes("close_proud")) return idle;
+  return { ...idle, src: close.file, loop: false, from: close.from ?? 0, to: close.to, fit: close.fit, rate: 1 };
+}
+
+/** Where the notepad is on screen for a figure drawn at `box`, from the clip's own anchor. */
+export function notepadPoint(box: { left: number; top: number; width: number; height: number }, clip: ClipKey | null, manifest: Manifest = MANIFEST): { x: number; y: number } {
+  const [ax, ay] = (clip ? manifest.clips[clip].notepad : undefined) ?? manifest.clips.idle.notepad ?? [0.5, 0.8];
+  return { x: box.left + ax * box.width, y: box.top + ay * box.height };
+}

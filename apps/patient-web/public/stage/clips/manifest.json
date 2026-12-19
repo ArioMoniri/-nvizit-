@@ -1,21 +1,185 @@
 {
   "version": 1,
-  "still": { "host": "/stage/viva.jpg", "colleague": "/stage/colleague.jpg" },
+  "still": {
+    "host": "/stage/viva.jpg",
+    "colleague": "/stage/colleague.jpg"
+  },
   "clips": {
-    "idle": { "file": "/stage/clips/idle.mp4", "duration": 6.16, "loop": [0, 6.16], "paced": false },
-    "speaking": { "file": "/stage/clips/speaking.mp4", "duration": 6.16, "loop": [0, 6.16], "paced": true },
+    "idle": {
+      "file": "/stage/clips/idle.mp4",
+      "duration": 6.16,
+      "loop": [
+        0,
+        6.16
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "speaking": {
+      "file": "/stage/clips/speaking.mp4",
+      "duration": 6.16,
+      "loop": [
+        0,
+        6.16
+      ],
+      "paced": true,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
     "notes": {
       "file": "/stage/clips/notes.mp4",
       "duration": 6.16,
-      "loop": [0, 6.16],
+      "loop": [
+        0,
+        6.16
+      ],
       "paced": false,
-      "sound": { "kind": "pen", "writing": [[1.28, 2.88], [3.08, 4.72]] }
+      "sound": {
+        "kind": "pen",
+        "writing": [
+          [
+            1.28,
+            2.88
+          ],
+          [
+            3.08,
+            4.72
+          ]
+        ]
+      },
+      "notepad": [
+        0.45,
+        0.77
+      ]
     },
-    "check": { "file": "/stage/clips/check.mp4", "duration": 6.16, "from": 0.3, "loop": null, "paced": true },
-    "lookaway": { "file": "/stage/clips/lookaway.mp4", "duration": 4.12, "loop": null, "paced": true },
-    "hold": { "file": "/stage/clips/hold.mp4", "duration": 4.0, "loop": [0, 4.0], "paced": false },
-    "lookback": { "file": "/stage/clips/lookback.mp4", "duration": 6.16, "from": 1.4, "loop": null, "paced": true },
-    "colleague_idle": { "file": "/stage/clips/colleague-idle.mp4", "duration": 6.16, "loop": [0, 6.16], "paced": false },
-    "colleague_speaking": { "file": "/stage/clips/colleague-speaking.mp4", "duration": 6.16, "loop": [0, 6.16], "paced": true }
+    "check": {
+      "file": "/stage/clips/check.mp4",
+      "duration": 6.16,
+      "from": 0.3,
+      "loop": null,
+      "paced": true,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "lookaway": {
+      "file": "/stage/clips/lookaway.mp4",
+      "duration": 4.12,
+      "loop": null,
+      "paced": true,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "hold": {
+      "file": "/stage/clips/hold.mp4",
+      "duration": 4.0,
+      "loop": [
+        0,
+        4.0
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "lookback": {
+      "file": "/stage/clips/lookback.mp4",
+      "duration": 6.16,
+      "from": 1.4,
+      "loop": null,
+      "paced": true,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "colleague_idle": {
+      "file": "/stage/clips/colleague-idle.mp4",
+      "duration": 6.16,
+      "loop": [
+        0,
+        6.16
+      ],
+      "paced": false
+    },
+    "colleague_speaking": {
+      "file": "/stage/clips/colleague-speaking.mp4",
+      "duration": 6.16,
+      "loop": [
+        0,
+        6.16
+      ],
+      "paced": true
+    },
+    "nod": {
+      "file": "/stage/clips/nod.mp4",
+      "duration": 6.16,
+      "from": 2.1,
+      "to": 3.6,
+      "loop": null,
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "close_proud": {
+      "file": "/stage/clips/close-proud.mp4",
+      "duration": 6.16,
+      "loop": null,
+      "paced": false,
+      "fit": [
+        0.827,
+        0.076,
+        0.072
+      ]
+    },
+    "serious": {
+      "file": "/stage/clips/serious-loop.mp4",
+      "duration": 6.16,
+      "loop": [
+        0,
+        6.16
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "clap": {
+      "file": "/stage/clips/clap.mp4",
+      "duration": 6.16,
+      "loop": null,
+      "paced": false,
+      "tier": "child"
+    }
+  },
+  "characters": {
+    "host": {
+      "head": 0.1,
+      "eyes": 0.34,
+      "chin": 0.5,
+      "shoulders": 0.6,
+      "hands": 0.84,
+      "half": 0.17
+    },
+    "colleague": {
+      "head": 0.07,
+      "eyes": 0.33,
+      "chin": 0.52,
+      "shoulders": 0.62,
+      "hands": 0.9,
+      "half": 0.19
+    }
   }
 }
