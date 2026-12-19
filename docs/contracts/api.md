@@ -1418,13 +1418,16 @@ pack revision 11). No applicable plan, or no
     "polarity": "present|absent", "status": "confirmed|told", "origin": "visit|context", "side": ""|"Sağ"|"Sol"|"Bilateral" }],
     "age_years"?, "sex"?, "enabled"?, "seats"?, "quorum"?, "max_suggestions"?, "identifiers" (transient),
     "ai_processing_cross_border" }` → `{ "icd_suggestions": <block of onprem-v1.md section 11>, "run_id" }`, always 200.
-    `enabled`, `seats`, `quorum` and `max_suggestions` are the live settings `icd.*`; left out, the service's own
-    defaults apply (`enabled` false). Only confirmed facts of the visit are read; a fact of the previous-visit
+    `enabled`, `seats`, `quorum` and `max_suggestions` are the live settings `icd.*`; left out, the values set in
+    the admin panel apply, and without those the service's own defaults (`enabled` false). Only confirmed facts of the visit are read; a fact of the previous-visit
     context or an unconfirmed one is neither sent to the model nor citable. On-prem profile; not called today.
-  - `GET /internal/icd/status` → `{ "tables": "ready|synthetic|missing|invalid", "error", "synthetic", "editions",
-    "rows", "manifest_sha256", "self_check": { "state": "not_run|passed|failed", "code" }, "can_enable" }`:
-    `icd.enabled` may be switched on only while `can_enable` is true (licensed tables and a passed self-check).
-    `POST /internal/icd/self-check` runs one council on a made-up case and returns the `self_check` object.
+  - `GET /internal/icd/status` → `{ "tables": "ready|synthetic|missing|invalid", "error", "synthetic", "version",
+    "systems", "editions", "rows", "map_links", "manifest_sha256", "self_check": { "state":
+    "not_run|passed|failed", "code" }, "can_enable" }`: `icd.enabled` may be switched on only while `can_enable`
+    is true (real tables and a passed self-check). `version` is the table version activated in the admin panel
+    (`onprem-v1.md` section 11.1), which the service fetches before it answers; `systems` is `["icd11"]` until an
+    ICD-10 list has been imported. `POST /internal/icd/self-check` runs one council on a made-up case and
+    returns the `self_check` object.
   - `POST /internal/gpu/activity` `{ "active_sessions": n }` on session activity (throttled to every 30 s).
   - `GET /internal/gpu/status` → `{ "enabled", "state": "cold|launching|loading|ready|draining", "eta_s": n | null,
     "cap_reached": bool, "last_error", … }` (2 s timeout; unreachable → `ai.state: "unavailable"`) and

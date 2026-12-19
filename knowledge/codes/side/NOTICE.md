@@ -15,7 +15,7 @@ been done.
   panel apply tier `A` under the review above. On the command line no tier is applied by default:
   `--side-tiers A` (or `AB`) of `scripts/fetch_icd_sources.py` applies the marks, and without
   `--side-review "<where the review is on record>"` such tables are marked test-only and never reach a
-  doctor. Tier `B` is not covered by a use in the product: it is offered, never asked.
+  doctor. Tier `B` is never applied from the panel.
 - `cm_codes`, `cm_codes_naming_side`: the two counts the tier rests on. They are the counts of the source
   review, not a plain word count: for 8 categories the review counted fewer titles than a search for
   "left", "right", "bilateral" and "unilateral" finds.
