@@ -9,7 +9,10 @@ name of the system it came from and any of its hosts may not. This script fails 
 * a file carries the hospital system's name or host,
 * the extract is present under its own file name,
 * the fingerprint scan of scripts/ci/check_no_raw_form.py finds the extract or one of its strings,
-* a field map does not load as a neutral map, or a map under content/forms is not marked signed.
+* a field map does not load as a neutral map, or a map under content/forms is not marked signed,
+* a department map does not fit the map it extends, a directory of maps does not hold exactly one
+  general map, or two maps claim the same department,
+* content/forms holds anything but field maps (a raw form, in any format, never belongs there).
 
 Every marker, name and host is held here as a salted SHA-256 digest, never in clear, so this guard
 does not itself publish them and is scanned like any other file. A marker also carries its shape (a
@@ -70,7 +73,8 @@ FORBIDDEN_HOST_LABELS: frozenset[str] = frozenset(
 _TOKEN = re.compile(r"[a-z0-9]+")
 _HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 _RAW_NAME = re.compile(r"muayene[-_ ]?form[^/]*\.json$", re.IGNORECASE)
-_MAP_GLOBS = ("content/forms/*.yaml", "packages/protocols/tests/fixtures/muayene_map*.yaml")
+_FORMS = "content/forms"
+_MAP_GLOBS = (f"{_FORMS}/*.yaml", "packages/protocols/tests/fixtures/muayene_map*.yaml")
 _PIECE = re.compile(r"[A-Za-z]+|[^A-Za-z]")
 _RAW_GUARD = "check_no_raw_form"
 
@@ -182,21 +186,52 @@ def scan_fingerprints(root: Path, prints: object = None, *, use_git: bool = True
     ]
 
 
-def check_maps(root: Path) -> list[str]:
-    from onvizit_protocols import form_map
+def _check_set(root: Path, paths: Sequence[Path], *, in_use: bool) -> list[str]:
+    """One directory of maps: every file is a neutral map, a department file fits the map it extends,
+    and together they are one general map and at most one map per department."""
+    from onvizit_protocols import form_map, form_maps
 
     findings: list[str] = []
-    paths = sorted(path for pattern in _MAP_GLOBS for path in root.glob(pattern))
+    whole: list[form_map.FieldMap] = []
+    extensions: list[tuple[str, form_maps.Extension]] = []
     for path in paths:
         relative = path.relative_to(root).as_posix()
         try:
-            loaded = form_map.load(path)
+            found = form_maps.read(path.read_text(encoding="utf-8"))
         except form_map.FieldMapError:
             findings.append(f"{relative}: the map does not load as a neutral field map")
             continue
-        if relative.startswith("content/forms/") and loaded.status != "signed":
+        if in_use and found.status != "signed":
             findings.append(f"{relative}: a map under content/forms must be signed")
-    return findings if paths else ["no field map found"]
+        if isinstance(found, form_maps.Extension):
+            extensions.append((relative, found))
+        else:
+            whole.append(found)
+    maps = list(whole)
+    bases = {one.version: one for one in whole}
+    for relative, extension in extensions:
+        try:
+            maps.append(form_maps.compose(bases[extension.extends], extension))
+        except (KeyError, form_map.FieldMapError):
+            findings.append(f"{relative}: the department map does not fit the map it extends")
+    if maps and not findings:
+        try:
+            form_maps.FormMapRegistry(maps)
+        except form_map.FieldMapError as exc:
+            findings.append(f"{paths[0].parent.relative_to(root).as_posix()}: {exc}")
+    return findings
+
+
+def check_maps(root: Path) -> list[str]:
+    sets = [sorted(root.glob(pattern)) for pattern in _MAP_GLOBS]
+    findings = [
+        f"{path.relative_to(root).as_posix()}: only neutral field maps (.yaml) and a README belong here"
+        for path in sorted(root.glob(f"{_FORMS}/*"))
+        if path.suffix != ".yaml" and path.name != "README.md"
+    ]
+    for paths, pattern in zip(sets, _MAP_GLOBS, strict=True):
+        findings += _check_set(root, paths, in_use=pattern.startswith(_FORMS))
+    return findings if any(sets) else [*findings, "no field map found"]
 
 
 def main(argv: Sequence[str]) -> int:
