@@ -10,6 +10,9 @@ import copy
 import importlib.util
 import json
 import os
+import re
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -1181,6 +1184,23 @@ def _guard() -> Any:
 
 
 GUARD = _guard()
+RAW_GUARD = GUARD.raw_guard()
+GUARD_SCRIPTS = ("scripts/ci/check_field_map.py", "scripts/ci/check_no_raw_form.py")
+
+# Made-up stand-ins, one for each shape a marker of the raw extract has: a quoted key name, a method
+# call, a call with a quoted argument, a path fragment in two spellings and a bare action name. The
+# guard holds the real ones only as digests, so no test can spell them either.
+FAKE_MARKERS = (
+    '"uydurmaAnahtar"',
+    ".uydurCagri(",
+    "uydurtakvim('uydurAyar'",
+    "/zz/uydurmayol/",
+    "/ZZ/uydurmayol/",
+    "UydurmaFormunuKaydet",
+)
+FAKE = tuple(GUARD.marker(text) for text in FAKE_MARKERS)
+FAKE_PATH = "/zz/uydurmayol"
+FAKE_KEYS = ("uydurAlanTipi", "uydurGonderilen", "uydurGorunur", "uydurEklenti")
 
 
 def test_guard_passes_plain_text_and_the_neutral_map() -> None:
@@ -1188,10 +1208,36 @@ def test_guard_passes_plain_text_and_the_neutral_map() -> None:
     assert GUARD.scan_text(DRAFT.read_text(encoding="utf-8")) == []
 
 
-@pytest.mark.parametrize("index", range(len(GUARD.MARKERS)))
-def test_guard_fails_on_every_raw_extract_marker(index: int) -> None:
-    findings = GUARD.scan_text(f"x {GUARD.MARKERS[index]} y")
-    assert findings == [f"raw-form marker #{index}"]
+@pytest.mark.parametrize("index", range(len(FAKE)))
+def test_guard_fails_on_a_marker_of_every_shape(index: int) -> None:
+    text = FAKE_MARKERS[index]
+    for planted in (text, f"x {text} y", f"ab{text}cd", text + text, f'"{text}"', f"/{text}/"):
+        assert GUARD.scan_text(planted, markers=FAKE) == [f"raw-form marker #{index}"], planted
+    # Matching is exact and case-sensitive: one changed letter, or another case, is another string.
+    assert GUARD.scan_text(text.replace("uydur", "uydar").replace("Uydur", "Uydar"), markers=FAKE) == []
+    assert GUARD.scan_text(text.swapcase(), markers=FAKE) == []
+    # The shipped digests are not the made-up ones: this text is clean for the real guard.
+    assert GUARD.scan_text(f"x {text} y") == []
+
+
+def test_guard_reports_every_marker_of_a_text_by_its_index() -> None:
+    text = " ".join(FAKE_MARKERS)
+    assert GUARD.scan_text(text, markers=FAKE) == [f"raw-form marker #{i}" for i in range(len(FAKE))]
+    assert GUARD.scan_text(text, markers=FAKE[2:3]) == ["raw-form marker #0"]
+    assert GUARD.scan_text(text, markers=()) == []
+
+
+def test_guard_carries_every_marker_only_as_a_shape_and_a_digest() -> None:
+    assert len(GUARD.MARKERS) == 14
+    assert len({wanted for _, wanted in GUARD.MARKERS}) == len(GUARD.MARKERS)
+    for shape, wanted in GUARD.MARKERS:
+        assert re.fullmatch(r"[0-9a-f]{64}", wanted)
+        # A shape is letter counts and punctuation; it spells no word of the extract.
+        assert not re.search(r"[A-Za-z]{2,}", re.sub(r"\[A-Za-z\]\{\d+\}", "", shape))
+    for text, pair in zip(FAKE_MARKERS, FAKE, strict=True):
+        assert pair == (pair[0], GUARD.digest(text))
+        assert re.fullmatch(pair[0], text)
+        assert text not in pair[0]
 
 
 def test_guard_finds_a_hashed_name_in_any_spelling_without_echoing_it() -> None:
@@ -1224,6 +1270,102 @@ def test_guard_carries_the_names_only_as_digests() -> None:
     assert GUARD.scan_text(source, GUARD.FORBIDDEN_DIGESTS, markers=()) == []
 
 
+def test_the_guard_scripts_hold_no_forbidden_string_and_are_scanned_like_any_file(tmp_path: Path) -> None:
+    # Every rule of this guard, markers included, on the source of both guards and of this test.
+    for relative in (*GUARD_SCRIPTS, "packages/protocols/tests/test_form_map.py"):
+        assert GUARD.scan_text((REPO_ROOT / relative).read_text(encoding="utf-8")) == [], relative
+    assert GUARD.scan_files(REPO_ROOT, GUARD_SCRIPTS) == []
+    # And the fingerprint scan of the other guard, on a copy of the two scripts alone.
+    for relative in GUARD_SCRIPTS:
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((REPO_ROOT / relative).read_bytes())
+    assert GUARD.scan_fingerprints(tmp_path, use_git=False) == []
+    # No file is exempt: a marker planted in a copy of the guard itself is reported.
+    planted = tmp_path / GUARD_SCRIPTS[0]
+    planted.write_text(planted.read_text(encoding="utf-8") + f"# {FAKE_MARKERS[0]}\n", encoding="utf-8")
+    assert GUARD.scan_files(tmp_path, GUARD_SCRIPTS, markers=FAKE) == [
+        f"{GUARD_SCRIPTS[0]}: raw-form marker #0"
+    ]
+
+
+def _fake_prints() -> Any:
+    return RAW_GUARD.Fingerprints(
+        file_sha256=frozenset({RAW_GUARD.file_fingerprint(b"uydurma ham dosya")}),
+        stems=frozenset({(len("uydurmahbys"), RAW_GUARD.fingerprint("uydurmahbys"))}),
+        hosts=frozenset({RAW_GUARD.fingerprint("uydurma-hastane.example")}),
+        paths=frozenset({RAW_GUARD.fingerprint(FAKE_PATH)}),
+        shape=frozenset(RAW_GUARD.fingerprint(key) for key in FAKE_KEYS),
+    )
+
+
+def test_guard_reuses_the_fingerprint_scan_for_raw_content(tmp_path: Path) -> None:
+    prints = _fake_prints()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ok.md").write_text("temiz\nhttp://127.0.0.1:8790/v1/responses\n", encoding="utf-8")
+    (tmp_path / "map.yaml").write_text(DRAFT.read_text(encoding="utf-8"), encoding="utf-8")
+    assert GUARD.scan_fingerprints(tmp_path, prints, use_git=False) == []
+    assert GUARD.scan_fingerprints(tmp_path, use_git=False) == []
+
+    (tmp_path / "docs" / "path.md").write_text(f"ilk\nPOST {FAKE_PATH}/kaydet\n", encoding="utf-8")
+    (tmp_path / "docs" / "host.md").write_text("https://uat20.uydurma-hastane.example/x\n", encoding="utf-8")
+    (tmp_path / "docs" / "name.md").write_text("a\nb\nUYDURMAHBYS20 ortamı\n", encoding="utf-8")
+    (tmp_path / "extract.json").write_text(json.dumps(dict.fromkeys(FAKE_KEYS, 1)), encoding="utf-8")
+    (tmp_path / "three.json").write_text(json.dumps(dict.fromkeys(FAKE_KEYS[:3], 1)), encoding="utf-8")
+    (tmp_path / "copy.bin").write_bytes(b"uydurma ham dosya")
+    (tmp_path / "muayene-form.json").write_text("{}", encoding="utf-8")
+    findings = GUARD.scan_fingerprints(tmp_path, prints, use_git=False)
+    assert findings == [
+        "copy.bin: fingerprint raw-file",
+        "docs/host.md:1: fingerprint host",
+        "docs/name.md:3: fingerprint vendor-name",
+        "docs/path.md:2: fingerprint endpoint",
+        "extract.json: fingerprint raw-shape",
+    ]
+    # A finding names the file, the line and the rule, never the string.
+    for forbidden in (FAKE_PATH, "uydurma-hastane", "uydurmahbys", *FAKE_KEYS):
+        assert forbidden not in " ".join(findings).lower()
+    # The raw file by its name is this guard's own finding (scan_files), reported once.
+    assert GUARD.scan_files(tmp_path, ["muayene-form.json"]) == [
+        "muayene-form.json: the raw form extract must not be in the repository"
+    ]
+
+
+def test_guard_loads_the_fingerprint_guard_once_and_from_its_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert GUARD.raw_guard() is RAW_GUARD
+    assert Path(RAW_GUARD.__file__).as_posix().endswith(GUARD_SCRIPTS[1])
+    monkeypatch.delitem(sys.modules, "check_no_raw_form", raising=False)
+    fresh = GUARD.raw_guard()
+    assert fresh is sys.modules["check_no_raw_form"]
+    assert fresh is not RAW_GUARD
+    assert fresh.SHIPPED.paths == RAW_GUARD.SHIPPED.paths
+    monkeypatch.delitem(sys.modules, "check_no_raw_form")
+    monkeypatch.setattr(GUARD, "_RAW_GUARD", "no_such_guard")
+    with pytest.raises((ImportError, FileNotFoundError)):
+        GUARD.raw_guard()
+    assert "no_such_guard" not in sys.modules
+
+
+def test_guard_main_fails_on_a_planted_marker_and_on_a_fingerprint_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # noqa: S603, S607
+    fixtures = tmp_path / "packages" / "protocols" / "tests" / "fixtures"
+    fixtures.mkdir(parents=True)
+    (fixtures / "muayene_map.draft.yaml").write_text(DRAFT.read_text(encoding="utf-8"), encoding="utf-8")
+    assert GUARD.main([str(tmp_path)]) == 0
+    assert "check_field_map: OK (1 files scanned)" in capsys.readouterr().out
+
+    (tmp_path / "note.md").write_text(f"POST {FAKE_PATH}/kaydet\n", encoding="utf-8")
+    assert GUARD.main([str(tmp_path)]) == 0  # made-up strings are not the shipped ones
+    capsys.readouterr()
+    monkeypatch.setattr(RAW_GUARD, "SHIPPED", _fake_prints())
+    assert GUARD.main([str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines() == ["note.md:1: fingerprint endpoint", "check_field_map: FAIL"]
+    assert FAKE_PATH not in out
+
+
 def test_guard_fails_on_the_raw_extract_itself_when_it_is_at_hand() -> None:
     raw = os.environ.get("ONVIZIT_RAW_FORM")
     if not raw:
@@ -1237,11 +1379,11 @@ def test_guard_fails_on_the_raw_extract_itself_when_it_is_at_hand() -> None:
 def test_guard_scans_files_and_refuses_the_raw_file_by_name(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "ok.md").write_text("temiz", encoding="utf-8")
-    (tmp_path / "docs" / "bad.md").write_text(f"a {GUARD.MARKERS[0]} b", encoding="utf-8")
+    (tmp_path / "docs" / "bad.md").write_text(f"a {FAKE_MARKERS[0]} b", encoding="utf-8")
     (tmp_path / "muayene-form.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "blob.bin").write_bytes(b"\x00\x01" + GUARD.MARKERS[0].encode())
+    (tmp_path / "blob.bin").write_bytes(b"\x00\x01" + FAKE_MARKERS[0].encode())
     (tmp_path / "scripts" / "ci").mkdir(parents=True)
-    (tmp_path / "scripts" / "ci" / "check_field_map.py").write_text(GUARD.MARKERS[0], encoding="utf-8")
+    (tmp_path / "scripts" / "ci" / "check_field_map.py").write_text(FAKE_MARKERS[0], encoding="utf-8")
     paths = [
         "docs/ok.md",
         "docs/bad.md",
@@ -1250,9 +1392,15 @@ def test_guard_scans_files_and_refuses_the_raw_file_by_name(tmp_path: Path) -> N
         "scripts/ci/check_field_map.py",
         "gone.txt",
     ]
-    assert GUARD.scan_files(tmp_path, paths) == [
+    # The guard's own path is scanned like any other file: it holds no marker in clear any more.
+    assert GUARD.scan_files(tmp_path, paths, markers=FAKE) == [
         "docs/bad.md: raw-form marker #0",
         "muayene-form.json: the raw form extract must not be in the repository",
+        "scripts/ci/check_field_map.py: raw-form marker #0",
+    ]
+    # With the shipped digests the made-up marker is nothing; the file name still is.
+    assert GUARD.scan_files(tmp_path, paths) == [
+        "muayene-form.json: the raw form extract must not be in the repository"
     ]
 
 
