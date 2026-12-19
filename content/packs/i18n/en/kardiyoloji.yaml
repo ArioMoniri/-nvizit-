@@ -1,11 +1,11 @@
-# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of kardiyoloji.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: 4f7aaf51837b3bc2196a33fdeb98d8e9127d6864d326dd41bd17ec8c4ea87b5d
+source_sha256: 5dffe74d8c65d219ef4a4e4f824c9f15271f293465f122ce1a9c3cd55355d7b9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Cardiology
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -15,6 +15,7 @@ groups:
   g_pain_character: What the pain is like
   g_heart_history: Earlier health conditions
 modules:
+  weight_gain_detail: "Weight gain in a short time"
   chest_pain: Chest pain
   cp_exertion: Chest pain
   cp_breathless_detail: Chest pain
@@ -95,6 +96,7 @@ items:
       heart_attack: Heart attack
       rhythm: Heart rhythm problem
       none: None of these
+      heart_failure: "Heart failure"
       other_chronic: Another long-term illness
   palpitation_pattern:
     label: Pattern of the palpitations
@@ -116,5 +118,16 @@ items:
   weight_gain:
     label: "Weight gain in a short time"
     text: "In the last few days, have you noticed that you put on weight quickly?"
+  weight_gain_kg:
+    label: "Weight gained"
+    text: "About how many kilos have you put on?"
+    unit: "kilograms"
+  weight_gain_period:
+    label: "Time over which the weight was gained"
+    text: "Over how long did you put on this weight?"
+    options:
+      days_1_3: "Within three days"
+      week_1: "Within a week"
+      weeks_2_plus: "Over two weeks or longer"
 red_scripts:
   s_red_cardiac: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

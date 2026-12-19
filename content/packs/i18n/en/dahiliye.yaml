@@ -1,11 +1,11 @@
-# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of dahiliye.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: add25e18f27a96155031dffcb8a494fdcf770ad17e301530e2eaf6f822de27cc
+source_sha256: fb8431ff2b402dff12d13760d6baa36e726cc7a76afc57f47a4a3f496f48fee8
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Internal Medicine
 triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
@@ -36,6 +36,10 @@ items:
     label: How long the fever lasted
     text: For how many days have you had the fever?
     unit: days
+  low_urine:
+    label: "Passing very little urine"
+    text: "In the last day, have you been passing much less urine than usual?"
+    proxy: "In the last day, has the patient been passing much less urine than usual?"
   abd_sudden_severe:
     label: Sudden, very strong tummy pain
     text: Did your tummy pain start suddenly, and is it very strong?

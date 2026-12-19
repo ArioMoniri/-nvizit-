@@ -18,10 +18,13 @@
 # Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items; roles only): the open closing
 # question of the RED core (item 6), the relative's wording shown in a relative's session (item 7), and the
 # verbal severity question with its YELLOW for "Çok" (item 8).
+# Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
+# of the review of revision 21; roles only): the reader aliases of "içmem" with their
+# companions on `alcohol_use` and "hep aynı şekilde" / "hep aynı şiddette" on the constant pain pattern (SC9).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.11"
+version: "0.1.12"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -328,7 +331,9 @@ items:
     text_tr: "Ağrınız sürekli mi, yoksa gelip gidiyor mu?"
     options:
       - {code: aralikli, text_tr: "Gelip gidiyor"}
-      - {code: surekli, text_tr: "Sürekli"}
+      # Pack revision 22 (sign-off item SC9, sim review r24 R2): the narrow forms only; a bare "hep aynı" is
+      # read in code, never when the reply says "değil" or "gelip gidiyo".
+      - {code: surekli, text_tr: "Sürekli", aliases_tr: ["hep aynı şekilde", "hep aynı şiddette"]}
   - id: pain_sites
     kind: multi_choice
     tier: T1
@@ -345,8 +350,9 @@ items:
       - {code: gogus, text_tr: "Göğüs", aliases_tr: ["bağrım", "boğrum", "göğsüm"]}
       - {code: bel, text_tr: "Bel"}
       # Pack revision 17 (sign-off item 8, sim reviews r19 m4/M7 and r20 C5): the flank by side.
-      - {code: sag_yan, text_tr: "Sağ yan (böğür)", aliases_tr: ["sağ böğür", "sağ böğrüm", "sağ böğrümde", "sağ yanım", "sağ yanımda", "sağ tarafım"]}
-      - {code: sol_yan, text_tr: "Sol yan (böğür)", aliases_tr: ["sol böğür", "sol böğrüm", "sol böğrümde", "sol yanım", "sol yanımda", "sol tarafım"]}
+      # Pack revision 22 (item P6 of the review of revision 21, option (i)): a sided "yan", "böbrek" and "boşluk".
+      - {code: sag_yan, text_tr: "Sağ yan (böğür)", aliases_tr: ["sağ böğür", "sağ böğrüm", "sağ böğrümde", "sağ yanım", "sağ yanımda", "sağ tarafım", "sağ yan", "sağ böbreğim", "sağ böbreğimde", "sağ böbrek", "sağ boşluğum", "sağ boşluğumda", "sağ böğrümün", "sağ yan tarafım"]}
+      - {code: sol_yan, text_tr: "Sol yan (böğür)", aliases_tr: ["sol böğür", "sol böğrüm", "sol böğrümde", "sol yanım", "sol yanımda", "sol tarafım", "sol yan", "sol böbreğim", "sol böbreğimde", "sol böbrek", "sol boşluğum", "sol boşluğumda", "sol böğrümün", "sol yan tarafım"]}
       - {code: karin, text_tr: "Karın"}
       # Pack revision 16 (sign-off item 16, sim review r18 M9).
       - {code: alt_karin, text_tr: "Alt karın"}
@@ -758,8 +764,9 @@ items:
     text_tr: "Alkol kullanıyor musunuz?"
     why_tr: "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür."
     options:
-      - {code: hic, text_tr: "Hiç kullanmıyorum"}
-      - {code: ara_sira, text_tr: "Ara sıra"}
+      # Pack revision 22 (sign-off item SC9, sim review r24 R2): "içmem" is never; with a quantifier it is not.
+      - {code: hic, text_tr: "Hiç kullanmıyorum", aliases_tr: ["içmem", "hiç içmem", "kullanmam", "hiç kullanmam"]}
+      - {code: ara_sira, text_tr: "Ara sıra", aliases_tr: ["pek içmem", "içmem pek", "pek de içmem", "fazla içmem", "çok içmem", "her gün içmem", "her zaman içmem", "sık içmem", "pek kullanmam", "fazla kullanmam", "çok kullanmam", "her gün kullanmam"]}
       - {code: haftada_birkac, text_tr: "Haftada birkaç kez"}
       - {code: her_gun, text_tr: "Her gün ya da hemen her gün"}
   # Revision 11 (ddx-depth): Rh-negative pregnant patient (the indirect Coombs test is a lab value).

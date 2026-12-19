@@ -32,6 +32,7 @@ __all__ = [
     "RED_CORE_LISTED",
     "RED_CORE_MAX_QUESTIONS",
     "RED_CORE_ONLY_ITEMS",
+    "RED_CORE_RULE_SLOTS",
     "RED_CORE_SLOTS",
     "RED_CORE_TOLD_LISTS",
     "RED_CORE_THINNER_SLOTS",
@@ -70,6 +71,16 @@ RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
 RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "gastroenteroloji": (("abd_faint",),),
     "kardiyoloji": (("cp_radiation",), ("cp_nausea",)),
+}
+#: Pack revision 22 (sign-off item SC2, sim review r24 S3/S4): slots asked right after the department's
+#: own slots when the named RED rule decided the RED. In dahiliye the signed fever question
+#: (``fever_present``, asked with its signed text) after a confusion RED (``r_drowsy_confused``), so the
+#: staff line ``d_fever_confusion`` ("Ateş + bilinç değişikliği") can show. A told fever ("ateşi var gibi") is
+#: asked as a check. It counts against :data:`RED_CORE_MAX_QUESTIONS` like every slot. The plan goes into
+#: ``red_core_started`` as before, so replay never reads this table (P15). On-prem (decision 1) there is
+#: no RED core: the fever question is a T0 question of the full interview there.
+RED_CORE_RULE_SLOTS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
+    "dahiliye": {"r_drowsy_confused": (("fever_present",),)},
 }
 #: Sim review r23 M6 (P2: vomiting after an anticoagulated head strike never asked): the acute picture
 #: of the RED itself, asked right after the department's slots when the API plans the core with
@@ -200,15 +211,21 @@ def red_core_closing(pack: Any) -> str | None:
     return RED_CORE_CLOSING_ITEM
 
 
-def red_core_plan(pack: Any, blood_thinner_told: bool = False, follow_ups: bool = False) -> list[list[str]]:
+def red_core_plan(
+    pack: Any, blood_thinner_told: bool = False, follow_ups: bool = False, red_rule: str | None = None
+) -> list[list[str]]:
     """The core slots this pack can ask: its own items only, never a red flag (but a department slot's)
     or a derived item. Sim review r22 C2: with ``blood_thinner_told`` (a told medicine list names a blood
     thinner and :func:`reads_blood_thinner`) the medicine slots come right after age. Sim review r23 M6:
     with ``follow_ups`` the department's :data:`RED_CORE_FOLLOW_UP_SLOTS` follow its own slots. Pack
     revision 20 (sign-off item 5): the department's :data:`RED_CORE_AFTER_FOLLOW_UP_SLOTS` come after
-    them (with or without the follow-ups). The closing question is never a slot (:func:`red_core_closing`)."""
+    them (with or without the follow-ups). Pack revision 22 (sign-off item SC2): the slots
+    :data:`RED_CORE_RULE_SLOTS` names for ``red_rule`` (the rule that decided the RED) follow the
+    department's own slots. The closing question is never a slot (:func:`red_core_closing`)."""
     code = str(getattr(pack, "department_code", "") or "")
     own = RED_CORE_DEPARTMENT_SLOTS.get(code, ())
+    if red_rule:
+        own = (*own, *RED_CORE_RULE_SLOTS.get(code, {}).get(red_rule, ()))
     if follow_ups:
         own = (*own, *RED_CORE_FOLLOW_UP_SLOTS.get(code, ()))
     own = (*own, *RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(code, ()))

@@ -510,6 +510,9 @@ class SessionState(BaseModel):
     # ONVIZIT_SITE_ASK (default off; live bug 2026-12-12): the booth's own site question, as keys only
     # (``ask``, option ``options``, ``multiple``); its texts are the booth's i18n. Null otherwise.
     site_ask: SiteAsk | None = None
+    # Pack revision 22 (sign-off item SC7): ``proxy`` when a relative types for the patient (revision 20
+    # item 7, ``narrative_submitted.informant``); the booth then says the relative's RED-core bridge.
+    informant: Literal["patient", "proxy"] = "patient"
 
 
 class EditResult(BaseModel):

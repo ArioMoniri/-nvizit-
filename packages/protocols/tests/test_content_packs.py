@@ -12,6 +12,7 @@ from conftest import REPO_PACKS
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.i18n import RED_OPENING, RED_SCRIPT_OPENING
+from onvizit_protocols.red_core import predicate_items
 from onvizit_protocols.signoff import read_signoff_record, wording_status
 
 # The standard outpatient list of a private hospital in Türkiye.
@@ -57,7 +58,11 @@ def test_every_red_flag_has_a_red_rule_and_script(repo: PackRegistry) -> None:
         pack = repo.pack(d.code)
         flags = {i for i, item in pack.items.items() if item.red_flag}
         ruled = {p.item for r in pack.red_rules for p in [r.when] if p.item}
-        assert flags <= ruled, (d.code, flags - ruled)
+        # Pack revision 22 (sign-off item SC2, as drafted and approved): internal medicine's reduced urine
+        # is RED with a fever or a confusion (``r_low_urine``) and YELLOW alone (``y_low_urine``).
+        compound = {"low_urine"} if d.code == "dahiliye" else set()
+        assert compound <= {i for r in pack.red_rules for i in predicate_items(r.when)}
+        assert flags - compound <= ruled, (d.code, flags - compound - ruled)
         assert {"severe_bleeding"} <= flags
         assert len(flags) >= 2, d.code
         for script in pack.red_scripts.values():

@@ -17,10 +17,15 @@
 # `reliever_failing`, and on both reliever rows a `deny` list of the sprays that are no inhaler ("burun
 # spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"): a cue said with one of its words inside such a
 # phrase is not said. No prior, likelihood, other alert or dedupe rule changed.
+# 0.1.4 (2026-12-19, pack revision 22, sign-off item SC4, sim review r24 F4; items P4 and P5 of the review of
+# revision 21): a row for breathlessness that cuts speech short ("konusurken nefesim yetmi", "cumle kurami",
+# ...) → the signed red flag `breathless_at_rest`, whose cue's sentence in the story must also say "nefes"
+# (`story_subject`); P5 more cues on the second reliever row; P4 more phrases on the deny list of both reliever
+# rows. No prior, likelihood, other alert or dedupe rule changed.
 department: gogus_hastaliklari
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 21}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
 sources:
   - "GINA 2024 Global Strategy for Asthma Management and Prevention"
   - "GOLD 2025 Global Strategy for Prevention, Diagnosis and Management of COPD"
@@ -70,6 +75,10 @@ hypotheses:
 alerts:
   - cues: ["nefes alamiyor", "nefesim kesil", "boguluyor", "otururken nefes"]
     items: [breathless_at_rest]
+  # 0.1.4 (pack revision 22, sign-off item SC4, sim review r24 F4): breathlessness that cuts speech short.
+  - cues: ["konusurken nefesim yetmi", "konusurken nefes yetmi", "konusurken nefesim kesili", "konusurken nefesim darali", "konusurken nefes nefese", "konusunca nefesim yetmi", "konusunca nefesim kesili", "konusmaya nefesim yetmi", "konusacak nefesim yok", "konusacak nefes yok", "nefesim konusmaya yetmi", "nefesten konusami", "nefesimden konusami", "nefes alamadan konusami", "tek nefeste konusami", "uzun konusami", "cumle kurami", "cumlemi tamamlayami", "cumleyi tamamlayami", "cumlemi bitiremi", "cumleyi bitiremi", "lafimi bitiremi", "sozumu bitiremi"]
+    items: [breathless_at_rest]
+    story_subject: ["nefes"]
   - cues: ["kan tukur", "kanli balgam", "oksurunce kan", "agzimdan kan"]
     items: [coughing_blood]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
@@ -92,7 +101,8 @@ alerts:
     # Pack revision 21 (new sign-off item N2): sprays that are no inhaler. A cue of the row said with one of
     # its words inside one of these phrases is not said ("burun spreyi işe yaramıyor"); the words around the
     # phrase are read as before ("burun spreyi işe yaramıyor ama ventolin yetmiyor" still says the row).
-    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"]
+    # Pack revision 22 (item P4 of the review of revision 21): the pumps and sprays that are no inhaler too.
+    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi", "su pompasi", "sut pompasi", "insulin pompasi", "burun pompasi", "nazal sprey", "horlama spreyi", "agiz spreyi", "mantar spreyi", "dil alti spreyi", "agri kesici sprey", "deodorant sprey"]
   # Pack revision 21 (new sign-off item N2): the forms the 45 cues above do not say. 109 cues: the names
   # "fisfis", "pompa", "inhaler", "salbutamol" with the five signed verbs, with or without "pek" / "artik"
   # (60); every name, the three above too, with "hic" before the verb (35); the past, and the verbs and nouns
@@ -121,9 +131,19 @@ alerts:
       "sprey ise yaramadi", "ventolin ise yaramadi", "sprey rahatlatmi", "ventolin rahatlatmi", "spreyin etkisi azaldi",
       "ventolinin etkisi azaldi", "spreyin faydasi olmu", "ventolinin faydasi olmu", "sprey fayda vermi", "ventolin fayda vermi",
       "spreyden fayda gormu", "ventolinden fayda gormu", "sprey etkisiz", "ventolin etkisiz",
+      # Pack revision 22 (item P5 of the review of revision 21): the failures no cue said ("ventolin kâr
+      # etmiyor", "ventolin artık tutmuyor", "ventolin etkisini kaybetti", "ventolin yetmedi dün gece",
+      # "fısfıstan fayda görmüyorum", "ventolini çekiyorum ama rahatlamıyorum", "spreyi sıksam da geçmiyor").
+      "ventolin kar etmi", "ventolin artik kar etmi", "sprey kar etmi", "sprey artik kar etmi",
+      "ventolin tutmu", "ventolin artik tutmu", "sprey tutmu", "sprey artik tutmu",
+      "ventolin etkisini kaybet", "sprey etkisini kaybet", "ventolin yetmedi", "sprey yetmedi",
+      "fisfistan fayda gormu", "pompadan fayda gormu", "inhalerden fayda gormu",
+      "ventolini cekiyorum ama rahatlami", "spreyi cekiyorum ama rahatlami", "ventolin cekiyorum ama rahatlami",
+      "spreyi siksam da gecmi", "ventolini siksam da gecmi",
     ]
     items: [reliever_failing]
-    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"]
+    # Pack revision 22 (item P4 of the review of revision 21): the pumps and sprays that are no inhaler too.
+    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi", "su pompasi", "sut pompasi", "insulin pompasi", "burun pompasi", "nazal sprey", "horlama spreyi", "agiz spreyi", "mantar spreyi", "dil alti spreyi", "agri kesici sprey", "deodorant sprey"]
 likelihoods:
   breathless_at_rest:
     p_yes: {pulmonary_embolism: 0.5, pneumonia_lrti: 0.25, copd: 0.2, asthma: 0.15, interstitial_lung: 0.2, default: 0.03}

@@ -1161,6 +1161,12 @@ _SYMPTOM_NEGATIVES = (
     # Sim review r20 C2: "düz yatamıyom" (cannot lie flat) is the orthopnoea itself.
     "yatamiy",
     "yatamad",
+    # Pack revision 22 (review of the build, SC4): "nefesim yetmiyor" (my breath is not enough) beside the
+    # speech-limiting cue is the breathlessness itself; "konuşamıyorum" is the cue's own finding.
+    "yetmiy",
+    "yetmed",
+    "konusamiy",
+    "konusamad",
 )
 #: Third-person fever ("ateşi var", "ateşlendi"): the child's in pediatrics, someone else's otherwise.
 _THIRD_FEVER = re.compile(r"^ates(?:i|in|ini|lendi|lenmis|leniyor|leniyo|leniyi)$")
@@ -1313,6 +1319,9 @@ def _clauses(text: str) -> Iterable[tuple[int, int, list[str]]]:
 #: (body-sites lexicon ``chest_or_flank``) only when unsided.
 _FLANK_FORM = re.compile(r"^bog(?:u?r)(?!az)\w*$")
 FLANK_WORD = "bogur"
+#: Pack revision 22 (item P6 of the review of revision 21, option (i)): the sided flank words besides "böğür".
+_SIDED_YAN = frozenset({"yan", "yanim", "yanimda", "yanimdan", "yanima", "yanimin", "yanimi"})
+_SIDED_FLANK_STEMS = ("bobreg", "bobrek", "boslug", "bosluk")
 
 
 def _sided_flank_words(words: list[str]) -> list[str]:
@@ -1472,6 +1481,11 @@ def _sites(words: list[str], radiating: bool = False, carry: bool = False) -> li
         if nxt == FLANK_WORD:
             out.append(f"{w}_yan")  # sim review r21 C1: "sol böğrüm" is the sided flank option
             continue
+        if nxt in _SIDED_YAN or nxt.startswith(_SIDED_FLANK_STEMS):
+            # Pack revision 22 (P6, option (i)): a sided "yan", "böbrek" or "boşluk" is the sided flank
+            # ("sol yanım", "sağ böbreğimde", "sol boşluğumda").
+            out.append(f"{w}_yan")
+            continue
         joint = next((j for j, stems in _JOINT_STEMS.items() if nxt.startswith(stems)), None)
         if joint is not None:
             out.append(f"{w}_{joint}")
@@ -1516,12 +1530,17 @@ def _denied(words: list[str]) -> bool:
     for k, w in enumerate(words):
         if not (_DENY.match(w) or w in _NO_WORDS) or symptom_neg(w) or _possessive_noun(words, k):
             continue
+        if _NOT_MEASURED.match(w):
+            continue  # pack revision 22 (sim review r24 S3): "ateşi var gibi, ölçmedik" is a told fever
         if w == "hic" and k + 1 < len(words) and symptom_neg(words[k + 1]):
             continue  # "hiç geçmiyor": it never goes away (sim review r11b M1)
         return True
     return any(tuple(words[i : i + len(p)]) == p for p in _NO_PHRASES for i in range(len(words)))
 
 
+#: Pack revision 22 (sim review r24 S3): "ölçmedik", "ölçemedim", "ölçmedim": the thermometer was not
+#: used. It denies nothing the clause tells ("ateşi de var gibi, ölçmedik" is a told fever, checked).
+_NOT_MEASURED = re.compile(r"^olc(?:me|eme)(?:d|y|z|m)\w*$")
 _FEVER_ITEMS = frozenset({"fever_present", "child_fever", "fever"})
 #: Sim review r12 M1: the dermatology new-contact item (multi choice) and the thirst item.
 _CONTACT_ITEM = "skin_new_contact"
@@ -1719,6 +1738,8 @@ def cue_facts_from_narrative(
             return False  # sim review r17 M5: "ne alakası var tansiyonla" tells no blood pressure
         if item_id in _NOT_ORTHOSTATIC and orthostatic_clause(words):
             return False  # sim review r13 M8: "kalkınca gözüm kararıyor" is no visual headache symptom
+        if item_id == "polyuria" and any(w in {"az", "azicik"} or w.startswith("azal") for w in words):
+            return False  # pack revision 22 (SC2): "idrarı çok azaldı", "çişi çok az" is less urine
         if item_id == _ORTHOSTATIC_ITEM and any(
             w.startswith(_ORTHOSTATIC_VERBS) and tr_negative_verb(w) for w in words
         ):
@@ -2151,6 +2172,8 @@ _CP_DURATION_MAX = 1440
 _THIRST = ("susa", "susuz")
 _AMOUNT = frozenset("cok fazla sik surekli devamli hep durmadan".split())
 _KILO = ("kilo", "kg")
+#: Pack revision 22 (sign-off item SC5): the signed upper bound of kardiyoloji ``weight_gain_kg``.
+_WEIGHT_GAIN_KG_MAX = 30
 _WEIGHT_LOSS_KG_MAX = 60
 _WEIGHT_GAIN = ("ald", "alm", "aliy", "alio", "art")
 #: Sim review r11b M1: breath that runs short ("nefesim daralıyor", Karadeniz "nefesum da daraliyi",
@@ -3582,9 +3605,32 @@ def _r21_story_cues(
         elif inhaler_told and any(_reliever_often(w) for _, _, w in parts):
             put("reliever_failing", "yes", parts[0][0], parts[-1][1])
 
+    gain_kg = by_id.get("weight_gain_kg")
     for start, end, words in here:
         if _weight_gain_words(words):
             put("weight_gain", "yes", start, end)
+            # Pack revision 22 (sign-off item SC5, sim review r24 S5): "3 kilo aldım" also tells how many
+            # kilos (kardiyoloji ``weight_gain_kg``): one number said right before "kilo"/"kg" in the clause,
+            # within the item's signed bounds; a pending told fact the patient checks (P2).
+            if gain_kg is not None and gain_kg.get("kind") == "number" and not reply:
+                nums = list(_numbers(words))
+                ends = {n.end for n in nums}
+                kilos = {
+                    n.value
+                    for n in nums
+                    if n.end < len(words)
+                    and words[n.end].startswith(_KILO)
+                    and not n.typo
+                    and n.start not in ends  # never a range ("2-3 kilo", "iki üç kilo"): asked
+                }
+                ranged = any(
+                    n.end < len(words) and words[n.end].startswith(_KILO) and n.start in ends for n in nums
+                )
+                if len(kilos) == 1 and not ranged:
+                    (value,) = kilos
+                    if 0 < value <= _WEIGHT_GAIN_KG_MAX:
+                        kg = int(value) if float(value).is_integer() else float(value)
+                        out.setdefault("weight_gain_kg", ("weight_gain_kg", kg, start, end))
 
     # The chest pain red flags (never from a reply).
     if not reply and ("cp_cold_sweat" in by_id or "cp_rest_20min" in by_id):
@@ -3792,6 +3838,7 @@ def alert_fact_from_narrative(
             deny=tuple(row.deny),
             subject=tuple(row.story_subject),
             third_person=tuple(row.third_person),
+            not_after=tuple(getattr(row, "not_after", ()) or ()),
         )
         if found is not None:
             return found
@@ -3807,8 +3854,10 @@ def _alert_fact(
     deny: tuple[tuple[str, ...], ...] = (),
     subject: tuple[str, ...] = (),
     third_person: tuple[tuple[str, ...], ...] = (),
+    not_after: tuple[str, ...] = (),
 ) -> tuple[str, str, int, int] | None:
-    """:func:`alert_fact_from_narrative` for one set of cues with its row's own conditions."""
+    """:func:`alert_fact_from_narrative` for one set of cues with its row's own conditions. Pack revision
+    22 (P3): ``not_after``, a cue right after one of these words is not said ("safra kesem patladı")."""
     # Sim review r22 C1: each cue also in the forms a story says it in ("sacmaliyor" → "sacmaliyo").
     phrases = list(dict.fromkeys(f for c in cues if c for f in cue_forms(tuple(c))))
     guarded = frozenset(f for c in third_person if c for f in cue_forms(tuple(c)))
@@ -3823,14 +3872,26 @@ def _alert_fact(
                 continue
         if _alert_clause_skipped(raw, clause, item_id, pediatric):
             continue
-        if _alert_said(_deny_set_aside(raw, deny), phrases, pediatric, unborn, guarded):
+        if _alert_said(_deny_set_aside(raw, deny), phrases, pediatric, unborn, guarded, not_after):
             return item_id, "yes", start, end
         # Sim review r22 C1: the clause in its written form too ("sacmaliyo" → "sacmaliyor"), so a signed
         # cue written in full matches the spoken or ASCII form; every check holds for that form as well.
         written = _sided_flank_words([w for w in tokens(normalise_tr(clause)) if w != "?"])
         if written != raw and not _alert_clause_skipped(written, clause, item_id, pediatric):
-            if _alert_said(_deny_set_aside(written, deny), phrases, pediatric, unborn, guarded):
+            if _alert_said(_deny_set_aside(written, deny), phrases, pediatric, unborn, guarded, not_after):
                 return item_id, "yes", start, end
+    # Pack revision 22 (item P5 of the review of revision 21): a signed cue that says "ama" itself
+    # ("ventolini çekiyorum ama rahatlamıyorum") spans two clauses; it is read in its sentence.
+    across = [p for p in phrases if "ama" in p]
+    for start, end in _r21_sentences(text) if across else ():
+        sentence = text[start:end]
+        raw = [w for w in tokens(sentence) if w != "?"]
+        if subject and not any(w.startswith(subject) for w in raw):
+            continue
+        if _alert_clause_skipped(raw, sentence, item_id, pediatric):
+            continue
+        if _alert_said(_deny_set_aside(raw, deny), across, pediatric, unborn, guarded, not_after):
+            return item_id, "yes", start, end
     return None
 
 
@@ -3855,7 +3916,12 @@ def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric
     """A clause that tells no red flag of the patient (``alert_fact_from_narrative``)."""
     # Sim review r22 C1: a no word is checked beside the cue (``_cue_denied``), never in the cue's own
     # words ("gozyasi yok", a signed cue, was never told).
-    if not words or has_kin(words):
+    if not words:
+        return True
+    if has_kin(words) and not (
+        (item_id in _MOVEMENT_ITEMS and _relative_reports_unborn(words))
+        or (item_id in _LEAK_ITEMS and any(w in _HER_WATERS for w in words))
+    ):
         return True
     if _fear(words, clause) or any(_QUESTION.match(w) for w in words):
         return True  # sim review r9: "felç mi bu?", "felç olmaktan korkuyorum" tell no flag
@@ -3865,11 +3931,30 @@ def _alert_clause_skipped(words: list[str], clause: str, item_id: str, pediatric
     return item_id in AT_REST_NOW_ITEMS and nocturnal_only(words)
 
 
+#: Pack revision 22 (item P7 of the review of revision 21, owner decision 90): a relative's report of the
+#: unborn baby not moving counts ("eşim hamile, bebek hareket etmiyormuş", "torunum karnında hareket
+#: etmiyormuş, gelinim hamile"): a clause with a kin word still tells the movement flag when it also names
+#: the pregnancy, the baby, the grandchild or the womb.
+_MOVEMENT_ITEMS = frozenset({"preg_reduced_movements"})
+_UNBORN_WORDS = ("hamile", "gebe", "bebe", "bebis", "torun", "karnin", "karnim", "rahm")
+
+
+#: Pack revision 22 (item P2 of the review of revision 21): a relative's report of the waters ("karımın
+#: suyu geldi", "eşim hamile, suyu geldi"): the third-person "suyu" / "suları" in a clause with a kin word.
+_LEAK_ITEMS = frozenset({"preg_fluid_leak"})
+_HER_WATERS = frozenset({"suyu", "sulari"})
+
+
+def _relative_reports_unborn(words: list[str]) -> bool:
+    return any(w.startswith(_UNBORN_WORDS) for w in words)
+
+
 #: Pack revision 20 (sign-off item 1): the fetal-movement cues are verb stems with no "bebek" word
 #: ("kipirdami", "hareket etmi"), so "bebeğim" stands beside the cue, not in it. For the items of that
 #: alert row it is the pregnant patient's own baby, never another patient ("bebeğim hiç hareket etmiyor").
 _UNBORN_ALERT_ITEMS = frozenset({"pregnancy", "preg_reduced_movements"})
-_OWN_BABY = re.compile(r"^bebegim\w*$")
+#: Pack revision 22 (item P1): the other words of the unborn baby the movement row now takes as its subject.
+_OWN_BABY = re.compile(r"^(?:bebegim|bebisim|yavrum|cocugum|ikiz)\w*$")
 
 
 def _alert_said(
@@ -3878,6 +3963,7 @@ def _alert_said(
     pediatric: bool,
     unborn: bool = False,
     third_person: frozenset[tuple[str, ...]] = frozenset(),
+    not_after: tuple[str, ...] = (),
 ) -> bool:
     """Does the clause ``words`` say one of the alert cue ``phrases``, not denied and (outside a child's
     story) about no child? Sim review r22 C1: a child word of the cue itself ("bebegim hareket", the
@@ -3891,6 +3977,7 @@ def _alert_said(
             for i in range(len(words) - n + 1)
             if all(stem_said(words[i + k], phrase[k]) for k in range(n))
             and not (phrase in third_person and FIRST_PERSON_VERB.search(words[i + n - 1]))
+            and not (not_after and i > 0 and words[i - 1].startswith(not_after))
         ]
         # Sim review r18 M2: a negated verb denies the clause too ("bayılma falan da olmadı"), but never
         # the cue's own words ("kanama durmuyor" is the flag): those are left out of the check. A cue said
@@ -3898,6 +3985,8 @@ def _alert_said(
         # it is another symptom's.
         for i in at:
             rest = words[:i] + words[i + n :]
+            if unborn and any(_CHILD_PLACE.match(w) for w in rest):
+                continue  # pack revision 22 (P1): "çocuğum parkta oynamıyor" is a born child
             if unborn:
                 rest = [w for w in rest if not _OWN_BABY.match(w)]
             if not pediatric and _child_named(rest, words[i : i + n]):

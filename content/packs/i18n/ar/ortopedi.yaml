@@ -1,9 +1,9 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: 3d408467e8af4a453f9381fe1406a0e844b37788e5d45799d0000c2297d308c6
+source_sha256: e5ec657e7a9ca9a064c4ae4a5f30d93e1db8a362952d7ca7b989025d3bfee4c8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: جراحة العظام والكسور

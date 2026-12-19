@@ -69,7 +69,8 @@ def test_n4_the_unborn_baby_called_a_child_is_told_again(story: str) -> None:
 @pytest.mark.parametrize(
     "story",
     [
-        "çocuk parkta oynamıyo",  # no pregnancy and no "in my belly": a child, as the owner approved
+        # Pack revision 22 (P1): "çocuk parkta oynamıyo" closes the story again ("cocu" is a subject word;
+        # the cost is pinned in test_signoff_r22).
         "oğlum hiç hareket etmiyor, hep tablette",
         "kızım yerinden kıpırdamıyor ateşi var",
         # The pregnancy is said, but the verb is the patient's own.
@@ -87,8 +88,8 @@ def test_n4_a_child_that_is_not_the_unborn_baby_tells_nothing(story: str) -> Non
 @pytest.mark.parametrize(
     "story",
     [
-        "ikizlerden biri hareket etmiyor",
-        "bebiş hiç kıpırdamıyo",
+        # Pack revision 22 (P1): "ikizlerden biri hareket etmiyor" and "bebiş hiç kıpırdamıyo" are told again
+        # (test_signoff_r22); the weeks said in another sentence remain.
         "34 haftalığım. dünden beri hiç kıpırdamıyor",
     ],
 )

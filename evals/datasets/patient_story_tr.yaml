@@ -82,14 +82,16 @@ cases:
         - {text: "Kilo verdim.", fact_ids: [weight_loss]}
     expect:
       mode: mixed
+      # Pack revision 22 (sign-off item SC2): dahiliye's fever is a RED-rule input now (`r_low_urine`), so a
+      # model sentence citing it is dropped (the template sentence stands).
       kept:
-        - "Karnım ağrıyor ve ateşim var."
         - "Ağrım gelip gidiyor."
         - "Bulantım ve ishalim var, halsizim."
         - "Astımım var."
         - "İstemeden kilo kaybı olmadığını belirttiniz."
         - "Şu konularda bilmediğinizi söylediniz: alerji."
       dropped:
+        - "Karnım ağrıyor ve ateşim var."
         - "Kilo verdim."
   - id: ps-dah-02
     story: sb-dah-01

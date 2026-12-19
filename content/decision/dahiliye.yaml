@@ -24,10 +24,13 @@
 # 0.1.6 (2026-12-18, pack revision 19, sign-off item 5, sim review r22 C1): the dialect forms "saçmalıyo" and
 # "tanımıyo" of the confusion cues (story only, like the row they join). No prior, likelihood, deny cue or
 # dedupe rule changed.
+# 0.1.7 (2026-12-19, pack revision 22, sign-off item SC2, sim review r24 S4): a first alert row for much less
+# urine said with a urine word ("idrari az", "cisim azaldi", "hic cis yapmadi", ...) → the new red flag
+# `low_urine`. No prior, likelihood, deny cue, other alert row or dedupe rule changed.
 department: dahiliye
-version: "0.1.6"
+version: "0.1.7"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-18", revision: 19}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
   - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
@@ -70,6 +73,9 @@ hypotheses:
     aliases: ["malignite", "malignancy", "kanser", "cancer", "lenfoma"]
     cues: ["kilo kayb", "zayifla", "istahsiz", "gece terle"]
 alerts:
+  # 0.1.7 (pack revision 22, sign-off item SC2, sim review r24 S4): much less urine, said with a urine word.
+  - cues: ["idrari az", "idrarim az", "idrar az", "idrari da az", "idrarim da az", "cisi az", "cisim az", "cis az", "cisi de az", "cisim de az", "az idrar", "az cis", "idrari azaldi", "idrarim azaldi", "cisi azaldi", "cisim azaldi", "idrar yapmiyo", "idrar yapmadi", "cis yapmiyo", "cis yapmadi", "idrari damla damla", "cisi damla damla", "hic idrar yapmadi", "hic cis yapmadi", "hic idrar yapmiyo", "hic cis yapmiyo", "idrari cok az", "idrarim cok az", "cisi cok az", "cisim cok az"]
+    items: [low_urine]
   - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran", "kapkara", "komur gibi", "kara diski", "simsiyah", "siyah kaka"]
     items: [blood_vomit_stool]
   - cues: ["birden karn", "aniden karn", "dayanilmaz karin", "karnim tahta"]

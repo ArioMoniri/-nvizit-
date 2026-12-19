@@ -144,7 +144,9 @@ core information before the full "call staff" screen. The flow:
    line reads, so it cannot change triage). Pack revision 21 (owner decision of 2026-12-19; absent in older
    logs): `closing_beyond_max`, with which the closing question is always asked last and may be a seventh
    question; the clinical slots stay at most six, and a revision-20 log, which has no such field, replays
-   with its closing question inside the six (**P15**). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
+   with its closing question inside the six (**P15**). Pack revision 22: the slots of the rule that decided the
+   RED (dahiliye's signed fever question after a confusion RED) follow the department's slots, inside the six,
+   written into `slots` (P15). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
    `bleeding_risk` prompt cover it. At most 6 slot answers and the closing question; derived items are never core items, and a red flag only when the event names it.
 3. Screen `red_core`: the next open core item; answered, skipped, waived or already confirmed items are
    skipped; a fact the patient told is asked as a quick check. The booth shows a calm banner with a stop

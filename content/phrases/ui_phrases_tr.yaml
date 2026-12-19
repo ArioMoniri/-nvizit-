@@ -149,3 +149,29 @@ phrases:
     kind: confirm
     review: pending
     text_tr: "var, doğru mu?"
+  # Pack revision 22 (clinical owner approval of 2026-12-19; content/phrases/SIGNOFF.md, revision 22). Signed; like
+  # the other signed phrases spoken as clips they keep review: pending until their clips are rendered.
+  # Sign-off item SC7 (sim review r24 m10): the RED script in a relative's session, in place of the packs'
+  # "… Bu arada oturup dinlenin." (addressed to whoever types). Cloud flow only (on-prem has no RED script).
+  - id: red_script_proxy
+    kind: instruction
+    review: pending
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada hastanın oturmasına yardım edin ve yanında bekleyin."
+  # Sign-off item SC7: the bridge sentence in a relative's session (in place of `red_core_bridge`).
+  - id: red_core_bridge_proxy
+    kind: transition
+    review: pending
+    text_tr: "Görevli gelene kadar hasta hakkında birkaç kısa soru soracağım. Cevaplarınız hastaya daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz."
+  # Sign-off item SC8 (sim review r24 F5): the question put as a check of a told "no" ("ateşim yok", then the
+  # fever question). {label}: the item's signed label, first letter in lower case (as the read-back of
+  # revision 20; "İ" → "i"). Never on a red flag. Spoken on demand, as `told_confirm`.
+  - id: told_confirm_absent
+    kind: confirm
+    template: true
+    text_tr: "Anlattığınıza göre {label} yok, doğru mu?"
+  # Sign-off item SC8: the opening words of `told_confirm_absent`, its one new clip piece (the ending "yok, doğru
+  # mu?" is `confirm_absent_ending`); the text is the template's own first words.
+  - id: told_confirm_absent_opening
+    kind: confirm
+    review: pending
+    text_tr: "Anlattığınıza göre"

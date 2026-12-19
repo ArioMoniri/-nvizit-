@@ -280,6 +280,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   to N4 "exactly as listed": the baby-in-the-sentence condition of N4 is the owner's decision beyond the proposal
   text, its stem "bebe" the build's choice, and its cost a build consequence for the owner. Eight items that need
   signed text are proposed for the next revision (docs/review/clinical-signoff-r21-2026-12-19.md, P1 to P8).
+- **Pack revision 22 (owner-approved, 2026-12-19).** The items SC2 to SC9 drafted from sim review r24 and the
+  items P1 to P8 the review of revision 21 proposed, signed by roles only (the clinician and Vivax Teknoloji) on
+  the clinical owner's instruction (docs/review/clinical-signoff-r22-2026-12-19.md, content/packs/SIGNOFF.md). On
+  the pod only the red column changes (decision 1); staff lines, the RED script and the RED core are the cloud
+  flow's. Internal medicine: a reduced-urine red flag (`low_urine`, the signed urology question), RED with a fever
+  or a confusion and YELLOW alone, its story cues, and the fever question in the RED core after a confusion RED;
+  the low-urine questions read "normal yapıyo" as a no and "hiç yapmadı sabahtan beri" as a yes (it was a no on a
+  red flag). Urology: blood in the urine, nausea and stone history weigh in the order and are never cut. Chest:
+  "konuşurken nefesim yetmiyor", "cümle kuramıyorum" with "nefes" are the breathing-at-rest red flag. Cardiology:
+  how many kilos and over how long, "Kalp yetmezliği" in the history list and in `y_hf_pattern`. Two staff lines
+  may read told facts in a RED session, marked "(doğrulanmadı: …)". A relative's RED script and RED-core bridge.
+  A told "no" on an item that is no red flag is checked as "Anlattığınıza göre ateş yok, doğru mu?". Aliases
+  "içmem" (with "pek / fazla / her gün içmem" as "Ara sıra") and "hep aynı şekilde / şiddette"; a bare "hep aynı"
+  read in code. More words for the unborn baby, 30 more leak cues, the "safra" guard (new alert row field
+  `not_after`), 11 more sprays and pumps that are no inhaler, 20 more reliever cues, the sided "yan", "böbrek",
+  "boşluk" as the flank, a relative's report of no fetal movement, and "evet hareket ediyor" asked again.
+  486 characters of new Turkish spoken text await render (not rendered here).
+- **Pack revision 22, review of the build (2026-12-19).** No independent reviewer could be started from the build
+  session; the builder's own clinical-safety pass (408 sentences against revision 21) and rule-compliance pass
+  fixed in code: little urine said with "az" or "tuvalete gitmedim" is a yes, never a no; "nefesim yetmiyor" beside
+  the speech cue no longer hides the told red flag; "gözümün suyu geldi" is no leak; "var gibi, ölçmedik" is a yes
+  and "ölçmedim" alone an "I don't know". Nine items are proposed for the next revision (Q1 to Q9).
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

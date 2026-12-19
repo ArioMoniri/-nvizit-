@@ -622,6 +622,8 @@ export const SessionState = z.object({
   collected: Collected.nullable().optional().catch(null),
   red_core: RedCore.nullable().optional().catch(null),
   site_ask: SiteAsk.nullable().optional().catch(null),
+  /** Pack revision 22 (sign-off item SC7): `proxy` when a relative types for the patient; absent on an older api. */
+  informant: z.enum(["patient", "proxy"]).optional().catch(undefined),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });

@@ -163,6 +163,10 @@ class Alert:
     #: Pack revision 21 (N4): the cues of the row that a first-person verb never says ("kipirdami" is not
     #: said by "kıpırdamıyorum": the patient's own movement). The story only, like ``story_subject``.
     third_person: tuple[tuple[str, ...], ...] = ()
+    #: Pack revision 22 (item P3 of the review of revision 21): word stems that, right before a cue, make
+    #: it another thing ("safra" before "kesem patladi": the gallbladder). Only the word right before the
+    #: cue; the story only (a reply to the item's own question reads the cues as they are). Folded stems.
+    not_after: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -440,6 +444,9 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
         subject = _stems(dept, f"alerts[{n}].story_subject", a.get("story_subject") or [])
         if any(len(w) != 1 for w in subject):
             raise _err(dept, f"alerts[{n}].story_subject takes single word stems")
+        not_after = _stems(dept, f"alerts[{n}].not_after", a.get("not_after") or [])
+        if any(len(w) != 1 for w in not_after):
+            raise _err(dept, f"alerts[{n}].not_after takes single word stems")
         alerts.append(
             Alert(
                 cues,
@@ -448,6 +455,7 @@ def parse_table(data: Mapping[str, Any]) -> DecisionTable:
                 deny=_stems(dept, f"alerts[{n}].deny", a.get("deny") or []),
                 story_subject=tuple(w[0] for w in subject),
                 third_person=third,
+                not_after=tuple(w[0] for w in not_after),
             )
         )
     deny = []
@@ -778,6 +786,7 @@ def _said(
     *,
     deny_verbs: bool = False,
     third_person: bool = False,
+    not_after: tuple[str, ...] = (),
 ) -> bool:
     """A phrase said and not negated: consecutive tokens starting with each stem. ``deny_verbs``
     (hypothesis cues only): a stem that goes on with a negative verb ending is not said ("kasiga vur" in
@@ -798,6 +807,8 @@ def _said(
                 before = toks[i - 1] if i > 0 else ""
                 if after in _NEGATIONS or before in _NEGATION_BEFORE:
                     continue
+                if not_after and before.startswith(not_after):
+                    continue  # pack revision 22 (P3): "safra kesem patladı"
                 if deny_verbs and _denied_after(after):
                     continue  # sim review r23 m1
                 return True
@@ -901,7 +912,7 @@ def _row_said(alert: Alert, text: str) -> bool:
     N2 ``deny``: a cue said with one of its words inside a deny phrase is not said. N4 ``story_subject``:
     the cue and one of the subject's word stems in one sentence; ``third_person``: those cues never in a
     first-person verb. A row with none of these reads as it always did."""
-    if not (alert.deny or alert.story_subject or alert.third_person):
+    if not (alert.deny or alert.story_subject or alert.third_person or alert.not_after):
         return _said_any(text, _with_forms(alert.cues))
     guarded = _with_forms(alert.third_person)
     plain = tuple(f for f in _with_forms(alert.cues) if f not in guarded)
@@ -911,7 +922,9 @@ def _row_said(alert: Alert, text: str) -> bool:
             toks = _without_denied(raw, alert.deny)
             if alert.story_subject and not any(t.startswith(alert.story_subject) for t in toks):
                 continue
-            if _said(toks, plain) or _said(toks, guarded, third_person=True):
+            if _said(toks, plain, not_after=alert.not_after) or _said(
+                toks, guarded, third_person=True, not_after=alert.not_after
+            ):
                 return True
     return False
 

@@ -841,9 +841,30 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
     return restored if restored is not None else word
 
 
-def normalise_tr(text: str) -> str:
+#: Pack revision 22 (item P6 of the review of revision 21, option (i)): the dialect words the round-3 table
+#: respells as another organ ("bogrum", "bagrim" → "göğsüm"). For matching they keep that reading (the
+#: chest screens); the quote a person reads (``respell_organs=False``) is never respelled to another
+#: organ: the patient may have meant the flank ("böğrüm").
+_ORGAN_RESPELLED = frozenset(
+    {
+        "bogrum",
+        "bogrumda",
+        "bogrumdan",
+        "bogrumu",
+        "bogrumun",
+        "bagrim",
+        "bagrimda",
+        "bagrimdan",
+        "bagrimi",
+        "bagrimin",
+    }
+)
+
+
+def normalise_tr(text: str, *, respell_organs: bool = True) -> str:
     """The standard written form of a Turkish patient reply; ``text`` unchanged when unsure (stretched
-    letters aside: "evettt" is "evet", ``collapse_repeats``)."""
+    letters aside: "evettt" is "evet", ``collapse_repeats``). ``respell_organs=False`` (pack revision 22,
+    P6): the words of :data:`_ORGAN_RESPELLED` are kept as typed (display, read-back, the staff quote)."""
     text = collapse_repeats(text)
     words = list(_WORD.finditer(text))
     if not words:
@@ -861,6 +882,10 @@ def normalise_tr(text: str) -> str:
         pos = m.end()
         glued = text[m.start() - 1 : m.start()] + text[m.end() : m.end() + 1]
         if any(c.isdigit() or c in "'’" for c in glued):
+            out.append(original)
+            previous_out = original
+            continue
+        if not respell_organs and keys[i] in _ORGAN_RESPELLED:
             out.append(original)
             previous_out = original
             continue

@@ -766,12 +766,15 @@ PREGNANCY = term("dahiliye", "pregnancy")
 @pytest.mark.parametrize(
     ("item", "text", "expected"),
     [
-        (FEVER, "ateş mafi", [("no", C)]),
-        (FEVER, "mafi", [("no", C)]),
-        (FEVER, "ateş mafiş", [("no", C)]),
-        (FEVER, "ateş ma fi", [("no", C)]),
-        (FEVER, "ateş yoktur", [("no", C)]),
-        (FEVER, "ateş mevcut değil", [("no", C)]),
+        # Pack revision 22 (sign-off item SC2): dahiliye's fever is a RED-rule input now (``r_low_urine``)
+        # whose "yes" opens the red flag ``low_urine``, so a "no" to it is read as carefully as a red
+        # flag's: checked.
+        (FEVER, "ateş mafi", [("no", N)]),
+        (FEVER, "mafi", [("no", N)]),
+        (FEVER, "ateş mafiş", [("no", N)]),
+        (FEVER, "ateş ma fi", [("no", N)]),
+        (FEVER, "ateş yoktur", [("no", N)]),
+        (FEVER, "ateş mevcut değil", [("no", N)]),
         (FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", [("no", N)]),
         (BLOOD, "kan mafi", [("no", N)]),  # red flag: never confident
     ],
@@ -926,7 +929,9 @@ def test_r3_no_correction_without_an_earlier_item_or_for_the_current_one():
     cough = ItemTerms("cough", "yes_no", labels=("Öksürük",))
     assert understand(cough, "ateş yok dedim", answered=()).corrects_item is None
     got = understand(FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", answered=(FEVER,))
-    assert got.corrects_item is None and read(FEVER, "ateş yok dedim") == [("no", C)]
+    # Pack revision 22 (sign-off item SC2): the dahiliye fever guards the new red flag ``low_urine``
+    # (checked).
+    assert got.corrects_item is None and read(FEVER, "ateş yok dedim") == [("no", N)]
     # the current item named too: the reply answers it, no correction
     got = understand(cough, "öksürük yok, ateş de yok dedim", answered=(FEVER,))
     assert got.corrects_item is None and [c.value for c in got.candidates] == ["no"]

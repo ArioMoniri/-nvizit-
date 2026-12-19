@@ -366,3 +366,114 @@ cases:
 - {cue: ventolinden fayda gormu, ascii: "ventolinden fayda gormuyorum", dialect: "ventolinden fayda gormuyom"}
 - {cue: sprey etkisiz, ascii: "sprey etkisiz kaliyor", dialect: "sprey etkisiz kaliyo"}
 - {cue: ventolin etkisiz, ascii: "ventolin etkisiz kaliyor", dialect: "ventolin etkisiz kaliyo"}
+# Pack revision 22 (sign-off item SC2; dahiliye table 0.1.7): much less urine said with a urine word, each with
+# the new red flag the staff pre-alert must name (cloud flow; on-prem a RED sets the red column only).
+- {cue: idrari az, ascii: "idrari az", dialect: "idrari az bi gundur", alerted: [low_urine]}
+- {cue: idrarim az, ascii: "idrarim az", dialect: "idrarim az bi gundur", alerted: [low_urine]}
+- {cue: idrar az, ascii: "idrar az", dialect: "idrar az bi gundur", alerted: [low_urine]}
+- {cue: idrari da az, ascii: "idrari da az", dialect: "idrari da az bi gundur", alerted: [low_urine]}
+- {cue: idrarim da az, ascii: "idrarim da az", dialect: "idrarim da az bi gundur", alerted: [low_urine]}
+- {cue: cisi az, ascii: "cisi az", dialect: "cisi az bi gundur", alerted: [low_urine]}
+- {cue: cisim az, ascii: "cisim az", dialect: "cisim az bi gundur", alerted: [low_urine]}
+- {cue: cis az, ascii: "cis az", dialect: "cis az bi gundur", alerted: [low_urine]}
+- {cue: cisi de az, ascii: "cisi de az", dialect: "cisi de az bi gundur", alerted: [low_urine]}
+- {cue: cisim de az, ascii: "cisim de az", dialect: "cisim de az bi gundur", alerted: [low_urine]}
+- {cue: az idrar, ascii: "az idrar", dialect: "az idrar bi gundur", alerted: [low_urine]}
+- {cue: az cis, ascii: "az cis", dialect: "az cis bi gundur", alerted: [low_urine]}
+- {cue: idrari azaldi, ascii: "idrari azaldi", dialect: "idrari azaldi bi gundur", alerted: [low_urine]}
+- {cue: idrarim azaldi, ascii: "idrarim azaldi", dialect: "idrarim azaldi bi gundur", alerted: [low_urine]}
+- {cue: cisi azaldi, ascii: "cisi azaldi", dialect: "cisi azaldi bi gundur", alerted: [low_urine]}
+- {cue: cisim azaldi, ascii: "cisim azaldi", dialect: "cisim azaldi bi gundur", alerted: [low_urine]}
+- {cue: idrar yapmiyo, ascii: "idrar yapmiyor", dialect: "idrar yapmiyo", alerted: [low_urine]}
+- {cue: idrar yapmadi, ascii: "idrar yapmadi", dialect: "idrar yapmadi bi gundur", alerted: [low_urine]}
+- {cue: cis yapmiyo, ascii: "cis yapmiyor", dialect: "cis yapmiyo", alerted: [low_urine]}
+- {cue: cis yapmadi, ascii: "cis yapmadi", dialect: "cis yapmadi bi gundur", alerted: [low_urine]}
+- {cue: idrari damla damla, ascii: "idrari damla damla", dialect: "idrari damla damla bi gundur", alerted: [low_urine]}
+- {cue: cisi damla damla, ascii: "cisi damla damla", dialect: "cisi damla damla bi gundur", alerted: [low_urine]}
+- {cue: hic idrar yapmadi, ascii: "hic idrar yapmadi", dialect: "hic idrar yapmadi bi gundur", alerted: [low_urine]}
+- {cue: hic cis yapmadi, ascii: "hic cis yapmadi", dialect: "hic cis yapmadi bi gundur", alerted: [low_urine]}
+- {cue: hic idrar yapmiyo, ascii: "hic idrar yapmiyor", dialect: "hic idrar yapmiyo", alerted: [low_urine]}
+- {cue: hic cis yapmiyo, ascii: "hic cis yapmiyor", dialect: "hic cis yapmiyo", alerted: [low_urine]}
+- {cue: idrari cok az, ascii: "idrari cok az", dialect: "idrari cok az bi gundur", alerted: [low_urine]}
+- {cue: idrarim cok az, ascii: "idrarim cok az", dialect: "idrarim cok az bi gundur", alerted: [low_urine]}
+- {cue: cisi cok az, ascii: "cisi cok az", dialect: "cisi cok az bi gundur", alerted: [low_urine]}
+- {cue: cisim cok az, ascii: "cisim cok az", dialect: "cisim cok az bi gundur", alerted: [low_urine]}
+# Pack revision 22 (sign-off item SC4; gogus_hastaliklari table 0.1.4): breathlessness that cuts speech short.
+# The row needs "nefes" in the cue's sentence (`story_subject`), so every form says it.
+- {cue: konusurken nefesim yetmi, ascii: "konusurken nefesim yetmiyor", dialect: "konusurken nefesim yetmiyo", alerted: [breathless_at_rest]}
+- {cue: konusurken nefes yetmi, ascii: "konusurken nefes yetmiyor", dialect: "konusurken nefes yetmiyo", alerted: [breathless_at_rest]}
+- {cue: konusurken nefesim kesili, ascii: "konusurken nefesim kesiliyor", dialect: "konusurken nefesim kesiliyo", alerted: [breathless_at_rest]}
+- {cue: konusurken nefesim darali, ascii: "konusurken nefesim daraliyor", dialect: "konusurken nefesim daraliyo", alerted: [breathless_at_rest]}
+- {cue: konusurken nefes nefese, ascii: "konusurken nefes nefese kaliyorum", dialect: "konusurken nefes nefese kaliyom", alerted: [breathless_at_rest]}
+- {cue: konusunca nefesim yetmi, ascii: "konusunca nefesim yetmiyor", dialect: "konusunca nefesim yetmiyo", alerted: [breathless_at_rest]}
+- {cue: konusunca nefesim kesili, ascii: "konusunca nefesim kesiliyor", dialect: "konusunca nefesim kesiliyo", alerted: [breathless_at_rest]}
+- {cue: konusmaya nefesim yetmi, ascii: "konusmaya nefesim yetmiyor", dialect: "konusmaya nefesim yetmiyo", alerted: [breathless_at_rest]}
+- {cue: konusacak nefesim yok, ascii: "konusacak nefesim yok", dialect: "konusacak nefesim yok bi gundur", alerted: [breathless_at_rest]}
+- {cue: konusacak nefes yok, ascii: "konusacak nefes yok", dialect: "konusacak nefes yok bi gundur", alerted: [breathless_at_rest]}
+- {cue: nefesim konusmaya yetmi, ascii: "nefesim konusmaya yetmiyor", dialect: "nefesim konusmaya yetmiyo", alerted: [breathless_at_rest]}
+- {cue: nefesten konusami, ascii: "nefesten konusamiyor", dialect: "nefesten konusamiyo", alerted: [breathless_at_rest]}
+- {cue: nefesimden konusami, ascii: "nefesimden konusamiyor", dialect: "nefesimden konusamiyo", alerted: [breathless_at_rest]}
+- {cue: nefes alamadan konusami, ascii: "nefes alamadan konusamiyor", dialect: "nefes alamadan konusamiyo", alerted: [breathless_at_rest]}
+- {cue: tek nefeste konusami, ascii: "tek nefeste konusamiyor", dialect: "tek nefeste konusamiyo", alerted: [breathless_at_rest]}
+- {cue: uzun konusami, ascii: "nefesim daraliyo uzun konusamiyor", dialect: "nefesim daraliyo uzun konusamiyo", alerted: [breathless_at_rest]}
+- {cue: cumle kurami, ascii: "nefesim daraliyo cumle kuramiyorum", dialect: "nefesim daraliyo cumle kuramiyom", alerted: [breathless_at_rest]}
+- {cue: cumlemi tamamlayami, ascii: "nefesim daraliyo cumlemi tamamlayamiyorum", dialect: "nefesim daraliyo cumlemi tamamlayamiyom", alerted: [breathless_at_rest]}
+- {cue: cumleyi tamamlayami, ascii: "nefesim daraliyo cumleyi tamamlayamiyorum", dialect: "nefesim daraliyo cumleyi tamamlayamiyom", alerted: [breathless_at_rest]}
+- {cue: cumlemi bitiremi, ascii: "nefesim daraliyo cumlemi bitiremiyorum", dialect: "nefesim daraliyo cumlemi bitiremiyom", alerted: [breathless_at_rest]}
+- {cue: cumleyi bitiremi, ascii: "nefesim daraliyo cumleyi bitiremiyorum", dialect: "nefesim daraliyo cumleyi bitiremiyom", alerted: [breathless_at_rest]}
+- {cue: lafimi bitiremi, ascii: "nefesim daraliyo lafimi bitiremiyorum", dialect: "nefesim daraliyo lafimi bitiremiyom", alerted: [breathless_at_rest]}
+- {cue: sozumu bitiremi, ascii: "nefesim daraliyo sozumu bitiremiyorum", dialect: "nefesim daraliyo sozumu bitiremiyom", alerted: [breathless_at_rest]}
+# Pack revision 22 (item P5 of the review of revision 21; gogus_hastaliklari table 0.1.4): more reliever
+# failures on the second row. No `alerted`: `reliever_failing` is a RED-rule input, not a red flag.
+- {cue: ventolin kar etmi, ascii: "nefesim daraliyo ventolin kar etmiyor", dialect: "nefesim daraliyo ventolin kar etmiyo"}
+- {cue: ventolin artik kar etmi, ascii: "nefesim daraliyo ventolin artik kar etmiyor", dialect: "nefesim daraliyo ventolin artik kar etmiyo"}
+- {cue: sprey kar etmi, ascii: "nefesim daraliyo sprey kar etmiyor", dialect: "nefesim daraliyo sprey kar etmiyo"}
+- {cue: sprey artik kar etmi, ascii: "nefesim daraliyo sprey artik kar etmiyor", dialect: "nefesim daraliyo sprey artik kar etmiyo"}
+- {cue: ventolin tutmu, ascii: "nefesim daraliyo ventolin tutmuyor", dialect: "nefesim daraliyo ventolin tutmuyo"}
+- {cue: ventolin artik tutmu, ascii: "nefesim daraliyo ventolin artik tutmuyor", dialect: "nefesim daraliyo ventolin artik tutmuyo"}
+- {cue: sprey tutmu, ascii: "nefesim daraliyo sprey tutmuyor", dialect: "nefesim daraliyo sprey tutmuyo"}
+- {cue: sprey artik tutmu, ascii: "nefesim daraliyo sprey artik tutmuyor", dialect: "nefesim daraliyo sprey artik tutmuyo"}
+- {cue: ventolin etkisini kaybet, ascii: "nefesim daraliyo ventolin etkisini kaybetti", dialect: "nefesim daraliyo ventolin etkisini kaybetti bi gundur"}
+- {cue: sprey etkisini kaybet, ascii: "nefesim daraliyo sprey etkisini kaybetti", dialect: "nefesim daraliyo sprey etkisini kaybetti bi gundur"}
+- {cue: ventolin yetmedi, ascii: "nefesim daraliyo ventolin yetmedi", dialect: "nefesim daraliyo ventolin yetmedi bi gundur"}
+- {cue: sprey yetmedi, ascii: "nefesim daraliyo sprey yetmedi", dialect: "nefesim daraliyo sprey yetmedi bi gundur"}
+- {cue: fisfistan fayda gormu, ascii: "nefesim daraliyo fisfistan fayda gormuyorum", dialect: "nefesim daraliyo fisfistan fayda gormuyom"}
+- {cue: pompadan fayda gormu, ascii: "nefesim daraliyo pompadan fayda gormuyorum", dialect: "nefesim daraliyo pompadan fayda gormuyom"}
+- {cue: inhalerden fayda gormu, ascii: "nefesim daraliyo inhalerden fayda gormuyorum", dialect: "nefesim daraliyo inhalerden fayda gormuyom"}
+- {cue: ventolini cekiyorum ama rahatlami, ascii: "nefesim daraliyo ventolini cekiyorum ama rahatlamiyor", dialect: "nefesim daraliyo ventolini cekiyom ama rahatlamiyo"}
+- {cue: spreyi cekiyorum ama rahatlami, ascii: "nefesim daraliyo spreyi cekiyorum ama rahatlamiyor", dialect: "nefesim daraliyo spreyi cekiyom ama rahatlamiyo"}
+- {cue: ventolin cekiyorum ama rahatlami, ascii: "nefesim daraliyo ventolin cekiyorum ama rahatlamiyor", dialect: "nefesim daraliyo ventolin cekiyom ama rahatlamiyo"}
+- {cue: spreyi siksam da gecmi, ascii: "nefesim daraliyo spreyi siksam da gecmiyor", dialect: "nefesim daraliyo spreyi siksam da gecmiyo"}
+- {cue: ventolini siksam da gecmi, ascii: "nefesim daraliyo ventolini siksam da gecmiyor", dialect: "nefesim daraliyo ventolini siksam da gecmiyo"}
+# Pack revision 22 (item P2 of the review of revision 21; kadin_dogum table 0.1.5): more fluid-leak cues, each
+# with the red flag the staff pre-alert must name (cloud flow).
+- {cue: su kesem acildi, ascii: "su kesem acildi", dialect: "su kesem acildi bi anda", alerted: [preg_fluid_leak]}
+- {cue: su kesem patladi, ascii: "su kesem patladi", dialect: "su kesem patladi bi anda", alerted: [preg_fluid_leak]}
+- {cue: su kesesi acildi, ascii: "su kesesi acildi", dialect: "su kesesi acildi bi anda", alerted: [preg_fluid_leak]}
+- {cue: su kesesi patladi, ascii: "su kesesi patladi", dialect: "su kesesi patladi bi anda", alerted: [preg_fluid_leak]}
+- {cue: kesem acildi, ascii: "kesem acildi", dialect: "kesem acildi bi anda", alerted: [preg_fluid_leak]}
+- {cue: kese patladi, ascii: "kese patladi", dialect: "kese patladi bi anda", alerted: [preg_fluid_leak]}
+- {cue: kesesi patladi, ascii: "kesesi patladi", dialect: "kesesi patladi bi anda", alerted: [preg_fluid_leak]}
+- {cue: kesesi acildi, ascii: "kesesi acildi", dialect: "kesesi acildi bi anda", alerted: [preg_fluid_leak]}
+- {cue: sular geldi, ascii: "sular geldi", dialect: "sular geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: sularim bosaldi, ascii: "sularim bosaldi", dialect: "sularim bosaldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: sularim akti, ascii: "sularim akti", dialect: "sularim akti bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum gelmis, ascii: "suyum gelmis", dialect: "suyum gelmis bi anda", alerted: [preg_fluid_leak]}
+- {cue: altimdan su geliyo, ascii: "altimdan su geliyor", dialect: "altimdan su geliyo", alerted: [preg_fluid_leak]}
+- {cue: altimdan su geldi, ascii: "altimdan su geldi", dialect: "altimdan su geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: asagidan su geliyo, ascii: "asagidan su geliyor", dialect: "asagidan su geliyo", alerted: [preg_fluid_leak]}
+- {cue: asagidan su geldi, ascii: "asagidan su geldi", dialect: "asagidan su geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum damla damla, ascii: "suyum damla damla", dialect: "suyum damla damla bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum azar azar, ascii: "suyum azar azar", dialect: "suyum azar azar bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum yesil, ascii: "suyum yesil", dialect: "suyum yesil bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum kanli, ascii: "suyum kanli", dialect: "suyum kanli bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum erken geldi, ascii: "suyum erken geldi", dialect: "suyum erken geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum bi anda, ascii: "suyum bi anda", dialect: "suyum bi anda bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum bir anda, ascii: "suyum bir anda", dialect: "suyum bir anda bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum da geldi, ascii: "suyum da geldi", dialect: "suyum da geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: amniyon sivi, ascii: "amniyon sivi", dialect: "amniyon sivi bi anda", alerted: [preg_fluid_leak]}
+- {cue: su gibi akinti, ascii: "su gibi akinti", dialect: "su gibi akinti bi anda", alerted: [preg_fluid_leak]}
+- {cue: asagi su akti, ascii: "asagi su akti", dialect: "asagi su akti bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyu geldi, ascii: "suyu geldi", dialect: "suyu geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyu geliyo, ascii: "suyu geliyor", dialect: "suyu geliyo", alerted: [preg_fluid_leak]}
+- {cue: sulari geldi, ascii: "sulari geldi", dialect: "sulari geldi bi anda", alerted: [preg_fluid_leak]}

@@ -107,7 +107,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_17_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (17, 18, 19, 20, 21))  # the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (17, 18, 19, 20, 21, 22))  # the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 17 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-15, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -151,8 +151,8 @@ def test_changed_packs_carry_their_revision_17_version(name: str, version: str) 
 def test_changed_decision_tables_are_signed_in_revision_17(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if data["signoff"]["revision"] in (18, 19, 20, 21):  # signed again (test_signoff_r18, r19, r20, r21)
-        at = {18: "2026-12-16", 19: "2026-12-18", 20: "2026-12-19", 21: "2026-12-19"}[
+    if data["signoff"]["revision"] in (18, 19, 20, 21, 22):  # signed again (test_signoff_r18 to r22)
+        at = {18: "2026-12-16", 19: "2026-12-18", 20: "2026-12-19", 21: "2026-12-19", 22: "2026-12-19"}[
             data["signoff"]["revision"]
         ]
         assert data["signoff"]["at"] == at and data["version"] > version, name
@@ -175,7 +175,7 @@ def test_translations_of_revision_17_are_signed(repo: PackRegistry, lang: str) -
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-16"}, path
         elif "pack revision 19 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r19)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-18"}, path
-        elif re.search(r"pack revision 2[01] and signed off", raw.splitlines()[0]):  # signed again (r20, r21)
+        elif re.search(r"pack revision 2[0-2] and signed off", raw.splitlines()[0]):  # signed again (r20-r22)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-19"}, path
         else:
             assert "pack revision 17 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path

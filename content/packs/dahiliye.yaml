@@ -6,10 +6,14 @@
 # confusion and chronic-condition questions (item 7).
 # Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items): the relative's wording is shown in
 # a relative's session (item 7; comments only, the pack and its version are unchanged).
+# Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
+# of the review of revision 21; roles only): the reduced-urine red flag `low_urine` with
+# its RED and YELLOW rules (SC2); the fever-and-confusion staff line may read a told, unconfirmed value in a RED
+# session (SC6, `told_in_red`).
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.8"
+version: "0.1.9"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -75,6 +79,19 @@ items:
     unit: {code: gun, text_tr: "gün"}
     min: 0
     max: 365
+  # Pack revision 22 (sign-off item SC2, sim review r24 S4): much less urine in the last day, the signed
+  # urology wording (uroloji `uro_low_urine`); asked with a fever (module `fever`) or after a "yes" to the
+  # drowsiness / confusion question (`t_low_urine_confused`). RED on "yes" (`r_low_urine`), YELLOW on
+  # "unknown" (`y_red_flag_unknown`), as in urology.
+  - id: low_urine
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: fever
+    section: warning_signs
+    label_tr: "Çok az idrar yapma"
+    text_tr: "Son bir günde her zamankinden çok daha az idrar mı yapıyorsunuz?"
+    text_proxy_tr: "Hasta son bir günde her zamankinden çok daha az idrar mı yapıyor?"
   - id: abd_sudden_severe
     kind: yes_no
     tier: T0
@@ -241,6 +258,11 @@ triggers:
   - id: t_fever
     when: {item: fever_present, eq: "yes"}
     activate_modules: [fever]
+  # Pack revision 22 (sign-off item SC2): a "yes" to the drowsiness / confusion question also asks the
+  # reduced-urine question (with or without a fever).
+  - id: t_low_urine_confused
+    when: {item: drowsy_confused, eq: "yes"}
+    activate_items: [low_urine]
   - id: t_abdominal
     when: {item: abdominal_pain, eq: "yes"}
     activate_modules: [abdominal]
@@ -281,6 +303,8 @@ precedence:
   - {before: chronic_conditions, after: hypertension}
   - {before: rapid_breathing, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: drowsy_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 22 (sign-off item SC2).
+  - {before: low_urine, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: blood_vomit_stool
     text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"
@@ -304,6 +328,15 @@ red_rules:
   - id: r_drowsy_confused
     when: {item: drowsy_confused, eq: "yes"}
     script_id: s_red_internal
+  # Pack revision 22 (sign-off item SC2): as uroloji `r_uro_low_urine`.
+  - id: r_low_urine
+    when:
+      all:
+        - {item: low_urine, eq: "yes"}
+        - any:
+            - {item: fever_present, eq: "yes"}
+            - {item: drowsy_confused, eq: "yes"}
+    script_id: s_red_internal
 yellow_rules:
   - id: y_high_fever
     when: {item: fever_max, gte: {value: 39, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
@@ -316,6 +349,11 @@ yellow_rules:
         - {item: abd_sudden_severe, eq: "unknown"}
         - {item: rapid_breathing, eq: "unknown"}
         - {item: drowsy_confused, eq: "unknown"}
+        # Pack revision 22 (sign-off item SC2).
+        - {item: low_urine, eq: "unknown"}
+  # Pack revision 22 (sign-off item SC2): much less urine with no fever and no confusion.
+  - id: y_low_urine
+    when: {item: low_urine, eq: "yes"}
   - id: y_dka_vomiting
     when: {item: dka_vomiting, eq: "yes"}
   # Revision 9 (round-4 A13): any two of the classic triad; a pair fires even when budget drops the
@@ -357,6 +395,9 @@ tier_overrides:
 # shown or spoken to the patient, never translated, never triage); confirmed answers only.
 staff_lines:
   - id: d_fever_confusion
+    # Pack revision 22 (sign-off item SC6): in a RED session a told, unconfirmed value may complete the line,
+    # shown with "(doğrulanmadı: <labels>)".
+    told_in_red: true
     when:
       all:
         - {item: fever_present, eq: "yes"}
