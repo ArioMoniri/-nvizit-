@@ -1,0 +1,226 @@
+"""Fixtures for the installer tests: two small bundles built once per session, a throw-away PostgreSQL
+database per test, a fake ``systemctl`` and a runner for ``install.sh``.
+
+The bundles are real: ``build_bundle.sh`` builds our wheels, downloads the dependency wheels (the build
+machine has network), carries the Python runtime and writes the checksums. Only the web exports are a
+one-page stand-in and the clips are left out (``--no-clips``), so a session costs minutes, not a
+frontend build. ``ONVIZIT_TEST_BUNDLE_CACHE`` keeps the wheels between sessions.
+
+The installs run with a temporary prefix, a temporary unit folder and the current account as the service
+account: nothing outside the temporary folders is touched.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import secrets
+import shutil
+import subprocess
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+BUNDLE = REPO / "scripts" / "bundle"
+PG = os.environ.get("ONVIZIT_TEST_PG", "")
+
+FAKE_SYSTEMCTL = r"""#!/bin/sh
+# A stand-in for systemctl: it records every call and runs the stack with `onvizitctl run`.
+printf '%s\n' "$*" >>"$FAKE_SYSTEMCTL_LOG"
+ctl="$FAKE_SYSTEMCTL_PREFIX/bin/onvizitctl"
+up() { "$ctl" status >/dev/null 2>&1; }
+out="$FAKE_SYSTEMCTL_PREFIX/var/log/fake-systemd.out"
+start() { up || (setsid nohup "$ctl" run >>"$out" 2>&1 </dev/null &); }
+stop() {
+  "$ctl" stop >/dev/null 2>&1
+  i=0
+  while up && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+}
+case "$1" in
+  is-active) up ;;
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  disable) if [ "$2" = "--now" ]; then stop; fi ;;
+  *) exit 0 ;;
+esac
+"""
+
+
+@dataclass(frozen=True)
+class Bundles:
+    first: Path  # extracted tree of version t1
+    second: Path  # extracted tree of version t2
+    run_file: Path  # the .run file of t1
+
+
+def _web(root: Path) -> Path:
+    for panel in ("patient", "admin"):
+        folder = root / "web" / panel
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.html").write_text("<!doctype html><title>Önvizit</title>\n", encoding="utf-8")
+    return root
+
+
+def build(out: Path, version: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    script = str(BUNDLE / "build_bundle.sh")
+    return subprocess.run(  # noqa: S603
+        ["bash", script, "--version", version, "--out", str(out), "--no-clips",  # noqa: S607
+         "--keep-tree", *extra],
+        cwd=REPO, capture_output=True, text=True, timeout=1800, check=False,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="session")
+def bundles(tmp_path_factory: pytest.TempPathFactory) -> Bundles:
+    if not PG:
+        pytest.skip("ONVIZIT_TEST_PG is not set")
+    out = tmp_path_factory.mktemp("dist")
+    web = _web(tmp_path_factory.mktemp("web"))
+    cache = (
+        Path(os.environ.get("ONVIZIT_TEST_BUNDLE_CACHE", ""))
+        if os.environ.get("ONVIZIT_TEST_BUNDLE_CACHE")
+        else None
+    )
+    wheels: list[str] = []
+    if cache and any(cache.glob("*.whl")):
+        wheels = ["--wheels-from", str(cache)]
+    first = build(out, "t1", "--web-from", str(web), *wheels)
+    assert first.returncode == 0, first.stdout[-3000:] + first.stderr[-3000:]
+    if cache is not None:
+        cache.mkdir(parents=True, exist_ok=True)
+        for wheel in (out / "onvizit-t1" / "wheels").glob("*.whl"):
+            shutil.copy2(wheel, cache / wheel.name)
+    second = build(out, "t2", "--web-from", str(web), "--wheels-from", str(out / "onvizit-t1" / "wheels"))
+    assert second.returncode == 0, second.stdout[-3000:] + second.stderr[-3000:]
+    return Bundles(out / "onvizit-t1", out / "onvizit-t2", out / "onvizit-t1-linux-x86_64.run")
+
+
+def _admin_sql(statement: str) -> None:
+    import asyncpg
+
+    async def go() -> None:
+        connection = await asyncpg.connect(dsn=PG)
+        try:
+            await connection.execute(statement)
+        finally:
+            await connection.close()
+
+    asyncio.run(go())
+
+
+@dataclass
+class Database:
+    name: str
+    admin_dsn: str  # without the password
+    admin_password_file: Path
+    host: str
+    port: int
+
+    def dsn(self) -> str:
+        return f"postgresql://{self.name}@{self.host}:{self.port}/{self.name}"
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> Iterator[Database]:
+    if not PG:
+        pytest.skip("ONVIZIT_TEST_PG is not set")
+    pg = urlsplit(PG)
+    name = f"onvizit_t_{secrets.token_hex(4)}"
+    secret = tmp_path / "pg-admin.txt"
+    secret.write_text((pg.password or "") + "\n")
+    secret.chmod(0o600)
+    db = Database(name, f"postgresql://{pg.username}@{pg.hostname}:{pg.port}/postgres", secret,
+                  pg.hostname or "127.0.0.1", pg.port or 5432)  # fmt: skip
+    try:
+        yield db
+    finally:
+        _admin_sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        _admin_sql(f'DROP ROLE IF EXISTS "{name}"')
+
+
+@dataclass
+class Pod:
+    root: Path
+    prefix: Path
+    units: Path
+    bindir: Path
+    systemctl_log: Path
+    env: dict[str, str]
+
+    def ctl(self, *argv: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [str(self.prefix / "bin" / "onvizitctl"), *argv],
+            capture_output=True, text=True, timeout=timeout, check=False, env=self.env,
+        )  # fmt: skip
+
+    def stop(self) -> None:
+        """Stops a stack this test started, also when the installer under test left it half-way."""
+        if (self.prefix / "bin" / "onvizitctl").exists():
+            self.ctl("stop", timeout=90)
+        state = self.prefix / "var" / "run" / "supervisor.json"
+        if state.exists():
+            import json
+            import signal
+
+            try:
+                os.kill(int(json.loads(state.read_text())["supervisor_pid"]), signal.SIGTERM)
+            except (OSError, ValueError, KeyError):
+                return
+
+
+@pytest.fixture
+def pod(tmp_path: Path) -> Iterator[Pod]:
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    (fake / "systemctl").write_text(FAKE_SYSTEMCTL)
+    (fake / "systemctl").chmod(0o755)
+    prefix = tmp_path / "opt" / "onvizit"
+    env = {
+        **os.environ,
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "TMPDIR": str(tmp_path),
+        "FAKE_SYSTEMCTL_LOG": str(tmp_path / "systemctl.log"),
+        "FAKE_SYSTEMCTL_PREFIX": str(prefix),
+    }
+    env.pop("ONVIZIT_CONFIG_FILE", None)
+    env.pop("VIRTUAL_ENV", None)
+    made = Pod(tmp_path, prefix, tmp_path / "units", tmp_path / "usrbin", tmp_path / "systemctl.log", env)
+    try:
+        yield made
+    finally:
+        made.stop()
+
+
+Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+@pytest.fixture
+def install(pod: Pod) -> Runner:
+    """Runs ``install.sh`` of a bundle tree (or a .run file) for the pod, without a terminal."""
+
+    def run(
+        bundle: Path, *argv: str, manager: str = "systemd", timeout: float = 900
+    ) -> subprocess.CompletedProcess[str]:
+        command = ["sh", str(bundle)] if bundle.suffix == ".run" else [str(bundle / "install.sh")]
+        base = [
+            "--non-interactive", "--prefix", str(pod.prefix), "--service-user", _me(),
+            "--service-manager", manager, "--systemd-dir", str(pod.units), "--bin-dir", str(pod.bindir),
+            "--health-timeout", "240",
+        ]  # fmt: skip
+        return subprocess.run(  # noqa: S603
+            [*command, *base, *argv], capture_output=True, text=True, timeout=timeout, check=False,
+            env=pod.env, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+
+    return run
+
+
+def _me() -> str:
+    import pwd
+
+    return pwd.getpwuid(os.geteuid()).pw_name

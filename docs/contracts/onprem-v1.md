@@ -87,6 +87,12 @@ chromium --kiosk --user-data-dir=<profile-dir> --unsafely-treat-insecure-origin-
 
 Without HTTPS and without that flag the booth works by typing only.
 
+The kiosk browser is Chrome (owner decision 86.6). The installer (`onvizitctl access links`) therefore
+prints one more line for both schemes, the Chrome command with autoplay allowed so that the voice and video
+play without a tap: `google-chrome --kiosk --autoplay-policy=no-user-gesture-required
+--user-data-dir=<profile-dir> [--unsafely-treat-insecure-origin-as-secure=<booth link>] <booth link>`. With
+several interface addresses and no `access.public_host`, the two link lines repeat for each address.
+
 `GET /admin/v1/access` returns the same values and the admin panel's Access page shows them. Changing the port or
 the scheme there restarts only the gateways.
 
