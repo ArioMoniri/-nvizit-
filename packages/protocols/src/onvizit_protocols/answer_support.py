@@ -118,7 +118,7 @@ def lexicon_words() -> frozenset[str]:
         from .medicines import load_lexicons
 
         lex = load_lexicons()
-    except Exception:  # noqa: BLE001 - a missing or invalid lexicon leaves only the regex
+    except Exception:  # a missing or invalid lexicon leaves only the regex
         return frozenset()
     out: set[str] = set()
     for name in lex.medicines.names:
@@ -136,7 +136,7 @@ def _lexicon_sound_keys() -> frozenset[str]:
     negative verb, so a name as it is heard ("kumadin" for Coumadin: "-madı") is never a denial either."""
     try:
         from .medicines import phonetic
-    except Exception:  # noqa: BLE001 - see ``lexicon_words``
+    except Exception:  # see ``lexicon_words``
         return frozenset()
     return frozenset(k for w in lexicon_words() if TR_NEG_VERB.match(k := phonetic(w)))
 

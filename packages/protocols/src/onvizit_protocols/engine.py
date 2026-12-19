@@ -602,7 +602,7 @@ class SessionEngine:
         head.parts.append(new)
         new.status = "merged"
 
-    def _apply(self, acc: _Acc, e: Any) -> None:  # noqa: C901 - one branch per event type
+    def _apply(self, acc: _Acc, e: Any) -> None:  # one branch per event type
         pack = self.registry.pack(acc.department) if acc.department else None
         needs_pack = isinstance(
             e,

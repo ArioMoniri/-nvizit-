@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
-LANES = ("ranker", "planner", "extraction", "summary", "stt", "tts")
 GPU_STATES = ("cold", "launching", "loading", "ready", "draining")
 
 

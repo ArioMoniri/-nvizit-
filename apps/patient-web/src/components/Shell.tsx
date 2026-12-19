@@ -15,7 +15,6 @@ export function Shell({
   right,
   center,
   children,
-  tone = "default",
   wash = "calm",
   textToggle = false,
   layout = "page",
@@ -23,7 +22,6 @@ export function Shell({
   right?: ReactNode;
   center?: ReactNode;
   children: ReactNode;
-  tone?: "default" | "alarm";
   wash?: Wash;
   /** Show the "Yazıyı büyüt" toggle (patient screens). */
   textToggle?: boolean;
@@ -32,7 +30,7 @@ export function Shell({
   const [large] = useLargeText();
   const { t } = useI18n();
   return (
-    <div className="pw-shell ambient" data-tone={tone} data-text={large ? "large" : undefined} data-layout={layout}>
+    <div className="pw-shell ambient" data-text={large ? "large" : undefined} data-layout={layout}>
       <div className="pw-wash" data-wash={wash} aria-hidden="true">
         <span className="pw-wash__blob pw-wash__blob--a" />
         <span className="pw-wash__blob pw-wash__blob--b" />
@@ -109,7 +107,6 @@ export function LanguageSelect({
   label,
   labelledBy,
   draftLabel,
-  className,
 }: {
   languages: readonly LanguageOption[];
   value: string;
@@ -118,7 +115,6 @@ export function LanguageSelect({
   /** Id of a visible label; `label` then only names the static form. */
   labelledBy?: string;
   draftLabel?: string;
-  className?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = languages.find((l) => l.code === value) ?? languages[0];
@@ -131,7 +127,7 @@ export function LanguageSelect({
   if (!current) return null;
   if (languages.length === 1 || !onChange) {
     return (
-      <p className={["pw-lang pw-lang--single glass-pill", className].filter(Boolean).join(" ")}>
+      <p className="pw-lang pw-lang--single glass-pill">
         <span className="pw-sr-only">{label}: </span>
         <span lang={current.code} dir={current.dir}>
           {current.name}
@@ -149,7 +145,7 @@ export function LanguageSelect({
   };
   return (
     <div
-      className={["pw-lang glass-pill", className].filter(Boolean).join(" ")}
+      className="pw-lang glass-pill"
       role="radiogroup"
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}

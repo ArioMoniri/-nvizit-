@@ -319,8 +319,6 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
   );
 }
 
-export { ReadAlongText } from "@/components/ReadAlongText";
-
 /**
  * "Dinle": the booth reads the summary aloud (dynamic TTS in the session language). Only played, never
  * recorded; it stops when the patient starts their own recorded read-back, leaves, or taps "Durdur".

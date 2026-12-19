@@ -12,7 +12,7 @@ CSS variables, light and dark (`[data-theme="dark"]` and `prefers-color-scheme`)
 - Shadows: `--shadow-card`, `--shadow-float`.
 - Type: `--font-sans: "Manrope"`; scale `--t-title` (36px/800, tracking -0.02em), `--t-card` (17px/700), `--t-body` (16px/500), `--t-meta` (13px/600). Tabular numerals on every figure.
 - Motion: `--ease-out: cubic-bezier(.2,.8,.2,1)`, `--ease-spring`, `--dur-1: 120ms`, `--dur-2: 220ms`, `--dur-3: 420ms`. All motion disabled under `prefers-reduced-motion`.
-- Module accents: `--accent` set per app (`patient` = blue, `clinician` = pink, `ops` = indigo).
+- Module accents: `--accent` set per app (`patient` = blue, `ops` = indigo).
 
 ## Components (`@onvizit/ui`)
 

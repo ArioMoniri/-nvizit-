@@ -300,11 +300,7 @@ def main() -> None:
         "prometheus/stt_confidence_buckets.json",
         vector(buckets(["0.5", "0.7", "0.9", "1", "+Inf"], [3, 12, 80, 236, 236])),
     )
-    dump("prometheus/gpu_seconds.json", vector([({}, 15120.0)]))
     dump("prometheus/degraded_total.json", vector([({}, 3.0)]))
-    dump(
-        "prometheus/lane_success.json", vector([({"lane": "ranker"}, 0.991), ({"lane": "extraction"}, 0.998)])
-    )
     dump("prometheus/empty_vector.json", vector([]))
     dump("prometheus/empty_matrix.json", matrix([]))
 
@@ -502,36 +498,6 @@ def main() -> None:
                 },
             ],
         },
-    )
-    dump(
-        "api/models.json",
-        [
-            {
-                "lane": "ranker",
-                "provider": "vllm",
-                "endpoint": "http://llm-gpu:8000/v1",
-                "model": "qwen2.5-7b-instruct",
-                "timeout_ms": 800,
-                "enabled": True,
-            },
-            {
-                "lane": "extraction",
-                "provider": "vllm",
-                "endpoint": "http://llm-gpu:8000/v1",
-                "model": "qwen2.5-14b-instruct",
-                "timeout_ms": 6000,
-                "enabled": True,
-            },
-            {
-                "lane": "stt",
-                "provider": "elevenlabs",
-                "endpoint": "https://api.elevenlabs.io",
-                "model": "scribe_v2_realtime",
-                "timeout_ms": 3000,
-                "enabled": True,
-            },
-            {"lane": "secret", "provider": "x"},
-        ],
     )
     envelope = lambda data: {"source": "event_store", "updated_at": "2026-12-09T11:20:00Z", "data": data}  # noqa: E731
     usage = lambda c1, e1, p1, c24, e24, p24, c7, e7, p7: {  # noqa: E731

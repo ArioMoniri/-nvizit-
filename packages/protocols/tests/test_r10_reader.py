@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from test_r8_story import _REPO, _derived, _specs, _state
-from test_r8_story import engine as engine  # noqa: F401 (the module fixture)
+from test_r8_story import engine as engine  # the module fixture
 
 from onvizit_protocols import SessionEngine
 from onvizit_protocols.answer_support import _NEGATION, ItemTerms, lexicon_words, supports, tr_negative_verb

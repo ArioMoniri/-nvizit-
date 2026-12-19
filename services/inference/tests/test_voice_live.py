@@ -103,7 +103,7 @@ async def test_no_endpoint_and_endpoint_errors_are_closed_codes(tts_stub):
         assert await code_of(HttpTtsLive(client).prepare(VISIT, "fu-1", LINE)) == "not_configured"
 
 
-def HttpTtsLive(client: httpx.AsyncClient) -> LiveSpeech:  # noqa: N802 - reads as a constructor
+def HttpTtsLive(client: httpx.AsyncClient) -> LiveSpeech:  # reads as a constructor
     """The ``http`` adapter with no address set."""
     return live_for(HttpTts(client, ""))
 

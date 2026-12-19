@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shortHash } from "@/lib/hash";
-import { matchSpoken, metaIntent, spokenNumber, parseDecimal, fmtNumber, toggleMulti } from "@/lib/voiceMatch";
+import { matchSpoken, metaIntent, spokenNumber, parseDecimal, toggleMulti } from "@/lib/voiceMatch";
+import { fmtNumber } from "@/i18n/format";
 import { Interpretation, PatientSummary, RedScript, SessionState, type Question } from "@/lib/schemas";
 import { answerText } from "@/components/AnswerChecklist";
 import { tr } from "@/i18n/tr";

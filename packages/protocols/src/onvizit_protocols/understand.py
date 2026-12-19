@@ -6232,7 +6232,6 @@ def _plain_no(c: _Ctx) -> bool:
     content = [w for w in toks[1:] if w not in _LEAD_NO and w not in _PLAIN_NO_GLUE]
     if not content or verb is None:
         return False  # a bare "hayır" / "yok dedim" on a red flag stays checked
-        return False
     if verb == "var":
         return all(w in asked and w != "var" for w in content) and toks[-1] in _LEAD_NO
     return len(content) == 1 and bool(_TR_NEG_VERB(content[0])) and content[0][:3] == verb[:3]

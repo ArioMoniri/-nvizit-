@@ -833,6 +833,3 @@ def parse_ts(value: Any) -> datetime | None:
     except ValueError:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
-
-
-__all__ = ["Context", "UpstreamError", "envelope"]
