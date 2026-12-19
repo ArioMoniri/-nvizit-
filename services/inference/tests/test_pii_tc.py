@@ -106,3 +106,88 @@ def test_scrub_tc_is_a_last_line_guard_on_any_text():
     assert out.startswith('{"metin": "numara [KİMLİK NO] ve [KİMLİK NO]"')
     same, zero = scrub_tc('{"metin": "ateşim 38,5 tansiyon 140 90"}')
     assert zero == 0 and same == '{"metin": "ateşim 38,5 tansiyon 140 90"}'
+
+
+# Review of RB-23: none of these passes the number in ``identifiers`` (the API does not send the
+# lookup TC today), so the pattern scrub alone has to catch every one of them.
+_SPOKEN_SHAPES = [
+    "numaram {a} {b} {c} {d}, başım ağrıyor",  # grouped, then a comma
+    "numaram {a} {b} {c} {d},",  # comma at the very end
+    "numaram {a} {b} {c} {d}/ başım ağrıyor",  # grouped, then a slash
+    "numaram {a} {b} {c} {d}/",
+    "TC,{a} {b} {c} {d} başım ağrıyor",  # a comma just before the first group
+    "TC/{a} {b} {c} {d} başım ağrıyor",
+    "numaram {commas}, başım ağrıyor",  # digit by digit with commas, as some speech-to-text writes it
+    "numaram {tight_commas} başım ağrıyor",
+    "numaram {a}, {b}, {c}, {d} başım ağrıyor",
+    "numaram {a} {b}\n{c} {d} başım ağrıyor",  # split by a line break
+    "numaram {a} {b},\n{c} {d} başım ağrıyor",
+    "numaram {mixed} başım ağrıyor",  # digit words and digits mixed
+    "numaram {mixed_commas}, başım ağrıyor",
+    "numaram {words_then_groups} başım ağrıyor",
+]
+
+
+def _said(shape: str, tc: str) -> str:
+    mixed = [_WORDS[int(d)] if k % 2 == 0 else d for k, d in enumerate(tc)]
+    return shape.format(
+        a=tc[:3],
+        b=tc[3:6],
+        c=tc[6:9],
+        d=tc[9:],
+        commas=", ".join(tc),
+        tight_commas=",".join(tc),
+        mixed=" ".join(mixed),
+        mixed_commas=", ".join(mixed),
+        words_then_groups=" ".join(_WORDS[int(d)] for d in tc[:3]) + f" {tc[3:6]} {tc[6:9]} {tc[9:]}",
+    )
+
+
+@pytest.mark.parametrize("seed", [23, 7, 5])
+@pytest.mark.parametrize("shape", _SPOKEN_SHAPES)
+def test_tc_next_to_punctuation_or_mixed_with_words_is_scrubbed(shape, seed):
+    tc = _tc(seed)
+    text = _said(shape, tc)
+    result = scrub(text)
+    assert result.text.count("[KİMLİK NO]") == 1, shape
+    assert not _digits(result.text), shape
+    assert not any(word in result.text for word in _WORDS), shape
+    if "başım" in text:
+        start = result.text.index("başım")
+        a, b = result.to_original(start, start + len("başım ağrıyor"))
+        assert text[a:b] == "başım ağrıyor"
+
+
+@pytest.mark.parametrize("seed", [23, 7, 5])
+@pytest.mark.parametrize("shape", _SPOKEN_SHAPES)
+def test_scrub_tc_guard_catches_the_same_forms(shape, seed):
+    tc = _tc(seed)
+    out, count = scrub_tc(_said(shape, tc))
+    assert count == 1, shape
+    assert "[KİMLİK NO]" in out and not _digits(out), shape
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tansiyonum 140/90, 130/85, 120/80 ölçüldü.",
+        "Ateşim 38,5 sonra 37,8 oldu, nabzım 96.",
+        "Şekerim 110, 126, 98 çıktı; tansiyon 12/8.",
+        "Günde 1, 2 bazen 3 tablet alıyorum.",
+        "bir, iki, üç gündür ağrım var",
+        "Kilom 82,\nboyum 175.",
+    ],
+)
+def test_clinical_numbers_next_to_punctuation_are_kept(text):
+    result = scrub(text)
+    assert result.text == text and result.redaction_count == 0
+    assert scrub_tc(text) == (text, 0)
+
+
+def test_a_decimal_or_ratio_touching_the_digits_is_not_joined_into_a_tc():
+    # "38,5" and "140/90" are values: a comma or slash with a digit on both sides never joins or
+    # borders a TC, so the neighbouring clinical value is not swallowed.
+    tc = _tc(23)
+    said = f"{tc[:3]} {tc[3:6]} {tc[6:9]} {tc[9:]}"
+    result = scrub(f"ateşim 38,5 numaram {said}, tansiyon 140/90")
+    assert result.text == "ateşim 38,5 numaram [KİMLİK NO], tansiyon 140/90"

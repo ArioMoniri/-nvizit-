@@ -1377,9 +1377,11 @@ pack revision 11). No applicable plan, or no
     in the context, or with an id outside the list, is dropped. An empty context or topic list makes no model
     call. `InferenceClient.context_flags`.
   - Both lanes and `/internal/extract` scrub the text with `identifiers` (name tokens and the TC of the lookup)
-    before the model call; a TC is also removed when read out in groups or as digit words, and the model
-    gateway removes any TC still present in any lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0 (60 in
-    the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
+    before the model call; a TC is also removed when read out in groups, digit by digit, as digit words or
+    as a mix of these (split by spaces, line breaks, dashes, dots, commas or slashes; recognised by its
+    check digits, so a number said with a wrong digit is only removed when it is in `identifiers`), and the
+    model gateway applies the same TC check to every lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0
+    (60 in the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
     chunks behind the same gates; an item two chunks disagree on is dropped (`chunk_conflict`), and a chunk that
     fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` is left out (`"partial": true`).
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
