@@ -25,7 +25,8 @@ from onvizit_protocols.narrative_fill import (
 )
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.staff_lines import staff_lines_tr
-from onvizit_protocols.summary import told_from_pending
+from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
+from onvizit_protocols.summary import CONDITION_ITEMS, told_from_pending
 from onvizit_protocols.triage import matched_items
 
 from onvizit_api import list_capture
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
     from onvizit_api.eventstore import StoredEvent
 
 __all__ = [
+    "condition_once",
+    "rest_not_in_note",
+    "AI_NO_CONSENT",
+    "ai_notice",
+    "ai_record",
     "CONCERN_LABEL_TR",
     "CONFLICT_TEXT_TR",
     "BLEEDING_RISK_TR",
@@ -105,6 +111,22 @@ GLUCOSE_PROMPT_TR = "Ev şeker ölçümü: {value} mg/dL — hastaya sorun"
 _GLUCOSE_LOW, _GLUCOSE_HIGH = 70, 300
 #: B4: pack-years = years smoked × cigarettes per day ÷ 20 (one pack = 20 cigarettes).
 PACK_YEARS_TR = "Paket-yıl (hastanın yanıtlarından): {value}"
+
+#: Sim review r23 C5: operational staff lines (Turkish, staff only, never patient text, never triage).
+#: A session the model read nothing of ("rules-only intake"), with why, and the notice while a session
+#: is opened that the AI will not read the story in time.
+AI_RULES_ONLY_TR = "Görüşme yalnızca kurallarla okundu: yapay zekâ okuyucu devrede değildi"
+AI_WHY_TR = {
+    "warming": "ısınıyordu, tahmini {minutes} dk",
+    "unavailable": "ulaşılamadı",
+    "no_consent": "hasta yapay zekâ onayı vermedi",
+}
+AI_ETA_NOTICE_TR = (
+    "Yapay zekâ okuyucu hazır değil (tahmini {minutes} dk): bu görüşme yalnızca kurallarla ilerleyecek"
+)
+AI_UNAVAILABLE_NOTICE_TR = "Yapay zekâ okuyucuya ulaşılamıyor: bu görüşme yalnızca kurallarla ilerleyecek"
+#: The recorded state of a session whose patient did not allow the AI (never an outage).
+AI_NO_CONSENT = "no_consent"
 
 #: Static staff label (sim review r10 M4, the owner's wording): the patient's own clause behind a story
 #: red flag, in the RED handoff and the staff RED text. Staff only, never patient text.
@@ -175,7 +197,13 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
     residues = await answer_residues(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
-            said = residues.get(str(item.get("item_id")))
+            # Sim review r23 m9: the rest of a reply the note already shows (the note in standard
+            # spelling, the rest verbatim: "… uyandım. ondan önce yoktu" twice) is not repeated.
+            said = rest_not_in_note(
+                residues.get(str(item.get("item_id"))),
+                item.get("note_tr"),
+                lambda t: svc.display_text(loaded, t),
+            )
             if said:
                 # Sim review r11b M4: what the patient's replies to this question said beyond the
                 # answer ("kaşıntı var" with "Ağrı: Hayır"), verbatim, under the signed label.
@@ -192,6 +220,34 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
     return out
+
+
+def _word_list(text: str) -> list[str]:
+    return re.findall(r"\w+", fold(text))
+
+
+def _holds(held: list[str], words: list[str]) -> bool:
+    """``words`` stand in ``held`` as whole words, in order and side by side."""
+    n = len(words)
+    return n > 0 and any(held[i : i + n] == words for i in range(len(held) - n + 1))
+
+
+def rest_not_in_note(rest: str | None, note: Any, display: Any = None) -> str | None:
+    """Sim review r23 m9: the parts of ``rest`` (the reply words an answer did not use, joined with
+    ";") that ``note`` (the words kept with the same answer) does not already hold. Compared word by
+    word without case, accents or punctuation, as said and in standard spelling (``display``); the
+    parts kept stay verbatim. None when nothing is left."""
+    if not rest or not rest.strip():
+        return None
+    held = _word_list(str(note)) if isinstance(note, str) else []
+    if not held:
+        return rest
+    kept = []
+    for part in (p.strip() for p in rest.split(";")):
+        forms = [_word_list(part)] + ([_word_list(str(display(part)))] if callable(display) else [])
+        if any(forms) and not any(_holds(held, words) for words in forms):
+            kept.append(part)
+    return "; ".join(kept) or None
 
 
 async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:
@@ -1141,14 +1197,17 @@ _ONSET_NOTE_ASK = ": hastaya sorun"
 ONSET_TOLD_TR = " — Hasta: {episode} (teyit edin)"
 
 
-def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
+def staff_red_text(handoff: Mapping[str, Any], proxy: bool = False) -> str | None:
     """The staff RED text (sim review r10 m9), never the patient's script: the fired rule's items with
     their values ("Tek tarafta ani güçsüzlük veya uyuşma: Evet"), the patient's own clause behind it
     ("Hastanın kendi sözleri: …") and the rule's staff note. Sim review r12 M11: every story red flag
     (weakness and slurred speech) with its own clause and episode in the patient's words ("bu sabah · 15
     dakika · geçti": when and whether it passed), and, with a neurological episode told, the onset note
     names it for staff to confirm instead of "hastaya sorun". Turkish, staff only; None without a
-    trigger (the caller keeps the script)."""
+    trigger (the caller keeps the script). Sim review r23 m9: in a session a relative wrote for the
+    patient (``proxy``) the clause is theirs: the signed "Yakınının sözleri" (pack revision 18, item 7),
+    never "Hastanın kendi sözleri"."""
+    quote_label = RELATIVE_NOTE_LABEL_TR if proxy else QUOTE_LABEL_TR
     trigger = handoff.get("trigger") or {}
     items = [i for i in trigger.get("items") or [] if isinstance(i, Mapping)]
     if not items:
@@ -1164,7 +1223,7 @@ def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
     # The trigger's own row first (its label leads the text already), then every other story red flag.
     ordered = sorted(rows.values(), key=lambda r: r.get("item_id") not in ids)
     for n, row in enumerate(ordered):
-        said = f"{QUOTE_LABEL_TR}: “{row['quote_tr']}”"
+        said = f"{quote_label}: “{row['quote_tr']}”"
         if row.get("episode_tr"):
             said += f" ({row['episode_tr']})"
         if n > 0 or row.get("item_id") not in ids:
@@ -1188,6 +1247,122 @@ def staff_red_text(handoff: Mapping[str, Any]) -> str | None:
             note = note[: -len(_ONSET_NOTE_ASK)] + ONSET_TOLD_TR.format(episode=episode)
         parts.append(note)
     return ". ".join(p.rstrip(". ") for p in dict.fromkeys(parts))
+
+
+#: Label words that name no condition on their own (as ``summary.condition_list_shown``).
+_CONDITION_GLUE = frozenset({"yuksek", "hastaligi", "hastalik", "seker"})
+_SENTENCE_GAP = re.compile(r"(?<=[.!?])(\s+)")
+
+
+def condition_once(story: str, summary: Mapping[str, Any]) -> str:
+    """Sim review r23 m9 ("… şunları belirtiyor: Yüksek tansiyon. Yüksek tansiyon olduğunu belirtiyor"):
+    a known condition answered "yes" that the answered condition list already names is said by the
+    list; a "… olduğunu belirtiyor" sentence that says nothing else is left out of the staff story (the
+    engine cannot: the list's words are vaulted when it writes the story). The rows and every other
+    sentence stay. Turkish, staff only."""
+    rows = {
+        str(i.get("item_id")): i
+        for sec in summary.get("sections") or []
+        for i in sec.get("items") or []
+        if isinstance(i, Mapping)
+    }
+    listed = rows.get("chronic_illness_list") or {}
+    if listed.get("status") != "answered" or not isinstance(listed.get("value_tr"), str):
+        return story
+    said = fold(str(listed["value_tr"]))
+    named: set[str] = set()
+    for item_id in CONDITION_ITEMS:
+        row = rows.get(item_id) or {}
+        label = row.get("label_tr")
+        if row.get("status") != "answered" or row.get("value_tr") != "Evet" or not label:
+            continue
+        words = [
+            w for w in re.findall(r"[^\W\d_]+", fold(str(label))) if w not in _CONDITION_GLUE and len(w) >= 4
+        ]
+        if any(w[:5] in said for w in words):
+            named.add(fold(str(label)))
+    if not named:
+        return story
+    templates = [STORY_TEMPLATES["staff"]["tr"][k].split("{value}") for k in ("yes_also", "yes")]
+    parts = _SENTENCE_GAP.split(story)
+    for n in range(0, len(parts), 2):
+        for head, tail in templates:
+            sentence = parts[n]
+            if not (sentence.startswith(head) and sentence.endswith(tail)) or len(sentence) <= len(
+                head + tail
+            ):
+                continue
+            said_yes = re.split(r", | ve ", sentence[len(head) : len(sentence) - len(tail)])
+            # Only a sentence that says nothing but listed conditions goes. One that joins a listed
+            # condition with anything else stays whole (sim review r18 m11 reads it as one sentence).
+            if all(fold(w) in named for w in said_yes):
+                parts[n] = ""
+                if n + 1 < len(parts):
+                    parts[n + 1] = ""
+            break
+    return "".join(parts).rstrip()
+
+
+def _minutes(eta_s: int) -> int:
+    return max(1, -(-int(eta_s) // 60))
+
+
+def ai_notice(state: str | None, eta_s: int | None, story_cap_s: int | None) -> dict[str, Any] | None:
+    """Sim review r23 C5: the staff notice for the AI as a session sees it now (pure): unreachable, or
+    warming with an estimate beyond the signed story time limit (the model cannot read the story before
+    it closes). None otherwise, and without a story limit to compare with."""
+    if state == "unavailable":
+        return {"code": "ai_unavailable", "eta_s": None, "text_tr": AI_UNAVAILABLE_NOTICE_TR}
+    if state == "warming" and eta_s is not None and story_cap_s is not None and eta_s > story_cap_s:
+        return {
+            "code": "eta_over_story_cap",
+            "eta_s": eta_s,
+            "story_cap_s": story_cap_s,
+            "text_tr": AI_ETA_NOTICE_TR.format(minutes=_minutes(eta_s)),
+        }
+    return None
+
+
+def ai_record(events: Iterable[StoredEvent]) -> dict[str, Any] | None:
+    """Sim review r23 C5: the AI in one session, from its log alone (pure): how many story turns the
+    model read (at once or late), whether it read any reply, and the state recorded with the last
+    story turn. ``intake`` is ``rules_only`` when the model read nothing; its staff line says why.
+    None before any story turn."""
+    turns: list[str] = []
+    state: str | None = None
+    eta_s: int | None = None
+    read: set[str] = set()
+    replies = 0
+    for e in events:
+        p = e.payload or {}
+        if e.type == "narrative_submitted":
+            turns.append(str(p.get("text_ref")))
+            if "ai_state" in p:
+                state, eta_s = p.get("ai_state"), p.get("ai_eta_s")
+        elif e.type == "facts_extracted" and p.get("run_id") is not None and p.get("skipped") is None:
+            origin = p.get("origin", "narrative")
+            if origin in ("narrative", "late"):
+                read.add(str(p.get("text_ref")))
+            elif origin == "reply":
+                replies += 1
+    if not turns:
+        return None
+    by_ai = len(read & set(turns))
+    intake = "ai" if by_ai or replies else "rules_only"
+    notice = None
+    if intake == "rules_only":
+        why = AI_WHY_TR.get(str(state))
+        if why is not None and state == "warming":
+            why = why.format(minutes=_minutes(eta_s)) if isinstance(eta_s, int) else "ısınıyordu"
+        notice = f"{AI_RULES_ONLY_TR} ({why})" if why else AI_RULES_ONLY_TR
+    return {
+        "intake": intake,
+        "state": state,
+        "eta_s": eta_s,
+        "story_turns": len(turns),
+        "story_turns_read_by_ai": by_ai,
+        "notice_tr": notice,
+    }
 
 
 def premise_notes(loaded: Loaded) -> dict[str, str]:

@@ -93,6 +93,8 @@ export const InterpretCandidate = z
     confidence: z.enum(["confident", "needs_check"]).catch("needs_check").optional(),
     /** Other items the same words state ("6 gündür" → onset_unit, onset_amount); candidates too. */
     related: z.array(z.object({ item_id: z.string(), value: z.unknown() })).catch([]).optional(),
+    /** Sim review r23 m6: the reading as the summary will show it once stored ("1 hafta önce" for "bi hafta oldu"), when more exact than `label`. */
+    said_label: z.string().optional().catch(undefined),
   })
   .refine((c) => c.code != null || c.value != null, { message: "candidate without code or value" });
 export type InterpretCandidate = z.infer<typeof InterpretCandidate>;

@@ -654,3 +654,20 @@ async def test_usage_reports_are_frozen_until_acknowledged(tmp_path, lam):
     nxt = ctl.usage_report()
     assert nxt is not None and nxt["report_id"] != report["report_id"]
     assert nxt["runtime_s"] == pytest.approx(60.0)
+
+
+async def test_r23_status_reports_the_observed_cold_start_while_cold(tmp_path, lam):
+    """Sim review r23 C5: the booth's estimate for a cold GPU is the cold start last observed (the
+    typical one before any), reported in the status also while nothing is on its way."""
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_cold_start_typical_s=500)
+    cold = ctl.status()
+    assert cold["state"] == "cold" and cold["eta_s"] is None and cold["cold_start_s"] == 500
+    await bring_up(ctl, clock, d, router)
+    assert ctl.state.last_cold_start_s is not None
+    learned = round(ctl.state.last_cold_start_s)
+    assert ctl.status()["cold_start_s"] == learned
+    await ctl.terminate()
+    await ctl.tick()
+    again = ctl.status()
+    assert again["state"] in {"cold", "draining"} and again["cold_start_s"] == learned != 500

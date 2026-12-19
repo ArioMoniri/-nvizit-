@@ -88,9 +88,13 @@ export function exampleChips(q: Question, t: Dict, lang: Lang, more = false, tod
   return { chips, hasMore };
 }
 
-/** Value of a candidate from the interpret endpoint: the option code, else the typed value. */
+/**
+ * Value of a candidate from the interpret endpoint: the option code, else the typed value. Shown and read
+ * back as what the answer stores when the server says it ("1 hafta önce", never only the option "Birkaç
+ * hafta önce" for "bi hafta oldu": sim review r23 m6).
+ */
 export function candidateOf(c: InterpretCandidate): Candidate {
-  return { value: c.code ?? c.value, label: c.label };
+  return { value: c.code ?? c.value, label: c.said_label?.trim() || c.label };
 }
 
 /**
