@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import secrets
 import uuid
 from collections.abc import AsyncIterator
@@ -15,9 +16,10 @@ from onvizit_obs import SafeError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onvizit_api import local_auth
 from onvizit_api.auth import Principal, bearer_token, forbidden, unauthorized
 from onvizit_api.canonical import sha256_hex, utcnow
-from onvizit_api.config import CALLER_ROLES
+from onvizit_api.config import CALLER_ROLES, Settings
 from onvizit_api.container import Services
 from onvizit_api.keycloak_admin import CredentialLookupError
 from onvizit_api.metrics import BOOTH_COOKIES_EXPIRED
@@ -186,3 +188,150 @@ async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
         )
     if code is not None:
         raise unauthorized(code)
+
+
+# --- local admin sessions and booth devices (on-prem profile) -----------------------------------------
+
+ADMIN_COOKIE = "__Host-onvizit_admin"
+DEVICE_COOKIE = "__Host-onvizit_device"
+DEVICE_HEADER = "x-onvizit-device"
+CSRF_HEADER = "x-csrf"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+DEVICE_COOKIE_MAX_AGE_S = 5 * 365 * 24 * 3600
+
+
+def _scheme_cookie(settings: Settings, name: str) -> tuple[str, bool]:
+    """Cookie name and ``Secure`` flag for how the panels are served. Browsers drop a ``__Host-`` cookie
+    that is not ``Secure``, so over plain HTTP the bare name is used."""
+    if settings.access_scheme == "https":
+        return name, True
+    return name.removeprefix("__Host-"), False
+
+
+def admin_cookie_name(settings: Settings) -> str:
+    return _scheme_cookie(settings, ADMIN_COOKIE)[0]
+
+
+def set_admin_cookie(response: Response, settings: Settings, token: str) -> None:
+    name, secure = _scheme_cookie(settings, ADMIN_COOKIE)
+    response.set_cookie(
+        name,
+        token,
+        max_age=settings.admin_session_hours * 3600,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def clear_admin_cookie(response: Response, settings: Settings) -> None:
+    name, secure = _scheme_cookie(settings, ADMIN_COOKIE)
+    response.delete_cookie(name, path="/", secure=secure, httponly=True, samesite="strict")
+
+
+def set_device_cookie(response: Response, settings: Settings, token: str) -> None:
+    name, secure = _scheme_cookie(settings, DEVICE_COOKIE)
+    response.set_cookie(
+        name,
+        token,
+        max_age=DEVICE_COOKIE_MAX_AGE_S,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def _loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def source_address(request: Request) -> str:
+    """The address the request came from. Behind the pod's own gateway (a loopback peer) that is the
+    last ``X-Forwarded-For`` entry, the one the gateway wrote; a header from any other peer is ignored."""
+    peer = request.client.host if request.client else "unknown"
+    if _loopback(peer):
+        last = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(last))
+        except ValueError:
+            return peer
+    return peer
+
+
+def check_origin(request: Request) -> None:
+    """A state-changing admin request must come from the panel's own pages: ``Origin`` has to be the
+    address the request was sent to (the gateway passes ``Host`` on), or one listed in the settings."""
+    settings = services(request).settings
+    host = request.headers.get("host", "")
+    peer = request.client.host if request.client else ""
+    if _loopback(peer) and request.headers.get("x-forwarded-host"):
+        host = request.headers["x-forwarded-host"].split(",")[-1].strip()
+    allowed = {o.strip().rstrip("/").lower() for o in settings.admin_allowed_origins.split(",") if o.strip()}
+    if host:
+        allowed.add(f"{settings.access_scheme}://{host}".lower())
+    if request.headers.get("origin", "").rstrip("/").lower() not in allowed:
+        raise SafeError("origin_mismatch", "İstek yönetim panelinden gelmiyor.", status_code=403)
+
+
+async def admin_session(request: Request, scope: str | None = "full") -> local_auth.SessionInfo:
+    """The local admin session of this request. Anything but a read also needs the panel's origin and the
+    session's CSRF header. ``scope`` ``full`` refuses a session opened with a one-time password."""
+    svc = services(request)
+    if svc.local_auth is None:
+        raise unauthorized()
+    unsafe = request.method not in SAFE_METHODS
+    if unsafe:
+        check_origin(request)
+    token = request.cookies.get(admin_cookie_name(svc.settings))
+    if not token:
+        raise SafeError("unauthorized", "Oturum açmanız gerekiyor.", status_code=401)
+    info = await svc.local_auth.session(token)
+    if unsafe:
+        given = request.headers.get(CSRF_HEADER, "")
+        if not hmac.compare_digest(given.encode(), local_auth.csrf_for(token).encode()):
+            raise SafeError("csrf_failed", "İstek doğrulanamadı. Sayfayı yenileyin.", status_code=403)
+    if scope is not None and info.scope != scope:
+        if scope == "full":
+            raise SafeError(
+                "password_change_required", "Önce şifrenizi değiştirmeniz gerekiyor.", status_code=403
+            )
+        raise SafeError("already_enrolled", "İlk giriş adımları tamamlanmış.", status_code=409)
+    request.state.principal_sub = str(info.user_id)
+    return info
+
+
+async def admin_principal(request: Request, *roles: str) -> Principal:
+    """The signed-in local admin as the same :class:`Principal` an identity-server token gives (realm
+    ``ops``, both factors, one authenticator id per account), so role and approval checks are shared."""
+    p = (await admin_session(request)).principal()
+    if roles and not (p.roles & set(roles)):
+        raise forbidden()
+    return p
+
+
+async def booth_device_guard(request: Request) -> None:
+    """With ``booth_require_device_token`` on, a booth route answers only to an enrolled kiosk (its
+    cookie, or the ``X-Onvizit-Device`` header). Off, which is the default, every caller passes."""
+    svc = services(request)
+    if not (svc.settings.local_accounts and svc.settings.booth_require_device_token):
+        return
+    name = _scheme_cookie(svc.settings, DEVICE_COOKIE)[0]
+    token = request.headers.get(DEVICE_HEADER) or request.cookies.get(name)
+    device = None
+    if token:
+        async with tx(request) as db:
+            device = await local_auth.device_for(db, token)
+    if device is None:
+        raise SafeError("device_not_enrolled", "Bu cihaz kayıtlı değil.", status_code=401)
+    request.state.booth_device_id = str(device.id)
+
+
+def kiosk_id(request: Request) -> str:
+    """What a rate limit counts a kiosk by: the enrolled device, else the source address."""
+    device = getattr(request.state, "booth_device_id", None)
+    return f"device:{device}" if device else f"addr:{source_address(request)}"

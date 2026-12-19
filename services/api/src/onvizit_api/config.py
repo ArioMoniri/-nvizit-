@@ -176,6 +176,24 @@ class Settings(BaseSettings):
     ops_required_amr: str = "hwk"
     jwks_ttl_s: int = 300
 
+    # Local admin login (on-prem profile only; the cloud profile keeps its identity server).
+    # ONVIZIT_ACCESS_SCHEME mirrors ``access.scheme``: how the gateways serve the two panels. Over ``http``
+    # the admin and device cookies cannot be ``Secure`` (so they drop the ``__Host-`` prefix) and the
+    # admin panel shows a standing warning that the password crosses the network unencrypted.
+    access_scheme: Literal["https", "http"] = "https"
+    admin_idle_minutes: int = Field(default=30, ge=1, le=240)
+    admin_session_hours: int = Field(default=8, ge=1, le=24)
+    # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only
+    # the address the request itself was sent to, which is what a panel opened by IP and port needs.
+    admin_allowed_origins: str = ""
+    # Two-person approval of sensitive admin actions (ONVIZIT_TWO_PERSON_APPROVAL). Unset: required in the
+    # cloud profile, off on the pod, where there may be one administrator. The cloud profile ignores false.
+    two_person_approval: bool | None = None
+    # Booth device tokens (ONVIZIT_BOOTH_REQUIRE_DEVICE_TOKEN, ``booth.require_device_token``). Off: the
+    # printed booth link works as soon as it is opened, and a kiosk is told apart by its source address.
+    # On: booth routes answer only to a kiosk enrolled with a token from ``onvizit-admin device-add``.
+    booth_require_device_token: bool = False
+
     cookie_secure: bool = True
     resume_days: int = 7
     idle_minutes: int = 10
@@ -263,6 +281,11 @@ class Settings(BaseSettings):
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"
+        # Local accounts sign in with a password and a one-time code, not a hardware key.
+        if "ops_required_acr" not in given:
+            self.ops_required_acr = "local-2fa"
+        if "ops_required_amr" not in given:
+            self.ops_required_amr = "otp"
         if self.vault_backend != "local":
             raise ValueError("the on-prem profile has no secrets server: ONVIZIT_VAULT_BACKEND must be local")
         if self.storage_backend != "filesystem":
@@ -311,6 +334,18 @@ class Settings(BaseSettings):
         if self.storage_encrypt is None:
             return self.deployment == "onprem"
         return self.storage_encrypt
+
+    @property
+    def two_person_required(self) -> bool:
+        """Whether a sensitive admin action needs a second account to approve it."""
+        if self.deployment != "onprem":
+            return True
+        return bool(self.two_person_approval)
+
+    @property
+    def local_accounts(self) -> bool:
+        """Admin login inside the API (no identity server): the on-prem profile."""
+        return self.deployment == "onprem"
 
     @property
     def internal_callers(self) -> dict[str, str]:
