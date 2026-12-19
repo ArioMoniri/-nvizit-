@@ -37,7 +37,7 @@ authorised per request by `/bff/ops/**`.
 On the pod the admin gateway proxies `/admin/v1/**` only, and the console is the admin panel. The export
 decides in the browser: `GET /admin/v1/auth/info` answered with `{scheme, warnings}` means local accounts,
 so `/giris/` is the sign-in form (password, then one-time code) and the shell shows the panel's pages
-(`/ayarlar/`, `/hesaplar/`, `/hesabim/`) through the one client `apps/ops-web/src/lib/adminApi.ts`. Any
+(`/ayarlar/`, `/hesaplar/`, `/kayitlar/`, `/hesabim/`) through the one client `apps/ops-web/src/lib/adminApi.ts`. Any
 other answer keeps the `/bff/session` flow above. A new panel page is one entry in
 `apps/ops-web/src/onprem/nav.ts` (address, label, roles) and uses `adminApi` for its calls.
 

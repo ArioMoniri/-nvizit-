@@ -53,8 +53,9 @@ step 2.
 
 | Role | Can |
 | --- | --- |
-| Platform operatörü (`platform_operator`) | Everything: settings, accounts |
+| Platform operatörü (`platform_operator`) | Everything: settings, accounts, records |
 | Denetçi (`auditor`) | Read settings and the account list |
+| Kayıt görüntüleyici (`records_viewer`) | Read settings; open the pre-visit rows under **Kayıtlar** (section 8) |
 | İçerik yazarı, İçerik denetçisi | Read settings; content pages as they are added |
 
 The same from the pod, when nobody can sign in:
@@ -111,3 +112,23 @@ With `ONVIZIT_TWO_PERSON_APPROVAL=true`, adding, resetting, closing, reopening a
 are recorded as a request, and a different platform operator approves it under **Hesaplar** within
 60 minutes; the one-time password is then shown to the approver. Create the second operator account before
 switching it on. Ending sessions is never held back.
+
+## 8. Checking what was written to the database (Kayıtlar)
+
+**Kayıtlar** (Records) lists the pre-visit rows the booth wrote, newest visit first, for platform operators
+and records viewers. Filter by visit date, department, red (yes/no) and status; the filters are part of the
+page address, so the browser's back button keeps them. Each row shows its number, visit date, department,
+status, red, revision, last change, whether the patient approved the story and whether ICD suggestions are
+present. The patient appears only as the last two digits of the TC number and the initials.
+
+Open a row to see its latest revision: **Form JSON** (the stored form, formatted), **Sayfa** (the stored page,
+in a frame with scripts and outside links off; the page's own style block is not applied there),
+**Hikâye** (the patient story and when it was approved), **ICD** (the suggestion block, if the row has
+one) and **Revizyonlar** (every revision with its time and the parts it changed). The summary names the rules
+that set red, and which required parts of the form are missing, if any.
+
+**Tam kimliği göster** shows the full TC number and name of that one row. It is limited to ten times in ten
+minutes per account. The page only reads: nothing can be changed, removed, exported or downloaded here, and
+every list, opened row and identity shown is written to the admin audit log with the account's id and the
+row number, never the content. To give someone this view and nothing else, add an account with the role
+**Kayıt görüntüleyici** only.

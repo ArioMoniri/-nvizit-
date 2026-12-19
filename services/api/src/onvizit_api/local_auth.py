@@ -45,7 +45,8 @@ from onvizit_api.models import AdminSession, AdminUser, BoothDevice
 
 logger = logging.getLogger("onvizit.local_auth")
 
-ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor")
+#: ``records_viewer`` may open the pre-visit rows in the admin panel (admin_previsit); nothing else.
+ROLES = ("platform_operator", "content_author", "content_reviewer", "auditor", "records_viewer")
 # A work alias: lower-case letters, digits, dot, dash, underscore. No spaces, so not a person's name.
 USERNAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,63}")
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")

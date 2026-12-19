@@ -5,7 +5,24 @@ import { adminApi, isAdminApiError, type SettingItem, type SettingLimits, type S
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
-import { groupAnchor, groupByPage, inputKind, isLive, nullable, pageTail, parseDraft, sameValue, toDraft, type InputKind } from "@/onprem/settingsModel";
+import {
+  boundsText,
+  effectLabel,
+  groupAnchor,
+  groupByPage,
+  inputKind,
+  isLive,
+  nullable,
+  optionLabel,
+  pageTail,
+  parseDraft,
+  processLabel,
+  sameValue,
+  settingHelp,
+  settingLabel,
+  toDraft,
+  type InputKind,
+} from "@/onprem/settingsModel";
 
 type Load = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; doc: SettingsDoc };
 type Notice = { key: string; ok: boolean; text: string };
@@ -131,7 +148,7 @@ type RowProps = {
 };
 
 function SettingRow({ item, limits, value, changed, canWrite, notice, save }: RowProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ids = useId();
   const kind: InputKind = inputKind(item, limits);
   const canBeNull = nullable(item, limits);
@@ -148,9 +165,16 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
   }, [value, kind]);
 
   const editable = canWrite && item.editable;
-  const dirty = draft !== toDraft(kind, value);
-  const label = item.key;
-  const describedBy = `${ids}-b ${ids}-m`;
+  // Save is offered once the value would change: a draft that reads as the stored value is not a change.
+  const parsedNow = parseDraft(kind, draft, limits, canBeNull);
+  const dirty = parsedNow.ok ? !sameValue(parsedNow.value, value) : draft !== toDraft(kind, value);
+  const atDefault = (() => {
+    const p = parseDraft(kind, draft, limits, canBeNull);
+    return p.ok ? sameValue(p.value, item.default) : draft === toDraft(kind, item.default);
+  })();
+  const label = settingLabel(lang, item.key);
+  const help = settingHelp(lang, item.key);
+  const describedBy = `${ids}-h ${ids}-b ${ids}-m`;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -168,6 +192,11 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
     setDraft(v);
     setProblem(null);
   };
+  const showValue = (v: SettingValue): string => {
+    if (kind === "boolean") return v === true ? t("settings.on") : t("settings.off");
+    if (kind === "enum" && v !== null && (typeof v === "string" || typeof v === "number")) return optionLabel(lang, item.key, v);
+    return toDraft(kind, v).replace(/\n/g, " · ");
+  };
   let input;
   if (kind === "boolean") {
     input = (
@@ -181,7 +210,7 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
       <select {...common} value={draft} onChange={(e) => onText(e.target.value)}>
         {(limits?.enum ?? []).map((o) => (
           <option key={String(o)} value={String(o)}>
-            {String(o)}
+            {optionLabel(lang, item.key, o)}
           </option>
         ))}
       </select>
@@ -190,34 +219,86 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
     input = (
       <input {...common} type="number" inputMode={kind === "integer" ? "numeric" : "decimal"} min={limits?.minimum} max={limits?.maximum} step={kind === "integer" ? 1 : "any"} value={draft} onChange={(e) => onText(e.target.value)} />
     );
-  } else if (kind === "list" || kind === "object") {
-    input = <textarea {...common} rows={kind === "list" ? Math.max(3, draft.split("\n").length + 1) : 5} spellCheck={false} value={draft} onChange={(e) => onText(e.target.value)} />;
+  } else if (kind === "list") {
+    const lines = draft === "" ? [""] : draft.split("\n");
+    const setLine = (i: number, v: string) => onText(lines.map((l, j) => (j === i ? v.replace(/[\r\n]+/g, " ") : l)).join("\n"));
+    const remove = (i: number) => onText(lines.filter((_, j) => j !== i).join("\n"));
+    const full = limits?.maxItems !== undefined && lines.length >= limits.maxItems;
+    input = (
+      <div className="onp-lines" id={`${ids}-i`} role="group" aria-labelledby={`${ids}-l`} aria-describedby={describedBy}>
+        <ol className="onp-lines__list">
+          {lines.map((line, i) => (
+            <li key={i} className="onp-lines__row">
+              {/* One line of text, wrapped so a long sentence is read whole; Enter does not break it. */}
+              <textarea
+                name={`${item.key}.${i}`}
+                rows={Math.max(1, Math.ceil(line.length / 80))}
+                spellCheck={false}
+                maxLength={limits?.items?.maxLength}
+                disabled={!editable || saving}
+                aria-invalid={problem ? true : undefined}
+                aria-label={t("settings.lines.line", { label, n: i + 1 })}
+                value={line}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.preventDefault();
+                }}
+                onChange={(e) => setLine(i, e.target.value)}
+              />
+              {editable ? (
+                <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={saving || lines.length <= 1} onClick={() => remove(i)} aria-label={`${t("settings.lines.remove", { n: i + 1 })}: ${label}`}>
+                  {t("settings.lines.remove", { n: i + 1 })}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        {editable ? (
+          <button type="button" className="ov-btn ov-btn--secondary ov-btn--md onp-lines__add" disabled={saving || full} onClick={() => onText(`${draft}\n`)} aria-label={`${t("settings.lines.add")}: ${label}`}>
+            {t("settings.lines.add")}
+          </button>
+        ) : null}
+      </div>
+    );
+  } else if (kind === "object") {
+    input = <textarea {...common} rows={5} spellCheck={false} value={draft} onChange={(e) => onText(e.target.value)} />;
   } else {
     input = <input {...common} type="text" spellCheck={false} autoComplete="off" maxLength={limits?.maxLength} value={draft} onChange={(e) => onText(e.target.value)} />;
   }
 
-  const defaultText = toDraft(kind, item.default).replace(/\n/g, " · ") || t("settings.empty");
+  const defaultText = kind === "list" && Array.isArray(item.default) ? t("settings.defaultLines", { n: item.default.length }) : showValue(item.default) || t("settings.empty");
   return (
     <form className="onp-field ops-form" onSubmit={(e) => void submit(e)} noValidate data-key={item.key}>
       <div className="onp-field__head">
-        <label htmlFor={`${ids}-i`}>
-          <code>{item.key}</code>
-        </label>
+        <div className="onp-field__name">
+          {kind === "list" ? (
+            <span className="onp-field__label" id={`${ids}-l`}>
+              {label}
+            </span>
+          ) : (
+            <label className="onp-field__label" id={`${ids}-l`} htmlFor={`${ids}-i`}>
+              {label}
+            </label>
+          )}
+          <code className="onp-key" title={t("settings.key", { key: item.key })}>
+            {item.key}
+          </code>
+        </div>
         <span className="onp-field__badges">
           <StatusBadge status={isLive(item.takes_effect) ? "ok" : "waiting"} label={`${t("settings.applies")}: ${isLive(item.takes_effect) ? t("settings.applies.live") : t("settings.applies.restart")}`} />
           <span className={changed ? "onp-chip onp-chip--on" : "onp-chip"}>{changed ? t("settings.changed") : t("settings.atDefault")}</span>
         </span>
       </div>
+      <p className="onp-help" id={`${ids}-h`}>
+        {help}
+      </p>
       {input}
       <p className="onp-hint" id={`${ids}-b`}>
-        {t("settings.bounds", { bounds: item.bounds.replace(/`/g, "") })}
-        {kind === "list" ? ` ${t("settings.list.hint")}` : ""}
+        {t("settings.bounds", { bounds: boundsText(t, lang, item, limits) })}
         {kind === "object" ? ` ${t("settings.object.hint")}` : ""}
-        {canBeNull ? ` ${t("settings.null")}` : ""}
       </p>
       <p className="onp-hint" id={`${ids}-m`}>
-        {t("settings.default", { value: defaultText })} · {t("settings.appliedBy", { process: item.applied_by })}
-        {isLive(item.takes_effect) ? "" : ` · ${item.takes_effect}`}
+        {kind === "list" ? defaultText : t("settings.default", { value: defaultText })} · {t("settings.appliedBy", { process: processLabel(lang, item.applied_by) })}
+        {isLive(item.takes_effect) ? "" : ` · ${effectLabel(lang, item.takes_effect)}`}
         {item.editable ? "" : ` · ${t("settings.notEditable")}`}
       </p>
       {problem ? (
@@ -232,16 +313,10 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
       ) : null}
       {editable ? (
         <div className="ops-actions">
-          <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={!dirty || saving} aria-label={`${t("settings.save")}: ${item.key}`}>
+          <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={!dirty || saving} aria-label={`${t("settings.save")}: ${label}`}>
             {saving ? t("settings.saving") : t("settings.save")}
           </button>
-          <button
-            type="button"
-            className="ov-btn ov-btn--secondary ov-btn--md"
-            disabled={saving || draft === toDraft(kind, item.default)}
-            aria-label={`${t("settings.reset")}: ${item.key}`}
-            onClick={() => onText(toDraft(kind, item.default))}
-          >
+          <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={saving || atDefault} aria-label={`${t("settings.reset")}: ${label}`} onClick={() => onText(toDraft(kind, item.default))}>
             {t("settings.reset")}
           </button>
         </div>

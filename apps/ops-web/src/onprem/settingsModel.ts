@@ -4,6 +4,7 @@
  * server shows up without a change to this app.
  */
 import type { SettingItem, SettingLimits, SettingValue, SettingsDoc } from "@/lib/adminApi";
+import { translateOr, type Lang, type MessageKey, type Translate } from "./i18n";
 
 export type InputKind = "boolean" | "enum" | "integer" | "number" | "text" | "list" | "object";
 
@@ -125,3 +126,63 @@ export const groupAnchor = (page: string) =>
     .replace(/^-|-$/g, "")}`;
 
 export const isLive = (takesEffect: string) => takesEffect === "live";
+
+// --- texts of a field, from the catalogue (`setting.<key>…`) and the registry's limits ----------------
+
+/** The field's name in the language, or the raw key for a key this build has no text for. */
+export const settingLabel = (lang: Lang, key: string) => translateOr(lang, `setting.${key}`, key);
+export const settingHelp = (lang: Lang, key: string) => translateOr(lang, `setting.${key}.help`, "");
+/** The name of one option of a choice (`colleague.mode` `voice_only` → "Yalnız ses"). */
+export const optionLabel = (lang: Lang, key: string, value: string | number) => translateOr(lang, `setting.${key}=${value}`, String(value));
+
+/** Patterns of the registry with a sentence of their own; any other pattern is "in a set format". */
+const PATTERN_TEXT: Record<string, MessageKey> = {
+  "^(|https?://[^\\s/]+(/\\S*)?)$": "bounds.pattern.url",
+  "^[A-Za-z_][A-Za-z0-9_]{0,62}$": "bounds.pattern.identifier",
+  "^[^{}<>\\r\\n]*$": "bounds.pattern.oneLineNoBraces",
+  "^[^<>\\r\\n]*$": "bounds.pattern.oneLine",
+};
+
+const numberText = (lang: Lang, n: number) => new Intl.NumberFormat(lang === "tr" ? "tr-TR" : "en-GB", { useGrouping: false, maximumFractionDigits: 6 }).format(n);
+
+function textBounds(lang: Lang, limits: { minLength?: number; maxLength?: number; pattern?: string } | undefined): Array<[MessageKey, Record<string, string>?]> {
+  const out: Array<[MessageKey, Record<string, string>?]> = [];
+  const min = limits?.minLength;
+  const max = limits?.maxLength;
+  if (min !== undefined && max !== undefined) out.push(["bounds.text.range", { min: numberText(lang, min), max: numberText(lang, max) }]);
+  else if (max !== undefined) out.push(["bounds.text.max", { max: numberText(lang, max) }]);
+  else if (min !== undefined && min > 0) out.push(["bounds.text.min", { min: numberText(lang, min) }]);
+  if (limits?.pattern) out.push([PATTERN_TEXT[limits.pattern] ?? "bounds.pattern"]);
+  return out;
+}
+
+/** The bounds of a field as one sentence in the language, built from the registry's machine-readable limits. */
+export function boundsText(t: Translate, lang: Lang, item: SettingItem, limits: SettingLimits | undefined): string {
+  const kind = inputKind(item, limits);
+  const parts: Array<[MessageKey, Record<string, string>?]> = [];
+  const n = (v: number) => numberText(lang, v);
+  if (kind === "boolean") parts.push(["bounds.boolean"]);
+  else if (kind === "enum") parts.push(["bounds.enum"]);
+  else if (kind === "integer" || kind === "number") {
+    const whole = kind === "integer";
+    if (limits?.minimum !== undefined && limits?.maximum !== undefined) parts.push([whole ? "bounds.integer.range" : "bounds.number.range", { min: n(limits.minimum), max: n(limits.maximum) }]);
+    else parts.push([whole ? "bounds.integer" : "bounds.number"]);
+  } else if (kind === "list") {
+    if (limits?.minItems !== undefined && limits?.maxItems !== undefined) parts.push(["bounds.list", { min: n(limits.minItems), max: n(limits.maxItems) }]);
+    const each = limits?.items;
+    if (each?.minLength !== undefined && each?.maxLength !== undefined) parts.push(["bounds.list.item", { min: n(each.minLength), max: n(each.maxLength) }]);
+    if (each?.pattern) parts.push([PATTERN_TEXT[each.pattern] ?? "bounds.pattern"]);
+  } else if (kind === "object") {
+    if (limits?.maxProperties !== undefined) parts.push(["bounds.object", { max: n(limits.maxProperties) }]);
+  } else {
+    const found = textBounds(lang, limits);
+    parts.push(...(found.length ? found : [["bounds.text"] as [MessageKey]]));
+  }
+  if (nullable(item, limits)) parts.push(["bounds.null"]);
+  const text = parts.map(([key, vars]) => t(key, vars)).join("; ");
+  return text.charAt(0).toLocaleUpperCase(lang === "tr" ? "tr-TR" : "en-GB") + text.slice(1);
+}
+
+/** What applies a value, and when, in the language (the registry's own words for one this build has no text for). */
+export const processLabel = (lang: Lang, process: string) => translateOr(lang, `process.${process}`, process);
+export const effectLabel = (lang: Lang, takesEffect: string) => translateOr(lang, `effect.${takesEffect}`, takesEffect);

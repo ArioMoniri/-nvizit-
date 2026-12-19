@@ -18,10 +18,13 @@ export type PanelPage = {
 export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "ayarlar", href: "/ayarlar/", label: "nav.settings", icon: "api-ayarlari", roles: [] },
   { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hasta-yuku", roles: ["platform_operator", "auditor"] },
+  { id: "kayitlar", href: "/kayitlar/", label: "nav.records", icon: "icerik", roles: ["platform_operator", "records_viewer"] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
 ];
 
 export const SETTINGS_WRITERS: ReadonlyArray<string> = ["platform_operator"];
+/** Who may open the pre-visit rows (decision 82); the API checks the same list on every call. */
+export const RECORD_VIEWERS: ReadonlyArray<string> = ["platform_operator", "records_viewer"];
 export const ACCOUNT_MANAGERS: ReadonlyArray<string> = ["platform_operator"];
 
 export const hasRole = (roles: ReadonlyArray<string>, wanted: ReadonlyArray<string>) => wanted.length === 0 || wanted.some((r) => roles.includes(r));

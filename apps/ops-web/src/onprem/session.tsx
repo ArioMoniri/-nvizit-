@@ -139,7 +139,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
 
   return (
     <SessionContext.Provider value={session}>
-      <div className="ops-app ambient">
+      <div className="ops-app onp-app ambient">
         <a className="ops-skip" href="#icerik-ana">
           {t("app.skip")}
         </a>

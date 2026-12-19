@@ -30,7 +30,7 @@ const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const THROTTLE_AFTER = 5;
 const HOLD_S = 15 * 60;
 const MIN_PASSWORD = 14;
-export const ROLES = ["platform_operator", "content_author", "content_reviewer", "auditor"];
+export const ROLES = ["platform_operator", "content_author", "content_reviewer", "auditor", "records_viewer"];
 
 export function base32(bytes: Buffer): string {
   let bits = "";
@@ -93,12 +93,16 @@ const uuid = () => {
 const error = (status: number, code: string, headers: Record<string, string> = {}) => ({ status, body: { error: { code, message_tr: code, retryable: status === 429 } }, headers });
 type Answer = { status: number; body?: unknown; headers?: Record<string, string> };
 
-export async function startPanelServer(opts: { out: string; settingsFixture: string; idleMinutes?: number }): Promise<PanelServer> {
+type PrevisitFixture = { list: { items: Array<Record<string, unknown>>; departments: unknown[]; statuses: unknown[] }; details: Record<string, unknown>; identities: Record<string, unknown> };
+
+export async function startPanelServer(opts: { out: string; settingsFixture: string; previsitFixture?: string; idleMinutes?: number }): Promise<PanelServer> {
+  const previsit: PrevisitFixture | null = opts.previsitFixture ? (JSON.parse(readFileSync(opts.previsitFixture, "utf8")) as PrevisitFixture) : null;
   const calls: PanelServer["calls"] = [];
   let accounts: Account[] = [];
   let sessions: Session[] = [];
   let failures = new Map<string, number>();
   let twoPerson = false;
+  let reveals = new Map<string, number>();
   let settings: SettingsDoc = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
   const idleS = (opts.idleMinutes ?? 30) * 60;
 
@@ -107,6 +111,7 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
     sessions = [];
     failures = new Map();
     twoPerson = false;
+    reveals = new Map();
     settings = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
     calls.length = 0;
   };
@@ -260,6 +265,35 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       settings.values[key] = value;
       if (!settings.changed.includes(key)) settings.changed.push(key);
       return { status: 200, body: { key, value, version: settings.version } };
+    }
+
+    // The pre-visit rows, read-only, from the fixture: the list filters as the API does; reveals count per account.
+    if (path === "/previsit" || path.startsWith("/previsit/")) {
+      if (!me.roles.some((r) => r === "platform_operator" || r === "records_viewer")) return error(403, "forbidden");
+      if (!previsit) return error(404, "record_not_found");
+      const noStore = { "Cache-Control": "no-store" };
+      if (path === "/previsit" && method === "GET") {
+        const q = url.searchParams;
+        const items = previsit.list.items.filter(
+          (i) =>
+            (!q.get("red") || String(i.red) === q.get("red")) &&
+            (!q.get("status") || i.status === q.get("status")) &&
+            (!q.get("department") || i.department_code === q.get("department")) &&
+            (!q.get("from") || String(i.visit_date) >= q.get("from")!) &&
+            (!q.get("to") || String(i.visit_date) <= q.get("to")!),
+        );
+        return { status: 200, body: { ...previsit.list, items, total: items.length, limit: 25, offset: 0 }, headers: noStore };
+      }
+      const one = /^\/previsit\/([^/]+)(\/reveal)?$/.exec(path);
+      const row = one ? previsit.details[decodeURIComponent(one[1]!)] : undefined;
+      if (one && !one[2] && method === "GET") return row ? { status: 200, body: row, headers: noStore } : error(404, "record_not_found");
+      if (one && one[2] && method === "POST") {
+        const who = previsit.identities[decodeURIComponent(one[1]!)];
+        reveals.set(me.id, (reveals.get(me.id) ?? 0) + 1);
+        if ((reveals.get(me.id) ?? 0) > 10) return error(429, "too_many_reveals", { "Retry-After": "600" });
+        return who ? { status: 200, body: who, headers: noStore } : error(404, "record_not_found");
+      }
+      return error(405, "method_not_allowed");
     }
 
     const reader = me.roles.some((r) => r === "platform_operator" || r === "auditor");

@@ -18,7 +18,7 @@ import { apiUrl, credentialsMode } from "@onvizit/ui/runtime";
 export const ADMIN_BASE = "/admin/v1";
 export const CSRF_HEADER = "X-CSRF";
 
-export type Role = "platform_operator" | "content_author" | "content_reviewer" | "auditor";
+export type Role = "platform_operator" | "content_author" | "content_reviewer" | "auditor" | "records_viewer";
 
 export class AdminApiError extends Error {
   readonly status: number;
@@ -253,6 +253,51 @@ export type SettingsDoc = {
 };
 export type SettingSaved = { key: string; value: SettingValue; version: number };
 
+export type PrevisitStatus = "empty" | "in_progress" | "filled";
+/** One row of `GET /previsit`: no content, identity only as the TC's last two digits and the initials. */
+export type PrevisitSummary = {
+  id: string;
+  visit_date: string;
+  department: string | null;
+  department_code: string | null;
+  status: PrevisitStatus;
+  red: boolean;
+  revision: number;
+  updated_at: string;
+  story_approved: boolean;
+  icd_present: boolean;
+  tc_masked: string;
+  initials: string;
+  /** The person's identity was erased by the documented procedure. */
+  erased: boolean;
+};
+export type PrevisitList = {
+  items: PrevisitSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+  departments: Array<{ code: string; name: string | null }>;
+  statuses: PrevisitStatus[];
+};
+export type PrevisitFilters = { from?: string; to?: string; department?: string; red?: "true" | "false"; status?: string; limit?: number; offset?: number };
+export type PrevisitRevisionInfo = { revision: number; change_kind: string; changed_parts: string[]; written_at: string; red: boolean; content_sha256: string };
+/** `GET /previsit/{id}`: the latest revision of one row. `content_json` is whatever the booth wrote: read it defensively. */
+export type PrevisitDetail = PrevisitSummary & {
+  appointment_time: string | null;
+  created_at: string;
+  written_at: string | null;
+  content_json: unknown;
+  html: string | null;
+  patient_story: string | null;
+  patient_story_approved_at: string | null;
+  red_detail: { value: boolean; at: string | null; rule_ids: string[] };
+  icd: Record<string, unknown> | null;
+  /** Which required parts of the content document are there (names only); null without content. */
+  structure: { complete: boolean; missing: string[]; unknown: string[] } | null;
+  revisions: PrevisitRevisionInfo[];
+};
+export type PrevisitIdentity = { id: string; tc: string; first_name: string; last_name: string };
+
 const id = (s: string) => encodeURIComponent(s);
 
 export const adminApi = {
@@ -305,6 +350,19 @@ export const adminApi = {
     endSessions: (accountId: string) => adminRequest<{ revoked: number }>("POST", `/accounts/${id(accountId)}/sessions/revoke`, { body: {} }),
     approve: (actionId: string) => adminRequest<AccountChange>("POST", `/accounts/approvals/${id(actionId)}/approve`, { body: {} }),
     reject: (actionId: string) => adminRequest<AccountChange>("POST", `/accounts/approvals/${id(actionId)}/reject`, { body: {} }),
+  },
+
+  /** The pre-visit rows, read-only (`platform_operator`, `records_viewer`). Every call is audited by the API. */
+  previsit: {
+    list: (filters: PrevisitFilters = {}, signal?: AbortSignal) => {
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(filters)) if (v !== undefined && v !== "") q.set(k, String(v));
+      const s = q.toString();
+      return adminRequest<PrevisitList>("GET", `/previsit${s ? `?${s}` : ""}`, { signal });
+    },
+    open: (recordId: string, signal?: AbortSignal) => adminRequest<PrevisitDetail>("GET", `/previsit/${id(recordId)}`, { signal }),
+    /** Full TC and name of this one row; limited per account (`429 too_many_reveals`). */
+    reveal: (recordId: string) => adminRequest<PrevisitIdentity>("POST", `/previsit/${id(recordId)}/reveal`, { body: {} }),
   },
 
   settings: {

@@ -572,3 +572,40 @@ body {
 .onp-pending li:first-child { border-top: 0; padding-top: 0; }
 .onp-pending__title { margin: 0 0 2px; font: 600 15px/1.35 var(--font-sans); }
 .ops-logout .onp-lang { margin-right: 6px; }
+
+/* ---------- On-prem panel: the top bar stays readable over scrolled content; a scrolled-to field lands below it ---------- */
+html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
+.onp-app .ops-topbar { background: var(--c-surface); }
+.onp-field { scroll-margin-top: calc(var(--ops-topbar-h) + 16px); }
+.onp-field__name { display: grid; gap: 2px; min-width: 0; }
+.onp-field__label, .ops-form .onp-field__label { font: 700 15px/1.35 var(--font-sans); color: var(--c-text); }
+.onp-field__head code.onp-key, .onp-key { font: 500 12px/1.3 ui-monospace, "SF Mono", Menlo, monospace; color: var(--c-text-2); overflow-wrap: anywhere; }
+.onp-help { font: 500 14px/1.45 var(--font-sans); color: var(--c-text); margin: 0; }
+.onp-lines { display: grid; gap: 8px; max-width: 760px; }
+.onp-lines__list { list-style: decimal; margin: 0; padding-left: 1.6em; display: grid; gap: 8px; }
+.onp-lines__row { display: flex; gap: 8px; align-items: center; }
+.onp-lines__row textarea { flex: 1 1 auto; min-width: 0; max-width: none; resize: none; }
+.onp-lines__add { justify-self: start; }
+
+/* ---------- On-prem panel: records ---------- */
+.onp-filters__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 16px; }
+.onp-filters__grid label { display: grid; gap: 4px; font: var(--t-meta); color: var(--c-text-2); }
+.onp-pager { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; font: var(--t-meta); color: var(--c-text-2); }
+.onp-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+.onp-records td, .onp-records th { white-space: nowrap; }
+.onp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 20px; margin: 0; }
+.onp-facts dt { font: var(--t-meta); color: var(--c-text-2); }
+.onp-facts dd { margin: 2px 0 0; font: 500 14px/1.4 var(--font-sans); color: var(--c-text); overflow-wrap: anywhere; }
+.onp-reveal, .onp-parts { display: grid; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--c-hairline); }
+.onp-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--c-hairline); margin-bottom: 16px; }
+.onp-tab { border: 0; background: transparent; color: var(--c-text-2); font: 600 14px/1 var(--font-sans); padding: 12px 14px; min-height: 44px; border-bottom: 2px solid transparent; cursor: pointer; }
+.onp-tab.is-on { color: var(--c-text); border-bottom-color: var(--c-text); }
+.onp-tab:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; border-radius: 6px; }
+.onp-tabpanel { display: grid; gap: 12px; }
+.onp-code { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--c-hairline-strong); background: var(--c-surface); color: var(--c-text); font: 500 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 70vh; overflow: auto; }
+.onp-code:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.onp-pageview, .onp-story, .onp-icd { display: grid; gap: 12px; }
+.onp-frame { width: 100%; min-height: 560px; border: 1px solid var(--c-hairline-strong); border-radius: 12px; background: #fff; }
+.onp-source summary { cursor: pointer; font: 600 14px/1.4 var(--font-sans); color: var(--c-text); }
+.onp-source[open] summary { margin-bottom: 8px; }
+.onp-story__text { white-space: pre-wrap; font: 500 15px/1.55 var(--font-sans); color: var(--c-text); max-width: 72ch; }

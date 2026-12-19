@@ -1310,6 +1310,34 @@ Accounts (`platform_operator` changes, `auditor` reads, every other role gets `4
 - Every change is one row of the admin audit stream with the acting account's id and the target's id; no
   username, password, code or secret is logged or audited.
 
+Pre-visit rows, read-only (decision 82: check what was written to the database). `platform_operator` and
+`records_viewer` read; every other role gets `403 forbidden`. There is no route that changes, removes,
+exports or downloads a row.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/previsit` | query: `from`, `to` (visit date, `YYYY-MM-DD`), `department` (code), `red` (`true`/`false`), `status` (`empty`, `in_progress`, `filled`), `limit` (1-100, default 25), `offset` | `{items: [{id, visit_date, department, department_code, status, red, revision, updated_at, story_approved, icd_present, tc_masked, initials, erased}], total, limit, offset, departments: [{code, name}], statuses}`, newest visit first; `422 invalid_filter` |
+| `GET /admin/v1/previsit/{id}` | none | the list fields and `appointment_time, created_at, written_at, content_json, html, patient_story, patient_story_approved_at, red_detail: {value, at, rule_ids}, icd, structure: {complete, missing, unknown}, revisions: [{revision, change_kind, changed_parts, written_at, red, content_sha256}]` (the latest revision; the revision list without content); `404 record_not_found` |
+| `POST /admin/v1/previsit/{id}/reveal` | none | `{id, tc, first_name, last_name}` of that row only; `410 record_erased`, `429 too_many_reveals` with `Retry-After` |
+
+- The list and the opened row carry the TC number as `*` and its last two digits (`tc_masked`) and the name as
+  initials; an erased row (`erased: true`) carries neither. The full TC and name come only from `reveal`,
+  ten times per account in ten minutes (counted in the API's memory).
+- `content_json` is returned as stored and is read defensively: a block that is missing (for example
+  `_onvizit.icd_suggestions` from a booth that does not write it yet) is `null` or absent, never an error.
+  `icd` is `_onvizit.icd_suggestions`; `icd_present` is true when it has items or the form's diagnosis rows
+  are filled. `red_detail.rule_ids` are the `rule_id`s of `_onvizit.red.sources`. `structure` names the
+  required top-level parts and `_onvizit` blocks of `previsit-content.schema.json` that are missing, and
+  unexpected top-level keys; it is not a full schema validation and carries no value.
+- Every list, open and reveal is one admin audit row (`previsit.listed`, `previsit.opened`,
+  `previsit.identity_revealed`) with the account's id and roles, the row id and, for a list, the filters
+  and the count; never content, TC or name. Nothing of a row is logged or counted in a metric (metrics
+  carry the route template only). Every answer has `Cache-Control: no-store`.
+- The panel shows the stored HTML in an `iframe` with `sandbox=""` and `srcdoc`, with its own
+  Content-Security-Policy (`default-src 'none'; style-src 'unsafe-inline'; img-src data:`) as the first
+  element of its head. The panel's page policy also applies to that frame, so the page's own `<style>` block
+  is not applied there; its text and structure are shown as stored, and the source is shown beside it.
+
 Operator steps: `docs/ops/admin-sign-in.md`.
 
 ## 13 Changing this document

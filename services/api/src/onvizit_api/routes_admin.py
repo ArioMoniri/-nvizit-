@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import admin_accounts, local_auth, settings_store
+from onvizit_api import admin_accounts, admin_previsit, local_auth, settings_store
 from onvizit_api import settings_registry as reg
 from onvizit_api.auth import forbidden
 from onvizit_api.canonical import iso
@@ -319,6 +319,82 @@ async def accounts_revoke_sessions(account_id: str, request: Request) -> dict[st
         return await admin_accounts.revoke_sessions(
             db, who, account_id, keep_token_hash=session.token_hash, now=_auth(request).clock()
         )
+
+
+# --- pre-visit rows (read-only) ----------------------------------------------------------------------
+
+
+def _reveals(request: Request) -> admin_previsit.RevealLimiter:
+    state = request.app.state
+    if not hasattr(state, "previsit_reveals"):
+        auth = _auth(request)
+        state.previsit_reveals = admin_previsit.RevealLimiter(lambda: auth.clock())
+    return state.previsit_reveals
+
+
+def _flag(raw: str | None) -> bool | None:
+    if raw is None or raw == "":
+        return None
+    if raw not in ("true", "false"):
+        raise admin_previsit.bad_filter()
+    return raw == "true"
+
+
+def _number(raw: str | None, default: int) -> int:
+    if raw is None or raw == "":
+        return default
+    if not raw.isascii() or not raw.isdigit() or len(raw) > 7:
+        raise admin_previsit.bad_filter()
+    return int(raw)
+
+
+@router.get("/previsit")
+async def previsit_list(request: Request, response: Response) -> dict[str, Any]:
+    """The pre-visit rows, newest visit first, without content and without identity."""
+    who = await admin_principal(request, *admin_previsit.VIEWERS)
+    q = request.query_params
+    async with tx(request) as db:
+        result = await admin_previsit.list_rows(
+            db,
+            who,
+            date_from=q.get("from"),
+            date_to=q.get("to"),
+            department=q.get("department"),
+            red=_flag(q.get("red")),
+            status=q.get("status"),
+            limit=_number(q.get("limit"), admin_previsit.PAGE_DEFAULT),
+            offset=_number(q.get("offset"), 0),
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/previsit/{record_id}")
+async def previsit_open(record_id: str, request: Request, response: Response) -> dict[str, Any]:
+    who = await admin_principal(request, *admin_previsit.VIEWERS)
+    async with tx(request) as db:
+        result = await admin_previsit.open_row(db, who, record_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/previsit/{record_id}/reveal")
+async def previsit_reveal(record_id: str, request: Request, response: Response) -> dict[str, Any]:
+    """Full TC number and name of this one row; counted per account and audited."""
+    who = await admin_principal(request, *admin_previsit.VIEWERS)
+    wait = _reveals(request).take(who.sub)
+    if wait:
+        raise SafeError(
+            "too_many_reveals",
+            "Kısa sürede çok fazla kimlik gösterildi. Lütfen biraz sonra yeniden deneyin.",
+            status_code=429,
+            retryable=True,
+            headers={"Retry-After": str(wait), "Cache-Control": "no-store"},
+        )
+    async with tx(request) as db:
+        result = await admin_previsit.reveal(db, who, record_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @device_router.post("/enrol", status_code=204)

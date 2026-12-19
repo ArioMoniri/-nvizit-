@@ -12,6 +12,7 @@ import { CSP_PROBE } from "./staticServer";
  */
 const OUT = join(process.cwd(), "out");
 const SETTINGS = join(process.cwd(), "tests/fixtures/onprem/settings.json");
+const PREVISIT = join(process.cwd(), "tests/fixtures/onprem/previsit.json");
 const OPERATOR = "yonetici-a";
 const PASSWORD = "deneme parolasi bir iki";
 const NEW_PASSWORD = "baska deneme parolasi uc";
@@ -21,7 +22,7 @@ const SHOTS = process.env.ONVIZIT_ADMIN_SHOTS;
 let server: PanelServer;
 let secret: string;
 test.beforeAll(async () => {
-  server = await startPanelServer({ out: OUT, settingsFixture: SETTINGS });
+  server = await startPanelServer({ out: OUT, settingsFixture: SETTINGS, previsitFixture: PREVISIT });
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 });
 test.afterAll(() => server.close());
@@ -91,7 +92,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
     await expect(page.getByRole("heading", { level: 2, name: group, exact: true })).toBeVisible();
   }
   const rate = page.locator('form[data-key="voice.rate_default"]');
-  await expect(rate).toContainText("Sınır: 0.5–2.0");
+  await expect(rate).toContainText("Varsayılan konuşma hızı");
+  await expect(rate).toContainText("Sınır: 0,5 ile 2 arasında bir sayı");
   await expect(rate).toContainText("Uygulanma: Anında");
   await expect(page.locator('form[data-key="access.booth_port"]')).toContainText("Uygulanma: Yeniden başlatmada");
   await expect(page.locator('form[data-key="access.booth_port"] input')).toBeDisabled();
@@ -99,8 +101,12 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   // The settings page is too long for one full-page capture: the top, and one group.
   await shot(page, "04-settings", false);
   if (SHOTS) {
-    await page.locator("#grup-host-and-colleague").scrollIntoViewIfNeeded();
-    await page.locator('form[data-key="colleague.mode"]').scrollIntoViewIfNeeded();
+    // The way a reader gets there: the group link, then down to the welcome lines (the top bar must not cover them).
+    await page.getByRole("link", { name: "Sunucu ve ekip arkadaşı" }).click();
+    await page.locator('form[data-key="host.intro_lines"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
+    const bar = await page.locator(".ops-topbar").boundingBox();
+    const first = await page.locator('form[data-key="host.intro_lines"]').boundingBox();
+    expect(first!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
     await shot(page, "04b-settings-host-and-colleague", false);
     await page.evaluate(() => window.scrollTo(0, 0));
   }
@@ -108,13 +114,13 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   // Out of bounds is caught on the page; nothing is sent.
   const before = server.calls.length;
   await rate.getByRole("spinbutton").fill("3");
-  await rate.getByRole("button", { name: "Kaydet: voice.rate_default" }).click();
+  await rate.getByRole("button", { name: "Kaydet: Varsayılan konuşma hızı" }).click();
   await expect(rate.getByRole("alert")).toHaveText("En çok 2 olmalı.");
   expect(server.calls.length).toBe(before);
 
   await rate.getByRole("spinbutton").fill("1.4");
-  await rate.getByRole("button", { name: "Kaydet: voice.rate_default" }).click();
-  await expect(rate.getByRole("status")).toHaveText("voice.rate_default kaydedildi.");
+  await rate.getByRole("button", { name: "Kaydet: Varsayılan konuşma hızı" }).click();
+  await expect(rate.getByRole("status")).toHaveText("Varsayılan konuşma hızı kaydedildi.");
   await expect(rate).toContainText("Değiştirildi");
   expect(server.settings().values["voice.rate_default"]).toBe(1.4);
   expect(server.settings().version).toBe(1);
@@ -124,13 +130,15 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   // A change made in another session meanwhile: the save is refused, the current values arrive, the draft stays.
   const mode = page.locator('form[data-key="colleague.mode"]');
   server.changeElsewhere("pen_sound.volume", 0.3);
+  await expect(mode.getByRole("combobox")).toHaveValue("voice_only");
+  await expect(mode.getByRole("combobox").locator("option:checked")).toHaveText("Yalnız ses");
   await mode.getByRole("combobox").selectOption("off");
-  await mode.getByRole("button", { name: "Kaydet: colleague.mode" }).click();
+  await mode.getByRole("button", { name: "Kaydet: Ekip arkadaşı görünümü" }).click();
   await expect(mode.getByRole("alert")).toContainText("başka bir oturumda değişti");
   await expect(page.locator('form[data-key="pen_sound.volume"]').getByRole("spinbutton")).toHaveValue("0.3");
   await expect(mode.getByRole("combobox")).toHaveValue("off");
-  await mode.getByRole("button", { name: "Kaydet: colleague.mode" }).click();
-  await expect(mode.getByRole("status")).toHaveText("colleague.mode kaydedildi.");
+  await mode.getByRole("button", { name: "Kaydet: Ekip arkadaşı görünümü" }).click();
+  await expect(mode.getByRole("status")).toHaveText("Ekip arkadaşı görünümü kaydedildi.");
   expect(server.settings().values["colleague.mode"]).toBe("off");
 
   await page.getByRole("button", { name: "Çıkış" }).click();
@@ -298,4 +306,53 @@ test("the console's cloud screens are not reachable on the pod", async ({ page }
   await page.goto(`${server.origin}/kapasite/`);
   await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
   expect(server.calls.every((c) => c.path.startsWith("/admin/v1/"))).toBe(true);
+});
+
+test("records: a records viewer checks what was written, opens one row and sees its page locked", async ({ page }) => {
+  const viewer = server.addAccount("kayit-a", ["records_viewer"], { password: PASSWORD });
+  await page.goto(`${server.origin}/kayitlar/`);
+  await signIn(page, "kayit-a", PASSWORD, totp(viewer.secret!));
+  await expect(page).toHaveURL(`${server.origin}/kayitlar/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Kayıtlar" })).toBeVisible();
+  // The role opens the records and nothing of the management.
+  await expect(page.getByRole("link", { name: "Kayıtlar" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Hesaplar" })).toHaveCount(0);
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("row", { name: /0b7e4a51/ })).toContainText("*********47 · D. K.");
+  await expect(page.locator("body")).not.toContainText("10000000147");
+  await axe(page);
+  await shot(page, "07-records");
+
+  // A filter is the page address; the list asks the API with it.
+  await page.getByLabel("Kırmızı").selectOption("true");
+  await page.getByRole("button", { name: "Süz" }).click();
+  await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
+  await expect(table.getByRole("row")).toHaveCount(2);
+  expect(server.calls.some((c) => c.method === "GET" && c.path === "/admin/v1/previsit")).toBe(true);
+
+  await table.getByRole("link", { name: "Kaydı aç: 0b7e4a51" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Kayıt 0b7e4a51" })).toBeVisible();
+  await expect(page.getByLabel("Form JSON (son revizyon)")).toContainText('"rf_chest_pain"');
+  await axe(page);
+  await page.getByRole("tab", { name: "Sayfa" }).click();
+  const frame = page.frameLocator("iframe.onp-frame");
+  await expect(frame.getByRole("heading", { name: "Ön vizit formu" })).toBeVisible();
+  // The stored page's script does not run.
+  await expect(frame.locator("#betik")).toHaveText("Betik çalışmadı.");
+  await expect(page.locator("iframe.onp-frame")).toHaveAttribute("sandbox", "");
+  await axe(page);
+  await page.locator("iframe.onp-frame").scrollIntoViewIfNeeded();
+  await shot(page, "07b-records-page", false);
+
+  await page.getByRole("button", { name: "Tam kimliği göster" }).click();
+  await expect(page.locator(".onp-facts")).toContainText("TC 10000000147 · Deneme Kişi");
+  const reveal = server.calls.find((c) => c.method === "POST" && c.path.endsWith("/reveal"));
+  expect(reveal?.csrf).toBe(true);
+  await page.getByRole("link", { name: "Kayıt listesine dön" }).click();
+  await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
+  // Nothing else of the API was asked, and nothing was written.
+  expect(server.calls.every((c) => c.path.startsWith("/admin/v1/auth/") || c.path.startsWith("/admin/v1/previsit"))).toBe(true);
+  expect(server.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
