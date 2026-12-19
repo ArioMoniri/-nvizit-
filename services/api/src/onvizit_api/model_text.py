@@ -26,8 +26,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import uuid
+from collections.abc import Iterable
 from typing import Any, Protocol
 
+from onvizit_protocols.previsit import states_a_dose
 from onvizit_protocols.story import cut_words, note_text, sentence_record, sheet_lines
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -165,14 +167,17 @@ def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
 
 def for_record(kind: str, body: dict[str, Any], identifiers: list[str]) -> dict[str, Any]:
     """``body`` as it is stored and written to the row: every sentence on one line and scrubbed for the
-    record (:func:`~onvizit_api.anonymise.scrub_for_record`), and the whole text and every hash made
+    record (:func:`~onvizit_api.anonymise.scrub_for_record`; a medicine or allergy sentence keeps its
+    numbers, so a confirmed dose is never altered), and the whole text and every hash made
     again from those sentences, so what the patient approves is exactly what is kept."""
 
-    def kept(text: str) -> str:
-        return " ".join(scrub_for_record(text, identifiers).split())
+    def kept(text: str, fact_ids: Iterable[str] = ()) -> str:
+        keep_numbers = states_a_dose(fact_ids)
+        return " ".join(scrub_for_record(text, identifiers, keep_numbers=keep_numbers).split())
 
     sentences = [
-        {**s, "text": kept(s["text"]), "text_sha256": _sha(kept(s["text"]))} for s in body["sentences"]
+        {**s, "text": (text := kept(s["text"], s.get("fact_ids") or ())), "text_sha256": _sha(text)}
+        for s in body["sentences"]
     ]
     out = {**body, "sentences": sentences}
     if kind == "note":

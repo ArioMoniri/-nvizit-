@@ -168,6 +168,12 @@ def test_red_sources_name_the_rule_and_the_answers_that_satisfied_it() -> None:
     ]
 
 
+def test_a_medicine_or_allergy_fact_is_one_that_may_state_a_dose() -> None:
+    assert previsit.states_a_dose(["medicine_list"]) and previsit.states_a_dose(["onset", "allergy_list"])
+    assert previsit.states_a_dose(["current_medications"]) and previsit.states_a_dose(["allergies"])
+    assert not previsit.states_a_dose(["chief_complaint", "pain_sites"]) and not previsit.states_a_dose([])
+
+
 # ---------------------------------------------------------------- the last check
 
 
@@ -229,6 +235,8 @@ REFUSED = [
     ("bad_language", "_onvizit.language", _extras("language", "de")),
     ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "no 10000000146 ağrı")),
     ("identifier_in_text", "frmnewcomplaint.9900_TC", _text(*STORY, "Şikâyet ve seyir: TC 10000000146.")),
+    ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "100 000 001 46 ağrı")),
+    ("identifier_in_text", "frmnewcomplaint.9900_TC", _text(*STORY, "Alerjiler: 1 0 0 0 0 0 0 0 1 4 6.")),
     ("line_break", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "baş\nağrısı")),
     ("story_headings", "frmnewcomplaint.9900_TC", _text(*STORY, "Alerjiler: yok.\nAlerjiler: penisilin.")),
     ("story_headings", "frmnewcomplaint.9900_TC", _text(*STORY, "Alerjiler: yok.\nŞikâyet ve seyir: ağrı.")),

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
-from onvizit_protocols import form_map
+from onvizit_protocols import form_map, form_schema
 from onvizit_protocols.form_map import FieldMapError
 
 DRAFT = Path(__file__).parent / "fixtures" / "muayene_map.draft.yaml"
@@ -348,3 +348,27 @@ def test_a_map_names_its_version_and_departments_plainly(change: dict[str, Any],
         "version": "muayene-p.1",
     }
     assert form_map.loads(yaml.safe_dump(ok, allow_unicode=True)).departments == ["pediatri"]
+
+
+# ---------------------------------------------------------------- the patient's own words for "other"
+
+
+def test_the_patients_words_for_other_are_bounded_where_the_map_gives_no_length() -> None:
+    said = " ".join(["kuyruk"] * 100)  # 699 characters
+    built = build({"pain_present": "yes", "pain_sites": ["diger"]}, other_texts={"pain_sites": said})
+    kept = built.content[EXAM]["4231_LM_D"]
+    assert kept == said[: form_map.OTHER_TEXT_MAX].rstrip() and len(kept) <= form_map.OTHER_TEXT_MAX == 200
+    assert form_map.validate(built.content, MAP, visit_date=VISIT) == []
+    longer = copy.deepcopy(built.content)
+    longer[EXAM]["4231_LM_D"] = said
+    assert [(p.code, p.path) for p in form_map.validate(longer, MAP, visit_date=VISIT)] == [
+        ("too_long", f"{EXAM}.4231_LM_D")
+    ]
+    fields = {f.id: f for f in MAP.fields()}
+    assert form_map.text_limit(fields["4231_LM_D"], MAP) == 200
+    assert form_map.text_limit(fields["complaintdefination"], MAP) == 200  # the map's own length
+    assert form_map.text_limit(fields["9900_TC"], MAP) is None
+    assert form_schema.content_schema(MAP)["properties"][EXAM]["properties"]["4231_LM_D"] == {
+        "type": "string",
+        "maxLength": 200,
+    }

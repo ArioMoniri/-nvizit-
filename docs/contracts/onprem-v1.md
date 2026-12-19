@@ -1002,8 +1002,21 @@ and never absent. Dates are `DD.MM.YYYY`. A jsonb column does not keep key order
 is the field map's.
 
 No text field holds an identity number, a phone number, an e-mail address or another long number: one that a
-patient said in a reply is replaced by `[KİMLİK]` before the text is stored. A content that still holds
-something shaped like an identity number (eleven digits in a row, the first not zero) is refused at the write.
+patient said in a reply is replaced by `[KİMLİK]` before the text is stored. This holds for every way a
+patient's words reach a field: the sentences of the complaint and the story, the words kept for an "other"
+answer (`4231_LM_D`) and a reply a department map places as free text. An identity number is eleven digits,
+the first not zero, said in a row, in groups ("100 000 001 46") or digit by digit; with separators it is
+taken for one when its last two digits are its check digits, when every digit was said on its own, or when
+the word for it ("TC", "kimlik numaram") stands right before it. A content that still holds one is refused
+at the write.
+
+A dose is never masked. A long number followed by a unit ("300000 ünite") is kept in every text, and in a
+medicine or allergy fact the long-number rule does not run at all, so the doctor's note and the patient's
+story state a confirmed medicine or allergy exactly as it was confirmed. An identity number, a phone number,
+an e-mail address and the patient's own protocol or patient number are masked there as everywhere.
+
+A field that takes the patient's words for an "other" answer holds at most 200 characters where the map gives
+it no length of its own.
 
 ### 10.1 `frmnewcomplaint` (Yakınma / Öykü)
 
@@ -1052,7 +1065,7 @@ fixed sub-heading it belongs to, never a line of its own.
 | `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
 | `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
 | `4231_LM` | Ağrı yeri (çoklu) | `1` Ameliyat yeri, `2` Baş, `3` Boyun, `4` Sırt, `5` Göğüs, `6` Bel, `7` Karın, `8` Sağ Kol, `9` Sol Kol, `10` Sağ Bacak, `11` Sol Bacak, `12` Tüm Vücut, `999` Diğer | Only when `633_LS` is `1`. |
-| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. For "Diğer" it holds the patient's own words for the site. |
+| `4231_LM_D` | Ağrı yeri: Diğer açıklama | text | With `999`, or to name a more exact site. For "Diğer" it holds the patient's own words for the site, scrubbed as every stored text is and cut to 200 characters. |
 | `4233_LM` | Ağrı karakteri (çoklu) | `1` Künt, `2` Yanıcı, `3` Batıcı, `4` Derin, `5` Keskin, `6` Yayılan, `7` Hassasiyet, `8` Dolgunluk, `9` Zonklayıcı, `10` Saplanıcı, `11` Sıkıştırıcı, `999` Diğer | Only when `633_LS` is `1`. A word with no option also goes into `9900_TC`. |
 | `6000110_LS` | Diyabet hastası mı? | `2` Evet, `1` Hayır (inverted on the form) | Yes. |
 | `201870_TC` | Gravida | number as text | Obstetric visits only. |

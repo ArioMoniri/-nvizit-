@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from onvizit_devtools.identities import IdentityGenerator
-from onvizit_protocols import PackRegistry, previsit
+from onvizit_protocols import PackRegistry, form_map, previsit
 from onvizit_protocols.form_maps import FormMapRegistry
 
 from onvizit_api import eventstore, previsit_output
@@ -64,7 +65,7 @@ def made(department: str = "kardiyoloji", **changes: Any) -> tuple[previsit_outp
         for item, value in (ANSWERS | changes.pop("answers", {})).items()
     }
     answers["diabetes"]["source"] = "narrative"
-    answers["pain_sites"]["evidence"].append({"kind": "note", "ref": "kuyruk sokumu"})
+    answers["pain_sites"]["evidence"].append({"kind": "note", "ref": changes.pop("said", "kuyruk sokumu")})
     sheets = previsit.sheets(pack, answers, active=[*answers, "palpitations"])
     texts = {
         kind: for_record(kind, local_template(kind, getattr(sheets, kind), IDENTIFIERS), IDENTIFIERS)
@@ -81,8 +82,10 @@ def made(department: str = "kardiyoloji", **changes: Any) -> tuple[previsit_outp
         "written_at": WRITTEN,
         "page_header": HEADER,
         "requested_department": department,
+        "identifiers": IDENTIFIERS,
     }
-    return previsit_output.build(**(kwargs | changes)), field_map
+    kwargs |= changes
+    return previsit_output.build(**kwargs), kwargs["field_map"]
 
 
 def test_the_output_is_the_checked_content_its_page_and_the_patient_story() -> None:
@@ -116,6 +119,106 @@ def test_the_output_is_the_checked_content_its_page_and_the_patient_story() -> N
     assert previsit_output.page_content_sha256(out.html) == out.content_sha256
     assert previsit.problems(content, field_map, visit_date=DAY) == []
     assert out.unmapped == ()
+
+
+def shown(out: previsit_output.Output) -> list[str]:
+    """Every text of the output a reader can see: each string field of the form, the page, the story."""
+    parts = [block for key, block in out.content.items() if key != "_onvizit" and isinstance(block, dict)]
+    return [v for block in parts for v in block.values() if isinstance(v, str)] + [
+        out.html,
+        out.patient_story,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("said", "kept", "gone"),
+    [
+        ("tel 0532 000 00 00 kalça", "tel [KİMLİK] kalça", "0532"),
+        ("a@b.invalid omuz", "[KİMLİK] omuz", "a@b.invalid"),
+        ("P-000001 dirsek", "[KİMLİK] dirsek", "P-000001"),
+        ("kimliğim 10000000146 diz kapağım", "kimliğim [KİMLİK] diz kapağım", "10000000146"),
+        ("hasta numaram 1234567 topuk", "hasta numaram [KİMLİK] topuk", "1234567"),
+    ],
+)
+def test_the_patients_words_for_other_are_scrubbed_before_they_fill_a_field(
+    said: str, kept: str, gone: str
+) -> None:
+    out, field_map = made(said=said)  # an identity number in the reply is masked, the output not refused
+    assert out.content["ExaminationNoteForm"]["4231_LM_D"] == kept
+    assert all(gone not in text for text in shown(out))
+    assert previsit.problems(out.content, field_map, visit_date=DAY) == []
+
+
+def test_a_long_reply_for_other_is_cut_to_the_fields_bound() -> None:
+    out, _ = made(said="kuyruk sokumu " * 43)  # 602 characters
+    assert len(out.content["ExaminationNoteForm"]["4231_LM_D"]) <= 200
+
+
+def department_map() -> Any:
+    """The general map with a made-up department part of two free-text fields."""
+    draft = ROOT / "packages" / "protocols" / "tests" / "fixtures" / "muayene_map.draft.yaml"
+    data = yaml.safe_load(draft.read_text(encoding="utf-8"))
+    fields = [
+        {
+            "id": f"ob_{item}",
+            "label": label,
+            "kind": "text",
+            "fill": "always",
+            "max_length": 120,
+            "source": {"rule": "text", "item": item, "free_text": True},
+        }
+        for item, label in (("chief_complaint", "Hastanın sözleri"), ("medicine_list", "İlaç listesi"))
+    ]
+    data["parts"].append({"id": "ornekBolumFormu", "label": "Örnek bölüm", "fields": fields})
+    return form_map.loads(yaml.safe_dump(data, allow_unicode=True))
+
+
+def test_a_free_text_department_field_is_scrubbed_and_a_dose_in_it_is_kept() -> None:
+    said = "numaram 10000000146, tel 0532 000 00 00, P-000001, a@b.invalid, göğsüm ağrıyor"
+    dose = "D vitamini 300000 ünite ayda bir"
+    out, field_map = made(
+        field_map=department_map(), answers={"chief_complaint": said, "medicine_list": dose}
+    )
+    block = out.content["ornekBolumFormu"]
+    assert block["ob_chief_complaint"] == "numaram [KİMLİK], tel [KİMLİK], [KİMLİK], [KİMLİK], göğsüm ağrıyor"
+    assert block["ob_medicine_list"] == dose
+    for gone in ("10000000146", "0532", "P-000001", "a@b.invalid"):
+        assert all(gone not in text for text in shown(out))
+    assert previsit.problems(out.content, field_map, visit_date=DAY) == []
+
+
+def test_a_confirmed_dose_is_never_masked_in_the_note_the_page_or_the_patient_story() -> None:
+    medicines = "D vitamini 300000 ünite ayda bir, heparin 100000 ünite"
+    allergy = "penisilin 1200000 ünite iğne"
+    out, _ = made(answers={"medicine_list": medicines, "allergy_list": allergy})
+    story = out.content["frmnewcomplaint"]["9900_TC"]
+    for text in (story, out.patient_story, out.html):
+        assert medicines in text and allergy in text
+    lines = dict(line.split(": ", 1) for line in story.splitlines())
+    assert "[KİMLİK]" not in lines["İlaçlar"] and "[KİMLİK]" not in lines["Alerjiler"]
+    # an identity or phone number said among the medicines is still not kept
+    out, _ = made(answers={"medicine_list": "kumadin 5 mg, kimliğim 10000000146, tel 0532 000 00 00"})
+    assert all("10000000146" not in text and "0532" not in text for text in shown(out))
+    assert "kumadin 5 mg, kimliğim [KİMLİK], tel [KİMLİK]" in out.content["frmnewcomplaint"]["9900_TC"]
+
+
+def test_a_dose_said_in_the_complaint_is_kept_and_another_long_number_is_not() -> None:
+    out, _ = made(answers={"chief_complaint": "300000 ünite D vitamini aldım, dosya 7654321, başım dönüyor"})
+    complaint = out.content["frmnewcomplaint"]["complaintdefination"]
+    assert complaint == "300000 ünite D vitamini aldım, dosya [KİMLİK], başım dönüyor"
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["100 000 001 46", "1 0 0 0 0 0 0 0 1 4 6", "100.000.001.46", "100-000-001-46", "10000000146"],
+)
+def test_an_identity_number_said_with_separators_reaches_no_text(number: str) -> None:
+    out, field_map = made(answers={"chief_complaint": f"TC {number} başım ağrıyor"}, said=f"{number} ense")
+    assert out.content["frmnewcomplaint"]["complaintdefination"] == "TC [KİMLİK] başım ağrıyor"
+    assert out.content["ExaminationNoteForm"]["4231_LM_D"] == "[KİMLİK] ense"
+    assert all(number not in text for text in shown(out))
+    assert "başım ağrıyor" in out.content["frmnewcomplaint"]["9900_TC"]
+    assert previsit.problems(out.content, field_map, visit_date=DAY) == []
 
 
 def test_red_is_read_from_the_signed_rules_or_taken_as_recorded() -> None:

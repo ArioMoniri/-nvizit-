@@ -256,7 +256,8 @@
           "uniqueItems": true
         },
         "4231_LM_D": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 200
         },
         "4233_LM": {
           "type": "array",
