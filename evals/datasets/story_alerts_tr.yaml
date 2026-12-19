@@ -39,6 +39,9 @@ cases:
 - {cue: tanimiyor, ascii: "bizi tanimiyor bazen", dialect: "bizi tanimiyo bazen"}
 - {cue: bilinci bulanik, ascii: "bilinci bulanik sabahtan beri", dialect: "bilinci bulanik gibi geliyo"}
 - {cue: sacmaliyor, ascii: "iki gundur sacmaliyor", dialect: "2 gundur sacmaliyo"}
+# Pack revision 19 (sign-off item 5): the dialect forms are signed cues of their own.
+- {cue: tanimiyo, ascii: "bizi tanimiyo artik", dialect: "beni tanimiyo bazen"}
+- {cue: sacmaliyo, ascii: "dunden beri sacmaliyo", dialect: "2 gundur sacmaliyo"}
 - {cue: agzimda yara, ascii: "agzimda yaralar cikti", dialect: "agzimda yara cikiyo"}
 - {cue: dudaklarim soy, ascii: "dudaklarim soyuluyor", dialect: "dudaklarim soyuluyo"}
 - {cue: derim soy, ascii: "derim soyuluyor", dialect: "derim soyuluyo"}

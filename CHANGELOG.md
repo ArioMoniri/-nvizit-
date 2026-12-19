@@ -123,6 +123,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
+  denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
+  because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
+  dialect confusion cues of revision 19.
+
 - **Sim review r22, cue matching and story reader (rules only):** the decision tables' alert, hypothesis and
   cover cues are matched on the folded text and on its written form (`normalise_tr`), each cue also in its
   spoken forms ("sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo", "kaybed" → "kaybettim"); deny
