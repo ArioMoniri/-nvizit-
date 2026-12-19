@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/appointment-lookup-request.schema.json",
+  "title": "Appointment lookup adapter: request body",
+  "type": "object",
+  "properties": {
+    "tc": {
+      "type": "string",
+      "pattern": "^[0-9]{11}$"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "required": [
+    "date",
+    "tc"
+  ],
+  "additionalProperties": false
+}

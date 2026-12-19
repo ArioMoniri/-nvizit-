@@ -8,9 +8,9 @@ from typing import Any, Protocol
 
 from onvizit_inference.config import Settings
 from onvizit_inference.hashing import sha256_json
-from onvizit_inference.llm import LlmClient
 from onvizit_inference.medlog import MedlogRecord
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.model import ModelGateway
 from onvizit_inference.prompts import Prompt
 from onvizit_inference.registry import ModelRegistry, ResolvedLane
 
@@ -28,7 +28,8 @@ class GpuActivity(Protocol):
 class LaneDeps:
     settings: Settings
     registry: ModelRegistry
-    llm: LlmClient
+    # The model client seam: every model call of every lane goes through it.
+    llm: ModelGateway
     metrics: Metrics
     gpu: GpuActivity | None = None
 

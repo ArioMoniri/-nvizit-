@@ -1,3 +1,4 @@
+import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
 import { z } from "zod";
 import type { Lang } from "@/i18n";
 import {
@@ -29,8 +30,9 @@ import {
 
 /**
  * Typed client for the booth API (docs/contracts/api.md, v1).
- * The browser only talks to its own origin: `/api/v1/*` is proxied by the
- * Next.js BFF to services/api, `/bff/*` is served by the BFF itself.
+ * The browser talks to its own origin by default: `/api/v1/*` is proxied to services/api and `/bff/*`
+ * is answered by the Next.js BFF (server mode) or by the gateway (static build). A static build may be
+ * pointed elsewhere by `/runtime-config.json` (see `@onvizit/ui/runtime`); paths here stay rooted.
  */
 
 export const API_PREFIX = "/api/v1";
@@ -92,8 +94,8 @@ async function request<S extends z.ZodTypeAny>(
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
-    res = await fetcher(path, {
-      credentials: "same-origin",
+    res = await fetcher(apiUrl(path), {
+      credentials: credentialsMode(),
       cache: "no-store",
       ...init,
       headers: {
@@ -235,7 +237,7 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
      *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
     summaryTts: (id: string, signal?: AbortSignal) =>
       request(fetcher, `${s(id)}/summary/tts`, TtsResponse, { ...post({}), ...(signal ? { signal } : {}) }),
-    sttUrl: (id: string, origin: string) => `${origin.replace(/^http/, "ws")}${s(id)}/stt`,
+    sttUrl: (id: string, origin: string) => wsUrl(`${s(id)}/stt`, origin),
   };
 }
 

@@ -29,6 +29,7 @@ forbidden_modules =
     hypothesis
     faker
     unittest
+    onvizit_devtools
 
 [importlinter:contract:libraries-do-not-import-services]
 name = Shared packages do not depend on services

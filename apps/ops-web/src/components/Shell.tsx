@@ -1,5 +1,6 @@
 "use client";
 import type { NavTab } from "@onvizit/ui";
+import { apiUrl } from "@onvizit/ui/runtime";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { RefreshProvider } from "@/lib/useOps";
@@ -94,7 +95,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
               </span>
               <span className="ops-crumbs__here">{current?.label ?? "İzleme"}</span>
             </p>
-            <form method="post" action="/bff/auth/logout" className="ops-logout">
+            <form method="post" action={apiUrl("/bff/auth/logout")} className="ops-logout">
               <span className="ops-avatar" aria-hidden="true">
                 {initials(name)}
               </span>

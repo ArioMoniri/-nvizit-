@@ -61,7 +61,7 @@ from onvizit_inference.lanes.guards import (
     yes_cue_missing,
 )
 from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
-from onvizit_inference.llm import LlmError, parse_json_object
+from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.pii import ScrubResult, scrub, tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
 

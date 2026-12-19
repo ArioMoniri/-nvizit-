@@ -15,6 +15,7 @@ resolution-markers = [
 [manifest]
 members = [
     "onvizit-api",
+    "onvizit-devtools",
     "onvizit-inference",
     "onvizit-metrics",
     "onvizit-obs",
@@ -1638,6 +1639,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "onvizit-devtools" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -1669,11 +1671,41 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.100" },
+    { name = "onvizit-devtools", editable = "tools/devtools" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "pytest-cov", specifier = ">=5" },
     { name = "schemathesis", specifier = ">=3.34" },
 ]
+
+[[package]]
+name = "onvizit-devtools"
+version = "0.1.0"
+source = { editable = "tools/devtools" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "python-multipart" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest-cov" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "python-multipart", specifier = ">=0.0.9" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", specifier = ">=0.30" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest-cov", specifier = ">=5" }]
 
 [[package]]
 name = "onvizit-inference"
@@ -1683,6 +1715,7 @@ dependencies = [
     { name = "boto3" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "jsonschema" },
     { name = "onvizit-protocols" },
     { name = "prometheus-client" },
     { name = "pydantic" },
@@ -1699,6 +1732,7 @@ gepa = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "onvizit-devtools" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -1711,6 +1745,7 @@ requires-dist = [
     { name = "dspy", marker = "extra == 'gepa'", specifier = ">=3.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "jsonschema", specifier = ">=4.21" },
     { name = "onvizit-protocols", editable = "packages/protocols" },
     { name = "prometheus-client", specifier = ">=0.20" },
     { name = "pydantic", specifier = ">=2.7" },
@@ -1723,6 +1758,7 @@ provides-extras = ["gepa"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "onvizit-devtools", editable = "tools/devtools" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
     { name = "pytest-cov", specifier = ">=5" },
@@ -1863,6 +1899,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "jsonschema" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1874,6 +1911,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.7" }]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-cov", specifier = ">=5" },

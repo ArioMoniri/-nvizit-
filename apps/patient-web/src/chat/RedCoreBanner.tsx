@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { Button } from "@onvizit/ui";
+import { apiUrl } from "@onvizit/ui/runtime";
 import { useI18n } from "@/i18n/context";
 import { tr } from "@/i18n/tr";
 import type { ScreenProps } from "@/booth/types";
@@ -32,7 +33,7 @@ export function RedCoreBanner({ sessionId, state, act, refresh }: Pick<ScreenPro
         <Button variant="primary" size="lg" onClick={() => void act((a) => a.stopRedCore(sessionId))}>
           {t.redCore.stop}
         </Button>
-        <a className="ov-btn ov-btn--quiet ov-btn--lg" href="/bff/auth/login?intent=red_ack" lang="tr" dir="ltr">
+        <a className="ov-btn ov-btn--quiet ov-btn--lg" href={apiUrl("/bff/auth/login?intent=red_ack")} lang="tr" dir="ltr">
           <span className="ov-btn__label">{tr.staff.redAck}</span>
         </a>
       </div>

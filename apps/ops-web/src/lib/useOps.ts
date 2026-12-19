@@ -1,5 +1,6 @@
 "use client";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { apiUrl, credentialsMode } from "@onvizit/ui/runtime";
 import type { Envelope } from "./types";
 
 /** `source` names the upstream that failed (prometheus, glitchtip, keycloak_admin, ...); `reason` is its short failure code. */
@@ -25,7 +26,12 @@ export function opsUrl(path: string, query: Record<string, string | undefined> =
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") q.set(k, v);
   const s = q.toString();
-  return `/bff/ops/${path}${s ? `?${s}` : ""}`;
+  return apiUrl(`/bff/ops/${path}${s ? `?${s}` : ""}`);
+}
+
+/** Cookies are sent by default on the page's own origin; a static build pointed at another origin must ask. */
+export function opsCredentials(): Pick<RequestInit, "credentials"> {
+  return credentialsMode() === "include" ? { credentials: "include" } : {};
 }
 
 export async function readError(r: Response): Promise<OpsError> {
@@ -63,7 +69,7 @@ export function useOps<T>(path: string | null, query: Record<string, string | un
     if (!url) return;
     const ctrl = new AbortController();
     if (!hasData.current) setState({ status: "loading" });
-    fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" }, cache: "no-store" })
+    fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" }, cache: "no-store", ...opsCredentials() })
       .then(async (r) => {
         if (r.status === 401) {
           goToLogin();
@@ -102,6 +108,7 @@ export async function sendOps<T>(method: "POST" | "PUT", path: string, body?: un
     method,
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body ?? {}),
+    ...opsCredentials(),
   });
   if (r.status === 401) {
     goToLogin();

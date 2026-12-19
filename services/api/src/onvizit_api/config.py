@@ -1,13 +1,17 @@
-"""Service settings, all from ``ONVIZIT_*`` environment variables."""
+"""Service settings, from ``ONVIZIT_*`` environment variables and, below them, one optional file
+(``ONVIZIT_CONFIG_FILE``, see :mod:`onvizit_api.config_file`)."""
 
 from __future__ import annotations
 
+import base64
 from functools import lru_cache
 from typing import Literal
 
 from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
+from onvizit_api.config_file import ConfigFileSource
+from onvizit_api.keyfiles import read_kek, read_signing_seed
 from onvizit_api.tsa import TsaConfig
 
 NON_PRODUCTION = frozenset({"test", "dev"})
@@ -23,13 +27,24 @@ CALLER_ROLES = {
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ONVIZIT_", extra="ignore")
+    # hide_input_in_errors: a start-up validation error never prints the settings (tokens, paths) it saw.
+    model_config = SettingsConfigDict(env_prefix="ONVIZIT_", extra="ignore", hide_input_in_errors=True)
 
     env: Literal["test", "dev", "staging", "production"] = "dev"
+    # Runtime profile (ONVIZIT_DEPLOYMENT). ``cloud``: the compose/Kubernetes stack with Keycloak, OpenBao
+    # and an S3 store. ``onprem``: one machine with PostgreSQL and nothing else: keys from owner-only
+    # key files, recordings and research files as sealed files in a folder, no outbound calls for
+    # secrets or identity administration. ``onprem`` picks ``vault_backend=local`` and
+    # ``storage_backend=filesystem`` and refuses the dropped services.
+    deployment: Literal["cloud", "onprem"] = "cloud"
     version: str = "0.1.0"
     commit: str | None = None
 
+    # ``postgresql://`` and ``postgres://`` connection strings are accepted and run on asyncpg.
     database_url: str = DEV_DATABASE_URL
+    # Password for a connection string that carries none (ONVIZIT_DATABASE_PASSWORD), so the string can
+    # sit in the configuration file and the password in the owner-only secrets file.
+    database_password: str = ""
     db_pool: Literal["queue", "null"] = "queue"
     packs_dir: str = "content/packs"
     # Booth assistant phrases; empty means content/phrases beside packs_dir.
@@ -128,10 +143,19 @@ class Settings(BaseSettings):
     openbao_code_hmac_key: str = "withdrawal-codes"
     local_kek_b64: str = ""
     local_signing_key_b64: str = ""
+    # Key files for the local backend: 32 bytes (raw or base64) and an Ed25519 key (PKCS#8 PEM or the
+    # 32-byte seed). Outside test/dev each must be a regular file owned by the service user with mode
+    # 0400 or 0600. The on-prem profile requires them outside test/dev; the base64 forms above stay
+    # test/dev only.
+    local_kek_file: str = ""
+    local_signing_key_file: str = ""
 
     storage_backend: Literal["s3", "filesystem"] = "s3"
     storage_bucket: str = "onvizit-recordings"
     storage_root: str = "/var/lib/onvizit/objects"
+    # Seal every object in the folder with the envelope code (ONVIZIT_STORAGE_ENCRYPT). Unset: on in the
+    # on-prem profile, off for the plain test/dev folder. On-prem outside test/dev refuses ``false``.
+    storage_encrypt: bool | None = None
     s3_endpoint_url: str | None = None
 
     oidc_booth_issuer: str = "http://keycloak:8080/realms/booth"
@@ -184,18 +208,39 @@ class Settings(BaseSettings):
     max_audio_bytes: int = Field(default=20 * 1024 * 1024)
     max_signature_bytes: int = Field(default=512 * 1024)
 
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Unchanged order, plus the configuration file last: the environment always wins over it.
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+            ConfigFileSource(settings_cls),
+        )
+
     @model_validator(mode="after")
     def _local_keys_only_outside_production(self) -> Settings:
         callers = self.internal_callers  # validates the format and caller names
         if self.database_url == DEV_DATABASE_URL and self.env not in NON_PRODUCTION:
             raise ValueError("the built-in dev ONVIZIT_DATABASE_URL is only allowed in test/dev")
+        self.database_url = _asyncpg_url(self.database_url, self.database_password)
         if self.internal_token and not callers and self.env not in NON_PRODUCTION:
             raise ValueError(
                 "a shared internal token is only allowed in test/dev; set ONVIZIT_INTERNAL_TOKENS"
             )
-        if self.vault_backend == "local" and self.env not in NON_PRODUCTION:
+        if self.deployment == "onprem":
+            self._onprem_profile()
+        elif self.vault_backend == "local" and self.env not in NON_PRODUCTION:
             raise ValueError("local key material is only allowed in test/dev")
-        if self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
+        elif self.storage_backend == "filesystem" and self.env not in NON_PRODUCTION:
             raise ValueError("filesystem storage is only allowed in test/dev")
         if self.tsa_url and not self.tsa_url.startswith(("https://", "http://")):
             raise ValueError("ONVIZIT_TSA_URL must be an http(s) URL")
@@ -207,6 +252,65 @@ class Settings(BaseSettings):
 
         configured(self.booth_languages)  # unknown codes fail startup
         return self
+
+    def _onprem_profile(self) -> None:
+        """Pick the on-prem backends and refuse what the profile drops. Outside test/dev: key files only."""
+        given = self.model_fields_set
+        if "vault_backend" not in given:
+            self.vault_backend = "local"
+        if "storage_backend" not in given:
+            self.storage_backend = "filesystem"
+        if not self.oidc_credential_claim:
+            # No identity-server admin API to ask: the token itself must carry the credential id.
+            self.oidc_credential_claim = "cred_id"
+        if self.vault_backend != "local":
+            raise ValueError("the on-prem profile has no secrets server: ONVIZIT_VAULT_BACKEND must be local")
+        if self.storage_backend != "filesystem":
+            raise ValueError(
+                "the on-prem profile has no object store: ONVIZIT_STORAGE_BACKEND must be filesystem"
+            )
+        if self.keycloak_admin_client_id:
+            raise ValueError(
+                "the on-prem profile has no identity-server admin API: "
+                "leave ONVIZIT_KEYCLOAK_ADMIN_CLIENT_ID empty"
+            )
+        if self.env in NON_PRODUCTION:
+            return
+        if self.local_kek_b64 or self.local_signing_key_b64:
+            raise ValueError(
+                "on-prem key material comes from key files, not from the environment: set "
+                "ONVIZIT_LOCAL_KEK_FILE and ONVIZIT_LOCAL_SIGNING_KEY_FILE"
+            )
+        if not self.local_kek_file or not self.local_signing_key_file:
+            raise ValueError(
+                "the on-prem profile needs key files: set ONVIZIT_LOCAL_KEK_FILE and "
+                "ONVIZIT_LOCAL_SIGNING_KEY_FILE"
+            )
+        if not self.storage_encrypted:
+            raise ValueError("the on-prem profile must encrypt stored files (ONVIZIT_STORAGE_ENCRYPT)")
+        # Owner, mode and content are checked now, so a wrong key file stops the start, not a request.
+        self.local_kek()
+        self.local_signing_seed()
+
+    def local_kek(self) -> bytes:
+        """The 32-byte key-encryption key of the local backend (key file first, then the test/dev value)."""
+        if self.local_kek_file:
+            return read_kek(self.local_kek_file, strict=self.env not in NON_PRODUCTION)
+        return base64.b64decode(self.local_kek_b64)
+
+    def local_signing_seed(self) -> bytes:
+        """The Ed25519 seed of the local signer (key file first, then the test/dev value)."""
+        if self.local_signing_key_file:
+            return read_signing_seed(self.local_signing_key_file, strict=self.env not in NON_PRODUCTION)
+        return base64.b64decode(self.local_signing_key_b64)
+
+    @property
+    def storage_encrypted(self) -> bool:
+        if self.storage_backend != "filesystem":
+            return False
+        if self.storage_encrypt is None:
+            return self.deployment == "onprem"
+        return self.storage_encrypt
 
     @property
     def internal_callers(self) -> dict[str, str]:
@@ -239,6 +343,25 @@ class Settings(BaseSettings):
     @property
     def research_available(self) -> bool:
         return self.research_enabled and bool(self.ethics_approval_ref)
+
+
+def _asyncpg_url(url: str, password: str) -> str:
+    """A plain PostgreSQL connection string on the asyncpg driver, with ``password`` when it has none."""
+    for scheme in ("postgresql://", "postgres://"):
+        if url.startswith(scheme):
+            url = "postgresql+asyncpg://" + url[len(scheme) :]
+    if not password:
+        return url
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
+    try:
+        parsed = make_url(url)
+    except ArgumentError:
+        raise ValueError("ONVIZIT_DATABASE_URL is not a valid connection string") from None
+    if parsed.password is not None:
+        return url
+    return parsed.set(password=password).render_as_string(hide_password=False)
 
 
 @lru_cache(maxsize=1)

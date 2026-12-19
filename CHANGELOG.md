@@ -13,6 +13,85 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `docs/GOALS.md`, `docs/DEFINITION_OF_DONE.md` and `docs/ROADMAP.md` point to the plan and mark what it
   supersedes; `docs/contracts/safety-properties.md` is unchanged apart from a pointer. Documents only: no code,
   content pack or test behaviour changes. Checked by `scripts/tests/test_rebuild_docs.py`.
+- **Clip store preserved for the on-prem move (RB-03).** `scripts/bundle/collect_clips.py` (standard library
+  only, no network, read-only on the source store) checks every entry of `content/clips/manifest.json` against a
+  clip folder by size and `audio_sha256`, writes a `sha256sum`-compatible hash index, and moves the store as
+  plain folders: `export` writes `clips/<sha>.mp3` (+ voice fingerprint sidecars), the manifest and
+  `SHA256SUMS`; `import` checks that folder and rebuilds the filesystem clip store layout. Only manifest clips
+  are copied, so on-demand session clips never leave the store; a missing or changed clip exits non-zero and
+  nothing is written. Steps in `docs/RUNBOOK-onprem.md`.
+- **Developer tools for the on-prem rebuild (RB-05):** new workspace package `tools/devtools`
+  (`onvizit-devtools`, test code only, never in the pod bundle; service source may not import it). Loopback
+  stand-in servers for the Responses-style model endpoint, STT, TTS and the appointment lookup, each with
+  selectable behaviours (slow, error, malformed, over ceiling and per-server extras), added latency and an
+  in-flight counter with a ceiling (default 256); they bind to loopback only, mark every answer with
+  `x-onvizit-stub` and write nothing to output. A seeded generator of synthetic identities (TC numbers made at
+  run time with valid check digits, role-word names only; a person's age always agrees with the birth date
+  on the reference day). One contract kit per adapter (model, STT, TTS,
+  appointment lookup) that runs against the stand-in or, by environment variable, a real endpoint, and fails
+  on an empty adapter. Start from a pytest fixture (`onvizit_devtools.fixtures`) or
+  `python -m onvizit_devtools serve <kind>`. CI runs the package in the python matrix (coverage gate 85 %).
+- **On-prem runtime profile for the api (RB-07)** (`ONVIZIT_DEPLOYMENT=cloud|onprem`, default `cloud`; the
+  cloud profile is unchanged). `onprem` runs `services/api` with PostgreSQL only: no Keycloak admin API, no
+  OpenBao, no object store, no outbound call. Keys come from key files through the existing local key
+  provider (`ONVIZIT_LOCAL_KEK_FILE`, `ONVIZIT_LOCAL_SIGNING_KEY_FILE`; outside test/dev each must be a regular
+  file owned by the service user with mode 0400 or 0600, and keys in the environment are refused). Recordings
+  and research files are a plain folder of sealed files (`EncryptedFilesystemStorage`: per-object envelope
+  encryption with the object key bound in, owner-only files, write-then-rename; a changed or moved file fails
+  with `storage_integrity`). All settings can come from one file named by `ONVIZIT_CONFIG_FILE` (TOML with
+  `[deployment]`, `[database]`, `[keys]`, `[storage]`, `[api]`, or `ONVIZIT_*=value` lines); the environment
+  wins over it, `postgresql://` connection strings are accepted and `ONVIZIT_DATABASE_PASSWORD` fills in a
+  password the string does not carry. `GET /healthz/profile` reports the profile, the key source, the storage
+  kind and whether the storage folder sits on a dm-crypt/LUKS volume. Settings validation errors no longer
+  print the values they saw. A database password with characters that are escaped in a connection string
+  (`@ # / : %`, a space) works for the migrations as it does for the app. Example and notes: `infra/onprem/`.
+- **Model client seam and Responses-style adapter (RB-14)** (`services/inference/src/onvizit_inference/model/`).
+  Every model call of every lane now goes through one `ModelGateway` (`complete(lane, ModelRequest) ->
+  ModelResult`). Provider `openai_compatible` is the existing chat client, unchanged (same request, same
+  answer, same error codes). New provider `openai_responses` posts `{model, instructions, input}` to
+  `.../responses` and reads either the flat `output_text` or the nested `output[].content[].text` answer;
+  reasoning items and `<think>` blocks are dropped; token counts are read when reported, never estimated.
+  Per-call timeout; bounded retries (connection error, 429, 502, 503; never a timeout) with jittered
+  exponential backoff and `Retry-After` up to 2 s; a limit on calls in flight (1 to 256, changeable while
+  running); structured output checked on our side (first JSON object, JSON Schema or a fixed choice list) with
+  one repair call that names a reject code only. Settings: `ONVIZIT_LLM_PROVIDER`, `ONVIZIT_LLM_MAX_PARALLEL`,
+  `ONVIZIT_LLM_RETRIES`, `ONVIZIT_LLM_BACKOFF_MS`, `ONVIZIT_LLM_REPAIR`, next to the existing base URL, model
+  and timeout. The retry count and backoff apply to `openai_responses` (lane calls included,
+  unless a lane sets its own count: the ranker lanes never retry); `openai_compatible` lanes keep their one
+  fixed retry. Probe: `onvizit-model-probe --endpoint http://127.0.0.1:8790/v1/responses --model <name>`
+  (also `services/inference/scripts/probe_endpoint.py` and `POST /internal/probe/{lane}`) sends a fixed
+  content-free canary and prints reachability, latency and which optional request fields the endpoint takes.
+  Telemetry: `onvizit_inference_model_{requests_total,latency_seconds,tokens_total,in_flight,retries_total,
+  repairs_total}` with lane and code labels only, no prompt or response text.
+- **Static export of both frontends (RB-08):** `scripts/bundle/build_static.sh` builds `apps/patient-web` and
+  `apps/ops-web` as plain files (`ONVIZIT_STATIC_EXPORT=1`, output in `out/`) that need no Node runtime; the
+  server build stays the default and is unchanged. The static build leaves out every route handler, `proxy.ts`
+  and `instrumentation.ts`; the console's session check and login reason move to the browser
+  (`GET /bff/session`, to be answered by the gateway). Each app reads `/runtime-config.json`
+  (`api_base`, `api_port`; same origin by default) before its first API call, so one build runs behind any
+  address and port. `scripts/bundle/csp_hashes.py` writes `csp.json` for a hash-only Content-Security-Policy.
+  CI: `scripts/ci/no_new_route_handlers.sh`, export checks (no absolute host, no server route) and a browser
+  run of the exported files with zero CSP violations. Contract: `docs/static-export.md`.
+- **Speaking rate (RB-31).** The booth's voice (stored clips, synthesised speech, the summary read aloud) plays
+  at 1.2x by default. A "Konuşma hızı" control in the composer's helpers ("Daha yavaş" / "Daha hızlı", five
+  stops from 0.8x to 1.6x, the pace shown as a word) changes what is playing at once, without a restart and
+  with the pitch kept; the pick lasts for this patient's session (sessionStorage, cleared by the booth reset).
+  The first "say it again" or "I did not understand" slows the voice one stop, once, and never after the
+  patient picked a speed. Clips are not rendered again (`content/clips` is unchanged).
+- **Mascot pipeline, code only, no generation and no spend (RB-34).** Closed animation states (`idle`,
+  `speaking`, `listening_notes`, `look_up`, `checking_notes`), behaviour per line type, the barge-in contract
+  and the fallback ladder for a line with no cached video (`video` → `pose_audio` → `pose_text`) in
+  `onvizit_protocols.mascot_states`; rule-based `expression_for()` (`neutral`, `warm`, `concerned`,
+  `encouraging`, `celebrating`; careful rules first, no pack text is ever celebrating, a red session never
+  celebrates) in `onvizit_protocols.expression`. In `onvizit_inference.mascot`: video cache key (text hash,
+  language, voice fingerprint, rate, state, expression, character revision), file layout, the generated index
+  `assets/mascot/video_manifest.json` with overlay lookup and a check against files and the signed clip
+  manifest, the `MascotVideoGenerator` adapter with a dry-run implementation, and QC. `python -m
+  onvizit_inference.mascotbuild --dry-run` prints count, seconds and estimated credits and spends nothing; any
+  other run needs `--yes`, a `--max-credits` ceiling and the approval record in `assets/mascot/approval.json`
+  matching the base frame at `ONVIZIT_MASCOT_BASE_FRAME` (the image is not in the repository). A rehearsal
+  with the dry-run generator needs a scratch `--index` and never lowers a later estimate: its clips count as
+  present only for another rehearsal. Described in `docs/mascot/PIPELINE.md`.
 - **GlitchTip provisioned on every deploy** (`infra/aws/glitchtip-provision.sh`, `infra/glitchtip/provision.py`,
   called from `pod-userdata.sh` after the stack is up; idempotent, never fails a deploy). Creates if missing a
   service identity that cannot log in (unusable password, not staff, no alert mail), the organisation `onvizit`,
@@ -59,6 +138,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - `docs/legal/compliance-review-2026-12.md`: technical compliance review for the hospital's lawyer and data
   protection officer (KVKK, cross-border transfer, Ministry of Health, research, e-signature, medical device,
   audit and accessibility), with open actions by role. Not legal advice and not a sign-off.
+- **On-prem contracts v1 (RB-02).** `docs/contracts/onprem-v1.md` is the one contracts document for the pod
+  rebuild after the owner decisions of 2026-12-19: the pre-visit table with plain columns (unique per TC and
+  appointment, revision history, reader and context-writer roles, SQL for the owner's service), the appointment
+  lookup adapter and its fake, the Responses-style model endpoint (timeouts, up to 256 parallel), the STT and TTS
+  adapters with the 1.2 default speaking rate, the runtime settings keys edited from the admin panel, ports and
+  printed access links, the form JSON keyed by field ids, and the ICD suggestion block. JSON Schemas are in
+  `docs/contracts/schemas/`; `packages/clinical-schemas/tests/test_onprem_contract_doc.py` validates every JSON
+  example in the document against them (dev dependency `jsonschema`). Documents and one test only.
 
 ### Changed
 
@@ -130,6 +217,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **The square around the round voice control (RB-31).** Round booth controls (microphone, record confirm and
+  cancel, "+", number stepper, newest-message button, the orb's stop button) draw their keyboard focus ring as
+  a `box-shadow`, which follows the radius on every engine; an `outline` is a rectangle on older WebKit and
+  Chromium. A transparent outline keeps the ring in forced-colours mode. The newest-message button and the
+  voice pill that holds the orb are opaque (no `backdrop-filter`, which a software compositor does not clip to
+  the radius). New `tests/e2e/shape.spec.ts` reads the corner pixels of each round control at rest, with
+  keyboard focus, pressed and while listening, in normal and forced colours (Chromium; WebKit with
+  `E2E_WEBKIT=1`). The cause was found in the code, not reproduced: in headless Chromium and WebKit the
+  shape test passes before the change as well as after it, so this is a hardening and the defect stays open
+  until it is checked on the booth's own screen (or a photo of it shows what is drawn).
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

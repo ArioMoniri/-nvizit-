@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
-from onvizit_inference.llm import LlmError, parse_json_object
+from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.pii import tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
 

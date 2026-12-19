@@ -9,7 +9,7 @@ import { departmentLabel, languageLabel, redactionLabel, voiceLabel } from "@/li
 import { metaLine } from "@/lib/meta";
 import { researchSentence } from "@/lib/sentence";
 import type { Research, ResearchError, ResearchItem, ResearchTranscript } from "@/lib/types";
-import { goToLogin, opsUrl, readError, useOps, type OpsError } from "@/lib/useOps";
+import { goToLogin, opsCredentials, opsUrl, readError, useOps, type OpsError } from "@/lib/useOps";
 
 /** Operator-facing text for each consent/integrity check of services/api research_corpus. */
 export function errorText(e: ResearchError): string {
@@ -42,7 +42,7 @@ type Reading = { id: string; state: "loading" } | { id: string; state: "ready"; 
 type Playing = { id: string; clip: string; url?: string; error?: OpsError };
 
 async function fetchOrThrow(url: string, accept: string): Promise<Response> {
-  const r = await fetch(url, { headers: { Accept: accept }, cache: "no-store" });
+  const r = await fetch(url, { headers: { Accept: accept }, cache: "no-store", ...opsCredentials() });
   if (r.status === 401) {
     goToLogin();
     throw { code: "unauthorized", message: "Oturum sona erdi.", retryable: false } satisfies OpsError;

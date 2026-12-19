@@ -20,8 +20,8 @@ from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.rank import RankCandidate, RankRequest, rank
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, plan_items, rank_plan
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
-from onvizit_inference.llm import LlmClient
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.model import ModelGateway
 from onvizit_inference.prompts import Prompt
 from onvizit_inference.registry import ModelRegistry
 from onvizit_protocols.rank_plan import plan_pick
@@ -37,7 +37,9 @@ def eval_settings(base_url: str, api_key: str, model: str, timeout_ms: int = 300
 def make_deps(settings: Settings, client: httpx.AsyncClient) -> LaneDeps:
     metrics = Metrics()
     registry = ModelRegistry(settings, client, metrics, remote=False)
-    return LaneDeps(settings=settings, registry=registry, llm=LlmClient(client), metrics=metrics)
+    return LaneDeps(
+        settings=settings, registry=registry, llm=ModelGateway(client, settings, metrics), metrics=metrics
+    )
 
 
 def make_client(settings: Settings) -> httpx.AsyncClient:

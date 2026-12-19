@@ -50,6 +50,30 @@ metrics:
     type: counter
     labels: [outcome]
     help: STT relay sessions by outcome
+  - name: onvizit_inference_model_requests_total
+    type: counter
+    labels: [lane, outcome]
+    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, error)
+  - name: onvizit_inference_model_latency_seconds
+    type: histogram
+    labels: [lane, stage]
+    help: Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint)
+  - name: onvizit_inference_model_tokens_total
+    type: counter
+    labels: [lane, kind]
+    help: Tokens the model endpoint reported by job and kind (input, output); nothing when not reported
+  - name: onvizit_inference_model_in_flight
+    type: gauge
+    labels: []
+    help: Model calls in flight (bounded by the configured parallelism, 1 to 256)
+  - name: onvizit_inference_model_retries_total
+    type: counter
+    labels: [lane, reason]
+    help: Model call retries by job and reason (unreachable, http_429, http_502, http_503)
+  - name: onvizit_inference_model_repairs_total
+    type: counter
+    labels: [lane, outcome]
+    help: Repair calls after a structured answer failed validation by job and outcome (ok, failed)
   - name: onvizit_inference_clip_cache_total
     type: counter
     labels: [result]

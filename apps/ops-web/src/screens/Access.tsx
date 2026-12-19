@@ -9,7 +9,7 @@ import { metaLine } from "@/lib/meta";
 import { accessSentence } from "@/lib/sentence";
 import type { Access, Account, PendingAction } from "@/lib/types";
 import { countdown, useNow } from "@/lib/useNow";
-import { sendOps, useOps, type OpsError } from "@/lib/useOps";
+import { opsUrl, sendOps, useOps, type OpsError } from "@/lib/useOps";
 import { ShortId } from "@/components/ShortId";
 
 const DAY = 86_400_000;
@@ -36,7 +36,7 @@ export function AccessScreen() {
       title="Erişim"
       meta={metaLine(access.status === "ready" ? access.data.updated_at : null, "Tüm alanlar", d ? `${fmtNumber(accounts.length)} hesap` : null)}
       primary={
-        <a className="ov-btn ov-btn--primary ov-btn--md ops-primary" href="/bff/ops/access/review.csv" download>
+        <a className="ov-btn ov-btn--primary ov-btn--md ops-primary" href={opsUrl("access/review.csv")} download>
           <span className="ov-btn__label">Gözden geçirme CSV</span>
         </a>
       }
