@@ -173,7 +173,7 @@ class ModelGateway:
             "max_parallel": self._template.max_parallel,
         }
 
-    # ---- limits (later set from the admin panel's runtime settings); all apply without a restart
+    # ---- limits, set from the admin panel's runtime settings (runtime_settings.py); no restart needed
     @property
     def max_parallel(self) -> int:
         return self._template.max_parallel
@@ -195,6 +195,11 @@ class ModelGateway:
     ) -> None:
         for pool in self._all():
             pool.set_queue_timeouts(interactive_ms=interactive_ms, background_ms=background_ms)
+
+    @property
+    def breaker_limits(self) -> tuple[int, int]:
+        """(failures before it opens, seconds it stays open) as every pool has them now."""
+        return self._template.breaker.failures, self._template.breaker.open_s
 
     def set_breaker(self, *, failures: int, open_s: float) -> None:
         for pool in self._all():

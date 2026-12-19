@@ -35,6 +35,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.openbao_token import OpenBaoToken
 from onvizit_api.routes_admin import device_router as admin_device_router
+from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_documents import router as documents_router
@@ -279,6 +280,7 @@ def create_app(
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
         app.include_router(admin_device_router)
+        app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
     else:
         app.include_router(booth_router)
     app.include_router(documents_router)

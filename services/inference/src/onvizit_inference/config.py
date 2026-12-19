@@ -243,6 +243,8 @@ class Settings:
     secrets_ttl_s: float = 60.0
     # Ops panel sync with services/api (onvizit_inference.ops_sync): model lines, usage, GPU policy.
     ops_sync_interval_s: float = 15.0
+    # Runtime settings pulled from services/api (onvizit_inference.runtime_settings); on-prem profile only.
+    runtime_settings_interval_s: float = 15.0
 
     @property
     def user_data_template_path(self) -> Path:
@@ -397,4 +399,5 @@ def load_settings() -> Settings:
         openbao_kv_mount=_env("ONVIZIT_OPENBAO_KV_MOUNT", "secret"),
         secrets_ttl_s=_env_float("ONVIZIT_SECRETS_TTL_S", 60.0),
         ops_sync_interval_s=_env_float("ONVIZIT_OPS_SYNC_INTERVAL_S", 15.0),
+        runtime_settings_interval_s=_env_float("ONVIZIT_RUNTIME_SETTINGS_INTERVAL_S", 15.0),
     )

@@ -808,10 +808,30 @@ and the database connection are needed before the table can be read.
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+| `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
+| `colleague.name` | string | ≤ 40 chars, no line break; empty = not named yet | `""` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.handover_line` | string | 1–200 chars, one line | `"Ekip arkadaşımın bir sorusu var."` | Settings › Host and colleague | live |
+| `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler. Kaldığımız yerden devam edelim."` | Settings › Host and colleague | live |
+| `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
+| `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
-below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ. A value that
-breaks its bounds or one of these rules is refused with `422 out_of_bounds` and the previous value stays.
+below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
+`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
+`422 out_of_bounds` and the previous value stays.
+
+Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
+window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
+colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
+`{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
+`pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
+`GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
+the panel has no pre-rendered clip and is spoken through live speech.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -821,8 +841,8 @@ Takes effect: `live` means within one settings pull (15 s) with no restart; `gat
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
 the previous values when the new connection fails.
 
-The widening of the ICD scope, the follow-up guard word lists and every spoken text are signed content, not
-settings.
+The widening of the ICD scope, the follow-up guard word lists and every spoken text other than the host and
+colleague lines above are signed content, not settings.
 
 Defaults as one document (what `GET /admin/v1/settings` returns under `values` on a fresh install):
 
@@ -886,7 +906,19 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.enabled": false,
   "research.retention_days": null,
   "mascot.enabled": true,
-  "mascot.generator_url": ""
+  "mascot.generator_url": "",
+  "host.intro_lines": [
+    "Merhaba, hoş geldiniz! Ben Viva.",
+    "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+    "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
+  ],
+  "colleague.name": "",
+  "colleague.mode": "voice_only",
+  "colleague.handover_line": "Ekip arkadaşımın bir sorusu var.",
+  "colleague.return_line": "Teşekkürler. Kaldığımız yerden devam edelim.",
+  "mascot.clips_enabled": true,
+  "pen_sound.enabled": true,
+  "pen_sound.volume": 0.15
 }
 ```
 
@@ -894,10 +926,19 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, items: [{key, type, bounds, default, page, takes_effect, last_probe}]}` |
-| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `422 out_of_bounds`, `422 probe_failed` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
+| `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
+the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
+`inference`, `gateway` or `booth`). The inference service pulls `GET /internal/settings` every 15 s, applies
+only the keys in `changed`, passes over a value outside its bounds and keeps the last good values when a pull
+fails; a key nobody has changed keeps the value the process was started with. A key that a restart applies
+(`access.*`, `database.*`) is shown with `editable: false` and refused with `409 restart_apply_unavailable`
+until the supervisor can apply it and roll it back.
 
 Every change is one audit row: who, when, key, old and new value (host only for an address). A new key is added
 to the table above, to `schemas/runtime-settings.schema.json` and to the defaults example in the same change;

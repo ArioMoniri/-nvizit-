@@ -11,7 +11,15 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ValidationError
 
-from onvizit_api import audit, checkpoints, medlog, ops_control, ops_service, research_corpus
+from onvizit_api import (
+    audit,
+    checkpoints,
+    medlog,
+    ops_control,
+    ops_service,
+    research_corpus,
+    settings_store,
+)
 from onvizit_api.canonical import utcnow
 from onvizit_api.deps import principal, require_internal, services, strong_ops_principal, tx
 from onvizit_api.keycloak_admin import CredentialLookupError
@@ -230,6 +238,15 @@ async def ops_chains(request: Request) -> dict[str, Any]:
         report = await checkpoints.verify(db, tsa_configured=settings.tsa is not None, walked=walked)
         data["checkpoints"] = report.as_dict()
     return ops_service.envelope("event_store", data)
+
+
+@router.get("/settings")
+async def runtime_settings(request: Request) -> dict[str, Any]:
+    """Every runtime setting with its value now (``settings_registry``); no secrets. The inference
+    service pulls this and applies a change with no restart."""
+    require_internal(request, "inference", "ops")
+    async with tx(request) as db:
+        return (await settings_store.snapshot(db)).as_dict()
 
 
 @router.get("/ops/models")

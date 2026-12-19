@@ -43,6 +43,7 @@ from onvizit_inference.ops_sync import OpsSync
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
+from onvizit_inference.runtime_settings import RuntimeSettings, apply_settings
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.adapters import build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
@@ -149,6 +150,8 @@ class Services:
     secrets: SecretSource | None = None
     ops: OpsSync | None = None
     account: ElevenLabsAccount | None = None
+    # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
+    runtime: RuntimeSettings | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -255,6 +258,14 @@ def build_services(
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
+    runtime = None
+    if settings.deployment == "onprem":
+        runtime = RuntimeSettings(
+            settings,
+            http,
+            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live),
+            interval_s=settings.runtime_settings_interval_s,
+        )
     return Services(
         settings,
         metrics,
@@ -272,6 +283,7 @@ def build_services(
         secrets=secrets,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
+        runtime=runtime,
     )
 
 
@@ -315,6 +327,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if run_gpu_loop and svc.ops is not None:
             # Registers the configured lines at startup, then usage, GPU ledger, policy, key refresh.
             tasks.append(asyncio.create_task(svc.ops.run()))
+        if run_gpu_loop and svc.runtime is not None:
+            tasks.append(asyncio.create_task(svc.runtime.run()))
         await purge_clips()
         tasks.append(asyncio.create_task(purge_loop()))
         tasks.append(asyncio.create_task(live_speech_sweep()))
