@@ -10,11 +10,14 @@
 # a three-option question, YELLOW only for "not at all" (item 6); a staff line for a blood thinner with a
 # blow to the head (item 4).
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C12): the third-person
-# wordings of the head-injury questions for a relative who types (item 7, not yet shown).
+# wordings of the head-injury questions for a relative who types (item 7).
+# Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items; sim review r23 M7): a staff line for
+# hip pain with no weight bearing after an injury (item 5); the relative's wording is shown in a relative's
+# session (item 7).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.9"
+version: "0.1.10"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -143,7 +146,8 @@ items:
     section: details
     label_tr: "Düşme ya da çarpmada başa darbe"
     text_tr: "Düşerken ya da çarparken başınızı bir yere vurdunuz mu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta düşerken ya da çarparken başını bir yere vurdu mu?"
   - id: fall_fainted
     kind: yes_no
@@ -165,7 +169,8 @@ items:
     section: details
     label_tr: "Başa darbede bayılma"
     text_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldınız mı?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta başını vurduğunda kısa bir süre de olsa bayıldı mı?"
   - id: head_injury_drowsy
     kind: yes_no
@@ -175,7 +180,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada başını vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
   - id: head_injury_vomiting
     kind: yes_no
@@ -185,7 +191,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra kusma"
     text_tr: "Başınızı vurduktan sonra kustunuz mu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta başını vurduktan sonra kustu mu?"
   - id: head_injury_headache
     kind: yes_no
@@ -194,7 +201,8 @@ items:
     section: details
     label_tr: "Başa darbeden sonra baş ağrısı"
     text_tr: "Başınızı vurduktan sonra baş ağrınız oldu mu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın başını vurduktan sonra baş ağrısı oldu mu?"
   - id: head_injury_hours
     kind: number
@@ -203,7 +211,8 @@ items:
     section: details
     label_tr: "Başa darbeden bu yana geçen süre (saat)"
     text_tr: "Başınızı vuralı yaklaşık kaç saat oldu?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta başını vuralı yaklaşık kaç saat oldu?"
     unit: {code: saat, text_tr: "saat"}
     min: 0
@@ -526,3 +535,15 @@ staff_lines:
         - {item: on_blood_thinner, eq: "yes"}
         - {item: fall_head_strike, eq: "yes"}
     line_tr: "Antikoagülan + başa darbe"
+  # Pack revision 20 (sign-off item 5, sim review r23 M7): hip pain with no weight bearing after a fall, a
+  # blow or an accident (`recent_injury`; the owner accepted the wider premise under the word "Düşme").
+  - id: d_fall_hip_no_weight
+    when:
+      all:
+        - {item: recent_injury, eq: "yes"}
+        - any:
+            - {item: pain_location, eq: hip}
+            - {item: pain_sites, contains: sag_kalca}
+            - {item: pain_sites, contains: sol_kalca}
+        - {item: cannot_bear_weight, eq: hic}
+    line_tr: "Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin"

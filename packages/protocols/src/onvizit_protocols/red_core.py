@@ -28,6 +28,7 @@ __all__ = [
     "RED_CORE_FOLLOW_UP_SLOTS",
     "RED_CORE_LISTED",
     "RED_CORE_MAX_QUESTIONS",
+    "RED_CORE_ONLY_ITEMS",
     "RED_CORE_SLOTS",
     "RED_CORE_TOLD_LISTS",
     "RED_CORE_THINNER_SLOTS",
@@ -94,6 +95,13 @@ RED_CORE_LISTED: dict[str, str] = {"current_medicines": "medicine_list"}
 RED_CORE_THINNER_SLOTS: tuple[str, ...] = ("current_medicines", "medicine_list")
 #: The derived staff-only marker a told blood thinner confirms (common pack).
 _THINNER = "on_blood_thinner"
+#: Pack revision 20 (sign-off item 6, sim review r23 M6): signed items that belong to the RED core alone (the
+#: open closing question "Eklemek istediğiniz başka bir şey var mı?"). Outside the core they are never
+#: active, eligible or planned, and never shown as "not asked"
+#: (:func:`onvizit_protocols.frontier.compute_frontier`), and no story or reply fact fills them (the engine
+#: drops it); an answered one is kept. The slot that asks the item in the core is flow policy of its own
+#: (not in :data:`RED_CORE_SLOTS` yet).
+RED_CORE_ONLY_ITEMS: frozenset[str] = frozenset({"red_core_anything_else"})
 #: At most this many core questions are answered (told facts confirmed count too).
 RED_CORE_MAX_QUESTIONS = 6
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over

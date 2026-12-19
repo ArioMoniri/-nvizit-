@@ -1,6 +1,8 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18): the third-person wording of the confusion
-# question for a relative who types (sign-off item 7, not yet shown).
+# question for a relative who types (sign-off item 7).
+# Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items): the relative's wording is shown in
+# a relative's session (item 7; comments only, the pack and its version are unchanged).
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
@@ -57,7 +59,8 @@ items:
     section: warning_signs
     label_tr: "Aşırı uyku hâli ya da kafa karışıklığı"
     text_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiniz mi?"
-    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
+    # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada son günlerde aşırı uykululuk ya da kafa karışıklığı oldu mu?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?"

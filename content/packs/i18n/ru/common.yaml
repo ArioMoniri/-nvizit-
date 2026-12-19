@@ -1,11 +1,11 @@
-# Translation (ru) of common.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 9aa0b20e6a6c8ca77204e27f631215f2908a6a5ba43b37e65e34a84af33bab78
+source_sha256: ced77dc09884885a5cdb03951303fe577f35b72d68275c348cbcdba35368f198
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: Ваша жалоба
   pain: Ваша боль
@@ -33,6 +33,7 @@ modules:
   bleeding_screen: Кровотечение
   severity_worst: Жалоба в самый тяжёлый момент
   allergy_more: Другие аллергии
+  severity_verbal: "Насколько сильно"
 items:
   chief_complaint:
     label: Основная жалоба
@@ -51,6 +52,13 @@ items:
   severity:
     label: Насколько сильно
     text: Насколько Вас беспокоит жалоба сейчас? Ноль значит совсем не беспокоит, десять значит хуже быть не может.
+  severity_verbal:
+    label: "Насколько сильно (словами)"
+    text: "Если трудно назвать число, спрошу иначе: жалоба беспокоит Вас слабо, умеренно или сильно?"
+    options:
+      az: "Слабо"
+      orta: "Умеренно"
+      cok: "Сильно"
   severity_peak:
     label: Сила в худший момент
     text: Насколько сильно это бывает, когда хуже всего? Ноль значит совсем нет, десять значит хуже быть не может.
@@ -363,6 +371,10 @@ items:
     label: "Срок беременности (недели)"
     text: "Какой у Вас срок беременности в неделях?"
     unit: "недель"
+  red_core_anything_else:
+    label: "Дополнение пациента"
+    text: "Хотите ли Вы добавить что-нибудь ещё?"
+    proxy: "Хотите ли Вы добавить что-нибудь ещё о пациенте?"
 red_scripts:
   s_red_bleeding: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.
   s_red_allergy: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

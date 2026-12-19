@@ -952,7 +952,8 @@ cases:
   - {id: r23r-06, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hayır azalmadı",
      tags: [red_flag, negation], expected: {values: ["no"], confidence: confident}}
   - {id: r23r-07, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
-     text: "azalmadı, normal oynuyor", tags: [red_flag, negation], expected: {abstain: episodic}}
+     text: "azalmadı, normal oynuyor", tags: [red_flag, negation],
+     expected: {values: ["no"], confidence: needs_check}}
   - {id: r23r-08, department: kardiyoloji, item_id: chronic_illness, layer: rules,
      text: "bilmiyom, kalp icin hap veriyolar iste", tags: [regression, unknown, ascii],
      expected: {values: ["unknown"], confidence: needs_check}}
@@ -991,3 +992,22 @@ cases:
   - {id: r23r-21, department: ortopedi, item_id: fall_head_strike, layer: rules,
      text: "yok dusmedim ama duvara tosladim", tags: [regression, red_flag, premise, ascii],
      expected: {abstain: episodic}}
+  # --- pack revision 20 (sign-off items 1 and 8; rules only): the reply reader has the obstetric flags' own
+  # cues (kadin_dogum table 0.1.3, owner choice A), and the verbal severity question reads its signed aliases.
+  - {id: s20-01, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok iyi hareket ediyor",
+     tags: [regression, red_flag, negation, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-02, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules,
+     text: "yok, bebek az oynuyor bugün", tags: [red_flag, symptom_negation],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-03, department: kadin_dogum, item_id: preg_vaginal_bleeding, layer: rules, text: "hamileyim kanamam var",
+     tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-04, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum geldi",
+     tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s20-05, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum gelmedi",
+     tags: [red_flag, negation, ascii], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s20-06, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "epey rahatsiz ediyo",
+     tags: [regression, option_alias, ascii], expected: {values: [cok], confidence: confident}}
+  - {id: s20-07, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "idare eder",
+     tags: [option_alias, ascii], expected: {values: [orta], confidence: confident}}
+  - {id: s20-08, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "biraz",
+     tags: [option_alias, ascii], expected: {values: [az], confidence: confident}}

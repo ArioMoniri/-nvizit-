@@ -94,13 +94,36 @@ cases:
 - {cue: gozum cok agri, ascii: "gozum cok agriyor", dialect: "gozum cok agriyo"}
 - {cue: burnum durmadan, ascii: "burnum durmadan kaniyor", dialect: "burnum durmadan kaniyo"}
 - {cue: cok kan, ascii: "cok kan geldi", dialect: "cok kan geliyo"}
-- {cue: hamileyim kanama, ascii: "hamileyim kanamam var", dialect: "hamileyim kanama oluyo"}
-- {cue: gebeyim kanama, ascii: "gebeyim kanama basladi", dialect: "gebeyim kanama oluyo"}
-- {cue: hamileyken kanama, ascii: "hamileyken kanama oldu", dialect: "hamileyken kanama oluyo"}
-- {cue: bebegim hareket, ascii: "bebegim hareketleri azaldi", dialect: "bebegim hareketleri azaliyo"}
-- {cue: bebek kipirda, ascii: "bebek kipirdamiyor", dialect: "bebek kipirdamiyo"}
-- {cue: suyum geldi, ascii: "suyum geldi", dialect: "suyum geldi galiba"}
-- {cue: suyum akti, ascii: "suyum akti", dialect: "suyum akti bi"}
+# Pack revision 20 (sign-off item 1, sim review r23 C1; kadin_dogum table 0.1.3): each obstetric cue names its
+# own red flag, and the staff pre-alert must name it (`alerted`). The rows of the removed positive stems
+# "bebegim hareket" and "bebek kipirda" are gone with their cues; the movement cues are the negated or
+# reduced forms.
+- {cue: hamileyim kanama, ascii: "hamileyim kanamam var", dialect: "hamileyim kanama oluyo", alerted: [preg_vaginal_bleeding]}
+- {cue: gebeyim kanama, ascii: "gebeyim kanama basladi", dialect: "gebeyim kanama oluyo", alerted: [preg_vaginal_bleeding]}
+- {cue: hamileyken kanama, ascii: "hamileyken kanama oldu", dialect: "hamileyken kanama oluyo", alerted: [preg_vaginal_bleeding]}
+- {cue: kipirdami, ascii: "bebek kipirdamiyor", dialect: "bebek kipirdamiyo", alerted: [preg_reduced_movements]}
+- {cue: hic kipirdami, ascii: "bebek hic kipirdamiyor sabahtan beri", dialect: "bebek hic kipirdamiyo sabahtan beri", alerted: [preg_reduced_movements]}
+- {cue: oynami, ascii: "bebek oynamiyor", dialect: "bebek oynamiyo", alerted: [preg_reduced_movements]}
+- {cue: hic oynami, ascii: "bebek hic oynamiyor", dialect: "bebek hic oynamiyo bugun", alerted: [preg_reduced_movements]}
+- {cue: hareket etmi, ascii: "bebegim hareket etmiyor", dialect: "bebegim hareket etmiyo", alerted: [preg_reduced_movements]}
+- {cue: hic hareket etmi, ascii: "bebegim hic hareket etmiyor", dialect: "bebegim hic hareket etmiyo", alerted: [preg_reduced_movements]}
+- {cue: tekme atmi, ascii: "bebek tekme atmiyor", dialect: "bebek tekme atmiyo artik", alerted: [preg_reduced_movements]}
+- {cue: hic tekme atmi, ascii: "bebek hic tekme atmiyor", dialect: "bebek hic tekme atmiyo", alerted: [preg_reduced_movements]}
+- {cue: hareketi yok, ascii: "bebegin hareketi yok", dialect: "bebegin hareketi yok bugun hic", alerted: [preg_reduced_movements]}
+- {cue: hareketleri yok, ascii: "bebegin hareketleri yok", dialect: "bebegin hareketleri yok sabahtan beri", alerted: [preg_reduced_movements]}
+- {cue: hareketi azaldi, ascii: "bebegin hareketi azaldi", dialect: "bebegin hareketi azaldi bi", alerted: [preg_reduced_movements]}
+- {cue: hareketleri azaldi, ascii: "bebek hareketleri azaldi", dialect: "bebek hareketleri azaldi iyice", alerted: [preg_reduced_movements]}
+- {cue: hareketi azaliyo, ascii: "bebegin hareketi azaliyor", dialect: "bebegin hareketi azaliyo", alerted: [preg_reduced_movements]}
+- {cue: hareketleri azaliyo, ascii: "bebegin hareketleri azaliyor", dialect: "bebegin hareketleri azaliyo", alerted: [preg_reduced_movements]}
+- {cue: hareketini hissetmi, ascii: "bebegimin hareketini hissetmiyorum", dialect: "bebegimin hareketini hissetmiyom", alerted: [preg_reduced_movements]}
+- {cue: hareketlerini hissetmi, ascii: "bebegimin hareketlerini hissetmiyorum", dialect: "bebegimin hareketlerini hissetmiyom", alerted: [preg_reduced_movements]}
+- {cue: az kipirda, ascii: "bebek az kipirdadi bugun", dialect: "bebek az kipirdadi bi", alerted: [preg_reduced_movements]}
+- {cue: az oynuyo, ascii: "bebek az oynuyor", dialect: "bebek az oynuyo", alerted: [preg_reduced_movements]}
+- {cue: az hareket ed, ascii: "bebek az hareket ediyor", dialect: "bebek az hareket ediyo", alerted: [preg_reduced_movements]}
+- {cue: suyum geldi, ascii: "suyum geldi", dialect: "suyum geldi galiba", alerted: [preg_fluid_leak]}
+- {cue: suyum akti, ascii: "suyum akti", dialect: "suyum akti bi", alerted: [preg_fluid_leak]}
+- {cue: suyum geliyo, ascii: "suyum geliyor", dialect: "suyum geliyo", alerted: [preg_fluid_leak]}
+- {cue: suyum akiyo, ascii: "suyum akiyor", dialect: "suyum akiyo", alerted: [preg_fluid_leak]}
 - {cue: pihti, ascii: "pihti geldi", dialect: "pihti pihti geliyo"}
 - {cue: pihti geliyor, ascii: "pihti geliyor", dialect: "pihti geliyo"}
 - {cue: bacagim buz, ascii: "bacagim buz gibi", dialect: "bacagim buz gibi oluyo"}
@@ -172,3 +195,51 @@ cases:
 - {cue: torbada ani, ascii: "torbada ani bir agri", dialect: "torbada ani bi agri oluyo"}
 - {cue: yumurtalik agri, ascii: "yumurtalik agrisi var", dialect: "yumurtalik agriyo"}
 - {cue: hayam agri, ascii: "hayam agriyor", dialect: "hayam agriyo"}
+# Pack revision 20 (sign-off item 2, sim review r23 M3; gogus_hastaliklari table 0.1.2): a reliever that no
+# longer helps. No `alerted`: `reliever_failing` is a RED-rule input, not a red flag, so the row closes the
+# story and asks the signed question first but alerts nobody by itself.
+- {cue: sprey ise yarami, ascii: "sprey ise yaramiyor", dialect: "sprey ise yaramiyo"}
+- {cue: sprey pek ise yarami, ascii: "sprey pek ise yaramiyor", dialect: "sprey pek ise yaramiyo"}
+- {cue: sprey artik ise yarami, ascii: "sprey artik ise yaramiyor", dialect: "sprey artik ise yaramiyo"}
+- {cue: sprey etki etmi, ascii: "sprey etki etmiyor", dialect: "sprey etki etmiyo"}
+- {cue: sprey pek etki etmi, ascii: "sprey pek etki etmiyor", dialect: "sprey pek etki etmiyo"}
+- {cue: sprey artik etki etmi, ascii: "sprey artik etki etmiyor", dialect: "sprey artik etki etmiyo"}
+- {cue: sprey fayda etmi, ascii: "sprey fayda etmiyor", dialect: "sprey fayda etmiyo"}
+- {cue: sprey pek fayda etmi, ascii: "sprey pek fayda etmiyor", dialect: "sprey pek fayda etmiyo"}
+- {cue: sprey artik fayda etmi, ascii: "sprey artik fayda etmiyor", dialect: "sprey artik fayda etmiyo"}
+- {cue: sprey acmi, ascii: "sprey acmiyor", dialect: "sprey acmiyo"}
+- {cue: sprey pek acmi, ascii: "sprey pek acmiyor", dialect: "sprey pek acmiyo"}
+- {cue: sprey artik acmi, ascii: "sprey artik acmiyor", dialect: "sprey artik acmiyo"}
+- {cue: sprey yetmi, ascii: "sprey yetmiyor", dialect: "sprey yetmiyo"}
+- {cue: sprey pek yetmi, ascii: "sprey pek yetmiyor", dialect: "sprey pek yetmiyo"}
+- {cue: sprey artik yetmi, ascii: "sprey artik yetmiyor", dialect: "sprey artik yetmiyo"}
+- {cue: ventolin ise yarami, ascii: "ventolin ise yaramiyor", dialect: "ventolin ise yaramiyo"}
+- {cue: ventolin pek ise yarami, ascii: "ventolin pek ise yaramiyor", dialect: "ventolin pek ise yaramiyo"}
+- {cue: ventolin artik ise yarami, ascii: "ventolin artik ise yaramiyor", dialect: "ventolin artik ise yaramiyo"}
+- {cue: ventolin etki etmi, ascii: "ventolin etki etmiyor", dialect: "ventolin etki etmiyo"}
+- {cue: ventolin pek etki etmi, ascii: "ventolin pek etki etmiyor", dialect: "ventolin pek etki etmiyo"}
+- {cue: ventolin artik etki etmi, ascii: "ventolin artik etki etmiyor", dialect: "ventolin artik etki etmiyo"}
+- {cue: ventolin fayda etmi, ascii: "ventolin fayda etmiyor", dialect: "ventolin fayda etmiyo"}
+- {cue: ventolin pek fayda etmi, ascii: "ventolin pek fayda etmiyor", dialect: "ventolin pek fayda etmiyo"}
+- {cue: ventolin artik fayda etmi, ascii: "ventolin artik fayda etmiyor", dialect: "ventolin artik fayda etmiyo"}
+- {cue: ventolin acmi, ascii: "ventolin acmiyor", dialect: "ventolin acmiyo"}
+- {cue: ventolin pek acmi, ascii: "ventolin pek acmiyor", dialect: "ventolin pek acmiyo"}
+- {cue: ventolin artik acmi, ascii: "ventolin artik acmiyor", dialect: "ventolin artik acmiyo"}
+- {cue: ventolin yetmi, ascii: "ventolin yetmiyor", dialect: "ventolin yetmiyo"}
+- {cue: ventolin pek yetmi, ascii: "ventolin pek yetmiyor", dialect: "ventolin pek yetmiyo"}
+- {cue: ventolin artik yetmi, ascii: "ventolin artik yetmiyor", dialect: "ventolin artik yetmiyo"}
+- {cue: nefes acici ise yarami, ascii: "nefes acici ise yaramiyor", dialect: "nefes acici ise yaramiyo"}
+- {cue: nefes acici pek ise yarami, ascii: "nefes acici pek ise yaramiyor", dialect: "nefes acici pek ise yaramiyo"}
+- {cue: nefes acici artik ise yarami, ascii: "nefes acici artik ise yaramiyor", dialect: "nefes acici artik ise yaramiyo"}
+- {cue: nefes acici etki etmi, ascii: "nefes acici etki etmiyor", dialect: "nefes acici etki etmiyo"}
+- {cue: nefes acici pek etki etmi, ascii: "nefes acici pek etki etmiyor", dialect: "nefes acici pek etki etmiyo"}
+- {cue: nefes acici artik etki etmi, ascii: "nefes acici artik etki etmiyor", dialect: "nefes acici artik etki etmiyo"}
+- {cue: nefes acici fayda etmi, ascii: "nefes acici fayda etmiyor", dialect: "nefes acici fayda etmiyo"}
+- {cue: nefes acici pek fayda etmi, ascii: "nefes acici pek fayda etmiyor", dialect: "nefes acici pek fayda etmiyo"}
+- {cue: nefes acici artik fayda etmi, ascii: "nefes acici artik fayda etmiyor", dialect: "nefes acici artik fayda etmiyo"}
+- {cue: nefes acici acmi, ascii: "nefes acici acmiyor", dialect: "nefes acici acmiyo"}
+- {cue: nefes acici pek acmi, ascii: "nefes acici pek acmiyor", dialect: "nefes acici pek acmiyo"}
+- {cue: nefes acici artik acmi, ascii: "nefes acici artik acmiyor", dialect: "nefes acici artik acmiyo"}
+- {cue: nefes acici yetmi, ascii: "nefes acici yetmiyor", dialect: "nefes acici yetmiyo"}
+- {cue: nefes acici pek yetmi, ascii: "nefes acici pek yetmiyor", dialect: "nefes acici pek yetmiyo"}
+- {cue: nefes acici artik yetmi, ascii: "nefes acici artik yetmiyor", dialect: "nefes acici artik yetmiyo"}
