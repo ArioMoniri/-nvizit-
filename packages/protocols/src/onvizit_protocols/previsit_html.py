@@ -1,6 +1,7 @@
 """The page stored in ``previsit_record.html`` (docs/contracts/onprem-v1.md, section 10.4).
 
-One self-contained page: inline CSS, no script, no link, no image, no address. It is rendered from
+One self-contained page: inline CSS, no script, no link, no image, nothing that is loaded or followed.
+The only addresses on it are WHO's, printed as text beside an ICD-11 suggestion. It is rendered from
 three things and nothing else: the row's ``content_json``, the field map that content names (for the
 labels and the option texts: the JSON holds only ids and option values, and a jsonb column does not
 keep key order, so the order is the map's too) and the row's identity columns (name, age, sex,
@@ -18,9 +19,10 @@ from html import escape
 from typing import Any
 
 from .form_map import EXTRAS_KEY, Field, FieldMap
+from .icd_import import WHO_CITATION, WHO_LICENCE_URL
 from .story import NOTE_HEADINGS
 
-__all__ = ["HEADER", "META_CONTENT", "META_MAP", "render"]
+__all__ = ["HEADER", "ICD_MARK", "META_CONTENT", "META_MAP", "render"]
 
 #: ``<meta name>`` of the hash of the content the page was rendered from, and of its map version.
 META_CONTENT = "onvizit-content-sha256"
@@ -47,6 +49,9 @@ _CSS = (
     ".red h2{color:#b00020;border:0;margin:0}"
     "header dl div{display:inline-flex;margin-right:1.5em}header dt{flex:none}"
     "footer{margin-top:1.5em;font-size:9pt;color:#444}"
+    ".icd{border:1px dashed #666;padding:.4em .8em}.icd h2{border:0}"
+    ".icd li{margin:.4em 0;break-inside:avoid}.icd .pair{display:flex;gap:1.5em;flex-wrap:wrap}"
+    ".icd .pair span{flex:1 1 18em}.icd .mark,.icd .cite{font-size:9pt;color:#444}"
     "@media print{body{margin:0;max-width:none}section{break-inside:avoid-page}}"
 )
 
@@ -141,6 +146,66 @@ def _blocks(extras: Mapping[str, Any], field_map: FieldMap) -> str:
     )
 
 
+_ICD_TITLE = "Tanı kodu önerileri (ICD-10 ve ICD-11)"
+#: Shown on the section and on every item (contract section 11): a suggestion, never a diagnosis.
+ICD_MARK = "Öneri: hekim onayı gerekir"
+_ICD_NOTICE = (
+    f"{ICD_MARK}. Bu kodlar tanı değildir; hastanın bu görüşmede onayladığı bilgilerden üretilmiş "
+    "önerilerdir ve hastaya gösterilmemiştir."
+)
+_ICD_SYSTEMS = (("icd10", "ICD-10"), ("icd11", "ICD-11"))
+_ICD_GROUPS = {"symptom": "Belirti", "stated_condition": "Hastanın bildirdiği hastalık"}
+
+
+def _icd_code(system: str, name: str, entry: Mapping[str, Any]) -> str:
+    uri = f" ({_e(entry['uri'])})" if entry.get("uri") else ""
+    return (
+        f'<span data-system="{system}" data-code="{_e(entry.get("code"))}">'
+        f"<strong>{name} {_e(entry.get('code'))}</strong> {_e(entry.get('title'))}{uri}</span>"
+    )
+
+
+def _icd(extras: Mapping[str, Any]) -> str:
+    """The suggestions, in a section of their own: an ICD-10 and an ICD-11 code side by side where the
+    map pairs them, else the one code. Nothing when ICD is off, unavailable or suggested nothing."""
+    icd = extras.get("icd_suggestions")
+    if not (isinstance(icd, Mapping) and icd.get("status") == "ok"):
+        return ""
+    items = [item for item in icd.get("items") or [] if isinstance(item, Mapping)]
+    if not items:
+        return ""
+    rows = []
+    for n, item in enumerate(items, start=1):
+        codes = "".join(
+            _icd_code(system, name, item[system])
+            for system, name in _ICD_SYSTEMS
+            if isinstance(item.get(system), Mapping)
+        )
+        notes = [_ICD_GROUPS.get(str(item.get("group")), "")]
+        if item.get("level") == "category":
+            notes.append("üst kategori")
+        if item.get("side"):
+            notes.append(f"Taraf: {item['side']}")
+        notes.append(ICD_MARK)
+        rows.append(
+            f'<li data-icd-item="{n}" data-mapped="{"true" if item.get("mapped") is True else "false"}"'
+            f' data-group="{_e(item.get("group"))}"><div class="pair">{codes}</div>'
+            f'<p class="mark">{_e(" · ".join(note for note in notes if note))}</p></li>'
+        )
+    tables = icd.get("tables") if isinstance(icd.get("tables"), Mapping) else {}
+    editions = "; ".join(str(tables[system]) for system, _ in _ICD_SYSTEMS if tables.get(system))
+    cite = ""
+    if any(isinstance(item.get("icd11"), Mapping) for item in items):
+        cite = (
+            f'<p class="cite" data-icd="citation">{_e(WHO_CITATION)} Lisans: {_e(WHO_LICENCE_URL)}</p>'
+        )
+    return (
+        f'<section class="icd" data-block="icd"><h2>{_ICD_TITLE}</h2>'
+        f'<p data-icd="notice">{_ICD_NOTICE}</p><ul>{"".join(rows)}</ul>'
+        f'<p class="mark" data-icd="tables">Kod tabloları: {_e(editions)}</p>{cite}</section>'
+    )
+
+
 def _footer(content: Mapping[str, Any], extras: Mapping[str, Any]) -> str:
     lines = []
     language = _LANGUAGES.get(str(extras.get("language")))
@@ -190,6 +255,6 @@ def render(
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_red(extras)}"
         f"<header><h1>Ön vizit özeti</h1><dl>{identity}</dl></header>"
-        f"<main>{_parts(content, field_map)}{_blocks(extras, field_map)}</main>"
+        f"<main>{_parts(content, field_map)}{_blocks(extras, field_map)}{_icd(extras)}</main>"
         f"{_footer(content, extras)}</body></html>\n"
     )

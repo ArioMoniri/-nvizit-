@@ -37,6 +37,7 @@ __all__ = [
     "Sheets",
     "build_inputs",
     "content",
+    "icd_problems",
     "problems",
     "red_sources",
     "sheets",
@@ -284,6 +285,59 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
     return out
 
 
+_ICD_STATUSES = ("ok", "unavailable", "disabled")
+_ICD_ITEM_KEYS = frozenset({"icd10", "icd11", "mapped", "group", "level", "side", "fact_ids"})
+_ICD_URI = "http://id.who.int/icd/"
+
+
+def _icd_code_ok(entry: Any, keys: Collection[str]) -> bool:
+    return (
+        isinstance(entry, Mapping)
+        and set(entry) == set(keys)
+        and all(isinstance(entry[key], str) and entry[key] for key in keys)
+    )
+
+
+def _icd_item_ok(item: Any) -> bool:
+    if not isinstance(item, Mapping) or set(item) != _ICD_ITEM_KEYS:
+        return False
+    ten, eleven = item["icd10"], item["icd11"]
+    facts = item["fact_ids"]
+    return (
+        (ten is None or _icd_code_ok(ten, ("code", "title")))
+        # The WHO licence: an ICD-11 code is stored with its title and its WHO URI, or not at all.
+        and (
+            eleven is None
+            or (
+                _icd_code_ok(eleven, ("code", "title", "uri"))
+                and eleven["uri"].replace("https://", "http://", 1).startswith(_ICD_URI)
+            )
+        )
+        and (ten is not None or eleven is not None)
+        and item["mapped"] is (ten is not None and eleven is not None)
+        and item["group"] in ("symptom", "stated_condition")
+        and item["level"] in ("leaf", "category")
+        and item["side"] in ("", "Sağ", "Sol", "Bilateral")
+        and isinstance(facts, list)
+        and bool(facts)
+        and all(isinstance(fact, str) and fact for fact in facts)
+    )
+
+
+def icd_problems(icd: Any) -> list[Problem]:
+    """The suggestion block as the contract's section 11 has it: always marked a suggestion, no item
+    unless the status is ``ok``, every item with a code, no score of any kind."""
+    ok = (
+        isinstance(icd, Mapping)
+        and icd.get("kind") == "suggestion"
+        and icd.get("status") in _ICD_STATUSES
+        and isinstance(icd.get("items"), list)
+        and (icd["status"] == "ok" or not icd["items"])
+        and all(_icd_item_ok(item) for item in icd["items"])
+    )
+    return [] if ok else [Problem("bad_icd", f"{EXTRAS_KEY}.icd_suggestions")]
+
+
 def _story_problems(text: str, path: str) -> list[Problem]:
     """The story field is one line per fixed sub-heading, each at most once, in the form's order."""
     order = list(dict.fromkeys(NOTE_HEADINGS.values()))
@@ -322,7 +376,8 @@ def problems(
     """Every reason ``body`` (the result of :func:`content`) may not be written to the row.
 
     ``form_map.validate`` first; then the ``_onvizit`` block: every key the contract requires, a red
-    block that agrees with itself and, when given, with the row's ``red`` column, the pack that was
+    block that agrees with itself and, when given, with the row's ``red`` column, a suggestion block that
+    is one (every ICD-11 code with its WHO URI, no score), the pack that was
     used (and that it is ``pack``), a time of writing, a known language; then the text fields: none
     holds an identity number (``identity_number``: in a row, in groups or digit by digit), none but the
     story field holds a line break, and the story field is one line per fixed sub-heading."""
@@ -332,6 +387,8 @@ def problems(
     extras = body[EXTRAS_KEY]
     out += [Problem("missing_key", f"{EXTRAS_KEY}.{key}") for key in _REQUIRED if key not in extras]
     out += _red_problems(extras.get("red"), red_column)
+    if "icd_suggestions" in extras:
+        out += icd_problems(extras["icd_suggestions"])
     used = extras.get("pack")
     if not (
         isinstance(used, Mapping)
