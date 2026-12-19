@@ -1875,6 +1875,15 @@ class BoothService:
             projection = await get_projection(db, loaded.session_id)
             floor = projection.progress_fraction if projection else 0.0
         answered, total, fraction = progress_of(state)
+        if get(state, "screen") == "confirm" and total <= answered:
+            # Sim review r23 m9 ("18 of 18" at the end check, then "24 of 24" on the summary): once no
+            # question is left, the count at the end check already holds the told facts shown there,
+            # as the summary will once they are confirmed. Display only.
+            # With what a told fact states along with it ("3 gündür": the onset, its amount and unit),
+            # which the confirm stores too. A fact the patient then rejects only lowers the count.
+            answered += int((to_plain(get(state, "progress")) or {}).get("told") or 0)
+            answered += len(told_related(state))
+            total = answered
         dept = department_code(state)
         names = {d["code"]: d for d in departments_list(self.s.registry)}
         if get(state, "department_name_tr") and dept:
@@ -1916,7 +1925,11 @@ class BoothService:
             # Sim review r10 m9: staff read the rule's items, the patient's own clause and the staff
             # note, never a copy of the patient's script.
             if red["staff_handoff"] is not None:
-                red["staff_text_tr"] = staff_view.staff_red_text(red["staff_handoff"]) or red["staff_text_tr"]
+                # Sim review r23 m9: a relative's clause is labelled as theirs.
+                proxy = await self.optional(None, loaded, "proxy", False, self.proxy_informant, db, loaded)
+                red["staff_text_tr"] = (
+                    staff_view.staff_red_text(red["staff_handoff"], proxy=bool(proxy)) or red["staff_text_tr"]
+                )
         core = to_plain(get(state, "red_core"))
         red_core = None
         if core is not None:
@@ -1961,6 +1974,8 @@ class BoothService:
             "narrative": narrative,
             # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
             "ai": await self.ai_view(db, loaded, scopes),
+            # Sim review r23 C5: the staff notice of an AI that will not read this story in time.
+            "ai_notice": await self.optional(None, loaded, "ai_notice", None, self.ai_notice, loaded, scopes),
             # Items a reply mentioned, waiting for the batched check: not asked again.
             "deferred": [str(i) for i in to_plain(get(state, "deferred")) or []],
             # The patient's live "collected information" panel (display only); None on RED.
@@ -2408,6 +2423,34 @@ class BoothService:
             return {"state": UNAVAILABLE, "eta_s": None}
         return found.as_dict()
 
+    async def ai_seen(self, db: AsyncSession, loaded: Loaded) -> dict[str, Any]:
+        """Sim review r23 C5: ``{"ai_state", "ai_eta_s"}`` as this session sees the AI now: ``ready``,
+        ``warming`` (with the estimate), ``unavailable``, or ``no_consent`` (the patient did not allow
+        it). Empty when the readiness cannot be read: recording it never costs the patient's turn."""
+        try:
+            scopes = await self.scopes(db, loaded.session_id)
+            if consent.AI_CROSS_BORDER not in scopes:
+                return {"ai_state": staff_view.AI_NO_CONSENT, "ai_eta_s": None}
+            found = await self.s.ai.current()
+        except Exception as exc:  # noqa: BLE001 - a record for staff, never the patient's turn
+            self._step_failed(loaded, "ai_seen", exc)
+            return {}
+        return {"ai_state": found.state, "ai_eta_s": found.eta_s}
+
+    async def ai_notice(self, loaded: Loaded, scopes: set[str]) -> dict[str, Any] | None:
+        """Sim review r23 C5: the staff notice while a session is opened and the story is told: the AI
+        cannot be reached, or its estimate is beyond the signed story time limit, so the model will
+        not read this story in time and the intake runs on the rules. Staff only (Turkish), never
+        patient text; nothing is blocked and no GPU is started or kept running for it. None when the
+        AI is ready or near, when the patient chose to go without it, and after the story."""
+        if loaded.closed or get(loaded.state, "screen") not in _AI_NOTICE_SCREENS:
+            return None
+        if consent.HEALTH_DATA in scopes and consent.AI_CROSS_BORDER not in scopes:
+            return None
+        found = await self.s.ai.current()
+        cap = (narrative_limits(self.s.settings) or {}).get("time_cap_s")
+        return staff_view.ai_notice(found.state, found.eta_s, cap)
+
     async def sync_ai_wait(self, db: AsyncSession, loaded: Loaded) -> bool:
         """Start or end the session's AI wait at the opening narrative. One wait per session, only
         with AI consent: it starts while the GPU is warming and ends when it is ready, unavailable,
@@ -2634,6 +2677,9 @@ class BoothService:
         """Store one narrative turn (sealed in the vault) and log it; returns its text ref."""
         ref = await self.s.vault.put_text(db, loaded.session_id, "narrative", text)
         payload: dict[str, Any] = {"text_ref": ref, "source": source, "stt_run_id": stt_run_id}
+        # Sim review r23 C5: the AI state the session saw when the turn was told, in its own log (the
+        # engine ignores it), so a rules-only intake shows in the staff view whatever the GPU does later.
+        payload |= await self.ai_seen(db, loaded)
         if first:
             # The signed limits in force are written into the log, so replay never depends on the
             # policy file of the day (P15).
@@ -5183,6 +5229,7 @@ class BoothService:
             shown = self.site_shown(item_id, question, value, text, shown)
             coded = spec.get("kind") in {"yes_no", "single_choice", "multi_choice"} or value == "unknown"
             confident = c.get("confidence") == "confident" and not red_flag and not stt_unsure
+            related = [r for r in c.get("related") or [] if self.related_ok(loaded, r)]
             out.append(
                 {
                     "code": value if coded else None,
@@ -5191,9 +5238,14 @@ class BoothService:
                     "quote": str(c.get("quote") or ""),
                     "confirm_explicitly": bool(c.get("confirm_explicitly")) or red_flag,
                     "confidence": "confident" if confident else "needs_check",
-                    "related": [r for r in c.get("related") or [] if self.related_ok(loaded, r)],
+                    "related": related,
                 }
             )
+            said = stated_label(item_id, value, shown, related, language)
+            if said is not None:
+                # Sim review r23 m6: "bi hafta oldu" was read back as "Yani: Birkaç hafta önce"; the
+                # read-back says what the answer will store ("1 hafta önce"), as the summary reads it.
+                out[-1]["said_label"] = said
         # Sim review r15 M8: the question was put as the told check ("Anlattığınıza göre: …: Evet. Doğru
         # mu?") and the reply reads exactly the told value: that reply is the patient's explicit
         # confirmation (P2), so no second "Yani …, doğru mu?" and no red-flag re-ask with its options.
@@ -6382,6 +6434,8 @@ class BoothService:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
             shown["red_flags_not_applicable"] = True
         story_text = tidy_story_text(str(summary.get("readback_text_tr") or ""))
+        # Sim review r23 m9: a condition the list already names is not stated a second time.
+        story_text = staff_view.condition_once(story_text, summary)
         proxy = await self.proxy_informant(db, loaded)
         if proxy:
             # Sim review r18 m5: a story written by a parent ("oğlum için yazıyorum") is no "Hasta …
@@ -6398,6 +6452,8 @@ class BoothService:
             "story_text_tr": story_text,
             # Sim review r18 m5: who told the story: the patient, or a parent writing for them.
             "informant": "proxy" if proxy else "patient",
+            # Sim review r23 C5: whether the model read anything in this session ("rules-only intake").
+            "ai": staff_view.ai_record(loaded.events),
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:
@@ -6927,6 +6983,48 @@ def tidy_joins(text: str) -> str:
     text = _JOIN_DOT_COMMA.sub(r"\1", text)
     text = _JOIN_COMMAS.sub(",", text)
     return _JOIN_SPACE.sub(r"\1", text)
+
+
+def stated_label(
+    item_id: str, value: Any, shown: str, related: Iterable[Mapping[str, Any]], language: str
+) -> str | None:
+    """Sim review r23 m6: the reading as the summary will show it once stored, when the same words
+    state the derived values too ("bi hafta oldu" → ``onset`` weeks with amount 1, unit hafta: "1 hafta
+    önce", never only the bucket "Birkaç hafta önce"). The signed summary wording
+    (``summary.composed_value``); None when it reads like the option's own label."""
+    stated = {str(item_id): {"value": value}} | {
+        str(r["item_id"]): {"value": r.get("value")} for r in related if r.get("item_id")
+    }
+    if len(stated) < 2:
+        return None
+    try:
+        composed = composed_value(str(item_id), shown, stated, language)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return composed if isinstance(composed, str) and composed and composed != shown else None
+
+
+def told_related(state: Any) -> set[str]:
+    """Sim review r23 m9: the items the told facts waiting at the end check state along with their own
+    (``related``: the amount and unit of "3 gündür"), not yet answered, skipped or waiting themselves.
+    The confirm stores them with the fact, so the count at the end check holds them (display only)."""
+    pending = [p for p in to_plain(get(state, "pending_confirmations")) or [] if isinstance(p, Mapping)]
+    known = (
+        set(to_plain(get(state, "answers")) or {})
+        | {str(i) for i in to_plain(get(state, "skipped")) or []}
+        | {str(p.get("item_id")) for p in pending}
+    )
+    stated = {
+        str(r["item_id"])
+        for p in pending
+        for r in p.get("related") or []
+        if isinstance(r, Mapping) and r.get("item_id")
+    }
+    return stated - known
+
+
+#: Sim review r23 C5: the screens a session is opened and the story told on (the staff notice shows).
+_AI_NOTICE_SCREENS = frozenset({"consent", "department", "narrative"})
 
 
 def wait_too_long(eta_s: int | None, max_wait_s: int) -> bool:

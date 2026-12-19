@@ -252,6 +252,10 @@ class InterpretCandidate(BaseModel):
     # Values of other items the same words state ("6 gündür" → onset_unit gun, onset_amount 6):
     # candidates too, applied only through POST /answers.
     related: list[RelatedValue] = Field(default_factory=list)
+    # Sim review r23 m6: the reading as the summary will show it once stored, when the same words state
+    # the derived values ("bi hafta oldu" → "1 hafta önce", never only "Birkaç hafta önce"): the booth's
+    # "Yani …, doğru mu?" reads this instead of ``label``. Absent when it is the label.
+    said_label: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ListReply(BaseModel):
@@ -494,6 +498,10 @@ class SessionState(BaseModel):
     # Items a reply mentioned, waiting for the batched check (not asked again).
     deferred: list[str] = []
     ai: AiStatus | None = None
+    # Sim review r23 C5 (staff only, Turkish): the AI cannot be reached (``ai_unavailable``) or its
+    # estimate is beyond the signed story time limit (``eta_over_story_cap``), so this intake runs on the
+    # rules. Null when the AI is ready or near, without AI consent, and after the story.
+    ai_notice: dict[str, Any] | None = None
     # The patient's live "collected information" panel (display only); null on RED.
     collected: Collected | None = None
     # The RED core (screen ``red_core``, owner instruction 2026-12-12): when it started, the seconds
@@ -783,6 +791,11 @@ class StaffSummary(BaseModel):
     story_text_tr: str = ""
     #: Sim review r18 m5: ``proxy`` when a parent wrote the story for the patient ("oğlum için yazıyorum").
     informant: Literal["patient", "proxy"] = "patient"
+    #: Sim review r23 C5: the AI in this session, from its own log: ``intake`` ``rules_only`` (the model
+    #: read no story turn and no reply) or ``ai``; the ``state`` and ``eta_s`` recorded with the last
+    #: story turn (``no_consent``: the patient did not allow it; null on logs from before the record);
+    #: ``notice_tr`` the staff line of a rules-only intake. Null before any story turn.
+    ai: dict[str, Any] | None = None
 
 
 class ConsentEntry(BaseModel):

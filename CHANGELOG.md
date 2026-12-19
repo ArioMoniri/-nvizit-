@@ -290,6 +290,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   a "no" with words to the gate shown as the told-list check is not the gate's "Hayır" (no `no` candidate
   from `/interpret`); the pain denial that skips the worst-severity follow-up also checks the words after it
   ("ağrım yok değil", "ağrım yok şu an …" are no denial); "Şu anda ağrı: Hayır" alone no longer skips it.
+- **Sim review r23, AI availability and staff view hygiene (C5, m6, m9).** A rules-only intake is now visible:
+  each story turn records the AI state the session saw (`narrative_submitted.ai_state`, `ai_eta_s`), the staff
+  summary has an `ai` block (`intake: rules_only|ai`, the recorded state, a staff line), and the session state
+  carries a staff `ai_notice` while a session is opened when the AI is unreachable or its estimate is beyond the
+  signed story time limit. The estimate for a cold GPU is the warm-up observed (the controller's new
+  `cold_start_s`, else what the API saw), no longer a fixed 510 s. Nothing starts or keeps the GPU running; no
+  schedule or spend changes. An onset candidate carries `said_label` ("1 hafta önce" for "bi hafta oldu") and
+  the booth shows it instead of the bucket. Staff text: a reply's words are shown once beside its note, a
+  relative's clause in a proxy session reads "Yakınının sözleri", a condition the list names is not stated
+  twice in the staff story, and the question count at the end check already holds the told facts shown there
+  and the values they state with them (the amount and unit of "3 gündür"). Known limit: the count assumes
+  every told fact is confirmed, so a rejected one lowers it on the summary. A reply word written with its
+  Turkish letters is not taken as repeated by a different word that only folds the same ("açıyor"/"acıyor").
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
