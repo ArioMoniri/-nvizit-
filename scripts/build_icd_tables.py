@@ -20,6 +20,11 @@ What a list leaves out is derived: the parent is the code before the dot when th
 leaf is a code no other row names as its parent, and the chapter follows the code's first characters.
 A map list has the columns ``icd10`` and ``icd11``, one link per row.
 
+``--source10`` / ``--source11`` name a source per table where the two lists come from different
+publishers. ``--attach FILE`` (repeatable) puts a file that has to travel with the tables into the
+directory (a licence, a notice, the URI list of a classification) and pins its sha256 in the manifest
+under ``attachments``; ``--check`` verifies those too.
+
 It prints counts and hashes only, never a title. Exit 2 on a bad row (file and line are named).
 """
 
@@ -28,6 +33,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -181,7 +187,7 @@ def build(args: argparse.Namespace) -> str:
             specs[system] = {
                 "file": spec["file"],
                 "edition": getattr(args, f"edition{system[3:]}"),
-                "source": args.source,
+                "source": getattr(args, f"source{system[3:]}") or args.source,
                 "sha256": spec["sha256"],
                 "rows": spec["rows"],
                 "symptom_chapters": SYMPTOM_CHAPTERS[system],
@@ -189,6 +195,18 @@ def build(args: argparse.Namespace) -> str:
         if links is not None:
             specs["map_10_11"] = _write(work / FILES["map_10_11"], MAP_COLUMNS, links)
         manifest["tables"] = specs
+        attached = []
+        for name in args.attach or []:
+            source = Path(name)
+            if source.name in {MANIFEST, *FILES.values()} or (work / source.name).exists():
+                raise BuildError(f"{source.name}: an attachment needs a name of its own")
+            try:
+                shutil.copyfile(source, work / source.name)
+            except OSError:
+                raise BuildError(f"{source.name}: cannot be read") from None
+            attached.append({"file": source.name, "sha256": icd_tables.sha256_file(work / source.name)})
+        if attached:
+            manifest["attachments"] = attached
         (work / MANIFEST).write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
@@ -198,13 +216,25 @@ def build(args: argparse.Namespace) -> str:
     return report(out)
 
 
+def attachments(directory: Path) -> int:
+    """How many attached files the manifest names; raises when one is missing or was changed."""
+    listed = json.loads((directory / MANIFEST).read_text(encoding="utf-8")).get("attachments", [])
+    for item in listed:
+        path = directory / Path(str(item["file"])).name
+        if not path.is_file() or icd_tables.sha256_file(path) != item["sha256"]:
+            raise BuildError(f"{path.name}: the attachment is missing or not the one the manifest names")
+    return len(listed)
+
+
 def report(directory: Path) -> str:
     tables = icd_tables.load(directory)
+    attached = attachments(directory)
     links = sum(len(targets) for _, targets in tables.map_items())
     return (
         f"icd10: {tables.rows('icd10')} codes ({tables.editions['icd10']})\n"
         f"icd11: {tables.rows('icd11')} codes ({tables.editions['icd11']})\n"
-        f"map: {links} links\nsynthetic: {str(tables.synthetic).lower()}\nmanifest sha256: {tables.digest}"
+        f"map: {links} links\nattachments: {attached}\n"
+        f"synthetic: {str(tables.synthetic).lower()}\nmanifest sha256: {tables.digest}"
     )
 
 
@@ -220,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--edition10", help="the ICD-10 edition as the manifest and every stored row name it")
     p.add_argument("--edition11", help="the ICD-11 release")
     p.add_argument("--source", help="who supplied the lists and under which licence")
+    p.add_argument("--source10", help="the same for the ICD-10 list alone (in place of --source)")
+    p.add_argument("--source11", help="the same for the ICD-11 list alone (in place of --source)")
+    p.add_argument("--attach", action="append", metavar="FILE", help="a file that travels with the tables")
     p.add_argument("--synthetic", action="store_true", help="mark as test data (never shown to a doctor)")
     p.add_argument("--out", help="the table directory to write")
     args = p.parse_args(argv)
@@ -227,7 +260,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.check:
             print(report(Path(args.check)))
             return 0
-        needed = ("icd10", "icd11", "edition10", "edition11", "source", "out")
+        needed = ["icd10", "icd11", "edition10", "edition11", "out"]
+        needed += [] if args.source else ["source10", "source11"]
         if missing := [name for name in needed if not getattr(args, name)]:
             p.error("missing: " + ", ".join("--" + name for name in missing))
         print(build(args))
