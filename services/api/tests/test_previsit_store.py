@@ -13,8 +13,10 @@ import hashlib
 import io
 import logging
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
@@ -22,10 +24,11 @@ from onvizit_devtools.identities import IdentityGenerator, SyntheticCase
 
 from onvizit_api import audit, checkpoints, cli, eventstore
 from onvizit_api import previsit_store as store
-from onvizit_api.config import Settings
-from onvizit_api.db import make_engine, make_sessionmaker
+from onvizit_api.config import Settings, get_settings
+from onvizit_api.db import make_engine, make_sessionmaker, upgrade_head
 from onvizit_api.models import ResearchRecord
 from onvizit_api.storage import FilesystemStorage
+from tests.conftest import ADMIN_DSN
 
 pytestmark = pytest.mark.integration
 
@@ -830,6 +833,76 @@ def test_previsit_erase_command_reads_the_tc_from_standard_input(
     # the number is never an argument: it would stay in the shell history and the process list
     with pytest.raises(SystemExit):
         _cli(db_url, "previsit", "erase", "--actor", "op-test", "--tc", case.person.tc)
+
+
+@pytest.fixture
+def scratch_install() -> Iterator[tuple[str, str, str, str]]:
+    """A database made the way the pod's is (owner decision 67): empty, and owned by a login that is no
+    superuser and may create neither roles nor databases. Our migrations create every object in it.
+    Gives the owner's two addresses (SQLAlchemy, plain) and those of a second login that holds every
+    table privilege but owns nothing."""
+    tag = uuid.uuid4().hex[:12]
+    owner, other, name = f"onvizit_own_{tag}", f"onvizit_oth_{tag}", f"onvizit_s_{tag}"
+    word = uuid.uuid4().hex  # made up for this run; never a real login
+    at = urlsplit(ADMIN_DSN)
+    host = f"{at.hostname}:{at.port or 5432}"
+
+    def plain(role: str) -> str:
+        return f"postgresql://{role}:{word}@{host}/{name}"
+
+    def sa(role: str) -> str:
+        return plain(role).replace("postgresql://", "postgresql+asyncpg://", 1)
+
+    limits = "LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB"
+    for role in (owner, other):
+        asyncio.run(_execute(ADMIN_DSN, f"CREATE ROLE {role} {limits} PASSWORD '{word}'"))
+    asyncio.run(_execute(ADMIN_DSN, f"CREATE DATABASE {name} OWNER {owner}"))
+    try:
+        upgrade_head(sa(owner))
+        asyncio.run(_execute(plain(owner), f"GRANT ALL ON ALL TABLES IN SCHEMA public TO {other}"))
+        yield sa(owner), plain(owner), sa(other), plain(other)
+    finally:
+        asyncio.run(_execute(ADMIN_DSN, f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        for role in (other, owner):
+            asyncio.run(_execute(ADMIN_DSN, f"DROP ROLE IF EXISTS {role}"))
+
+
+def test_erase_passes_its_owner_check_on_a_from_scratch_install(
+    scratch_install, storage, capsys, monkeypatch
+):
+    """Owner decision 67: we create the database objects, so our login owns the tables and the erase
+    command needs no superuser and no database administrator. A login that only holds privileges is
+    refused and changes nothing."""
+    owner_url, owner_dsn, other_url, other_dsn = scratch_install
+    ours = "SELECT tableowner = current_user AS ours FROM pg_tables WHERE schemaname = 'public'"
+    tables = asyncio.run(_fetch(owner_dsn, ours))
+    assert len(tables) > 10 and all(t["ours"] for t in tables)
+    assert asyncio.run(_fetch(owner_dsn, "SELECT rolsuper FROM pg_roles WHERE rolname = current_user")) == [
+        (False,)
+    ]
+
+    case = _case()
+    _seed(owner_url, owner_dsn, storage, case)
+    monkeypatch.setenv("ONVIZIT_STORAGE_ROOT", str(storage.root))
+    monkeypatch.setenv("ONVIZIT_STORAGE_BACKEND", "filesystem")
+    monkeypatch.setenv("ONVIZIT_STORAGE_ENCRYPT", "false")
+    get_settings.cache_clear()  # another test's storage folder must not be the one that is emptied
+    needles = [case.person.tc, case.person.last_name, PHRASE, STORY]
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(case.person.tc + "\n"))
+    assert _cli(other_url, "previsit", "erase", "--actor", "op-test") == 2
+    assert "refused: erasure must run as the owner of the pre-visit tables" in capsys.readouterr().err
+    assert asyncio.run(_inventory(other_dsn, storage.root, needles))  # nothing was changed
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(case.person.tc + "\n"))
+    assert _cli(owner_url, "previsit", "erase", "--actor", "op-test") == 0
+    done = capsys.readouterr().out
+    assert "pre-visits erased: 2" in done and "research files deleted: 2" in done
+    assert asyncio.run(_inventory(owner_dsn, storage.root, needles)) == []
+    # the history is append-only again once the command has ended
+    with pytest.raises(asyncpg.PostgresError):
+        asyncio.run(_execute(owner_dsn, "DELETE FROM previsit_revision"))
+    get_settings.cache_clear()
 
 
 def test_previsit_retention_command_does_nothing_while_the_setting_is_unset(

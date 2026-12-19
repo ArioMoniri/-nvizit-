@@ -344,7 +344,7 @@
       ],
       "minimum": 1,
       "maximum": 3650,
-      "default": null
+      "default": 3650
     },
     "mascot.enabled": {
       "type": "boolean",

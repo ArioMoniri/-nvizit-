@@ -28,7 +28,7 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import config, keys, processes, verify
+from onvizit_ctl import config, keys, libc, processes, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
@@ -177,6 +177,56 @@ def check_database(cfg: Bootstrap, password: str, timeout: float) -> Check:
     return _check("database", "ok", "reachable", revision=found)
 
 
+#: Every table of ours, and apart from them the pre-visit tables: erasing one person
+#: (``onvizit-admin previsit erase``) needs the owner's rights on those.
+_OWNER_SQL = """
+SELECT count(*) AS tables,
+       count(*) FILTER (WHERE tableowner <> current_user) AS not_owned,
+       count(*) FILTER (WHERE tablename LIKE 'previsit\\_%') AS previsit,
+       count(*) FILTER (
+         WHERE tablename LIKE 'previsit\\_%' AND tableowner <> current_user
+       ) AS previsit_not_owned
+  FROM pg_tables
+ WHERE schemaname = ANY (current_schemas(false))
+"""
+
+
+def check_table_owner(cfg: Bootstrap, password: str, timeout: float) -> Check:
+    """Whether the login this pod runs as owns the tables. We create every database object ourselves
+    (owner decision 67), so it does on a pod installed from scratch; erasing one person needs it."""
+    name = "database.owner"
+    driver = _load_driver()
+    if driver is None:
+        return _check(name, "skipped", "driver_missing", required=False)
+
+    async def counts() -> Any:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetchrow(_OWNER_SQL, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        row = asyncio.run(counts())
+    except (OSError, TimeoutError, driver.PostgresError, driver.InterfaceError):
+        # The database check says why; this one has nothing to add.
+        return _check(name, "skipped", "unreachable", required=False)
+    if not row["previsit"]:
+        return _check(name, "skipped", "not_migrated", required=False)
+    detail = {"tables": int(row["tables"]), "not_owned": int(row["not_owned"])}
+    if row["previsit_not_owned"]:
+        return _check(name, "fail", "not_table_owner", **detail)
+    if row["not_owned"]:
+        return _check(name, "warn", "other_owner", **detail)
+    return _check(name, "ok", "owns_tables", **detail)
+
+
+def check_libc() -> Check:
+    """The pod's C library against what the installed wheels were built for (:mod:`onvizit_ctl.libc`)."""
+    verdict = libc.check()
+    return _check("libc", verdict.status, verdict.code, **verdict.detail())
+
+
 def check_tls(cfg: Bootstrap) -> Check:
     if cfg.scheme != "https":
         return _check("tls", "skipped", "plain_http", required=False)
@@ -228,12 +278,13 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     if database:
         password = secrets.get("ONVIZIT_DATABASE_PASSWORD", "")
         checks.append(_timed(partial(check_database, cfg, password, timeout)))
+        checks.append(_timed(partial(check_table_owner, cfg, password, timeout)))
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
     for name, endpoint in config.endpoints(cfg).items():
         probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
         checks.append(_timed(probe))
-    checks += [_timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
+    checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,
