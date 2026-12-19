@@ -7,7 +7,7 @@ Checked on 2026-12-19. This is a reading of the published licence texts, not leg
 | ICD-11 codes, Turkish and English titles, URIs | WHO, ICD-11 MMS release 2026-01, Turkish file | **Yes**: `who-icd11-mms-2026-01/` | nothing to fetch |
 | ICD-10 codes with Turkish titles | the national list of the Ministry of Health coding reference server | **No** | the hospital supplies its export |
 | ICD-10 to ICD-11 map | WHO, mapping tables 2026-01 | **No** | fetched from WHO, sha256 pinned |
-| Which codes ask for a side | this project's derivation (`side/`) | **Yes**: codes, tier and counts only | nothing to fetch |
+| Which codes ask for a side | this project's derivation (`side/`), not reviewed by a clinician | **Yes**: codes, tier and counts only | not applied unless `--side-tiers` is given |
 
 `knowledge/codes/icd10.tsv`, `icd11.tsv`, `map_10_11.tsv` and `MANIFEST.json` are still the small synthetic
 fixture the tests use. A real table directory is built outside the repository and the service is pointed at it
@@ -32,6 +32,9 @@ uv run python scripts/build_icd_tables.py --check <table directory>
   is not the reviewed one.
 - Without `--icd10-permission` the tables are marked test-only (`"synthetic": true`): the service will not
   show them to a doctor and `can_enable` stays false.
+- Without `--side-tiers` no code asks for a side. `--side-tiers A --side-review "<where the clinician's review
+  of the side list is on record>"` applies the marks; with a tier and no `--side-review` the tables are marked
+  test-only as well, and the manifest's ICD-10 `source` says which tiers were applied and under which review.
 - An export in the Windows Turkish code page: add `--encoding cp1254`. An old `.xls` file: save it as `.xlsx`.
 - The command prints row counts, the map coverage and hashes, never a title. The manifest it writes follows
   `MANIFEST.template.json`.
@@ -107,9 +110,14 @@ code listed twice with different titles stops the import and names the line.
 
 See `side/NOTICE.md`. The side is a separate field next to the code (Sağ / Sol / İki taraflı), never a code
 suffix. In ICD-11 the matching extension codes are XK9K (Sağ), XK8G (Sol), XK9J (İki taraflı) and XK70 (Tek
-taraflı, belirtilmemiş); they are extension codes and are not in the stem-code list. In a built table an
-ICD-10 code asks for a side when its category is in tier A; an ICD-11 code does when every ICD-10 code the map
-links to it (or to its whole four-character category) does. Both rules are additions of this project.
+taraflı, belirtilmemiş); they are extension codes and are not in the stem-code list.
+
+No mark is applied by default. The list is a count over the US modification laid on whole WHO categories and
+no clinician has reviewed it; a table built with tier A marks codes that have no side (examples in
+`side/NOTICE.md`), and the lane holds a code back when it asks for a side and none is known. When
+`--side-tiers` is given, an ICD-10 code asks for a side when its category is in a named tier; an ICD-11 code
+does when every ICD-10 code the map links to it (or to its whole four-character category) does. Both rules
+are additions of this project. Tables with marks stay test-only until `--side-review` records the review.
 
 ## Measured on 2026-12-19 (ICD-10 side: an unlicensed test booklet, used for the importer test only)
 
@@ -118,7 +126,7 @@ links to it (or to its whole four-character category) does. Both rules are addit
 - Map: 12,301 coded rows; 10,774 links kept; 95.1 % of the ICD-10 test list has a link. Not kept: 1,040 rows
   whose ICD-10 code the test list does not hold, 78 without an ICD-11 code, 406 joined targets, 3 extension-code
   targets.
-- Side: 1,613 ICD-10 codes and 1,962 ICD-11 codes ask for one (tier A).
+- Side: with `--side-tiers A`, 1,613 ICD-10 codes and 1,962 ICD-11 codes ask for one; with the default, none.
 - Eval set (`evals/datasets/icd_tr.yaml`): every code it names exists in these tables. Scripted on the real
   tables, 8 of 10 cases store what the set expects and no forbidden code is stored. Two differ because the
   scripted seat titles were written for the synthetic titles: `icd-abdomen-04` (MD81.4) and `icd-knee-07`
@@ -129,7 +137,8 @@ links to it (or to its whole four-character category) does. Both rules are addit
 
 1. The two ICD-10 permissions above are on record and named in `--icd10-permission`.
 2. A decision on the map: fetch per installation (as now) or WHO's written confirmation to bundle.
-3. A clinician has reviewed the side list (tier A marks hold a suggestion back when no side is known).
+3. Side marks stay off, or a clinician has reviewed the side list and the review is named in `--side-review`
+   (a mark holds a suggestion back when no side is known).
 4. The stored suggestion carries the ICD-11 URI next to code and title (section 1.2.3 quoted above). The
    block of the contract has code and title only today; `icd11_uri.tsv` holds the URIs for that change.
 5. The WHO citation and the licence link are shown where ICD-11 codes are shown; no WHO emblem.

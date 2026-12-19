@@ -556,7 +556,16 @@ def cmd_tables(args: argparse.Namespace) -> None:
         links, counts_map = map_links(Path(map_path), codes10, codes11)
     side11 = side_by_map(links or [], side10, codes11)
     permission = (args.icd10_permission or "").strip()
+    review = (args.side_review or "").strip()
+    if review and not args.side_tiers:
+        raise SourceError("--side-review names a review of side marks, but --side-tiers asks for none")
+    # Side marks hold a suggestion back, so they count as real only with a clinician's review on record.
+    unreviewed = bool(args.side_tiers) and not review
     source10 = args.source10 + (f"; permission: {permission}" if permission else "; no permission on record")
+    if args.side_tiers:
+        source10 += f"; side marks: tiers {args.side_tiers}, " + (
+            f"clinician review: {review}" if review else "no clinician review on record"
+        )
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         _write(
@@ -587,7 +596,7 @@ def cmd_tables(args: argparse.Namespace) -> None:
             for name in ("NOTICE.md", "icd11-license.pdf"):
                 shutil.copyfile(WHO11 / name, work / name)
                 command += ["--attach", str(work / name)]
-        if not permission:
+        if not permission or unreviewed:
             command.append("--synthetic")
         done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
     if done.returncode != 0:
@@ -605,6 +614,11 @@ def cmd_tables(args: argparse.Namespace) -> None:
         print(
             "marked test-only: no --icd10-permission was given, so the service will not show these "
             "tables to a doctor"
+        )
+    if unreviewed:
+        print(
+            "marked test-only: side marks were applied without --side-review, so the service will not "
+            "show these tables to a doctor"
         )
 
 
@@ -657,7 +671,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--download-map", metavar="DIR", help="fetch the reviewed mapping.zip under DIR")
     s.add_argument("--side", default=str(SIDE), help="the side list (the committed one by default)")
     s.add_argument(
-        "--side-tiers", default="A", choices=("A", "AB", ""), help="tiers that ask for a side ('' for none)"
+        "--side-tiers",
+        default="",
+        choices=("A", "AB", ""),
+        help="tiers of the side list that ask for a side; none by default, because the list is an "
+        "unreviewed derivation and a mark holds a suggestion back when no side is known",
+    )
+    s.add_argument(
+        "--side-review",
+        help="where the clinician's review of the side list is on record; side marks applied without "
+        "it leave the tables test-only",
     )
     s.add_argument("--out", required=True, help="the table directory to write")
     s.set_defaults(run=cmd_tables)

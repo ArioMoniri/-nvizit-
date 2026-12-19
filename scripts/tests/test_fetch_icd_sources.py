@@ -320,9 +320,41 @@ def test_one_command_builds_a_directory_the_service_loads(made_up, tmp_path):
     assert "Uydurma" not in done.stdout and "Made-up" not in done.stdout
 
 
+def test_no_code_asks_for_a_side_unless_a_tier_is_named(made_up, tmp_path):
+    out = tmp_path / "tables"
+    done = tables(made_up, out, "--icd10-permission", "letter of 2099-01-01, on file")
+    assert done.returncode == 0 and "(tiers none)" in done.stdout
+    loaded = icd_tables.load(out)
+    assert not any(e.needs_side for s in icd_tables.SYSTEMS for e in loaded.entries(s))
+    assert loaded.synthetic is False
+    manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert "side marks" not in manifest["tables"]["icd10"]["source"]
+
+
+def test_side_marks_without_a_recorded_review_leave_the_tables_test_only(made_up, tmp_path):
+    permission = ("--icd10-permission", "letter of 2099-01-01, on file")
+    out = tmp_path / "tables"
+    done = tables(made_up, out, *permission, "--side-tiers", "A")
+    assert done.returncode == 0 and "without --side-review" in done.stdout
+    loaded = icd_tables.load(out)
+    assert loaded.lookup("icd10", "M17").needs_side and loaded.synthetic is True
+    manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert manifest["tables"]["icd10"]["source"].endswith("tiers A, no clinician review on record")
+    reviewed = tmp_path / "reviewed"
+    done = tables(made_up, reviewed, *permission, "--side-tiers", "A", "--side-review", "minutes 2099-02")
+    assert done.returncode == 0 and "without --side-review" not in done.stdout
+    loaded = icd_tables.load(reviewed)
+    assert loaded.lookup("icd10", "M17").needs_side and loaded.synthetic is False
+    manifest = json.loads((reviewed / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert manifest["tables"]["icd10"]["source"].endswith("tiers A, clinician review: minutes 2099-02")
+    # A review named for marks that are not applied is a mistake, not a silent no-op.
+    done = tables(made_up, tmp_path / "odd", *permission, "--side-review", "minutes 2099-02")
+    assert done.returncode == 2 and "--side-tiers" in done.stderr
+
+
 def test_a_side_is_asked_for_the_tier_a_categories_and_what_the_map_links_to_them(made_up, tmp_path):
     out = tmp_path / "tables"
-    assert tables(made_up, out).returncode == 0
+    assert tables(made_up, out, "--side-tiers", "A").returncode == 0
     loaded = icd_tables.load(out)
     assert loaded.lookup("icd10", "M17").needs_side and loaded.lookup("icd10", "M17.9").needs_side
     assert not loaded.lookup("icd10", "R10.4").needs_side  # tier B is offered, not asked
@@ -372,7 +404,7 @@ def test_without_a_map_the_tables_build_and_nothing_is_fetched(made_up, tmp_path
         "tables", "--icd10", made_up["icd10"], "--columns10", "code=ICD KODU,title_tr=TANI",
         "--edition10", "Deneme 10", "--source10", "made up for a test",
         "--icd11", made_up["icd11"], "--source11", "made up for a test",
-        "--side", made_up["side"], "--out", out,
+        "--side", made_up["side"], "--side-tiers", "A", "--out", out,
     )  # fmt: skip
     assert done.returncode == 0 and "map: none" in done.stdout
     loaded = icd_tables.load(out)
