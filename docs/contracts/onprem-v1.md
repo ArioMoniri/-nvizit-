@@ -837,8 +837,8 @@ and the database connection are needed before the table can be read.
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
 | `colleague.name` | string | ≤ 40 chars, no line break; empty = not named yet | `""` | Settings › Host and colleague | live |
 | `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
-| `colleague.handover_line` | string | 1–200 chars, one line | `"Ekip arkadaşımın bir sorusu var."` | Settings › Host and colleague | live |
-| `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler. Kaldığımız yerden devam edelim."` | Settings › Host and colleague | live |
+| `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
+| `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
@@ -940,8 +940,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   ],
   "colleague.name": "",
   "colleague.mode": "voice_only",
-  "colleague.handover_line": "Ekip arkadaşımın bir sorusu var.",
-  "colleague.return_line": "Teşekkürler. Kaldığımız yerden devam edelim.",
+  "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
+  "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,
   "pen_sound.enabled": true,
   "pen_sound.volume": 0.15

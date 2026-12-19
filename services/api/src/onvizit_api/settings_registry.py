@@ -672,7 +672,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Ekip arkadaşımın bir sorusu var.",
+            "default": "Meslektaşımın size bir sorusu var.",
         },
     ),
     _spec(
@@ -687,7 +687,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Teşekkürler. Kaldığımız yerden devam edelim.",
+            "default": "Teşekkürler, not aldım. Devam edelim.",
         },
     ),
     _spec(
