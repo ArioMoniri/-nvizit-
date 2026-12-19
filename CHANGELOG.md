@@ -61,6 +61,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
+  ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax
+  Teknoloji) on the clinical owner's instruction (docs/review/clinical-signoff-r19-2026-12-18.md,
+  content/packs/SIGNOFF.md). A T2 input that would complete a half-armed RED rule is asked first too, and a failing
+  reliever opens the asthma-control questions (the night waking and reliever uses come next). An uncontrolled colic
+  in uroloji (worst pain 8 or more with nausea or vomiting) is YELLOW with the staff line "Kontrolsüz kolik ağrısı:
+  erken analjezi/antiemetik"; dahiliye has the staff line "Ateş + bilinç değişikliği: sepsis/İYE açısından
+  değerlendirin". Decision tables: uroloji stone cues, dahiliye dialect confusion cues ("sacmaliyo", "tanimiyo",
+  story only), ortopedi `aggravating_activity` / `daily_limits` cover each other. The kardiyoloji RED core asks the
+  signed radiation and nausea items after age and sex. Sided ankle aliases of the foot sites; the staff story says
+  "Geçirilmiş kalp krizi.". New item field `text_proxy_tr`: the signed third-person wordings (en/ar/ru translated)
+  for a relative who types, not yet shown. Items 6, 7 and 8 partly built, 10 (the fall-premised question) not
+  built. No RED or YELLOW rule was lowered or removed. No new spoken text is in use, so no clip is due.
+
 - **Pack revision 18 (owner-approved, 2026-12-16).** The 9 items drafted from the simulation review of round 21
   ("Approve all 9"; item 6 decided as "3 options"), signed by roles only (the clinician and Vivax Teknoloji) on the
   clinical owner's instruction (docs/review/clinical-signoff-r18-2026-12-16.md, content/packs/SIGNOFF.md). Passing
@@ -125,6 +139,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `E2E_WEBKIT=1`). The cause was found in the code, not reproduced: in headless Chromium and WebKit the
   shape test passes before the change as well as after it, so this is a hardening and the defect stays open
   until it is checked on the booth's own screen (or a photo of it shows what is drawn).
+- **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
+  denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
+  because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
+  dialect confusion cues of revision 19.
+
 - **Sim review r22, cue matching and story reader (rules only):** the decision tables' alert, hypothesis and
   cover cues are matched on the folded text and on its written form (`normalise_tr`), each cue also in its
   spoken forms ("sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo", "kaybed" → "kaybettim"); deny

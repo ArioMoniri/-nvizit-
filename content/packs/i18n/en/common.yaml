@@ -1,11 +1,11 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: f8fa14426c45cdf24bbb1d4231b255ee31236857ba035ee06acea516b8efcfb6
+source_sha256: 9aa0b20e6a6c8ca77204e27f631215f2908a6a5ba43b37e65e34a84af33bab78
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 sections:
   complaint: Your main concern
   pain: Your pain
@@ -57,10 +57,12 @@ items:
   age_years:
     label: Age
     text: How old are you?
+    proxy: "How old is the patient?"
     unit: years
   sex:
     label: Sex
     text: What is your sex?
+    proxy: "What is the patient's sex?"
     options:
       kadin: Female
       erkek: Male
@@ -68,21 +70,26 @@ items:
   pregnancy:
     label: Possible pregnancy
     text: Is there any chance you are pregnant right now?
+    proxy: "Is there any chance the patient is pregnant right now?"
     help: We ask this so that any tests are safe for you.
   allergies:
     label: Allergy
     text: Are you allergic to any medicine, food or anything else?
+    proxy: "Is the patient allergic to any medicine, food or anything else?"
     clarify: Has a medicine or food ever given you itching, a rash or trouble breathing?
   allergy_list:
     label: Allergies
     text: What are you allergic to? You can say or type whatever comes to mind.
+    proxy: "What is the patient allergic to? You can say or type whatever comes to mind."
   current_medicines:
     label: Regular medicine
     text: Do you take any medicine every day or regularly?
+    proxy: "Does the patient take any medicine every day or regularly?"
     clarify: Is there a medicine you take every day or often?
   medicine_list:
     label: Medicines taken
     text: Which medicines do you take? Just tell us the ones you remember.
+    proxy: "Which medicines does the patient take? Just tell us the ones you remember."
     help: If you have the box with you, you can read the name from it.
   severe_bleeding:
     label: Bleeding that does not stop
@@ -166,6 +173,7 @@ items:
   chronic_illness:
     label: Known long-term condition
     text: Do you have a long-term health problem that a doctor has told you about before?
+    proxy: "Does the patient have a long-term health problem that a doctor has told them about before?"
   chronic_illness_list:
     label: Long-term conditions
     text: Could you tell us what these health problems are called? What you remember is enough.

@@ -6,10 +6,13 @@
 # longer helps, or one used every two hours or more often, is YELLOW with a staff line (item 7).
 # Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21 C3): a reliever that no longer
 # helps is RED with night waking or with use every two hours or more often (item 3); the YELLOW stays.
+# Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C3): a reliever that no longer
+# helps opens the asthma-control questions too, so the night waking and the reliever uses that complete the
+# RED rule are asked next (item 1).
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.7"
+version: "0.1.8"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -185,6 +188,8 @@ triggers:
       any:
         - {item: wheeze, eq: "yes"}
         - {item: chest_tightness, eq: "yes"}
+        # Pack revision 19 (sign-off item 1, sim review r22 C3): a failing reliever told and confirmed.
+        - {item: reliever_failing, eq: "yes"}
     activate_modules: [asthma_control]
   - id: t_cough
     when: {item: cough_present, eq: "yes"}

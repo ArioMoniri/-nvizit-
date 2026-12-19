@@ -1,11 +1,11 @@
-# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of ortopedi.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ortopedi
 language: ar
-source_sha256: c642e680f287dfe6ba8c0082f6290de1cfb29d8aad5cee656a4234aa70e25e62
+source_sha256: c2a17b2bea051b17f4e06bd1af867d960e9b176ead8cce5608f46d19f455a519
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: جراحة العظام والكسور
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -122,6 +122,7 @@ items:
   fall_head_strike:
     label: ارتطام الرأس عند السقوط أو الارتطام
     text: عند السقوط أو الارتطام، هل ارتطم رأسكم بشيء؟
+    proxy: "عند السقوط أو الارتطام، هل ارتطم رأس المريض بشيء؟"
   fall_fainted:
     label: إغماء أو دوخة قبل السقوط
     text: قبل السقوط مباشرة، هل أُغمي عليكم، أو شعرتم بدوخة؟
@@ -140,18 +141,23 @@ items:
   head_injury_loc:
     label: "الإغماء عند الضربة على الرأس"
     text: "عندما ضُرب رأسكم، هل أُغمي عليكم ولو لوقت قصير؟"
+    proxy: "عندما ضُرب رأس المريض، هل أُغمي عليه ولو لوقت قصير؟"
   head_injury_drowsy:
     label: "نعاس شديد أو تشوّش بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل شعرتم بنعاس شديد أو تشوّش؟"
+    proxy: "بعد أن ضُرب رأس المريض، هل ظهر عليه نعاس شديد أو تشوّش؟"
   head_injury_vomiting:
     label: "التقيؤ بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل تقيأتم؟"
+    proxy: "بعد أن ضُرب رأس المريض، هل تقيأ؟"
   head_injury_headache:
     label: "صداع بعد الضربة على الرأس"
     text: "بعد أن ضُرب رأسكم، هل أصابكم صداع؟"
+    proxy: "بعد أن ضُرب رأس المريض، هل أصابه صداع؟"
   head_injury_hours:
     label: "الوقت منذ الضربة على الرأس (بالساعات)"
     text: "منذ كم ساعة تقريبًا ضُرب رأسكم؟"
+    proxy: "منذ كم ساعة تقريبًا ضُرب رأس المريض؟"
     unit: "ساعة"
 red_scripts:
   s_red_ortho: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

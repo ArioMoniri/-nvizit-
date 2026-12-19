@@ -55,7 +55,13 @@ RED_CORE_SLOTS: tuple[tuple[str, ...], ...] = (
 #: age and sex: in gastroenteroloji the signed orthostatic item (fainting, or feeling faint on standing,
 #: ``abd_faint``), a red flag asked with its signed text, once its module is open (a confirmed abdominal
 #: pain; there is no orthostatic item outside it).
-RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {"gastroenteroloji": (("abd_faint",),)}
+#: Pack revision 19 (sign-off item 12, sim review r22 C16): in kardiyoloji the signed radiation
+#: (``cp_radiation``) and nausea (``cp_nausea``) items of the chest pain, once their modules are open (a
+#: confirmed chest pain), so the ACS detail reaches the staff while they come.
+RED_CORE_DEPARTMENT_SLOTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "gastroenteroloji": (("abd_faint",),),
+    "kardiyoloji": (("cp_radiation",), ("cp_nausea",)),
+}
 #: Sim review r12 M8: list slots passed over while the patient's own words already name the list (a
 #: pending told fact, e.g. "penisilin var" to the allergy yes/no): the told list goes to staff unconfirmed
 #: ("Hasta anlattı (doğrulanmadı)") and the core question goes to the next slot. Copied into

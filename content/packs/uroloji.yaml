@@ -7,10 +7,13 @@
 # rule (item 8).
 # Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21 C12): a staff-only "Doktor
 # dikkatine" line for a fever with chills and flank pain (item 4).
+# Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C9): an uncontrolled colic
+# (worst pain 8 or more with nausea or vomiting) is YELLOW with a staff line (item 2, owner decision
+# "YELLOW + staff line"); the third-person wording of the confusion question (item 7, not yet shown).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.6"
+version: "0.1.7"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -86,6 +89,8 @@ items:
     section: warning_signs
     label_tr: "Ateşle kafa karışıklığı ya da aşırı uyku hâli"
     text_tr: "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
+    # Pack revision 19 (sign-off item 7): the wording for a relative who types; signed, not yet shown.
+    text_proxy_tr: "Hastada ateşle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
   - id: uro_faint_standing
     kind: yes_no
     tier: T0
@@ -178,6 +183,15 @@ yellow_rules:
             - {item: pain_sites, contains: sag_yan}
             - {item: pain_sites, contains: sol_yan}
             - {item: abd_location, contains: yan_bel}
+  # Pack revision 19 (sign-off item 2, sim review r22 C9; owner decision "YELLOW + staff line"): the
+  # worst pain (the told peak or the asked worst severity) 8 or more with nausea or vomiting.
+  - id: y_uncontrolled_colic
+    when:
+      all:
+        - any:
+            - {item: severity_peak, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+            - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+        - {item: uro_nausea, eq: "yes"}
   - id: y_red_flag_unknown
     when:
       any:
@@ -211,3 +225,13 @@ staff_lines:
             - {item: pain_sites, contains: sol_yan}
             - {item: abd_location, contains: yan_bel}
     line_tr: "Sepsis şüphesi: ateş + titreme + yan ağrısı"
+  # Pack revision 19 (sign-off item 2, sim review r22 C9; owner decision "YELLOW + staff line"): with
+  # y_uncontrolled_colic.
+  - id: d_uncontrolled_colic
+    when:
+      all:
+        - any:
+            - {item: severity_peak, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+            - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
+        - {item: uro_nausea, eq: "yes"}
+    line_tr: "Kontrolsüz kolik ağrısı: erken analjezi/antiemetik"

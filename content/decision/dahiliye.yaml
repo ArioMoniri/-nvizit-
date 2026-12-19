@@ -21,10 +21,13 @@
 # ("kafası karışık", "tanımıyor", "bilinci bulanık", "saçmalıyor") → `drowsy_confused` (story only, new
 # field `reader: false`: the reply reader of the red flag is unchanged). No prior,
 # likelihood, deny cue or dedupe rule changed.
+# 0.1.6 (2026-12-18, pack revision 19, sign-off item 5, sim review r22 C1): the dialect forms "saçmalıyo" and
+# "tanımıyo" of the confusion cues (story only, like the row they join). No prior, likelihood, deny cue or
+# dedupe rule changed.
 department: dahiliye
-version: "0.1.5"
+version: "0.1.6"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-18", revision: 19}
 sources:
   - "NICE CG184 Gastro-oesophageal reflux disease and dyspepsia in adults"
   - "ACG 2016 Clinical Guideline: Acute Diarrheal Infections in Adults"
@@ -75,7 +78,8 @@ alerts:
     items: [severe_bleeding]
   # Pack revision 17 (sign-off item 6, sim review r20 C7): confusion told by the patient or a relative. Story
   # only (`reader: false`): the reply reader of the red flag keeps its signed reading.
-  - cues: ["kafasi karisik", "tanimiyor", "bilinci bulanik", "sacmaliyor"]
+  # Pack revision 19 (sign-off item 5, sim review r22 C1): the dialect forms "sacmaliyo", "tanimiyo".
+  - cues: ["kafasi karisik", "tanimiyor", "bilinci bulanik", "sacmaliyor", "sacmaliyo", "tanimiyo"]
     items: [drowsy_confused]
     reader: false
 # Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).

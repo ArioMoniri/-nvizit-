@@ -1,11 +1,11 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: b7bb8c8da205a4f2f152d6b2c188a0bcbe8bc5ce977954365073e9df0ede712d
+source_sha256: add25e18f27a96155031dffcb8a494fdcf770ad17e301530e2eaf6f822de27cc
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: الأمراض الباطنية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -74,6 +74,7 @@ items:
   drowsy_confused:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
+    proxy: "هل ظهر على المريض في الأيام الأخيرة نعاس شديد أو تشوّش في التفكير؟"
     simple: في الأيام الأخيرة، هل كنتم نعسانين جدًا، أو اختلط عليكم ما تفعلونه أو أين أنتم؟
     clarify: هل تشعرون بالتشوش، أو تجدون صعوبة كبيرة في البقاء مستيقظين؟
   dka_vomiting:
@@ -95,6 +96,7 @@ items:
   chronic_conditions:
     label: حالات صحية سابقة
     text: أيٌّ من هذه قيل لكم سابقًا إنها لديكم؟ يمكنكم اختيار أكثر من واحد.
+    proxy: "أيٌّ من هذه قيل للمريض سابقًا إنها لديه؟ يمكنكم اختيار أكثر من واحد."
     options:
       diabetes: داء السكري
       hypertension: ارتفاع ضغط الدم

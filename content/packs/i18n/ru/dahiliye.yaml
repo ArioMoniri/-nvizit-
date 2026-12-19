@@ -1,11 +1,11 @@
-# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of dahiliye.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
+# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: b7bb8c8da205a4f2f152d6b2c188a0bcbe8bc5ce977954365073e9df0ede712d
+source_sha256: add25e18f27a96155031dffcb8a494fdcf770ad17e301530e2eaf6f822de27cc
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Терапия (внутренние болезни)
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -74,6 +74,7 @@ items:
   drowsy_confused:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
+    proxy: "В последние дни у пациента была сильная сонливость или спутанность мыслей?"
     simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
     clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:
@@ -95,6 +96,7 @@ items:
   chronic_conditions:
     label: Прежние проблемы со здоровьем
     text: О чём из этого Вам уже говорили раньше? Можно выбрать несколько вариантов.
+    proxy: "О чём из этого пациенту уже говорили раньше? Можно выбрать несколько вариантов."
     options:
       diabetes: Сахарный диабет
       hypertension: Повышенное давление
