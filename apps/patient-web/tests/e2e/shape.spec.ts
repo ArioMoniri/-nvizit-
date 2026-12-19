@@ -110,6 +110,8 @@ async function expectRoundFocusRing(page: Page, control: Locator, name: string) 
   const box = await boxOf(control);
   const ringCorners = corners(box, RING);
   const ringTop = { x: box.x + box.width / 2, y: box.y - RING + 1.5 };
+  // A key press first: after a pointer press WebKit gives scripted focus the keyboard ring only once a key was used.
+  await page.keyboard.press("Tab");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const rest = await sample(page, [...ringCorners, ringTop]);
   await control.focus();
@@ -141,8 +143,14 @@ async function listening(page: Page) {
   const cancel = page.getByRole("button", { name: "Kaydı iptal et" });
   const stop = page.locator(".chatx-capsule__stop");
   await expect(cancel).toBeVisible();
-  // The live level ring is round art outside the button's box: frozen away so only the button is judged.
-  await stop.locator(".pw-mic__level").evaluateAll((els: HTMLElement[]) => els.forEach((el) => (el.style.display = "none")));
+  // The live level ring is round art outside the button's box: taken away so only the button is judged. By a
+  // style rule, not on the element: the ring is mounted only once the microphone is really listening. A
+  // constructed sheet: the page's content security policy refuses an injected <style>.
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(".pw-mic__level { display: none !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
   await expectCleanCircle(page, stop, "record control, listening");
   await expectRoundFocusRing(page, stop, "record control");
   await expectCleanCircle(page, cancel, "cancel, listening");

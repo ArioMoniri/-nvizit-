@@ -122,7 +122,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   voice pill that holds the orb are opaque (no `backdrop-filter`, which a software compositor does not clip to
   the radius). New `tests/e2e/shape.spec.ts` reads the corner pixels of each round control at rest, with
   keyboard focus, pressed and while listening, in normal and forced colours (Chromium; WebKit with
-  `E2E_WEBKIT=1`). The cause was found in the code, not reproduced on the reporting device.
+  `E2E_WEBKIT=1`). The cause was found in the code, not reproduced: in headless Chromium and WebKit the
+  shape test passes before the change as well as after it, so this is a hardening and the defect stays open
+  until it is checked on the booth's own screen (or a photo of it shows what is drawn).
 - **Sim review r22, cue matching and story reader (rules only):** the decision tables' alert, hypothesis and
   cover cues are matched on the folded text and on its written form (`normalise_tr`), each cue also in its
   spoken forms ("sacmaliyor" → "sacmaliyo", "kasiga vuran" → "kasiga vuruyo", "kaybed" → "kaybettim"); deny

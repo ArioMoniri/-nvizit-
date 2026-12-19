@@ -21,13 +21,15 @@ export default defineConfig({
       name: "booth",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true },
     },
-    // The round-control shape test on WebKit as well (RB-31). Opt-in: `playwright install webkit` first, then
-    // `E2E_WEBKIT=1 pnpm e2e --project=booth-webkit`. CI installs Chromium only.
+    // The round-control shape test on WebKit as well (RB-31). Opt-in: `playwright install webkit` and
+    // `playwright install-deps webkit` (host libraries) first, then `E2E_WEBKIT=1 pnpm e2e --project=booth-webkit`.
+    // CI installs Chromium only. One retry: headless WebKit on Linux sometimes crashes while the page loads.
     ...(process.env.E2E_WEBKIT === "1"
       ? [
           {
             name: "booth-webkit",
             testMatch: /shape\.spec\.ts$/,
+            retries: 1,
             use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true },
           },
         ]
