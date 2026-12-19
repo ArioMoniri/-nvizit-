@@ -49,6 +49,7 @@ class InferenceClient:
         rank_deadline_ms: int = 800,
         lane_timeout_ms: int = 8000,
         rank_plan_deadline_ms: int = 15000,
+        text_deadline_ms: int = 90000,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
@@ -56,6 +57,8 @@ class InferenceClient:
         self.rank_deadline_ms = rank_deadline_ms
         self.lane_timeout_ms = lane_timeout_ms
         self.rank_plan_deadline_ms = rank_plan_deadline_ms
+        # The note and the story are background work: a model call with retries, then the judge.
+        self.text_deadline_ms = text_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
 
@@ -281,6 +284,59 @@ class InferenceClient:
             self.lane_timeout_ms,
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
         )
+
+    async def _text(
+        self,
+        kind: str,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        judge_votes: int,
+        force_template: bool,
+    ) -> LaneResult:
+        body = {
+            "session_id": str(session_id),
+            # Confirmed facts and their signed template sentences (onvizit_protocols.story.fact_sheet).
+            "facts": sheet["facts"],
+            "templates": sheet["templates"],
+            "identifiers": [i for i in identifiers if i][:10],
+            "judge_votes": judge_votes,
+            "force_template": force_template,
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "summary",
+            f"/internal/{kind}",
+            body,
+            self.text_deadline_ms,
+            {"kind": kind, "facts_sha256": hash_obj(sheet["facts"])},
+            metric_lane=kind,
+        )
+
+    async def note(
+        self,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        *,
+        judge_votes: int = 1,
+        force_template: bool = False,
+    ) -> LaneResult:
+        """The doctor note (Yakınma and Öykü) from the confirmed facts of ``sheet`` (staff voice).
+        ``identifiers`` travel transiently for the scrubber and are never hashed or logged."""
+        return await self._text("note", session_id, sheet, identifiers, judge_votes, force_template)
+
+    async def story(
+        self,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        identifiers: list[str],
+        *,
+        judge_votes: int = 1,
+        force_template: bool = False,
+    ) -> LaneResult:
+        """The patient story from the confirmed facts of ``sheet`` (patient voice)."""
+        return await self._text("story", session_id, sheet, identifiers, judge_votes, force_template)
 
     async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
         """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
