@@ -1,0 +1,30 @@
+# Önvizit on-prem bootstrap file (example). Point the api at it with ONVIZIT_CONFIG_FILE.
+#
+# The api reads [deployment], [database], [keys], [storage] and [api]; other sections belong to other
+# processes and are ignored by it. Real environment variables (ONVIZIT_*) win over this file, so secrets
+# stay in a separate owner-only environment file:
+#   ONVIZIT_DATABASE_PASSWORD   the database password (the dsn below carries none)
+#   ONVIZIT_INTERNAL_TOKENS     caller=token pairs for the service-to-service calls
+# Relative paths are taken from deployment.prefix.
+
+[deployment]
+mode = "onprem"          # cloud | onprem
+env = "production"
+prefix = "/opt/onvizit"
+
+[database]
+# External PostgreSQL through a connection string. The password comes from ONVIZIT_DATABASE_PASSWORD.
+dsn = "postgresql://onvizit@127.0.0.1:5432/onvizit"
+
+[keys]
+# Generated on the machine, never shipped. Each file: owned by the service user, mode 0400 (or 0600).
+kek_file = "etc/keys/kek.bin"            # 32 random bytes
+signing_key = "etc/keys/signing.pem"     # Ed25519 private key, PKCS#8 PEM
+
+[storage]
+# Recordings and research files: one sealed file per object (plus its .envelope.json) in this folder.
+objects = "var/objects"
+
+[api]
+# Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
+inference_url = "http://127.0.0.1:8001"
