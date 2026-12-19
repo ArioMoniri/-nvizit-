@@ -187,6 +187,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
+    /** RB-47: who answers in a paediatric visit (the choice at the start, a switch from the menu, the parent check). */
+    answerer: (id: string, answerer: "parent" | "child", reason: "start" | "menu" | "parent_check") =>
+      request(fetcher, `${s(id)}/answerer`, SessionState, post({ answerer, reason })),
+    /** RB-47: a parent confirms the child's red-flag, medicine and allergy answers as they stand. */
+    parentCheck: (id: string) => request(fetcher, `${s(id)}/parent-check`, SessionState, post({})),
     summary: (id: string) => request(fetcher, `${s(id)}/summary`, PatientSummary),
     editSummary: (id: string, item_id: string, value: unknown) =>
       request(fetcher, `${s(id)}/summary/edits`, PatientSummary, post({ item_id, value })),

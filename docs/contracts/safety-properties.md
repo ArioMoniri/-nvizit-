@@ -179,3 +179,22 @@ No model text can reach it: the API never asks the inference service for a summa
 the vault (name as confirmed, corrected, typed or picked; the medicine clarification's answers; the patient's
 own words), never parsed from display text, and the brief stays a function of what was recorded (P15).
 
+## Who answers in a paediatric visit (RB-47, 2026-12-19)
+
+Owner decision 75: in a child pack a parent or the child answers; the words differ, nothing else does.
+
+- **Answerer-blind rules (P1, P2, P6, P7).** Rules, red flags, thresholds, option values and question order are
+  identical for every answerer: the engine reads `answerer_set` for wording only. Property test
+  `packages/protocols/tests/properties/test_p16_answerer_blind.py` replays every generated session with a parent,
+  a child and switches in the middle and compares the clinical state.
+- **P11 (verbatim text).** A parent or child wording is used only from an overlay with `approved: true` and a
+  sign-off record, and only for the exact signed text it rewords (`source_sha256`). An unapproved draft never
+  reaches a session; the child option is not offered without an approved child wording.
+- **RED.** The RED script is the signed one; the RED core is adult wording addressed to the parent. Nothing
+  playful is on a red-flag question, and no reward or section-complete moment shows once a red-flag fact was told.
+- **Child-reported.** A child's answer to a red-flag item, a RED-rule input, a medicine, allergy or dose item or a
+  numeric item is marked for the doctor; with `child.confirm_with_parent` a parent confirms or corrects the
+  red-flag, medicine and allergy answers before the summary can be approved.
+- **P15.** The choice and every switch are events in the log; replay gives the same wording and the same `by` on
+  each answer. Settings are read by the API, never by the engine.
+

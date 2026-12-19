@@ -1391,6 +1391,7 @@ def fact_sheet(
     and the template-only classes the signed pack knows: a red-flag item, an input of a RED rule, the
     medicines, the allergies, pregnancy and the obstetric numbers, and the family history. A model never
     words those."""
+    from .answerer import child_reported
     from .frontier import red_rule_inputs
 
     rows = list(rows)
@@ -1425,6 +1426,10 @@ def fact_sheet(
                     "classes": classes,
                 }
             )
+            if (answers.get(item_id) or {}).get("by") == "child" and child_reported(pack, item_id):
+                # RB-47: a red-flag, medicine, allergy, dose or numeric answer the child gave is marked
+                # for the doctor. Absent on every other fact, so their sheets hash as before.
+                facts[-1]["reported_by"] = "child"
     templates = [{"fact_ids": list(line.fact_ids), "step": line.step, "text": line.text} for line in lines]
     return {"facts": facts, "templates": templates}
 

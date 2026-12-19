@@ -995,6 +995,69 @@ question screen (labels come from the patient-web `siteAsk` strings). Writes `fa
 ### `POST /sessions/{id}/mode`
 `{ "mode": "voice|typed" }` → `SessionState`
 
+### Who answers in a paediatric visit (RB-47, owner decision 75)
+Off unless the runtime setting `child.mode_enabled` is on (default off in every profile) and the session's pack is
+a child pack (pack metadata: its signed age item stops below 18; today `pediatri`). Otherwise the three state
+fields below are `null`, the endpoints answer `404 answerer_not_applicable`, and nothing of a session changes.
+
+`SessionState` gains:
+```json
+{ "answerer": { "value": "parent|child|null", "required": false, "options": ["parent", "child"],
+                "age_band": "unknown|none|playful|teen", "age_source": "appointment|answer|null", "can_switch": true },
+  "presentation": { "child_mode": "off|playful|teen", "audience": "patient|parent|child", "voice_rate": 1.0,
+                    "celebrate": true, "narrative_prompt_tr": "string|null", "narrative_help_tr": "string|null" },
+  "parent_check": { "required": false, "item_ids": ["allergies"] } }
+```
+and, while an answerer is set, `question.audience` (`parent|child`) and `question.decoration`
+(`{ "topic", "emoji", "reward": "star|none", "mascot_expression": "smile|calm|care" }` or `null`). What a view
+renders from these is in `docs/design/child-mode.md`.
+
+- **Choice.** `answerer.required` is true on `narrative` before the first turn while a child may answer; until
+  then `POST /narrative` answers `409 answerer_required`. The child option needs an age at or above
+  `child.min_age` (or no age known yet), a Turkish session and an approved child wording
+  (`content/overlays/answerer_wording_tr.yaml`, `approved: true` with a sign-off record). When only the parent may
+  answer there is no choice: the first `POST /narrative` records `answerer_set { answerer: "parent", reason: "auto" }`.
+- **Age.** From the appointment when the session was bound to one (below), else the confirmed answer to
+  `age_years`. Bands: under `child.min_age` `none`; up to `child.playful_max_age` `playful`; above `teen`; no age
+  yet `unknown`, shown restrained (`child_mode: "teen"`).
+- **Wording.** One seam, `onvizit_protocols.answerer.select_wording`: parent → the parent wording, else the
+  signed relative's wording (`text_proxy_tr`), else the signed text; child → the child wording, else the signed
+  text; one source per question (a child wording brings its own help and option labels). A clarify text or a
+  signed variant stays signed. Item ids, option codes, rules, thresholds and order are the same for every
+  answerer (property test `test_p16_answerer_blind.py`). `clip_sha256` is the hash of the wording asked, so a
+  wording with no rendered clip has `clip_url: null` and is spoken live.
+- **RED.** On `red_core` and `red`: `child_mode: "off"`, `audience: "parent"`, `celebrate: false`, no decoration;
+  the core questions are adult wording addressed to the parent, never the child wording.
+- **Record.** Every change is an engine event `answerer_set { answerer, reason: "start|menu|parent_check|auto" }`
+  (replayed; wording only). An answer recorded while an answerer is set keeps `by: "parent|child"`.
+
+#### `POST /sessions/{id}/answerer`
+`{ "answerer": "parent|child", "reason": "start|menu|parent_check" }` → `SessionState`. Screens `narrative`,
+`confirm`, `question`, `summary` (else `409 invalid_screen`); `422 answerer_not_offered` for an option the state
+does not list; the same choice again changes nothing.
+
+#### `POST /sessions/{id}/answerer/appointment`
+`{ "lookup_id": "uuid", "choice_id": "c1" }` → `SessionState`. The age of the appointment the patient confirmed is
+read on the server from this kiosk's lookup ticket and kept as the API-only event
+`appointment_bound { age_years, source: "appointment" }`; the client sends no age (`422` for any other field).
+`404` for a ticket that is gone or another kiosk's.
+
+#### `POST /sessions/{id}/parent-check`
+No body → `SessionState`. With `child.confirm_with_parent` (default on), `parent_check.item_ids` lists the child's
+red-flag (and RED-rule input), medicine and allergy answers that no parent has confirmed or corrected;
+`parent_check.required` is true on `summary`, where `POST /summary/approve` answers `409 parent_check_required`.
+A correction goes through `POST /summary/edits` (the corrected answer is the parent's and leaves the list); this
+call confirms the rest as it stands: `answerer_set { parent, parent_check }` when the child was answering, and the
+API-only event `parent_check_confirmed { item_ids, by: "parent" }`.
+
+#### Staff view
+`StaffSummary` gains `answerer`, `answerer_log`, `child_reported` (`[{ item_id, label_tr, confirmed_by_parent }]`)
+and `child_reported_tr` ("Çocuk bildirdi: …. Çocuk bildirdi, ebeveyn onayladı: …."). A child's answer to a
+red-flag item or RED-rule input, a medicine, allergy or dose item, or a numeric item has `reported_by: "child"`
+and its `value_tr` ends "(çocuk bildirdi)" or "(çocuk bildirdi, ebeveyn onayladı)". The fact sheet of the doctor
+note marks the same facts `reported_by: "child"` and the stored note carries `child_reported { fact_ids, text }`.
+The patient's own summary and signed document carry no mark. The two staff labels are draft wording.
+
 ### `GET /sessions/{id}/summary` → `PatientSummary`
 Screens `confirm`, `summary`, `readback`, `research` and `done` only; before them `409 invalid_screen` (sim
 review r11, C3: before the end check the triage level is only the engine's default GREEN and its closing line

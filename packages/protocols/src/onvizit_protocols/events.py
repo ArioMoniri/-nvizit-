@@ -97,6 +97,18 @@ class ModeSet(_Base):
     mode: StrictStr
 
 
+class AnswererSet(_Base):
+    """RB-47 (owner decision 75): who answers in a paediatric visit, chosen at the start and whenever
+    it changes (a child gets stuck and the parent takes over; the parent check at the end). Wording
+    only: no rule, threshold, option value or question order reads it. ``reason``: ``start``, ``menu``,
+    ``parent_check`` or ``auto`` (the child option was not offered). Older logs have none (the signed
+    wording, as before)."""
+
+    type: Literal["answerer_set"]
+    answerer: Literal["parent", "child"]
+    reason: StrictStr | None = None
+
+
 class NarrativeSubmitted(_Base):
     """One patient turn of the opening narrative. The first turn may carry the signed narrative
     limits in force (``max_turns``, ``time_cap_s``); without them the narrative is a single turn."""
@@ -331,6 +343,7 @@ Event = Annotated[
     | ConsentGiven
     | DepartmentSet
     | ModeSet
+    | AnswererSet
     | NarrativeSubmitted
     | NarrativeFinished
     | NarrativeReopened

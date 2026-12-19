@@ -413,6 +413,32 @@
       "minimum": 0,
       "maximum": 1,
       "default": 0.15
+    },
+    "child.mode_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "child.min_age": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 12,
+      "default": 6
+    },
+    "child.playful_max_age": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 17,
+      "default": 12
+    },
+    "child.confirm_with_parent": {
+      "type": "boolean",
+      "default": true
+    },
+    "child.voice_rate": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "default": 1.0
     }
   },
   "additionalProperties": false

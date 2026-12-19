@@ -22,6 +22,8 @@ ENGINE_EVENT_TYPES = frozenset(
         "consent_given",
         "department_set",
         "mode_set",
+        # RB-47: who answers in a paediatric visit (wording only; replayed by the engine).
+        "answerer_set",
         "narrative_submitted",
         "narrative_finished",
         "narrative_reopened",
@@ -49,7 +51,17 @@ ENGINE_EVENT_TYPES = frozenset(
 # Appended by the API for staff/operational facts; never replayed through the protocol engine.
 # ``story_red_flag_alerted`` (pack revision 13): the staff pre-alert for a red flag the story told that the
 # patient has not confirmed yet; staff only, triage unchanged.
-API_ONLY_EVENTS = frozenset({"red_acknowledged", "staff_called", "story_red_flag_alerted"})
+# RB-47: ``appointment_bound`` (the age of the confirmed appointment, for the child-mode age band) and
+# ``parent_check_confirmed`` (a parent confirmed the child's red-flag, medicine and allergy answers).
+API_ONLY_EVENTS = frozenset(
+    {
+        "red_acknowledged",
+        "staff_called",
+        "story_red_flag_alerted",
+        "appointment_bound",
+        "parent_check_confirmed",
+    }
+)
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
 
 

@@ -343,6 +343,28 @@ export const tr = {
       research: "Bilimsel araştırma",
     },
   },
+  /**
+   * RB-47 (owner decision 75): who answers in a paediatric visit, child mode and the parent check.
+   * NOT SIGNED: drafts awaiting clinician review and a sign-off in content/packs/SIGNOFF.md.
+   */
+  child: {
+    choiceTitle: "Soruları kim yanıtlayacak?",
+    choiceLead: "İstediğiniz zaman değiştirebilirsiniz.",
+    parent: "Ebeveyn",
+    parentHint: "Çocuğum adına ben yanıtlayacağım",
+    child: "Çocuk",
+    childHint: "Soruları kendim yanıtlayacağım",
+    switchTo: { parent: "Ebeveyn devam etsin", child: "Çocuk devam etsin" },
+    switched: { parent: "Tamam, bundan sonra ebeveyn yanıtlıyor.", child: "Tamam, bundan sonra çocuk yanıtlıyor." },
+    starPath: (done: number, total: number) => `İlerleme: ${total} yıldızdan ${done} tanesi tamam`,
+    sectionDone: { title: "Sorular bitti", body: "Çok iyi gidiyorsun." },
+    parentCheck: {
+      title: "Ebeveyn kontrolü",
+      lead: "Çocuğunuzun bu yanıtlarını lütfen siz kontrol edin. Yanlış olan varsa aşağıdaki özetten düzeltebilirsiniz.",
+      confirm: "Kontrol ettim, doğru",
+      pending: "Önce ebeveyn kontrolü gerekiyor.",
+    },
+  },
   milestone: {
     questions: { title: "Sorular bitti", body: "Şimdi özetinize birlikte bakalım." },
     approved: { title: "Özetiniz onaylandı", body: "Son adım: okuyup imzalamak." },

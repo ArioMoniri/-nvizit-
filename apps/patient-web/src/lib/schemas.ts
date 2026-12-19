@@ -85,8 +85,53 @@ export const Question = z.object({
   recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
+  /** RB-47: who the question is worded for (absent: the patient, as before). */
+  audience: z.enum(["patient", "parent", "child"]).optional().catch(undefined),
+  /** RB-47: the child-mode decoration of this question, from the server's closed vocabulary; null: none. */
+  decoration: z.lazy(() => Decoration).nullable().optional().catch(null),
 });
 export type Question = z.infer<typeof Question>;
+
+/**
+ * RB-47 child mode (docs/design/child-mode.md). The server decides every decoration: the booth shows the
+ * emoji it is sent for the topic and nothing of its own. An emoji is shown only if it is on the safe list.
+ */
+export const CHILD_EMOJI = ["💬", "📅", "🙂", "🎂", "🧒", "🌡️", "👂", "😷", "🩹", "🤢", "🤕", "😴", "🍎", "🥤", "🌬️", "💊", "🤧", "🛡️"] as const;
+export const Decoration = z.object({
+  topic: z.string().nullable().optional().default(null),
+  emoji: z.string().nullable().optional().default(null).transform((e) => (e && (CHILD_EMOJI as readonly string[]).includes(e) ? e : null)),
+  reward: z.enum(["star", "none"]).catch("none").default("none"),
+  mascot_expression: z.enum(["smile", "calm", "care"]).catch("calm").default("calm"),
+});
+export type Decoration = z.infer<typeof Decoration>;
+export const AnswererRole = z.enum(["parent", "child"]);
+export type AnswererRole = z.infer<typeof AnswererRole>;
+/** Who answers in a paediatric visit; `required`: the choice screen comes first. */
+export const AnswererState = z.object({
+  value: AnswererRole.nullable().optional().default(null),
+  required: z.boolean().default(false),
+  options: z.array(AnswererRole).default([]),
+  age_band: z.enum(["unknown", "none", "playful", "teen"]).catch("unknown").default("unknown"),
+  age_source: z.enum(["appointment", "answer"]).nullable().optional().catch(null),
+  can_switch: z.boolean().default(false),
+});
+export type AnswererState = z.infer<typeof AnswererState>;
+export const ChildMode = z.enum(["off", "playful", "teen"]);
+export type ChildMode = z.infer<typeof ChildMode>;
+export const ChildPresentation = z.object({
+  child_mode: ChildMode.catch("off").default("off"),
+  audience: z.enum(["patient", "parent", "child"]).catch("patient").default("patient"),
+  /** The speaking rate for a child (pitch kept); null: the booth's own rate. */
+  voice_rate: z.number().min(0.5).max(2).nullable().optional().catch(null),
+  /** Rewards and the section-complete moment are allowed (never once a red-flag fact was told). */
+  celebrate: z.boolean().catch(false).default(false),
+  /** The opening question in the child's wording (approved overlay only); null: the booth's signed phrase. */
+  narrative_prompt_tr: z.string().nullable().optional().catch(null),
+  narrative_help_tr: z.string().nullable().optional().catch(null),
+});
+export type ChildPresentation = z.infer<typeof ChildPresentation>;
+export const ParentCheck = z.object({ required: z.boolean().default(false), item_ids: z.array(z.string()).default([]) });
+export type ParentCheck = z.infer<typeof ParentCheck>;
 
 /** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
 export const InterpretCandidate = z
@@ -630,6 +675,10 @@ export const SessionState = z.object({
   collected: Collected.nullable().optional().catch(null),
   red_core: RedCore.nullable().optional().catch(null),
   site_ask: SiteAsk.nullable().optional().catch(null),
+  /** RB-47: who answers in a paediatric visit, child mode and the parent check; null or absent everywhere else. */
+  answerer: AnswererState.nullable().optional().catch(null),
+  presentation: ChildPresentation.nullable().optional().catch(null),
+  parent_check: ParentCheck.nullable().optional().catch(null),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });

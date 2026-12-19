@@ -66,7 +66,40 @@ export interface Scenario {
   clips?: boolean;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
+  /**
+   * RB-47: a paediatric visit with child mode on. `age` gives the band the way services/api does (6 to 12
+   * playful, 13 to 17 teen); `answerer` starts with the choice already made (a resumed session).
+   */
+  child?: { age: number; answerer?: "parent" | "child"; confirmWithParent?: boolean };
 }
+
+const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };
+type Worded = { text: string; help?: string | null; options?: Record<string, string> };
+/** The scripted paediatric questions: signed text, the parent wording and the child wording of the overlay. */
+const CHILD_QUESTIONS: Record<string, { base: Json; parent: Worded; child: Worded; topic: string | null; emoji: string | null; serious?: boolean }> = {
+  question_1: {
+    base: { item_id: "ear_side", kind: "single_choice", label_tr: "Hangi kulak", tier: "T2", allow_skip: false, allow_unknown: true, unit: null, group_id: null, clip_url: null, help_tr: null, options: [{ code: "sag", text_tr: "Sağ kulağı" }, { code: "sol", text_tr: "Sol kulağı" }, { code: "iki", text_tr: "İki kulağı da" }] },
+    parent: { text: "Çocuğunuzun hangi kulağı ağrıyor?" },
+    child: { text: "Hangi kulağın ağrıyor?", options: { sag: "Sağ kulağım", sol: "Sol kulağım", iki: "İkisi de" } },
+    topic: "ear",
+    emoji: "👂",
+  },
+  question_2: {
+    base: { item_id: "child_breathing_difficulty", kind: "yes_no", label_tr: "Nefes almada zorluk", tier: "T0", red_flag: true, allow_skip: false, allow_unknown: true, unit: null, group_id: null, clip_url: null, help_tr: null, options: [] },
+    parent: { text: "Çocuğunuz nefes almakta zorlanıyor mu, ya da nefes alırken kaburgaların arası içeri çekiliyor mu?" },
+    child: { text: "Nefes almakta zorlanıyor musun, ya da nefes alırken kaburgalarının arası içeri çekiliyor mu?" },
+    topic: null,
+    emoji: null,
+    serious: true,
+  },
+  question_3: {
+    base: { item_id: "current_medicines", kind: "yes_no", label_tr: "Düzenli kullanılan ilaç", tier: "T0", allow_skip: false, allow_unknown: true, unit: null, group_id: null, clip_url: null, help_tr: null, options: [] },
+    parent: { text: "Çocuğunuzun her gün ya da düzenli kullandığı bir ilaç var mı?" },
+    child: { text: "Her gün ya da düzenli kullandığın bir ilaç var mı?" },
+    topic: "medicine",
+    emoji: "💊",
+  },
+};
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
 /** Screens on which `PUT /answers/{item_id}` is allowed (services/api). */
@@ -157,12 +190,66 @@ export class FixtureApi {
   researchAsked = false;
   /** The latest `POST /staff-call` (one per minute, else `429 rate_limited`). */
   staffCall: { at: string; reason: string } | null = null;
+  /** RB-47: who answers now, whether a red-flag fact was told and whether the parent check is done. */
+  answerer: "parent" | "child" | null = null;
+  redTold = false;
+  parentChecked = false;
 
   constructor(private readonly scenario: Scenario = {}) {
     this.mode = scenario.mode ?? "typed";
     this.language = scenario.language ?? "tr";
     this.phase = scenario.resumeAt ? "session" : "signed_out";
     this.current = scenario.resumeAt ?? "consent";
+    this.answerer = scenario.child?.answerer ?? null;
+  }
+
+  /** RB-47: the state as services/api renders it for a paediatric visit with child mode on. */
+  private childState(s: Json): Json {
+    const child = this.scenario.child;
+    if (!child) return s;
+    const band = child.age < 6 ? "none" : child.age <= 12 ? "playful" : "teen";
+    const options = band === "none" ? ["parent"] : ["parent", "child"];
+    const red = s.screen === "red_core" || s.screen === "red";
+    const mode = red || this.answerer !== "child" || band === "none" ? "off" : band;
+    s.department = PEDIATRI;
+    s.booked_department = PEDIATRI;
+    s.answerer = {
+      value: this.answerer,
+      required: this.answerer === null && s.screen === "narrative" && options.length > 1,
+      options,
+      age_band: band,
+      age_source: "appointment",
+      can_switch: this.answerer !== null && options.length > 1 && ["narrative", "confirm", "question", "summary"].includes(String(s.screen)),
+    };
+    s.presentation = {
+      child_mode: mode,
+      audience: red && this.answerer ? "parent" : (this.answerer ?? "patient"),
+      voice_rate: mode === "off" ? null : 1.0,
+      celebrate: mode !== "off" && !this.redTold,
+      narrative_prompt_tr: this.answerer === "child" && s.screen === "narrative" ? "Bugün seni buraya ne getirdi? Kendi sözlerinle anlatabilirsin." : null,
+      narrative_help_tr: this.answerer === "child" && s.screen === "narrative" ? "Seni en çok ne rahatsız ediyorsa onunla başla, acele etme." : null,
+    };
+    const rows = (this.summary.sections as { items: { item_id: string }[] }[]).flatMap((x) => x.items).slice(0, 2);
+    const pending = child.confirmWithParent === false || this.parentChecked || this.answerer !== "child" ? [] : rows.map((r) => r.item_id);
+    s.parent_check = child.confirmWithParent === false ? null : { required: pending.length > 0 && s.screen === "summary", item_ids: pending };
+    const scripted = CHILD_QUESTIONS[this.current];
+    if (scripted && s.screen === "question") {
+      const worded = this.answerer === "child" ? scripted.child : scripted.parent;
+      const base = scripted.base as Json & { options: { code: string; text_tr: string }[] };
+      s.question = {
+        ...base,
+        text_tr: worded.text,
+        options: base.options.map((o) => ({ ...o, text_tr: worded.options?.[o.code] ?? o.text_tr })),
+        audience: this.answerer ?? "patient",
+        decoration:
+          mode === "off"
+            ? null
+            : mode === "teen" || scripted.serious
+              ? { topic: null, emoji: null, reward: "none", mascot_expression: scripted.serious ? "care" : "calm" }
+              : { topic: scripted.topic, emoji: scripted.emoji, reward: "star", mascot_expression: "smile" },
+      };
+    }
+    return s;
   }
 
   /** The scripted state in the session language, the way the multi-language api serves it. */
@@ -206,6 +293,7 @@ export class FixtureApi {
         covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
       };
     if (this.scenario.collected) s.collected = collectedFor(this.current, s);
+    this.childState(s);
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;
@@ -345,6 +433,8 @@ export class FixtureApi {
         this.current = "narrative";
         return this.json(route, this.state());
       case "POST narrative":
+        if (this.scenario.child && this.answerer === null && this.scenario.child.age >= 6)
+          return this.json(route, { error: { code: "answerer_required", message_tr: "Önce soruları kimin yanıtlayacağını seçin.", retryable: false } }, 409);
         if (this.warming()) {
           // The model is still starting: the server keeps the words and stays on the narrative.
           this.queuedNarrative.push(String(b.text ?? ""));
@@ -359,8 +449,18 @@ export class FixtureApi {
       case "POST mode":
         this.mode = b.mode === "voice" ? "voice" : "typed";
         return this.json(route, this.state());
+      case "POST answerer":
+        // Like services/api: 404 outside a paediatric visit with child mode on; the choice is recorded.
+        if (!this.scenario.child) return this.json(route, { error: { code: "answerer_not_applicable", message_tr: "Bu görüşmede yanıtlayan seçilmez.", retryable: false } }, 404);
+        this.answerer = b.answerer === "child" ? "child" : "parent";
+        return this.json(route, this.state());
+      case "POST parent-check":
+        this.parentChecked = true;
+        this.answerer = "parent";
+        return this.json(route, this.state());
       case "POST answers":
         if (typeof b.item_id === "string" && !b.skipped) this.answered.add(b.item_id);
+        if (this.scenario.child && b.item_id === "child_breathing_difficulty" && b.value !== "no") this.redTold = true;
         if (this.current === "red_core") this.current = "red";
         else if (this.current === "question_1") this.current = this.scenario.redOnFirstYes && b.value === "yes" ? "red_core" : "question_2";
         else if (this.current === "question_2") this.current = "question_3";
@@ -380,6 +480,8 @@ export class FixtureApi {
         return this.json(route, this.summary);
       }
       case "POST summary/approve":
+        if (this.scenario.child && this.answerer === "child" && this.scenario.child.confirmWithParent !== false && !this.parentChecked)
+          return this.json(route, { error: { code: "parent_check_required", message_tr: "Önce bir ebeveynin çocuğun yanıtlarını kontrol etmesi gerekiyor.", retryable: false } }, 409);
         this.current = "readback";
         return this.json(route, this.state());
       case "POST summary/tts":

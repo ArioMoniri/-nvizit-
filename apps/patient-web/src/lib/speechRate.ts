@@ -41,10 +41,13 @@ function store(key: string, value: string): void {
   }
 }
 
+/** RB-47: the default for who is listening now (a child: `child.voice_rate`); null: the booth's default. */
+let audienceRate: number | null = null;
+
 export function getSpeechRate(): number {
   if (typeof window === "undefined") return SPEECH_RATE;
   const raw = stored(SPEECH_RATE_KEY);
-  return raw === null ? SPEECH_RATE : toStop(Number(raw));
+  return raw === null ? (audienceRate ?? SPEECH_RATE) : toStop(Number(raw));
 }
 
 type Pitched = HTMLMediaElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
@@ -90,6 +93,23 @@ export function setSpeechRate(rate: number, opts: { chosen?: boolean } = {}): nu
   }
   window.dispatchEvent(new Event(EVENT));
   return next;
+}
+
+/**
+ * RB-47: the speaking rate for the audience the server names (`presentation.voice_rate`, a child: 1.0), used
+ * while nobody picked a rate on screen; null goes back to the booth's default. Pitch is kept as always.
+ */
+export function setAudienceRate(rate: number | null): void {
+  const next = rate === null ? null : toStop(rate);
+  if (next === audienceRate) return;
+  audienceRate = next;
+  if (typeof window === "undefined") return;
+  for (const ref of live) {
+    const a = ref.deref();
+    if (a) setRate(a, bases.get(a) ?? 1);
+    else live.delete(ref);
+  }
+  window.dispatchEvent(new Event(EVENT));
 }
 
 /** One stop slower (-1) or faster (+1), as the patient's own pick. */

@@ -25,6 +25,7 @@ import hashlib
 import uuid
 from typing import Any, Protocol
 
+from onvizit_protocols.answerer import child_reported_line
 from onvizit_protocols.story import cut_words, note_text, sentence_record
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -120,6 +121,15 @@ def local_template(
         text = " ".join(s["text"] for s in sentences)
         out |= {"text": text, "story_sha256": _sha(text)}
     return out
+
+
+def child_reported_note(sheet: dict[str, Any]) -> dict[str, Any] | None:
+    """RB-47: the note's line for the facts a child reported (red-flag, medicine, allergy, dose and
+    numeric answers): ``{"fact_ids", "text"}`` with the fixed staff line "Çocuk bildirdi: …", never
+    model-worded. None when no fact of the sheet is marked."""
+    marked = [f for f in sheet["facts"] if f.get("reported_by") == "child"]
+    text = child_reported_line(f["label_tr"] for f in marked)
+    return {"fact_ids": [f["id"] for f in marked], "text": text} if text else None
 
 
 def _fixed(fact: dict[str, Any]) -> bool:
@@ -256,6 +266,10 @@ async def note_and_story(
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.
         texts = {kind: local_template(kind, sheets[kind], identifiers, degraded=True) for kind in KINDS}
+    marked = child_reported_note(sheets["note"])
+    if marked is not None:
+        # RB-47: stored with the note, whoever worded it (the model or the signed templates).
+        texts["note"] = {**texts["note"], "child_reported": marked}
     out: dict[str, dict[str, Any]] = {}
     for kind in KINDS:
         await store.put(session_id, keys[kind], texts[kind])

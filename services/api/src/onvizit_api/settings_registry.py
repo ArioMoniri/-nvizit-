@@ -717,6 +717,51 @@ _SPECS = (
         BOOTH,
         {"type": "number", "minimum": 0, "maximum": 1, "default": 0.15},
     ),
+    _spec(
+        "child.mode_enabled",
+        "boolean",
+        "true or false",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "child.min_age",
+        "integer",
+        "3–12, not above `child.playful_max_age`",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "integer", "minimum": 3, "maximum": 12, "default": 6},
+    ),
+    _spec(
+        "child.playful_max_age",
+        "integer",
+        "6–17, not below `child.min_age`",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "integer", "minimum": 6, "maximum": 17, "default": 12},
+    ),
+    _spec(
+        "child.confirm_with_parent",
+        "boolean",
+        "true or false",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "child.voice_rate",
+        "number",
+        "0.5–2.0",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "number", "minimum": 0.5, "maximum": 2, "default": 1.0},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -834,6 +879,8 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         broken.append("icd.quorum")
     if v["access.booth_port"] == v["access.admin_port"]:
         broken.append("access.ports")
+    if v["child.min_age"] > v["child.playful_max_age"]:
+        broken.append("child.min_age")
     if v["research.enabled"] and v["research.retention_days"] is None:
         broken.append("research.retention_days")
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
@@ -864,6 +911,21 @@ def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, 
         if _broken_rules(merged):
             raise SettingRefused("out_of_bounds", key)
     return value
+
+
+# --- who answers in a paediatric visit (RB-47) --------------------------------------------------------
+
+
+def child_settings(values: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``child.*`` settings as the booth service uses them (owner decision 75). Off by default in
+    every profile: nothing of a session changes until ``child.mode_enabled`` is switched on."""
+    return {
+        "enabled": bool(values["child.mode_enabled"]),
+        "min_age": int(values["child.min_age"]),
+        "playful_max_age": int(values["child.playful_max_age"]),
+        "confirm_with_parent": bool(values["child.confirm_with_parent"]),
+        "voice_rate": float(values["child.voice_rate"]),
+    }
 
 
 # --- what the booth screen reads ----------------------------------------------------------------------

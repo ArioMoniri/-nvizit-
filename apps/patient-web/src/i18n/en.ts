@@ -286,6 +286,25 @@ export const en: Dict = {
       research: "Scientific research",
     },
   },
+  // DRAFT — needs native and clinician review (RB-47, owner decision 75).
+  child: {
+    choiceTitle: "Who will answer the questions?",
+    choiceLead: "You can change this at any time.",
+    parent: "Parent",
+    parentHint: "I will answer for my child",
+    child: "Child",
+    childHint: "I will answer the questions myself",
+    switchTo: { parent: "Let the parent continue", child: "Let the child continue" },
+    switched: { parent: "All right, the parent answers from now on.", child: "All right, the child answers from now on." },
+    starPath: (done: number, total: number) => `Progress: ${done} of ${total} stars done`,
+    sectionDone: { title: "The questions are finished", body: "You are doing very well." },
+    parentCheck: {
+      title: "Parent check",
+      lead: "Please check these answers of your child yourself. If one is wrong, you can correct it in the summary below.",
+      confirm: "I checked, they are correct",
+      pending: "A parent needs to check first.",
+    },
+  },
   milestone: {
     questions: { title: "The questions are done", body: "Now let us look at your summary together." },
     approved: { title: "Your summary is approved", body: "Last step: read and sign." },

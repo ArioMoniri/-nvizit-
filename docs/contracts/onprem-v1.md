@@ -761,6 +761,11 @@ What the API sends the booth for each line the host speaks:
 - `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3), `story`
   (the patient story).
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
+- `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
+  (a paediatric visit, owner decision 75). Clips stay keyed by the hash of the spoken text, so a parent or child
+  wording has its own clip once one is rendered and is spoken live (or shown as text) until then. For
+  `audience: child` the booth plays at `child.voice_rate` (1.0) instead of `voice.rate_default`, pitch kept,
+  unless the patient picked a rate.
 - `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
   has a lip-synced video; the booth plays the generic loop for the state.
 - Barge-in (`voice.barge_in`): when the patient starts to speak or taps, audio and video stop at once with a
@@ -842,10 +847,16 @@ and the database connection are needed before the table can be read.
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
+| `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
+| `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
+| `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
+| `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
+| `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
-`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+`research.enabled` is true only with `research.retention_days` set; `child.min_age` is not above
+`child.playful_max_age`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
@@ -858,6 +869,15 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
+
+Who answers in a paediatric visit (owner decision 75; `docs/contracts/api.md`, "Who answers in a paediatric
+visit"): `child.mode_enabled` is off by default in every profile, so no session changes until it is switched on.
+With it on, a visit in a child pack starts with the choice "Soruları kim yanıtlayacak?". The child option is
+offered from `child.min_age`; the playful presentation runs up to `child.playful_max_age` and is restrained above
+it; `child.confirm_with_parent` asks a parent to confirm the child's red-flag, medicine and allergy answers
+before the session finishes; `child.voice_rate` is the speaking rate for a child (1.0, not the default 1.2;
+pitch kept). The child option also needs an approved child wording
+(`content/overlays/answerer_wording_tr.yaml`).
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -944,7 +964,12 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,
   "pen_sound.enabled": true,
-  "pen_sound.volume": 0.15
+  "pen_sound.volume": 0.15,
+  "child.mode_enabled": false,
+  "child.min_age": 6,
+  "child.playful_max_age": 12,
+  "child.confirm_with_parent": true,
+  "child.voice_rate": 1.0
 }
 ```
 
