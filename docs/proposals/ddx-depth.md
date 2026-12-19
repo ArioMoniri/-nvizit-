@@ -213,7 +213,7 @@ section/module relation, and the told facts reach triage and the differential on
   item with a RED rule, never a weight.
 - **Only confirmed answers count**, and an unasked or "Bilmiyorum" item is never a negative (P2, P9).
 
-The weights are in [`ddx_weights.yaml`](../../content/proposals/ddx-depth/ddx_weights.yaml) (natural-log
+The weights are in `ddx_weights.yaml` (now signed and live as [`content/ddx/weights.yaml`](../../content/ddx/weights.yaml)) (natural-log
 likelihood ratios, per feature and diagnosis, with the source of each row). The tables below summarise
 them: ↑ raises, ↓ lowers; item ids in `code` are drafted (`content/proposals/ddx-depth/`) or existing.
 
@@ -489,7 +489,7 @@ A new staff-only projection (Turkish; never in the patient summary or the signed
 per EHR field in the page's order, each with a copy button, built only from confirmed answers, with told
 but unconfirmed facts marked "Hasta anlattı (doğrulanmadı)" as today and unasked items as "Sorulmadı"
 (never "Hayır", P9). The mapping is drafted in
-[`ehr_map.yaml`](../../content/proposals/ddx-depth/ehr_map.yaml):
+[`ehr_map.yaml`](../../content/ddx/ehr_map.yaml):
 
 1. **Yakınma**: `chief_complaint`.
 2. **Yakınma başlangıç**: number and unit (from `onset_amount`/`onset_unit`, else the bucket follow-up;
