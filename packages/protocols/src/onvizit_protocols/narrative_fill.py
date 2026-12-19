@@ -362,10 +362,25 @@ def _vocative_piece(words: list[str]) -> bool:
     )
 
 
+#: Sim review r24 S5: an amount the patient told ("3 kilo aldım", "5 kg verdim", "39 derece"): a number
+#: (digits or a number word) right before a unit word (folded).
+_AMOUNT_UNIT = re.compile(r"^(?:kilo\w*|kg|derece\w*|gram\w*)$")
+
+
+def _told_amount(words: list[str]) -> bool:
+    """Sim review r24 S5: does the piece tell an amount ("3 kilo aldım")? Kept in the complaint words:
+    no pack item holds the amount."""
+    return any(
+        (a[:1].isdigit() or a in _NUMBER_WORDS) and _AMOUNT_UNIT.match(b)
+        for a, b in zip(words, words[1:], strict=False)
+    )
+
+
 def _filler_piece(words: list[str], said: str) -> bool:
     """Sim review r16 m4: a piece with no symptom or site word, no condition word ("şekerim yükseldi")
-    and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.")."""
-    if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words):
+    and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.").
+    Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım")."""
+    if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words) or _told_amount(words):
         return False
     return parse_duration(said) is None
 
@@ -445,7 +460,14 @@ def complaint_from_narrative(
             runs.append((first, k))
             k += 1
         first, last = next(
-            (r for r in runs if any(_symptom_words(piece_words(p)) for p in pieces[r[0] : r[1] + 1])),
+            (
+                r
+                for r in runs
+                if any(
+                    _symptom_words(piece_words(p)) or _told_amount(piece_words(p))
+                    for p in pieces[r[0] : r[1] + 1]
+                )
+            ),
             runs[0],
         )
         while (
@@ -1186,20 +1208,28 @@ _DENY = _Deny()
 # child is the patient). One definition with the reply reader (``understand.KIN``, sim review r4 R4-C1).
 _KIN = KIN
 _CHILD = re.compile(r"^(?:oglum|kizim|cocugum|bebegim)\w*$")
-# The patient's own first person ("karnım", "başımda", "ağrıyor-um", "yanıyo-m").
-_FIRST_PERSON = re.compile(r"^\w{2,}(?:[iu]m|[iu]m(?:d[ae]|[dt][ae]n|[iu]|[iu]n)|yorum|yom|[iu]yim|d[iu]m)$")
+# The patient's own first person as a whole word ("karnım", "başımda", "ağrıyor-um", "yanıyo-m"), for
+# ``_child_named``. Sim review r24 S2: a vowel-final body word with its own "-m" ("kakam", "kalçam",
+# "midem", "kafam") and a first-person "cannot" ("yapamam", "edemem") too; never "akşam", "tam".
+_FIRST_PERSON = re.compile(
+    r"^(?:\w{2,}(?:[iu]m|[iu]m(?:d[ae]|[dt][ae]n|[iu]|[iu]n)|yorum|yom|[iu]yim|d[iu]m|[ae]m[ae]m)"
+    r"|(?:kafa|kaka|arka|ense|cene|mide|kalca|meme|mesane)m(?:i|in|a|e|da|de|dan|den)?)$"
+)
 
 
-def _child_named(words: list[str]) -> bool:
+def _child_named(words: list[str], context: list[str] | None = None) -> bool:
     """Does the clause name a child (someone else's story outside pediatrics)? Sim review r10 M10: "kızım"
     or "oğlum" as it is at the clause's edge beside the patient's own first person ("kızım burda
-    kaburgalarımın altı yanıyor", "karnım ağrıyor oğlum") addresses the listener: no child."""
+    kaburgalarımın altı yanıyor", "karnım ağrıyor oğlum") addresses the listener: no child. ``context``
+    (sim review r24 S2): the whole clause where ``words`` leave out a cue's own words ("nefes alamıyorum
+    kızım": the first person is the cue's verb), searched for the patient's first person."""
     found = [k for k, w in enumerate(words) if _CHILD.match(w)]
     if not found:
         return False
+    pool = words if context is None else context
+    own = any(_FIRST_PERSON.match(w) for w in pool if w not in _VOCATIVES and not _CHILD.match(w))
     for k in found:
         edge = k in (0, len(words) - 1) and words[k] in _VOCATIVES
-        own = any(_FIRST_PERSON.match(w) for j, w in enumerate(words) if j != k and w not in _VOCATIVES)
         if not (edge and own):
             return True
     return False
@@ -1318,18 +1348,43 @@ _CONCERN_WORD = re.compile(r"^(?:kork(?!unc)\w*|endise\w*|kaygi\w*|tedirgin\w*)$
 _WORD_SPAN = re.compile(r"[^\W_]+")
 
 
+#: Sim review r24 S1: words between a told symptom and the fear word that belong to the fear ("bebek
+#: kıpırdamıyo | çok korkuyorum", "kıpırdamıyo | diye korkuyorum").
+_CONCERN_LEAD = frozenset("cok baya bayagi asiri acayip cidden gercekten fena diye de da ondan o yuzden".split())
+#: A conditional ("kıpırdamazsa", "olursa", "kıpırdamasa"): what may come, never told.
+_CONDITIONAL = re.compile(r"\w(?:sa|se|saydi|seydi|sak|sek)$")
+
+
+def _told_verb(word: str) -> bool:
+    """Sim review r24 S1: a finite verb that tells what happens ("kıpırdamıyo", "kustum", "alamıyorum",
+    "dolaştı"), never a conditional, a verbal noun ("olmaktan", "kıpırdamamasından") or a question."""
+    if _QUESTION.match(word) or _CONDITIONAL.search(word):
+        return False
+    return bool(TR_AFFIRM_VERB.search(word)) or tr_negative_verb(word)
+
+
 def _concern_cut(piece: str) -> tuple[int, int] | None:
     """Sim review r21 C5: (end of the symptom part, start of the concern part) of a clause that names a
     symptom (``_symptom_words``) and then a fear ("dün geceden beri kanamam var korktum çok"): the fear
     is a clause of its own, so the symptom clause is read by the cues and the complaint and the fear goes
     to the staff's concern line alone. None for a clause of a fear alone ("bu tümör mü diye korkuyorum")
-    or with no symptom before it."""
+    or with no symptom before it. Sim review r24 S1: also when the part before the fear ends in a told
+    verb ("sabahtan beri bebek kıpırdamıyo çok korkuyorum", "… kıpırdamıyo diye korkuyorum"); the
+    intensifier or "diye" right before the fear word goes with the fear. A fear of what may come
+    ("kıpırdamazsa diye korkuyorum", "felç olmaktan korkuyorum", "hareket etmiyor mu diye") stays whole."""
     spans = list(_WORD_SPAN.finditer(piece))
     keys = [fold(m.group()) for m in spans]
     k = next((k for k, w in enumerate(keys) if k and _CONCERN_WORD.match(w)), None)
-    if k is None or not _symptom_words(keys[:k]):
+    if k is None:
         return None
-    return spans[k - 1].end(), spans[k].start()
+    j = k
+    while j > 0 and keys[j - 1] in _CONCERN_LEAD:
+        j -= 1
+    if j == 0:
+        return None
+    if not _symptom_words(keys[:j]) and not _told_verb(keys[j - 1]):
+        return None
+    return spans[j - 1].end(), spans[j].start()
 
 
 def _has(words: list[str], stems: tuple[str, ...]) -> bool:
@@ -1735,7 +1790,11 @@ def cue_facts_from_narrative(
                 if any(_denied_cue(words, stems) for stems in CUE_STEMS[item_id]):
                     denied[item_id] = (item_id, "no", start, end)
         if not own(words):
-            continue
+            # Sim review r24 S8: "sağ kalçam çok ağrıyo hiç basamıyorum": the step denied is the weight
+            # bearing (``_r23_story_cues``), no denial of the pain or its site said beside it.
+            words = _step_apart(words)
+            if not own(words):
+                continue
         # Sim review r14 M5: "göğsüm sıkışıyor" in a breathing story is asthma tightness: no chest pain,
         # no chest pain site, no pain carried to the next clause.
         tight = _chest_not_pain(words, breathing)
@@ -2201,8 +2260,9 @@ _NOT_JOINT = (
 
 
 #: Sim review r22 C8: the head ("alnında şişlik", "kafasında", "başımda"): its swelling is no joint's
-#: unless the clause also names a joint ("başımı vurdum ama dizim de şişti").
-_HEAD_WORD = re.compile(
+#: unless the clause also names a joint ("başımı vurdum ama dizim de şişti"). Sim review r24 S2: a name of
+#: its own (``_HEAD_WORD`` is the head of a headache, r19 C1).
+_HEAD_PART = re.compile(
     r"^(?:aln\w*|alin|alinda|alinim|kafa\w*|bas|basi|basim|basin|basimda|basinda|basimin|basinin|basini|"
     r"basimi|basina|basima|basindan|basimdan|sakak\w*)$"
 )
@@ -2355,7 +2415,7 @@ def _story_cues(
             and any(_SWELL.match(x) for x in words)
             and not any(x.startswith(_NOT_JOINT) for x in words)
             and (
-                any(x.startswith(_JOINT_WORDS) for x in words) or not any(_HEAD_WORD.match(x) for x in words)
+                any(x.startswith(_JOINT_WORDS) for x in words) or not any(_HEAD_PART.match(x) for x in words)
             )
         ):
             # Sim review r14 M9: "aksam sisiyo dedim. kizarik sicak degil" (to the hot-joint flag) tells
@@ -3354,6 +3414,17 @@ _FLUSH_VERB = re.compile(r"^bas(?:iy|ti|ar|mis)\w*$")
 _STEP_UNABLE = re.compile(r"^(?:basam(?:[iu]y\w*|ad\w*|am|az)|basab[ie]lm(?:[iu]y|ed)\w*)$")
 _STEP_ABLE = re.compile(r"^(?:basab[ie]l(?!m)\w*|basiy\w*|basarim)$")
 _HARDLY = frozenset({"zor", "zorla", "zorlukla", "guc", "gucbela"})
+#: Sim review r24 S8: the words around a step not taken ("üstüne hiç basamıyorum", "yere basamıyom").
+_STEP_AROUND = frozenset({"hic", "ustune", "ustume", "uzerine", "yere", "ayagimin", "ayagima", "bacagima"})
+
+
+def _step_apart(words: list[str]) -> list[str]:
+    """Sim review r24 S8: ``words`` without the weight bearing said in them ("hiç basamıyorum üstüne"),
+    so the pain and the site said in the same clause are read; ``words`` as they are when no step is
+    denied (never "basamıyordum", the past)."""
+    if not any(_STEP_UNABLE.match(w) and "yord" not in w for w in words):
+        return words
+    return [w for w in words if not (_STEP_UNABLE.match(w) or w in _STEP_AROUND)]
 #: Sim review r23 M11: the week of a pregnancy ("34 haftalık", "34 haftadayım"), 1 to 42 where the item
 #: says no bounds; a child named in the clause makes it the child's age.
 _WEEKS_ALONG = ("haftalik", "haftaday", "haftasinday")
@@ -3784,7 +3855,7 @@ def _alert_said(
             rest = words[:i] + words[i + n :]
             if unborn:
                 rest = [w for w in rest if not _OWN_BABY.match(w)]
-            if not pediatric and _child_named(rest):
+            if not pediatric and _child_named(rest, words):
                 continue
             if not _cue_denied(words, i, n):
                 return True
@@ -3816,9 +3887,9 @@ def story_symptom_fact(
         rest = [w for w in raw if not w.startswith(subject)]
         if rest and _alert_clause_skipped(rest, clause, item_id, pediatric):
             continue
-        if not pediatric and _child_named(rest):
+        if not pediatric and _child_named(rest, raw):
             continue
-        if any(w.startswith(own_verbs) and _FIRST_PERSON.search(w) for w in raw):
+        if any(w.startswith(own_verbs) and _FIRST_PERSON_END.search(w) for w in raw):
             continue
         ends_asked = clause.rstrip().endswith("?") or text[end : end + 3].lstrip().startswith("?")
         if symptom_clause_said(item_id, raw, ends_asked=ends_asked):
@@ -3827,7 +3898,9 @@ def story_symptom_fact(
 
 
 #: A first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket etmiyom", "oynamıyoruz".
-_FIRST_PERSON = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
+#: Sim review r24 S2: a name of its own; bound as ``_FIRST_PERSON`` it replaced the whole-word pattern of
+#: ``_child_named``, so "bacaklarım şişti kızım" lost every fact of its clause.
+_FIRST_PERSON_END = re.compile(r"(?:[iu]m|om|[iu]z|d[iu]k)$")
 
 
 #: Sim review r22 C6: a rate ("2 saatte bi", "her 4 saatte bir", "yarım saatte bir", "günde 3 kere") is
@@ -4646,6 +4719,8 @@ def site_facts_from_text(
             continue
         if not pediatric and any(_CHILD.match(w) for w in words):
             continue
+        if _denied(words):
+            words = _step_apart(words)  # sim review r24 S8: "sağ kalçam ağrıyo hiç basamıyorum"
         symptoms = table.symptoms_in(words)
         names = list(dict.fromkeys(c for c, _i in symptoms))
         hits = [h for h in table.sites_in(words) if names or not h.near]
