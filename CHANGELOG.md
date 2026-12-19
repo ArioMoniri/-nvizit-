@@ -123,6 +123,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r23, the flow (M3 alert part, M6, M8, M11, m7, m8, time caps, C1 code part).** A told medicine
+  list that names a blood thinner is checked once ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru
+  mu?", the signed template with the lexicon's names): the "Evet" answers the medicine gate and confirms the
+  list, so the anticoagulant + head-strike RED fires on the second answer after the story (it was the third).
+  The medicine list question is the same one-tap check wherever the told list holds only names the lexicon
+  reads exactly. The RED core in ortopedi asks the signed head-injury red flags (vomiting, loss of
+  consciousness, drowsiness) after a confirmed head strike; every RED-core staff item carries the reply
+  verbatim, and what the reply tells for other items is listed as "Hasta anlattı (doğrulanmadı)". The story
+  pre-alert also counts a told number of a RED rule's input (reliever use, nights woken), and the ops
+  safety view lists every told input of the rule (`item_ids`, `rule_id`). The worst-severity follow-up is
+  not asked once the patient said there is no pain (never in uroloji, where the colic rule reads it). Words
+  added to the complaint at the end check are read like a reply ("3 kilo aldım" tells the weight gain). A
+  story turn queued for a warming GPU with no AI wait open pauses the story's time cap and the pack's time
+  budget until the story closes or the model reads it (new event mark, so older logs replay as they
+  were). A decision table's alert row that names no red-flag RED-rule input is logged as a warning at
+  load (never rejected), and a story-alert eval row can state the item the staff alert must name
+  (`alerted`, new rows only).
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

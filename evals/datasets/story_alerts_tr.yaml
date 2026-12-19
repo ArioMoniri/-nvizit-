@@ -4,6 +4,9 @@
 # spoken or dialect form (`dialect`: "-iyo", "-iyom", "bi", ...). Pinned by evals/tests/test_story_alerts.py:
 # in every department whose table lists the cue, `match_alerts` names the alert's items and
 # `alert_fact_from_narrative` tells each item "yes" for both forms. Every cue must have a case here.
+# Sim review r23 C1: a row may add `alerted: [item_id, ...]`, the red-flag items the staff pre-alert must
+# name for both forms (a red flag that a RED rule reads, of the cue's own alert rows). Give it on every
+# new row; rows without it keep their earlier checks.
 cases:
 - {cue: felc, ascii: "sanki felc geldi, sag tarafim", dialect: "felc geciriyom galiba"}
 - {cue: inme, ascii: "inme indi galiba, sag tarafim agirlasti", dialect: "inme indi bana sanki"}

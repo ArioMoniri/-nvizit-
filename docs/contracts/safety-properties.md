@@ -129,8 +129,10 @@ core information before the full "call staff" screen. The flow:
    logs): a list slot is passed over while a told (pending) fact names it, e.g. "penisilin var" said to the
    allergy yes/no, which the API keeps as a pending reply fact (**P2**, never an answer; staff see it
    unconfirmed). `skip_listed` (sim review r20; absent in older logs): `current_medicines` is passed over
-   once `medicine_list` is answered with entries. No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
-   `bleeding_risk` prompt cover it. At most 6 answers; red flags and derived items are never core items.
+   once `medicine_list` is answered with entries. `flag_slots` (sim review r23 M6; absent in older logs): the
+   red-flag items among the slots the core may ask once their module is open (ortopedi's head-injury flags
+   after a confirmed head strike; a "yes" only adds the RED rule it fires). No pack has an anticoagulant/antiplatelet item; the medicine list and the staff
+   `bleeding_risk` prompt cover it. At most 6 answers; derived items are never core items, and a red flag only when the event names it.
 3. Screen `red_core`: the next open core item; answered, skipped, waived or already confirmed items are
    skipped; a fact the patient told is asked as a quick check. The booth shows a calm banner with a stop
    button and the staff takeover link.

@@ -592,6 +592,14 @@ async def safety_view(
                 "department": proj.department if proj else None,
                 "severity": "story_red_flag",
                 "item_id": (f.payload or {}).get("item_id"),
+                # Sim review r23 m7: a rule-level pre-alert names every told input of its rule
+                # (``item_ids``, with ``rule_id``); a single told red flag lists itself.
+                "item_ids": [
+                    str(i)
+                    for i in (f.payload or {}).get("item_ids") or [(f.payload or {}).get("item_id")]
+                    if i
+                ],
+                "rule_id": (f.payload or {}).get("rule_id"),
                 "text_tr": (f.payload or {}).get("text_tr"),
             }
         )

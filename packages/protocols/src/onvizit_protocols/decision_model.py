@@ -30,6 +30,7 @@ import functools
 import hashlib
 import itertools
 import json
+import logging
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -43,6 +44,8 @@ from .answer_support import fold
 from .compiler import CompiledPack
 from .normalise_tr import cue_forms, normalise_tr
 from .told_derivations import PAIN_ITEMS
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "CORE_DESCRIPTORS",
@@ -80,6 +83,7 @@ __all__ = [
     "settled",
     "settled_capped",
     "table_terms",
+    "table_warnings",
     "validate_table",
 ]
 
@@ -505,8 +509,10 @@ def _dedupe(dept: str, raw: Any) -> tuple[tuple[str, ...], tuple[Cover, ...], tu
     return order_last, tuple(covers), tuple(implies)
 
 
-def load_tables(directory: Path) -> dict[str, DecisionTable]:
-    """Every ``<dept>.yaml`` in ``directory`` (none when it does not exist)."""
+def load_tables(directory: Path, registry: Any = None) -> dict[str, DecisionTable]:
+    """Every ``<dept>.yaml`` in ``directory`` (none when it does not exist). With ``registry`` (the
+    compiled packs, ``registry.pack(code)``), each table's :func:`table_warnings` are logged (sim review
+    r23 C1): a warning never rejects a table."""
     out: dict[str, DecisionTable] = {}
     if not directory.is_dir():
         return out
@@ -515,6 +521,15 @@ def load_tables(directory: Path) -> dict[str, DecisionTable]:
         if table.department != path.stem:
             raise _err(table.department, f"file name {path.name} must be <department>.yaml")
         out[table.department] = table
+        if registry is not None:
+            try:
+                pack = registry.pack(table.department)
+            except (KeyError, AttributeError, ValueError):
+                continue  # no pack for the table: the caller's validation decides
+            if not hasattr(pack, "red_rules") or not hasattr(pack, "items"):
+                continue  # a registry without compiled packs
+            for line in table_warnings(table, pack):
+                logger.warning("decision_table_warning department=%s %s", table.department, line)
     return out
 
 
@@ -563,6 +578,27 @@ def validate_table(table: DecisionTable, pack: CompiledPack) -> list[str]:
                 errors.append(f"deny_cues item {item_id}: a red flag with alert cues takes no deny cues")
     errors += _dedupe_errors(table, pack)
     return errors
+
+
+def table_warnings(table: DecisionTable, pack: CompiledPack) -> list[str]:
+    """Sim review r23 C1: findings of ``table`` against the pack that do not reject it (a signed table
+    may hold them until its next sign-off), for the loader's log. An alert row none of whose items is a
+    red flag that a RED rule reads closes the story but alerts no staff (the booth's story pre-alert
+    names red-flag RED-rule inputs only): "bebek kipirda" mapped to ``pregnancy`` alone. One line per
+    row: its index, its items and its first cue (table content, never patient words)."""
+    from .frontier import red_rule_inputs
+
+    reads = red_rule_inputs(pack)
+    out: list[str] = []
+    for n, alert in enumerate(table.alerts):
+        if any(i in pack.items and pack.items[i].red_flag and i in reads for i in alert.items):
+            continue
+        cue = " ".join(alert.cues[0]) if alert.cues else ""
+        out.append(
+            f"alerts[{n}] ({', '.join(alert.items)}; first cue: {cue}): names no red-flag RED-rule input, "
+            "so it closes the story without a staff alert"
+        )
+    return out
 
 
 def _dedupe_errors(table: DecisionTable, pack: CompiledPack) -> list[str]:

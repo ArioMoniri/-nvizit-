@@ -296,6 +296,24 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     t2 = of_kind(lambda i: items[i].tier == "T2")
     t2_cov = _ratio(sum(i in covered for i in t2), len(t2))
     deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
+    # Sim review r23 M8: a told source of a derived RED input that alone would complete a half-armed
+    # rule (the told medicine list once the head strike and the regular-medicine gate are confirmed) is
+    # asked now and with the other completing sources, never left to the end check, whether or not the
+    # API asked for an early check of it. Ordering only (P2): triage reads the answer.
+    ready: frozenset[str] = frozenset()
+    if deferred and inp.told:
+        ready = frozenset(
+            src
+            for src in red_completing_sources(pack, inp.answers)
+            if src in inp.told
+            and not any(
+                i not in inp.answers
+                for t in pack.triggers
+                if pack.items[src].module in t.activate_modules
+                for i in predicate_items(t.when)
+            )
+        )
+        deferred -= ready
     exempt = red_rule_inputs(pack)
     # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
     protected = protected_items(pack, inp.answers)
@@ -378,7 +396,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             for i in predicate_items(t.when)
             if i not in inp.answers
         }
-    lead = tuple(i for i in first if i in sources and i in inp.urgent)
+    lead = tuple(i for i in first if i in sources and (i in inp.urgent or i in ready))
     if lead:
         # A red flag the patient told "yes" still comes first (one answer decides it).
         flags = tuple(i for i in first if items[i].red_flag and inp.told.get(i) == "yes")
