@@ -8,6 +8,7 @@ root_packages =
     onvizit_inference
     onvizit_metrics
     onvizit_gateway
+    onvizit_ctl
 include_external_packages = True
 
 [importlinter:contract:src-never-imports-tests]
@@ -21,6 +22,7 @@ source_modules =
     onvizit_inference
     onvizit_metrics
     onvizit_gateway
+    onvizit_ctl
 forbidden_modules =
     tests
     conftest
@@ -40,6 +42,7 @@ source_modules =
     onvizit_protocols
     onvizit_schemas
     onvizit_obs
+    onvizit_ctl
 forbidden_modules =
     onvizit_api
     onvizit_inference
