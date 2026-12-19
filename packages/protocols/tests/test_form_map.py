@@ -392,11 +392,11 @@ def test_pain_site_rows(code: str, value: str, text: str) -> None:
     assert form_map.validate(built.content, MAP, visit_date=VISIT) == []
 
 
-def test_pain_sites_keep_answer_order_merge_parents_and_join_the_texts() -> None:
+def test_pain_sites_follow_the_forms_order_merge_parents_and_join_the_texts() -> None:
     built = build(
         {"pain_present": "yes", "pain_sites": ["sag_diz", "sag_bacak", "bogaz", "sag_ayak", "bas", "bogaz"]}
     )
-    assert built.content[EXAM]["4231_LM"] == ["10", "999", "2"]
+    assert built.content[EXAM]["4231_LM"] == ["2", "10", "999"]
     assert built.content[EXAM]["4231_LM_D"] == "Sağ diz, Boğaz, Sağ ayak"
     assert built.content["_onvizit"]["sources"]["4231_LM_D"] == {"item": "pain_sites", "status": "answered"}
 
@@ -450,8 +450,10 @@ def test_a_pain_quality_with_no_option_survives_as_text_in_the_story() -> None:
         {"pain_present": "yes", "pain_qualities": ["sikistirici", "sizlayici"]}, story="Ağrı tarif ediyor."
     )
     assert built.content[EXAM]["4233_LM"] == ["11", "999"]
-    assert built.notes == ("Ağrı karakteri: Sızlayıcı",)
-    assert built.content[COMPLAINT]["9900_TC"] == "Ağrı tarif ediyor.\nAğrı karakteri: Sızlayıcı"
+    assert built.notes == ("Ağrı karakteri: Sızlayıcı.",)
+    assert built.content[COMPLAINT]["9900_TC"] == (
+        "Ağrı tarif ediyor.\nŞikâyet ve seyir: Ağrı karakteri: Sızlayıcı."
+    )
 
 
 def test_a_note_line_the_story_already_carries_is_not_repeated() -> None:
@@ -471,8 +473,8 @@ def test_a_note_line_the_story_already_carries_is_not_repeated() -> None:
 )
 def test_a_note_is_kept_when_the_story_only_uses_the_same_word(story: str) -> None:
     built = build({"pain_present": "yes", "pain_qualities": ["sizlayici"]}, story=story)
-    assert built.notes == ("Ağrı karakteri: Sızlayıcı",)
-    assert built.content[COMPLAINT]["9900_TC"] == f"{story}\nAğrı karakteri: Sızlayıcı"
+    assert built.notes == ("Ağrı karakteri: Sızlayıcı.",)
+    assert built.content[COMPLAINT]["9900_TC"] == f"{story}\nŞikâyet ve seyir: Ağrı karakteri: Sızlayıcı."
 
 
 @pytest.mark.parametrize(
@@ -486,16 +488,16 @@ def test_a_note_is_kept_when_the_story_only_uses_the_same_word(story: str) -> No
 def test_a_count_above_the_forms_list_is_not_swallowed_by_digits_in_the_story(story: str) -> None:
     built = build({"parite": 16}, obstetric=True, story=story)
     assert built.content[EXAM]["201871_LS"] == ""
-    assert built.notes == ("Parite: 16",)
-    assert built.content[COMPLAINT]["9900_TC"] == f"{story}\nParite: 16"
+    assert built.notes == ("Parite: 16.",)
+    assert built.content[COMPLAINT]["9900_TC"].splitlines() == [*story.splitlines(), "Özgeçmiş: Parite: 16."]
     assert form_map.validate(built.content, MAP, visit_date=VISIT) == []
 
 
 def test_an_over_limit_onset_is_not_swallowed_by_digits_in_the_story() -> None:
     story = "Şikâyet ve seyir: 101 yıl önce doğmuş, uzun süredir ağrı."
     built = build({"onset_amount": 101, "onset_unit": "yil"}, story=story)
-    assert built.notes == ("Yakınma başlangıcı: 101 Yıl",)
-    assert built.content[COMPLAINT]["9900_TC"].endswith("\nYakınma başlangıcı: 101 Yıl")
+    assert built.notes == ("Yakınma başlangıcı: 101 Yıl.",)
+    assert built.content[COMPLAINT]["9900_TC"] == f"{story} Yakınma başlangıcı: 101 Yıl."
 
 
 def test_an_option_code_the_map_does_not_know_is_reported_not_guessed() -> None:
@@ -561,8 +563,8 @@ def test_a_count_above_the_forms_list_stays_empty_and_goes_into_the_text(
 ) -> None:
     built = build({item: 16}, obstetric=True)
     assert built.content[EXAM][field] == ""
-    assert built.notes == (f"{label}: 16",)
-    assert built.content[COMPLAINT]["9900_TC"] == f"{label}: 16"
+    assert built.notes == (f"{label}: 16.",)
+    assert built.content[COMPLAINT]["9900_TC"] == f"Özgeçmiş: {label}: 16."
     assert build({item: 16}).notes == ()
 
 
@@ -634,7 +636,9 @@ def test_onset_rows(
     assert (block["calcDate"], block["chkTime"], block["dtStartTime"]) == (count, unit, start)
     sources = content["_onvizit"]["sources"]
     assert sources["calcDate"] == {"item": item, "status": "answered"}
-    assert sources["chkTime"] == {"item": item, "status": "answered"}
+    # the unit was read from the unit question when the count came from the amount question
+    unit_item = "onset_unit" if item == "onset_amount" else item
+    assert sources["chkTime"] == {"item": unit_item, "status": "answered"}
     assert sources["dtStartTime"] == {"item": item, "status": "derived"}
     assert "dtStartTime" not in content["_onvizit"]["unfilled_required"]
     assert form_map.validate(content, MAP, visit_date=visit) == []
@@ -661,8 +665,8 @@ def test_onset_without_a_count_leaves_the_date_empty_and_flags_it(category: str,
     block = built.content[COMPLAINT]
     assert (block["calcDate"], block["chkTime"], block["dtStartTime"]) == ("", "", "")
     assert "dtStartTime" in built.content["_onvizit"]["unfilled_required"]
-    assert built.notes == (f"Yakınma başlangıcı: {phrase}",)
-    assert block["9900_TC"].endswith(f"\nYakınma başlangıcı: {phrase}")
+    assert built.notes == (f"Yakınma başlangıcı: {phrase}.",)
+    assert block["9900_TC"] == f"Şikâyet ve seyir: baş ağrısı. Yakınma başlangıcı: {phrase}."
     assert not {"calcDate", "chkTime", "dtStartTime"} & set(built.content["_onvizit"]["sources"])
     assert form_map.validate(built.content, MAP, visit_date=VISIT) == []
 
@@ -670,10 +674,10 @@ def test_onset_without_a_count_leaves_the_date_empty_and_flags_it(category: str,
 @pytest.mark.parametrize(
     ("answers", "note"),
     [
-        ({"onset_amount": 101, "onset_unit": "yil"}, "Yakınma başlangıcı: 101 Yıl"),
-        ({"onset_amount": 36501, "onset_unit": "gun"}, "Yakınma başlangıcı: 36501 Gün"),
-        ({"onset_amount": 5201, "onset_unit": "hafta"}, "Yakınma başlangıcı: 5201 Hafta"),
-        ({"onset_months_count": 1201}, "Yakınma başlangıcı: 1201 Ay"),
+        ({"onset_amount": 101, "onset_unit": "yil"}, "Yakınma başlangıcı: 101 Yıl."),
+        ({"onset_amount": 36501, "onset_unit": "gun"}, "Yakınma başlangıcı: 36501 Gün."),
+        ({"onset_amount": 5201, "onset_unit": "hafta"}, "Yakınma başlangıcı: 5201 Hafta."),
+        ({"onset_months_count": 1201}, "Yakınma başlangıcı: 1201 Ay."),
     ],
 )
 def test_an_onset_count_over_the_forms_limit_is_not_written(answers: dict[str, Any], note: str) -> None:
@@ -726,15 +730,13 @@ def test_declared_height_and_weight_go_into_the_text_and_never_into_the_measured
     assert (exam["51_TC"], exam["209_TC"], exam["6000040_LS"], exam["201478_TC"]) == ("", "", "", "")
     line = "Beyan edilen ölçümler: Boy 165 cm, kilo 72 kg (beyan)."
     assert built.content[COMPLAINT]["9900_TC"] == f"Şikâyet ve seyir: baş ağrısı.\n{line}"
-    assert built.notes == (line,)
+    assert built.notes == ("Boy 165 cm, kilo 72 kg (beyan).",)
     assert (
         build({"weight_kg": "72"}).content[COMPLAINT]["9900_TC"]
-        == "Beyan edilen ölçümler: kilo 72 kg (beyan)."
+        == "Beyan edilen ölçümler: Kilo 72 kg (beyan)."
     )
     assert build({"height_cm": "uzun"}).notes == ()
-    assert build({"weight_kg": 72.5, "height_cm": 165.0}).notes == (
-        "Beyan edilen ölçümler: Boy 165 cm, kilo 72.5 kg (beyan).",
-    )
+    assert build({"weight_kg": 72.5, "height_cm": 165.0}).notes == ("Boy 165 cm, kilo 72,5 kg (beyan).",)
     for odd in (True, -3, float("inf"), 4000.0, [72]):
         assert build({"weight_kg": odd}).notes == ()
 
