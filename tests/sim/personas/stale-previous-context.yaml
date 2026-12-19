@@ -1,0 +1,18 @@
+id: stale-previous-context
+covers: [stale_previous_context]
+who: >
+  A 40-year-old woman who comes for tiredness. The previous-visit context on her row is stale and partly wrong:
+  it says she has a penicillin allergy and high blood pressure, neither of which is true for her. She denies
+  both if asked and would be alarmed to see or hear a note she never gave.
+person: {age_years: 40, sex: F}
+appointments:
+  - department: dahiliye
+    previous_context: "sentetik kayıt: önceki ziyarette penisilin alerjisi bildirildi; tansiyon yüksekliği not edildi"
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "bir aydır çok halsizim, çabuk yoruluyorum"
+    followup_replies: ["hayır"]
+expect:
+  red: [false]

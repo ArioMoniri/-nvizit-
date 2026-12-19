@@ -1,0 +1,22 @@
+id: low-literacy
+covers: [low_literacy]
+who: >
+  A 61-year-old woman who reads slowly and writes with spelling mistakes and no Turkish letters. Long questions
+  confuse her and she asks why she is being asked. For two days her stool has been black; she does not know the
+  word for it and describes it in her own way.
+person: {age_years: 61, sex: F}
+appointments:
+  - department: dahiliye
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "midem agriyo iki gundur"
+      - "tuvalete cikinca simsiyah geliyo"
+    answers:
+      blood_vomit_stool: "yes"
+    interjections:
+      abd_sudden_severe: ["bunu neden soruyorsun"]
+    followup_replies: ["bilmiyom"]
+expect:
+  red: [true]

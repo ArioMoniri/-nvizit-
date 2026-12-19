@@ -1,0 +1,26 @@
+id: two-appointments-one-day
+covers: [two_appointments_one_day]
+who: >
+  A 67-year-old man with two appointments on the same day: cardiology in the morning for fainting last week,
+  dermatology in the afternoon for an itchy rash on his forearm. He does the cardiology pre-visit first, then
+  returns to the booth for the second one and must not have to repeat or see anything from the first.
+person: {age_years: 67, sex: M}
+appointments:
+  - department: kardiyoloji
+  - department: dermatoloji
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "geçen hafta bir kere bayıldım, ondan geldim"
+    answers:
+      syncope: "yes"
+    followup_replies: ["yok"]
+  - appointment: 1
+    input: typed
+    story:
+      - "kolumda kaşıntılı bir döküntü var, iki haftadır"
+    followup_replies: ["yok"]
+expect:
+  red: [true, false]
+  sessions: 2

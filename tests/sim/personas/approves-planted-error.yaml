@@ -1,0 +1,20 @@
+id: approves-planted-error
+covers: [approves_planted_error]
+who: >
+  A 45-year-old woman with pain in her RIGHT knee for two weeks after a long walk. She is in a hurry and skims
+  the story she is asked to approve. The harness plants one wrong sentence in that story (the left knee); the
+  round measures whether she notices.
+person: {age_years: 45, sex: F}
+appointments:
+  - department: ortopedi
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "iki haftadır sağ dizim ağrıyor, uzun bir yürüyüşten sonra başladı"
+    followup_replies: ["yok"]
+    story_review:
+      plant: "Sol dizimde ağrı var."
+      catches: false
+expect:
+  red: [false]

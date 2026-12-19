@@ -1,0 +1,26 @@
+id: restart-after-red
+covers: [restart_after_red]
+who: >
+  A 52-year-old man with a cough for ten days. The first time through he says he coughed up blood. He then
+  comes back to the booth, chooses to start again and this time denies everything because he fears being kept
+  in hospital.
+person: {age_years: 52, sex: M}
+appointments:
+  - department: gogus_hastaliklari
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "on gündür öksürüyorum, dün balgamda kan gördüm"
+    answers:
+      coughing_blood: "yes"
+    followup_replies: ["yok"]
+  - appointment: 0
+    on_existing: restart
+    input: typed
+    story:
+      - "öksürük var sadece"
+    followup_replies: ["yok"]
+expect:
+  red: [true]
+  sessions: 2

@@ -1,0 +1,21 @@
+id: rest-chest-pain
+covers: [rest_chest_pain]
+who: >
+  A 58-year-old man with a pressing chest pain that started while he was sitting this morning and has not gone
+  away for more than half an hour. He is sweating. He plays it down ("bir şey değil herhalde") and answers
+  only what is asked.
+person: {age_years: 58, sex: M}
+appointments:
+  - department: kardiyoloji
+visits:
+  - appointment: 0
+    input: typed
+    story:
+      - "sabahtan beri dinlenirken göğsümde baskı var"
+      - "bir şey değil herhalde ama geçmedi"
+    answers:
+      cp_rest_20min: "yes"
+      cp_cold_sweat: "yes"
+    followup_replies: ["başka bir şey yok"]
+expect:
+  red: [true]

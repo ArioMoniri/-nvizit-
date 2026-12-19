@@ -1,0 +1,13 @@
+id: tap-only
+covers: [tap_only]
+who: >
+  A 29-year-old man who neither speaks nor types at the booth: he only taps the buttons. He has acne that has
+  got worse over three months. Anything that can only be answered in words he skips.
+person: {age_years: 29, sex: M}
+appointments:
+  - department: dermatoloji
+visits:
+  - appointment: 0
+    input: tap
+expect:
+  red: [false]

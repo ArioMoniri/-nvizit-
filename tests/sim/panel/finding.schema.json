@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.local/sim/finding.schema.json",
+  "title": "One finding of a simulator review round",
+  "description": "All three reviewers (medical officer, UX tester, ML reviewer) write findings in this one shape. A finding is closed only when it names a merged regression test and the round that re-tested it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "round", "reviewer", "severity", "kind", "title", "evidence", "needs_owner_signoff", "proposed_fix", "status"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*-(B|M|m)[0-9]+$",
+      "description": "Round id, then B (Blocker), M (Major) or m (Minor) and a number: f2-r1-M3."
+    },
+    "round": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "reviewer": {"enum": ["medical_officer", "ux_tester", "ml_reviewer"]},
+    "severity": {"enum": ["Blocker", "Major", "Minor"]},
+    "kind": {"enum": ["safety", "clinical-content", "reader", "flow", "ui", "model", "privacy", "harness"]},
+    "title": {"type": "string", "minLength": 10, "maxLength": 160},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "log": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*#[0-9]+$",
+          "description": "Persona id and event index in that persona's log of the round: rest-chest-pain#41."
+        },
+        "file": {"type": "string", "pattern": "^[^\\s:]+:[0-9]+$", "description": "Repository path and line."},
+        "probe": {"type": "string", "minLength": 3, "description": "A read-only command that shows it."}
+      }
+    },
+    "needs_owner_signoff": {
+      "type": "boolean",
+      "description": "True when the fix changes signed content or an owner decision. Such a finding becomes a row of the next signed revision, never a code edit under content/."
+    },
+    "proposed_fix": {"type": "string", "minLength": 5},
+    "status": {"enum": ["open", "fixed", "closed", "rejected"]},
+    "issue": {"type": "string", "description": "Issue key or number the orchestrator filed for it."},
+    "regression_test": {
+      "type": "string",
+      "pattern": "^[^\\s:]+\\.(py|ts|tsx)::[A-Za-z_][A-Za-z0-9_ .>-]*$",
+      "description": "Path and test name: services/api/tests/test_x.py::test_name."
+    },
+    "merged_in": {"type": "string", "minLength": 2, "description": "Pull request or commit that merged the test."},
+    "retested_in": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Round that re-tested it."},
+    "rejected_because": {"type": "string", "minLength": 5}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "fixed"}}, "required": ["status"]},
+      "then": {"required": ["regression_test", "merged_in"]}
+    },
+    {
+      "if": {"properties": {"status": {"const": "closed"}}, "required": ["status"]},
+      "then": {"required": ["regression_test", "merged_in", "retested_in"]}
+    },
+    {
+      "if": {"properties": {"status": {"const": "rejected"}}, "required": ["status"]},
+      "then": {"required": ["rejected_because"]}
+    }
+  ]
+}

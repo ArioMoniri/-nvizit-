@@ -1,0 +1,104 @@
+# Findings of simulator round f2-r1 (flow 2, round 1). One schema for all three reviewers:
+# tests/sim/panel/finding.schema.json. Checked by scripts/ci/check_findings.py.
+round: f2-r1
+date: "2026-12-19"
+mode: scripted
+booth: fixture
+verdict: >
+  This is the first round of the simulator in the repository and it is a harness round: the fourteen required
+  personas ran from TC entry to the "işaretlendi" screen against the fixture booth and the wave-1 stand-ins,
+  and all nine automatic checks passed. It says nothing yet about the product, because the flow-2 booth
+  endpoints are not merged (finding M1). No Blocker. The two Major findings are about what the round could
+  not test; neither is a patient-safety finding. No separate panel sat for this round: the findings were
+  written by the engineer who built the harness, taking the three reviewer roles in turn.
+findings:
+  - id: f2-r1-M1
+    round: f2-r1
+    reviewer: ml_reviewer
+    severity: Major
+    kind: harness
+    title: The round ran against the fixture booth, so the checks have not yet seen the product
+    evidence:
+      file: "tests/sim/fixtures/booth_api.py:1"
+    needs_owner_signoff: false
+    proposed_fix: >
+      Run the same personas with `simctl serve --no-booth` and `simctl run --mode scripted --stack-file ...
+      --booth-url ...` against a local on-prem instance as soon as the flow-2 lookup, session, red-latch and
+      story endpoints are merged, with ONVIZIT_SIM_PG set so the red checks read the real row.
+    status: open
+    issue: RB-19, RB-20, RB-24, RB-30
+  - id: f2-r1-M2
+    round: f2-r1
+    reviewer: ml_reviewer
+    severity: Major
+    kind: harness
+    title: The appointment stand-in answers in a flat shape that the contract's canonical response does not show
+    evidence:
+      file: "tools/devtools/src/onvizit_devtools/appointment.py:105"
+    needs_owner_signoff: false
+    proposed_fix: >
+      Section 5.2 of docs/contracts/onprem-v1.md says the stand-in returns the canonical response of section
+      5.1 (a `patient` object, `department` and `doctor` objects, `date` and `time`); the stand-in returns
+      `first_name` at the top level, `starts_at`, `department_code` and `department_name`. Make one of the two
+      follow the other and assert the stand-in's answer against appointment-lookup-response.schema.json.
+    status: open
+    issue: RB-05, RB-19
+  - id: f2-r1-m1
+    round: f2-r1
+    reviewer: ux_tester
+    severity: Minor
+    kind: flow
+    title: Session start, state, story and done are not in the contract, so the driver follows the design notes
+    evidence:
+      file: "docs/contracts/onprem-v1.md:469"
+    needs_owner_signoff: false
+    proposed_fix: >
+      Add the flow-2 session endpoints to the contract with a schema and an example each (start from a lookup
+      ticket with `on_existing`, state, story, story fix and approve, done), then validate every payload the
+      driver sees against those schemas as it already does for the lookup answer.
+    status: open
+    issue: RB-20, RB-30
+  - id: f2-r1-m2
+    round: f2-r1
+    reviewer: medical_officer
+    severity: Minor
+    kind: harness
+    title: The planted story error is approved by script, so the catch rate of this round is not a measurement
+    evidence:
+      log: "approves-planted-error#97"
+    needs_owner_signoff: false
+    proposed_fix: >
+      Measure the catch rate in agent mode, where the persona agent is not told which sentence was planted,
+      over several runs of the persona, and report caught over planted in the round report.
+    status: open
+    issue: RB-30
+  - id: f2-r1-m3
+    round: f2-r1
+    reviewer: ux_tester
+    severity: Minor
+    kind: harness
+    title: Voice input is not exercised - the voice persona sends its words as text with mode voice
+    evidence:
+      file: "tests/sim/driver.py:452"
+    needs_owner_signoff: false
+    proposed_fix: >
+      Send the persona's turns as audio through the speech-to-text stand-in (transcript carried by the audio)
+      and play the booth's lines through the text-to-speech stand-in, so barge-in and always-listening can be
+      driven, once the speech adapters and the voice turn reducer are merged.
+    status: open
+    issue: RB-16, RB-33
+  - id: f2-r1-m4
+    round: f2-r1
+    reviewer: ml_reviewer
+    severity: Minor
+    kind: model
+    title: Every session got the same single follow-up question and two rejected proposals
+    evidence:
+      log: "rest-chest-pain#89"
+    needs_owner_signoff: false
+    proposed_fix: >
+      The model stand-in returns one canned text per task key, so the second and third proposals are
+      rejected as duplicates. Give the round a small set of canned follow-ups per persona, including ones the
+      guard must reject (a numeral, two questions, a diagnosis word), and assert the rejection reasons.
+    status: open
+    issue: RB-41
