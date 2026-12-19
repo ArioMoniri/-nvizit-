@@ -232,7 +232,12 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"ui.mode": "chat"})["ui"] == {"mode": "chat"}
     with pytest.raises(reg.SettingRefused):
         reg.validate("ui.mode", "dark")
-    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound", "ui"}
+    # Small rewards on the stage (owner decision 78): quiet by default, off or full by setting.
+    assert shown["celebrations"] == {"level": "subtle"}
+    assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("celebrations.level", "loud")
+    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound", "ui", "celebrations"}
 
 
 # --- coverage: nothing changeable lives only in a file or an environment variable ----------------------

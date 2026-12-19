@@ -420,6 +420,14 @@
         "chat"
       ],
       "default": "stage"
+    },
+    "celebrations.level": {
+      "enum": [
+        "off",
+        "subtle",
+        "full"
+      ],
+      "default": "subtle"
     }
   },
   "additionalProperties": false

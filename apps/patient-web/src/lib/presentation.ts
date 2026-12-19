@@ -21,6 +21,7 @@ const Voice = z.object({
 const Mascot = z.object({ enabled: z.boolean().catch(true).default(true), clips_enabled: z.boolean().catch(true).default(true) });
 const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
+const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
 
 export const Presentation = z.object({
   version: z.number().optional(),
@@ -30,6 +31,7 @@ export const Presentation = z.object({
   mascot: Mascot.catch(Mascot.parse({})).default(Mascot.parse({})),
   pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
+  celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

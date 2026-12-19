@@ -843,6 +843,7 @@ and the database connection are needed before the table can be read.
 | `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
+| `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -857,9 +858,14 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}}`.
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}}`.
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
+journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
+light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
+level, nothing celebrates once a red-flag fact was told, in the RED core or after RED, or on a skipped or
+"I do not know" answer; with reduced motion only a static tick shows.
 A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
@@ -949,7 +955,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "mascot.clips_enabled": true,
   "pen_sound.enabled": true,
   "pen_sound.volume": 0.15,
-  "ui.mode": "stage"
+  "ui.mode": "stage",
+  "celebrations.level": "subtle"
 }
 ```
 

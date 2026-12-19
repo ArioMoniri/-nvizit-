@@ -90,6 +90,7 @@ export const STAGE_PRESENTATION: Json = {
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
+  celebrations: { level: "subtle" },
 };
 
 const NOT_FOUND = { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } };
