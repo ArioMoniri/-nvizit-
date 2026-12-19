@@ -123,6 +123,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Sim review r23, story extraction and medicine list (rules only).** A night lost to the chest ("gece oksuruk
+  tutuyo uyuyamiyorum") is a told night waking (1, the least the words say); "hiç basamıyorum" / "zor basıyorum"
+  tell `cannot_bear_weight` ("basabiliyorum" alone tells nothing); "34 haftalık" in any reply of a pregnancy story
+  is `gestation_weeks`; a past stone ("taş düşürmüştüm") is `kidney_stone_history`; a sprained site ("sol ayak
+  bileğimi burktum") is where the complaint is (`pain_location`). All pending told facts the patient checks (P2).
+  A hypothesis cue followed by a negated verb of occurrence ("dalga dalga gelmiyo") is not said. Medicine list: a
+  class word right beside the drug of its class, across a comma too ("coumadin, kan sulandirici"), and the blue
+  spray beside the one named reliever are one medicine and no extra "as told" row; "adını bilmiyorum" after a
+  named list is no entry; two supplements joined by "ve" stay two ("hamilelik vitamini, demir").
+
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new
