@@ -904,7 +904,7 @@ cases:
   # "başka yer yok" is a yes; "ayak bileği" is never a wrist; a plain no with the asked verb negated is
   # confident; a leading yes/no wins over a later negation that agrees; "çok değil" to "çok …?" is a no.
   - {id: r22r-01, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
-     text: "2 saatte bi sikiyorum", tags: [regression, rate, ascii], expected: {values: [56], confidence: needs_check}}
+     text: "2 saatte bi sikiyorum", tags: [regression, rate, ascii], expected: {values: [84], confidence: needs_check}}
   - {id: r22r-02, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "günde 10",
      tags: [regression, rate], expected: {values: [70], confidence: needs_check}}
   - {id: r22r-03, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
@@ -1011,3 +1011,11 @@ cases:
      tags: [option_alias, ascii], expected: {values: [orta], confidence: confident}}
   - {id: s20-08, department: kardiyoloji, item_id: severity_verbal, layer: rules, text: "biraz",
      tags: [option_alias, ascii], expected: {values: [az], confidence: confident}}
+  # --- pack revision 20 (sign-off item 4, sim review r23 M2; rules only): "N saatte bir" is counted over the 24
+  # hours of a day, so the two-hourly reliever of round-23 P3 is 84 a week, the signed threshold.
+  - {id: s20-09, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "2 saatte bir",
+     tags: [regression, rate, ascii], expected: {values: [84], confidence: needs_check}}
+  - {id: s20-10, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "3 saatte bir",
+     tags: [rate, ascii], expected: {values: [56], confidence: needs_check}}
+  - {id: s20-11, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules, text: "4 saatte bir",
+     tags: [rate, ascii], expected: {values: [42], confidence: needs_check}}

@@ -159,6 +159,10 @@ class EngineState(BaseModel):
     #: (None while open or once done) and ``item_id`` the core question on screen (None: done). None
     #: without a core (no RED, or an old log: the RED screen follows the decision at once).
     red_core: dict[str, Any] | None = None
+    #: Pack revision 20 (sign-off item 7): ``proxy`` once a story turn was marked as a relative typing
+    #: for the patient (``narrative_submitted.informant``); the questions then use the signed
+    #: third-person wording where an item has one. ``patient`` otherwise (and for every older log).
+    informant: str = "patient"
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -272,6 +276,12 @@ class _Acc:
     core_started_at: datetime | None = None
     core_asked: list[str] = field(default_factory=list)
     core_closed: str | None = None
+    #: Pack revision 20 (sign-off item 6, ``red_core_started.closing_item``): the open closing question.
+    core_closing: str | None = None
+    #: Pack revision 20 (sign-off item 5, ``red_core_started.told_open_slots``).
+    core_told_open: frozenset[str] = frozenset()
+    #: Pack revision 20 (sign-off item 7, ``narrative_submitted.informant``): a relative types.
+    proxy: bool = False
     #: Sim review r12 M8 (``red_core_started.skip_told``): list items passed over while told.
     core_skip_told: frozenset[str] = frozenset()
     #: Sim review r20 (``red_core_started.skip_listed``): a yes/no passed over once its list is answered.
@@ -465,6 +475,26 @@ class SessionEngine:
             }
         return self._project(acc, frontier, before)
 
+    def question_for(self, events: Sequence[Mapping[str, Any]], item_id: str) -> dict[str, Any]:
+        """One item of the session's pack as the booth would ask it at the end of this log (wording,
+        clip, told check), whether or not it is the question on screen. A function of the log (P15);
+        nothing is recorded. Pack revision 20 (sign-off item 7): the way to see which signed wording
+        (the question, a variant, the relative's) a session gives an item."""
+        acc = _Acc()
+        frontier: Frontier | None = None
+        for e in sorted((ev.parse_event(e) for e in events), key=lambda e: e.seq):
+            acc.first_at = acc.first_at or e.at
+            acc.last_at = e.at
+            acc.last_seq = e.seq
+            self._apply(acc, e)
+            frontier = self._derive(acc)
+        if acc.department is None or frontier is None:
+            raise ValueError("session has no department yet")
+        pack = self.registry.pack(acc.department)
+        if item_id not in pack.items:
+            raise KeyError(item_id)
+        return self._question(acc, pack, frontier, item_id)
+
     def _panel_snapshot(self, acc: _Acc, frontier: Frontier | None) -> dict[str, Any] | None:
         """The panel's plan just before a patient turn (``EngineState.panel_before``); None before a
         department or on RED (no panel)."""
@@ -621,6 +651,7 @@ class SessionEngine:
                 acc.narrative_done = True
                 acc.narrative_submitted += 1
                 acc.narrative_ref, acc.narrative_voice = e.text_ref, e.source == "voice"
+                acc.proxy = acc.proxy or e.informant == "proxy"
             case ev.NarrativeFinished():
                 if acc.narrative_closed is not None:
                     self._reject(acc, e, "narrative_closed")
@@ -837,6 +868,18 @@ class SessionEngine:
                     acc.core_skip_told = frozenset(e.skip_told)
                     acc.core_skip_listed = dict(e.skip_listed)
                     acc.core_started_at = e.at
+                    acc.core_told_open = frozenset(
+                        i for i in e.told_open_slots if i in items and not items[i].red_flag
+                    )
+                    closing = items.get(e.closing_item) if e.closing_item is not None else None
+                    if (
+                        closing is not None
+                        and closing.id in RED_CORE_ONLY_ITEMS
+                        and closing.kind == "free_text"
+                        and not closing.red_flag
+                        and closing.derived_from is None
+                    ):
+                        acc.core_closing = closing.id
             case ev.RedCoreEnded():
                 if acc.core_slots is None:
                     self._reject(acc, e, "red_core_not_started")
@@ -1667,15 +1710,33 @@ class SessionEngine:
         """The RED core question to ask now, or None: no RED, no core started, ended early, the question
         budget used, or nothing left (each slot answered, skipped, covered or not open). A list item is
         asked only once its module is open and pregnancy only when its signed trigger selects the
-        patient, both over confirmed answers (P2)."""
+        patient, both over confirmed answers (P2). Pack revision 20 (sign-off item 6): once the slots
+        are done or the budget is used, the closing question the event named, once."""
         if acc.red is None or acc.core_slots is None or acc.core_closed is not None or acc.closed:
             return None
+        if acc.department is None:
+            return None
+        closing = acc.core_closing
+        if closing is not None and (
+            closing in acc.answers or closing in acc.skipped or closing in acc.core_asked
+        ):
+            return None  # the closing question was the core's last
+        return self._core_slot_item(acc) or closing
+
+    def _core_slot_item(self, acc: _Acc) -> str | None:
+        """The next slot question of the RED core, or None (budget used, or nothing left to ask)."""
         if len(acc.core_asked) >= acc.core_max or acc.department is None:
             return None
         pack = self.registry.pack(acc.department)
         answers = {k: v["value"] for k, v in acc.answers.items()}
         modules, opened = active_modules(pack, answers)
         told = {f.item_id for f in acc.facts.values() if f.status == "pending"}
+        # Pack revision 20 (sign-off item 5): the slots the event names open on told values too.
+        told_modules, told_opened = (
+            active_modules(pack, {**self._told_values(acc), **answers})
+            if acc.core_told_open
+            else (modules, opened)
+        )
         for slot in acc.core_slots:
             if any(i in acc.answers or i in acc.skipped or i in acc.waived for i in slot):
                 continue
@@ -1687,6 +1748,8 @@ class SessionEngine:
                 module = pack.items[i].module
                 if module is None or module in modules or i in opened:
                     return i
+                if i in acc.core_told_open and (module in told_modules or i in told_opened or i in told):
+                    return i  # told itself ("hiç basamıyorum"): put as a check of the told value
         return None
 
     def _red_core(self, acc: _Acc) -> dict[str, Any] | None:
@@ -1701,6 +1764,8 @@ class SessionEngine:
             "asked": list(acc.core_asked),
             "closed_reason": acc.core_closed,
             "item_id": self._core_item(acc),
+            # Pack revision 20 (sign-off item 6): the closing question the event named (None: none).
+            "closing_item": acc.core_closing,
         }
 
     def _question(
@@ -1773,6 +1838,10 @@ class SessionEngine:
         for n, variant in enumerate(pack.variants.get(item_id, ())):
             if evaluate_predicate(variant.when, answers):
                 return f"item:{item_id}:variant:{n}", False
+        if acc.proxy and f"item:{item_id}:proxy" in pack.clips:
+            # Pack revision 20 (sign-off item 7): a relative types for the patient: the signed
+            # third-person wording of the same question ("Hastanın yaşı kaç?").
+            return f"item:{item_id}:proxy", False
         return f"item:{item_id}:text", False
 
     def _confirm_text(self, item: Any, told: dict[str, Any] | None, language: str) -> str | None:
@@ -1937,6 +2006,7 @@ class SessionEngine:
             panel_upcoming=self._panel_upcoming(acc, pack, frontier),
             panel_before=before if acc.red is None else None,
             red_core=self._red_core(acc),
+            informant="proxy" if acc.proxy else "patient",
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:

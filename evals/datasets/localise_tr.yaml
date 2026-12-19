@@ -242,7 +242,7 @@ cases:
   - id: r22-02
     department: gogus_hastaliklari
     turns: ["astimim var 3 gundur cok kotu, nefes alamiyorum gibi. ventolin ise yaramiyo artik", "2 saatte bi sikiyorum ventolini gecmiyo. bu hafta 3 kere gece nefessiz uyandim", "bi de oksuruk var. kortizonlu bi spreyim vardi o bitti 2 hafta once"]
-    expect: {told: {chronic_illness_list: "Astım", reliever_failing: "yes", reliever_per_week: 56, night_waking_per_week: 3, controller_inhaler: "no", cough_present: "yes"}}
+    expect: {told: {chronic_illness_list: "Astım", reliever_failing: "yes", reliever_per_week: 84, night_waking_per_week: 3, controller_inhaler: "no", cough_present: "yes"}}
     tags: [story_cue, later, colloquial]
   - id: r22-03
     department: kardiyoloji
@@ -285,4 +285,11 @@ cases:
     department: kadin_dogum
     turns: ["34 haftalik hamileyim. sabahtan beri bebek kipirdamiyo"]
     expect: {told: {pregnancy: "yes", gestation_weeks: 34}}
+    tags: [story_cue, colloquial]
+  # --- pack revision 20 (sign-off item 4, sim review r23 M2): the two-hourly reliever of round-23 P3 is told
+  # as 84 a week (24 hours a day; it was 56 over 16 waking hours).
+  - id: s20-01
+    department: gogus_hastaliklari
+    turns: ["astımım var. 2 gündür kötü. 2 saatte bir ventolin cekiyorum"]
+    expect: {told: {reliever_per_week: 84}}
     tags: [story_cue, colloquial]

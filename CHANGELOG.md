@@ -180,10 +180,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   ("az / orta / çok", asked only after "Bilmiyorum" to the 0–10 question; "Çok" is YELLOW) and the open closing
   question of the RED core (never asked outside it). New phrases: the bridging sentence before the RED-core
   questions and the two endings of the yes/no read-back. The reliever threshold of 84 a week is unchanged. The
-  English, Arabic and Russian translations are signed with it. Still to be wired in code (named in the record):
-  the 24-hour reading of "N saatte bir", the RED-core slots (weight bearing, the closing question), the relative's
-  wording, the yes/no read-back and the bridging sentence. No RED or YELLOW rule was lowered or removed. Clips to
-  render: 1392 characters (381 new, 1011 of the relative's wordings of revision 19).
+  English, Arabic and Russian translations are signed with it. No RED or YELLOW rule was lowered or removed. Clips
+  to render: 1392 characters (381 new, 1011 of the relative's wordings of revision 19).
+- **Pack revision 20, the code of the approved items.** "N saatte bir" is counted over the 24 hours of a day, so a
+  reliever used every two hours is 84 a week and meets the signed threshold (it was 56 over 16 waking hours; the
+  tests that fixed 16 hours change with the owner's approval). The ortopedi RED core asks the signed weight-bearing
+  question after the head-injury questions (`red_core_started.told_open_slots`). The RED core ends with the open
+  closing question, once, after its slots or its six questions (`red_core_started.closing_item`); the reply is
+  stored and shown to staff word for word and no rule reads it. In a relative's session
+  (`narrative_submitted.informant: proxy`) every question that has a signed third-person wording is shown and
+  spoken with it, and the clip build and the manifest gate read `text_proxy_tr`. The Turkish read-back of a yes or
+  a no names the fact ("Yani bebek hareketlerinde azalma yok, doğru mu?"); 28 labels that do not read in that frame
+  keep the old form. The signed bridging sentence is said once before the first RED-core question. Decision tables:
+  an alert row that names no red-flag item and no RED-rule input is rejected; four signed gate-only rows are exempt
+  by name until their next sign-off. Older session logs replay as they were. Round-23 personas 3, 4 and 8 are
+  replayed end to end through the API (`services/api/tests/test_signoff_r20_wiring_api.py`).
 
 - **Pack revision 19 (owner-approved, 2026-12-18).** The 12 items drafted from the simulation review of round 22
   ("Approve all 12"; item 2 decided as "YELLOW + staff line"), signed by roles only (the clinician and Vivax

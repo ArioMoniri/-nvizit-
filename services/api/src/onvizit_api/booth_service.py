@@ -103,11 +103,14 @@ from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_LISTED,
     RED_CORE_MAX_QUESTIONS,
+    RED_CORE_ONLY_ITEMS,
     predicate_items,
     reads_blood_thinner,
+    red_core_closing,
     red_core_flag_slots,
     red_core_plan,
     red_core_skip_told,
+    red_core_told_open,
     thinner_rule_open,
 )
 from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
@@ -766,6 +769,11 @@ class BoothService:
                     "skip_told": red_core_skip_told(thinner),
                     "skip_listed": dict(RED_CORE_LISTED),
                     "flag_slots": red_core_flag_slots(pack, plan),
+                    # Pack revision 20 (sign-off item 6): the open closing question, asked last.
+                    "closing_item": red_core_closing(pack),
+                    # Pack revision 20 (sign-off item 5): ortopedi's weight-bearing slot opens on a
+                    # told injury too.
+                    "told_open_slots": red_core_told_open(pack, plan),
                 },
             )
             if get(loaded.state, "screen") == "red_core":
@@ -2680,6 +2688,13 @@ class BoothService:
         # Sim review r23 C5: the AI state the session saw when the turn was told, in its own log (the
         # engine ignores it), so a rules-only intake shows in the staff view whatever the GPU does later.
         payload |= await self.ai_seen(db, loaded)
+        if not _PEDIATRIC.search(fold(department_code(loaded.state) or "")) and proxy_story(
+            f"{await self.narrative_text(db, loaded)}\n{text}"
+        ):
+            # Pack revision 20 (sign-off item 7): a relative types for the patient ("dedem için
+            # yazıyorum", as ``proxy_informant`` reads the story). Written into the log, so the engine
+            # asks the signed third-person wordings on replay too (P15); it never reads the story.
+            payload["informant"] = "proxy"
         if first:
             # The signed limits in force are written into the log, so replay never depends on the
             # policy file of the day (P15).
@@ -4202,7 +4217,12 @@ class BoothService:
         verbatim = value
         if question.get("kind") == "free_text" and isinstance(value, str) and not skipped:
             verbatim = text if isinstance(text, str) and text.strip() else value
-            value = self.list_text(item_id, self.display_text(loaded, value))
+            if item_id in RED_CORE_ONLY_ITEMS:
+                # Pack revision 20 (sign-off item 6): the reply to the open closing question of the RED
+                # core goes to the staff word for word: stored as said, never tidied or shortened.
+                value = verbatim.strip()
+            else:
+                value = self.list_text(item_id, self.display_text(loaded, value))
         stored = await self._validate_answer(db, session_id, question, value, skipped)
         payload: dict[str, Any] = {
             "item_id": item_id,

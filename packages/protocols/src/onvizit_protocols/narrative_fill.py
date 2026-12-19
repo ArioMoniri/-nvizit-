@@ -2504,21 +2504,25 @@ def _reliever_count(words: list[str]) -> int | None:
     return max(value, rate or 0)  # sim review r22 C14: "2 saatte bir, günde 10 kere": the higher count
 
 
-#: Sim review r22 C14: the waking hours of a day, for a reliever used "every N hours".
-_WAKING_HOURS = 16
+#: Pack revision 20 (sign-off item 4, sim review r23 M2): the hours of a day a reliever used "every N
+#: hours" is counted over. The signed threshold of 84 a week is defined as "every two hours or more often
+#: (12 a day, 84 a week)", so the day is 24 hours (it was 16 waking hours, sim review r22 C14, and
+#: "2 saatte bir" could never reach 84).
+_RATE_HOURS = 24
 
 
 def _reliever_rate(words: list[str]) -> int | None:
-    """Sim review r22 C14: the puffs a week of a reliever used "every N hours" ("2 saatte bi sıkıyorum":
-    7 × 16 / 2 = 56, over the waking hours), or None; None too above the item's bound ("saatte bir":
-    asked, never guessed)."""
+    """Sim review r22 C14: the puffs a week of a reliever used "every N hours", or None; None too above
+    the item's bound ("saatte bir": asked, never guessed). Pack revision 20 (sign-off item 4): counted
+    over 24 hours ("2 saatte bi sıkıyorum": 7 × 24 / 2 = 84, the signed threshold as its comment
+    defines it)."""
     for k, w in enumerate(words):
         if w != "saatte" or k == 0 or k + 1 >= len(words) or words[k + 1] not in ("bir", "bi", "1"):
             continue
         hours = next((n.value for n in _numbers(words[:k]) if n.end == k and not n.typo), None)
         if hours is None or hours <= 0:
             return None
-        value = round(7 * _WAKING_HOURS / hours)
+        value = round(7 * _RATE_HOURS / hours)
         return value if value <= _RELIEVER_MAX else None
     return None
 
