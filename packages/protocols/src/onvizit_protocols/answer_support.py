@@ -358,6 +358,16 @@ class ItemTerms:
     #: what was told). On a red flag the reply reader then takes a "no" only from an explicit no word,
     #: never from a negated verb alone (sim review r9, C1).
     told_yes: bool = False
+    #: Sim review r23 M4: the value the story told for this item, when the question is put as a check of
+    #: it ("Anlattığınıza göre: …: 56 kez. Doğru mu?"). A yes to a number item's check is that number.
+    told_value: Any = None
+    #: Sim review r23 C4: the story's own words say this item's alert cue (the department decision
+    #: table's ``alerts``). A "no" that contradicts it is read only from a bare no word, checked.
+    story_alert: bool = False
+    #: Sim review r23 M5: the folded word of the relative a proxy story is written for ("dedem", "annem",
+    #: ``understand.proxied_relative``); "" when the patient writes. That relative is the patient: their
+    #: clause is never set aside as someone else's.
+    proxy: str = ""
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")

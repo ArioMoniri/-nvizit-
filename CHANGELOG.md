@@ -227,6 +227,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   `E2E_WEBKIT=1`). The cause was found in the code, not reproduced: in headless Chromium and WebKit the
   shape test passes before the change as well as after it, so this is a hardening and the defect stays open
   until it is checked on the booth's own screen (or a photo of it shows what is drawn).
+- **Sim review r23, reply reader (code only; no pack, decision table or lexicon changed).** The baby not moving said
+  with a negated verb ("hiç kıpırdamıyo", "bebek oynamıyor", "hareket etmiyor": `item_vocab.NEGATED_SYMPTOM_CUES`) is
+  a checked yes on `preg_reduced_movements`, never the "no" it read, with a leading "evet" too (C2); "kimseyi
+  tanımıyo" is never a "no" to confusion. An end-check edit the reader abstains on lifts a red flag's recorded "no"
+  to unknown with the words kept (C3, `read_yes_no_edit(previous=)`). A "no" against the story's own alert cue
+  (`ItemTerms.story_alert`, set by the booth) is read only from a bare no word, checked and kept for the end check;
+  any other denial abstains (`Understanding.story_conflict`, C4). A yes to a told number check is the told value
+  (`ItemTerms.told_value`) and a current rate wins over a "normalde" baseline (M4). In a proxy story the relative
+  written for is the patient at every question (`ItemTerms.proxy`, `understand.proxied_relative`, M5). "bilmiyorum"
+  with content after it is a checked unknown (M9); "birden değil, hep öyle" to a "birden …?" question is a checked
+  no, never on a red flag (M10); "ilk hamileliğim" is 1 and "hiç / hiç yapmadım" to "kaç kez …?" is 0, checked (M11);
+  "yok düşmedim ki, sadece ayağım döndü" is a checked no, and the normaliser writes "ayağım döndü", "hep aynı",
+  "taş düşürdüm" (m2).
+- **Sim review r23, reply reader, after review (code only).** Four of those readings were too wide and are
+  narrowed; each reply named reads again as it did before round 23. "hareket yok" is the baby not moving only as
+  the exact word with "yok" right after it (`item_vocab.NEGATED_SYMPTOM_PHRASES`): "hareketlerinde azalma yok",
+  "yok hareket ediyor" are a no again, not a yes (C2). "birden değil / hep öyle" never lowers a swelling said new,
+  worse, lasting or of the face and hands, nor when "hep öyle" is denied or a "but" brings more ("hep öyle değildi,
+  yeni şişti", "aniden olmadı ama yüzüm çok şiş"); "eskiden beri" is no longer a cue (M10). "yok düşmedim" decides
+  the head-strike red flag only when nothing or another body part follows; the face, a "but" or another blow
+  ("top geldi suratıma", "ama duvara tosladım") is asked again (m2). "ilk" is 1 pregnancy only when said plainly:
+  "ilk değil ikinci", "ilk hamileliğimde düşük oldu" give no reading (M11). A yes in a clause of its own beside a
+  relative's clause ("he doğru, dedem kimseyi tanımıyo") is a checked yes with or without a proxy, as "evet, dedem
+  sürekli uyuyo" already was; the tests now exercise the proxy path with one-clause replies (M5).
 - **Hypothesis cues respect a denied verb.** With the revision-19 stone cues "kasığa vur" and "kasığa in", the
   denied forms ("kasığa vurmuyo", "kasığa inmedi") no longer name the stone hypothesis. Alert cues are unchanged,
   because their finding can be the denied verb ("bebek kıpırdamıyor"). The story-alert eval lists the two new

@@ -321,18 +321,23 @@ def premise_denied(item: ItemTerms, text: str) -> bool:
     return False
 
 
-def read_yes_no_edit(item: ItemTerms, text: str) -> YesNoEdit:
+def read_yes_no_edit(item: ItemTerms, text: str, previous: object = None) -> YesNoEdit:
     """``understand``'s single reading; a typed abstention (``Understanding.abstain``) is None; no
     reading at all with an item term is "yes" (noted), else None. An edit that denies the label's time
-    frame (``premise_denied``) is None (sim review r15 M2)."""
+    frame (``premise_denied``) is None (sim review r15 M2).
+
+    Sim review r23 C3: on a red flag recorded "no" (``previous``), an edit the reader abstains on never
+    leaves that "no" standing: "unknown", the words kept as the note (the signed unknown rule then
+    applies and the fact is no longer a denial). Words with no reading at all stay unreadable."""
+    lifted = YesNoEdit("unknown", noted=True) if item.red_flag and previous == "no" else YesNoEdit(None)
     if premise_denied(item, text):
-        return YesNoEdit(None)
+        return lifted
     lead = _explicit_no_lead(item, text)
     if lead is not None:
         return YesNoEdit("no", noted=lead)
     reading = understand(item, text)
     if reading.abstain is not None:
-        return YesNoEdit(None)  # a typed abstention ("şimdi yok" to a past event): ask again
+        return lifted  # a typed abstention ("şimdi yok" to a past event): ask again
     values = {c.value for c in reading.candidates}
     if len(values) == 1 and values <= {"yes", "no", "unknown"}:
         return YesNoEdit(next(iter(values)))

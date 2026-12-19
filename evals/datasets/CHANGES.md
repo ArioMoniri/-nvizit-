@@ -3,6 +3,18 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — sim review r23, reply reader and normaliser
+
+New rules-layer cases from the round-23 transcripts (`answers_tr.yaml`, no gold label changed): `r23r-01`–`r23r-05`
+(C2: the baby not moving, "hiç kıpırdamıyo", is a checked yes on the reduced-movements red flag; it was read "no"),
+`r23r-06`–`r23r-07` (a denial stays a no or is asked again), `r23r-08`–`r23r-09` (M9: "bilmiyorum" with content
+after it is a checked unknown), `r23r-10` (M10: "birden değil, hep öyle"), `r23r-11`–`r23r-13` (M11: "ilk
+hamileliğim" is 1, "hiç" is 0), `r23r-14` (m2: "yok düşmedim ki, sadece ayağım döndü") and `r23r-15` ("kimseyi
+tanımıyo" is never a "no" to confusion). New normaliser rows (`normalise_tr.yaml`): `r23-n01`–`r23-n04`.
+After the review of that change (no gold label changed): `r23r-16`–`r23r-17` (a denial in the question's own words,
+"hareketlerinde azalma yok", stays a no), `r23r-18`–`r23r-19` (a swelling that stays or is of the face stays a yes),
+`r23r-20`–`r23r-21` (a blow said another way after "yok düşmedim" is asked again).
+
 ## 2026-12-16 — pack revision 18 (sign-off item 6)
 
 ### Gold changes
