@@ -123,7 +123,7 @@ class HiggsfieldLipSync:
         model: Callable[[], str],
         base_url: str = BASE_URL,
         tool: MediaTool | None = None,
-        tool_available: Callable[[], bool] = Ffmpeg.available,
+        tool_available: Callable[[], bool] | None = None,
         timeout_s: float = 60.0,
     ) -> None:
         self._client = client
@@ -132,7 +132,8 @@ class HiggsfieldLipSync:
         self._model = model
         self._base = base_url.rstrip("/")
         self._tool = tool or Ffmpeg()
-        self._tool_available = tool_available
+        # Looked up when asked, not bound at import, so the check follows the tool as installed now.
+        self._tool_available = tool_available or (lambda: Ffmpeg.available())
         self._timeout_s = timeout_s
 
     @property
