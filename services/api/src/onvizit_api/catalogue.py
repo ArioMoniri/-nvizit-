@@ -91,6 +91,16 @@ def shipped_clips(manifest: str) -> Mapping[str, Mapping[str, Any]]:
     return found if isinstance(found, dict) else {}
 
 
+def _shipped_quality(master: Any) -> str | None:
+    """The quality of a shipped clip's master (owner decision 110); None when it has none."""
+    if not isinstance(master, dict):
+        return None
+    fmt = str(master.get("format", ""))
+    if fmt.startswith(("pcm_", "wav_")):
+        return "studio"
+    return "high" if (master.get("bitrate") or 0) > 128_000 else "standard"
+
+
 @dataclass(frozen=True)
 class Media:
     """Every clip and video the catalogue knows of, by the clip key of the text it was rendered from."""
@@ -118,6 +128,9 @@ class Media:
                 "duration_ms": asset.duration_ms,
                 "rendered_at": iso(asset.rendered_at),
                 "clip_sha256": active.sha256,
+                # Owner decision 110: the quality its master was made at (None: before it was recorded).
+                "quality": asset.quality,
+                "master": asset.master,
             }
         entry = self.shipped.get(active.sha256)
         if entry is not None:
@@ -132,6 +145,8 @@ class Media:
                 "duration_ms": None,
                 "rendered_at": None,
                 "clip_sha256": active.sha256,
+                "quality": _shipped_quality(entry.get("master")),
+                "master": entry.get("master"),
             }
         stale = active.sha256 != signed.sha256 and self.has_voice(signed.sha256)
         # No clip of this wording: the booth has Vela say it live, in the on-prem voice.
@@ -142,13 +157,27 @@ class Media:
         voice = self.voice_of(active, signed)
         return voice["state"] == "ready" and voice["speaker"] == "viva"
 
+    def audio_of(self, clip_sha256: str) -> str | None:
+        """The hash of the clip the booth plays for this key (the pod's regenerated one first)."""
+        asset = self.voice.get(clip_sha256)
+        if asset is not None:
+            return asset.audio_sha256
+        entry = self.shipped.get(clip_sha256)
+        return entry.get("audio_sha256") if entry is not None else None
+
     def video_of(self, active: LocalClip, source: LineSource) -> dict[str, Any]:
         """The lip-synced video of the active wording when one exists; else the generic plate the booth
-        plays for the line (the speaking pose of its expression)."""
+        plays for the line (the speaking pose of its expression). ``redo`` (owner decision 110): the video
+        was lip-synced to a clip since regenerated, so it no longer matches ("video yeniden gerekli"); the
+        booth plays it no more and shows the listening pose for the line."""
         asset = self.video.get(active.sha256)
         if asset is not None:
+            now = self.audio_of(active.sha256)
+            redo = bool(asset.audio_sha256 and now and asset.audio_sha256 != now)
             return {
-                "state": "lip_sync",
+                "state": "redo" if redo else "lip_sync",
+                "quality": asset.quality,
+                "master": asset.master,
                 "provider": asset.provider,
                 "bytes": asset.bytes,
                 "duration_ms": asset.duration_ms,

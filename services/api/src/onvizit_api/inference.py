@@ -662,7 +662,13 @@ class InferenceClient:
         return body if resp.status_code == 200 and isinstance(body, dict) else None
 
     async def media_render(
-        self, kind: str, provider: str, text: str, language: str, expression: str
+        self,
+        kind: str,
+        provider: str,
+        text: str,
+        language: str,
+        expression: str,
+        quality: str | None = None,
     ) -> dict[str, Any] | None:
         """Render one signed or approved wording as a clip or a video. The answer is ``{"status": "done",
         …}`` or ``{"status": "failed", "reason": <closed code>}``; None when the service did not answer."""
@@ -675,6 +681,8 @@ class InferenceClient:
                     "text": text,
                     "language": language,
                     "expression": expression,
+                    # Owner decision 110: the master's quality (the panel's setting); none: the service's.
+                    **({"quality": quality} if quality else {}),
                 },
                 headers=self._headers(),
                 timeout=MEDIA_RENDER_TIMEOUT_S[kind],

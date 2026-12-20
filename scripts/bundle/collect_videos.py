@@ -8,8 +8,10 @@ keyed by the clip key of the line it was rendered for (sha256 of the spoken text
     collect_videos.py install --videos DIR --out MEDIA_MASCOT_DIR [--index assets/mascot/line_videos.json]
 
 Every listed video is checked by size and sha256 and copied to ``<out>/lines/<text sha>.mp4``; the booth's
-index ``<out>/lines/index.json`` (``{"schema": 1, "lines": {"<text sha>": {"duration_ms": N}}}``) is
-written last. The gateway serves ``<out>`` at ``/media/mascot``; the stage plays a line's video together
+index ``<out>/lines/index.json`` (``{"schema": 1, "lines": {"<text sha>": {"duration_ms": N, "audio_sha256":
+"<hex>"}}}``) is written last. ``audio_sha256`` names the voice clip the video was lip-synced to: when the
+pod regenerates that clip (a higher quality, owner decision 110) the speech service moves the line to
+``"stale"`` and the booth shows the listening pose for it until the video is made again. The gateway serves ``<out>`` at ``/media/mascot``; the stage plays a line's video together
 with its voice clip. A listed video whose voice clip is not in the clip manifest is refused: a video is
 never played without the exact voice it was lip-synced to. Nothing is written unless everything verifies.
 
@@ -78,7 +80,10 @@ def install(index_path: Path, clips_path: Path, videos: Path, out: Path) -> int:
         shutil.copyfile(videos / f"{sha}.mp4", lines / f"{sha}.mp4")
     booth = {
         "schema": 1,
-        "lines": {s: {"duration_ms": e["duration_ms"]} for s, e in sorted(index["lines"].items())},
+        "lines": {
+            s: {"duration_ms": e["duration_ms"], "audio_sha256": e["audio_sha256"]}
+            for s, e in sorted(index["lines"].items())
+        },
     }
     (lines / "index.json").write_text(json.dumps(booth, indent=1) + "\n", encoding="utf-8")
     print(f"collect_videos: {len(index['lines'])} videos installed: OK")

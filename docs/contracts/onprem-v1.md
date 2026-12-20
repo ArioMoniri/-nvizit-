@@ -1167,6 +1167,8 @@ and the database connection are needed before the table can be read.
 | `media.video.cloud_model` | string | ≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off | `""` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
+| `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
@@ -1354,6 +1356,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.video.cloud_model": "",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
+  "media.voice.quality": "studio",
+  "media.video.quality": "original",
   "followup.blocked_items": [],
   "child.mode_enabled": false,
   "child.min_age": 6,

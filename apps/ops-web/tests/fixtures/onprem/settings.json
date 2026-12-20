@@ -1076,6 +1076,28 @@
     },
     {
       "applied_by": "api",
+      "bounds": "one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV)",
+      "default": "studio",
+      "editable": true,
+      "key": "media.voice.quality",
+      "last_probe": null,
+      "page": "Settings › Voice and video",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `720` (the booth's copy only), `1080`, `original` (the provider's download)",
+      "default": "original",
+      "editable": true,
+      "key": "media.video.quality",
+      "last_probe": null,
+      "page": "Settings › Voice and video",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
       "bounds": "≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up",
       "default": [],
       "editable": true,
@@ -1425,12 +1447,26 @@
         "off"
       ]
     },
+    "media.video.quality": {
+      "enum": [
+        "720",
+        "1080",
+        "original"
+      ]
+    },
     "media.voice.provider": {
       "enum": [
         "auto",
         "cloud",
         "on_prem",
         "off"
+      ]
+    },
+    "media.voice.quality": {
+      "enum": [
+        "standard",
+        "high",
+        "studio"
       ]
     },
     "model.api_style": {
@@ -1800,7 +1836,9 @@
     "media.daily_cap.voice_chars": 5000,
     "media.video.cloud_model": "",
     "media.video.provider": "auto",
+    "media.video.quality": "original",
     "media.voice.provider": "auto",
+    "media.voice.quality": "studio",
     "model.api_style": "responses",
     "model.background_reserve": 16,
     "model.base_url": "http://127.0.0.1:8790",

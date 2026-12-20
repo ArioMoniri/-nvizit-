@@ -1023,6 +1023,26 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 0, "maximum": 10000, "default": 20},
     ),
+    # Owner decision 110: the quality a regenerated clip's or video's master is made at. The booth's
+    # playback copies stay what it needs (MP3 128 kbit/s; 720 px video).
+    _spec(
+        "media.voice.quality",
+        "enum",
+        "one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV)",
+        "Settings › Voice and video",
+        "live",
+        API,
+        {"enum": ["standard", "high", "studio"], "default": "studio"},
+    ),
+    _spec(
+        "media.video.quality",
+        "enum",
+        "one of `720` (the booth's copy only), `1080`, `original` (the provider's download)",
+        "Settings › Voice and video",
+        "live",
+        API,
+        {"enum": ["720", "1080", "original"], "default": "original"},
+    ),
     _spec(
         "followup.blocked_items",
         "list",
