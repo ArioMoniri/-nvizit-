@@ -16,16 +16,26 @@ from onvizit_ctl import cli, config, media
 CLIPS = {"a" * 64: b"clip-one-audio", "b" * 64: b"clip-two-audio"}
 
 
-def manifest_bytes(clips: dict[str, bytes]) -> bytes:
+def manifest_bytes(clips: dict[str, bytes], master: bytes | None = None) -> bytes:
     doc = {k: {"object_key": f"{k}.mp3", "bytes": len(v), "audio_sha256": sha(v)} for k, v in clips.items()}
+    if master is not None:  # owner decision 110: the original master travels with the playback copy
+        key = next(iter(clips))
+        doc[key]["master"] = {"object_key": f"{key}.wav", "sha256": sha(master)}
     return json.dumps(doc, sort_keys=True).encode()
 
 
 def make_pack(
-    clips: dict[str, bytes] = CLIPS, *, video: bytes | None = None, video_audio: str = "", tamper: str = ""
+    clips: dict[str, bytes] = CLIPS,
+    *,
+    video: bytes | None = None,
+    video_audio: str = "",
+    tamper: str = "",
+    master: bytes | None = None,
 ) -> bytes:
-    manifest = manifest_bytes(clips)
+    manifest = manifest_bytes(clips, master)
     files = {"clips-manifest.json": manifest, **{f"clips/{k}.mp3": v for k, v in clips.items()}}
+    if master is not None:
+        files[f"masters/clips/{next(iter(clips))}.wav"] = master
     videos = 0
     index_sha = ""
     if video is not None:
@@ -39,7 +49,8 @@ def make_pack(
         files["mascot/lines/index.json"] = b'{"schema": 1}'
         index_sha, videos = sha(files["line_videos.json"]), 1
     info = {"schema": 1, "clip_manifest_sha256": sha(manifest), "line_videos_sha256": index_sha}
-    files["MEDIA.json"] = json.dumps({**info, "clips": len(clips), "videos": videos}).encode()
+    counts = {"clips": len(clips), "videos": videos, "masters": int(master is not None)}
+    files["MEDIA.json"] = json.dumps({**info, **counts}).encode()
     files["SHA256SUMS"] = "".join(f"{sha(v)}  {k}\n" for k, v in sorted(files.items())).encode()
     if tamper:
         files[tamper] = b"changed"
@@ -134,3 +145,15 @@ def test_cli_import_and_status(
     assert cli.main([*args, "import", str(pack)]) == 0 and "unchanged" in capsys.readouterr().out
     assert cli.main([*args, "status"]) == 0 and "2 clips" in capsys.readouterr().out
     assert cli.main([*args, "import", str(tmp_path / "missing.tar")]) == 1
+
+
+def test_the_original_master_is_restored_and_checked(pod: config.Bootstrap) -> None:
+    key = "a" * 64
+    manifest = manifest_bytes(CLIPS, b"lossless")
+    (pod.prefix / "current" / "BUNDLE.json").write_text(json.dumps({"clip_manifest_sha256": sha(manifest)}))
+    changed, now = media.import_pack(pod, io.BytesIO(make_pack(master=b"lossless")))
+    assert changed and now.masters == 1
+    assert (pod.media / "masters" / "clips" / f"{key}.wav").read_bytes() == b"lossless"
+    # A pack whose master is not the one its entry names: refused.
+    with pytest.raises(media.MediaError, match="differ"):
+        media.import_pack(pod, io.BytesIO(make_pack(master=b"lossless", tamper=f"masters/clips/{key}.wav")))

@@ -194,6 +194,15 @@ python3 scripts/bundle/collect_clips.py export --clips clip-store \
 scripts/bundle/media_pack.sh --clips clip-export --videos /path/to/lipsync    # -> dist/onvizit-media-<sha>.tar
 ```
 
+**Masters (owner decision 110).** Media is kept at high quality: every clip or video whose manifest or index
+entry names an original master (`"master": {"object_key": "<file>", "sha256": "<hex>"}`, the highest-quality
+file the provider returned) travels in the pack beside its playback copy, under `masters/clips/` and
+`masters/videos/`, and `media import` restores both into `var/media`, each checked by hash. `--masters DIR`
+names the folder that holds them (default: `clip-export/masters`); a named master that is missing or differs
+stops the build. Size: the playback copies alone are tens of MB (about 700 short MP3 clips and ~40 short
+silent videos); with masters (lossless audio, full-resolution video) expect several times that, roughly a few
+hundred MB to a few GB; the server needs twice the pack's size free in `/opt/onvizit/var` while importing.
+
 `--videos` is the lip-sync render folder (`<text sha>.mp4`; when it is on the cloud server, copy it with `tar`
 the same way). Left out, the pack carries clips only and the stage plays its generic speaking loop.
 

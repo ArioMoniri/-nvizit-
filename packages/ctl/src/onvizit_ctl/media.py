@@ -9,6 +9,9 @@ media pack: ``onvizit-media-<clip manifest sha>.tar``, made by ``scripts/bundle/
     onvizit-media-<sha12>/line_videos.json      the video index the videos were checked against (with videos)
     onvizit-media-<sha12>/clips/<sha>.mp3       every clip of that manifest
     onvizit-media-<sha12>/mascot/lines/...      <text sha>.mp4 and the booth's index.json (with videos)
+    onvizit-media-<sha12>/masters/clips|videos/ the original masters (owner decision 110), for every entry
+                                                 whose manifest or index line names one:
+                                                 "master": {"object_key": "<file name>", "sha256": "<hex>"}
     onvizit-media-<sha12>/SHA256SUMS            every other file
 
 ``onvizitctl media import FILE`` (``-``: standard input) checks every hash, then puts the pack in place as
@@ -50,6 +53,27 @@ class Media:
     clips: int
     videos: int
     clip_manifest_sha256: str
+    masters: int = 0
+
+
+def master_name(entry: object) -> tuple[str, str] | None:
+    """(file name, sha256) of an entry's original master, or None when it names none."""
+    master = entry.get("master") if isinstance(entry, dict) else None
+    if not isinstance(master, dict):
+        return None
+    name, digest = str(master.get("object_key", "")), str(master.get("sha256", ""))
+    if not name or Path(name).name != name or name.startswith(".") or not _SHA.match(digest):
+        raise MediaError(f"malformed master entry {name[:24]!r}")
+    return name, digest
+
+
+def _check_master(listed: dict[str, str], kind: str, key: str, entry: object) -> int:
+    found = master_name(entry)
+    if found is None:
+        return 0
+    if listed.get(f"masters/{kind}/{found[0]}") != found[1]:
+        raise MediaError(f"the master of {kind[:-1]} {key[:12]} is missing or differs from its entry")
+    return 1
 
 
 def _sha256(path: Path) -> str:
@@ -106,12 +130,14 @@ def check(folder: Path) -> Media:
     manifest = _json(folder / CLIP_MANIFEST)
     if not isinstance(manifest, dict):
         raise MediaError(f"{CLIP_MANIFEST}: not an object")
+    masters = 0
     for sha, entry in manifest.items():
         rel = f"clips/{sha}.mp3"
         if not isinstance(entry, dict) or entry.get("object_key") != f"{sha}.mp3":
             raise MediaError(f"{CLIP_MANIFEST}: malformed entry {str(sha)[:12]}")
         if listed.get(rel) != entry.get("audio_sha256"):
             raise MediaError(f"clip {sha[:12]} is missing or is not the one in the manifest")
+        masters += _check_master(listed, "clips", sha, entry)
 
     videos = 0
     index_rel = "mascot/lines/index.json"
@@ -124,10 +150,11 @@ def check(folder: Path) -> Media:
                 raise MediaError(f"video {sha[:12]} is missing or differs from {LINE_VIDEOS}")
             if (manifest.get(sha) or {}).get("audio_sha256") != entry.get("audio_sha256"):
                 raise MediaError(f"video {sha[:12]} was lip-synced to another voice than its clip")
+            masters += _check_master(listed, "videos", sha, entry)
             videos += 1
-    if (info.get("clips"), info.get("videos")) != (len(manifest), videos):
+    if (info.get("clips"), info.get("videos"), info.get("masters", 0)) != (len(manifest), videos, masters):
         raise MediaError(f"{INFO}: the counts do not match the files")
-    return Media(len(manifest), videos, manifest_sha)
+    return Media(len(manifest), videos, manifest_sha, masters)
 
 
 def active(cfg: Bootstrap) -> Media | None:

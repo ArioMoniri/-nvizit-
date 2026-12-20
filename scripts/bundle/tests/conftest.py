@@ -290,7 +290,8 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
     """A media pack made by ``media_pack.sh`` from a small made-up clip manifest and video index.
 
     The script runs in a copy of the repository layout (its own manifest and index, two clips, one video);
-    ``UV_PROJECT`` points its final check at this workspace. Returns the pack and its manifest's sha256.
+    ``UV_PROJECT`` points its final check at this workspace. The first clip and the video name an original
+    master (owner decision 110). Returns the pack and its manifest's sha256.
     """
     import hashlib
     import json
@@ -301,6 +302,13 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
         shutil.copy2(BUNDLE / name, root / "scripts" / "bundle" / name)
     store = tmp / "clip-store" / "clips"
     store.mkdir(parents=True)
+    masters = tmp / "masters"
+    masters.mkdir()
+
+    def master(name: str, body: bytes) -> dict[str, str]:
+        (masters / name).write_bytes(body)
+        return {"object_key": name, "sha256": hashlib.sha256(body).hexdigest()}
+
     manifest: dict[str, dict[str, object]] = {}
     for text in ("Merhaba.", "Teşekkürler."):
         key = hashlib.sha256(text.encode()).hexdigest()
@@ -308,6 +316,8 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
         (store / f"{key}.mp3").write_bytes(audio)
         manifest[key] = {"object_key": f"{key}.mp3", "speaker": "viva", "settings_sha": "0123456789abcdef",
                          "bytes": len(audio), "audio_sha256": hashlib.sha256(audio).hexdigest()}  # fmt: skip
+        if len(manifest) == 1:  # the first clip
+            manifest[key]["master"] = master(f"{key}.wav", b"lossless " + audio)
     (root / "content" / "clips").mkdir(parents=True)
     (root / "content" / "clips" / "manifest.json").write_text(json.dumps(manifest, indent=1))
     first = next(iter(manifest))
@@ -316,7 +326,8 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
     videos.mkdir()
     (videos / f"{first}.mp4").write_bytes(body)
     line = {"id": "phrase.greeting", "bytes": len(body), "video_sha256": hashlib.sha256(body).hexdigest(),
-            "duration_ms": 1200, "audio_sha256": manifest[first]["audio_sha256"]}  # fmt: skip
+            "duration_ms": 1200, "audio_sha256": manifest[first]["audio_sha256"],
+            "master": master(f"{first}.master.mp4", b"full-resolution video")}  # fmt: skip
     (root / "assets" / "mascot").mkdir(parents=True)
     (root / "assets" / "mascot" / "line_videos.json").write_text(
         json.dumps({"schema": 1, "lines": {first: line}})
@@ -328,7 +339,8 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
         check=True, capture_output=True,
     )  # fmt: skip
     argv = ["bash", str(root / "scripts" / "bundle" / "media_pack.sh"), "--clips", str(export),
-            "--out", str(tmp / "dist")] + (["--videos", str(videos)] if video else [])  # fmt: skip
+            "--out", str(tmp / "dist"), "--masters", str(masters),
+            *(["--videos", str(videos)] if video else [])]  # fmt: skip
     done = subprocess.run(  # noqa: S603
         argv, capture_output=True, text=True, check=False, env={**os.environ, "UV_PROJECT": str(REPO)}
     )

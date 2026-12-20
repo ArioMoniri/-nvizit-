@@ -116,7 +116,9 @@ scripts/bundle/media_pack.sh --clips clip-export --videos <lip-sync render folde
 ```
 
 The render folder holds the lip-synced line videos as `<text sha>.mp4`; every one is checked against
-`assets/mascot/line_videos.json` and every clip against `content/clips/manifest.json`.
+`assets/mascot/line_videos.json` and every clip against `content/clips/manifest.json`. Original masters
+(decision 110) travel beside the playback copies and are restored with them (`--masters DIR`; the pack then
+grows to hundreds of MB or more: `docs/ops/install.md`, *Voices and videos*).
 
 ## Models
 

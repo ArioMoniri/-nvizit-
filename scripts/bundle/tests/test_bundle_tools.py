@@ -215,13 +215,24 @@ def test_media_pack_holds_every_checked_file_and_refuses_a_changed_clip(tmp_path
         info = json.loads(archive.extractfile(f"{pack.stem}/MEDIA.json").read())
     assert {"MEDIA.json", "SHA256SUMS", "clips-manifest.json", "line_videos.json",
             "mascot/lines/index.json"} <= set(names)  # fmt: skip
-    assert (info["clip_manifest_sha256"], info["clips"], info["videos"]) == (sha, 2, 1)
+    assert (info["clip_manifest_sha256"], info["clips"], info["videos"], info["masters"]) == (sha, 2, 1, 2)
+    assert sum(n.startswith("masters/") and "." in n for n in names) == 2
     # Made twice from the same files: the same bytes.
     first = pack.read_bytes()
     assert make_media_pack(tmp_path / "again")[0].read_bytes() == first
 
-    # A clip that changed after the export is refused, and no pack is written.
+    # A master that differs from its entry is refused, and no pack is written.
     shutil.rmtree(tmp_path / "dist")
+    wav = next((tmp_path / "masters").glob("*.wav"))
+    good = wav.read_bytes()
+    wav.write_bytes(b"re-encoded")
+    pack_cmd = ["bash", str(tmp_path / "media-repo" / "scripts" / "bundle" / "media_pack.sh"),
+                "--clips", str(tmp_path / "clip-export"), "--masters", str(tmp_path / "masters"),
+                "--out", str(tmp_path / "dist")]  # fmt: skip
+    done = subprocess.run(pack_cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    assert done.returncode != 0 and "master" in done.stderr and not list((tmp_path / "dist").glob("*.tar"))
+    wav.write_bytes(good)
+    # A clip that changed after the export is refused too.
     (next((tmp_path / "clip-export" / "clips").glob("*.mp3"))).write_bytes(b"changed")
     done = subprocess.run(  # noqa: S603
         ["bash", str(tmp_path / "media-repo" / "scripts" / "bundle" / "media_pack.sh"),  # noqa: S607

@@ -268,8 +268,9 @@ def test_media_pack_install_rerun_and_import_without_reinstall(
     done = install(tree, *_db_args(database), "--media", str(pack), manager="none")
     out = done.stdout + done.stderr
     assert done.returncode == 0, out[-4000:]
-    assert f"media: imported {sha[:12]} (2 clips, 1 videos)" in out and "no voice clips" not in out
+    assert f"media: imported {sha[:12]} (2 clips, 1 videos, 2 masters)" in out and "no voice clips" not in out
     assert "2 clips" in pod.ctl("media", "status").stdout
+    assert len(list((pod.prefix / "var" / "media" / "masters").rglob("*.*"))) == 2, "masters restored too"
     checked = pod.ctl("verify")
     assert checked.returncode == 0 and "clips 2" in checked.stdout, checked.stdout
     assert str(pod.prefix / "var" / "media" / "clips") in pod.ctl("env", "inference").stdout

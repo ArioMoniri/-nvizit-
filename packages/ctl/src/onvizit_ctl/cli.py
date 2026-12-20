@@ -335,7 +335,8 @@ def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn(f"media import refused: {exc}")
         return 1
     state = "imported" if changed else "unchanged"
-    _say(f"media: {state} {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+    counts = f"{now.clips} clips, {now.videos} videos, {now.masters} masters"
+    _say(f"media: {state} {now.clip_manifest_sha256[:12]} ({counts})")
     if changed:
         _say("media: restart to use it: onvizitctl restart")
     return 0
