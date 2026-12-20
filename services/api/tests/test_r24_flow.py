@@ -57,6 +57,8 @@ P2 = [
     "duserken kafami kuvete vurdum arkadan. bide ben coumadin kullaniyorum kan sulandirici diye verdilerdi",
 ]
 R2 = {
+    # Pack revision 22 (sign-off item SC6): a RED rule reads the injury, so the told fall is asked too.
+    "recent_injury": "evet dedim ya banyoda kaydim dustum",
     "fall_head_strike": "evet dedim ya kafamin arkasini kuvete vurdum",
     "current_medicines": "evet coumadin iciyorum her aksam",
     "medicine_list": "dedim ya coumadin, baska bisey yok",
@@ -72,7 +74,7 @@ R2 = {
 async def _at_gate(client, staff_headers) -> tuple[str, dict[str, Any]]:
     sid, state = await _story(client, staff_headers, "ortopedi", P2)
     state, first = await replay(client, sid, state, R2, stop="current_medicines")
-    assert first == ["fall_head_strike"], first
+    assert first == ["recent_injury", "fall_head_strike"], first
     q = state["question"]
     assert q["item_id"] == "current_medicines" and q["confirm_tr"] == LIST_CHECK, q
     return sid, state
@@ -184,9 +186,11 @@ async def test_f4_p2_facts_told_in_the_red_core_reach_staff_as_told_not_confirme
         assert "Baş ağrısı" in head[0]["text_tr"] and "ağrıyor" in head[0]["said_tr"], head
         # The same line in the staff RED text (the core reply came after the takeover began).
         assert head[0]["text_tr"] in state["red"]["staff_text_tr"], state["red"]["staff_text_tr"]
-        # Staff lines read confirmed answers only: no line on a told headache (SC6 needs sign-off).
+        # Staff lines read confirmed answers (SC6, revision 22): the confirmed fall on a blood thinner and
+        # the head strike; no line on the told headache.
         assert [p["text_tr"] for p in s["handoff"]["prompts"]] == [
-            "Doktor dikkatine: Antikoagülan + başa darbe"
+            "Kan sulandırıcı kullanırken yaralanma: kanama açısından değerlendirin",
+            "Doktor dikkatine: Antikoagülan + başa darbe",
         ]
 
 
