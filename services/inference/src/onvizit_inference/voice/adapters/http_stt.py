@@ -118,6 +118,10 @@ class HttpStt:
         """Changed from the admin panel (``runtime_settings``); applies to the next request."""
         self._timeout_s = float(timeout_s)
 
+    def set_url(self, url: str) -> None:
+        """Changed from the admin panel (``runtime_settings``); applies to the next request."""
+        self._url = url
+
     @property
     def configured(self) -> bool:
         return bool(self._url)

@@ -120,6 +120,21 @@ class ModelRegistry:
         self._cache: dict[str, LaneConfig] | None = None
         self._fetched_at = -1e18
 
+    def set_endpoint(self, *, base_url: str | None, model: str | None, provider: str | None) -> None:
+        """The model endpoint changed in the admin panel (``model.base_url``, ``model.name``,
+        ``model.api_style``): every model lane uses it from the next call. A managed GPU keeps its own."""
+        if self.settings.gpu_enabled:
+            return
+        for lane in LLM_LANES:
+            cfg = self._fallback[lane]
+            self._fallback[lane] = replace(
+                cfg,
+                endpoint=cfg.endpoint if base_url is None else base_url,
+                model=cfg.model if model is None else model,
+                provider=cfg.provider if provider is None else provider,
+            )
+        self._cache = None
+
     async def lanes(self) -> dict[str, LaneConfig]:
         if not self.remote:
             return dict(self._fallback)

@@ -52,10 +52,11 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | Revision | Adds | Issue |
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
-| `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+| `0009_onprem_runtime` | local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
 | `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
 | `0013_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
 | `0014_question_catalogue` | `question_overlay_draft`, `question_overlay_signoff` (write-once), `media_quote`, `media_job`, `media_asset` (section 14) | RB-45 |
+| `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
 
 All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -952,6 +953,7 @@ and the database connection are needed before the table can be read.
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
 | `media.voice.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
 | `media.video.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
+| `media.video.cloud_model` | string | ≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off | `""` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
@@ -974,7 +976,10 @@ Research recordings (owner decision 69): they are kept for 10 years, so `researc
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
 panel can shorten the period; 3650 is also the upper bound. A record older than the period is deleted with its
 files. `research.enabled` stays `false`: the period does not switch capture on, and the legal basis for research
-recordings is the hospital's to state. The cloud profile is unchanged: no period until one is set.
+recordings is the hospital's to state. On the pod both keys are read live (at most 15 s old): switching
+`research.enabled` on in Settings › Features offers research capture to the next patients (each still asked for
+consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
+until one is set, and capture follows its start settings.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
@@ -1112,6 +1117,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "pen_sound.volume": 0.15,
   "media.voice.provider": "auto",
   "media.video.provider": "auto",
+  "media.video.cloud_model": "",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
   "followup.blocked_items": [],
@@ -1154,20 +1160,59 @@ page code.
 
 ## 9 Secrets
 
-Secrets are not settings. They are write-only from the admin panel, stored encrypted in `runtime_secret`, and
-never returned, logged or audited by value; a read returns a fingerprint and the time of the last change.
+Secrets are not settings. They are write-only from the admin panel (Settings › Anahtarlar), sealed with the
+installation key in `runtime_secret` (revision `0015_admin_runtime`), and never returned, logged or audited by
+value; a read returns whether it is set, a fingerprint, its version and the time of the last change. An audit
+row (`secret.set`, `secret.rotate`, `secret.delete`) names the secret only.
 
-| Name | Used for |
-| --- | --- |
-| `database.password` | The PostgreSQL login. Mirrored into the root-only secrets file beside the bootstrap file. |
-| `model.api_key` | Model endpoint, when it needs a key. |
-| `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. |
-| `appointments.api_key` | Appointment service. |
-| `mascot.generator_key` | On-prem mascot generator. |
+| Name | Used for | Read by |
+| --- | --- | --- |
+| `database.password` | The PostgreSQL login. Set by the installer only; mirrored into the root-only secrets file. | installer |
+| `model.api_key` | Model endpoint, when it needs a key. | inference |
+| `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. | inference |
+| `appointments.api_key` | Appointment service. | api |
+| `mascot.generator_key` | On-prem mascot generator. | inference |
+| `elevenlabs.api_key` | Cloud voice provider (question catalogue clips). | inference |
+| `higgsfield.api_key` | Cloud video provider, written `<key id>:<key secret>`. | inference |
 
-The keys of the cloud voice and cloud video providers are deployment secrets of the speech service (its
-environment or the owner-only secrets file), not settings: the panel shows whether one is connected and never
-its value. The address of the cloud video provider is deployment configuration too, never typed in the panel.
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /admin/v1/secrets` | none | `{items: [{name, used_by, paired, set, fingerprint, updated_at, version}]}` |
+| `PUT /admin/v1/secrets/{name}` | `{value}` | the item; `404 unknown_secret`, `422 secret_invalid` |
+| `DELETE /admin/v1/secrets/{name}` | none | `204` |
+| `GET /internal/secrets` | none (internal token of the inference service) | `{values: {name: value}}` of the secrets it reads |
+
+The processes re-read their secrets every 15 s (the inference service with its runtime-settings pull, the API on
+its next appointment lookup), so a set, rotated or deleted key applies with no restart. A secret the panel never
+set falls back to the value the process was started with. The cloud video provider's address is not a setting:
+it is fixed in the release and listed in `infra/egress-allowlist.yaml`.
+
+### 9.1 Connections
+
+`POST /admin/v1/probe/{target}` (section 6.3) also takes `elevenlabs`, `higgsfield` and `mascot_generator`.
+`GET /admin/v1/telemetry/endpoints` answers `{inference_reachable, endpoints: [...]}`: one row per outbound endpoint
+of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`; inference: `model`, `stt`, `tts`,
+`elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
+(`up`/`down`/`unknown`), `last_success_at`, `last_error_at`, `last_error_code`, `p50_ms`, `p95_ms` (last hour),
+`calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
+A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
+store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it empty.
+
+`GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
+the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
+before the installer has written it.
+
+### 9.2 Prompts
+
+The model lanes' prompts and the video provider's prompts are versioned in `prompt_version`. A release ships
+version N of each (`GET /internal/prompts` of the inference service: `{prompts: [{id, kind, version, text}]}`); a
+draft made in the panel gets the next number, and activating it retires the version in use. Rolling back to
+the shipped version retires every panel version. The lanes pull `GET /internal/prompts/active` with the runtime
+settings (every 15 s) and use an active version instead of the file. Routes: `GET /admin/v1/prompts`,
+`GET /admin/v1/prompts/{id}`, `POST /admin/v1/prompts/{id}/drafts {text, note}`,
+`DELETE /admin/v1/prompts/{id}/drafts/{version}`, `POST /admin/v1/prompts/{id}/activate {version}`. Every change
+is an audit row (`prompt.draft`, `prompt.discard`, `prompt.activate`, `prompt.rollback`) with the version and the
+text's sha256, never the text.
 
 ## 10 Form JSON
 

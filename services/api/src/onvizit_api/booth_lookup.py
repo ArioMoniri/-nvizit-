@@ -12,6 +12,7 @@ label, not in an audit row, and never part of an answer.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import uuid
 from collections import deque
@@ -19,21 +20,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from onvizit_obs import SafeError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import audit, tc
+from onvizit_api import audit, settings_store, tc
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
     LookupResult,
     LookupUnavailable,
     identifiers_document,
+    lookup_for,
 )
 from onvizit_api.canonical import utcnow
 from onvizit_api.metrics import APPOINTMENT_LOOKUPS
 from onvizit_api.models import LookupTicket, PrevisitRecord
+from onvizit_api.secrets_store import LiveSecrets
 
 __all__ = ["LookupLimits", "LookupService", "RateLimiter", "Ticket", "lookup_limits"]
 
@@ -42,6 +46,13 @@ TICKET_SCHEMA = "onvizit.lookup-ticket/1"
 ISTANBUL = dt.timezone(dt.timedelta(hours=3))
 ACTION_LOOKUP = "appointment.lookup"
 ACTION_REJECTED = "appointment.lookup_rejected"
+APPOINTMENT_KEYS = (
+    "appointments.adapter",
+    "appointments.url",
+    "appointments.timeout_ms",
+    "appointments.field_map",
+)
+API_KEY = "appointments.api_key"
 _MINUTE, _HOUR = 60.0, 3600.0
 #: Top-level keys of the form JSON that are not parts of the form.
 _NOT_PARTS = frozenset({"schema", "form_map_version"})
@@ -147,10 +158,15 @@ class LookupService:
         adapter: AppointmentLookup,
         *,
         now: Callable[[], dt.datetime] = utcnow,
+        client: httpx.AsyncClient | None = None,
+        secrets: LiveSecrets | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
         self.settings = settings
         self.adapter = adapter
+        self.client = client
+        self.secrets = secrets
+        self._config: str | None = None
         self.now = now
         self.limiter = RateLimiter()
         self.last_outcome = "none"
@@ -192,6 +208,7 @@ class LookupService:
         # The rows first (a short read), then the service with no transaction held open.
         async with self.sessionmaker() as db, db.begin():
             existing = await self._existing(db, number, today)
+            await self._configure(db)
         outcome, result = await self._ask(number, today)
         self.last_outcome = outcome
 
@@ -218,6 +235,20 @@ class LookupService:
         if body is None:
             raise _no_result()
         return body
+
+    async def _configure(self, db: AsyncSession) -> None:
+        """Follow the panel: once an ``appointments.*`` key has been set there, the adapter is the one
+        those settings select (rebuilt when they change), with the key from the secrets store."""
+        if self.secrets is not None:
+            await self.secrets.refresh()
+        snap = await settings_store.snapshot(db)
+        if not any(k in snap.changed for k in APPOINTMENT_KEYS):
+            return
+        config = json.dumps([snap.values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
+        if config != self._config:
+            key = self.secrets.getter(API_KEY) if self.secrets is not None else ""
+            self.adapter = lookup_for(snap.values, self.client, key)
+            self._config = config
 
     async def _ask(self, number: str, today: dt.date) -> tuple[str, LookupResult | None]:
         try:

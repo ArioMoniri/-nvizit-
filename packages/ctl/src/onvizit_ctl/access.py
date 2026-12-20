@@ -88,13 +88,20 @@ def text(cfg: Bootstrap, addresses: list[str]) -> str:
 
 
 def write(cfg: Bootstrap, addresses: list[str]) -> Path:
-    """Writes ``var/access-links.txt`` and ``.json`` beside the run folder; returns the text file."""
+    """Writes ``var/access-links.txt`` and ``.json`` beside the run folder, and ``access-links.hosts.json``
+    (the links of every address and the kiosk line, for the admin panel's Erişim page); returns the text
+    file."""
     folder = cfg.run_dir.parent
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / "access-links.txt"
+    every = {
+        "links": [document(cfg, host) for host in addresses],
+        "kiosk_command": kiosk_command(cfg, addresses[0]),
+    }
     for path, body in (
         (target, text(cfg, addresses)),
         (folder / "access-links.json", json.dumps(document(cfg, addresses[0]), indent=1) + "\n"),
+        (folder / "access-links.hosts.json", json.dumps(every, indent=1) + "\n"),
     ):
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(body, encoding="utf-8")

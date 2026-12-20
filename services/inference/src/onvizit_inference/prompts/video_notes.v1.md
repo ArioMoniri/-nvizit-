@@ -1,0 +1,1 @@
+Close-up video-call framing of the approved host character, head and shoulders, pure white plain background. She listens and takes notes: eyes down to the notepad, the pen moves in short clear strokes that match a soft writing sound, an occasional glance up to the viewer and a small nod. No camera movement, no text. Starts and ends on the rest pose so it loops.

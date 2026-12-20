@@ -16,11 +16,13 @@ import boto3
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
+from onvizit_obs.endpoints import EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
-from onvizit_inference import __version__
+from onvizit_inference import __version__, connections
 from onvizit_inference.config import Settings, load_settings
+from onvizit_inference.connections import Endpoints, PromptSync, endpoint_names
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
@@ -46,6 +48,7 @@ from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
+from onvizit_inference.mascot.higgsfield import HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
 from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
@@ -55,6 +58,7 @@ from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import ModelGateway
 from onvizit_inference.model.probe import probe_lane
 from onvizit_inference.ops_sync import OpsSync
+from onvizit_inference.prompts import baselines as prompt_files
 from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
@@ -95,6 +99,18 @@ PROMPT_LANES = (
 )
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
+#: The endpoints the admin panel lists for this service, called or not.
+TELEMETRY_ENDPOINTS = (
+    "model",
+    "stt",
+    "tts",
+    "elevenlabs",
+    "higgsfield",
+    "mascot_generator",
+    "object_store",
+    "lambda",
+    "openbao",
+)
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
 GPU_TERMINATE_CALLERS = frozenset({"metrics"})
 TTS_CALLERS = frozenset({"api", "booth_bff"})
@@ -191,6 +207,9 @@ class Services:
     icd_sync: IcdSync | None = None
     # Clip and video rendering for the admin panel's question catalogue.
     media: MediaService | None = None
+    # Outbound calls (admin panel, "Bağlantılar") and the provider keys.
+    telemetry: EndpointTelemetry | None = None
+    secrets: SecretSource | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -227,20 +246,29 @@ def build_services(
     metrics = Metrics()
     policy = EgressPolicy.from_settings(settings)
     policy.on_deny = metrics.egress_denied.inc
-    http = guarded_client(policy, timeout=30.0)
+    telemetry = EndpointTelemetry()
+    names = endpoint_names(settings)
+    http = guarded_client(policy, timeout=30.0, telemetry=telemetry, names=names)
     medlog = MedlogWriter(http, settings.api_base_url, settings.internal_token, metrics)
+    onprem = settings.deployment == "onprem"
     secrets = SecretSource(
         http,
         {
             "elevenlabs": settings.elevenlabs_api_key,
             "llm": settings.llm_api_key,
             "lambda": settings.lambda_api_key,
-            "video_cloud": settings.media_video_cloud_key,
+            "stt": settings.stt_api_key,
+            "tts": settings.tts_api_key,
+            "mascot_generator": settings.mascot_generator_key,
+            "higgsfield": settings.higgsfield_api_key,
         },
         addr=settings.openbao_addr,
         token_file=settings.openbao_token_file,
         mount=settings.openbao_kv_mount,
         ttl_s=settings.secrets_ttl_s,
+        # On the pod the keys are the admin panel's (``GET /internal/secrets``), re-read with the settings.
+        panel_url=settings.api_base_url if onprem else "",
+        panel_token=settings.internal_token,
     )
     el_key = secrets.getter("elevenlabs")
     cloud = (
@@ -278,7 +306,7 @@ def build_services(
         {lang: spoken or resolve_spoken(lang) for lang in others},
         on_synth=ops.record_tts,
     )
-    stt_adapter = build_stt(settings, http, policy, el_key, stt_connector)
+    stt_adapter = build_stt(settings, http, policy, el_key, stt_connector, key=secrets.getter("stt"))
     relay = SttRelay(
         adapter=stt_adapter,
         # MEDLOG names the provider model in the cloud deployment and the adapter elsewhere.
@@ -289,7 +317,7 @@ def build_services(
         silence_commit_ms=settings.stt_silence_commit_ms,
     )
     live = LiveSpeech(
-        build_tts(settings, http, elevenlabs_tts),
+        build_tts(settings, http, elevenlabs_tts, key=secrets.getter("tts")),
         clips.spoken_text,
         voice=settings.tts_voice,
         fmt=settings.tts_format,
@@ -299,14 +327,19 @@ def build_services(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets)
+    cloud_model = [settings.media_video_cloud_model]
+    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_model)
+    endpoints = Endpoints(names, policy, registry, relay, live, media, cloud_model)
     runtime = icd_sync = None
-    if settings.deployment == "onprem":
+    if onprem:
         runtime = RuntimeSettings(
             settings,
             http,
-            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime),
+            lambda values: apply_settings(
+                values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime, endpoints=endpoints.apply
+            ),
             interval_s=settings.runtime_settings_interval_s,
+            also=(secrets.refresh, PromptSync(settings, http).pull),
         )
         if not settings.icd_tables_dir:
             # No directory named at start: the tables are the version activated in the admin panel.
@@ -329,6 +362,8 @@ def build_services(
         runtime=runtime,
         icd_sync=icd_sync,
         media=media,
+        telemetry=telemetry,
+        secrets=secrets,
     )
 
 
@@ -339,49 +374,49 @@ def build_media(
     store: ClipStore,
     elevenlabs: ElevenLabsTts,
     secrets: SecretSource,
+    policy: EgressPolicy,
+    cloud_model: list[str],
 ) -> MediaService:
-    """The providers a catalogue regeneration can use, by what is configured. Voice: the cloud provider
-    while its key is present, the on-prem endpoint while one is set. Video: the same two, both behind
-    the interface of ``mascot/http_generator.py``; the cloud one needs an address and a key."""
+    """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
+    the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
+    its key and lip-sync model are set, the on-prem generator while its address is set. Keys, addresses
+    and the model can change in the admin panel with no restart."""
     voice = {
-        # Connected while the key is present: a key set later is picked up with no restart.
         "cloud": VoiceProvider(
             ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings)),
             connected=lambda: elevenlabs.has_key,
         )
     }
-    if settings.tts_adapter == "http" and settings.tts_url:
+    if settings.tts_adapter == "http":
         on_prem = HttpTts(
             http,
             settings.tts_url,
             # A clip is rendered once and kept: it may take longer than a live line.
             timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
-            api_key=settings.tts_api_key,
+            api_key=secrets.getter("tts"),
             wire=settings.tts_wire,
             voice=settings.tts_voice,
             fmt="mp3",
         )
-        voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice)
-    video: dict[str, VideoProvider] = {}
-    if settings.media_video_cloud_url:
-        cloud = HttpVideoGenerator(
-            http,
-            settings.media_video_cloud_url,
-            api_key=secrets.getter("video_cloud"),
-            profile="cloud",
-            spends=True,
-        )
-        video["cloud"] = VideoProvider(cloud, connected=lambda: cloud.has_key)
-    if settings.mascot_generator_url:
-        video["on_prem"] = VideoProvider(
-            HttpVideoGenerator(
-                http,
-                settings.mascot_generator_url,
-                api_key=settings.mascot_generator_key,
-                profile="on-prem",
-                spends=False,
-            )
-        )
+        voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice, connected=lambda: on_prem.configured)
+    cloud = HiggsfieldLipSync(
+        http,
+        policy,
+        api_key=secrets.getter("higgsfield"),
+        model=lambda: cloud_model[0],
+        base_url=settings.higgsfield_base_url,
+    )
+    generator = HttpVideoGenerator(
+        http,
+        settings.mascot_generator_url,
+        api_key=secrets.getter("mascot_generator"),
+        profile="on-prem",
+        spends=False,
+    )
+    video = {
+        "cloud": VideoProvider(cloud, connected=lambda: cloud.ready),
+        "on_prem": VideoProvider(generator, connected=lambda: generator.configured),
+    }
     return MediaService(
         clips,
         store,
@@ -587,6 +622,21 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if resolved is None:
             return JSONResponse({"ok": False, "code": "not_ready", "latency_ms": 0})
         return JSONResponse(asdict(await probe_lane(svc.deps.llm, resolved)))
+
+    # ---- connections (admin panel: probes, telemetry, prompts)
+    @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
+    async def endpoint_probe(target: str) -> JSONResponse:
+        answer = await connections.probe(target, svc)
+        return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
+
+    @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
+    async def endpoint_telemetry() -> dict[str, Any]:
+        assert svc.telemetry is not None  # built with the services
+        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+
+    @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
+    async def prompt_baselines() -> dict[str, Any]:
+        return {"prompts": prompt_files()}
 
     # ---- GPU lifecycle
     @app.get("/internal/gpu/status", dependencies=callers(STATUS_CALLERS))

@@ -10,7 +10,10 @@
         "stt",
         "tts",
         "appointments",
-        "database"
+        "database",
+        "elevenlabs",
+        "higgsfield",
+        "mascot_generator"
       ]
     },
     "ok": {

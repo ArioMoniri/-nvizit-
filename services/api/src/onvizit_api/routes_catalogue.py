@@ -219,6 +219,16 @@ async def media_providers(request: Request, response: Response) -> dict[str, Any
     return view
 
 
+@router.get("/media/missing")
+async def media_missing(request: Request, response: Response) -> dict[str, Any]:
+    await admin_principal(request)
+    catalogue = _catalogue(request)
+    async with tx(request) as db:
+        out = await media.missing_videos(db, catalogue)
+    _no_store(response)
+    return out
+
+
 @router.post("/media/quote")
 async def media_quote(body: QuoteBody, request: Request, response: Response) -> dict[str, Any]:
     who = await admin_principal(request, *media.MEDIA_ROLES)

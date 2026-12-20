@@ -13,7 +13,8 @@
     "cap",
     "within_cap",
     "confirm_token",
-    "expires_at"
+    "expires_at",
+    "credits"
   ],
   "properties": {
     "kind": {
@@ -87,6 +88,13 @@
           "type": "null"
         }
       ]
+    },
+    "credits": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
     }
   }
 }

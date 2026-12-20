@@ -459,6 +459,12 @@
       ],
       "default": "auto"
     },
+    "media.video.cloud_model": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^([a-z0-9][a-z0-9._/-]*)?$",
+      "default": ""
+    },
     "media.daily_cap.voice_chars": {
       "type": "integer",
       "minimum": 0,

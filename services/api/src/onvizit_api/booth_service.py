@@ -2180,6 +2180,14 @@ class BoothService:
 
     # ------------------------------------------------------------------ endpoints
 
+    async def _research(self) -> tuple[bool, int | None]:
+        """(research capture on, days a record is kept). On the pod both are the admin panel's settings
+        (``research.enabled``, ``research.retention_days``); elsewhere the start settings decide."""
+        if self.s.live is None:
+            return self.s.settings.research_available, self.s.settings.research_retention_days
+        values = await self.s.live.get()
+        return bool(values["research.enabled"]), values["research.retention_days"]
+
     async def start(
         self,
         db: AsyncSession,
@@ -2199,7 +2207,7 @@ class BoothService:
                 ids={"language": language},
             )
         await research.purge_intake(db, self.s.storage)
-        await research.purge_expired_records(db, self.s.storage, self.s.settings.research_retention_days)
+        await research.purge_expired_records(db, self.s.storage, (await self._research())[1])
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
             db,
@@ -2286,7 +2294,7 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and self.s.settings.research_available else []
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and (await self._research())[0] else []
         await self.append(
             db,
             loaded,
@@ -6223,7 +6231,7 @@ class BoothService:
         self, db: AsyncSession, session_id: uuid.UUID, audio: bytes, content_type: str
     ) -> dict[str, Any]:
         """Raw voice during the conversation, kept only until the research answer (or 24 h)."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.VOICE)
@@ -6380,7 +6388,7 @@ class BoothService:
 
         ``passage_consent`` is the screen's own line for the read-aloud passage recording: a separate
         ledger scope with its own text hash, only together with the research consent."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
         if not loaded.signed:
@@ -6453,7 +6461,7 @@ class BoothService:
         """The read-aloud passage, after the research answer. The booth proves the record with the
         withdrawal code it was just shown (the session never stores the research id). The caller runs
         the returned job after commit (research.process_passage); raw audio is never stored."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
         if await consent.session_for_withdrawal_code(db, withdrawal_code, self.s.code_hasher) != session_id:

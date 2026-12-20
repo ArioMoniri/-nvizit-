@@ -24,6 +24,11 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "sorular", href: "/sorular/", label: "nav.questions", icon: "sorular", roles: [] },
   // Code tables (ICD): every signed-in admin may read them; only `platform_operator` changes them (the API decides).
   { id: "icd", href: "/icd/", label: "nav.icd", icon: "icd", roles: [] },
+  // Connections (RB-38): endpoint telemetry, access links, prompt versions. Every signed-in admin may
+  // read them; only `platform_operator` changes prompts (the API decides).
+  { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "izleme", roles: [] },
+  { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
+  { id: "istemler", href: "/istemler/", label: "nav.prompts", icon: "modeller", roles: [] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
 ];
 

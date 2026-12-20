@@ -1,7 +1,7 @@
 """A video generator reached over a small HTTP interface of our own (``MascotVideoGenerator``).
 
-This is the interface a video endpoint has to speak to be used by the question catalogue, on the pod
-(``mascot.generator_url``) or outside it (the cloud video provider):
+This is the interface the on-prem video endpoint (``mascot.generator_url``) has to speak to be used by
+the question catalogue (the cloud video provider has its own adapter, ``mascot/higgsfield.py``):
 
     POST {base}/v1/lipsync        multipart: ``plate`` (video/mp4, silent speaking plate), ``audio``
                                   (audio/mpeg, the approved voice clip), fields ``width``, ``height``,
@@ -12,11 +12,7 @@ This is the interface a video endpoint has to speak to be used by the question c
 
     Authorization: Bearer <key> when a key is configured.
 
-The generator never gets text: only the plate and the clip. NEEDS THE VENDOR'S API DETAILS: no cloud
-vendor is known to speak this interface. Until the vendor's real interface is supplied (and either this
-adapter is adjusted or a small bridge speaking the interface above is put in front of the vendor), the
-cloud video provider has no address configured and stays disabled. Nothing here is a statement about any
-vendor's API.
+The generator never gets text: only the plate and the clip.
 
 Errors are closed codes; a body is read for a status and never kept, logged or returned.
 """
@@ -70,6 +66,10 @@ class HttpVideoGenerator:
         self.profile = profile
         self.spends = spends
         self._timeout_s = timeout_s
+
+    def set_url(self, url: str) -> None:
+        """Changed from the admin panel (``runtime_settings``); applies to the next request."""
+        self._base = url.rstrip("/")
 
     @property
     def configured(self) -> bool:

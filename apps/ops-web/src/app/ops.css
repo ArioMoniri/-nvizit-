@@ -640,3 +640,9 @@ html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
 .onp-source summary { cursor: pointer; font: 600 14px/1.4 var(--font-sans); color: var(--c-text); }
 .onp-source[open] summary { margin-bottom: 8px; }
 .onp-story__text { white-space: pre-wrap; font: 500 15px/1.55 var(--font-sans); color: var(--c-text); max-width: 72ch; }
+
+/* Connections pages (RB-38) */
+.onp-secrets .ov-input { min-width: 260px; }
+.onp-calls { margin: 6px 0 0; padding-left: 18px; font: 500 12px/1.5 var(--font-mono, ui-monospace, monospace); }
+.onp-code { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--c-surface); border: 1px solid var(--c-hairline-strong); white-space: pre-wrap; word-break: break-all; font: 500 13px/1.5 var(--font-mono, ui-monospace, monospace); }
+.onp-prompt { width: 100%; min-height: 240px; font: 500 13px/1.5 var(--font-mono, ui-monospace, monospace); }

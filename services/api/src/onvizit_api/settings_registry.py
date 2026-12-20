@@ -34,6 +34,8 @@ SECRET_NAMES = (
     "tts.api_key",
     "appointments.api_key",
     "mascot.generator_key",
+    "elevenlabs.api_key",
+    "higgsfield.api_key",
 )
 #: The only placeholder a spoken line may carry.
 COLLEAGUE_PLACEHOLDER = "{colleague_name}"
@@ -772,6 +774,17 @@ _SPECS = (
         "live",
         API,
         {"enum": ["auto", "cloud", "on_prem", "off"], "default": "auto"},
+    ),
+    # The lip-sync model of the cloud video provider (its model path in the provider's API). Empty: the
+    # cloud video provider is off; the provider's public documentation names no lip-sync model yet.
+    _spec(
+        "media.video.cloud_model",
+        "string",
+        "≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off",
+        "Settings › Questions and media",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": "^([a-z0-9][a-z0-9._/-]*)?$", "default": ""},
     ),
     _spec(
         "media.daily_cap.voice_chars",

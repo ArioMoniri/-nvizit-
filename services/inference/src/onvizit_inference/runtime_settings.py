@@ -1,9 +1,11 @@
 """Runtime settings pulled from services/api (``GET /internal/settings``) and applied with no restart.
 
 The admin panel edits the settings; this service pulls them every ``runtime_settings_interval_s`` (15 s)
-and hands the keys it owns to the parts that use them: the model pool (parallelism, reserve, queue
-timeouts, breaker, retries), speech (voice, format, timeouts, silence commit, live deadline) and the
-ICD suggestion lane (on or off, seats, quorum, how many suggestions).
+and hands the keys it owns to the parts that use them: the endpoints (model address, name and API style,
+speech addresses, the video generator and the cloud video model), the model pool (parallelism, reserve,
+queue timeouts, breaker, retries), speech (voice, format, timeouts, silence commit, live deadline) and the
+ICD suggestion lane (on or off, seats, quorum, how many suggestions). The panel's secrets and the active
+prompt versions are pulled in the same loop.
 
 * Only keys **set from the panel** are applied (``changed`` in the answer). A key nobody has changed keeps
   the value this process was started with.
@@ -31,22 +33,32 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Key:
-    """An integer in ``low..high``, one of ``options``, a boolean (``flag``), or (none of these given)
-    a string of 1..64 chars."""
+    """An integer in ``low..high``, one of ``options``, a boolean (``flag``), an address (``url``: empty or
+    ``http(s)://``, ≤ 2048 chars; services/api has checked that it is on the pod network), or (none of these
+    given) a string of ``min_len..max_len`` chars."""
 
     low: int | None = None
     high: int | None = None
     options: tuple[str, ...] = ()
     flag: bool = False
+    url: bool = False
+    min_len: int = 1
+    max_len: int = 64
 
     def fits(self, value: Any) -> bool:
         if self.flag:
             return type(value) is bool
+        if self.url:
+            return (
+                isinstance(value, str)
+                and len(value) <= 2048
+                and (value == "" or value.startswith(("http://", "https://")))
+            )
         if self.options:
             return isinstance(value, str) and value in self.options
         if self.low is not None and self.high is not None:
             return type(value) is int and self.low <= value <= self.high
-        return isinstance(value, str) and 1 <= len(value) <= 64
+        return isinstance(value, str) and self.min_len <= len(value) <= self.max_len
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -65,12 +77,29 @@ KEYS: dict[str, Key] = {
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
+    "model.base_url": Key(url=True),
+    "model.name": Key(max_len=128),
+    "model.api_style": Key(options=("responses", "chat_completions")),
+    "stt.url": Key(url=True),
+    "tts.url": Key(url=True),
+    "mascot.generator_url": Key(url=True),
+    "media.video.cloud_model": Key(min_len=0, max_len=128),
     "icd.enabled": Key(flag=True),
     "icd.seats": Key(3, 9),
     "icd.quorum": Key(2, 9),
     "icd.max_suggestions": Key(1, 3),
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
+#: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
+ENDPOINT_KEYS = (
+    "model.base_url",
+    "model.name",
+    "model.api_style",
+    "stt.url",
+    "tts.url",
+    "mascot.generator_url",
+    "media.video.cloud_model",
+)
 
 
 def parse(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -88,7 +117,13 @@ def parse(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
 
 
 def apply_settings(
-    values: Mapping[str, Any], *, gateway: Any, relay: Any, live: Any, icd: Any = None
+    values: Mapping[str, Any],
+    *,
+    gateway: Any,
+    relay: Any,
+    live: Any,
+    icd: Any = None,
+    endpoints: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> None:
     """Hand ``values`` (checked, set from the panel) to the model pool, the speech parts and the ICD lane.
 
@@ -96,6 +131,8 @@ def apply_settings(
     relay, ``live`` the live speech store and ``icd`` the lane's
     :class:`~onvizit_inference.lanes.icd.IcdRuntime`. A key that is absent changes nothing."""
     get = values.get
+    if endpoints is not None:
+        endpoints({k: values[k] for k in ENDPOINT_KEYS if k in values})
     if icd is not None:
         icd.live = {name: values[name] for name in ICD_KEYS if name in values}
     if (limit := get("model.max_parallel")) is not None:
@@ -140,7 +177,10 @@ class RuntimeSettings:
         *,
         interval_s: float = 15.0,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        also: tuple[Callable[[], Awaitable[Any]], ...] = (),
     ) -> None:
+        #: Pulled with the settings, each on its own (the panel's secrets, the active prompts).
+        self.also = also
         self.client = client
         self.apply = apply
         self.interval_s = interval_s
@@ -183,4 +223,9 @@ class RuntimeSettings:
     async def run(self) -> None:
         while True:
             await self.pull()
+            for pull in self.also:
+                try:
+                    await pull()
+                except Exception as exc:  # one failed pull must not stop the others or the loop
+                    log.warning("runtime_pull_failed", extra={"error": type(exc).__name__})
             await self.sleep(self.interval_s)

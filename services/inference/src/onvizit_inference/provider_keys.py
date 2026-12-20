@@ -1,5 +1,6 @@
-"""Provider API keys, re-read from OpenBao at runtime so a key changed in the ops panel reaches the
-running service without a redeploy.
+"""Provider API keys, re-read at runtime so a key changed in the panel reaches the running service
+without a redeploy: from OpenBao (cloud ops panel) or, on the pod, from the admin panel's secrets store
+(``GET /internal/secrets`` of services/api, :data:`PANEL_NAMES`).
 
 At start the container shim (infra/openbao/exec_with_secrets.py) puts the keys in the environment;
 those are the fallback. With ``ONVIZIT_OPENBAO_ADDR`` and ``ONVIZIT_OPENBAO_TOKEN_FILE`` set, the KV v2
@@ -28,6 +29,16 @@ KV_REFS: dict[str, tuple[str, str]] = {
     "lambda": ("onvizit/lambda", "api_key"),
 }
 
+#: Secret name in the admin panel (contract section 9) -> name here.
+PANEL_NAMES: dict[str, str] = {
+    "elevenlabs.api_key": "elevenlabs",
+    "model.api_key": "llm",
+    "stt.api_key": "stt",
+    "tts.api_key": "tts",
+    "mascot.generator_key": "mascot_generator",
+    "higgsfield.api_key": "higgsfield",
+}
+
 KeyRef = str | Callable[[], str]
 
 
@@ -47,6 +58,8 @@ class SecretSource:
         mount: str = "secret",
         ttl_s: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
+        panel_url: str = "",
+        panel_token: str = "",
     ) -> None:
         self._client = client
         self._env = {k: v for k, v in env.items() if v}
@@ -57,10 +70,12 @@ class SecretSource:
         self._monotonic = monotonic
         self._values: dict[str, str] = {}
         self._fetched_at: float | None = None
+        self._panel_url = panel_url.rstrip("/")
+        self._panel_token = panel_token
 
     @property
     def enabled(self) -> bool:
-        return bool(self._client is not None and self._addr and self._token_file)
+        return bool(self._client is not None and ((self._addr and self._token_file) or self._panel_url))
 
     def get(self, name: str) -> str:
         return self._values.get(name) or self._env.get(name, "")
@@ -82,6 +97,8 @@ class SecretSource:
         if not force and self._fetched_at is not None and now - self._fetched_at < self._ttl:
             return set()
         self._fetched_at = now
+        if self._panel_url:
+            return await self._refresh_from_panel()
         token = self._token()
         if not token:
             log.warning("openbao token file unreadable; keeping current provider keys")
@@ -114,6 +131,34 @@ class SecretSource:
                 changed.add(name)
             if value:
                 self._values[name] = value
+        if changed:
+            log.info("provider keys refreshed", extra={"providers": sorted(changed)})
+        return changed
+
+    async def _refresh_from_panel(self) -> set[str]:
+        """The pod: every key the admin panel holds for this service; a key deleted there falls back to the
+        start-up value. A failed read keeps the keys in use."""
+        assert self._client is not None  # enabled checked by the caller
+        try:
+            resp = await self._client.get(
+                f"{self._panel_url}/internal/secrets",
+                headers={"Authorization": f"Bearer {self._panel_token}"},
+                timeout=5.0,
+            )
+            body = resp.json() if resp.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            body = None
+        values = body.get("values") if isinstance(body, dict) else None
+        if not isinstance(values, dict):
+            log.warning("panel secrets read failed; keeping current provider keys")
+            return set()
+        fresh = {
+            PANEL_NAMES[name]: value
+            for name, value in values.items()
+            if name in PANEL_NAMES and isinstance(value, str) and value
+        }
+        changed = {n for n in set(fresh) | set(self._values) if fresh.get(n) != self._values.get(n)}
+        self._values = fresh
         if changed:
             log.info("provider keys refreshed", extra={"providers": sorted(changed)})
         return changed
