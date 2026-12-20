@@ -91,6 +91,43 @@ A video needs the clip of the same text first and the silent speaking plate of t
 pod's mascot folder (`ONVIZIT_MEDIA_VIDEO_ROOT`, `mascot/<rev>/plate.speaking.<expression>.mp4`). A video whose
 length does not match the voice line, or that still carries sound of its own, is rejected.
 
+### Quality: masters and playback copies (owner decision 110)
+
+Every generated voice clip and video keeps its **master** (the best the provider returns) next to the
+**playback copy** the booth plays. The booth's copies do not change: MP3 44.1 kHz 128 kbit/s for voice,
+720 px wide for video.
+
+| Setting (Settings › Ses ve video) | Values | Master |
+| --- | --- | --- |
+| `media.voice.quality` | `standard`, `high`, `studio` (default) | MP3 128 kbit/s, MP3 192 kbit/s (ElevenLabs Creator tier and above), 44.1 kHz PCM kept as WAV (Pro tier and above) |
+| `media.video.quality` | `720`, `1080`, `original` (default) | the 720 px copy itself, a 1080 px copy of the download, the provider's download untouched |
+
+A format the account does not allow is refused by the provider without a charge; the render steps down to the
+next quality, and the quality reached is recorded. The quality → output format map of the cloud voice is
+`ONVIZIT_TTS_QUALITY_FORMATS` (default `standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100`); the
+offline clip build uses `ONVIZIT_TTS_QUALITY` or `--quality`, and `--upgrade` re-renders clips below it. An
+on-prem endpoint is asked for WAV (its lossless output).
+
+Each manifest entry (`content/clips/manifest.json`), video index entry and catalogue asset carries
+`master: {object_key, sha256, format, ...}` (voice: `sample_rate`, `bitrate`); clips made before masters
+existed have `master: null`. `verify_manifest` accepts null and, with `--check-objects`, checks the master's
+hash. Voice masters live in the clip store under `masters/<clip sha>.<master sha prefix>.<wav|mp3>`; video
+masters under `mascot/<rev>/masters/`. The media pack carries the masters.
+
+**Daha yüksek kalitede yeniden üret.** In the question catalogue (one line, "Bölümü", "Tüm bölümler") and on
+the banner ("Tümünü"), media made below the chosen quality is re-rendered after the usual quote and confirm
+(`POST /catalogue/media/quote` with `upgrade: true`; without `department` for every department, 500 lines a
+job, `more` says how many are left). The text and the speaker stay the same: a voice is re-rendered only by its
+character's provider (Viva's cloud voice; Vela's on-prem one); the quote counts the lines left out
+(`other_speaker`). The new master is written under a new name and read back, the new playback copy is checked,
+and only then is the playback copy replaced and the old master removed; until then the old pair stays.
+
+**Video yeniden gerekli.** A regenerated voice no longer matches the lip-sync video made from it. Such a line's
+video shows `redo` in the catalogue and is counted on the banner (`video_redo`); the pod stops handing it out,
+and the speech service moves it to `stale` in the booth's line index (`ONVIZIT_MEDIA_BOOTH_LINES_DIR`, the
+`lines` folder of the gateway's `/media/mascot`), so the booth shows the listening pose for that line until the
+video is made again ("Kalanları tamamla").
+
 ## Connecting providers
 
 | Provider | Connected when | Where it is set |
