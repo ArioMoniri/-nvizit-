@@ -12,8 +12,8 @@ index ``<out>/lines/index.json`` (``{"schema": 1, "lines": {"<text sha>": {"dura
 "<hex>"}}}``) is written last. ``audio_sha256`` names the voice clip the video was lip-synced to: when the
 pod regenerates that clip (a higher quality, owner decision 110) the speech service moves the line to
 ``"stale"`` and the booth shows the listening pose for it until the video is made again. The gateway
-serves ``<out>`` at ``/media/mascot``; the stage plays a line's video together with its voice clip. A listed video whose voice clip is not in the clip manifest is refused: a video is
-never played without the exact voice it was lip-synced to. Nothing is written unless everything verifies.
+serves ``<out>`` at ``/media/mascot``; the stage plays a line's video together with its voice clip. A
+listed video whose voice clip is not in the clip manifest is refused: a video is never played without the exact voice it was lip-synced to. Nothing is written unless everything verifies.
 
 Exit 0 when every listed video is installed, 1 otherwise. Output is counts and hash prefixes.
 """
