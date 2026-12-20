@@ -74,7 +74,6 @@ from onvizit_inference.voice.anonymise import (
     media_type,
 )
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
-from onvizit_inference.voice.local import LocalVoiceError, transform_wav
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
     SESSION_CACHE,
@@ -773,9 +772,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @app.post("/internal/voice/anonymise", dependencies=callers(VOICE_ANONYMISE_CALLERS))
     async def voice_anonymise(request: Request, background: BackgroundTasks) -> Response:
-        if settings.voice_anonymise_backend == "local":
-            return await voice_anonymise_local(request, background)
         counter = svc.metrics.voice_anonymise
+        if settings.deployment == "onprem":
+            # The pod keeps the patient's original voice (owner decision 96) and never calls this lane;
+            # if anything does, nothing is sent off the pod.
+            counter.labels(outcome="unavailable").inc()
+            return _code(503, "voice_anonymiser_unavailable")
         mtype = media_type(request.headers.get("content-type", ""))
         if mtype is None:
             counter.labels(outcome="rejected").inc()
@@ -823,45 +825,6 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if outcome != "ok":
             return JSONResponse({"code": "voice_anonymiser_failed"}, status_code=502, headers=headers)
         return Response(converted, media_type="audio/mpeg", headers=headers)
-
-    async def voice_anonymise_local(request: Request, background: BackgroundTasks) -> Response:
-        """The pod's lane (RB-37): 16 kHz mono WAV in, the same out, transformed here (voice/local.py).
-        Nothing is sent anywhere; MEDLOG gets byte sizes only, as for the cloud lane."""
-        counter = svc.metrics.voice_anonymise
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "audio/wav":
-            counter.labels(outcome="rejected").inc()
-            return _code(415, "unsupported_media_type")
-        audio = await _read_capped(request, settings.voice_anonymise_max_bytes)
-        if audio is None:
-            counter.labels(outcome="rejected").inc()
-            return _code(413, "payload_too_large")
-        run_id = uuid7()
-        started = time.perf_counter()
-        converted, outcome = b"", "ok"
-        try:
-            converted = await asyncio.to_thread(transform_wav, audio, settings.voice_anonymise_semitones)
-        except LocalVoiceError:
-            outcome = "error"
-        elapsed = time.perf_counter() - started
-        label = "ok" if outcome == "ok" else "failed"
-        counter.labels(outcome=label).inc()
-        svc.metrics.voice_anonymise_duration.labels(outcome=label).observe(elapsed)
-        record = MedlogRecord(
-            run_id=run_id,
-            lane="voice_anonymise",
-            model_id="local_transform",
-            model_version=f"local_transform:{settings.voice_anonymise_semitones:+g}st",
-            input_ref=f"bytes:{len(audio)}",
-            output_ref=f"bytes:{len(converted)}",
-            schema_valid=outcome == "ok",
-            latency_ms=int(elapsed * 1000),
-            outcome=outcome,
-        )
-        background.add_task(svc.medlog.write, record)
-        headers = {"X-Onvizit-Run-Id": run_id}
-        if outcome != "ok":
-            return JSONResponse({"code": "voice_anonymiser_failed"}, status_code=502, headers=headers)
-        return Response(converted, media_type="audio/wav", headers=headers)
 
     @app.websocket("/internal/stt/{session_id}")
     async def stt(websocket: WebSocket, session_id: str) -> None:

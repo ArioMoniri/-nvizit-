@@ -392,6 +392,10 @@ def test_item_7_the_other_questions_keep_their_wording() -> None:
     assert "severity" in without and "onset" in without
     for item_id in without:
         q = ENGINE.question_for(events, item_id)
+        if item_id == "chief_complaint" and "dahiliye" in REG.open_prompts.prompts:
+            # RB-22 (owner decision 99): the signed open prompt is the opening wording.
+            assert q["text_tr"] == REG.open_prompts.prompts["dahiliye"]
+            continue
         assert q["clip_sha256"] == pack.clips[f"item:{item_id}:text"].sha256 or ":variant:" in str(
             [k for k, c in pack.clips.items() if c.sha256 == q["clip_sha256"]]
         ), item_id

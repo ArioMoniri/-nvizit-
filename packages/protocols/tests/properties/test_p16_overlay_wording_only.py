@@ -14,6 +14,7 @@ from hypothesis.stateful import invariant
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.open_prompts import OPENING_ITEM
 from onvizit_protocols.overlay import Overlay, editable_keys, text_sha256
 from properties.machine import REGISTRY, SessionMachine
 from properties.settings import MACHINE
@@ -56,7 +57,13 @@ class P16Machine(SessionMachine):
         assert structure(other.model_dump(mode="json")) == structure(self.state.model_dump(mode="json"))
         q, signed = other.question, self.state.question
         if q is not None and signed is not None:
-            assert q["text_tr"] == signed["text_tr"][:580] + MARK
+            base = signed["text_tr"]
+            if signed["item_id"] == OPENING_ITEM and signed["text_tr"] == REGISTRY.open_prompts.prompts.get(
+                self.p.department_code
+            ):
+                # RB-22: an approved panel overlay of the opening wins over the open prompt.
+                base = self.p.items[OPENING_ITEM].text_tr
+            assert q["text_tr"] == base[:580] + MARK
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(q["text_tr"]))
             assert q["clip_sha256"] != signed["clip_sha256"]
             assert [o["code"] for o in q["options"]] == [o["code"] for o in signed["options"]]

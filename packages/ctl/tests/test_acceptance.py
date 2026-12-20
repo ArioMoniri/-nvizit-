@@ -148,3 +148,16 @@ def test_identities_file_shape(tmp_path: Path) -> None:
     good.write_text(json.dumps({"a": {"tc": "name"}}))
     with pytest.raises(ValueError):
         acceptance.load_identities(good)
+
+
+def test_identities_come_from_the_admin_panel_by_default() -> None:
+    """Owner decision 99: the admin panel's test patients, through the api's admin tool."""
+    import sys
+
+    out = json.dumps({"kabul-1": {"tc": TC}})
+    script = f"import sys; sys.stdout.write({out!r})"
+    argv_for = lambda a: [sys.executable, "-c", script, *a]  # noqa: E731
+    assert acceptance.db_identities(argv_for, {}) == {"kabul-1": {"tc": TC}}
+    failing = lambda a: [sys.executable, "-c", "raise SystemExit(3)", *a]  # noqa: E731
+    with pytest.raises(ValueError):
+        acceptance.db_identities(failing, {})

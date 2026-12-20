@@ -151,3 +151,13 @@ def test_size_limits(make_client, router):
     assert empty.status_code == 422 and empty.json() == {"code": "empty_audio"}
     assert not route.called
     assert _post(c, body=b"x" * 16, content_type="audio/mpeg").status_code == 200
+
+
+def test_the_pod_never_sends_a_voice_off_it(make_client, router):
+    """On the pod the api keeps the original voice (owner decision 96); the lane sends nothing anywhere."""
+    route = router.post(STS_URL).mock(return_value=httpx.Response(200, content=MP3))
+    client = make_client(deployment="onprem")
+    resp = _post(client)
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "voice_anonymiser_unavailable"
+    assert not route.called

@@ -2,15 +2,16 @@
 import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { adminApi, isAdminApiError, type ResearchDetail, type ResearchList } from "@/lib/adminApi";
+import { adminApi, isAdminApiError, type ResearchDetail, type ResearchList, type ResearchSelection } from "@/lib/adminApi";
 import { errorText, useI18n } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
 
 /**
  * The pod's research read-aloud recordings (`/admin/v1/research`, RB-37), for `platform_operator` only.
  * The list names a record by its random research id and date; one record opens with each sentence the
- * patient read aloud and a player for its voice-transformed audio. The API audits every opening and
- * every playback; nothing here changes or deletes a record (retention and the withdrawal code do).
+ * patient read aloud and a player for its audio (the patient's own voice, owner decision 96). Records can be
+ * ticked, or a date range given, and downloaded as one zip (decision 55). The API audits every opening,
+ * playback and download; nothing here changes or deletes a record (retention and the withdrawal code do).
  *
  * Addresses: `/arastirma/` for the list and `/arastirma/?id=<research id>` for one record.
  */
@@ -45,9 +46,57 @@ function Retention({ days }: { days: number | null }) {
   return <p className="onp-audit">{days === null ? t("research.retentionOff") : t("research.retention", { days })}</p>;
 }
 
+/** Ticked records or a date range, saved as one zip through a page-local object URL. */
+function BatchDownload({ selected }: { selected: string[] }) {
+  const { t, lang } = useI18n();
+  const ids = useId();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (selection: ResearchSelection) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await adminApi.research.download(selection);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `arastirma-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (e) {
+      setError(errorText(t, lang, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-dl`}>
+      <h2 className="onp-group__title" id={`${ids}-dl`}>
+        {t("research.download.title")}
+      </h2>
+      <p className="onp-audit">{t("research.download.note")}</p>
+      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy || selected.length === 0} onClick={() => void save({ research_ids: selected })}>
+        {t("research.download.selected", { n: selected.length })}
+      </button>
+      <label htmlFor={`${ids}-from`}>{t("research.download.from")}</label>
+      <input id={`${ids}-from`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+      <label htmlFor={`${ids}-to`}>{t("research.download.to")}</label>
+      <input id={`${ids}-to`} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy || !from || !to} onClick={() => void save({ from, to })}>
+        {t("research.download.range")}
+      </button>
+      {error ? <InlineError title={t("research.download.title")} reason={error} /> : null}
+    </Card>
+  );
+}
+
 function ResearchRecords() {
   const { t } = useI18n();
   const ids = useId();
+  const [selected, setSelected] = useState<string[]>([]);
+  const toggle = (rid: string) => setSelected((s) => (s.includes(rid) ? s.filter((x) => x !== rid) : [...s, rid]));
   const offset = Math.max(0, Number(useSearchParams().get("offset") ?? 0) || 0);
   const [load, retry] = useLoaded<ResearchList>((signal) => adminApi.research.list(offset, signal), String(offset));
   return (
@@ -60,6 +109,7 @@ function ResearchRecords() {
         {load.status === "ready" ? (
           <>
             <Retention days={load.data.retention_days} />
+            <BatchDownload selected={selected} />
             {load.data.items.length === 0 ? (
               <p className="onp-notice" role="status">
                 {t("research.empty")}
@@ -73,6 +123,9 @@ function ResearchRecords() {
                   <table className="ops-table">
                     <thead>
                       <tr>
+                        <th scope="col">
+                          <span className="ov-sr-only">{t("research.download.title")}</span>
+                        </th>
                         <th scope="col">{t("research.col.id")}</th>
                         <th scope="col">{t("research.col.date")}</th>
                         <th scope="col">{t("research.col.language")}</th>
@@ -85,6 +138,14 @@ function ResearchRecords() {
                     <tbody>
                       {load.data.items.map((r) => (
                         <tr key={r.research_id}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={selected.includes(r.research_id)}
+                              onChange={() => toggle(r.research_id)}
+                              aria-label={t("research.select", { id: shortId(r.research_id) })}
+                            />
+                          </td>
                           <td>
                             <a className="onp-link" href={`/arastirma/?id=${encodeURIComponent(r.research_id)}`} aria-label={`${t("research.open")} ${shortId(r.research_id)}`}>
                               {shortId(r.research_id)}

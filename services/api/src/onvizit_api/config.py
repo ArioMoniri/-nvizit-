@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     database_password: str = ""
     db_pool: Literal["queue", "null"] = "queue"
     packs_dir: str = "content/packs"
+    # RB-22: the signed open prompts and ask-direct list (content/overlays/open_prompts_tr.yaml). On by
+    # default (owner decision 99); false: the signed pack opening and the engine's own direct-ask items.
+    open_prompts: bool = True
     # Booth assistant phrases; empty means content/phrases beside packs_dir.
     phrases_dir: str = ""
     # Patient languages offered (tr always). Non-tr needs complete translations of every pack.

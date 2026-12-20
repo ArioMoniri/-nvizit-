@@ -365,6 +365,7 @@ async def previsit_list(request: Request, response: Response) -> dict[str, Any]:
             status=q.get("status"),
             limit=_number(q.get("limit"), admin_previsit.PAGE_DEFAULT),
             offset=_number(q.get("offset"), 0),
+            test=_flag(q.get("test")) is True,
         )
     response.headers["Cache-Control"] = "no-store"
     return result

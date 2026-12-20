@@ -160,6 +160,7 @@ CREATE TABLE previsit_record (
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
   research_refs             jsonb,
+  is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   written_on                date,
@@ -198,6 +199,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
+| `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
@@ -292,7 +294,7 @@ Read today's rows for one department:
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
        content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
 FROM previsit_record
-WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled'
+WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
 ```
 
@@ -427,7 +429,7 @@ it was just shown, then drops it; when they decline, the takes are dropped unsen
 takes of the old one.
 
 `POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
-`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the voice is transformed after the answer.
+`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the take is stored after the answer.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -440,13 +442,19 @@ takes of the old one.
 | `422` | `chunk_unknown` | The story has no sentence `n`. |
 | `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
 
-**The voice transform stays on the pod.** The api sends the take to the inference service's research voice lane
-(`/internal/voice/anonymise`), which in the on-prem profile is local (`ONVIZIT_VOICE_ANONYMISE_BACKEND=local`, the
-default there): a pitch and formant shift of `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (default −4), WAV in, WAV out, no
-outbound call. The raw take is never stored. A failed transform keeps nothing and frees the sentence.
+**The original voice is kept, on the pod.** No voice disguise runs on the pod: the owner holds its security and
+permissions (owner decision 96), so the api stores the take exactly as the booth recorded it and calls no voice
+lane; nothing leaves the pod. A take that cannot be stored keeps nothing and frees the sentence.
+
+**Intake speech in the record.** The raw speech the booth uploads during the interview
+(`/recordings/intake`, WebM or Ogg) is copied into the research record in that same format when the patient joins:
+`research/<research id>/audio/NNN.webm` (or `.ogg`), listed in `record.json` `audio`, with
+`anonymisation.voice = "original"`; the temporary intake copy is deleted in every case, as in the cloud. The
+read-aloud passage, if any, is kept the same way (`research/<research id>/passage/audio.webm`). The cloud keeps
+converting every voice through ElevenLabs and stores MP3 only.
 
 **Where it is kept.** On the pod's own store, in a folder dated by the record's day and named by its random
-research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the transformed voice) and `NNN.txt` (the
+research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the patient's own voice) and `NNN.txt` (the
 sentence, through the anonymiser with the row's identifiers). No path or file holds a session id, TC, name,
 appointment id, red value or code. The record's row (`research_records`) lists the files; the withdrawal code is
 the only way from a person to it (`POST /api/v1/research/withdraw` deletes every file).
@@ -457,8 +465,16 @@ name, then any dated folder older than that: when the api starts and every 6 hou
 **Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
 records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
 `offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
-`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
-(`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
+`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`).
+`POST /admin/v1/research/download` (owner decision 55) takes `{"research_ids": [...]}` (1–500) or
+`{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (both days inclusive), never both, and answers one
+`application/zip` (`Cache-Control: no-store`): every file of each selected record under
+`YYYY/MM/DD/<research id>/…` (chunk audio and sentence texts, `record.json`, intake audio, passage) and a
+`manifest.json` (`schema` `onvizit.research_batch.v1`; per record its id, date, language, `files` and any
+`missing`). `422 invalid_filter` for a bad selection, `422 too_many_records` past 500, `422 batch_too_large`
+past 2 GiB, `404 not_found` when nothing matches. Opening a record (`research.chunks_viewed`), playing a chunk
+(`research.chunk_played`) and each batch download (`research.batch_downloaded`, with the research ids, record
+count and bytes) are audited. Metric:
 `onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
 
 ## 5 Appointment lookup
@@ -685,6 +701,23 @@ server; `not_configured`) and `appointments_last`, the outcome of the latest cal
 with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
+
+### 5.5 Acceptance test patients (owner decision 99)
+
+The admin panel's page "Test hastaları" (`/test-hastalari/`, `platform_operator` only) keeps the go-live test
+identities the owner creates at move time: `GET /admin/v1/acceptance-patients` lists them (the T.C. number as
+its last two digits, `tc_masked`), `POST` creates one (`label` `[a-z0-9-]`, up to 32; `tc`, which must pass the
+checksum; `first_name`, `last_name`, `department_code`, `department_name`, `doctor_name`; optional `sex` `F`/`M`,
+`age_years`, `appointment_time` `HH:MM`), `PUT /{id}` changes any of these and `DELETE /{id}` removes one. At
+most 50. `422 invalid_field` (with `ids.field`), `409 acceptance_patient_exists` for a label or number already
+kept. Every change is audited (`acceptance_patient.created|updated|deleted`, with the label and the field names,
+never the number); the number is never logged.
+
+The booth's lookup (section 5.3) answers such a number from this table, without calling the appointment
+service: one appointment on that day, id `TEST-<label>`, with `identifiers.extra.onvizit_test = true` (metric
+outcome `test`). The pre-visit row it leads to has `is_test = true`, and its session is never offered research.
+`onvizitctl acceptance` takes these identities from the database (`onvizit-admin acceptance identities`);
+`--identities FILE` still overrides them.
 
 ## 6 Model endpoint
 

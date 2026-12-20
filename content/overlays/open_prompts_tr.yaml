@@ -1,0 +1,214 @@
+# RB-22: the open opening prompt of each department and the ask-direct list (onvizit_protocols.open_prompts).
+#
+# SIGNED (clinician, 2026-12-20; owner decision 99), recorded by role only. Drafted from the signed packs
+# (owner decision 97) and listed for sign-off in the RB-22 draft list. `approved_sha256` is the hash of the
+# signed words (ask_direct, every prompt_tr and covers); an edit here makes the whole file unsigned and the
+# signed pack opening is used again until it is signed anew. Each prompt replaces only the Turkish wording of
+# `chief_complaint` while `source_sha256` is still the signed opening text of its pack. Pediatri keeps its
+# signed parent and child openings (RB-47). Never sign on someone's behalf.
+overlay_version: 1
+language: tr
+approved: true
+ask_direct:
+- pregnancy
+- allergies
+- on_blood_thinner
+departments:
+  beyin_cerrahisi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zaman başladığını, ne kadar şiddetli olduğunu ve ağrı ya da uyuşmanın nerede olduğunu da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  dahiliye:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü, ateş, kilo kaybı ya da yorgunluk olup olmadığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - fever_present
+    - weight_loss
+    - fatigue
+  dermatoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; derinizdeki değişikliğin nerede olduğunu, nasıl göründüğünü ve kaşıntı yapıp yapmadığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - skin_sites
+    - skin_appearance
+    - skin_itch
+  dis_hekimligi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi dişte ya da ağzınızın neresinde olduğunu ve ne zamandır sürdüğünü de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  endokrinoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; sık idrara çıkma, çok su içme varsa onları da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - polyuria
+    - polydipsia
+  enfeksiyon_hastaliklari:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ateşiniz olup olmadığını ve ne zamandır sürdüğünü de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - fever_present
+  fiziksel_tip_rehabilitasyon:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrının nerede olduğunu, ne zamandır sürdüğünü ve günlük işlerinizi nasıl etkilediğini de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  gastroenteroloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; karın ağrısı, bulantı, ishal ya da kabızlık varsa ne zamandır sürdüğünü de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  genel:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zaman başladığını ve sizi ne kadar rahatsız ettiğini de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  genel_cerrahi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin vücudunuzun neresinde olduğunu, ne zaman başladığını ve ne kadar şiddetli olduğunu da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  gogus_hastaliklari:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; öksürük, balgam ya da nefes darlığı varsa ne zamandır sürdüğünü de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - cough_present
+    - sputum
+    - exertional_dyspnea
+  goz_hastaliklari:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; hangi gözünüzde olduğunu, ne zamandır sürdüğünü ve görmenizde bir değişiklik olup olmadığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  hematoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü ve sizi ne kadar rahatsız ettiğini de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  kadin_dogum:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; adet, kanama, ağrı ya da gebelikle ilgili ne varsa ne zamandır sürdüğüyle birlikte söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - gyn_visit_reason
+  kalp_damar_cerrahisi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrı, şişlik ya da renk değişikliğinin nerede olduğunu ve ne zaman başladığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  kardiyoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; göğüs ağrısı, çarpıntı ya da nefes darlığı varsa ne zaman ve ne yaparken geldiğini de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - cp_trigger
+    - palpitations
+    - exertional_dyspnea
+  kulak_burun_bogaz:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; kulak, burun, boğaz ya da sesinizle ilgili şikâyetinizi ve ne zamandır sürdüğünü söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - voice_change
+  nefroloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü ve idrarınızda bir değişiklik olup olmadığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  noroloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; baş ağrısı, baş dönmesi ya da uyuşma varsa ne sıklıkla olduğunu da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - headache_frequency
+    - dizziness
+    - numbness_tingling
+  ortopedi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrının tam olarak nerede olduğunu, ne zaman başladığını ve bir düşme ya da çarpmadan sonra olup olmadığını da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - pain_location
+    - recent_injury
+  plastik_cerrahi:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi bölgede olduğunu ve ne zamandan beri sürdüğünü de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+  psikiyatri:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın, acele etmeden; ne zamandır böyle hissettiğinizi de söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+  romatoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; hangi eklemlerinizin ağrıdığını, ne zamandır sürdüğünü ve ne kadar şiddetli olduğunu da söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+  tibbi_onkoloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; son tedavinizin ne zaman olduğunu ve şu an sizi en çok neyin rahatsız ettiğini söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - severity
+    - recent_chemotherapy
+  uroloji:
+    source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; idrarla ilgili şikâyetinizi, ateşiniz olup olmadığını ve ne zamandır sürdüğünü söyleyebilirsiniz.
+    covers:
+    - chief_complaint
+    - onset
+    - fever_present
+signoff:
+  role: clinician
+  at: '2026-12-20'
+  decision: 99
+approved_sha256: b1126c88371b56bf7d3885b4ba9ecd8a4e8625bc4aea9f25b02f270f49f9d051

@@ -46,7 +46,7 @@ async def answer_through(
     client, sid: str, state: dict[str, Any], lists: dict[str, tuple[str, list[dict[str, Any]]]], tag: str
 ) -> dict[str, Any]:
     """Answer every question: the list items in ``lists`` with their words and entries, the yes/no
-    that opens them "yes", every other question its safe value."""
+    that opens them "yes", a told check its told value, every other question its safe value."""
     opens = {"current_medicines": "medicine_list", "allergies": "allergy_list"}
     n = 0
     while state["screen"] == "question":
@@ -58,7 +58,10 @@ async def answer_through(
             text, entries = lists[item]
             state = await answer_list(client, sid, text, entries, f"{tag}{n}", item=item)
             continue
-        value = "yes" if opens.get(item) in lists else safe_value(q)
+        if q.get("told"):  # a told item put as a check (RB-22 ask-direct: a told allergy): confirm it
+            value = q["told"]["value"]
+        else:
+            value = "yes" if opens.get(item) in lists else safe_value(q)
         state = await answer(client, sid, q, value, f"{tag}{n}")
     return state
 

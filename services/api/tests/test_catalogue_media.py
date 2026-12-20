@@ -444,7 +444,9 @@ async def test_a_job_reports_each_item_with_a_closed_reason(pod):
     item = pack.items[question["item_id"]]
     other = next(i for i in pack.item_order if i != item.id and not pack.is_derived(i))
     keys = [f"item:{item.id}:text", f"item:{other}:text"]
-    backend(app).fail[pack.items[other].text_tr] = "quota"
+    # The render is of the active wording (RB-22: the opening question's is the signed open prompt).
+    active = app.state.services.registry.localized(DEPT, "tr").clips
+    backend(app).fail[active[f"item:{other}:text"].text] = "quota"
     operator, oh = await signed_in(app, clock, "operator-t", "platform_operator")
     async with aclosing(operator):
         job = await run(app, operator, oh, (await ask_quote(operator, oh, keys=keys)).json()["confirm_token"])

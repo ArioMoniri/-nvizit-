@@ -2367,7 +2367,9 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and (await self._research())[0] else []
+        # An acceptance test patient's session (owner decision 99) is never offered research.
+        test = bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and not test and (await self._research())[0] else []
         await self.append(
             db,
             loaded,
