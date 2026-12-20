@@ -13,7 +13,10 @@ Checks (P11/P12):
      (viva, vida or vela) and ``provider`` (cloud or on_prem) with its voice; a cloud-voiced speaker
      (Viva, Vida) never has an on_prem clip and Vela never a cloud one; each cloud speaker has one voice
      and no two speakers share one; a line of Vela's (``dialogue.VELA_PHRASES``) is never another
-     speaker's clip.
+     speaker's clip;
+  6. every entry's ``master`` (owner decision 110, ``voice/quality.py``) is null (a clip rendered before
+     masters existed) or a well-formed record; with --check-objects its bytes hash to its sha256 (a master
+     that is the playback copy itself must have the playback copy's hash).
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
@@ -40,6 +43,7 @@ from pathlib import Path
 from onvizit_inference.clipbuild import UI_PHRASES, collect_texts, load_manifest, make_store, repo_root
 from onvizit_inference.config import load_settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.voice.quality import master_problems
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, object_key
 from onvizit_inference.voice.tts import Voice
@@ -137,6 +141,9 @@ async def verify(
         if not isinstance(entry.get("bytes"), int) or entry["bytes"] <= 0:
             problems.append(f"{sha[:12]}: bad byte count")
         problems.extend(f"{sha[:12]}: {code}" for code in voices.entry_problems(entry))
+        master = entry.get("master")
+        master_bad = master_problems(master)
+        problems.extend(f"{sha[:12]}: {p}" for p in master_bad)
         if not SHA.match(str(entry.get("audio_sha256", ""))):
             problems.append(f"{sha[:12]}: bad audio_sha256")
             continue
@@ -146,6 +153,8 @@ async def verify(
                 problems.append(f"{sha[:12]}: object missing from store")
             elif sha256_bytes(data) != entry["audio_sha256"] or len(data) != entry["bytes"]:
                 problems.append(f"{sha[:12]}: stored audio does not match manifest")
+            if master and not master_bad:
+                problems.extend(await _master_matches(store, sha, entry, master))
     problems.extend(voices.manifest_problems({k: v for k, v in manifest.items() if isinstance(v, dict)}))
     for w in warnings:
         print(f"WARN {w}", file=sys.stderr)
@@ -157,6 +166,22 @@ async def verify(
             file=sys.stderr,
         )
     return problems
+
+
+async def _master_matches(store: ClipStore, sha: str, entry: dict, master: dict) -> list[str]:
+    key = str(master["object_key"])
+    if key == entry.get("object_key"):
+        same = master["sha256"] == entry["audio_sha256"]
+        return [] if same else [f"{sha[:12]}: master is the playback copy but its hash differs"]
+    try:
+        data = await store.get_master(key)
+    except ValueError:
+        return [f"{sha[:12]}: master object_key is not a master name"]
+    if data is None:
+        return [f"{sha[:12]}: master missing from store"]
+    if sha256_bytes(data) != master["sha256"] or len(data) != master["bytes"]:
+        return [f"{sha[:12]}: stored master does not match manifest"]
+    return []
 
 
 def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:

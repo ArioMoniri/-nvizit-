@@ -186,6 +186,8 @@ def container_of_mime(mime: str) -> str | None:
 _TARGETS = {
     "mp3": ["-f", "mp3", "-codec:a", "libmp3lame", "-b:a", "128k"],
     "wav": ["-f", "wav", "-codec:a", "pcm_s16le"],
+    # The booth's playback copy of a master (owner decision 110): MP3 44.1 kHz 128 kbit/s mono.
+    "mp3_playback": ["-f", "mp3", "-codec:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", "-ac", "1"],
     "wav16k": ["-f", "wav", "-codec:a", "pcm_s16le", "-ar", "16000", "-ac", "1"],
     "wav44k": ["-f", "wav", "-codec:a", "pcm_s16le", "-ar", "44100", "-ac", "1"],
     "flac": ["-f", "flac", "-ar", "16000", "-ac", "1"],
