@@ -2,8 +2,9 @@
 
 Speech is rendered by a provider abroad, so session text (chat bubbles, the read-back) needs that
 consent (owner decisions on gaps G3 and G14, 2026-12-14). Without it only fixed, signed texts are
-spoken: the booth phrases (content/phrases, not the templates filled per session) and the pack texts
-(questions, options, clarify texts, RED scripts in content/packs and their translations). None of
+spoken: the booth phrases (content/phrases, not the templates filled per session), the pack texts
+(questions, options, clarify texts, RED scripts in content/packs and their translations) and the signed,
+active Turkish overlay lines (``onvizit_protocols.overlay_texts``: the texts the clip build renders). None of
 them carries anything of the patient.
 """
 
@@ -73,12 +74,28 @@ def _texts(packs_dir: str, phrases_dir: str, language: str) -> frozenset[str]:
             for path in sorted([*packs.glob("*.yaml"), *packs.glob("*.yml")]):
                 for doc in _yaml_docs(path):
                     _walk_text_tr(doc, out)
+            out.update(_overlay_texts(packs, Path(phrases_dir)))
         else:
             for path in sorted((packs / "i18n" / language).glob("*.yaml")):
                 for doc in _yaml_docs(path):
                     if isinstance(doc, dict):
                         _translation(doc, out)
     return frozenset(out)
+
+
+def _overlay_texts(packs: Path, phrases_dir: Path) -> set[str]:
+    """The signed, active overlay lines (RB-22 prompts, RB-47 wordings, RB-46 fixed lines), the same list
+    the clip build renders (``onvizit_protocols.overlay_texts``)."""
+    if not (packs.parent / "overlays").is_dir():
+        return set()
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.overlay_texts import signed_overlay_texts
+
+    try:
+        return {norm(t) for t in signed_overlay_texts(PackRegistry.load(packs), phrases_dir)}
+    except (OSError, ValueError):
+        logger.warning("static_speech_overlays_unreadable")
+        return set()
 
 
 def is_static(settings: Any, language: str, text: str) -> bool:

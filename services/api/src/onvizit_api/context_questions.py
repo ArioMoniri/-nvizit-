@@ -50,7 +50,7 @@ logger = logging.getLogger("onvizit.context_questions")
 AUDIT_PLANNED = "context.questions_planned"
 AUDIT_ASKED = "context.question_asked"
 AUDIT_ANSWERED = "context.question_answered"
-FRAMES_FILE = "context_questions_tr.yaml"
+FRAMES_FILE = cq.FRAMES_FILE
 #: After this many "why are you asking?" the question is recorded as declined (owner decision 17).
 MAX_WHY = 2
 TERMINAL = frozenset({"confirmed", "skipped", "declined", "expired"})
