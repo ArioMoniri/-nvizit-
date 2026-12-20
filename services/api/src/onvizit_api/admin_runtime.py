@@ -25,12 +25,13 @@ from onvizit_api.config import Settings
 from onvizit_api.db import ping
 
 #: The endpoints this process calls, in the order the page lists them.
-API_ENDPOINTS = ("appointments", "database", "inference", "who_map", "tsa")
+API_ENDPOINTS = ("appointments", "database", "inference", "who_map", "tsa", "deid")
 #: The endpoints the speech and model service calls (its ``/internal/telemetry``).
 INFERENCE_ENDPOINTS = (
     "model",
     "stt",
     "tts",
+    "tts_secondary",
     "elevenlabs",
     "higgsfield",
     "mascot_generator",
@@ -38,8 +39,10 @@ INFERENCE_ENDPOINTS = (
     "lambda",
     "openbao",
 )
-LOCAL_TARGETS = ("appointments", "database")
-REMOTE_TARGETS = ("model", "stt", "tts", "elevenlabs", "higgsfield", "mascot_generator")
+LOCAL_TARGETS = ("appointments", "database", "deid")
+REMOTE_TARGETS = ("model", "stt", "tts", "tts_secondary", "elevenlabs", "higgsfield", "mascot_generator")
+#: The largest ``detail`` of a speech probe passed on (field names, kinds and paths only).
+MAX_DETAIL_BYTES = 8192
 TARGETS = LOCAL_TARGETS + REMOTE_TARGETS
 CODES = frozenset(
     {
@@ -156,6 +159,9 @@ def remote_result(target: str, answer: tuple[int, Any] | None, started: float) -
     out = _result(target, body["ok"], started, body.get("code"))
     if isinstance(body.get("latency_ms"), int) and body["latency_ms"] >= 0:
         out["latency_ms"] = body["latency_ms"]
+    detail = body.get("detail")
+    if isinstance(detail, dict) and len(json.dumps(detail)) <= MAX_DETAIL_BYTES:
+        out["detail"] = detail
     return out
 
 

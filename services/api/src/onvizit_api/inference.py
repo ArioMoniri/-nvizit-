@@ -380,6 +380,36 @@ class InferenceClient:
             "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
         )
 
+    async def side_reply(
+        self,
+        session_id: uuid.UUID,
+        *,
+        topic: str,
+        question: str,
+        said: str,
+        lines: list[str],
+        identifiers: list[str],
+        deadline_ms: int,
+    ) -> LaneResult:
+        """Owner decisions 98 and 99: the model may vary the signed side reply (``lines``) within its
+        intent, one short sentence that guides the patient to the doctor and never answers ``said``
+        (``reply``; null when none passed the lane's guard). The caller runs the guard again and falls
+        back to the signed line."""
+        ref = {"topic": topic, "said_sha256": hash_obj(said), "mode": "side_reply"}
+        body = {
+            "session_id": str(session_id),
+            "topic": topic,
+            "question": question[:600],
+            "said": said[:600],
+            "lines": lines[:6],
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary", "/internal/side-reply", body, deadline_ms + 200, ref, metric_lane="side_reply"
+        )
+
     async def context_flags(
         self,
         session_id: uuid.UUID,
@@ -585,13 +615,15 @@ class InferenceClient:
         INFERENCE_CALLS.labels(lane="voice_anonymise", outcome=f"http_{resp.status_code // 100}xx").inc()
         return None, reason
 
-    async def tts(self, text: str, language: str) -> str | None:
+    async def tts(self, text: str, language: str, speaker: str = "viva") -> str | None:
         """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
-        service is unavailable. Only the text and the language are sent, never the session id."""
+        service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
+        on-prem voice only), the speaker are sent, never the session id."""
+        body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
         try:
             resp = await self._client.post(
                 f"{self.base_url}/tts",
-                json={"text_tr": text, "language": language},
+                json=body,
                 headers=self._headers(),
                 timeout=self.lane_timeout_ms / 1000 * 4,
             )
@@ -607,6 +639,17 @@ class InferenceClient:
         return None
 
     # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
+    async def voice_subscription(self) -> dict[str, Any] | None:
+        """The cloud voice provider's character usage and limit (counts only); None when not known."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/voice/subscription", headers=self._headers(), timeout=5.0
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
     async def media_providers(self) -> dict[str, Any] | None:
         """Which voice and video providers are connected, by presence only; None when unreachable."""
         try:

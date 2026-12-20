@@ -11,7 +11,8 @@
 import { Button, Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { adminRequest, isAdminApiError } from "@/lib/adminApi";
+import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
+import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
 import type { MissingVideos } from "@/lib/catalogue";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
@@ -135,7 +136,7 @@ export function SecretsCard({ canWrite }: { canWrite: boolean }) {
 
 // --- probes ------------------------------------------------------------------------------------------------
 
-type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string };
+type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string; detail?: ProbeDetail };
 
 export const ENDPOINT_TR: Record<string, string> = {
   appointments: "Randevu hizmeti",
@@ -146,6 +147,8 @@ export const ENDPOINT_TR: Record<string, string> = {
   model: "Model uç noktası",
   stt: "Konuşmayı yazıya çevirme (STT)",
   tts: "Yazıyı konuşmaya çevirme (TTS)",
+  tts_secondary: "İkinci seslendirme sunucusu (TTS)",
+  deid: "Kimliksizleştirme hizmeti",
   elevenlabs: "Bulut ses sağlayıcısı (ElevenLabs)",
   higgsfield: "Bulut video sağlayıcısı (Higgsfield)",
   mascot_generator: "Kurum içi video üretici",
@@ -168,16 +171,27 @@ export const PROBE_CODE_TR: Record<string, string> = {
   not_configured: "ayarlanmadı",
 };
 
-const PROBE_TARGETS = ["model", "stt", "tts", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
 
-export function ProbeCard({ canWrite }: { canWrite: boolean }) {
+/**
+ * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
+ * administrator presses "Bunu kullan"; it answers whether every one was saved.
+ */
+export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (values: Record<string, SettingValue>) => Promise<boolean> }) {
   const [results, setResults] = useState<Record<string, ProbeResult | string>>({});
   const [running, setRunning] = useState<string | null>(null);
+  const [kept, setKept] = useState<Record<string, boolean>>({});
+  const keepIt = async (target: string, values: Record<string, SettingValue>) => {
+    if (!onUse) return;
+    const ok = await onUse(values);
+    setKept((x) => ({ ...x, [target]: ok }));
+  };
   const run = async (target: string) => {
     setRunning(target);
     try {
       const r = await adminRequest<ProbeResult>("POST", `/probe/${target}`);
       setResults((x) => ({ ...x, [target]: r }));
+      setKept((x) => ({ ...x, [target]: false }));
     } catch (e) {
       setResults((x) => ({ ...x, [target]: failText(e) }));
     } finally {
@@ -193,6 +207,8 @@ export function ProbeCard({ canWrite }: { canWrite: boolean }) {
       <ul className="onp-fields">
         {PROBE_TARGETS.map((target) => {
           const r = results[target];
+          const found = r && typeof r !== "string" && r.detail ? r.detail : undefined;
+          const keep = found ? detectedSettings(target, found) : null;
           return (
             <li key={target} className="onp-field ops-actions">
               <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
@@ -207,6 +223,16 @@ export function ProbeCard({ canWrite }: { canWrite: boolean }) {
                   <StatusBadge status={r.ok ? "ok" : "alarm"} label={r.ok ? "Çalışıyor" : PROBE_CODE_TR[r.code ?? ""] ?? "Hata"} size="sm" />
                   {r.latency_ms !== null ? ` ${fmtNumber(r.latency_ms)} ms` : ""}
                 </span>
+              ) : null}
+              {found ? <span className="onp-hint">{describeDetail(found, (n) => fmtNumber(n))}</span> : null}
+              {keep && canWrite && onUse ? (
+                kept[target] ? (
+                  <span role="status">Kaydedildi: {Object.keys(keep).join(", ")}</span>
+                ) : (
+                  <Button variant="quiet" onClick={() => void keepIt(target, keep)} aria-label={`Bunu kullan: ${Object.keys(keep).join(", ")}`}>
+                    Bunu kullan
+                  </Button>
+                )
               ) : null}
             </li>
           );
@@ -379,7 +405,12 @@ export function AccessLinksScreen() {
 
 // --- media banner ------------------------------------------------------------------------------------------
 
-/** Shown on every page while any question line lacks a lip-synced video (owner decision 93). */
+/**
+ * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
+ * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
+ * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
+ * by Viva without lip-sync (owner decision 103).
+ */
 export function MediaBanner() {
   const [missing, setMissing] = useState<MissingVideos | null>(null);
   useEffect(() => {
@@ -389,14 +420,36 @@ export function MediaBanner() {
       .catch(() => undefined); // the banner is a reminder; the Sorular page shows the details
     return () => ctrl.abort();
   }, []);
-  if (!missing || missing.total === 0) return null;
+  const lines = missing ? (missing.lines ?? missing.total) : 0;
+  if (!missing || lines === 0) return null;
+  const voice = missing.voice;
+  const left = missing.balance?.voice_characters ?? null;
+  const credits = missing.balance?.video_credits ?? null;
+  const short = missing.affordable?.voice === false || missing.affordable?.video === false;
   return (
-    <div className="onp-warning" role="note" aria-label="Eksik videolar">
+    <div className="onp-warning" role="note" aria-label="Eksik ses ve videolar">
       <p>
-        Videolar eksik: {fmtNumber(missing.total)} satır (yaklaşık {fmtNumber(missing.credits, { digits: 2 })} kredi).{" "}
-        <a className="onp-link" href="/sorular/">
-          Sorular sayfasında “Kalanları tamamla”
-        </a>
+        Ses/video eksik: {fmtNumber(lines)} satır — kredi olduğunda tamamlayın.{" "}
+        {voice?.lines ? (
+          <>
+            ElevenLabs: {fmtNumber(voice.characters)} karakter{left !== null ? ` (kalan ${fmtNumber(left)} karakter)` : ""}.{" "}
+          </>
+        ) : null}
+        {missing.total ? (
+          <>
+            Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
+          </>
+        ) : null}
+        Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
+        {short ? (
+          <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
+            Kalanları tamamla
+          </span>
+        ) : (
+          <a className="onp-link" href="/sorular/">
+            Kalanları tamamla
+          </a>
+        )}
       </p>
     </div>
   );

@@ -12,7 +12,8 @@
       "enum": [
         "signed",
         "followup",
-        "story"
+        "story",
+        "side"
       ]
     },
     "text": {
@@ -74,8 +75,9 @@
     },
     "speaker": {
       "enum": [
-        "host",
-        "colleague"
+        "viva",
+        "vida",
+        "vela"
       ]
     },
     "origin": {

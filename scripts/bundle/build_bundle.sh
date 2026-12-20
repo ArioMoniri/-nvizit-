@@ -11,7 +11,8 @@
 #   onvizit-<version>-linux-x86_64.run.sha256   its checksum, to check after copying
 #
 # The payload holds: Python wheels for every service and their dependencies (manylinux, offline,
-# hash-pinned), a relocatable Python 3.12 (python-build-standalone), both static web exports, the
+# hash-pinned), a relocatable Python 3.12 (python-build-standalone), a relocatable PostgreSQL 16 (postgres/,
+# for a server without one: install.sh --local-db), both static web exports, the
 # knowledge directory (signed packs, clip manifest, lexicons, ICD tables with their licence files, prompt
 # index, eval datasets), the clips, the lip-synced line videos (media/mascot/lines, with --videos), the
 # example bootstrap file, install.sh with its helper, BUNDLE.json /
@@ -26,6 +27,11 @@
 #                           left out, the stage plays its generic speaking loop for every line
 #   --python-runtime auto|none     auto: bundle python-build-standalone 3.12 (default); none: the server
 #                                  must have python3.12 with venv (install.sh --python)
+#   --with-postgres | --without-postgres
+#                           carry PostgreSQL 16 for install.sh --local-db (default: with). Compiled once on
+#                           this machine from the source pinned in scripts/bundle/postgres.toml
+#                           (scripts/bundle/build_postgres.sh, a few minutes; kept in DIR/.cache, or in
+#                           $ONVIZIT_POSTGRES_CACHE when set)
 #   --glibc-ceiling X.Y     newest glibc baseline a wheel may need (default 2.28)
 #   --web-from DIR          use DIR/web/patient and DIR/web/admin instead of building the exports
 #   --wheels-from DIR       reuse the wheels of an earlier build (DIR/*.whl) instead of downloading
@@ -48,6 +54,7 @@ wheels_from=""
 with_stubs=0
 sign_cmd=""
 keep_tree=0
+with_postgres=1
 python_series=3.12
 
 while [[ $# -gt 0 ]]; do
@@ -64,6 +71,8 @@ while [[ $# -gt 0 ]]; do
     --with-stubs) with_stubs=1 ;;
     --sign-cmd) sign_cmd=$2; shift ;;
     --keep-tree) keep_tree=1 ;;
+    --with-postgres) with_postgres=1 ;;
+    --without-postgres) with_postgres=0 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "build_bundle: unknown option $1" >&2; exit 2 ;;
   esac
@@ -141,9 +150,20 @@ with their licence texts for each release.
 EOF
 fi
 
+# ── PostgreSQL ──────────────────────────────────────────────────────────────────────────────────────
+postgres_version=none
+if [[ $with_postgres -eq 1 ]]; then
+  # ONVIZIT_POSTGRES_CACHE: keep the compiled PostgreSQL somewhere that outlives --out (tests, CI caches).
+  scripts/bundle/build_postgres.sh "$tree/postgres" "${ONVIZIT_POSTGRES_CACHE:-$cache/postgres}"
+  postgres_version=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' scripts/bundle/postgres.toml)
+else
+  say "postgres: none (--without-postgres); the server needs its own PostgreSQL"
+fi
+
 # ── minimum C library ───────────────────────────────────────────────────────────────────────────────
 glibc_args=(--wheels "$tree/wheels")
 [[ -d "$tree/runtime" ]] && glibc_args+=(--runtime "$tree/runtime")
+[[ -d "$tree/postgres" ]] && glibc_args+=(--runtime "$tree/postgres")
 min_glibc=$(python3 scripts/bundle/bundle_tools.py glibc "${glibc_args[@]}")
 say "minimum glibc: $min_glibc"
 
@@ -204,7 +224,7 @@ from onvizit_api.db import alembic_config
 print(ScriptDirectory.from_config(alembic_config("postgresql://build@127.0.0.1/none")).get_current_head())
 ')
 info_args=(--version "$version" --glibc "$min_glibc" --schema-head "$schema_head" --python "$python_label"
-  --clips "$clip_count" --knowledge-hash "$knowledge_hash")
+  --clips "$clip_count" --knowledge-hash "$knowledge_hash" --postgres "$postgres_version")
 [[ $with_stubs -eq 1 ]] && info_args+=(--with-stubs)
 python3 scripts/bundle/bundle_tools.py info "$tree" "${info_args[@]}"
 

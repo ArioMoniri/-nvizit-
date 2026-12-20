@@ -132,6 +132,7 @@ def test_overlays_that_do_not_apply_are_passed_over() -> None:
 
 def test_a_translation_is_overlaid_in_its_own_language_only() -> None:
     registry = PackRegistry.load(REPO_PACKS)
+    registry.use_open_prompts(None)  # RB-22's Turkish openings off: only the overlay under test applies
     dept = "kardiyoloji"
     key = editable_keys(registry.pack(dept))[0]
     signed_en = registry.signed_localized(dept, "en").clips[key].text

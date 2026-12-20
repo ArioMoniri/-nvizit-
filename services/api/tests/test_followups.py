@@ -99,7 +99,7 @@ async def test_follow_ups_are_spoken_by_the_colleague_within_budget_and_recorded
     assert 1 <= len({s["question"]["item_id"] for s in asked}) <= 2
     first = asked[0]
     assert first["question"]["text_tr"] == QUESTION and first["question"]["item_id"] == "fu-1"
-    assert first["utterance"]["speaker"] == "colleague"
+    assert first["utterance"]["speaker"] == "vela"
     assert first["utterance"]["mascot"] == {"state": "checking_notes", "video_url": None}
     # The identifiers travel for the scrub only; the model never gets the previous-visit context.
     assert all("context" not in json.dumps(b) for b in pod.inference.followup_requests)

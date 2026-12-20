@@ -1,9 +1,9 @@
-# Translation (ar) of common.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# Translation (ar) of common.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 78463d74afb8db61aafe7cafcb63eece173375c6fea40bdcfce98576b358425f
+source_sha256: e0d700a3cae01bc9353f9743efcf47ec3bc0d5eba6bbae55e4522ede1e66ad86
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -34,6 +34,10 @@ modules:
   severity_worst: الشكوى في أسوأ حالاتها
   allergy_more: حساسيات أخرى
   severity_verbal: "شدة الشكوى"
+  children_core: "أطفالكم"
+  children_detail: "عن أطفالكم"
+  children_health_detail: "صحة أطفالكم"
+  family_detail: "عن الأمراض في عائلتكم"
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -200,15 +204,62 @@ items:
   surgery_list:
     label: العمليات التي أُجريت لكم
     text: ما العمليات التي أُجريت لكم؟ يكفي أن تذكروا ما تتذكرونه منها.
+  siblings_sisters:
+    label: "عدد الأخوات"
+    text: "كم أختًا لديكم؟"
+    help: "احسبوا الأخوات الأكبر سنًا أيضًا. إن لم يكن لديكم أخوات يمكنكم قول صفر."
+    why: "بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن عائلتكم أيضًا."
+    proxy: "كم أختًا لدى المريض؟"
+  siblings_brothers:
+    label: "عدد الإخوة"
+    text: "كم أخًا لديكم؟"
+    help: "احسبوا الإخوة الأكبر سنًا أيضًا. إن لم يكن لديكم إخوة يمكنكم قول صفر."
+    why: "بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن عائلتكم أيضًا."
+    proxy: "كم أخًا لدى المريض؟"
+  children_any:
+    label: "لديه أطفال"
+    text: "هل لديكم أطفال؟"
+    proxy: "هل لدى المريض أطفال؟"
+  children_daughters:
+    label: "عدد البنات"
+    text: "كم بنتًا لديكم؟"
+    help: "إن لم يكن لديكم بنات يمكنكم قول صفر."
+    proxy: "كم بنتًا لدى المريض؟"
+  children_sons:
+    label: "عدد الأبناء"
+    text: "كم ابنًا لديكم؟"
+    help: "إن لم يكن لديكم أبناء ذكور يمكنكم قول صفر."
+    proxy: "كم ابنًا لدى المريض؟"
+  children_health:
+    label: "مشكلة صحية مزمنة لدى أحد الأطفال"
+    text: "هل يعاني أحد أطفالكم من مشكلة صحية مستمرة؟"
+    why: "بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن هذا."
+    proxy: "هل يعاني أحد أطفال المريض من مشكلة صحية مستمرة؟"
+    variants:
+    - "هل يعاني طفلكم من مشكلة صحية مستمرة؟"
+  children_health_list:
+    label: "المشكلات الصحية لدى الأطفال"
+    text: "ما هي هذه المشكلة الصحية؟ يمكنكم أيضًا ذكر أي طفل يعاني منها."
+    proxy: "ما هي هذه المشكلة الصحية؟ يمكنكم أيضًا ذكر أي طفل من أطفال المريض يعاني منها."
   family_history:
-    label: أمراض في العائلة
-    text: هل لدى أحد والديكم أو إخوتكم أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد.
-    why: بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن هذا.
+    label: "أمراض في العائلة"
+    text: "هل لدى أحد والديكم أو إخوتكم أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد."
+    why: "بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن هذا."
+    proxy: "هل لدى والدة المريض أو والده أو أحد إخوته أو أخواته أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد."
+    variants:
+    - "هل لدى والدتكم أو والدكم أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد."
     options:
-      diabetes: السكري
-      early_heart: نوبة قلبية أو دعامة أو عملية مجازة في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال أو الخامسة والستين عند النساء
-      other: مرض آخر
-      none: لا شيء منها
+      diabetes: "السكري"
+      hypertension: "ارتفاع ضغط الدم"
+      early_heart: "نوبة قلبية أو دعامة أو عملية مجازة في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال أو الخامسة والستين عند النساء"
+      stroke: "سكتة دماغية"
+      cancer: "سرطان"
+      other: "مرض آخر"
+      none: "لا شيء منها"
+  family_history_detail:
+    label: "مرض في العائلة (تفاصيل)"
+    text: "ما هو المرض؟ يمكنكم أيضًا ذكر من في عائلتكم مصاب به."
+    proxy: "ما هو المرض؟ يمكنكم أيضًا ذكر من في عائلة المريض مصاب به."
   fall_risk:
     label: خطر السقوط
     text: هل ينطبق عليكم أيٌّ مما يلي؟ يمكنكم اختيار أكثر من واحد.

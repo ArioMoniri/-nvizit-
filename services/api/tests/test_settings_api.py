@@ -322,11 +322,14 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["celebrations"] == {"level": "subtle"}
     # Research capture is offered only when switched on in the panel (off by default).
     assert body["research"] == {"enabled": False}
+    # Owner decisions 103, 104: the off-screen character's caption name.
+    assert body["vela"] == {"name": "Vela"}
     assert set(body) == {
         "version",
         "host",
         "colleague",
         "voice",
+        "vela",
         "mascot",
         "pen_sound",
         "ui",

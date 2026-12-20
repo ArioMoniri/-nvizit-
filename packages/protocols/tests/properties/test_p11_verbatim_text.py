@@ -5,6 +5,7 @@ from __future__ import annotations
 from hypothesis.stateful import invariant
 
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.open_prompts import OPENING_ITEM
 from properties.machine import REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
@@ -30,6 +31,9 @@ class P11Machine(SessionMachine):
             elif self.state.informant == "proxy" and item.text_proxy_tr is not None:
                 # Pack revision 20 (sign-off item 7): a relative types; the signed third-person wording.
                 expected = item.text_proxy_tr
+            elif item.id == OPENING_ITEM and self.p.department_code in REGISTRY.open_prompts.prompts:
+                # RB-22 (owner decision 99): the department's signed open prompt is the opening wording.
+                expected = REGISTRY.open_prompts.prompts[self.p.department_code]
             else:
                 expected = item.text_tr
             assert q["text_tr"] == expected

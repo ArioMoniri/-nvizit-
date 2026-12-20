@@ -72,6 +72,10 @@ export const tr = {
       red_core_bridge: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
       /** Pack revision 22 (sign-off item SC7): the bridge in a relative's session. */
       red_core_bridge_proxy: "Görevli gelene kadar hasta hakkında birkaç kısa soru soracağım. Cevaplarınız hastaya daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
+      /** Pack revision 23 (extra O-1): said once before the first question of the family block. */
+      family_bridge: "Son olarak ailenizle ilgili birkaç kısa soru soracağım.",
+      // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
+      offscreen_asks: "{name} soruyor",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
       confirm_absent_ending: "yok, doğru mu?",
       confirm_present_ending: "var, doğru mu?",
@@ -550,6 +554,27 @@ export const tr = {
     doneEyebrow: "Her şey tamam",
     doneLead: (department: string) => `${department} ön görüşmeniz tamamlandı. Özetinizi aşağıda okuyabilirsiniz.`,
     nextTitle: "Sıradaki adım",
+  },
+  /**
+   * Owner decisions 98, 99, 103-105 (2026-12-20): the booth's replies to what is not an answer, said by Vela.
+   * Signed by the clinician role (owner decision 105; content/phrases/SIGNOFF.md, same ids). Side
+   * replies guide to the doctor (the queue: to the staff) and never answer; the Turkish texts are
+   * `onvizit_protocols.dialogue.LINES_TR` (the pod's model varies them only within that intent).
+   */
+  dialogue: {
+    side_reply_1: "Çok yerinde bir soru; bunu doktorunuz size en doğru şekilde anlatacak, ben notunu aldım.",
+    side_reply_2: "Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim.",
+    side_reply_3: "Sorunuzu anlıyorum, doktorunuz bunu sizinle konuşacak; ben not ettim.",
+    side_reply_wait: "Sıranızla ilgili bilgiyi görevli arkadaşlarımız verecek; ben sorunuzu not aldım.",
+    side_return: "Şimdi sorumuza dönelim.",
+    off_topic_redirect: "Sizi dinlemek güzel; şimdi sağlığınızla ilgili sorularımıza dönelim.",
+    restate_ack: "Evet, bunu not aldım; şimdi biraz daha ayrıntı soruyorum.",
+    why: {
+      safety: "Bu soruyu, gözden kaçmaması gereken önemli bir durumu atlamamak için soruyoruz.",
+      details: "Şikâyetinizin ayrıntıları, doktorunuzun durumunuzu daha iyi anlamasına yardım eder.",
+      history: "Geçmiş sağlık bilgileriniz, doktorunuzun size doğru ve güvenli bakabilmesi için önemlidir.",
+      medicines: "Kullandığınız ilaçları bilmek, doktorunuzun size güvenle bakabilmesi için önemlidir.",
+    },
   },
   /**
    * Booth design v2: "what happens next" lines (each [muted, strong, muted], so the strong words are

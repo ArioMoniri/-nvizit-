@@ -75,6 +75,20 @@ class Endpoint:
 
 
 @dataclass(frozen=True)
+class BundledDatabase:
+    """The PostgreSQL the bundle carries, run by onvizitctl on this machine (``database.bundled``)."""
+
+    bin_dir: Path
+    data: Path
+    port: int
+    #: Owner-only file with the generated password of the database superuser (``postgres``).
+    superuser_password_file: Path
+
+    def program(self, name: str) -> Path:
+        return self.bin_dir / name
+
+
+@dataclass(frozen=True)
 class Bootstrap:
     path: Path
     prefix: Path
@@ -107,6 +121,8 @@ class Bootstrap:
     appointments: Endpoint
     stubs: tuple[str, ...]
     stub_ports: Mapping[str, int]
+    #: Set when the pod runs the bundled PostgreSQL (install.sh --local-db); None for the operator's own.
+    bundled_db: BundledDatabase | None = None
 
     @property
     def commissioning(self) -> bool:
@@ -183,6 +199,27 @@ def _dsn(value: str) -> str:
     return value
 
 
+def _bundled_db(table: Mapping[str, Any], dsn: str, located: Any) -> BundledDatabase | None:
+    bundled = table.get("bundled", False)
+    if not isinstance(bundled, bool):
+        raise ConfigError("database.bundled: true or false")
+    if not bundled:
+        return None
+    parts = urlsplit(dsn)
+    if not is_loopback(parts.hostname or ""):
+        # The bundled database listens on the loopback address only.
+        raise ConfigError("database.dsn: with database.bundled the address must be 127.0.0.1")
+    return BundledDatabase(
+        bin_dir=located(table, "bundled_bin", "database.bundled_bin", "current/postgres/bin"),
+        data=located(table, "bundled_data", "database.bundled_data", "var/pgdata"),
+        port=_port(parts.port or 5432, "database.dsn port"),
+        superuser_password_file=located(
+            table, "bundled_superuser_password_file", "database.bundled_superuser_password_file",
+            "etc/postgres-superuser.secret",
+        ),
+    )  # fmt: skip
+
+
 def load(path: Path | str) -> Bootstrap:
     """Reads and checks the bootstrap file. Raises :class:`ConfigError` naming the first wrong key."""
     path = Path(path)
@@ -253,6 +290,13 @@ def load(path: Path | str) -> Bootstrap:
         kek_file = located(keys, "kek_file", "keys.kek_file", "")
     else:
         kek_file = located(keys, "kek_dir", "keys.kek_dir", "etc/keys") / "kek.bin"
+    database = _table(doc, "database")
+    dsn = _dsn(_text(database, "dsn", "database.dsn", ""))
+    bundled_db = _bundled_db(database, dsn, located)
+    if bundled_db is not None and bundled_db.port in seen:
+        raise ConfigError(
+            f"database.dsn and {seen[bundled_db.port]} share a port; every listener needs its own"
+        )
     base_url = _url(
         _text(model, "base_url", "defaults.model.base_url", ""), "defaults.model.base_url", path_allowed=False
     )
@@ -264,7 +308,7 @@ def load(path: Path | str) -> Bootstrap:
         service_manager=_choice(
             deployment, "service_manager", "deployment.service_manager", "auto", SERVICE_MANAGERS
         ),
-        dsn=_dsn(_text(_table(doc, "database"), "dsn", "database.dsn", "")),
+        dsn=dsn,
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
         booth_port=booth_port,
@@ -292,6 +336,7 @@ def load(path: Path | str) -> Bootstrap:
         appointments=endpoint("appointments"),
         stubs=tuple(stubs),
         stub_ports=stub_ports,
+        bundled_db=bundled_db,
     )
 
 
@@ -350,6 +395,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
     every service, so what is rendered here is what the process runs with."""
     if process.startswith("stub-") and process.removeprefix("stub-") in cfg.stubs:
         return {}
+    if process == "postgres" and cfg.bundled_db is not None:
+        return {}  # its settings are in the data directory and on its command line
     if process not in PROCESS_NAMES:
         raise ConfigError(f"unknown process {process!r}; choose one of {', '.join(PROCESS_NAMES)}")
     if process.startswith("gateway-"):

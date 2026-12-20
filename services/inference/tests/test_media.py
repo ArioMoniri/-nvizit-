@@ -433,3 +433,34 @@ def test_render_route_reports_a_provider_failure_as_a_closed_reason(make_client,
         "status": "failed",
         "reason": "quota",
     }
+
+
+# --- Vela: the off-screen character voiced on the pod (owner decision 103) ---------------------------------
+
+
+async def test_vela_is_voiced_only_by_the_on_prem_provider_under_her_own_key(tmp_path):
+    cloud, on_prem = FakeTts(), FakeTts()
+    svc = service(tmp_path, voice={"cloud": cloud, "on_prem": on_prem})
+    done = await svc.speak_offscreen(TEXT, "tr")
+    assert done["status"] == "done" and done["fingerprint"] == "abcdef0123456789"
+    # Her clip never takes the key of the host's clip of the same text.
+    assert done["clip_sha256"] == media.offscreen_key(SHA) != SHA
+    assert await svc.store.get(SHA) is None and await svc.store.is_session(done["clip_sha256"]) is True
+    assert cloud.requests == [] and on_prem.requests[0]["text"] == SPOKEN
+    # Without an on-prem voice she is not voiced at all: never the cloud voice in her place.
+    only_cloud = service(tmp_path, voice={"cloud": FakeTts()})
+    assert await only_cloud.speak_offscreen(TEXT, "tr") == {
+        "status": "failed",
+        "reason": "provider_unavailable",
+    }
+
+
+def test_tts_route_speaks_as_vela_only_on_prem(make_client, router):
+    router.post("https://api.elevenlabs.io/v1/text-to-speech/NNn9dv8zq2kUo7d3JSGG").mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client()  # the cloud deployment of the tests: no on-prem voice
+    resp = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "vela"}, headers=AUTH)
+    assert resp.status_code == 503 and resp.json()["error"]["code"] == "vela_voice_unavailable"
+    viva = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert viva.status_code == 200 and viva.json()["speaker"] == "viva"

@@ -281,3 +281,58 @@ async def test_research_capture_follows_the_panel_switch(pod):
         assert (await _put(c, h, "research.enabled", True, version)).status_code == 200
     app.state.services.live._values = None  # the next read is at most 15 s later; the test does not wait
     assert await booth._research() == (True, 3650)
+
+
+async def test_speech_probes_pass_on_what_they_found(pod):
+    app, _ = pod
+    detail = {
+        "request": {"wire": "template", "fields": ["text"]},
+        "response": {
+            "status": 200,
+            "content_type": "application/json",
+            "kind": "base64",
+            "audio_path": "audio",
+        },
+        "audio": {"format": "wav", "bytes": 32044, "duration_ms": 1000, "output": "mp3"},
+    }
+    _inference(
+        app,
+        {
+            "/internal/endpoint-probe/tts_secondary": (
+                200,
+                {"ok": True, "code": None, "latency_ms": 9, "detail": detail},
+            ),
+            "/internal/endpoint-probe/stt": (
+                200,
+                {"ok": True, "code": None, "latency_ms": 5, "detail": "x" * 10},
+            ),
+        },
+    )
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        second = (await c.post("/admin/v1/probe/tts_secondary", headers=h)).json()
+        stt = (await c.post("/admin/v1/probe/stt", headers=h)).json()
+    assert (second["target"], second["ok"], second["detail"]) == ("tts_secondary", True, detail)
+    assert stt["ok"] and "detail" not in stt, "only an object is passed on"
+
+
+async def test_the_deid_probe_follows_the_panel_settings(pod):
+    app, _ = pod
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"deidentified_text": "Merhaba"})
+
+    app.state.services.http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        off = (await c.post("/admin/v1/probe/deid", headers=h)).json()
+        assert (off["ok"], off["code"]) == (False, "not_configured") and not seen
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        url = "http://127.0.0.1:9100/deidentify"
+        assert (await _put(c, h, "research.deid_url", url, version)).status_code == 200
+        assert (await _put(c, h, "research.deid_mode", "json", version + 1)).status_code == 200
+        on = (await c.post("/admin/v1/probe/deid", headers=h)).json()
+    assert (on["ok"], on["detail"]["response"]["text_path"]) == (True, "deidentified_text")
+    assert str(seen[0].url) == url

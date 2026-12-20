@@ -180,7 +180,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22))  # 21, 22: the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23))  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and"
@@ -230,7 +230,7 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
 def test_changed_decision_tables_are_signed_in_revision_20(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if data["signoff"]["revision"] in (21, 22):  # signed again (test_signoff_r21, r22)
+    if data["signoff"]["revision"] in (21, 22, 23):  # signed again (test_signoff_r21 to r23)
         assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
         return
     assert data["version"] == version and data["status"] == "signed"
@@ -254,7 +254,7 @@ def test_translations_of_revision_20_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         # Pack revisions 21 and 22 signed some again (test_signoff_r21, r22).
-        assert re.search(r"pack revision 2[0-2] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        assert re.search(r"pack revision 2[0-3] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
@@ -292,6 +292,8 @@ def test_new_numbers_are_signed_by_role() -> None:
         for name in packs
         for m in _signed_numbers(_raw(name))
         if m["signoff"].get("at") == "2026-12-19"
+        # Pack revision 23 signs its own numbers on the same day (test_signoff_r23).
+        and name not in ("common", "common_cocuk", "ddx_abdominal_pain")
     ]
     # Pack revision 22 (sign-off item SC3) adds three: the severity of 8 of the protected nausea row.
     assert [name for name, _ in marks] == ["uroloji"] * 5
@@ -726,7 +728,10 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     have = {i.id for i in repo.pack("dahiliye").items.values() if i.text_proxy_tr}
     common = {item_id for name, item_id, _ in PROXY if name in ("common", "dahiliye")}
     # Pack revision 22 (sign-off item SC2): the new reduced-urine item has the relative's wording too.
-    assert have == common | {"red_core_anything_else", "low_urine"}
+    # Pack revision 23 (sign-off items H1 to H8): the family block has the relative's wording too.
+    family = {"siblings_sisters", "siblings_brothers", "children_any", "children_daughters", "children_sons"}
+    family |= {"children_health", "children_health_list", "family_history", "family_history_detail"}
+    assert have == common | {"red_core_anything_else", "low_urine"} | family
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert "not yet shown" not in raw, name

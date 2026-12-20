@@ -9,6 +9,7 @@ Where there is no systemd, ``onvizitctl run`` does the same job in the foregroun
 from __future__ import annotations
 
 import shutil
+import signal
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from onvizit_ctl.config import Bootstrap
 TARGET = "onvizit.target"
 RUNTIME_DIR = Path("/run/systemd/system")
 _DESCRIPTIONS = {
+    "postgres": "Önvizit database (the bundled PostgreSQL)",
     "api": "Önvizit API",
     "inference": "Önvizit inference service",
     "gateway-booth": "Önvizit patient booth gateway",
@@ -55,7 +57,7 @@ def _service(
         f"ExecStart={ctl} --config {config_path} exec {spec.name}",
         "Restart=always",
         "RestartSec=2",
-        "KillSignal=SIGTERM",
+        f"KillSignal={signal.Signals(spec.stop_signal).name}",
         "TimeoutStopSec=30",
         "LimitCORE=0",
         "UMask=0077",

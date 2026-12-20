@@ -45,6 +45,7 @@ from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
+from onvizit_api.routes_admin_acceptance import router as admin_acceptance_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
@@ -169,6 +170,8 @@ def build_protocol_engine(settings: Settings) -> tuple[EngineFacade, RegistryFac
     from onvizit_api.languages import check_startup
 
     registry = PackRegistry.load(Path(settings.packs_dir))
+    if not settings.open_prompts:
+        registry.use_open_prompts(None)  # RB-22 switched off: the signed pack opening only
     check_startup(registry, settings)  # refuses unsafe language/wording configurations
     return SessionEngine(registry), registry
 
@@ -337,6 +340,7 @@ def create_app(
         app.include_router(admin_router)
         app.include_router(admin_runtime_router)
         app.include_router(admin_research_router)
+        app.include_router(admin_acceptance_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_forms_router)

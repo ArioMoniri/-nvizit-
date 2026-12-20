@@ -286,6 +286,8 @@ def test_a_pending_pain_fact_plans_the_pain_questions_before_the_end_check(engin
         asked.append(item)
         spec = engine.registry.pack("genel").items[item]
         value: Any = {"yes_no": "no", "scale": 3, "number": 30, "free_text": "x"}.get(spec.kind)
+        if spec.kind == "number" and spec.max is not None:
+            value = min(30, spec.max)  # pack revision 23: the children counts stop at 15
         if spec.kind in ("single_choice", "multi_choice"):
             code = spec.options[0].code
             value = code if spec.kind == "single_choice" else [code]

@@ -1,9 +1,9 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# Translation (en) of common.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 78463d74afb8db61aafe7cafcb63eece173375c6fea40bdcfce98576b358425f
+source_sha256: e0d700a3cae01bc9353f9743efcf47ec3bc0d5eba6bbae55e4522ede1e66ad86
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -34,6 +34,10 @@ modules:
   severity_worst: Your complaint at its worst
   allergy_more: Other allergies
   severity_verbal: "How strong it is"
+  children_core: "Your children"
+  children_detail: "About your children"
+  children_health_detail: "Your children's health"
+  family_detail: "About illness in your family"
 items:
   chief_complaint:
     label: Main concern
@@ -200,15 +204,62 @@ items:
   surgery_list:
     label: Operations you had
     text: Which operations have you had? Just tell us the ones you remember.
+  siblings_sisters:
+    label: "Number of sisters"
+    text: "How many sisters do you have?"
+    help: "Count older sisters too. If you have none, you can say zero."
+    why: "Some illnesses are more common in families, so we also ask about your family."
+    proxy: "How many sisters does the patient have?"
+  siblings_brothers:
+    label: "Number of brothers"
+    text: "How many brothers do you have?"
+    help: "Count older brothers too. If you have none, you can say zero."
+    why: "Some illnesses are more common in families, so we also ask about your family."
+    proxy: "How many brothers does the patient have?"
+  children_any:
+    label: "Has children"
+    text: "Do you have children?"
+    proxy: "Does the patient have children?"
+  children_daughters:
+    label: "Number of daughters"
+    text: "How many daughters do you have?"
+    help: "If you have no daughters, you can say zero."
+    proxy: "How many daughters does the patient have?"
+  children_sons:
+    label: "Number of sons"
+    text: "How many sons do you have?"
+    help: "If you have no sons, you can say zero."
+    proxy: "How many sons does the patient have?"
+  children_health:
+    label: "Long-term health problem in a child"
+    text: "Does one of your children have an ongoing health problem?"
+    why: "Some illnesses are more common in families, so we ask about this."
+    proxy: "Does one of the patient's children have an ongoing health problem?"
+    variants:
+    - "Does your child have an ongoing health problem?"
+  children_health_list:
+    label: "Health problems in the children"
+    text: "Which health problem is it? You can also say which child has it."
+    proxy: "Which health problem is it? You can also say which of the patient's children has it."
   family_history:
-    label: Illness in the family
-    text: Does your mother, father, a brother or a sister have any of these? You can choose more than one.
-    why: Some illnesses are more common in families, so we ask about this.
+    label: "Illness in the family"
+    text: "Does your mother, father, a brother or a sister have any of these? You can choose more than one."
+    why: "Some illnesses are more common in families, so we ask about this."
+    proxy: "Does the patient's mother, father, a brother or a sister have any of these? You can choose more than one."
+    variants:
+    - "Does your mother or father have any of these? You can choose more than one."
     options:
-      diabetes: Diabetes
-      early_heart: A heart attack, a stent or a bypass at an early age in your mother, father, a brother, a sister or one of your children, before fifty-five in men or sixty-five in women
-      other: Another illness
-      none: None
+      diabetes: "Diabetes"
+      hypertension: "High blood pressure"
+      early_heart: "A heart attack, a stent or a bypass at an early age in your mother, father, a brother, a sister or one of your children, before fifty-five in men or sixty-five in women"
+      stroke: "Stroke"
+      cancer: "Cancer"
+      other: "Another illness"
+      none: "None"
+  family_history_detail:
+    label: "Illness in the family (details)"
+    text: "Which illness? You can also say who in your family has it."
+    proxy: "Which illness? You can also say who in the patient's family has it."
   fall_risk:
     label: Risk of falling
     text: Do any of these apply to you? You can choose more than one.

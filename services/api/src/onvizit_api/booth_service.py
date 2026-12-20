@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx
+from onvizit_protocols import ddx, dialogue
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -163,6 +163,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     audit,
+    closing_question,
     codehash,
     consent,
     eventstore,
@@ -170,15 +171,19 @@ from onvizit_api import (
     languages,
     list_capture,
     medlog,
+    premise_check,
     previsit_flow,
     research,
+    side_replies,
     site_localise,
     staff_view,
     static_speech,
+    voice_identity,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
+from onvizit_api.catalogue import shipped_clips
 from onvizit_api.chain import lock_chain
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (
@@ -2051,7 +2056,8 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept) | child["question"]
+            "question": self.render_question(question, language, dept, voice_identity.pin_of(self, loaded))
+            | child["question"]
             if question
             else None,
             "red": red,
@@ -2087,6 +2093,8 @@ class BoothService:
             "utterance": None,
         }
         await followups.overlay(self, db, loaded, out)
+        await premise_check.overlay(self, db, loaded, out)
+        closing_question.overlay(self, loaded, out)
         return out
 
     async def render_collected(
@@ -2121,9 +2129,18 @@ class BoothService:
         return collected
 
     def render_question(
-        self, q: dict[str, Any], language: str = "tr", department: str | None = None
+        self, q: dict[str, Any], language: str = "tr", department: str | None = None, pin: Any = None
     ) -> dict[str, Any]:
-        """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
+        """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language.
+        ``speaker`` (owner decision 103): Viva with her own cloud clip, else Vela (``clip_url`` is then
+        Vela's clip made with her pinned voice, or null and the line is spoken live)."""
+        spoken, clip = voice_identity.line(
+            self,
+            pin or voice_identity.build_pin(self),
+            q.get("clip_sha256"),
+            language,
+            clip_url=q.get("clip_url"),
+        )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
         # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
         recall = recall_for(q.get("item_id"), department, language)
@@ -2136,13 +2153,17 @@ class BoothService:
             "help_tr": q.get("help_tr"),
             # Why the item is asked (signed pack text, pack revision 7, C1); null: the booth's line.
             "why_tr": q.get("why_tr"),
+            # Owner decision 98: the section of the booth's signed reason for an item with no ``why_tr``
+            # of its own (``dialogue.why_section``); null: the booth's general line.
+            "why_section": None if q.get("why_tr") else self.why_section(department, q.get("item_id")),
             "options": q.get("options") or [],
             "unit": q.get("unit"),
             "allow_skip": bool(q.get("allow_skip", False)),
             "allow_unknown": bool(q.get("allow_unknown", True)),
             "tier": q.get("tier"),
-            "clip_url": q.get("clip_url") or self.clip_url_for(q.get("clip_sha256"), language),
+            "clip_url": clip,
             "clip_sha256": q.get("clip_sha256"),
+            "speaker": spoken.speaker,
             "group_id": q.get("group_id"),
             "min": q.get("min"),
             "max": q.get("max"),
@@ -2155,6 +2176,13 @@ class BoothService:
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
         }
+
+    def why_section(self, department: str | None, item_id: Any) -> str | None:
+        try:
+            item = self.s.registry.pack(department).items[item_id]  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None  # a follow-up, a booth question or a test double: the general line
+        return dialogue.why_section(getattr(item, "section", None), bool(getattr(item, "red_flag", False)))
 
     def render_red(
         self, red: dict[str, Any] | None, language: str = "tr", proxy: bool = False
@@ -2297,6 +2325,8 @@ class BoothService:
                 "identity_ref": str(identity_ref),
                 "staff_sub": staff_sub,
                 "department_booked": booked_department,
+                # Owner decision 103: each character's voice, fixed for the whole session.
+                voice_identity.PINNED: voice_identity.build_pin(self).payload(),
             },
         )
         loaded = Loaded(session_id, [event], self.replay([event]))
@@ -2367,7 +2397,9 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and (await self._research())[0] else []
+        # An acceptance test patient's session (owner decision 99) is never offered research.
+        test = bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and not test and (await self._research())[0] else []
         await self.append(
             db,
             loaded,
@@ -4362,6 +4394,18 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
+        if closing_question.is_closing(item_id):
+            # Owner decision 106: the closing question; never a clinical answer, never red.
+            if not closing_question.due(self, loaded, get(loaded.state, "screen")):
+                raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await closing_question.answer(self, db, loaded, value, text, skipped)
+            return await self.finish(db, loaded, *before)  # the row is written again with the answer
+        if premise_check.is_check(item_id) or premise_check.pending(loaded) is not None:
+            # Owner decision 105: Vela's check of an earlier yes comes before anything else.
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await premise_check.answer(self, db, loaded, item_id, value, mode, client_ts)
+            return await self.finish(db, loaded, *before)
         if followups.is_followup(item_id) or followups.pending(loaded) is not None:
             # RB-41: the model-phrased follow-up on screen comes before the next signed question.
             before = triage_of(loaded.state), get(loaded.state, "screen")
@@ -5069,6 +5113,12 @@ class BoothService:
             raise invalid("premise_not_read", "Bu cevap bir düzeltme olarak okunamadı.")
         plan = await self.premise_plan(db, loaded, item_id, understood.premise)
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        if not plan.skip and premise_check.eligible(self, loaded, item_id, plan.premise_item):
+            # Owner decision 105: nothing is recorded from the words; Vela asks once whether the earlier
+            # yes still holds, and the item waits for that answer.
+            assert plan.premise_item is not None
+            await premise_check.ask(self, db, loaded, item_id, plan.premise_item)
+            return await self.finish(db, loaded, *before)
         await self.record_premise(db, loaded, item_id, plan, mode)
         payload: dict[str, Any] = {"item_id": item_id, "mode": mode, "client_ts": client_ts}
         if plan.skip:
@@ -5356,6 +5406,8 @@ class BoothService:
             premise = {
                 "skip": plan.skip,
                 "noted": [self.noted_text(loaded, i, v, language) for i, v in plan.noted],
+                # Owner decision 105: the denial contradicts the patient's own earlier yes: Vela asks once.
+                "confirm": not plan.skip and premise_check.eligible(self, loaded, item_id, plan.premise_item),
             }
             if self.s.settings.site_ask and understood.premise.denied is None:
                 # "dedim ya gotum agriyo diye basta" (doctor panel 5, D1-D9): a restatement, not a
@@ -5422,9 +5474,32 @@ class BoothService:
                             "related": [],
                         }
                     ]
+        # Owner decision 98: a related side question ("bu ciddi mi?", "ilacımı içebilir miyim?", "sıra bana
+        # ne zaman gelecek?") or a remark about something else ("Fenerbahçe maçı", "çay var mı") is no
+        # answer ("ilacımı …" is never a "yes" to the medicines question): the booth replies with its
+        # signed line (``side``) and asks the same question again.
+        topic = None
+        why = intent == "why_asked" and dialogue.asks_why(text)
+        if (
+            premise is None
+            and not list_yes
+            and told_check is None
+            and intent in (None, "why_asked")
+            and not why
+        ):
+            topic = dialogue.side_question(text)
+            if topic is not None:
+                intent = "side_question"
+            elif intent is None and dialogue.off_topic(text):
+                intent, topic = "off_topic", "off_topic"
+            if topic is not None:
+                candidates, abstain, correction = [], None, None
         source = "rules" if intent or candidates or abstain or correction else "none"
         if question.get("told_list") and yes_no_reply(text) == "no" and not intent:
             source = "rules"  # the check was declined: nothing to read, no model call
+        if source == "none" and spec.get("kind") != "free_text" and dialogue.restated(text):
+            # "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "anlayamadım").
+            intent, source = "restated", "rules"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -5437,6 +5512,7 @@ class BoothService:
                 said = body.get("intent")
                 if said in LLM_INTENTS:
                     intent, source = str(said), "llm"
+                    topic = "off_topic" if said == "off_topic" else None
                 else:
                     candidates = [
                         {**c, "confidence": "needs_check", "related": []}
@@ -5542,12 +5618,19 @@ class BoothService:
         if not intent and not abstain and not correction and spec.get("kind") == "yes_no":
             if all(c.get("code") == "yes" for c in out):
                 reply = await self.list_reply(db, loaded, item_id, language, text, words, not out)
+        side = (
+            None
+            if topic is None
+            else await side_replies.reply(self, db, loaded, item_id, spec, question, topic, text)
+        )
         return {
             "item_id": item_id,
             "language": language,
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
+            # Owner decisions 98, 99: the reply to a side question or an off-topic remark.
+            "side": side,
             "source": source if out or intent or abstain or correction or told_declined else "none",
             # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
             "abstain": abstain,
@@ -6155,13 +6238,34 @@ class BoothService:
             return static_speech.norm(text), language
         raise consent_required(consent.AI_CROSS_BORDER)
 
-    async def speak(self, text: str, language: str) -> dict[str, str]:
-        url = await self.s.inference.tts(text, language)
-        if url is None:
-            raise SafeError(
-                "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
-            )
-        return {"clip_url": url}
+    async def speak(
+        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str
+    ) -> dict[str, str]:
+        """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
+        the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
+        speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
+        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays."""
+        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        decided = pin.resolve("viva", None)
+        if self.s.settings.clips_manifest or self.s.catalogue is not None:
+            try:
+                sha = clip_sha256(normalise_clip_text(text, language), language)
+            except (ValueError, KeyError):
+                sha = None
+            if sha is not None and (
+                sha in shipped_clips(self.s.settings.clips_manifest)
+                or (self.s.catalogue is not None and sha in self.s.catalogue.voice_assets)
+            ):
+                decided, url = voice_identity.line(self, pin, sha, language, clip_url=clip_url(sha))
+                if url is not None:
+                    return {"clip_url": url, "speaker": decided.speaker}
+        for speaker in dict.fromkeys((decided.speaker, "vela")):
+            url = await self.s.inference.tts(text, language, speaker)
+            if url is not None:
+                return {"clip_url": url, "speaker": speaker}
+        raise SafeError(
+            "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
+        )
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None

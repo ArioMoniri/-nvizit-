@@ -122,6 +122,10 @@
         },
         "erased": {
           "type": "boolean"
+        },
+        "test": {
+          "description": "An acceptance test patient's row (is_test, owner decision 99); listed only with ?test=true.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -137,7 +141,8 @@
         "icd_present",
         "tc_masked",
         "initials",
-        "erased"
+        "erased",
+        "test"
       ],
       "additionalProperties": false
     }

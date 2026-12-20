@@ -23,7 +23,7 @@ const text = (over: Partial<TextEntry> = {}): TextEntry => ({
   state: "signed",
   draft: null,
   signoff: null,
-  voice: { state: "ready", clip_sha256: CLIP, source: "shipped", provider: "cloud", fingerprint: "008b12e1", duration_ms: null, rendered_at: null },
+  voice: { state: "ready", clip_sha256: CLIP, source: "shipped", speaker: "viva", provider: "cloud", fingerprint: "008b12e1", duration_ms: null, rendered_at: null },
   video: { state: "plate", clip_sha256: CLIP, plate: "speaking.neutral", eligible: true },
   ...over,
 });
@@ -244,7 +244,7 @@ describe("Sorular screen", () => {
     const drawer = await openQuestion();
     const audio = await within(drawer).findByLabelText("Ses kaydı: Soru metni");
     expect(audio.getAttribute("src")).toBe(mediaUrl("voice", CLIP));
-    expect(drawer.textContent).toMatch(/kurulumla gelen kayıt · 008b12e1/);
+    expect(drawer.textContent).toMatch(/Konuşan: Viva · kurulumla gelen kayıt · 008b12e1/);
     expect(drawer.textContent).toMatch(/Kullanılan genel görüntü: speaking\.neutral/);
     expect(within(drawer).getByLabelText("Video: Yeniden sorma metni").getAttribute("src")).toBe(mediaUrl("video", DRAFT_SHA));
     expect(drawer.textContent).toMatch(/eldeki kayıt eski metne ait/);
@@ -275,7 +275,7 @@ describe("Sorular screen", () => {
   });
 
   it("completes the department's missing videos after showing the credits", async () => {
-    serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, credits: 221.76 }) });
+    serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, credits: 221.76, vela_lines: { count: 2, keys: ["item:onset:text", "item:dose:text"] } }) });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
     fireEvent.click(screen.getByRole("button", { name: "Kalanları tamamla" }));
@@ -283,6 +283,9 @@ describe("Sorular screen", () => {
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", stale_only: true });
     expect(dialog.textContent).toMatch(/12 video yenilenecek/);
     expect(dialog.textContent).toMatch(/221,76 kredi/);
+    // Owner decisions 103, 104: the lines that stay Vela's while the cloud voice is off are named.
+    expect(dialog.textContent).toMatch(/Bulut ses sağlayıcısı kapalı kalırsa bu satırlardan 2 tanesini Vela/);
+    expect(dialog.textContent).toMatch(/item:onset:text, item:dose:text/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
     await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
   });

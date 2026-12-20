@@ -21,6 +21,7 @@ from tests.test_decision_gate import at_narrative, events, fact, gate_app, say  
 protocols = pytest.importorskip("onvizit_protocols")
 from onvizit_protocols import ddx  # noqa: E402
 from onvizit_protocols.decision_model import load_tables  # noqa: E402
+from onvizit_protocols.frontier import HISTORY_BLOCK  # noqa: E402
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
@@ -216,11 +217,14 @@ async def test_doctor_completed_items_are_never_asked_and_named_for_staff(
         assert r.status_code == 200, r.text
         rows = {e["item_id"]: e for e in r.json()["handoff"]["doctor_completes"]}
     presented = {p["item_id"] for _, p in await events(app, sid, "question_presented")}
-    for item in ("fall_risk", "height_cm", "weight_kg", "blood_group", "family_history"):
+    # Pack revision 23 (sign-off item H7): the family history is asked now (test_signoff_r23).
+    assert "family_history" in presented and "family_history" not in rows
+    for item in ("fall_risk", "height_cm", "weight_kg", "blood_group"):
         assert item not in presented
         assert rows[item]["value_tr"] == "Doktor tamamlar" and rows[item]["status"] == "doctor_completes"
     assert "smoking" in presented and "smoking" not in rows
     # The signed complaint budget. Pack revision 12: an item put to the patient as a check of the story's
     # fact is not a new question against it.
     told = {f["item_id"] for _, p in await events(app, sid, "facts_extracted") for f in p.get("facts", [])}
-    assert len(presented - told) <= 25
+    # Pack revision 23: the family block is asked last, on top of the budget (``HISTORY_BLOCK``).
+    assert len(presented - told - HISTORY_BLOCK) <= 25

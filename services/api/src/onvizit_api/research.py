@@ -3,11 +3,14 @@
 A research record is never linked to a session: random research id, no session id, no names or
 protocol number, date only. The withdrawal code (domain-separated keyed hash, :mod:`onvizit_api.codehash`)
 is the only way back to it.
-Raw intake audio never enters ``research/``; only voice-converted audio from services/inference does.
+In the cloud, raw intake audio never enters ``research/``; only voice-converted audio from
+services/inference does. The pod keeps the patient's original voice (owner decision 96: the owner holds the
+security and permissions there), in the booth's own format, and never calls a voice lane
+(:func:`research_voice`).
 
 The row is created with the research answer (no objects yet) and filled by the background job, so the
 read-aloud passage, which the booth records after the answer, always finds its record by the code.
-The passage's raw audio is held in memory only, never stored before it is voice-converted.
+The passage's raw audio is held in memory only until it is converted (cloud) or kept as it is (pod).
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, codehash, consent
+from onvizit_api import audit, codehash, consent, deid
 from onvizit_api.anonymise import ANONYMISER_VERSION, anonymise_report
 from onvizit_api.canonical import utcnow
 from onvizit_api.codehash import CodeHasher
@@ -44,6 +47,28 @@ AUDIO_TYPES = ("audio/webm", "audio/ogg")
 DSL_VERSION = 2
 RECORD_SCHEMA = "onvizit.research_record.v1"
 PASSAGE_SCHEMA = "onvizit.research_passage.v1"
+MP3 = "audio/mpeg"
+#: File extension of each audio type a research record keeps.
+EXTENSIONS = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/wav": "wav", MP3: "mp3"}
+#: ``anonymisation.voice`` of a record whose audio is the patient's own voice (the pod).
+ORIGINAL_VOICE = "original"
+
+
+def keeps_original_voice(settings: Any) -> bool:
+    """The pod stores the patient's original voice (owner decision 96); the cloud converts it."""
+    return getattr(settings, "deployment", "cloud") == "onprem"
+
+
+async def research_voice(
+    services: Any, audio: bytes, content_type: str, answer_type: str = MP3
+) -> tuple[bytes | None, str, str]:
+    """(audio, its media type, reason) of one take for research. The pod answers the take itself with
+    reason ``original``, without any call; the cloud has it voice-converted (``ok``) or answers None."""
+    media = content_type.split(";", 1)[0].strip().lower()
+    if keeps_original_voice(services.settings):
+        return audio, media, ORIGINAL_VOICE
+    out, reason = await services.inference.anonymise_voice(audio, content_type, answer_type=answer_type)
+    return out, answer_type, reason
 
 
 async def find_record(
@@ -193,25 +218,48 @@ async def build_record(
     # Which redactions ran (counts per rule, never the matched text); ``voice`` is set once the audio
     # is converted (research.store).
     out["anonymisation"] = {"version": ANONYMISER_VERSION, "text_redactions": dict(sorted(hits.items()))}
+    if booth.s.live is not None and deid.enabled(values := await booth.s.live.get()):
+        await _deidentify_record(booth.s.http, values, out)
     return out
+
+
+async def _deidentify_record(http: Any, values: dict[str, Any], out: dict[str, Any]) -> None:
+    """Every text of the record through the hospital's de-identification service (``research.deid_*``).
+    One failure leaves every text of the record out: none is kept as it was."""
+    transcript = out["transcript"]
+    summary_key = "summary_text_tr" if "summary_text_tr" in out else "summary_text"
+    try:
+        narrative = [await deid.deidentify(http, values, t) for t in transcript["narrative"]]
+        free = transcript["free_text_answers"]
+        answers = {k: await deid.deidentify(http, values, t) for k, t in free.items()}
+        summary = await deid.deidentify(http, values, out[summary_key])
+    except deid.DeidError as exc:
+        logger.warning("research_record_deid_failed code=%s", exc.code)
+        out["transcript"] = {"narrative": [], "free_text_answers": {}}
+        out[summary_key] = ""
+        out["anonymisation"]["service"] = "failed"
+        return
+    out["transcript"] = {"narrative": narrative, "free_text_answers": answers}
+    out[summary_key] = summary
+    out["anonymisation"]["service"] = "applied"
 
 
 async def _convert_audio(
     booth: BoothService, research_id: uuid.UUID, clips: list[tuple[str, str]]
 ) -> tuple[list[str], str | None]:
-    """Voice-convert every clip or keep none. Returns (stored keys, omission reason)."""
+    """Every clip for research (:func:`research_voice`) or none. Returns (stored keys, omission reason)."""
     if not clips:
         return [], "no_recordings"
     storage = booth.s.storage
     stored: list[str] = []
     for n, (key, content_type) in enumerate(clips, start=1):
-        mp3, reason = await booth.s.inference.anonymise_voice(await storage.get(key), content_type)
-        if mp3 is None:
+        audio, media, reason = await research_voice(booth.s, await storage.get(key), content_type)
+        if audio is None:
             for k in stored:
                 await storage.delete(k)
             return [], reason
-        out = f"research/{research_id}/audio/{n:03d}.mp3"
-        await storage.put(out, mp3, "audio/mpeg")
+        out = f"research/{research_id}/audio/{n:03d}.{EXTENSIONS.get(media, 'bin')}"
+        await storage.put(out, audio, media)
         stored.append(out)
     return stored, None
 
@@ -250,7 +298,8 @@ async def _store(booth: BoothService, job: ResearchJob, research_id: uuid.UUID) 
         clips = [(r.object_key, r.content_type) for r in await intake_for_session(db, job.session_id)]
     audio, reason = await _convert_audio(booth, research_id, clips)
     record["audio"] = audio if reason is None else {"omitted": reason}
-    record["anonymisation"]["voice"] = "converted" if reason is None else reason
+    voice = ORIGINAL_VOICE if keeps_original_voice(services.settings) else "converted"
+    record["anonymisation"]["voice"] = voice if reason is None else reason
     keys = [*audio, record_key]
     await services.storage.put(
         record_key, json.dumps(record, ensure_ascii=False, sort_keys=True).encode(), "application/json"
@@ -319,10 +368,10 @@ class PassageJob:
     content_type: str
 
 
-def passage_keys(research_id: uuid.UUID) -> tuple[str, str]:
-    """(converted audio, metadata) keys of a record's passage."""
+def passage_keys(research_id: uuid.UUID, media: str = MP3) -> tuple[str, str]:
+    """(audio, metadata) keys of a record's passage: MP3 in the cloud, the booth's own format on the pod."""
     base = f"research/{research_id}/passage"
-    return f"{base}/audio.mp3", f"{base}/passage.json"
+    return f"{base}/audio.{EXTENSIONS.get(media, 'bin')}", f"{base}/passage.json"
 
 
 async def reserve_passage(db: AsyncSession, code: str, hasher: CodeHasher) -> uuid.UUID | None:
@@ -351,11 +400,12 @@ class PassageTaken(Exception):
 async def process_passage(booth: BoothService, job: PassageJob) -> None:
     """Runs after the upload is answered: voice conversion, then storage under the research id."""
     services = booth.s
-    audio_key, meta_key = passage_keys(job.research_id)
+    original = keeps_original_voice(services.settings)
+    audio_key, meta_key = passage_keys(job.research_id, job.content_type if original else MP3)
     try:
-        mp3, reason = await services.inference.anonymise_voice(job.audio, job.content_type)
+        mp3, media, reason = await research_voice(services, job.audio, job.content_type)
         if mp3 is not None:
-            await services.storage.put(audio_key, mp3, "audio/mpeg")
+            await services.storage.put(audio_key, mp3, media)
         meta = {
             "schema": PASSAGE_SCHEMA,
             "kind": "passage",

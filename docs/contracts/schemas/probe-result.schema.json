@@ -9,11 +9,13 @@
         "model",
         "stt",
         "tts",
+        "tts_secondary",
         "appointments",
         "database",
         "elevenlabs",
         "higgsfield",
-        "mascot_generator"
+        "mascot_generator",
+        "deid"
       ]
     },
     "ok": {
@@ -47,6 +49,10 @@
     },
     "capabilities": {
       "type": "object"
+    },
+    "detail": {
+      "type": "object",
+      "description": "Speech and de-identification probes: the request and answer shapes found (field names, kinds, paths, audio format and length); never a key, an address or content."
     }
   },
   "required": [

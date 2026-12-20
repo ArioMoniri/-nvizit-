@@ -225,6 +225,40 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # Owner decision 106: the patient's questions for the doctor, first in the block; present only when
+        # the patient asked any (a side question during the interview, or the closing question's answer).
+        "patient_questions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["at", "source", "text"],
+                "additionalProperties": False,
+                "properties": {
+                    "source": {"enum": ["side", "closing"]},
+                    "text": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
+        # Owner decisions 98, 99: present only when the patient asked a side question or went off topic.
+        "side_replies": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["at", "item_id", "question", "reply", "source", "topic", "validator"],
+                "additionalProperties": False,
+                "properties": {
+                    "item_id": {"type": "string"},
+                    "topic": {"enum": ["doctor", "medicine", "wait", "off_topic"]},
+                    "question": {"type": "string"},
+                    "reply": {"type": "string", "minLength": 1},
+                    "source": {"enum": ["signed", "model"]},
+                    "at": _TIME,
+                    "validator": {"type": "string", "minLength": 1},
+                },
+            },
+        },
         "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},

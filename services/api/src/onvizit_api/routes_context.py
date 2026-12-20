@@ -30,7 +30,7 @@ class Utterance(BaseModel):
     audio: dict[str, Any]
     mascot: dict[str, Any]
     interruptible: bool
-    speaker: Literal["host", "colleague"]
+    speaker: Literal["viva", "vida", "vela"]
     origin: Literal["previous_context", "settings"]
 
 
@@ -42,7 +42,7 @@ class ContextQuestionOut(BaseModel):
     choices: list[Literal["yes", "no", "unknown"]]
     skippable: bool
     state: str
-    speaker: Literal["host", "colleague"]
+    speaker: Literal["viva", "vida", "vela"]
     origin: Literal["previous_context"]
     colleague: dict[str, str]
     handover: Utterance | None

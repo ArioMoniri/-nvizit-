@@ -161,6 +161,59 @@
       "maximum": 2000,
       "default": 700
     },
+    "stt.wire": {
+      "enum": [
+        "contract",
+        "multipart",
+        "raw"
+      ],
+      "default": "contract"
+    },
+    "stt.file_field": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$",
+      "default": "file"
+    },
+    "stt.form_fields": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "maxProperties": 16,
+      "default": {}
+    },
+    "stt.content_type": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(|[a-z]+/[A-Za-z0-9.+-]+)$",
+      "default": ""
+    },
+    "stt.audio_format": {
+      "enum": [
+        "wav16k",
+        "wav44k",
+        "flac",
+        "mp3",
+        "ogg"
+      ],
+      "default": "wav16k"
+    },
+    "stt.auth_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "default": "Authorization"
+    },
+    "stt.text_path": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$",
+      "default": ""
+    },
     "tts.adapter": {
       "enum": [
         "fake",
@@ -199,6 +252,83 @@
       "maximum": 10000,
       "default": 2500
     },
+    "tts.wire": {
+      "enum": [
+        "contract",
+        "audio_speech",
+        "template"
+      ],
+      "default": "contract"
+    },
+    "tts.body_template": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ],
+        "maxLength": 256
+      },
+      "maxProperties": 16,
+      "default": {
+        "text": "{text}"
+      }
+    },
+    "tts.response": {
+      "enum": [
+        "auto",
+        "audio",
+        "base64",
+        "url",
+        "file"
+      ],
+      "default": "auto"
+    },
+    "tts.audio_path": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$",
+      "default": ""
+    },
+    "tts.file_root": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(|/[^\\r\\n\\x00]*)$",
+      "default": ""
+    },
+    "tts.auth_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "default": "Authorization"
+    },
+    "tts.secondary_url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "tts.secondary_body_template": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ],
+        "maxLength": 256
+      },
+      "maxProperties": 16,
+      "default": {}
+    },
+    "tts.secondary_audio_path": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$",
+      "default": ""
+    },
     "voice.rate_default": {
       "type": "number",
       "minimum": 0.5,
@@ -226,6 +356,13 @@
     "voice.barge_in": {
       "type": "boolean",
       "default": true
+    },
+    "vela.name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^{}<>\\r\\n]*$",
+      "default": "Vela"
     },
     "appointments.adapter": {
       "enum": [
@@ -303,6 +440,22 @@
       "maximum": 10000,
       "default": 2500
     },
+    "dialogue.side_reply.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "dialogue.side_reply.max_per_session": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "default": 5
+    },
+    "dialogue.side_reply.deadline_ms": {
+      "type": "integer",
+      "minimum": 300,
+      "maximum": 5000,
+      "default": 1500
+    },
     "context.questions_mode": {
       "enum": [
         "off",
@@ -372,6 +525,20 @@
       "minimum": 1,
       "maximum": 3650,
       "default": 3650
+    },
+    "research.deid_mode": {
+      "enum": [
+        "off",
+        "json",
+        "text"
+      ],
+      "default": "off"
+    },
+    "research.deid_url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
     },
     "mascot.enabled": {
       "type": "boolean",

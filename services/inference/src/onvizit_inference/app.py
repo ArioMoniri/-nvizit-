@@ -9,7 +9,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
 import boto3
@@ -47,6 +47,8 @@ from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.red_check import JOB as RED_CHECK_PROMPT
 from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
+from onvizit_inference.lanes.side_reply import JOB as SIDE_REPLY_PROMPT
+from onvizit_inference.lanes.side_reply import SideReplyRequest, side_reply
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
@@ -74,7 +76,6 @@ from onvizit_inference.voice.anonymise import (
     media_type,
 )
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
-from onvizit_inference.voice.local import LocalVoiceError, transform_wav
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
     SESSION_CACHE,
@@ -100,6 +101,7 @@ PROMPT_LANES = (
     CONTEXT_FLAGS_PROMPT,
     CONTEXT_QUESTIONS_PROMPT,
     FOLLOWUP_PROMPT,
+    SIDE_REPLY_PROMPT,
 )
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
@@ -108,6 +110,7 @@ TELEMETRY_ENDPOINTS = (
     "model",
     "stt",
     "tts",
+    "tts_secondary",
     "elevenlabs",
     "higgsfield",
     "mascot_generator",
@@ -146,6 +149,9 @@ class TtsRequest(BaseModel):
     # The text in ``language`` (the field name predates other languages).
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
+    # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
+    # ``viva`` is the host's cloud voice, as before.
+    speaker: Literal["viva", "vela"] = "viva"
 
 
 class MediaRenderRequest(BaseModel):
@@ -333,7 +339,27 @@ def build_services(
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
     cloud_model = [settings.media_video_cloud_model]
     media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_model)
-    endpoints = Endpoints(names, policy, registry, relay, live, media, cloud_model)
+
+    def speech_adapter(side: str, kind: str) -> Any:
+        """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
+        hand it its address and shape."""
+        if side == "stt":
+            blank = replace(settings, stt_adapter=kind, stt_url="")
+            return build_stt(blank, http, policy, el_key, stt_connector, key=secrets.getter("stt"))
+        blank = replace(settings, tts_adapter=kind, tts_url="", tts_secondary_url="")
+        return build_tts(blank, http, elevenlabs_tts, key=secrets.getter("tts"))
+
+    endpoints = Endpoints(
+        names,
+        policy,
+        registry,
+        relay,
+        live,
+        media,
+        cloud_model,
+        make_adapter=speech_adapter,
+        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
+    )
     runtime = icd_sync = None
     if onprem:
         runtime = RuntimeSettings(
@@ -371,6 +397,22 @@ def build_services(
     )
 
 
+def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSource) -> VoiceProvider:
+    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``)."""
+    adapter = HttpTts(
+        http,
+        settings.tts_url,
+        # A clip is rendered once and kept: it may take longer than a live line.
+        timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
+        api_key=secrets.getter("tts"),
+        wire=settings.tts_wire,
+        voice=settings.tts_voice,
+        fmt="mp3",
+        secondary_url=settings.tts_secondary_url,
+    )
+    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured)
+
+
 def build_media(
     settings: Settings,
     http: httpx.AsyncClient,
@@ -392,17 +434,7 @@ def build_media(
         )
     }
     if settings.tts_adapter == "http":
-        on_prem = HttpTts(
-            http,
-            settings.tts_url,
-            # A clip is rendered once and kept: it may take longer than a live line.
-            timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
-            api_key=secrets.getter("tts"),
-            wire=settings.tts_wire,
-            voice=settings.tts_voice,
-            fmt="mp3",
-        )
-        voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice, connected=lambda: on_prem.configured)
+        voice["on_prem"] = on_prem_voice(settings, http, secrets)
     cloud = HiggsfieldLipSync(
         http,
         policy,
@@ -574,6 +606,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def followup_ep(req: FollowupRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await followup(svc.deps, req), background)
 
+    @app.post("/internal/side-reply", dependencies=internal)
+    async def side_reply_ep(req: SideReplyRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await side_reply(svc.deps, req), background)
+
     @app.post("/internal/context-questions", dependencies=internal)
     async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await context_questions(svc.deps, req), background)
@@ -686,6 +722,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
+        if req.speaker == "vela":
+            said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
+            if said["status"] != "done":
+                unavailable = said["reason"] == "provider_unavailable"
+                return _error(
+                    503 if unavailable else 502, "vela_voice_unavailable", retryable=not unavailable
+                )
+            url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+            return JSONResponse({"clip_url": url, "speaker": "vela"})
         try:
             sha, _ = await svc.clips.ensure(req.text_tr, voice, req.language)
         except TtsError as exc:
@@ -693,7 +738,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             return _error(status, exc.code, retryable=status == 502)
         # ``?v=`` carries the voice fingerprint: clips are served as immutable, so a clip re-rendered
         # with other voice settings must get a new URL or browsers keep playing the old audio.
-        return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}"})
+        return JSONResponse(
+            {"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}", "speaker": "viva"}
+        )
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:
@@ -773,9 +820,12 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @app.post("/internal/voice/anonymise", dependencies=callers(VOICE_ANONYMISE_CALLERS))
     async def voice_anonymise(request: Request, background: BackgroundTasks) -> Response:
-        if settings.voice_anonymise_backend == "local":
-            return await voice_anonymise_local(request, background)
         counter = svc.metrics.voice_anonymise
+        if settings.deployment == "onprem":
+            # The pod keeps the patient's original voice (owner decision 96) and never calls this lane;
+            # if anything does, nothing is sent off the pod.
+            counter.labels(outcome="unavailable").inc()
+            return _code(503, "voice_anonymiser_unavailable")
         mtype = media_type(request.headers.get("content-type", ""))
         if mtype is None:
             counter.labels(outcome="rejected").inc()
@@ -823,45 +873,6 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if outcome != "ok":
             return JSONResponse({"code": "voice_anonymiser_failed"}, status_code=502, headers=headers)
         return Response(converted, media_type="audio/mpeg", headers=headers)
-
-    async def voice_anonymise_local(request: Request, background: BackgroundTasks) -> Response:
-        """The pod's lane (RB-37): 16 kHz mono WAV in, the same out, transformed here (voice/local.py).
-        Nothing is sent anywhere; MEDLOG gets byte sizes only, as for the cloud lane."""
-        counter = svc.metrics.voice_anonymise
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "audio/wav":
-            counter.labels(outcome="rejected").inc()
-            return _code(415, "unsupported_media_type")
-        audio = await _read_capped(request, settings.voice_anonymise_max_bytes)
-        if audio is None:
-            counter.labels(outcome="rejected").inc()
-            return _code(413, "payload_too_large")
-        run_id = uuid7()
-        started = time.perf_counter()
-        converted, outcome = b"", "ok"
-        try:
-            converted = await asyncio.to_thread(transform_wav, audio, settings.voice_anonymise_semitones)
-        except LocalVoiceError:
-            outcome = "error"
-        elapsed = time.perf_counter() - started
-        label = "ok" if outcome == "ok" else "failed"
-        counter.labels(outcome=label).inc()
-        svc.metrics.voice_anonymise_duration.labels(outcome=label).observe(elapsed)
-        record = MedlogRecord(
-            run_id=run_id,
-            lane="voice_anonymise",
-            model_id="local_transform",
-            model_version=f"local_transform:{settings.voice_anonymise_semitones:+g}st",
-            input_ref=f"bytes:{len(audio)}",
-            output_ref=f"bytes:{len(converted)}",
-            schema_valid=outcome == "ok",
-            latency_ms=int(elapsed * 1000),
-            outcome=outcome,
-        )
-        background.add_task(svc.medlog.write, record)
-        headers = {"X-Onvizit-Run-Id": run_id}
-        if outcome != "ok":
-            return JSONResponse({"code": "voice_anonymiser_failed"}, status_code=502, headers=headers)
-        return Response(converted, media_type="audio/wav", headers=headers)
 
     @app.websocket("/internal/stt/{session_id}")
     async def stt(websocket: WebSocket, session_id: str) -> None:

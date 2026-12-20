@@ -54,9 +54,14 @@ class FakeBackend:
     calls: list[tuple[str, str, str, str]] = field(default_factory=list)
     files: dict[tuple[str, str], tuple[bytes, str]] = field(default_factory=dict)
     expressions: list[str] = field(default_factory=list)
+    #: What the providers say is left (owner decision 106); None: not exposed.
+    balance: dict[str, Any] = field(default_factory=lambda: {"voice_characters": None, "video_credits": None})
 
     async def providers(self) -> ProviderStatus:
         return self.status
+
+    async def balances(self) -> dict[str, Any]:
+        return dict(self.balance)
 
     async def render(
         self, kind: str, provider: str, *, text: str, language: str, expression: str
@@ -245,6 +250,9 @@ async def test_a_quote_counts_characters_calls_no_provider_and_needs_its_role(po
         assert (quote["item_count"], quote["characters"]) == (1, len(spoken))
         assert quote["within_cap"] is True and quote["cap"]["remaining"] == 5000
         assert len(quote["confirm_token"]) >= 32 and quote["expires_at"]
+        # Owner decisions 103, 104: a line with no clip of the host's cloud voice is Vela's while the
+        # cloud stays off; the quote names it.
+        assert quote["vela_lines"] == {"count": 1, "keys": [key]}
         assert backend(app).calls == []
 
 
@@ -288,7 +296,7 @@ async def test_regeneration_needs_the_token_once_from_the_admin_who_asked(pod, r
         listed = (await author.get(f"{BASE}/media/jobs")).json()["jobs"]
         assert [j["id"] for j in listed] == [job["id"]]
         voice = text_of(await detail(author, question["item_id"]), key)["voice"]
-        assert voice["state"] == "ready" and voice["source"] == "regenerated"
+        assert voice["state"] == "ready" and voice["source"] == "regenerated" and voice["speaker"] == "viva"
         assert (voice["provider"], voice["fingerprint"], voice["duration_ms"]) == (
             "cloud",
             "0123456789abcdef",
@@ -388,14 +396,15 @@ async def test_new_wording_makes_the_clip_stale_and_all_stale_items_are_regenera
         operator, oh = await signed_in(app, clock, "operator-r", "platform_operator")
         async with aclosing(operator):
             shipped = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert (shipped["state"], shipped["source"], shipped["fingerprint"]) == (
+            assert (shipped["state"], shipped["source"], shipped["fingerprint"], shipped["speaker"]) == (
                 "ready",
                 "shipped",
                 "aa11",
+                "viva",
             )
             approval = await approved_overlay(app, clock, key)
             stale = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert stale == {"state": "stale", "clip_sha256": approval["clip_sha256"]}
+            assert stale == {"state": "stale", "speaker": "vela", "clip_sha256": approval["clip_sha256"]}
             url = f"{BASE}/departments/{DEPT}/questions"
             flagged = (await operator.get(url, params={"only": "stale_media"})).json()["items"]
             assert [r["item_id"] for r in flagged] == [question["item_id"]] and flagged[0]["voice"] == "stale"
@@ -404,11 +413,13 @@ async def test_new_wording_makes_the_clip_stale_and_all_stale_items_are_regenera
             assert services.catalogue.clip_offered(approval["clip_sha256"], shipped=False) is False
             quote = (await ask_quote(operator, oh, keys=[key], stale_only=True)).json()
             assert (quote["item_count"], quote["paid"], quote["cap"]) == (1, False, None)
+            # Rendered on the pod, the new wording's clip is Vela's (never played as Viva's).
+            assert quote["vela_lines"] == {"count": 1, "keys": [key]}
             job = await run(app, operator, oh, quote["confirm_token"])
             assert job["status"] == "done" and job["items"][0]["clip_sha256"] == approval["clip_sha256"]
             assert backend(app).calls == [("voice", "on_prem", NEW_TEXT, "tr")]
             ready = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert (ready["state"], ready["provider"]) == ("ready", "on_prem")
+            assert (ready["state"], ready["provider"], ready["speaker"]) == ("ready", "on_prem", "vela")
             assert services.catalogue.clip_offered(approval["clip_sha256"], shipped=False) is True
             assert (await operator.get(url, params={"only": "stale_media"})).json()["items"] == []
             assert code_of(await ask_quote(operator, oh, keys=[key], stale_only=True)) == (
@@ -444,7 +455,9 @@ async def test_a_job_reports_each_item_with_a_closed_reason(pod):
     item = pack.items[question["item_id"]]
     other = next(i for i in pack.item_order if i != item.id and not pack.is_derived(i))
     keys = [f"item:{item.id}:text", f"item:{other}:text"]
-    backend(app).fail[pack.items[other].text_tr] = "quota"
+    # The render is of the active wording (RB-22: the opening question's is the signed open prompt).
+    active = app.state.services.registry.localized(DEPT, "tr").clips
+    backend(app).fail[active[f"item:{other}:text"].text] = "quota"
     operator, oh = await signed_in(app, clock, "operator-t", "platform_operator")
     async with aclosing(operator):
         job = await run(app, operator, oh, (await ask_quote(operator, oh, keys=keys)).json()["confirm_token"])
@@ -616,3 +629,25 @@ async def save_draft_for_schema(c, h, item_id: str) -> None:
 def test_the_day_starts_at_midnight_in_istanbul():
     late = dt.datetime(2026, 12, 19, 22, 30, tzinfo=dt.UTC)  # 01:30 on the 20th in Istanbul
     assert media.day_start(late).astimezone(dt.UTC) == dt.datetime(2026, 12, 19, 21, 0, tzinfo=dt.UTC)
+
+
+async def test_the_banner_counts_missing_voices_and_videos_with_the_quote_and_the_balance(pod):
+    """Owner decision 106: any line meant for Viva without her cloud clip (questions and the booth's own
+    signed lines) or without its lip-sync video is counted, with the characters and credits to complete it,
+    the provider balance where one is known, and whether that balance covers the quote."""
+    app, clock = pod
+    operator, oh = await signed_in(app, clock, "operator-b", "platform_operator")
+    async with aclosing(operator):
+        body = (await operator.get(f"{BASE}/media/missing")).json()
+        voice = body["voice"]
+        assert voice["lines"] > 0 and voice["characters"] > 0
+        assert voice["booth_lines"] >= 1  # the booth's signed phrases and Viva's own lines have no clip here
+        row = next(r for r in body["departments"] if r["department"] == DEPT)
+        assert row["voice_missing"] >= 1
+        assert body["lines"] >= max(body["total"], voice["lines"])
+        assert body["balance"] == {"voice_characters": None, "video_credits": None}
+        assert body["affordable"] == {"voice": None, "video": None}
+        backend(app).balance = {"voice_characters": 10, "video_credits": 1_000_000.0}
+        body = (await operator.get(f"{BASE}/media/missing")).json()
+        assert body["balance"] == {"voice_characters": 10, "video_credits": 1_000_000.0}
+        assert body["affordable"] == {"voice": False, "video": True}

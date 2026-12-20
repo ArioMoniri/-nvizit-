@@ -25,7 +25,7 @@ from onvizit_obs import SafeError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import audit, settings_store, tc
+from onvizit_api import acceptance_patients, audit, settings_store, tc
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
@@ -200,16 +200,21 @@ class LookupService:
         if not tc.is_valid(number):
             APPOINTMENT_LOOKUPS.labels(outcome="tc_invalid").inc()
             raise SafeError("tc_invalid", "T.C. kimlik numarası geçersiz.", status_code=422)
-        if not self.enabled:
+        today = now.astimezone(ISTANBUL).date()
+        # An acceptance test patient (owner decision 99) is answered from the panel's table, never sent
+        # to the appointment service.
+        async with self.sessionmaker() as db, db.begin():
+            test = await acceptance_patients.lookup_result(db, number, today)
+        if test is None and not self.enabled:
             APPOINTMENT_LOOKUPS.labels(outcome="disabled").inc()
             raise _no_result()
-        today = now.astimezone(ISTANBUL).date()
 
         # The rows first (a short read), then the service with no transaction held open.
         async with self.sessionmaker() as db, db.begin():
             existing = await self._existing(db, number, today)
-            await self._configure(db)
-        outcome, result = await self._ask(number, today)
+            if test is None:
+                await self._configure(db)
+        outcome, result = ("test", test) if test is not None else await self._ask(number, today)
         self.last_outcome = outcome
 
         body: dict[str, Any] | None = None

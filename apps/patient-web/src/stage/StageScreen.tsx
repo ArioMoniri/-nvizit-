@@ -32,7 +32,7 @@ import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, notepadPoint, type MascotSettings } from "./mascot";
 import { faceBox } from "./place";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, type Line, type TurnSettings } from "./turn";
+import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
@@ -161,9 +161,10 @@ export default function StageScreen({
   // ── what the conversation says becomes the script of the turn ──
   const planned = useRef(0);
   const introSent = useRef(false);
-  /** Item ids the colleague asked (the history names him). */
-  const [byColleague, setByColleague] = useState<ReadonlySet<string>>(new Set());
-  const followup = state.utterance?.source === "followup" && settings.colleagueMode !== "off";
+  /** Item ids asked from off screen, with the name of who asked (the history names her). */
+  const [askedBy, setAskedBy] = useState<ReadonlyMap<string, string>>(new Map());
+  // A question the model phrased: asked from off screen (by Vela, owner decisions 103, 104).
+  const followup = state.utterance?.source === "followup";
   // Lines of the shared conversation the stage does not say: its opening (she has introduced herself), and
   // the notice that staff are on their way and the RED-core bridge that names them (pack revision 20; owner
   // decision 1: on the stage red is a database column only; no word, colour or icon tells the patient).
@@ -190,20 +191,30 @@ export default function StageScreen({
     }
     if (chat.queue.length > 0) return;
     const fresh = chat.msgs.filter((m) => m.id > planned.current);
-    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" ? [m.text] : [])))) return;
+    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? [m.text] : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
       .map((m) => {
         const asks = !!m.question && m.text === state.question?.text_tr;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)) };
+        // Owner decision 105: the check of an earlier yes is Vela's question (voice only, never Vida).
+        if (asks && state.utterance?.source === "side") return { id: m.id, text: m.text, clip: null, question: true, source: "side", speaker: state.utterance?.speaker ?? "vela", video: null };
+        // Owner decisions 98, 99, 103: a side reply is Vela's, voice only (no lip-synced video, never Vida).
+        if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", speaker: "vela", video: null };
+        // Who says it, as the api decided (owner decision 103); other lines are placed once spoken.
+        const speaker = asks ? (followup ? (state.utterance?.speaker ?? undefined) : (state.question?.speaker ?? undefined)) : undefined;
+        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)) };
       });
     if (lines.length === 0) return;
     sttReset();
     send({ type: "lines", lines, settings });
     const asked = state.question?.item_id;
-    if (followup && asked && lines.some((l) => l.source === "followup")) setByColleague((set) => new Set([...set, asked]));
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor]);
+    const offscreen = lines.find((l) => l.question && voiceOf(l, settings) !== "host");
+    if (asked && offscreen) {
+      const name = voiceOf(offscreen, settings) === "vela" ? presentation.vela.name : presentation.colleague.name;
+      if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
+    }
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
@@ -342,15 +353,23 @@ export default function StageScreen({
   };
 
   // ── her body follows the turn ──
-  const phase = phaseOf(turn);
+  // Owner decisions 103, 104: a line planned as hers that the api had Vela speak (no clip of her own voice)
+  // is Vela's: Viva listens and takes notes, turned toward the voice, and never lip-syncs it.
+  const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : x.by === "host" && !x.line.clip && speech.speakerOf(x.line.text) === "vela" ? "vela" : x.by);
+  const phased = phaseOf(turn);
+  const phase = phased === "speaking" && voiceAt(step) === "vela" ? "colleague" : phased;
   const shown = shownStep(turn);
+  const shownBy = voiceAt(shown);
   const video = settings.colleagueMode === "video";
-  const withHim = video && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
-  const lip = step?.kind === "say" && step.by === "host" ? (step.line.video ?? null) : null;
+  // The colleague is seen on video; Vela never is.
+  const vidaTurn = turn.steps.some((x) => x.kind === "say" && x.by === "colleague");
+  const velaTurn = shownBy === "vela" || voiceAt(step) === "vela";
+  const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
+  const lip = step?.kind === "say" && voiceAt(step) === "host" ? (step.line.video ?? null) : null;
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
-    toMascot({ type: "turn", phase: video && (phase === "lookaway" || phase === "colleague" || phase === "lookback") ? "idle" : phase, lip });
-  }, [phase, lip, video]);
+    toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
+  }, [phase, lip, video, vidaTurn, withHim]);
   const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled, penVolume: presentation.pen_sound.volume, rate };
   const [colFailed, setColFailed] = useState<string[]>([]);
 
@@ -532,7 +551,7 @@ export default function StageScreen({
     const before = fixing ? chat.msgs.find((m) => m.id === fixing.id) : null;
     if (before?.from === "patient") setTyped(before.via === "chip" ? (before.card?.value ?? before.text) : before.text);
   }
-  const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, byColleague), [chat.msgs, collected, previous, byColleague]);
+  const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, askedBy), [chat.msgs, collected, previous, askedBy]);
   const closeSheet = useCallback(() => setSheet(null), []);
 
   // ── the dock: one shape, its form by what is asked ──
@@ -871,7 +890,9 @@ export default function StageScreen({
     const before = turn.steps.slice(0, i).filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line");
     return before.slice(-2).map((x) => x.line);
   }, [turn.steps, shown]);
-  const byCol = shown?.by === "colleague";
+  const byCol = shownBy === "colleague" || shownBy === "vela";
+  // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
+  const offName = shownBy === "vela" ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "");
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
@@ -940,7 +961,8 @@ export default function StageScreen({
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
-          {video && presentation.mascot.enabled ? (
+          {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
+          {video && !velaTurn && presentation.mascot.enabled ? (
             <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
@@ -965,13 +987,13 @@ export default function StageScreen({
             ) : line ? (
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
-                  <p className="sg-who" data-colleague>
+                  <p className="sg-who" data-colleague data-speaker={shownBy === "vela" ? "vela" : "vida"}>
                     <span className={phase === "colleague" ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
                       {[0, 1, 2, 3, 4].map((n) => (
                         <i key={n} style={{ "--i": n } as React.CSSProperties} />
                       ))}
                     </span>
-                    <span>{presentation.colleague.name}</span>
+                    <span>{offName}</span>
                   </p>
                 ) : null}
                 {!byCol ? lead.map((l) => (
@@ -1077,7 +1099,6 @@ export default function StageScreen({
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}
-                colleague={presentation.colleague.name}
                 busy={chat.waiting || !!chat.fixing || !copy}
                 onClose={closeSheet}
                 onEdit={(id) => {

@@ -1,11 +1,11 @@
-# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of ddx_abdominal_pain.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
-source_sha256: 2eedcb6a909175c1f37c7bd12f9aa0ff110bce1c2c2420f4e04adfe038da8a8e
+source_sha256: 79a9eb15f9f7a757bd2c545f72323e056c43ace78664aef50383c5e463160371
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 modules:
   abd_complaint: Боль в животе
   abd_ddx: Боль в животе

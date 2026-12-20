@@ -23,6 +23,12 @@ service_manager = "auto"  # auto | systemd | none
 [database]
 # External PostgreSQL through a connection string. The password comes from ONVIZIT_DATABASE_PASSWORD.
 dsn = "postgresql://onvizit@127.0.0.1:5432/onvizit"
+# true: the PostgreSQL 16 carried in the bundle, created by `install.sh --local-db` and run on this machine
+# by onvizitctl (the process `postgres`, started first). The address must then be 127.0.0.1; the app
+# login's password is generated here into the secrets file, the superuser's into its own owner-only file.
+bundled = false
+# bundled_bin = "current/postgres/bin"    # the bundle's PostgreSQL programs
+# bundled_data = "var/pgdata"             # its data directory: kept by upgrade, rollback and uninstall
 
 [keys]
 # Generated on the machine, never shipped. Each file: owned by the service user, mode 0400 (or 0600).

@@ -1,19 +1,23 @@
 """The admin panel's research page on the pod (RB-37): the records with story chunks, each chunk's sentence,
-and playback of its voice-transformed audio.
+and playback of its audio (the patient's own voice on the pod, owner decision 96).
 
 Only ``platform_operator`` reads research (the rule of the cloud's research screen, research_corpus.py);
-every opened record and every played chunk is audited. A record is named by its random research id and
-its date only. Nothing here changes or exports anything; the retention loop and the withdrawal code are
+every opened record, every played chunk and every batch download is audited. A record is named by its random
+research id and its date only. The batch download (owner decision 55) is one zip of the selected records'
+dated folders with a manifest; nothing here changes a record: the retention loop and the withdrawal code are
 the only ways a record goes.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import io
+import json
 import uuid
-from typing import Any
+import zipfile
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Body, Request, Response
 from onvizit_obs import SafeError
 from sqlalchemy import Text, cast, func, select
 
@@ -25,6 +29,9 @@ router = APIRouter(prefix="/admin/v1/research", tags=["admin"])
 
 READERS = ("platform_operator",)
 PAGE_DEFAULT, PAGE_MAX = 50, 200
+#: Most records in one batch download, and the most bytes of files it may carry.
+BATCH_MAX_RECORDS, BATCH_MAX_BYTES = 500, 2 * 1024**3
+MANIFEST_SCHEMA = "onvizit.research_batch.v1"
 _HAS_CHUNKS = cast(ResearchRecord.object_keys, Text).like("%/chunks/%")
 
 
@@ -132,7 +139,7 @@ async def research_open(research_id: str, request: Request, response: Response) 
 
 @router.get("/{research_id}/chunks/{n}")
 async def research_chunk_audio(research_id: str, n: int, request: Request) -> Response:
-    """The voice-transformed audio of one chunk (WAV); audited."""
+    """The audio of one chunk (WAV); audited."""
     who = await admin_principal(request, *READERS)
     storage = services(request).storage
     async with tx(request) as db:
@@ -146,3 +153,102 @@ async def research_chunk_audio(research_id: str, n: int, request: Request) -> Re
             raise _missing() from None
         await _audit(db, who, "research.chunk_played", row, n=n)
     return Response(data, media_type=research_story.WAV, headers={"Cache-Control": "no-store"})
+
+
+def _batch_filter(body: dict[str, Any]) -> Any:
+    """``research_ids`` (a list) or ``from``/``to`` (ISO days, both inclusive), never both."""
+    ids, start, end = body.get("research_ids"), body.get("from"), body.get("to")
+    bad = SafeError("invalid_filter", "Geçersiz süzgeç.", status_code=422)
+    if (ids is None) == (start is None and end is None):
+        raise bad
+    try:
+        if ids is not None:
+            if not isinstance(ids, list) or not 0 < len(ids) <= BATCH_MAX_RECORDS:
+                raise bad
+            return ResearchRecord.research_id.in_([uuid.UUID(str(i)) for i in ids])
+        lo = dt.date.fromisoformat(str(start)) if start is not None else dt.date.min
+        hi = dt.date.fromisoformat(str(end)) if end is not None else dt.date.max
+    except ValueError:
+        raise bad from None
+    if lo > hi:
+        raise bad
+    return ResearchRecord.created_at.between(lo, hi)
+
+
+def _zip_path(row: ResearchRecord, key: str) -> str:
+    """``YYYY/MM/DD/<research id>/<the file's own path under the record>``."""
+    rid = str(row.research_id)
+    rest = key.split(f"/{rid}/", 1)[1] if f"/{rid}/" in key else key.rsplit("/", 1)[-1]
+    return f"{row.created_at:%Y/%m/%d}/{rid}/{rest}"
+
+
+@router.post("/download")
+async def research_download(request: Request, body: Annotated[dict[str, Any], Body()]) -> Response:
+    """One zip of the selected records' dated folders (audio, sentence texts, record files) and a
+    ``manifest.json``; ``platform_operator`` only, audited with the research ids it carried."""
+    who = await admin_principal(request, *READERS)
+    where = _batch_filter(body)
+    storage = services(request).storage
+    async with tx(request) as db:
+        rows = list(
+            (
+                await db.execute(
+                    select(ResearchRecord)
+                    .where(where, func.jsonb_array_length(ResearchRecord.object_keys) > 0)
+                    .order_by(ResearchRecord.created_at, ResearchRecord.research_id)
+                    .limit(BATCH_MAX_RECORDS + 1)
+                )
+            ).scalars()
+        )
+        if not rows:
+            raise _missing()
+        if len(rows) > BATCH_MAX_RECORDS:
+            raise SafeError("too_many_records", "Bir seferde en çok 500 kayıt indirilir.", status_code=422)
+        buf, total, manifest = io.BytesIO(), 0, []
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for row in rows:
+                entry: dict[str, Any] = {
+                    "research_id": str(row.research_id),
+                    "created_at": row.created_at.isoformat(),
+                    "language": row.language,
+                    "files": [],
+                    "missing": [],
+                }
+                for key in row.object_keys:
+                    path = _zip_path(row, key)
+                    try:
+                        data = await storage.get(key)
+                    except (OSError, KeyError, SafeError):
+                        entry["missing"].append(path)
+                        continue
+                    total += len(data)
+                    if total > BATCH_MAX_BYTES:
+                        raise SafeError("batch_too_large", "Seçim tek arşiv için çok büyük.", status_code=422)
+                    zf.writestr(path, data)
+                    entry["files"].append(path)
+                manifest.append(entry)
+            zf.writestr(
+                "manifest.json",
+                json.dumps({"schema": MANIFEST_SCHEMA, "records": manifest}, ensure_ascii=False, indent=2),
+            )
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action="research.batch_downloaded",
+            target_type="research_record",
+            target_id="batch",
+            details={
+                "roles": sorted(who.roles),
+                "records": len(rows),
+                "research_ids": [str(r.research_id) for r in rows],
+                "bytes": total,
+            },
+        )
+    name = f"arastirma-{dt.date.today():%Y%m%d}.zip"
+    return Response(
+        buf.getvalue(),
+        media_type="application/zip",
+        headers={"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="{name}"'},
+    )
