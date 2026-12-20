@@ -9,7 +9,6 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 - `claude/integration-4` (agent): merging `claude/auto-bundle`, `claude/media-quality`, `claude/last-features`
   (RB-22 follow prompts signed and on, decision 111; RB-40 eval runner) onto main; renumbering the second 0018;
   setting `ONVIZIT_MEDIA_BOOTH_LINES_DIR`; Higgsfield `sync_so` settings and probe (decision 112). Then one PR.
-- PR #222 (this handoff): main merged in so its API CI is sharded.
 
 **Remaining, in order**
 1. Merge the integration-4 PR; deploy main to the cloud pod.
@@ -21,7 +20,7 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 5. Close the remaining delivered roadmap issues (`issue-audit.md`).
 6. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
 
-**Done 2026-12-20:** #220, #221 and #223 merged; the cloud pod runs main 731bf86 (healthy); API CI split into 6
+**Done 2026-12-20:** #220, #221, #222 (this handoff) and #223 merged; the cloud pod runs main 731bf86 (healthy); API CI split into 6
 shards (under an hour instead of about 3); issues 163, 183, 194 and 199 closed (decision 112); media stored on
 the orphan branch `media/store`.
 
@@ -48,7 +47,8 @@ Revisions 20–22, the final wave (#220: admin integrations and telemetry, depar
 booth, acceptance, installer, research recording).
 
 ### Open PR
-- **#222** `claude/handoff`: this file. (#221, the inference image fix, is merged.)
+None open; the next is the integration-4 PR. Handoff updates go on branch `claude/handoff` (recreated from main)
+and ride along with the next PR.
 
 ### Branches built and pushed, not yet in a PR (combine them into one integration branch, then PR)
 | Branch | What | State |
