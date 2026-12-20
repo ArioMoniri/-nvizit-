@@ -91,5 +91,13 @@ def test_render_blocks_keep_signed_labels_only() -> None:
         "max_turns": 1,
         "time_left_s": None,
         "closed_reason": None,
+        "follow_prompt": None,
         "covered": [],
     }
+    # RB-22: a follow prompt keeps its number and signed words only, and only while the story is open.
+    offered = {"n": 1, "text_tr": "Şikâyetiniz nasıl seyretti?", "covers": ["onset"], "free": "model text"}
+    assert render_narrative({"open": True, "follow_prompt": offered}, "narrative")["follow_prompt"] == {
+        "n": 1,
+        "text_tr": "Şikâyetiniz nasıl seyretti?",
+    }
+    assert render_narrative({"open": False, "follow_prompt": offered}, "question")["follow_prompt"] is None
