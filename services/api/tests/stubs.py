@@ -224,6 +224,9 @@ class InferenceDouble:
             self.voice_audio.append((request.headers["content-type"], request.content))
             if self.voice_status != 200:
                 return httpx.Response(self.voice_status, json={"code": self.voice_code})
+            if request.headers["content-type"] == "audio/wav":  # the pod's local lane: WAV back
+                out = b"RIFF" + hashlib.sha256(request.content).digest()
+                return httpx.Response(200, content=out, headers={"Content-Type": "audio/wav"})
             out = b"ID3" + hashlib.sha256(request.content).digest()
             return httpx.Response(200, content=out, headers={"Content-Type": "audio/mpeg"})
         body = json.loads(request.content or b"{}")

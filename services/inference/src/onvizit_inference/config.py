@@ -213,6 +213,10 @@ class Settings:
     voice_anonymise_output_format: str = "mp3_44100_128"
     voice_anonymise_max_bytes: int = 10 * 1024 * 1024
     voice_anonymise_timeout_s: float = 120.0
+    # Which research voice transform runs: ``elevenlabs`` (the cloud) or ``local`` (voice/local.py; the
+    # on-prem default, so a patient's voice never leaves the pod), and how far ``local`` moves it.
+    voice_anonymise_backend: str = "elevenlabs"
+    voice_anonymise_semitones: float = -4.0
     # Clip store
     clip_store: str = "fs"  # fs | s3
     clip_fs_root: str = "/var/lib/onvizit/clips"
@@ -298,6 +302,7 @@ class Settings:
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
 DEPLOYMENTS = ("cloud", "onprem")
+VOICE_ANONYMISE_BACKENDS = ("elevenlabs", "local")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
@@ -401,6 +406,10 @@ def load_settings() -> Settings:
         voice_anonymise_output_format=_env("ONVIZIT_VOICE_ANONYMISE_OUTPUT_FORMAT", "mp3_44100_128"),
         voice_anonymise_max_bytes=_env_int("ONVIZIT_VOICE_ANONYMISE_MAX_BYTES", 10 * 1024 * 1024),
         voice_anonymise_timeout_s=_env_float("ONVIZIT_VOICE_ANONYMISE_TIMEOUT_S", 120.0),
+        voice_anonymise_backend=_env_choice(
+            "ONVIZIT_VOICE_ANONYMISE_BACKEND", "local" if onprem else "elevenlabs", VOICE_ANONYMISE_BACKENDS
+        ),
+        voice_anonymise_semitones=_env_bounded("ONVIZIT_VOICE_ANONYMISE_SEMITONES", -4.0, -12.0, 12.0),
         clip_store=_env("ONVIZIT_CLIP_STORE", "fs"),
         clip_fs_root=_env("ONVIZIT_CLIP_FS_ROOT", "/var/lib/onvizit/clips"),
         clip_bucket=_env("ONVIZIT_CLIP_BUCKET"),

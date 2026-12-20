@@ -12,6 +12,7 @@ import { useRecorder } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
 import { markRecorded } from "@/stage/session";
+import { dropTakes, sendTakes } from "@/lib/storyTakes";
 
 /**
  * P9 Araştırma — only reached when the server returns screen=research (flag on + ethics approval).
@@ -52,8 +53,16 @@ export default function ResearchScreen({
           }
         : { consent: false };
       const res = await api.research(sessionId, body);
-      if (join && res.withdrawal_code) setCode(res.withdrawal_code);
-      else await refresh();
+      const code = join ? res.withdrawal_code : null;
+      if (code) {
+        // The pod's story read aloud on the story screen (RB-37): sent now, with the code, then dropped.
+        const sent = await sendTakes(sessionId, (story_sha256, take) => api.researchStoryChunk(sessionId, take.blob, { withdrawal_code: code, story_sha256, n: take.n }));
+        if (sent > 0) markRecorded(sessionId);
+        setCode(code);
+      } else {
+        dropTakes(sessionId);
+        await refresh();
+      }
     } catch (e) {
       setError(errorText(e, t));
     } finally {

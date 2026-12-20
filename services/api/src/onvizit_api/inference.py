@@ -555,9 +555,12 @@ class InferenceClient:
             metric_lane="icd",
         )
 
-    async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
-        """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
-        is sent: research audio must not be linkable to a visit."""
+    async def anonymise_voice(
+        self, audio: bytes, content_type: str, answer_type: str = "audio/mpeg"
+    ) -> tuple[bytes | None, str]:
+        """Voice-convert raw speech for research. Returns (audio, "ok") or (None, reason). No session id
+        is sent: research audio must not be linkable to a visit. ``answer_type`` is what the lane gives
+        back: MP3 from the cloud's voice changer, WAV from the pod's local transform (RB-37)."""
         reason = "voice_anonymiser_failed"
         try:
             resp = await self._client.post(
@@ -569,8 +572,8 @@ class InferenceClient:
         except httpx.HTTPError:
             INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="error").inc()
             return None, reason
-        mpeg = resp.headers.get("content-type", "").split(";")[0].strip() == "audio/mpeg"
-        if resp.status_code == 200 and mpeg and resp.content:
+        answered = resp.headers.get("content-type", "").split(";")[0].strip() == answer_type
+        if resp.status_code == 200 and answered and resp.content:
             INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="ok").inc()
             return resp.content, "ok"
         body = _json_or_none(resp)
