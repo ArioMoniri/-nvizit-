@@ -88,3 +88,14 @@ async def test_yok_asks_nothing_and_the_section_is_left_out(pod_factory) -> None
         got = await _content(pod, who.person.tc)
         assert "patient_questions" not in got["content"]["_onvizit"]
         assert 'data-block="patient_questions"' not in got["html"]
+
+
+async def test_never_in_a_red_session(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=84), "dahiliye", age=61, sex="M")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(
+        sid, await pod.narrate(sid, "Birkaç gündür halsizim."), {"blood_vomit_stool": "yes"}
+    )
+    assert (await pod.row(one.person.tc))["red"] is True
+    assert state["screen"] == "story" and "dq-1" not in pod.asked

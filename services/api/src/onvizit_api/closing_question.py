@@ -19,7 +19,7 @@ from onvizit_protocols.understand import tokens
 
 from onvizit_api import side_replies
 from onvizit_api.canonical import iso
-from onvizit_api.engine_adapter import get
+from onvizit_api.engine_adapter import get, to_plain
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,6 +49,7 @@ def due(svc: BoothService, loaded: Loaded, screen: str | None) -> bool:
         and previsit_flow.flow_of(loaded) == previsit_flow.FLOW
         and answered(loaded) is None
         and get(loaded.state, "red") is None
+        and not (to_plain(get(loaded.state, "red_marks")) or [])  # the pod latches red here
     )
 
 

@@ -830,8 +830,13 @@ class _Failure(Exception):
 
 
 def _asked_seqs(loaded: Loaded) -> list[int]:
-    kinds = {side_replies.GIVEN, closing_question.ANSWERED}
-    return [e.seq for e in loaded.events if e.type in kinds]
+    """The events that add a patient question to the record (a skipped closing question adds none)."""
+    return [
+        e.seq
+        for e in loaded.events
+        if (e.type == side_replies.GIVEN and e.payload.get("topic") != "off_topic")
+        or (e.type == closing_question.ANSWERED and e.payload.get("text_ref"))
+    ]
 
 
 def _failure_code(exc: BaseException) -> str:
