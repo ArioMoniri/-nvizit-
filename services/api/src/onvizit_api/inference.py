@@ -349,6 +349,37 @@ class InferenceClient:
             metric_lane="red_check",
         )
 
+    async def followup(
+        self,
+        session_id: uuid.UUID,
+        *,
+        facts: list[dict[str, str]],
+        last_question: str,
+        said: str,
+        asked: list[str],
+        identifiers: list[str],
+        deadline_ms: int,
+    ) -> LaneResult:
+        """RB-41: at most one model-phrased follow-up question from this visit's facts (``question``,
+        ``fact_ids``; ``question`` null when there is none or it did not pass the lane's guard). The
+        booth waits no longer than ``deadline_ms``; the caller runs the guard again."""
+        ref = {"facts": [f.get("id") for f in facts], "said_sha256": hash_obj(said), "mode": "followup"}
+        if not facts:
+            return self._skipped("summary", {"question": None, "fact_ids": []}, ref)
+        body = {
+            "session_id": str(session_id),
+            "facts": facts[:60],
+            "last_question": last_question[:600],
+            "said": said[:6000],
+            "asked": asked[-150:],
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
+        )
+
     async def context_flags(
         self,
         session_id: uuid.UUID,

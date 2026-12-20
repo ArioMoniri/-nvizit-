@@ -66,6 +66,9 @@ API_ONLY_EVENTS = frozenset(
         "previsit_write_failed",
         "appointment_bound",
         "parent_check_confirmed",
+        # RB-41: a model-phrased follow-up on screen and its reply; the engine never reads them.
+        "followup_asked",
+        "followup_answered",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

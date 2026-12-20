@@ -35,6 +35,8 @@ from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_f
 from onvizit_inference.lanes.context_questions import JOB as CONTEXT_QUESTIONS_PROMPT
 from onvizit_inference.lanes.context_questions import ContextQuestionsRequest, context_questions
 from onvizit_inference.lanes.extract import ExtractRequest, extract
+from onvizit_inference.lanes.followup import JOB as FOLLOWUP_PROMPT
+from onvizit_inference.lanes.followup import FollowupRequest, followup
 from onvizit_inference.lanes.icd import IcdRequest, IcdRuntime, icd, self_check
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
 from onvizit_inference.lanes.list_name import ListNameRequest, list_name
@@ -96,6 +98,7 @@ PROMPT_LANES = (
     RED_CHECK_PROMPT,
     CONTEXT_FLAGS_PROMPT,
     CONTEXT_QUESTIONS_PROMPT,
+    FOLLOWUP_PROMPT,
 )
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
@@ -565,6 +568,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/context-flags", dependencies=internal)
     async def context_flags_ep(req: ContextFlagsRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await context_flags(svc.deps, req), background)
+
+    @app.post("/internal/followup", dependencies=internal)
+    async def followup_ep(req: FollowupRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await followup(svc.deps, req), background)
 
     @app.post("/internal/context-questions", dependencies=internal)
     async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:

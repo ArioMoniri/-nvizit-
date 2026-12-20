@@ -4,6 +4,7 @@
 #
 #   scripts/bundle/build_bundle.sh --clips DIR            a release bundle (DIR: a clip export, RUNBOOK-onprem.md)
 #   scripts/bundle/build_bundle.sh --no-clips             a bundle without voice clips (the booth uses TTS)
+#   ... --videos DIR                                       add the lip-synced line videos (DIR: <text sha>.mp4)
 #
 # Output in --out (default dist/):
 #   onvizit-<version>-linux-x86_64.run          the bundle: a shell header and a tar.gz payload
@@ -12,7 +13,8 @@
 # The payload holds: Python wheels for every service and their dependencies (manylinux, offline,
 # hash-pinned), a relocatable Python 3.12 (python-build-standalone), both static web exports, the
 # knowledge directory (signed packs, clip manifest, lexicons, ICD tables with their licence files, prompt
-# index, eval datasets), the clips, the example bootstrap file, install.sh with its helper, BUNDLE.json /
+# index, eval datasets), the clips, the lip-synced line videos (media/mascot/lines, with --videos), the
+# example bootstrap file, install.sh with its helper, BUNDLE.json /
 # BUNDLE.env (version, minimum glibc, schema head) and SHA256SUMS. Never: secrets, keys, hospital data,
 # model weights, the raw examination form. A forbidden-content scan fails the build otherwise.
 #
@@ -20,6 +22,8 @@
 #   --version V             default: <date>-g<commit>
 #   --out DIR               default: dist
 #   --clips DIR | --no-clips
+#   --videos DIR            lip-synced line videos listed in assets/mascot/line_videos.json (verified by hash);
+#                           left out, the stage plays its generic speaking loop for every line
 #   --python-runtime auto|none     auto: bundle python-build-standalone 3.12 (default); none: the server
 #                                  must have python3.12 with venv (install.sh --python)
 #   --glibc-ceiling X.Y     newest glibc baseline a wheel may need (default 2.28)
@@ -36,6 +40,7 @@ version="$(date -u +%Y.%m.%d)-g$(git rev-parse --short=10 HEAD)"
 out="$root/dist"
 clips_dir=""
 no_clips=0
+videos_dir=""
 runtime=auto
 ceiling=2.28
 web_from=""
@@ -51,6 +56,7 @@ while [[ $# -gt 0 ]]; do
     --out) out=$2; shift ;;
     --clips) clips_dir=$2; shift ;;
     --no-clips) no_clips=1 ;;
+    --videos) videos_dir=$2; shift ;;
     --python-runtime) runtime=$2; shift ;;
     --glibc-ceiling) ceiling=$2; shift ;;
     --web-from) web_from=$2; shift ;;
@@ -177,6 +183,12 @@ if [[ -n "$clips_dir" ]]; then
 else
   say "clips: none (--no-clips); the clip manifest of this bundle is empty"
   printf '{}\n' >"$tree/knowledge/content/clips/manifest.json"
+fi
+if [[ -n "$videos_dir" ]]; then
+  say "videos: lip-synced line videos from $videos_dir, checked against assets/mascot/line_videos.json"
+  python3 scripts/bundle/collect_videos.py install --videos "$videos_dir" --out "$tree/media/mascot" >/dev/null
+else
+  say "videos: none (no --videos); the stage uses its generic speaking loop"
 fi
 knowledge_hash=$(uv run --no-sync onvizitctl knowledge manifest "$tree/knowledge" --requires-app "$version")
 

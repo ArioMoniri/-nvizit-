@@ -20,6 +20,7 @@ import {
   SignatureResponse,
   StaffCallAccepted,
   StartSessionResponse,
+  StoryView,
   TtsResponse,
   type Attestation,
   type ClarifyTap,
@@ -153,6 +154,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
         // The ticket expires on its own; the screen goes back to the number either way.
       }
     },
+    /** On the pod: the patient confirmed the verification screen; the kiosk that looked them up is the
+     *  credential (onprem-v1 section 5.4). `410 lookup_expired`, `422 choice_unknown | department_unavailable`,
+     *  `409 previsit_busy | previsit_exists` (the last one is answered with `on_existing: "restart"`). */
+    startFromLookup: (b: { lookup_id: string; choice_id: string; on_existing?: "restart"; language: Lang; mode: Mode }) =>
+      request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post({ ...b, confirmed: true, on_existing: b.on_existing ?? null })),
     /** `booked_department`: the department code staff picked on P2, or null (the patient chooses). */
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang; booked_department: string | null }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
@@ -249,6 +255,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       return request(fetcher, `${s(id)}/research/passage`, ResearchPassageResponse, { method: "POST", body: fd });
     },
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
+    /** The pod's story read-back (`409 story_not_ready` while it is being written). */
+    story: (id: string) => request(fetcher, `${s(id)}/story`, StoryView),
+    /** The patient's decision on the story they heard; `409 story_changed` when it changed since. */
+    storyDecision: (id: string, decision: "approved" | "not_approved", story_sha256: string) =>
+      request(fetcher, `${s(id)}/story/decision`, SessionState, post({ decision, story_sha256 })),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>
       request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),

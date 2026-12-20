@@ -22,9 +22,11 @@ import { SectionCelebrate } from "@/child/Celebrate";
 import { childModeOf, lowPower, mayCelebrate } from "@/child/childMode";
 import { usePhrases } from "@/chat/usePhrases";
 import { usePresentation } from "@/hooks/usePresentation";
+import { DEFAULT_TERMS_VERSION } from "@/lib/localize";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
 import { errorText, needsStaff } from "./errors";
 import type { ScreenProps } from "./types";
+import type { Presentation } from "@/lib/presentation";
 
 /** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
 function Loading() {
@@ -42,8 +44,10 @@ const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
 // The stage view (`ui.mode: stage`, on-prem): the same session, shown as a call with the host.
 const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading });
 const StageDone = dynamic(() => import("@/stage/StageDone"), { loading });
+const StageStory = dynamic(() => import("@/stage/StageStory"), { loading });
+const StageOnboarding = dynamic(() => import("@/stage/StageOnboarding").then((m) => m.StageOnboarding), { loading });
 const ResearchScreen = dynamic(() => import("@/screens/ResearchScreen"), { loading });
-const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core">, ComponentType<ScreenProps>> = {
+const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core" | "story">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
   red: dynamic(() => import("@/screens/RedScreen"), { loading }),
   summary: dynamic(() => import("@/screens/SummaryScreen"), { loading }),
@@ -66,6 +70,11 @@ export function BoothApp() {
   useKioskHardening();
   const [booth, setBooth] = useState<BoothContext | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The stage view is the pod's booth (`GET /booth/presentation` answers there only): no staff sign-in and
+  // no BFF; the patient starts the session from the T.C. number (onprem-v1 sections 5.3 and 5.4).
+  const presentation = usePresentation();
+  const pod = presentation?.ui.mode === "stage";
+  const [podSession, setPodSession] = useState<string | null>(null);
   const [notice] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const p = new URLSearchParams(window.location.search).get("signin");
@@ -89,7 +98,15 @@ export function BoothApp() {
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
-  if (error) {
+  if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} />;
+  if (pod && (booth || error) && !booth?.session_id) {
+    return (
+      <I18nProvider lang="tr">
+        <PodStart presentation={presentation} onStarted={setPodSession} />
+      </I18nProvider>
+    );
+  }
+  if (error && presentation) {
     return (
       <I18nProvider lang="tr">
       <Shell>
@@ -119,6 +136,24 @@ export function BoothApp() {
         </>
       )}
     </I18nProvider>
+  );
+}
+
+/** The booth context of a pod session: what the BFF says in the cloud product, from the presentation here. */
+export function podContext(presentation: Presentation, sessionId: string): BoothContext {
+  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
+}
+
+/** The pod's first screens; the session starts once the patient confirms the appointment. */
+function PodStart({ presentation, onStarted }: { presentation: Presentation; onStarted: (sessionId: string) => void }) {
+  return (
+    <StageOnboarding
+      presentation={presentation}
+      onVerified={async (v, restart) => {
+        const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: "tr", mode: "voice", ...(restart ? { on_existing: "restart" as const } : {}) });
+        onStarted(r.session_id);
+      }}
+    />
   );
 }
 
@@ -321,6 +356,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const stage = presentation.ui.mode === "stage";
   if (stage && CHAT_SCREENS.has(screen)) return <StageScreen {...props} presentation={presentation}>{overlays}</StageScreen>;
   if (stage && screen === "done") return <StageDone {...props} presentation={presentation} />;
+  // The pod's read-back of the patient's own story (onprem-v1 section 10.6); only a pod session reaches it.
+  if (screen === "story") return <StageStory {...props} presentation={presentation}>{overlays}</StageStory>;
   // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
   if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
   const Current = SCREENS[screen as keyof typeof SCREENS];

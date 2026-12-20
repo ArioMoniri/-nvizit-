@@ -557,6 +557,9 @@ class SessionState(BaseModel):
     answerer: AnswererState | None = None
     presentation: ChildPresentation | None = None
     parent_check: ParentCheck | None = None
+    # RB-41 (pod): the spoken line of a model-phrased follow-up on screen (onprem-v1 section 7.3);
+    # null otherwise.
+    utterance: dict[str, Any] | None = None
 
 
 class EditResult(BaseModel):

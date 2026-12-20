@@ -18,14 +18,18 @@ export interface Verified {
   appointment: LookupAppointment;
 }
 
+/** Refusals of the session start (onprem-v1 section 5.4) that send the patient back to the number. */
+const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_unavailable", "previsit_busy", "not_found"]);
+
 /**
  * The first screens of the on-prem booth (owner decisions 9, 15, 18): the T.C. number on a keypad, the
  * day's appointment(s) from `POST /booth/lookup`, and the verification screen that shows who the
  * appointment is for. "Benim değil" deletes the lookup (`…/reject`) and returns to the number. The number
  * lives only in this component's state until it is sent, and is cleared the moment the answer arrives.
- * What happens after "Evet, benim randevum" belongs to the caller (`onVerified`).
+ * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
+ * to redo a pre-visit already filled); its refusals are said here in plain words.
  */
-export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified) => void }) {
+export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
@@ -34,6 +38,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const [found, setFound] = useState<LookupResponse | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
+  const [exists, setExists] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
 
   const lookup = async () => {
@@ -54,18 +59,41 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
       setBusy(false);
     }
   };
-  const notMine = () => {
-    if (found) void api.lookupReject(found.lookup_id);
+  const back = () => {
     setFound(null);
     setChoice(null);
     setPicked(false);
+    setExists(false);
+  };
+  const notMine = () => {
+    if (found) void api.lookupReject(found.lookup_id);
+    setNote(null);
+    back();
+  };
+  const confirm = async (restart: boolean) => {
+    if (!found || !mine || busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await onVerified({ lookupId: found.lookup_id, appointment: mine }, restart);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      if (code === "previsit_exists") setExists(true);
+      else {
+        const text = { lookup_expired: o.expired, choice_unknown: o.gone, not_found: o.gone, department_unavailable: o.unavailable, previsit_busy: o.elsewhere }[code] ?? o.failed;
+        if (BACK_TO_NUMBER.has(code)) back();
+        setNote(text);
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
-  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : o.found;
+  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : o.found;
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -112,6 +140,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                     <p className="sg-sub" style={{ "--i": 3 } as React.CSSProperties} data-who>
                       {[mine.display_name, mine.sex === "F" || mine.sex === "M" ? o.sex[mine.sex] : null, mine.age_years != null ? o.age(mine.age_years) : null].filter(Boolean).join(" · ")}
                     </p>
+                    {busy ? <p className="sg-note">{o.starting}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
                   </div>
                 ) : null}
               </div>
@@ -133,15 +162,19 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}
               </Key>
+            ) : exists ? (
+              <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
+                {o.restart}
+              </Key>
             ) : (
-              <Key kind="pri" onClick={() => found && mine && onVerified({ lookupId: found.lookup_id, appointment: mine })}>
+              <Key kind="pri" disabled={busy} onClick={() => void confirm(false)}>
                 {o.mine}
               </Key>
             )}
           </Glass>
           {step === "appt" ? (
             <button type="button" className="sg-alt" onClick={notMine}>
-              {o.notMine}
+              {exists ? o.keep : o.notMine}
             </button>
           ) : null}
         </>

@@ -190,8 +190,8 @@ class FixtureBooth(StubApp):
             Route(s + "/answers/{item}/interpret", self._seen(self._interpret), methods=["POST"]),
             Route(s + "/confirmations", self._seen(self._confirmations), methods=["POST"]),
             Route(s + "/story", self._seen(self._story), methods=["GET"]),
-            Route(s + "/story/fix", self._seen(self._story_fix), methods=["POST"]),
-            Route(s + "/story/approve", self._seen(self._story_approve), methods=["POST"]),
+            Route(s + "/answers/{item}", self._seen(self._story_fix), methods=["PUT"]),
+            Route(s + "/story/decision", self._seen(self._story_decision), methods=["POST"]),
             Route(s + "/done", self._seen(self._done), methods=["GET"]),
             Route("/_fixture/rows", self._control_rows, methods=["POST"]),
             Route("/_fixture/followups", self._control_followups, methods=["POST"]),
@@ -300,14 +300,16 @@ class FixtureBooth(StubApp):
         with self._state:
             ticket = self._tickets.get(str(body.get("lookup_id")))
         appointment = (ticket or {}).get("choices", {}).get(body.get("choice_id"))
-        if ticket is None or appointment is None:
-            return error(404, "lookup_expired")
-        if body.get("verified") is not True:
-            return error(422, "not_verified")
+        if ticket is None:
+            return error(410, "lookup_expired")
+        if appointment is None:
+            return error(422, "choice_unknown")
+        if body.get("confirmed") is not True:
+            return error(422, "validation_error")
         department = appointment.get("department_code") or ""
         resolved = packs.registry().resolve(department)
         if resolved is None:
-            return error(422, "no_pack")
+            return error(422, "department_unavailable")
         on_existing = body.get("on_existing")
         with self._state:
             key = self._key(ticket["tc"], appointment["appointment_id"])
@@ -323,7 +325,7 @@ class FixtureBooth(StubApp):
                 self._rows[key] = row
             if row.status == "filled" and on_existing not in {"restart", "reopen"}:
                 if "shares_row" not in self.defects:
-                    return error(409, "existing_row")
+                    return error(409, "previsit_exists")
             if on_existing == "restart":
                 row.answers.clear()
                 row.complaint.clear()
@@ -559,17 +561,26 @@ class FixtureBooth(StubApp):
 
     def _story_doc(self, session: Session) -> dict[str, Any]:
         row = session.row
-        sentences = [{"text": "Şikâyetimi kendi sözlerimle anlattım.", "fact_ids": ["f:complaint"]}]
+        sentences = [{"text": "Şikâyetimi kendi sözlerimle anlattım.", "fact_ids": ["complaint"]}]
         for item, value in row.answers.items():
             if value == "yes":
                 label = packs.item_label(row.department_code, item)
-                sentences.append({"text": f"{label}: evet.", "fact_ids": [f"f:{item}"]})
-        sentences += [{"text": text, "fact_ids": ["f:complaint"]} for text in session.planted]
+                sentences.append({"text": f"{label}: evet.", "fact_ids": [item]})
+        sentences += [{"text": text, "fact_ids": ["complaint"]} for text in session.planted]
         if "uncited_story" in self.defects:
             sentences.append({"text": "Bu cümle hiçbir yanıta dayanmıyor.", "fact_ids": []})
         digest = hashlib.sha256(json.dumps(sentences, ensure_ascii=False).encode()).hexdigest()
-        numbered = [{"i": i, **sentence} for i, sentence in enumerate(sentences)]
-        return {"story_hash": digest, "language": "tr", "sentences": numbered, "audio_url": None}
+        # The shape of docs/contracts/onprem-v1.md section 10.6.
+        numbered = [{"n": n, **sentence} for n, sentence in enumerate(sentences, start=1)]
+        return {
+            "session_id": session.id,
+            "language": "tr",
+            "story_sha256": digest,
+            "text": " ".join(x["text"] for x in sentences),
+            "sentences": numbered,
+            "decision": None,
+            "can_decide": session.screen == "story",
+        }
 
     async def _story(self, request: Request) -> Response:
         session = self._session(request)
@@ -580,30 +591,32 @@ class FixtureBooth(StubApp):
         return JSONResponse(self._story_doc(session))
 
     async def _story_fix(self, request: Request) -> Response:
+        """A sentence corrected on the story screen: ``PUT /answers/{item_id}`` for one of its facts."""
         session = self._session(request)
         if session is None:
             return error(401, "no_session")
-        body = await self._body(request)
-        story = self._story_doc(session)
-        if session.screen != "story" or body.get("story_hash") != story["story_hash"]:
-            return error(409, "story_changed")
-        index = body.get("i")
-        texts = [s["text"] for s in story["sentences"]]
-        if isinstance(index, int) and 0 <= index < len(texts) and texts[index] in session.planted:
-            session.planted.remove(texts[index])
-        return JSONResponse(self._story_doc(session))
+        if session.screen != "story":
+            return error(409, "invalid_screen")
+        item = request.path_params["item"]
+        if item == "complaint":
+            session.planted.clear()  # the patient's own words replace the wrong sentence
+        elif item not in session.row.answers:
+            return error(409, "not_answered")
+        return JSONResponse(self._payload(session))
 
-    async def _story_approve(self, request: Request) -> Response:
+    async def _story_decision(self, request: Request) -> Response:
         session = self._session(request)
         if session is None:
             return error(401, "no_session")
         body = await self._body(request)
-        if session.screen != "story" or body.get("story_hash") != self._story_doc(session)["story_hash"]:
+        if body.get("decision") not in {"approved", "not_approved"}:
+            return error(422, "validation_error")
+        if session.screen != "story" or body.get("story_sha256") != self._story_doc(session)["story_sha256"]:
             return error(409, "story_changed")
         row = session.row
         row.status = "filled"
         row.revision += 1
-        row.approved = True
+        row.approved = body["decision"] == "approved"
         row.written_at = now()
         session.screen = "done"
         return JSONResponse(self._payload(session))

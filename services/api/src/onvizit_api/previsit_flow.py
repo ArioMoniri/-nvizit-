@@ -43,7 +43,16 @@ from sqlalchemy import event as sa_event
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, eventstore, languages, previsit_output, previsit_store, settings_store
+from onvizit_api import (
+    audit,
+    consent,
+    eventstore,
+    followups,
+    languages,
+    previsit_output,
+    previsit_store,
+    settings_store,
+)
 from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import hash_obj, utcnow
 from onvizit_api.engine_adapter import department_code, get, to_plain
@@ -469,6 +478,7 @@ class PrevisitFlow:
             red=red,
             approved_at=approved_at,
             used_previous_context=bool(start.get("has_context")),
+            followups=await followups.records(svc, db, loaded),
             icd_suggestions=icd,
             identifiers=m.identifiers,
         )

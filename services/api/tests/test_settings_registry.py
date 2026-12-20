@@ -252,7 +252,19 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
     with pytest.raises(reg.SettingRefused):
         reg.validate("celebrations.level", "loud")
-    assert set(shown) == {"host", "colleague", "voice", "mascot", "pen_sound", "ui", "celebrations"}
+    # Research capture: the switch only (owner decision 86 item 5), off by default.
+    assert shown["research"] == {"enabled": False}
+    assert reg.presentation(values | {"research.enabled": True})["research"] == {"enabled": True}
+    assert set(shown) == {
+        "host",
+        "colleague",
+        "voice",
+        "mascot",
+        "pen_sound",
+        "ui",
+        "celebrations",
+        "research",
+    }
 
 
 # --- coverage: nothing changeable lives only in a file or an environment variable ----------------------

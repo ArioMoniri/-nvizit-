@@ -51,6 +51,9 @@ export interface TurnSettings {
   handoverLine: string;
   returnLine: string;
   bargeIn: boolean;
+  /** Lip-synced videos of the hand-over and return lines, where the pod has them. */
+  handoverVideo?: string | null;
+  returnVideo?: string | null;
 }
 
 export interface TurnState {
@@ -155,15 +158,15 @@ export function isEcho(heard: string, speaking: string): boolean {
 export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn: boolean, own: number): { steps: Step[]; own: number } {
   const steps: Step[] = [];
   let next = own;
-  const mine = (text: string): Line => ({ id: next--, text, source: "signed" });
+  const mine = (text: string, video?: string | null): Line => ({ id: next--, text, source: "signed", ...(video ? { video } : {}) });
   const withColleague = settings.colleagueMode !== "off";
   if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
-    steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim()) });
+    steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim(), settings.returnVideo) });
   }
   lines.forEach((line, i) => {
     const followup = line.source === "followup";
     if (followup && withColleague) {
-      if (settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim()) });
+      if (settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim(), settings.handoverVideo) });
       steps.push({ kind: "lookaway" });
       steps.push({ kind: "say", by: "colleague", role: "line", line });
       steps.push({ kind: "lookback" });

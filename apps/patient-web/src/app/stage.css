@@ -2160,3 +2160,55 @@ html:has(.stg) {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* The pod's story read-back: one sentence a row, the one being read in ink, "Düzelt" beside it. */
+.sg-story {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+  max-height: 46vh;
+  overflow-y: auto;
+  text-align: start;
+}
+.sg-story li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  color: rgba(29, 29, 31, 0.62);
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+.sg-story li[data-on] {
+  color: #1d1d1f;
+}
+.sg-story li > span {
+  flex: 1 1 16rem;
+}
+.sg-storyfix {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 29, 31, 0.16);
+  background: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.sg-fix {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 1rem;
+}
+.sg-fix textarea {
+  font: inherit;
+  font-size: 1.15rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 16px;
+  border: 1px solid rgba(29, 29, 31, 0.2);
+  resize: none;
+}
