@@ -5569,7 +5569,9 @@ class BoothService:
         # Sim review r13 M4: a multi-choice reading is one answer: every option read is kept (other kinds
         # show at most three alternatives).
         shown_max = len(candidates) if spec.get("kind") == "multi_choice" else 3
-        for c in candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT | {"side_question"} else []:
+        for c in (
+            candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT | {"side_question"} else []
+        ):
             value = c.get("value")
             if out_of_range(spec, value):
                 continue  # owner report 2026-12: a number outside the item's bounds is never offered
