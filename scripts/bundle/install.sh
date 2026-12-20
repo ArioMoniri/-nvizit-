@@ -282,6 +282,10 @@ settle_defaults() {
   fi
   [[ "$PREFIX" == /* ]] || die "$EXIT_USAGE" "--prefix must be an absolute path"
   PREFIX=${PREFIX%/}
+  if [[ "$SERVICE_MANAGER" == auto && -f "$PREFIX/etc/onvizit.toml" ]]; then # an installed pod keeps its manager
+    SERVICE_MANAGER=$(sed -n 's/^service_manager = "\(systemd\|none\)".*/\1/p' "$PREFIX/etc/onvizit.toml" | head -n 1)
+    SERVICE_MANAGER=${SERVICE_MANAGER:-auto}
+  fi
   if [[ "$SERVICE_MANAGER" == auto ]]; then
     if is_root && [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
       SERVICE_MANAGER=systemd
@@ -524,6 +528,7 @@ render_bootstrap() {
   sed \
     -e "s#^prefix = \"/opt/onvizit\"#prefix = \"$PREFIX\"#" \
     -e "s#^dsn = \"postgresql://onvizit@127.0.0.1:5432/onvizit\"#dsn = \"$dsn\"#" \
+    -e "s#^service_manager = \"auto\".*#service_manager = \"$SERVICE_MANAGER\"#" \
     -e 's#^knowledge = "knowledge/current"#knowledge = "current/knowledge"#' \
     -e 's#^clips = "media/clips"#clips = "current/media/clips"#' \
     -e 's|^base_url = "http://127.0.0.1:8790" .*|base_url = ""   # not configured yet: set in the admin panel|' \
@@ -531,11 +536,23 @@ render_bootstrap() {
     -e 's#^web_root = "web/admin"#web_root = "current/web/admin"#' \
     -e 's#^"/media/mascot" = "var/media/mascot"#"/media/mascot" = "current/media/mascot"#' \
     "$PREFIX/current/config/onvizit.example.toml" >"$tmp"
-  for expected in "prefix = \"$PREFIX\"" "dsn = \"$dsn\"" 'knowledge = "current/knowledge"' \
+  for expected in "prefix = \"$PREFIX\"" "dsn = \"$dsn\"" "service_manager = \"$SERVICE_MANAGER\"" 'knowledge = "current/knowledge"' \
     'web_root = "current/web/patient"' 'web_root = "current/web/admin"' 'base_url = ""'; do
     grep -qF "$expected" "$tmp" || die "$EXIT_FAIL" "the example bootstrap file changed shape; cannot set: ${expected%% =*}"
   done
   mv "$tmp" "$target"
+}
+
+keep_service_manager() { # the bootstrap file names the manager this run uses: onvizitctl asks only that one
+  local target=$PREFIX/etc/onvizit.toml line="service_manager = \"$SERVICE_MANAGER\""
+  [[ -f "$target" ]] || return 0
+  grep -qxF "$line" "$target" && return 0
+  if grep -q '^service_manager = ' "$target"; then
+    sed -i "s#^service_manager = .*#$line#" "$target"
+  else # a bootstrap file from before the key: add it to [deployment]
+    sed -i "/^\[deployment\]\$/a $line" "$target"
+  fi
+  grep -qxF "$line" "$target" || die "$EXIT_FAIL" "could not set service_manager in $target"
 }
 
 prepare_folders() {
@@ -836,6 +853,7 @@ do_install() {
   switch_link current "$VERSION"
   prepare_folders
   render_bootstrap
+  keep_service_manager
   if is_root; then chown "$SERVICE_USER:" "$PREFIX/etc/onvizit.toml"; fi
   chmod 0600 "$PREFIX/etc/onvizit.toml"
   if [[ -n "$installed" && -z "$DB_DSN$DB_ADMIN_DSN$DB_PASSWORD_FILE" ]]; then
@@ -915,6 +933,7 @@ do_upgrade() {
   head=$(bundle_value SCHEMA_HEAD)
   [[ "$revision" == "$head" ]] || backup_database "pre-$VERSION"
   stop_services
+  keep_service_manager
   step "Database tables for $VERSION"
   local tmp=$PREFIX/etc/.check-$VERSION.toml
   sed -e "s#\"current/#\"$VERSION/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
@@ -966,6 +985,7 @@ do_rollback() {
   fi
   step "Rolling back from $installed to $previous"
   stop_services
+  keep_service_manager
   COMMITTED=1
   switch_link current "$previous"
   switch_link previous "$installed"

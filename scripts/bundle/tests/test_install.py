@@ -92,6 +92,7 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
     assert {p.name for p in pod.units.iterdir()} >= {"onvizit.target", "onvizit-api.service"}
     assert "enable onvizit.target" in _calls(pod) and "start onvizit.target" in _calls(pod)
     assert (pod.prefix / "etc" / "secrets.env").stat().st_mode & 0o777 == 0o600
+    assert 'service_manager = "systemd"' in (pod.prefix / "etc" / "onvizit.toml").read_text()
     assert not (pod.prefix / "t1" / "wheels").exists()
     _assert_no_secret(pod, out)
     report = _health(pod)
@@ -167,6 +168,9 @@ def test_supervisor_mode_over_http_with_a_given_login(
     assert "Hasta kabini   : http://127.0.0.1:" in out
     assert "--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:" in out
     assert "Starting the services (onvizitctl run)" in out
+    assert 'service_manager = "none"' in (pod.prefix / "etc" / "onvizit.toml").read_text(), (
+        "onvizitctl asks the supervisor, never systemd, about this pod"
+    )
     assert pod.ctl("status").returncode == 0, "the built-in supervisor runs"
     assert not pod.systemctl_log.exists()
     assert password not in out

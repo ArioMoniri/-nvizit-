@@ -351,6 +351,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- Installer: a pod installed with `--service-manager none` on a machine booted by systemd now stops and restarts; `onvizitctl status | stop | restart` follow the manager recorded in `deployment.service_manager` instead of asking systemd whenever the machine has it.
+
 - **The square around the round voice control (RB-31).** Round booth controls (microphone, record confirm and
   cancel, "+", number stepper, newest-message button, the orb's stop button) draw their keyboard focus ring as
   a `box-shadow`, which follows the radius on every engine; an `outline` is a rectangle on older WebKit and

@@ -120,6 +120,12 @@ def test_relative_paths_follow_the_prefix(tree) -> None:
     assert cfg.run_dir == prefix / "var/run"
     assert cfg.secrets_file == prefix / "etc/secrets.env"
     assert cfg.phase == "commissioning"
+    assert cfg.service_manager == "auto"
+
+
+def test_the_service_manager_the_installer_chose_is_read(tree) -> None:
+    assert config.load(tree(service_manager="none")).service_manager == "none"
+    assert config.load(tree(service_manager="systemd")).service_manager == "systemd"
 
 
 @pytest.mark.parametrize(
@@ -136,6 +142,7 @@ def test_relative_paths_follow_the_prefix(tree) -> None:
         ('mode = "onprem"', 'mode = "cloud"', "deployment.mode"),
         ("stubs = []", 'stubs = ["printer"]', "commissioning.stubs"),
         ('scheme = "https"', 'scheme = "ftp"', "access.scheme"),
+        ('service_manager = "auto"', 'service_manager = "launchd"', "deployment.service_manager"),
         (
             'dsn = "postgresql://onvizit@127.0.0.1:5432/onvizit"',
             'dsn = "postgresql://onvizit:hunter2@127.0.0.1:5432/onvizit"',

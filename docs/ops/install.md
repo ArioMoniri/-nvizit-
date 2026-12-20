@@ -69,6 +69,8 @@ Other options: `--prefix` (default `/opt/onvizit`), `--service-user` (default `o
 missing), `--service-manager auto|systemd|none`, `--scheme https|http`, `--public-host`, `--booth-port`,
 `--admin-port`, `--tls-cert FILE --tls-key FILE` (the hospital's certificate), `--verify-key`,
 `--health-timeout`. `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
+The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
+with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
 
 ## What happens, in order
 

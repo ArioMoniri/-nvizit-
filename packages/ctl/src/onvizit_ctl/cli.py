@@ -85,6 +85,15 @@ def _user_units() -> bool:
     return os.geteuid() != 0
 
 
+def _run_by_systemd(cfg: Bootstrap) -> bool:
+    """Whether this pod's processes are systemd units, so that systemd knows about a stack with no
+    supervisor. The installer's choice wins over what the machine offers: a pod installed for the
+    built-in supervisor on a machine booted by systemd has no units to ask about."""
+    if cfg.service_manager == "auto":
+        return systemd.available()
+    return cfg.service_manager == "systemd"
+
+
 # ── commands ─────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -155,7 +164,7 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     state = supervisor.status(cfg.run_dir)
     if state is None:
-        if systemd.available():
+        if _run_by_systemd(cfg):
             return subprocess.call(systemd.status_command(user_units=_user_units()))  # noqa: S603
         _say("not running (no supervisor holds the run folder)")
         return 3
@@ -173,7 +182,7 @@ def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
 def cmd_stop(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     if supervisor.request_stop(cfg.run_dir):
         return 0
-    if systemd.available():
+    if _run_by_systemd(cfg):
         return subprocess.call(systemd.stop_command(user_units=_user_units()))  # noqa: S603
     _warn("not running")
     return 3
@@ -185,7 +194,7 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
     )
     if supervisor.request_restart(cfg.run_dir, names):
         return 0
-    if systemd.available():
+    if _run_by_systemd(cfg):
         return subprocess.call(systemd.restart_command(args.process, user_units=_user_units()))  # noqa: S603
     _warn("not running: there is no supervisor and no systemd to ask")
     return 3

@@ -221,6 +221,36 @@ def test_restart_goes_to_systemd_when_no_supervisor_runs(
     assert calls == [["systemctl", "restart", "onvizit-gateway-booth.service"]]
 
 
+def test_a_pod_installed_for_the_supervisor_never_asks_systemd(
+    tree, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Installed with `--service-manager none` on a machine booted by systemd: no supervisor means the
+    stack is down. Asking systemd would report a pattern that matches no unit as fine, and the installer
+    would wait for a stop that never comes."""
+    path = tree(service_manager="none")
+    monkeypatch.setattr(cli.systemd, "available", lambda **_: True)
+
+    def no_systemd(argv: list[str]) -> int:
+        raise AssertionError(f"asked systemd: {argv}")
+
+    monkeypatch.setattr(cli.subprocess, "call", no_systemd)
+    code, out, _ = run(capsys, "--config", path, "status")
+    assert code == 3 and "not running" in out
+    assert run(capsys, "--config", path, "stop")[0] == 3
+    code, _, err = run(capsys, "--config", path, "restart", "api")
+    assert code == 3 and "not running" in err
+
+
+def test_a_pod_installed_for_systemd_asks_systemd(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree(service_manager="systemd")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli.systemd, "available", lambda **_: False)
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert run(capsys, "--config", path, "stop")[0] == 0
+    assert calls == [["systemctl", "stop", "onvizit.target"]]
+
+
 def test_systemd_render_writes_units(tree, capsys, tmp_path: Path) -> None:
     path = tree()
     out_dir = tmp_path / "units"

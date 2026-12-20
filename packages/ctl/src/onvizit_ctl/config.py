@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 PHASES = ("commissioning", "production")
 ENVS = ("test", "dev", "staging", "production")
 SCHEMES = ("https", "http")
+SERVICE_MANAGERS = ("auto", "systemd", "none")
 ADAPTERS = ("fake", "http")
 #: ``defaults.model.api_style`` → the inference service's provider name.
 API_STYLES = {"responses": "openai_responses", "chat_completions": "openai_compatible"}
@@ -79,6 +80,7 @@ class Bootstrap:
     prefix: Path
     env: str
     phase: str
+    service_manager: str  # auto | systemd | none, as install.sh chose it
     dsn: str
     scheme: str
     public_host: str
@@ -259,6 +261,9 @@ def load(path: Path | str) -> Bootstrap:
         prefix=prefix,
         env=_choice(deployment, "env", "deployment.env", "production", ENVS),
         phase=phase,
+        service_manager=_choice(
+            deployment, "service_manager", "deployment.service_manager", "auto", SERVICE_MANAGERS
+        ),
         dsn=_dsn(_text(_table(doc, "database"), "dsn", "database.dsn", "")),
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
