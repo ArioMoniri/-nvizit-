@@ -1053,6 +1053,39 @@
       "type": "string"
     },
     {
+      "applied_by": "inference",
+      "bounds": "1–64 chars of `a-z 0-9 _`, a letter first; not the audio input's name",
+      "default": "video_url",
+      "editable": true,
+      "key": "media.video.cloud_video_input",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1–64 chars of `a-z 0-9 _`, a letter first; not the video input's name",
+      "default": "audio_url",
+      "editable": true,
+      "key": "media.video.cloud_audio_input",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `bounce`, `loop`, `cut_off`, `silence`, `remap`",
+      "default": "bounce",
+      "editable": true,
+      "key": "media.video.cloud_sync_mode",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
       "applied_by": "api",
       "bounds": "0–1000000 characters a day sent to a paid voice provider; 0 = none",
       "default": 5000,
@@ -1073,6 +1106,28 @@
       "page": "Settings › Questions and media",
       "takes_effect": "live",
       "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV)",
+      "default": "studio",
+      "editable": true,
+      "key": "media.voice.quality",
+      "last_probe": null,
+      "page": "Settings › Voice and video",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `720` (the booth's copy only), `1080`, `original` (the provider's download)",
+      "default": "original",
+      "editable": true,
+      "key": "media.video.quality",
+      "last_probe": null,
+      "page": "Settings › Voice and video",
+      "takes_effect": "live",
+      "type": "enum"
     },
     {
       "applied_by": "api",
@@ -1412,9 +1467,28 @@
       "minimum": 0,
       "type": "integer"
     },
+    "media.video.cloud_audio_input": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "type": "string"
+    },
     "media.video.cloud_model": {
       "maxLength": 128,
       "pattern": "^([a-z0-9][a-z0-9._/-]*)?$",
+      "type": "string"
+    },
+    "media.video.cloud_sync_mode": {
+      "enum": [
+        "bounce",
+        "loop",
+        "cut_off",
+        "silence",
+        "remap"
+      ]
+    },
+    "media.video.cloud_video_input": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
       "type": "string"
     },
     "media.video.provider": {
@@ -1425,12 +1499,26 @@
         "off"
       ]
     },
+    "media.video.quality": {
+      "enum": [
+        "720",
+        "1080",
+        "original"
+      ]
+    },
     "media.voice.provider": {
       "enum": [
         "auto",
         "cloud",
         "on_prem",
         "off"
+      ]
+    },
+    "media.voice.quality": {
+      "enum": [
+        "standard",
+        "high",
+        "studio"
       ]
     },
     "model.api_style": {
@@ -1798,9 +1886,14 @@
     "mascot.generator_url": "",
     "media.daily_cap.video_items": 20,
     "media.daily_cap.voice_chars": 5000,
+    "media.video.cloud_audio_input": "audio_url",
     "media.video.cloud_model": "",
+    "media.video.cloud_sync_mode": "bounce",
+    "media.video.cloud_video_input": "video_url",
     "media.video.provider": "auto",
+    "media.video.quality": "original",
     "media.voice.provider": "auto",
+    "media.voice.quality": "studio",
     "model.api_style": "responses",
     "model.background_reserve": 16,
     "model.base_url": "http://127.0.0.1:8790",

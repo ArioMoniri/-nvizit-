@@ -1918,6 +1918,12 @@ class BoothService:
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
+        waiting = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_waiting")
+        if waiting is not None and loaded.outstanding_question() is None:
+            # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story
+            # opens again for the background follow prompt (the engine decides which and refuses a second
+            # time).
+            await self.append(db, loaded, "narrative_reopened", {"follow_prompt": int(waiting)})
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
         if flow2 is not None:
@@ -2876,6 +2882,11 @@ class BoothService:
             # The signed limits in force are written into the log, so replay never depends on the
             # policy file of the day (P15).
             payload |= narrative_limits(self.s.settings) or {}
+        offered = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_prompt")
+        if not first and isinstance(offered, dict) and offered.get("n") is not None:
+            # RB-22: the turn answers the follow prompt the state offered; the engine then moves on to
+            # the next one (or none), never asking the same prompt twice.
+            payload["follow_prompt"] = int(offered["n"])
         await self.append(db, loaded, "narrative_submitted", payload)
         return ref
 
@@ -4887,7 +4898,9 @@ class BoothService:
             return
         if int(narrative.get("turns") or 0) >= int(narrative.get("max_turns") or 0):
             return
-        if any(e.type == "narrative_reopened" for e in loaded.events):
+        if any(
+            e.type == "narrative_reopened" and e.payload.get("follow_prompt") is None for e in loaded.events
+        ):
             return
         answers = to_plain(get(state, "answers")) or {}
         dept = department_code(state)
@@ -7498,6 +7511,7 @@ def render_narrative(raw: Any, screen: str, limits: dict[str, int] | None = None
         "max_turns": max_turns,
         "time_left_s": time_left,
         "closed_reason": n.get("closed_reason"),
+        "follow_prompt": render_follow_prompt(n.get("follow_prompt")) if is_open else None,
         "covered": [
             {
                 "item_id": str(c.get("item_id")),
@@ -7508,6 +7522,13 @@ def render_narrative(raw: Any, screen: str, limits: dict[str, int] | None = None
             if isinstance(c, dict)
         ],
     }
+
+
+def render_follow_prompt(raw: Any) -> dict[str, Any] | None:
+    """RB-22: the next signed follow prompt of the open story (its number and signed words only)."""
+    if not isinstance(raw, dict) or not raw.get("n") or not raw.get("text_tr"):
+        return None
+    return {"n": int(raw["n"]), "text_tr": str(raw["text_tr"])}
 
 
 def render_context(raw: Any) -> dict[str, str] | None:

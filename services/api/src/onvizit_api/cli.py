@@ -10,6 +10,9 @@ device token is printed once on standard output and is never logged or stored in
 as
 ``{"<label>": {"tc": "..."}}`` on standard output, for ``onvizitctl acceptance`` only; never logged.
 
+``onvizit-admin eval record``: store one ``onvizitctl eval`` document (JSON on standard input; names and
+numbers only, anything else is refused) for the admin panel's "Model değerlendirmesi" table (RB-40).
+
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
@@ -208,6 +211,17 @@ async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]
         await engine.dispose()
 
 
+async def _eval_record(database_url: str, doc: Any) -> int:
+    from onvizit_api import eval_runs
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            return await eval_runs.record(db, doc)
+    finally:
+        await engine.dispose()
+
+
 def admin_main(argv: list[str] | None = None) -> int:
     from onvizit_api import local_auth
     from onvizit_api.config import get_settings
@@ -246,10 +260,21 @@ def admin_main(argv: list[str] | None = None) -> int:
     acceptance = sub.add_parser("acceptance", help="acceptance test patients (onvizitctl acceptance)")
     asub = acceptance.add_subparsers(dest="acceptance_command", required=True)
     asub.add_parser("identities", parents=[common], help="the test identities as JSON on standard output")
+    evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
+    esub = evals.add_subparsers(dest="eval_command", required=True)
+    esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
     args = parser.parse_args(argv)
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")
     url = args.database_url or get_settings().database_url
+    if args.command == "eval":
+        try:
+            n = asyncio.run(_eval_record(url, json.loads(sys.stdin.read())))
+        except ValueError as exc:
+            sys.stderr.write(f"refused: {exc}\n")
+            return 2
+        sys.stdout.write(f"stored {n} lane run(s)\n")
+        return 0
     if args.command == "acceptance":
         sys.stdout.write(json.dumps(asyncio.run(_acceptance_identities(url)), sort_keys=True) + "\n")
         return 0

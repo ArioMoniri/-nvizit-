@@ -6,15 +6,27 @@ of the spoken text, the same key the booth looks a clip up by. Video: the stored
 speaking plate of the line's expression go to a ``MascotVideoGenerator``; the result passes the same
 checks as the offline build and is recorded in the pod-local video index. A generator never gets text.
 
+Quality (owner decision 110): a voice clip keeps its master, the best audio the provider returns for the
+chosen quality (``voice/quality.py``), next to the MP3 playback copy the booth plays; a video keeps the
+provider's download (or a copy scaled to 1080 px, or none beyond the 720 px playback copy, as chosen) next
+to the booth's 720 px copy. A regeneration writes the new master under a new name, verifies both copies,
+and only then replaces the playback copy and removes the old master; until then the old pair stays. A
+regenerated voice no longer matches a lip-sync video made from the old one: such a video is not handed
+out any more (its ``audio_sha256`` differs) and the booth's line index marks it stale, so the booth
+shows the listening pose for that line until the video is made again (owner decision 103).
+
 Every outcome is ``done`` or ``failed`` with one closed reason. Only signed or approved wording comes
 through here, never anything a patient said. No text, key or address is logged or returned.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+import os
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,8 +37,10 @@ from onvizit_inference.hashing import clip_key, sha256_bytes, sha256_text
 from onvizit_inference.mascot import keys, manifest, qc
 from onvizit_inference.mascot.generator import MascotJob, MascotVideoGenerator, await_result
 from onvizit_inference.mascot.http_generator import GeneratorError
+from onvizit_inference.voice import quality
 from onvizit_inference.voice.adapters.base import AdapterError, TtsAdapter
-from onvizit_inference.voice.storage import ClipStore
+from onvizit_inference.voice.adapters.shapes import container_of_mime, sniff
+from onvizit_inference.voice.storage import ClipStore, object_key
 from onvizit_inference.voice.tts import ClipService, TtsError
 
 log = logging.getLogger(__name__)
@@ -63,6 +77,55 @@ SPEAKING = "speaking"
 RATE = 1.0  # rate is a playback property of the booth; nothing is rendered at another rate
 INDEX_NAME = "video_manifest.json"
 MP3_BITRATE = 128_000
+VIDEO_QUALITIES = ("720", "1080", "original")
+#: The booth's line index (scripts/bundle/collect_videos.py) in the folder the gateway serves.
+BOOTH_INDEX = "index.json"
+
+ScaleVideo = Callable[[bytes, int], Awaitable[bytes]]
+
+
+async def ffmpeg_scale(data: bytes, width: int) -> bytes:
+    """``data`` scaled to at most ``width`` px wide (never up), sound kept: a 1080 px master."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "in.mp4", Path(tmp) / "out.mp4"
+        src.write_bytes(data)
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", f"scale='min({width},iw)':-2",
+            "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "copy", str(dst),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+        await proc.wait()
+        if proc.returncode != 0 or not dst.is_file():
+            raise ValueError("scale_failed")
+        return dst.read_bytes()
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".media.")
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+
+
+def retire_line_video(lines_dir: Path, clip_sha256: str, audio_sha256: str) -> bool:
+    """Move the booth's line video of ``clip_sha256`` to ``stale`` when it was made from other audio than
+    ``audio_sha256`` (a regenerated voice). The booth then plays no video for the line and shows the
+    listening pose. True when the index changed."""
+    path = lines_dir / BOOTH_INDEX
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    lines = body.get("lines") if isinstance(body, dict) else None
+    entry = lines.get(clip_sha256) if isinstance(lines, dict) else None
+    if not isinstance(entry, dict) or entry.get("audio_sha256") == audio_sha256:
+        return False
+    del lines[clip_sha256]
+    body.setdefault("stale", {})[clip_sha256] = entry
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return True
 
 
 def offscreen_key(clip_sha256: str) -> str:
@@ -110,6 +173,11 @@ class MediaService:
         character_rev: str,
         poll_sleep_s: float = 2.0,
         max_polls: int = 240,
+        voice_quality: str = "studio",
+        video_quality: str = "original",
+        to_playback: quality.ToPlayback = quality.ffmpeg_playback,
+        scale_video: ScaleVideo = ffmpeg_scale,
+        booth_lines: str | Path = "",
     ) -> None:
         self.clips = clips
         self.store = store
@@ -119,6 +187,13 @@ class MediaService:
         self.character_rev = character_rev
         self.poll_sleep_s = poll_sleep_s
         self.max_polls = max_polls
+        #: The quality asked for when a render names none (the admin panel's setting is sent with each).
+        self.voice_quality = voice_quality
+        self.video_quality = video_quality
+        self.to_playback = to_playback
+        self.scale_video = scale_video
+        #: The booth's line-video folder (``<media>/mascot/lines``); empty: not on this machine.
+        self.booth_lines = Path(booth_lines) if booth_lines else None
 
     def status(self) -> dict[str, dict[str, bool]]:
         """Which providers can be used, by presence only."""
@@ -135,7 +210,9 @@ class MediaService:
         return spoken, clip_key(spoken, language)
 
     # ------------------------------------------------------------------ voice
-    async def render_voice(self, provider: str, text: str, language: str) -> dict[str, Any]:
+    async def render_voice(
+        self, provider: str, text: str, language: str, quality_name: str | None = None
+    ) -> dict[str, Any]:
         chosen = self.voice.get(provider)
         if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
@@ -143,20 +220,80 @@ class MediaService:
         if keyed is None:
             return failed("language_unavailable")
         spoken, sha = keyed
+        wanted = quality_name or self.voice_quality
         try:
-            audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
+            master, fingerprint = await self._master(chosen, spoken, language, wanted)
+            playback = await master.playback(self.to_playback)
         except AdapterError as exc:
-            return failed(_ADAPTER_REASONS[exc.code])
-        if audio.mime != "audio/mpeg" or not audio.data:
-            return failed("bad_response")  # clips are served as MP3
-        await self.store.put(sha, audio.data, audio.fingerprint)
+            return failed(_ADAPTER_REASONS.get(exc.code, "bad_response"))
+        # Verified before anything is replaced: the booth's copy is an MP3.
+        if sniff(playback) != "mp3":
+            return failed("bad_response")
+        entry = await self._replace_clip(sha, master, playback, fingerprint)
+        if entry is None:
+            return failed("qc_failed")
+        audio_sha = sha256_bytes(playback)
+        if self.booth_lines is not None:
+            retire_line_video(self.booth_lines, sha, audio_sha)
         return {
             "status": "done",
             "clip_sha256": sha,
-            "fingerprint": audio.fingerprint,
-            "bytes": len(audio.data),
-            "duration_ms": mp3_ms(len(audio.data)),
+            "fingerprint": fingerprint,
+            "bytes": len(playback),
+            "duration_ms": mp3_ms(len(playback)),
+            "audio_sha256": audio_sha,
+            "quality": quality.achieved(master.fmt),
+            "master": entry,
         }
+
+    async def _master(
+        self, chosen: VoiceProvider, spoken: str, language: str, wanted: str
+    ) -> tuple[quality.Master, str]:
+        """The cloud provider is asked for ``wanted`` (stepping down to what the account allows); an
+        on-prem endpoint is asked for WAV, its lossless output (MP3 for ``standard``)."""
+        best = getattr(chosen.adapter, "master", None)
+        if best is not None:
+            return await best(spoken, language=language, voice=chosen.voice, quality_name=wanted)
+        fmt = "mp3" if wanted == "standard" else "wav"
+        audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt=fmt)
+        found = sniff(audio.data)
+        if not audio.data or found is None or container_of_mime(audio.mime) != found:
+            raise AdapterError("not_audio")  # audio under a wrong type is never stored
+        if found == "mp3":
+            return quality.Master(audio.data, quality.describe(quality.PLAYBACK_FORMAT)), audio.fingerprint
+        if found != "wav":
+            raise AdapterError("not_audio")
+        rate = int.from_bytes(audio.data[24:28], "little") or 44100
+        return quality.Master(audio.data, quality.describe(f"wav_{rate}")), audio.fingerprint
+
+    async def _replace_clip(
+        self, sha: str, master: quality.Master, playback: bytes, fingerprint: str
+    ) -> dict[str, Any] | None:
+        """Both copies of a clip, replaced only once the new ones verify; the old ones stay until then.
+        The master's record, or None when a copy did not read back as written (nothing changed)."""
+        if master.is_playback:
+            path = object_key("", sha)
+            master_name = None
+        else:
+            master_name = master.name(sha)
+            path = await self.store.put_master(master_name, master.data)
+            path = path[len(self.store.prefix) :]
+            back = await self.store.get_master(master_name)
+            if back is None or sha256_bytes(back) != master.sha256:
+                await self.store.delete_master(master_name)
+                return None
+        before, before_fp = await self.store.get(sha), await self.store.fingerprint(sha)
+        await self.store.put(sha, playback, fingerprint)
+        if sha256_bytes(await self.store.get(sha) or b"") != sha256_bytes(playback):
+            if before is not None:
+                await self.store.put(sha, before, before_fp)
+            if master_name is not None:
+                await self.store.delete_master(master_name)
+            return None
+        for old in await self.store.list_masters(sha):
+            if old != master_name:
+                await self.store.delete_master(old)
+        return master.entry(path)
 
     # ------------------------------------------------------------------ Vela
     async def speak_offscreen(self, text: str, language: str) -> dict[str, Any]:
@@ -187,7 +324,12 @@ class MediaService:
     def _plate(self, expression: str) -> Path:
         return self.video_root / keys.plate_object_key(self.character_rev, expression)
 
-    async def render_video(self, provider: str, text: str, language: str, expression: str) -> dict[str, Any]:
+    async def render_video(
+        self, provider: str, text: str, language: str, expression: str, quality_name: str | None = None
+    ) -> dict[str, Any]:
+        wanted = quality_name or self.video_quality
+        if wanted not in VIDEO_QUALITIES:
+            return failed("rejected")
         chosen = self.video.get(provider)
         if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
@@ -229,6 +371,10 @@ class MediaService:
         if qc.check(result, job):
             return failed("qc_failed")
         assert result.video is not None and result.duration_ms is not None  # noqa: S101 - qc passed
+        try:
+            master = await self._video_master(result, wanted)
+        except ValueError:
+            return failed("qc_failed")
         key, entry = manifest.make_entry(
             audio_sha256=job.audio_sha256,
             video=result.video,
@@ -236,19 +382,61 @@ class MediaService:
             generator_profile=generator.profile,
             **self._key_fields(sha, language, fingerprint, expression),
         )
+        index = manifest.load_index(self._index_path(), self.character_rev)
+        old = (index["clips"].get(key) or {}).get("master")
+        entry["master"] = self._write_master(key, master, entry)
+        if entry["master"] is None:
+            return failed("qc_failed")
         target = self.video_root / entry["object_key"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(result.video)
-        index = manifest.load_index(self._index_path(), self.character_rev)
+        _write_atomic(target, result.video)
         index["clips"][key] = entry
         manifest.save_index(self._index_path(), index)
+        keep = (entry["master"]["object_key"], entry["object_key"])
+        if isinstance(old, dict) and old.get("object_key") not in keep:
+            (self.video_root / str(old.get("object_key"))).unlink(missing_ok=True)
         return {
             "status": "done",
             "clip_sha256": sha,
             "fingerprint": entry["video_sha256"][:16],
             "bytes": len(result.video),
             "duration_ms": result.duration_ms,
+            "audio_sha256": job.audio_sha256,
+            "quality": master[1],
+            "master": entry["master"],
         }
+
+    async def _video_master(self, result: Any, wanted: str) -> tuple[bytes | None, str]:
+        """(master bytes, quality): the provider's download, a 1080 px copy of it, or None (the 720 px
+        playback copy is the master) when 720 is chosen or the generator gives only its finished file."""
+        if wanted == "720" or not result.original:
+            return None, "720"
+        if wanted == "1080":
+            return await self.scale_video(result.original, 1080), "1080"
+        return result.original, "original"
+
+    def _write_master(
+        self, key: str, master: tuple[bytes | None, str], entry: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """The master written and read back (a new name: the old one stays until the index points at the
+        new); None when it does not read back as written."""
+        data, chosen = master
+        if data is None:
+            return {
+                "object_key": entry["object_key"],
+                "sha256": entry["video_sha256"],
+                "format": chosen,
+                "bytes": entry["bytes"],
+            }
+        digest = sha256_bytes(data)
+        path = keys.master_object_key(self.character_rev, key, digest)
+        target = self.video_root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_atomic(target, data)
+        if sha256_bytes(target.read_bytes()) != digest:
+            target.unlink(missing_ok=True)
+            return None
+        return {"object_key": path, "sha256": digest, "format": chosen, "bytes": len(data)}
 
     def _key_fields(self, sha: str, language: str, fingerprint: str, expression: str) -> dict[str, Any]:
         return {
@@ -270,10 +458,15 @@ class MediaService:
             data = await self.store.get(sha)
             return (data, "audio/mpeg") if data else None
         fingerprint = await self.store.fingerprint(sha)
+        audio = await self.store.get(sha)
+        audio_sha = sha256_bytes(audio) if audio else None
         index = manifest.load_index(self._index_path(), self.character_rev)
         for entry in index.get("clips", {}).values():
-            # A video rendered for another voice of the same text is not this text's video any more.
+            # A video rendered for another voice of the same text, or from audio since regenerated (a
+            # higher quality, owner decision 110), is not this text's video any more.
             if entry.get("text_sha256") != sha or entry.get("voice_fingerprint") != fingerprint:
+                continue
+            if entry.get("audio_sha256") != audio_sha:
                 continue
             path = self.video_root / str(entry.get("object_key", ""))
             if (entry.get("qc") or {}).get("passed") and path.is_file():

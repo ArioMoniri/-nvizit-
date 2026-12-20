@@ -58,6 +58,7 @@ CODES = frozenset(
         "quota",
         "unauthorized",
         "not_configured",
+        "model_unknown",  # the cloud video key works; its lip-sync model path is not set yet
     }
 )
 
@@ -95,12 +96,12 @@ class Endpoints:
         relay: Any,
         live: Any,
         media: Any,
-        cloud_model: list[str],
+        cloud_video: dict[str, str],
         make_adapter: Callable[[str, str], Any] | None = None,
         make_voice: Callable[[], Any] | None = None,
     ) -> None:
         self.names, self.policy, self.registry = names, policy, registry
-        self.relay, self.live, self.media, self.cloud_model = relay, live, media, cloud_model
+        self.relay, self.live, self.media, self.cloud_video = relay, live, media, cloud_video
         #: ``(side, kind)`` -> a new ``stt`` or ``tts`` adapter (``stt.adapter`` / ``tts.adapter`` changed in
         #: the panel); ``make_voice`` -> the on-prem voice provider of the media catalogue.
         self.make_adapter, self.make_voice = make_adapter, make_voice
@@ -121,8 +122,8 @@ class Endpoints:
             if f"{side}.adapter" in changed and self._swap(side, changed[f"{side}.adapter"]):
                 # A new adapter starts blank: everything set for its side is handed to it again.
                 changed |= {k: v for k, v in self._applied.items() if k.startswith(side + ".")}
-        if "media.video.cloud_model" in changed:
-            self.cloud_model[0] = changed["media.video.cloud_model"]
+        # The cloud video provider's model path, input names and sync mode (mascot/higgsfield.py).
+        self.cloud_video.update({k: v for k, v in changed.items() if k in self.cloud_video})
         if {"model.base_url", "model.name", "model.api_style"} & set(changed):
             base = changed.get("model.base_url")
             if base:

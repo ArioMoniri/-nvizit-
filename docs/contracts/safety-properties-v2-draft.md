@@ -114,6 +114,7 @@ here, when a row names a file that does not match its state, or when a property 
 | `other` | `packages/protocols/tests/properties/test_ddx_scorer_properties.py` | enforced | flow 1 and flow 2 |
 | `other` | `packages/protocols/tests/properties/test_p16_overlay_wording_only.py` | enforced | RB-45 |
 | `other` | `packages/protocols/tests/properties/test_p16_answerer_blind.py` | enforced | RB-47 |
+| `other` | `packages/protocols/tests/properties/test_p06_open_prompts_never_red.py` | enforced | RB-22 |
 
 The two `other` rows of RB-45 and RB-47 keep P1, P2, P6, P7 and P11 for the catalogue's approved wording
 overlays and for the paediatric answerer: wording changes, the clinical state does not.

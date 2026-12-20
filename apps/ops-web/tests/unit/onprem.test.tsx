@@ -1121,6 +1121,18 @@ describe("connections (RB-38)", () => {
     expect((await within(tts).findByRole("status")).textContent).toMatch(/anahtar reddedildi.*12 ms/);
   });
 
+  it("the cloud video probe says the lip-sync model path is unknown until it is set (decision 112)", async () => {
+    renderInShell(<SettingsScreen />, {}, {
+      "GET /settings": json(SETTINGS),
+      "GET /secrets": json(SECRETS),
+      "POST /probe/higgsfield": json({ target: "higgsfield", ok: false, latency_ms: 30, code: "model_unknown", checked_at: "2026-12-20T09:00:00Z" }),
+    });
+    const probe = (await screen.findByRole("heading", { name: "Bağlantı testi" })).closest("section")!;
+    const row = within(probe).getByText("Bulut video sağlayıcısı (Higgsfield)").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Bağlantıyı dene" }));
+    expect((await within(row).findByRole("status")).textContent).toMatch(/anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor/);
+  });
+
   it("an auditor sees which keys are set but has no field and no probe button", async () => {
     renderInShell(<SettingsScreen />, { roles: ["auditor"] }, { "GET /settings": json(SETTINGS), "GET /secrets": json(SECRETS) });
     const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" });
@@ -1131,6 +1143,7 @@ describe("connections (RB-38)", () => {
   it("lists every endpoint with state, latency, error rate, counts and the latest calls", async () => {
     const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
       "GET /telemetry/endpoints": json({
         inference_reachable: true,
         endpoints: [
@@ -1147,6 +1160,34 @@ describe("connections (RB-38)", () => {
     fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
     expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
+  });
+
+  it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({
+        lanes: ["extraction", "followup"],
+        runs: [
+          { lane: "extraction", passed: false, ran_at: "2026-12-20T09:00:00Z", metrics: [{ metric: "item_f1", value: 0.5, op: "min", bound: 0.75, passed: false }, { metric: "trap_hits", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 80, errors: 2, latency_p95_ms: 900, duration_ms: 41000 } },
+          { lane: "followup", passed: true, ran_at: "2026-12-20T09:01:00Z", metrics: [{ metric: "guard_escapes", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 19, errors: 0 } },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Model değerlendirmesi" });
+    const ext = within(table).getByRole("row", { name: /Bilgi çıkarma/ });
+    expect(ext.textContent).toMatch(/Eşik altında/);
+    expect(within(ext).getByRole("list", { name: "Bilgi çıkarma: ölçüler" }).textContent).toMatch(/✗ item_f1: 0,5 \(≥ 0,75\).*✓ trap_hits/);
+    expect(ext.textContent).toMatch(/80 \/ 2/);
+    expect(within(table).getByRole("row", { name: /Ek soru/ }).textContent).toMatch(/Geçti/);
+    expect(within(table).queryByRole("button")).toBeNull(); // read-only
+  });
+
+  it("says when no evaluation has run yet", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+    });
+    expect(await screen.findByText("Henüz çalıştırılmadı.")).toBeTruthy();
   });
 
   it("shows the booth and admin links of every address and the kiosk line", async () => {
@@ -1184,6 +1225,25 @@ describe("connections (RB-38)", () => {
     expect(note.textContent).toMatch(/Vela/);
     expect(within(note).queryByRole("link", { name: "Kalanları tamamla" })).toBeNull();
     expect(within(note).getByText("Kalanları tamamla").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("flags videos to redo and regenerates every clip at a higher quality after its quote (owner decision 110)", async () => {
+    const missing = { total: 3, credits_per_line: 18.48, credits: 55.44, lines: 3, video_redo: 2, departments: [{ department: "kardiyoloji", missing: 3, video_redo: 2 }] };
+    const quote = { kind: "voice", provider: "cloud", paid: true, item_count: 40, characters: 2400, credits: null, cap: null, within_cap: true, confirm_token: "t".repeat(40), expires_at: null, quality: "studio", upgrade: true, other_speaker: 0, more: 0 };
+    const calls = renderInShell(<p>ekran</p>, {}, {
+      "GET /catalogue/media/missing": json(missing),
+      "POST /catalogue/media/quote": json(quote),
+      "POST /catalogue/media/regenerate": json({ id: "j", status: "queued" }, 202),
+    });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Video yeniden gerekli: 2 satır/);
+    fireEvent.click(within(note).getByRole("button", { name: "Tümünü: daha yüksek kalitede yeniden üret" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Yenileme onayı" });
+    expect(dialog.textContent).toMatch(/40 ses kaydı yenilenecek \(2\.400 karakter\)/);
+    expect(calls.map((c) => c.key)).not.toContain("POST /catalogue/media/regenerate");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
+    expect(await within(note).findByText(/Yeniden üretim başlatıldı/)).toBeTruthy();
+    expect(calls.map((c) => c.key)).toContain("POST /catalogue/media/regenerate");
   });
 
   it("saves a prompt draft, activates it and rolls back to the shipped version", async () => {

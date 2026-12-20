@@ -128,6 +128,9 @@ class NarrativeSubmitted(_Base):
     #: reads). From then on every item with a signed third-person wording (``text_proxy_tr``) is asked
     #: with it. Wording only: answers, rules and triage are the same. Older logs have none (P15).
     informant: Literal["patient", "proxy"] | None = None
+    #: RB-22: the turn answers the signed follow prompt with this number (1 or 2), the one the state
+    #: offered before the turn (``narrative.follow_prompt``); written by the API. Older logs have none.
+    follow_prompt: StrictInt | None = Field(default=None, ge=1, le=2)
 
 
 class NarrativeFinished(_Base):
@@ -145,6 +148,9 @@ class NarrativeReopened(_Base):
 
     type: Literal["narrative_reopened"]
     item_id: StrictStr | None = None
+    #: RB-22 (owner decision 111): the story opens again for this follow prompt (one that waits until no
+    #: red-flag question is due; ``narrative.follow_waiting``), once per prompt, written by the API.
+    follow_prompt: StrictInt | None = Field(default=None, ge=1, le=2)
 
 
 class FactsExtracted(_Base):

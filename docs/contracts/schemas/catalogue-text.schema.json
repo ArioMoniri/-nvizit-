@@ -233,6 +233,65 @@
             "vida",
             "vela"
           ]
+        },
+        "quality": {
+          "description": "Owner decision 110: the quality the clip's master was made at; null before it was recorded.",
+          "enum": [
+            "standard",
+            "high",
+            "studio",
+            null
+          ]
+        },
+        "master": {
+          "description": "Owner decision 110: the master kept next to the playback copy (object_key and sha256 are what the media pack reads); null when made before masters existed.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "object_key",
+                "sha256"
+              ],
+              "properties": {
+                "object_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_rate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bitrate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -247,8 +306,10 @@
         "state": {
           "enum": [
             "lip_sync",
+            "redo",
             "plate"
-          ]
+          ],
+          "description": "redo (owner decision 110): the video was lip-synced to a clip since regenerated; it is not played (the booth shows the listening pose) until made again."
         },
         "clip_sha256": {
           "type": "string",
@@ -279,6 +340,64 @@
         "rendered_at": {
           "type": "string",
           "format": "date-time"
+        },
+        "quality": {
+          "enum": [
+            "720",
+            "1080",
+            "original",
+            null
+          ]
+        },
+        "master": {
+          "description": "Owner decision 110: the master kept next to the playback copy (object_key and sha256 are what the media pack reads); null when made before masters existed.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "object_key",
+                "sha256"
+              ],
+              "properties": {
+                "object_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_rate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bitrate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
         }
       }
     }

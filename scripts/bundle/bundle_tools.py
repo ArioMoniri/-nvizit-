@@ -221,6 +221,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument(name, required=True)
     p.add_argument("--with-stubs", action="store_true")
     p.add_argument("--postgres", default="none", help="version of the bundled PostgreSQL, or none")
+    # The media a pack must match (onvizitctl media import), recorded even when the bundle carries none.
+    p.add_argument("--clip-manifest-sha256", default="")
+    p.add_argument("--line-videos-sha256", default="")
     args = parser.parse_args(argv)
 
     if args.command == "glibc":
@@ -257,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
         "knowledge_hash": args.knowledge_hash,
         "stand_ins": bool(args.with_stubs),
         "postgres": args.postgres,
+        "clip_manifest_sha256": args.clip_manifest_sha256,
+        "line_videos_sha256": args.line_videos_sha256,
     }
     (args.dir / "BUNDLE.json").write_text(json.dumps(info, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     # The installer reads these before any Python is there: plain KEY=value lines, never sourced.

@@ -32,11 +32,14 @@ from .i18n import (
 )
 from .open_prompts import (
     EMPTY_OPEN_PROMPTS,
+    FOLLOW_PROMPTS_FILE,
     OPEN_PROMPTS_FILE,
     ActiveOpenPrompts,
+    FollowPromptsFile,
     OpenPromptsError,
     OpenPromptsFile,
     active_open_prompts,
+    load_follow_prompts,
     load_open_prompts,
 )
 from .overlay import Overlay, apply_overlays
@@ -93,10 +96,11 @@ class PackRegistry:
         self.answerer_overlay = overlay
         self.answerer_wordings = active_wordings(overlay, self._packs.values())
 
-    def use_open_prompts(self, doc: OpenPromptsFile | None) -> None:
-        """Take the RB-22 file (``content/overlays``); None switches the open prompts and the ask-direct
-        list off. Nothing of it is used unless it is approved and signed (:func:`active_open_prompts`)."""
-        self.open_prompts = active_open_prompts(doc, self._packs.values())
+    def use_open_prompts(self, doc: OpenPromptsFile | None, follow: FollowPromptsFile | None = None) -> None:
+        """Take the RB-22 files (``content/overlays``); None switches the open prompts, their follow prompts
+        and the ask-direct list off. Nothing of them is used unless it is approved and signed
+        (:func:`active_open_prompts`)."""
+        self.open_prompts = active_open_prompts(doc, self._packs.values(), follow)
         self._localized = {}
 
     def ask_direct(self, department: str) -> frozenset[str]:
@@ -136,7 +140,11 @@ class PackRegistry:
         except OverlayError as exc:
             raise PackCompileError(str(exc)) from exc
         try:
-            registry.use_open_prompts(load_open_prompts(directory.parent / "overlays" / OPEN_PROMPTS_FILE))
+            overlays_dir = directory.parent / "overlays"
+            registry.use_open_prompts(
+                load_open_prompts(overlays_dir / OPEN_PROMPTS_FILE),
+                load_follow_prompts(overlays_dir / FOLLOW_PROMPTS_FILE),
+            )
         except OpenPromptsError as exc:
             raise PackCompileError(str(exc)) from exc
         return registry

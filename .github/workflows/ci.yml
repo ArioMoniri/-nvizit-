@@ -229,32 +229,8 @@ jobs:
           retention-days: 14
 
   installer:
-    name: installer (bundle build, install, re-run, upgrade, rollback, uninstall)
-    runs-on: ubuntu-24.04
-    # scripts/bundle/tests builds two small bundles (real wheels and Python runtime; a one-page web
-    # stand-in, no clips), then runs install.sh against a throw-away prefix with a fake systemctl and this
-    # PostgreSQL. The systemd scenario is the root installation, so the suite runs under sudo.
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: onvizit_test
-        ports: ["55433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
-    env:
-      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
-      - run: uv sync --all-packages --locked
-      - name: shellcheck
-        run: shellcheck --severity=style scripts/bundle/install.sh scripts/bundle/build_bundle.sh scripts/bundle/selfextract.sh
-      - name: installer tests (as root)
-        run: >-
-          sudo --preserve-env=ONVIZIT_TEST_PG env "PATH=$PATH"
-          uv run --no-sync pytest -q -o addopts="" scripts/bundle/tests
+    # Shared with bundle.yml, which runs it before it publishes a bundle.
+    uses: ./.github/workflows/installer.yml
 
   evals:
     name: evals (datasets + harness, no live model)

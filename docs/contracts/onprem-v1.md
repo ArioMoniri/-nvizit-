@@ -59,6 +59,8 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
 | `0016_department_forms` | `department_form_imports`, `department_form_versions`, `department_form_activations`, `department_form_routes` | owner decisions 89, 91 |
 | `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
+| `0018_media_quality` | `media_asset` gains `quality`, `master` (the master kept beside the playback copy) and `audio_sha256`; `media_quote` and `media_job` record the quality asked for and whether the job is a higher-quality regeneration | owner decision 110 |
+| `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -1165,8 +1167,13 @@ and the database connection are needed before the table can be read.
 | `media.voice.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
 | `media.video.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
 | `media.video.cloud_model` | string | ≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off | `""` | Settings › Questions and media | live |
+| `media.video.cloud_video_input` | string | 1–64 chars of `a-z 0-9 _`, a letter first; not the audio input's name | `"video_url"` | Settings › Questions and media | live |
+| `media.video.cloud_audio_input` | string | 1–64 chars of `a-z 0-9 _`, a letter first; not the video input's name | `"audio_url"` | Settings › Questions and media | live |
+| `media.video.cloud_sync_mode` | enum | one of `bounce`, `loop`, `cut_off`, `silence`, `remap` | `"bounce"` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
+| `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
@@ -1352,8 +1359,13 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.voice.provider": "auto",
   "media.video.provider": "auto",
   "media.video.cloud_model": "",
+  "media.video.cloud_video_input": "video_url",
+  "media.video.cloud_audio_input": "audio_url",
+  "media.video.cloud_sync_mode": "bounce",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
+  "media.voice.quality": "studio",
+  "media.video.quality": "original",
   "followup.blocked_items": [],
   "child.mode_enabled": false,
   "child.min_age": 6,

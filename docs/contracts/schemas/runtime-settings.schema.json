@@ -632,6 +632,28 @@
       "pattern": "^([a-z0-9][a-z0-9._/-]*)?$",
       "default": ""
     },
+    "media.video.cloud_video_input": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "default": "video_url"
+    },
+    "media.video.cloud_audio_input": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "default": "audio_url"
+    },
+    "media.video.cloud_sync_mode": {
+      "enum": [
+        "bounce",
+        "loop",
+        "cut_off",
+        "silence",
+        "remap"
+      ],
+      "default": "bounce"
+    },
     "media.daily_cap.voice_chars": {
       "type": "integer",
       "minimum": 0,
@@ -643,6 +665,22 @@
       "minimum": 0,
       "maximum": 10000,
       "default": 20
+    },
+    "media.voice.quality": {
+      "enum": [
+        "standard",
+        "high",
+        "studio"
+      ],
+      "default": "studio"
+    },
+    "media.video.quality": {
+      "enum": [
+        "720",
+        "1080",
+        "original"
+      ],
+      "default": "original"
     },
     "followup.blocked_items": {
       "type": "array",

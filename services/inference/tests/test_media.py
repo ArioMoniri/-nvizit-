@@ -91,8 +91,19 @@ async def test_voice_is_rendered_from_the_spoken_form_and_stored_under_the_clip_
         "fingerprint": "abcdef0123456789",
         "bytes": len(MP3),
         "duration_ms": 1000,
+        "audio_sha256": sha256_bytes(MP3),
+        # The endpoint answered MP3 to a request for its lossless output: that MP3 is its own master.
+        "quality": "standard",
+        "master": {
+            "object_key": f"{SHA}.mp3",
+            "sha256": sha256_bytes(MP3),
+            "format": "mp3_44100_128",
+            "sample_rate": 44100,
+            "bitrate": 128000,
+            "bytes": len(MP3),
+        },
     }
-    assert on_prem.requests == [{"text": SPOKEN, "language": "tr", "voice": "default", "fmt": "mp3"}]
+    assert on_prem.requests == [{"text": SPOKEN, "language": "tr", "voice": "default", "fmt": "wav"}]
     assert cloud.requests == []  # the provider named is the one used: no silent switch
     assert await svc.store.get(SHA) == MP3 and await svc.store.fingerprint(SHA) == "abcdef0123456789"
     assert await svc.store.is_session(SHA) is False  # a kept clip, not a visit's
@@ -396,8 +407,11 @@ def test_render_route_renders_a_clip_through_the_on_prem_endpoint(make_client, r
         return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
     )
     client = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
-    body = {"kind": "voice", "provider": "on_prem", "text": TEXT, "language": "tr"}
+    body = {"kind": "voice", "provider": "on_prem", "text": TEXT, "language": "tr", "quality": "standard"}
     assert client.post("/internal/media/render", json=body).status_code == 401
+    # A video quality is no voice quality (owner decision 110).
+    wrong = client.post("/internal/media/render", json={**body, "quality": "1080"}, headers=AUTH)
+    assert wrong.json() == {"status": "failed", "reason": "rejected"}
     done = client.post("/internal/media/render", json=body, headers=AUTH)
     assert done.status_code == 200 and done.json()["status"] == "done" and done.json()["clip_sha256"] == SHA
     assert json.loads(route.calls[0].request.content) == {
@@ -412,7 +426,9 @@ def test_render_route_renders_a_clip_through_the_on_prem_endpoint(make_client, r
     assert client.get("/internal/media/file/picture/abc", headers=AUTH).status_code == 404
     cloud = client.post("/internal/media/render", json=body | {"provider": "cloud"}, headers=AUTH)
     assert cloud.json() == {"status": "failed", "reason": "provider_unavailable"}
-    video = client.post("/internal/media/render", json=body | {"kind": "video"}, headers=AUTH)
+    video = client.post(
+        "/internal/media/render", json=body | {"kind": "video", "quality": "original"}, headers=AUTH
+    )
     assert video.json() == {"status": "failed", "reason": "provider_unavailable"}
     other = client.post("/internal/media/render", json=body | {"language": "ru"}, headers=AUTH)
     assert other.json() == {"status": "failed", "reason": "language_unavailable"}

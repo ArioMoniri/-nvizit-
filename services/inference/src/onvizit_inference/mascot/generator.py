@@ -45,6 +45,9 @@ class MascotResult:
     duration_ms: int | None = None
     audio_track: bool = False  # the returned file still carries sound of the generator's own
     error_code: str | None = None
+    #: The provider's own download, untouched (owner decision 110: kept as the master); None when the
+    #: generator hands back only the finished file, which is then its own master.
+    original: bytes | None = None
 
 
 @runtime_checkable

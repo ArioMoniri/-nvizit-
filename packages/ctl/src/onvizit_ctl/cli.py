@@ -18,6 +18,8 @@
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
     onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
+                                         the same pack again changes nothing); media status: what is used
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
@@ -52,8 +54,10 @@ from onvizit_ctl import (
     config,
     health,
     keys,
+    lane_eval,
     libc,
     localdb,
+    media,
     ports,
     processes,
     supervisor,
@@ -286,8 +290,13 @@ def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def _verify(cfg: Bootstrap) -> verify.Result:
+    clips, manifest = media.clip_paths(cfg)
     return verify.knowledge(
-        cfg.knowledge, cfg.clips, phase=cfg.phase, prompts_dir=verify.installed_prompts_dir()
+        cfg.knowledge,
+        clips,
+        phase=cfg.phase,
+        prompts_dir=verify.installed_prompts_dir(),
+        clip_manifest=manifest if clips != cfg.clips else None,
     )
 
 
@@ -303,9 +312,41 @@ def cmd_verify(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    if args.action == "status":
+        now = media.active(cfg)
+        if now is None:
+            _say("media: none for this release (the release's own clips; text-to-speech for the rest)")
+        else:
+            _say(f"media: {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+        return 0
+    if args.file is None:
+        _warn("media import needs FILE (or - for standard input)")
+        return 2
+    try:
+        handle = sys.stdin.buffer if str(args.file) == "-" else args.file.open("rb")
+    except OSError as exc:
+        hint = "; use: onvizitctl media import - < FILE" if isinstance(exc, PermissionError) else ""
+        _warn(f"cannot read {args.file} ({type(exc).__name__}){hint}")
+        return 1
+    try:
+        with handle:
+            changed, now = media.import_pack(cfg, handle)
+    except (OSError, media.MediaError) as exc:
+        _warn(f"media import refused: {exc}")
+        return 1
+    state = "imported" if changed else "unchanged"
+    counts = f"{now.clips} clips, {now.videos} videos, {now.masters} masters"
+    _say(f"media: {state} {now.clip_manifest_sha256[:12]} ({counts})")
+    if changed:
+        _say("media: restart to use it: onvizitctl restart")
+    return 0
+
+
 def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
-    """Configuration, keys, knowledge and health in one report. The per-lane model evaluation is not
-    part of this tool yet and is reported as ``not_run``, never as passed."""
+    """Configuration, keys, knowledge and health in one report. The per-lane model evaluation needs the
+    model and minutes: it is ``onvizitctl eval --lane all`` (or ``acceptance --evals``), reported here as
+    ``not_run``, never as passed."""
     problems = keys.check(cfg)
     knowledge = _verify(cfg)
     report = health.collect(cfg)
@@ -323,7 +364,7 @@ def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
             "code": errors[0].code if errors else "verified",
         },
         {"name": "health", "status": report["status"], "code": "see_health"},
-        {"name": "lanes", "status": "not_run", "code": "no_eval_runner"},
+        {"name": "lanes", "status": "not_run", "code": "see_onvizitctl_eval"},
     ]
     status = "fail" if any(p["status"] == "fail" for p in parts) else "ok"
     if args.json:
@@ -348,7 +389,39 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn(f"acceptance: {exc}")
         return 2
     check = acceptance.api_row_check(argv_for, env)
-    return acceptance.main_output(acceptance.run(cfg, identities, check))
+    rows = acceptance.run(cfg, identities, check)
+    if args.evals:  # RB-40, optional: every model lane against its thresholds
+        try:
+            _, doc = _lane_runs(cfg, "all", None)
+            rows += [
+                acceptance.Row(f"eval {r['lane']}", r["passed"], acceptance.eval_code(r)) for r in doc["runs"]
+            ]
+        except lane_eval.EvalError as exc:
+            rows.append(acceptance.Row("eval", False, str(exc)))
+    return acceptance.main_output(rows)
+
+
+def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
+    """RB-40: one lane (or ``all``) against the inference process's model settings, stored for the panel."""
+    secrets = config.read_secrets(cfg)
+    code, doc = lane_eval.run(
+        lane, _process_env(cfg, "inference", secrets), lane_eval.evals_dir(cfg.knowledge), thresholds
+    )
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    if not lane_eval.record(argv_for, _process_env(cfg, "api", secrets), doc):
+        _warn("eval: the result was not stored for the admin panel")
+    return code, doc
+
+
+def cmd_eval(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """RB-40: the eval set of a model lane against the configured endpoint, as a pass/fail table."""
+    try:
+        code, doc = _lane_runs(cfg, args.lane, args.thresholds)
+    except lane_eval.EvalError as exc:
+        _warn(f"eval: {exc}")
+        return 2
+    _say(json.dumps(doc, indent=1, sort_keys=True) if args.json else lane_eval.table(doc).rstrip("\n"))
+    return code
 
 
 def _api_tool(cfg: Bootstrap, argv: list[str]) -> int:
@@ -533,6 +606,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
+    p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
+    p = add("media", cmd_media, "voice clips and line videos from a media pack")
+    p.add_argument("action", choices=["import", "status"])
+    p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")
+    p = add("eval", cmd_eval, "a model lane's eval set against its thresholds: a pass/fail table")
+    p.add_argument("--lane", choices=[*lane_eval.LANES, "all"], required=True)
+    p.add_argument("--thresholds", type=Path, help="another thresholds file (default: the bundle's)")
+    p.add_argument("--json", action="store_true")
     add("migrate", cmd_migrate, "apply the database migrations")
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
     p.add_argument("action", choices=["backup", "restore", "init-local", "start-local", "stop-local"])

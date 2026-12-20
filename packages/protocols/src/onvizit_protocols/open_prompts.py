@@ -17,6 +17,13 @@ a ``signoff`` record (a role, a date and the owner decision; never a person's na
 ``approved_sha256`` (exactly what was signed). A department entry is used only while its ``source_sha256``
 is still the signed opening text of its pack and every ``covers`` item is in that pack; an ask-direct item
 counts only in packs that have it. The api can switch it all off (``ONVIZIT_OPEN_PROMPTS=false``).
+
+- **Follow prompts** (``content/overlays/open_prompts_follow_tr.yaml``). Up to two more open prompts per
+  department, asked in order after the first story turn, each only while the story so far leaves one of its
+  ``covers`` items untold (:meth:`SessionEngine.follow_prompt`); then the normal questions continue. A follow
+  prompt never covers the opening item, a red flag or an item a RED rule reads (the engine passes such an
+  entry over). The file has its own gate: ``follow.enabled`` and an approved sign-off over exactly its words,
+  and a department gets follow prompts only while its first open prompt is active.
 """
 
 from __future__ import annotations
@@ -38,18 +45,27 @@ from .dsl import Ident
 from .overlay import Overlay, text_problem, text_sha256
 
 __all__ = [
+    "FOLLOW_PROMPTS_FILE",
+    "MAX_FOLLOW_PROMPTS",
     "OPEN_PROMPTS_FILE",
     "OPENING_ITEM",
     "EMPTY_OPEN_PROMPTS",
     "ActiveOpenPrompts",
+    "FollowPrompt",
+    "FollowPromptsFile",
     "OpenPromptsError",
     "OpenPromptsFile",
     "active_open_prompts",
     "approved_sha256",
+    "follow_sha256",
+    "load_follow_prompts",
     "load_open_prompts",
 ]
 
 OPEN_PROMPTS_FILE = "open_prompts_tr.yaml"
+FOLLOW_PROMPTS_FILE = "open_prompts_follow_tr.yaml"
+#: Most follow prompts after the first one (owner: up to three opening prompts per department).
+MAX_FOLLOW_PROMPTS = 2
 #: The item whose wording the open prompt replaces.
 OPENING_ITEM = "chief_complaint"
 _OPENING_KEY = f"item:{OPENING_ITEM}:text"
@@ -98,6 +114,77 @@ class DepartmentPrompt(_Strict):
         return self
 
 
+class FollowPrompt(_Strict):
+    """One follow prompt: asked while the story leaves one of ``covers`` untold. ``after_red_flags``: it
+    waits until no red-flag question is due (owner decision 111: the background prompt comes after the
+    complaint's red flags); the story is then opened again for it. ``translations``: the signed wording in
+    the other booth languages (a session in a language it lacks gets no follow prompt)."""
+
+    prompt_tr: Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    covers: Annotated[tuple[Ident, ...], Field(min_length=1)]
+    after_red_flags: bool = False
+    translations: dict[
+        Literal["en", "ar", "ru"], Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    ] = Field(default_factory=dict)
+
+    def text(self, language: str) -> str | None:
+        return self.prompt_tr if language == "tr" else self.translations.get(language)  # type: ignore[call-overload]
+
+    @field_validator("covers", mode="before")
+    @classmethod
+    def _tuple(cls, v: Any) -> Any:
+        return tuple(v) if isinstance(v, list) else v
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> Self:
+        for lang, text in {"tr": self.prompt_tr, **self.translations}.items():
+            if text_problem(text) is not None:
+                raise ValueError(f"{lang}: {text_problem(text)}")
+        if OPENING_ITEM in self.covers or len(set(self.covers)) != len(self.covers):
+            raise ValueError("a follow prompt never covers chief_complaint and names no item twice")
+        return self
+
+
+_Follows = Annotated[tuple[FollowPrompt, ...], Field(max_length=MAX_FOLLOW_PROMPTS)]
+
+
+class FollowSwitch(_Strict):
+    enabled: bool = False
+
+
+class FollowPromptsFile(_Strict):
+    """``default``: the follow prompts of every department with an active open prompt; ``departments``:
+    a department's own list instead (an empty list: none for it)."""
+
+    overlay_version: Literal[1]
+    language: Literal["tr"]
+    follow: FollowSwitch = FollowSwitch()
+    approved: bool
+    signoff: RoleSignOff | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    default: _Follows = ()
+    departments: dict[Ident, _Follows] = Field(default_factory=dict)
+
+    @field_validator("default", mode="before")
+    @classmethod
+    def _tuple(cls, v: Any) -> Any:
+        return tuple(v) if isinstance(v, list) else v
+
+    @field_validator("departments", mode="before")
+    @classmethod
+    def _tuples(cls, v: Any) -> Any:
+        return {k: tuple(x) if isinstance(x, list) else x for k, x in v.items()} if isinstance(v, dict) else v
+
+    @model_validator(mode="after")
+    def _approved_iff_signed(self) -> Self:
+        if self.approved != (self.signoff is not None and self.approved_sha256 is not None):
+            raise ValueError("approved must be true exactly when signoff and approved_sha256 are present")
+        return self
+
+    def for_department(self, code: str) -> tuple[FollowPrompt, ...]:
+        return self.departments.get(code, self.default)
+
+
 class OpenPromptsFile(_Strict):
     overlay_version: Literal[1]
     language: Literal["tr"]
@@ -132,6 +219,38 @@ def approved_sha256(doc: OpenPromptsFile) -> str:
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
+def follow_sha256(doc: FollowPromptsFile) -> str:
+    """Hash of the signed follow words: every prompt and its covers, default and per department (NFC)."""
+
+    def words(follows: tuple[FollowPrompt, ...]) -> list[dict[str, Any]]:
+        return [
+            {
+                "prompt_tr": f.prompt_tr,
+                "covers": list(f.covers),
+                "after_red_flags": f.after_red_flags,
+                "translations": dict(sorted(f.translations.items())),
+            }
+            for f in follows
+        ]
+
+    body = {
+        "default": words(doc.default),
+        "departments": {code: words(f) for code, f in sorted(doc.departments.items())},
+    }
+    canon = unicodedata.normalize("NFC", json.dumps(body, ensure_ascii=False, sort_keys=True))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def load_follow_prompts(path: Path) -> FollowPromptsFile | None:
+    """The follow-prompt file, or None when there is none. Malformed: :class:`OpenPromptsError`."""
+    if not path.is_file():
+        return None
+    try:
+        return FollowPromptsFile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    except (ValueError, yaml.YAMLError) as exc:
+        raise OpenPromptsError(f"{path.name}: {exc}") from exc
+
+
 def load_open_prompts(path: Path) -> OpenPromptsFile | None:
     """The file, or None when there is none. A malformed file raises :class:`OpenPromptsError`."""
     if not path.is_file():
@@ -153,6 +272,8 @@ class ActiveOpenPrompts:
     version: str = ""
     #: Department → the signed opening text's hash each prompt replaces.
     source: Mapping[str, str] = field(default_factory=dict, repr=False)
+    #: Department → its approved follow prompts, in order (empty unless ``follow.enabled`` and signed).
+    follow: Mapping[str, tuple[FollowPrompt, ...]] = field(default_factory=dict)
 
     def overlays(self) -> tuple[Overlay, ...]:
         """The prompts as Turkish wording overlays of the opening item's text."""
@@ -167,16 +288,32 @@ class ActiveOpenPrompts:
 EMPTY_OPEN_PROMPTS = ActiveOpenPrompts()
 
 
-def active_open_prompts(doc: OpenPromptsFile | None, packs: Iterable[CompiledPack]) -> ActiveOpenPrompts:
+def _follow_on(doc: FollowPromptsFile | None) -> bool:
+    return (
+        doc is not None
+        and doc.follow.enabled
+        and doc.approved
+        and doc.signoff is not None
+        and doc.approved_sha256 == follow_sha256(doc)
+    )
+
+
+def active_open_prompts(
+    doc: OpenPromptsFile | None,
+    packs: Iterable[CompiledPack],
+    follow: FollowPromptsFile | None = None,
+) -> ActiveOpenPrompts:
     """Nothing unless ``doc`` is approved with a sign-off and its words are exactly the signed ones; then
     the departments whose signed opening text is still ``source_sha256`` and whose covers are all in the
-    pack, and per pack the ask-direct items it has."""
+    pack, and per pack the ask-direct items it has. Follow prompts only for those departments, only when
+    ``follow`` is switched on and signed, and only the entries whose covers are all in the pack."""
     if doc is None or not doc.approved or doc.signoff is None or doc.approved_sha256 != approved_sha256(doc):
         return EMPTY_OPEN_PROMPTS
     prompts: dict[str, str] = {}
     covers: dict[str, tuple[str, ...]] = {}
     source: dict[str, str] = {}
     direct: dict[str, frozenset[str]] = {}
+    follows: dict[str, tuple[FollowPrompt, ...]] = {}
     for pack in packs:
         code = pack.department_code
         direct[code] = frozenset(i for i in doc.ask_direct if i in pack.items)
@@ -187,4 +324,11 @@ def active_open_prompts(doc: OpenPromptsFile | None, packs: Iterable[CompiledPac
         if not set(entry.covers) <= set(pack.items):
             continue
         prompts[code], covers[code], source[code] = entry.prompt_tr, entry.covers, entry.source_sha256
-    return ActiveOpenPrompts(prompts, covers, direct, doc.approved_sha256, source)
+        if follow is not None and _follow_on(follow):
+            kept = tuple(f for f in follow.for_department(code) if set(f.covers) <= set(pack.items))
+            if kept:
+                follows[code] = kept
+    version = doc.approved_sha256
+    if follows and follow is not None:
+        version = f"{version}+{follow_sha256(follow)}"
+    return ActiveOpenPrompts(prompts, covers, direct, version, source, follows)

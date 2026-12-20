@@ -6,6 +6,7 @@ Run: uv run pytest -q -o addopts="" scripts/bundle/tests/test_bundle_tools.py
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -141,8 +142,9 @@ def test_info_is_written_as_json_and_plain_lines(tmp_path: Path) -> None:
     assert "POSTGRES=none" in env
     tools.main(["info", str(tmp_path), "--version", "1.0", "--glibc", "2.28", "--schema-head", "0011",
                 "--python", "P", "--clips", "0", "--knowledge-hash", "ab",
-                "--postgres", "16.16"])  # fmt: skip
+                "--postgres", "16.16", "--clip-manifest-sha256", "c" * 64])  # fmt: skip
     assert "POSTGRES=16.16" in (tmp_path / "BUNDLE.env").read_text().splitlines()
+    assert json.loads((tmp_path / "BUNDLE.json").read_text())["clip_manifest_sha256"] == "c" * 64
 
 
 def test_the_health_summary_names_what_is_left_for_the_panel() -> None:
@@ -198,3 +200,49 @@ def test_shellcheck_is_clean() -> None:
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     assert done.returncode == 0, done.stdout
+
+
+def test_media_pack_holds_every_checked_file_and_refuses_a_changed_clip(tmp_path: Path) -> None:
+    import tarfile
+
+    from conftest import make_media_pack
+
+    pack, sha = make_media_pack(tmp_path)
+    assert pack.name == f"onvizit-media-{sha[:12]}.tar"
+    assert (pack.parent / f"{pack.name}.sha256").read_text().startswith(hashlib_sha(pack))
+    with tarfile.open(pack) as archive:
+        names = sorted(n.split("/", 1)[1] for n in archive.getnames() if "/" in n)
+        info = json.loads(archive.extractfile(f"{pack.stem}/MEDIA.json").read())
+    assert {"MEDIA.json", "SHA256SUMS", "clips-manifest.json", "line_videos.json",
+            "mascot/lines/index.json"} <= set(names)  # fmt: skip
+    assert (info["clip_manifest_sha256"], info["clips"], info["videos"], info["masters"]) == (sha, 2, 1, 2)
+    assert sum(n.startswith("masters/") and "." in n for n in names) == 2
+    # Made twice from the same files: the same bytes.
+    first = pack.read_bytes()
+    assert make_media_pack(tmp_path / "again")[0].read_bytes() == first
+
+    # A master that differs from its entry is refused, and no pack is written.
+    shutil.rmtree(tmp_path / "dist")
+    wav = next((tmp_path / "masters").glob("*.wav"))
+    good = wav.read_bytes()
+    wav.write_bytes(b"re-encoded")
+    pack_cmd = ["bash", str(tmp_path / "media-repo" / "scripts" / "bundle" / "media_pack.sh"),
+                "--clips", str(tmp_path / "clip-export"), "--masters", str(tmp_path / "masters"),
+                "--out", str(tmp_path / "dist")]  # fmt: skip
+    done = subprocess.run(pack_cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    assert done.returncode != 0 and "master" in done.stderr and not list((tmp_path / "dist").glob("*.tar"))
+    wav.write_bytes(good)
+    # A clip that changed after the export is refused too.
+    (next((tmp_path / "clip-export" / "clips").glob("*.mp3"))).write_bytes(b"changed")
+    done = subprocess.run(  # noqa: S603
+        ["bash", str(tmp_path / "media-repo" / "scripts" / "bundle" / "media_pack.sh"),  # noqa: S607
+         "--clips", str(tmp_path / "clip-export"), "--out", str(tmp_path / "dist")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode != 0 and not list((tmp_path / "dist").glob("*.tar"))
+
+
+def hashlib_sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()

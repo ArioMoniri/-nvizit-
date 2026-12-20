@@ -1,7 +1,9 @@
 """Clip build: pre-render every scripted Turkish text to an mp3 clip and record it in the manifest.
 
-Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts) plus the
-fixed booth phrases in content/phrases/ui_phrases_tr.yaml and any ``--phrases`` files. Each text is
+Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts), the
+fixed booth phrases in content/phrases/ui_phrases_tr.yaml and any ``--phrases`` files, and the signed,
+active overlay lines (RB-22 opening and follow prompts, RB-47 parent and child wordings, RB-46 fixed
+context-question lines; ``onvizit_protocols.overlay_texts``). Each text is
 normalised with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
 ``--languages en,ar,ru`` adds the translations (content/packs/i18n/<lang>/ and
 content/phrases/ui_phrases_<lang>.yaml), normalised with ``to_spoken(text, lang)`` and keyed by
@@ -13,7 +15,12 @@ and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--
 
 Manifest (content/clips/manifest.json):
 ``{sha256: {object_key, speaker, provider, voice_id, model_id, voice_settings, settings_sha, bytes,
-audio_sha256}}``; object_key is relative to the store prefix. ``speaker``/``provider`` are the clip's
+audio_sha256, master}}``; object_key is relative to the store prefix. ``master`` (owner decision 110,
+``voice/quality.py``) is the clip's master: ``{object_key, sha256, format, sample_rate, bitrate, bytes}``,
+the best audio the account allows at ``--quality`` (default ``ONVIZIT_TTS_QUALITY``: studio), kept next to
+the MP3 playback copy the booth plays (the entry's own object_key and audio_sha256); null for a clip
+rendered before masters existed. ``--upgrade`` re-renders the clips whose master is below ``--quality``
+(same text, same voice): both copies are replaced together. ``speaker``/``provider`` are the clip's
 provenance (owner decision 103, ``onvizit_protocols.voices``): every text this build renders is a line of
 the host, so its clips are Viva's (``viva``) in her cloud voice (``cloud``); Vela's phrases
 (``dialogue.VELA_PHRASES``) are left out. ``settings_sha`` is the voice
@@ -39,12 +46,15 @@ from typing import Any
 
 import httpx
 import yaml
+from onvizit_protocols import PackRegistry
 from onvizit_protocols.dialogue import VELA_PHRASES
+from onvizit_protocols.overlay_texts import signed_overlay_texts
 from onvizit_protocols.phrases import load_phrases, phrases_dir_for
 
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
 from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.voice import quality
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
 from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
@@ -92,12 +102,17 @@ def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
 
 
 def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, list[str]]:
-    """text_tr → list of source locations."""
+    """text_tr → list of source locations: the packs, the phrase files and, with content/overlays beside
+    the packs, the signed and active overlay lines (``overlay:<file>.<key>``, see
+    ``onvizit_protocols.overlay_texts``) read through the engine's own loaders and sign-off gates."""
     out: dict[str, list[str]] = {}
     files = sorted([*packs_dir.rglob("*.yaml"), *packs_dir.rglob("*.yml")]) if packs_dir.is_dir() else []
     for path in [*files, *phrase_files]:
         for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
             _walk_text_tr(doc, path.name, out)
+    if (packs_dir.parent / "overlays").is_dir():
+        for text, sources in signed_overlay_texts(PackRegistry.load(packs_dir)).items():
+            out.setdefault(text, []).extend(sources)
     return out
 
 
@@ -146,6 +161,7 @@ class Plan:
     render: list[PlanItem] = field(default_factory=list)
     present: int = 0
     stale: int = 0  # of ``render``: rendered before, with another voice fingerprint
+    upgrade: int = 0  # of ``render``: present, with a master below the quality asked for
     invalid: list[tuple[str, str]] = field(default_factory=list)  # (source, reason)
     orphans: list[str] = field(default_factory=list)
 
@@ -161,7 +177,9 @@ async def build_plan(
     voice: Voice,
     store: ClipStore,
     spoken_for: Callable[[str], SpokenFn] | None = None,
+    upgrade_to: str | None = None,
 ) -> Plan:
+    """``upgrade_to``: also re-render present clips whose master is below this quality."""
     plan = Plan()
     wanted: dict[str, PlanItem] = {}
     for key, sources in texts.items():
@@ -188,13 +206,26 @@ async def build_plan(
             and entry.get("model_id") == voice.model_id
             and entry.get("settings_sha") == voice.fingerprint
         )
-        if fresh and await store.exists(sha):
+        if fresh and await store.exists(sha) and not below(entry, upgrade_to):
             plan.present += 1
         else:
             plan.stale += bool(entry and not fresh)
+            plan.upgrade += bool(fresh)
             plan.render.append(item)
     plan.orphans = sorted(set(manifest) - set(wanted))
     return plan
+
+
+def below(entry: Mapping[str, Any] | None, wanted: str | None) -> bool:
+    """The entry's master is below quality ``wanted`` (no master counts as ``standard``)."""
+    if not entry or wanted is None:
+        return False
+    master = entry.get("master")
+    try:
+        have = quality.achieved(quality.describe(str(master["format"]))) if master else "standard"
+    except ValueError:
+        have = "standard"
+    return quality.QUALITIES.index(have) < quality.QUALITIES.index(wanted)
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
@@ -217,11 +248,28 @@ async def render(
     voice: Voice,
     manifest: dict[str, Any],
     manifest_path: Path,
+    formats: list[str] | None = None,
+    to_playback: quality.ToPlayback = quality.ffmpeg_playback,
 ) -> int:
+    """``formats``: the provider formats to ask for, best first (``quality.ladder``)."""
     done = 0
     for item in plan.render:
-        audio = await tts.synthesize(item.spoken, voice, item.language)
+        data, fmt = await tts.synthesize_best(
+            item.spoken, voice, item.language, formats or [voice.output_format]
+        )
+        described = quality.describe(fmt)
+        master = quality.Master(quality.as_file(data, described), described)
+        audio = await master.playback(to_playback)
+        old = (manifest.get(item.sha) or {}).get("master")
+        if master.is_playback:
+            master_entry = master.entry(object_key("", item.sha))
+        else:
+            key = await store.put_master(master.name(item.sha), master.data)
+            master_entry = master.entry(key[len(store.prefix) :])
         await store.put(item.sha, audio, voice.fingerprint)
+        if isinstance(old, dict) and old.get("object_key") not in (master_entry["object_key"], None):
+            if str(old["object_key"]).startswith("masters/"):
+                await store.delete_master(str(old["object_key"]))
         manifest[item.sha] = {
             # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
             "object_key": object_key("", item.sha),
@@ -234,6 +282,7 @@ async def render(
             "settings_sha": voice.fingerprint,
             "bytes": len(audio),
             "audio_sha256": sha256_bytes(audio),
+            "master": master_entry,
         }
         save_manifest(manifest_path, manifest)  # persist progress clip by clip
         done += 1
@@ -277,6 +326,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         default="",
         help="also render these translations, e.g. en,ar,ru (default: Turkish only)",
     )
+    p.add_argument(
+        "--quality",
+        choices=quality.QUALITIES,
+        default=None,
+        help="quality of each clip's master (default ONVIZIT_TTS_QUALITY); the playback copy stays MP3",
+    )
+    p.add_argument("--upgrade", action="store_true", help="re-render clips whose master is below --quality")
     p.add_argument("--openbao-path", default=os.environ.get("ONVIZIT_ELEVENLABS_OPENBAO_PATH", ""))
     return p.parse_args(argv)
 
@@ -288,6 +344,7 @@ async def run(
     spoken: SpokenFn | None = None,
     store: ClipStore | None = None,
     spoken_for: Callable[[str], SpokenFn] | None = None,
+    to_playback: quality.ToPlayback = quality.ffmpeg_playback,
 ) -> int:
     spoken = spoken or resolve_spoken()
     store = store or make_store(settings)
@@ -296,13 +353,19 @@ async def run(
     languages = [c.strip() for c in getattr(args, "languages", "").split(",") if c.strip()]
     texts |= collect_localized(args.packs, languages)
     manifest = load_manifest(args.manifest)
-    plan = await build_plan(texts, spoken, manifest, voice, store, spoken_for)
+    wanted = getattr(args, "quality", None) or settings.tts_quality
+    formats = quality.ladder(wanted, quality.parse_formats(settings.tts_quality_formats))
+    upgrade_to = wanted if getattr(args, "upgrade", False) else None
+    plan = await build_plan(texts, spoken, manifest, voice, store, spoken_for, upgrade_to)
     print(
         f"texts: {len(texts)}  present: {plan.present}  "
         f"to render: {len(plan.render)}  orphans: {len(plan.orphans)}"
     )
     print(f"voice: {voice.voice_id}  model: {voice.model_id}  seed: {voice.seed}")
     print(f"voice settings: {json.dumps(voice.settings.as_json())}  fingerprint: {voice.fingerprint}")
+    print(f"master quality: {wanted} ({', '.join(formats)})")
+    if plan.upgrade:
+        print(f"to re-render at a higher quality (same text and voice): {plan.upgrade}")
     if plan.stale:
         print(f"stale (rendered with other voice settings, to re-render): {plan.stale}")
     print(f"characters to send to ElevenLabs: {plan.characters}")
@@ -336,7 +399,7 @@ async def run(
             )
         tts = ElevenLabsTts(client, settings.elevenlabs_base_url, key)
         try:
-            count = await render(plan, tts, store, voice, manifest, args.manifest)
+            count = await render(plan, tts, store, voice, manifest, args.manifest, formats, to_playback)
         except TtsError as exc:
             print(f"render stopped: {exc.code} (progress saved to manifest)", file=sys.stderr)
             return 5

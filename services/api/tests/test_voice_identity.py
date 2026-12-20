@@ -7,8 +7,10 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.voices import Pin, Voice
 from sqlalchemy import select
@@ -16,8 +18,10 @@ from sqlalchemy import select
 from onvizit_api import voice_identity
 from onvizit_api.consent import AI_CROSS_BORDER, HEALTH_DATA
 from onvizit_api.models import Event
-from tests.conftest import client_for
-from tests.flows import to_questions
+from tests.conftest import client_for, make_settings
+from tests.flows import give_consent, start, to_questions
+from tests.stubs import network
+from tests.test_narrative_first import safe_value
 
 VIVA = {"speaker": "viva", "provider": "cloud", "voice_id": "v1", "settings_sha": "f1"}
 
@@ -121,3 +125,101 @@ def test_dialogue_lines_take_their_speaker_from_the_single_rule(tmp_path):
     assert said.speaker == "vela" and url is None, "no clip of hers: Vela, live"
     assert voice_identity.utterance_audio("s", None) == {"kind": "live", "url": "/api/v1/sessions/s/tts"}
     assert voice_identity.utterance_audio("s", url or "/c.mp3") == {"kind": "clip", "url": "/c.mp3"}
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+async def overlay_app(db_url, tmp_path, issuer, inference):
+    """The real engine and packs (with their signed overlays) and a clip manifest holding Viva's clips of
+    the dahiliye opening prompt (RB-22) and of the follow prompts (decision 111)."""
+    from onvizit_protocols import PackRegistry, SessionEngine
+
+    from onvizit_api import static_speech
+    from onvizit_api.app import create_app
+
+    static_speech._texts.cache_clear()  # read with the shipped follow prompts on (the mark below)
+    registry = PackRegistry.load(ROOT / "content" / "packs")
+    opening = registry.open_prompts.prompts["dahiliye"]
+    follows = [f.prompt_tr for f in registry.open_prompts.follow["dahiliye"]]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({clip_sha256(normalise_clip_text(t)): VIVA for t in [opening, *follows]}))
+    net = network(issuer, inference)
+    app = create_app(
+        make_settings(
+            db_url,
+            tmp_path,
+            packs_dir=str(ROOT / "content" / "packs"),
+            clips_manifest=str(manifest),
+            decision_model=False,
+        ),
+        engine=SessionEngine(registry),
+        registry=registry,
+        http_client=net,
+        telemetry=False,
+    )
+    app.state.overlay_texts = (opening, follows)
+    yield app
+    static_speech._texts.cache_clear()
+    await app.state.services.db_engine.dispose()
+    await net.aclose()
+
+
+@pytest.mark.integration
+@pytest.mark.follow_prompts_on
+async def test_an_opening_prompt_with_a_clip_is_vivas_clip(overlay_app, staff_headers):
+    """The signed opening prompt replaces the opening question's words, so its clip key is the overlay's:
+    with Viva's clip of it in the manifest the booth plays that clip as Viva's."""
+    opening, _ = overlay_app.state.overlay_texts
+    sha = clip_sha256(normalise_clip_text(opening))
+    async with client_for(overlay_app) as client:
+        sid = await start(client, staff_headers, booked_department="dahiliye")
+        await give_consent(client, sid, [HEALTH_DATA])
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/narrative", json={"source": "typed", "done": True})
+        ).json()
+        asked = []
+        while (
+            state["screen"] in ("question", "narrative")
+            and (state["question"] or {}).get("item_id") != "chief_complaint"
+        ):
+            if state["screen"] == "narrative":  # the story opened again for a follow prompt: nothing to add
+                narrative = {"source": "typed", "done": True}
+                state = (await client.post(f"/api/v1/sessions/{sid}/narrative", json=narrative)).json()
+                continue
+            q = state["question"]
+            asked.append(q["item_id"])
+            assert len(asked) < 80
+            body = {
+                "item_id": q["item_id"],
+                "value": safe_value(q),
+                "mode": "typed",
+                "client_ts": f"o{len(asked)}",
+            }
+            state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+        question = state["question"]
+        assert question, (state["screen"], asked)
+        assert question["item_id"] == "chief_complaint" and question["text_tr"] == opening
+        assert question["clip_sha256"] == sha
+        assert question["clip_url"] == f"/api/v1/clips/{sha}.mp3" and question["speaker"] == "viva"
+
+
+@pytest.mark.integration
+@pytest.mark.follow_prompts_on
+async def test_a_follow_prompt_with_a_clip_is_spoken_as_vivas_clip_without_ai_consent(
+    overlay_app, staff_headers
+):
+    """The follow prompts are signed static lines: spoken from Viva's clip by its text hash, also without
+    the AI / cross-border consent (nothing of the patient is in them)."""
+    _, follows = overlay_app.state.overlay_texts
+    async with client_for(overlay_app) as client:
+        sid = await start(client, staff_headers, booked_department="dahiliye")
+        await give_consent(client, sid, [HEALTH_DATA])
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+        for text in follows:
+            sha = clip_sha256(normalise_clip_text(text))
+            r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text})
+            assert r.status_code == 200, r.text
+            assert r.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3", "speaker": "viva"}

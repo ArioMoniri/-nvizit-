@@ -8,20 +8,24 @@ department forms) is entered later in the admin panel, not here.
 
 ## The move in five commands
 
+The bundle is built by CI (`.github/workflows/bundle.yml`): download `onvizit-<v>-linux-x86_64.run` and its
+`.sha256` from the GitHub Release of tag `v<v>`, or from the `bundle` workflow run of a main commit (artifact
+`onvizit-<version>`, kept 90 days). Voices and videos come separately, as the media pack
+`onvizit-media-<sha>.tar` and its `.sha256` (see *Voices and videos*).
 On a computer that can reach the server (`<server>` is its address, `<v>` the version):
 
 ```sh
-# 1. copy the bundle and its checksum
-scp onvizit-<v>-linux-x86_64.run onvizit-<v>-linux-x86_64.run.sha256 <operator>@<server>:/var/tmp/
+# 1. copy the bundle, the media pack and their checksums
+scp onvizit-<v>-linux-x86_64.run* onvizit-media-<sha>.tar* <operator>@<server>:/var/tmp/
 ```
 
 On the server:
 
 ```sh
-# 2. check the copy
-cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256
-# 3. install: answers two questions (database, first admin) and prints the two links
-sudo sh onvizit-<v>-linux-x86_64.run
+# 2. check the copies
+cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256 onvizit-media-<sha>.tar.sha256
+# 3. install with the bundled PostgreSQL and the media pack; asks for the first admin, prints the two links
+sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-<sha>.tar
 ```
 
 In a browser:
@@ -29,10 +33,13 @@ In a browser:
 4. **Sign in.** Open the *Yönetim paneli* link the installer printed. Use the work alias and the one-time
    password the installer showed once; the panel then asks for a new password and shows a QR code for an
    authenticator app.
-5. **Upload the department forms.** In the admin panel, add each department's examination form. The panel
-   parses it into a field map and makes the department's voice and video clips. Then open *Ayarlar* and
-   enter the speech-to-text, text-to-speech, appointment and model addresses and keys, and the ElevenLabs
-   and Higgsfield keys, as they become available.
+5. **Addresses, forms, test patients.** In *Ayarlar*, enter each service's address and key (speech-to-text,
+   text-to-speech, appointment service, model), press *Bağlantıyı dene*, then *Bunu kullan*. Add each
+   department's examination form and the ICD-10 / ICD-11 lists. Add the test patients on *Test hastaları*
+   and run `sudo onvizitctl acceptance` (see *Acceptance*).
+
+**After any container restart** run `/opt/onvizit/bin/onvizitctl boot` (owner decision 109; see *Container
+without systemd*).
 
 Until step 5 is complete the pod runs in the *commissioning* phase: `onvizitctl health` reports each
 service that is not entered yet as `not configured` (or `stand_in`) and still exits 0.
@@ -72,7 +79,8 @@ sudo onvizitctl admin create-first --username yonetici-1
 Other options: `--prefix` (default `/opt/onvizit`), `--service-user` (default `onvizit`, created when
 missing), `--service-manager auto|systemd|none`, `--scheme https|http`, `--public-host`, `--booth-port`,
 `--admin-port`, `--tls-cert FILE --tls-key FILE` (the hospital's certificate), `--verify-key`,
-`--health-timeout`, `--boot-hook cron|none` (see *Container without systemd*).
+`--health-timeout`, `--boot-hook cron|none` (see *Container without systemd*), `--media FILE` (see *Voices
+and videos*).
 `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
 The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
 with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
@@ -120,7 +128,7 @@ not restarted.
 | `/opt/onvizit/<v>/` | one release: `runtime/` (Python), `postgres/` (PostgreSQL 16), `venv/`, `web/`, `knowledge/`, `media/`, `installer/`, `install.sh` |
 | `/opt/onvizit/current`, `previous` | links to the running and the previous release |
 | `/opt/onvizit/etc/` | `onvizit.toml`, `secrets.env`, `keys/`, `tls/`, `postgres-superuser.secret` with `--local-db` (owned by the service account, 0700) |
-| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database) |
+| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database), `media/` (the imported media pack) |
 | `/opt/onvizit/bin/onvizitctl` | the command for this machine (also linked as `/usr/local/bin/onvizitctl`) |
 
 ## Upgrade and rollback
@@ -140,7 +148,9 @@ back. Releases older than the previous one are removed.
 sudo /opt/onvizit/current/install.sh --rollback
 ```
 
-switches back to the previous release. When the upgrade had migrated the database, the rollback refuses
+switches back to the previous release. An imported media pack is kept across both; it is used while it
+fits the running release's clip manifest, so an upgrade to a version with another manifest takes
+`--media <its pack>` too (until then the booth speaks those lines through the text-to-speech service). When the upgrade had migrated the database, the rollback refuses
 and names the dump to restore first (`onvizitctl stop; onvizitctl db restore var/backups/pre-<new>.dump --yes`),
 because the older code expects the older schema. Upgrade and rollback never touch `var/pgdata`.
 
@@ -155,6 +165,46 @@ sudo /opt/onvizit/current/install.sh --uninstall --purge --purge    # also keys,
 The hospital's database is never dropped by the installer; it prints the two SQL statements for a
 database administrator. The bundled database's data stays unless `--purge-data` (or the double `--purge`)
 is given. The `@reboot` line is removed. The service account is kept.
+
+## Voices and videos (media pack)
+
+The voice clips and the lip-synced line videos are not in git, so the CI bundle carries none. The media pack
+adds them to an installed pod, without a reinstall:
+
+```sh
+sudo sh onvizit-<v>-linux-x86_64.run --media onvizit-media-<sha>.tar   # with the installed version's bundle
+sudo onvizitctl media import - < onvizit-media-<sha>.tar && sudo onvizitctl restart   # without it
+onvizitctl media status                                                  # what the booth uses
+```
+
+Every file is checked against the pack's `SHA256SUMS`, every clip against the signed clip manifest and every
+video against its index and the voice it was lip-synced to; the pack must be for the clip manifest the
+installed release was built from (`clip_manifest_sha256` in `BUNDLE.json`). It replaces `var/media` in one
+step; the same pack again changes nothing, and a refused pack leaves the media in place untouched.
+
+**Making the pack from the current cloud server** (once per clip manifest; `<pack>` names below are examples):
+
+```sh
+# on the cloud server: the inference container's clip folder (compose service `inference`; `docker ps` shows the name)
+docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar
+# on the build machine (this checkout), after copying clip-store.tar there
+mkdir clip-store && tar -C clip-store -xf clip-store.tar
+python3 scripts/bundle/collect_clips.py export --clips clip-store \
+  --manifest content/clips/manifest.json --out clip-export
+scripts/bundle/media_pack.sh --clips clip-export --videos /path/to/lipsync    # -> dist/onvizit-media-<sha>.tar
+```
+
+**Masters (owner decision 110).** Media is kept at high quality: every clip or video whose manifest or index
+entry names an original master (`"master": {"object_key": "<file>", "sha256": "<hex>"}`, the highest-quality
+file the provider returned) travels in the pack beside its playback copy, under `masters/clips/` and
+`masters/videos/`, and `media import` restores both into `var/media`, each checked by hash. `--masters DIR`
+names the folder that holds them (default: `clip-export/masters`); a named master that is missing or differs
+stops the build. Size: the playback copies alone are tens of MB (about 700 short MP3 clips and ~40 short
+silent videos); with masters (lossless audio, full-resolution video) expect several times that, roughly a few
+hundred MB to a few GB; the server needs twice the pack's size free in `/opt/onvizit/var` while importing.
+
+`--videos` is the lip-sync render folder (`<text sha>.mp4`; when it is on the cloud server, copy it with `tar`
+the same way). Left out, the pack carries clips only and the stage plays its generic speaking loop.
 
 ## Bundled database (no PostgreSQL on the server)
 
@@ -292,14 +342,18 @@ something else.
 | `runtime/` | CPython 3.12 from python-build-standalone (relocatable; licence in `runtime/NOTICE` and `lib/python3.12/LICENSE.txt`). A bundle built with `--python-runtime none` has none and needs `python3.12` on the server (`--python`) |
 | `web/patient`, `web/admin` | the two static exports, served by the gateways |
 | `knowledge/` | signed packs, clip manifest, lexicons, ICD tables with their licence and source files, prompt index, eval datasets; `KNOWLEDGE.json` lists every file with its hash |
-| `media/clips/` | the voice clips named in the clip manifest (empty in a `--no-clips` bundle, whose manifest is empty too) |
+| `media/clips/` | the voice clips named in the clip manifest (empty in a `--no-clips` bundle such as the CI one, whose manifest is empty too; the media pack brings them) |
 | `config/onvizit.example.toml`, `install.sh`, `installer/` | the installer and the bootstrap template |
-| `BUNDLE.json`, `BUNDLE.env`, `SHA256SUMS` | version, minimum glibc, Python, schema head, clip count, knowledge hash; checksums of every file |
+| `BUNDLE.json`, `BUNDLE.env`, `SHA256SUMS` | version, minimum glibc, Python, schema head, clip count, knowledge hash, the clip manifest and video index a media pack must match; checksums of every file |
 
 Never in a bundle: secrets, keys, certificates, hospital data, model weights, the raw examination form.
 The build fails when its forbidden-content scan finds any of them.
 
 ## Building a bundle (build machine, with network)
+
+CI does this on every push to main, on `v*` tags (with a GitHub Release) and by hand
+(`.github/workflows/bundle.yml`): `build_bundle.sh --no-clips`, then a smoke install of the `.run` as root
+(install, health, uninstall). By hand, for a bundle that carries the clips and videos itself:
 
 ```sh
 uv sync --all-packages && pnpm install --frozen-lockfile

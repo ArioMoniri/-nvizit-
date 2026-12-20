@@ -178,6 +178,9 @@ def load_settings(panel: str | None = None, env: Mapping[str, str] | None = None
     for url in mounts:
         if not url.startswith("/") or len(url) < 2:
             raise ConfigError(f"gateway.{panel}.mounts: each address looks like /media/mascot")
+    if env.get("ONVIZIT_GATEWAY_MASCOT_DIR") and "/media/mascot" in mounts:
+        # An imported media pack (onvizitctl media import) that fits the release: its line videos win.
+        mounts["/media/mascot"] = located(env["ONVIZIT_GATEWAY_MASCOT_DIR"])
     return GatewaySettings(
         panel=panel,  # type: ignore[arg-type]
         scheme=scheme,  # type: ignore[arg-type]

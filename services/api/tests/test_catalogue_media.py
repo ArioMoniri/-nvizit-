@@ -56,6 +56,10 @@ class FakeBackend:
     expressions: list[str] = field(default_factory=list)
     #: What the providers say is left (owner decision 106); None: not exposed.
     balance: dict[str, Any] = field(default_factory=lambda: {"voice_characters": None, "video_credits": None})
+    qualities: list[str | None] = field(default_factory=list)
+    #: Which take of a voice the next render is (a new take: new audio), and each text's current audio.
+    take: int = 1
+    audio: dict[str, str] = field(default_factory=dict)
 
     async def providers(self) -> ProviderStatus:
         return self.status
@@ -64,13 +68,26 @@ class FakeBackend:
         return dict(self.balance)
 
     async def render(
-        self, kind: str, provider: str, *, text: str, language: str, expression: str
+        self,
+        kind: str,
+        provider: str,
+        *,
+        text: str,
+        language: str,
+        expression: str,
+        quality: str | None = None,
     ) -> Rendered:
         self.calls.append((kind, provider, text, language))
         self.expressions.append(expression)
+        self.qualities.append(quality)
         if text in self.fail:
             return Rendered.failed(self.fail[text])
-        return Rendered(True, None, "0123456789abcdef", 2048, 1500)
+        # Owner decision 110: the quality reached, the master and the audio hash, as the service answers.
+        audio = f"{self.take:064x}" if kind == "voice" else self.audio.get(text, "a" * 64)
+        if kind == "voice":
+            self.audio[text] = audio
+        master = {"object_key": f"masters/{kind}.wav", "sha256": "b" * 64, "format": quality, "bytes": 9}
+        return Rendered(True, None, "0123456789abcdef", 2048, 1500, quality, master, audio)
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         return self.files.get((kind, clip_sha256))
@@ -651,3 +668,107 @@ async def test_the_banner_counts_missing_voices_and_videos_with_the_quote_and_th
         body = (await operator.get(f"{BASE}/media/missing")).json()
         assert body["balance"] == {"voice_characters": 10, "video_credits": 1_000_000.0}
         assert body["affordable"] == {"voice": False, "video": True}
+
+
+# --- quality (owner decision 110) -------------------------------------------------------------------------
+
+
+def test_the_quality_reached_the_master_and_the_audio_hash_are_read_closed():
+    master = {"object_key": "masters/x.wav", "sha256": "b" * 64, "format": "pcm_44100", "sample_rate": 44100}
+    done = media.parse_rendered(
+        {
+            "status": "done",
+            "fingerprint": "ab12",
+            "bytes": 10,
+            "quality": "studio",
+            "master": {**master, "note": "dropped"},
+            "audio_sha256": "c" * 64,
+        }
+    )
+    assert (done.quality, done.audio_sha256) == ("studio", "c" * 64)
+    assert done.master == {**master, "bitrate": None, "bytes": None}
+    odd = media.parse_rendered(
+        {"status": "done", "fingerprint": "ab12", "bytes": 10, "quality": "8k", "master": {"sha256": "x"}}
+    )
+    assert (odd.quality, odd.master, odd.audio_sha256) == (None, None, None)
+    assert media.below("voice", None, "high") and not media.below("voice", "studio", "high")
+    assert media.below("video", "720", "original") and not media.below("video", "1080", "1080")
+
+
+async def test_a_line_is_regenerated_at_a_higher_quality_and_its_video_is_flagged_for_redo(pod):
+    app, clock = pod
+    question = first_question(app)
+    key = f"item:{question['item_id']}:text"
+    operator, oh = await signed_in(app, clock, "operator-q", "platform_operator")
+    async with aclosing(operator):
+        await set_setting(operator, oh, "media.voice.quality", "standard")
+        assert code_of(await ask_quote(operator, oh, keys=[key], upgrade=True)) == (422, "nothing_to_render")
+        await run(app, operator, oh, (await ask_quote(operator, oh, keys=[key])).json()["confirm_token"])
+        backend(app).status = ProviderStatus(voice_cloud=True, video_on_prem=True)
+        video = (await ask_quote(operator, oh, kind="video", keys=[key])).json()
+        assert video["quality"] == "original"  # the default: the provider's own download
+        await run(app, operator, oh, video["confirm_token"])
+        entry = text_of(await detail(operator, question["item_id"]), key)
+        assert entry["voice"]["quality"] == "standard" and entry["video"]["state"] == "lip_sync"
+        assert entry["voice"]["master"]["object_key"] == "masters/voice.wav"
+        # At the same quality there is nothing to upgrade; at a higher one the line is quoted first.
+        assert code_of(await ask_quote(operator, oh, keys=[key], upgrade=True)) == (422, "nothing_to_render")
+        await set_setting(operator, oh, "media.voice.quality", "studio")
+        up = (await ask_quote(operator, oh, keys=[key], upgrade=True)).json()
+        assert (up["upgrade"], up["quality"], up["item_count"], up["other_speaker"]) == (True, "studio", 1, 0)
+        assert up["characters"] > 0 and up["confirm_token"]
+        # A quote is for the quality it names: changed in between, it must be asked again.
+        await set_setting(operator, oh, "media.voice.quality", "high")
+        r = await operator.post(
+            f"{BASE}/media/regenerate", json={"confirm_token": up["confirm_token"]}, headers=oh
+        )
+        assert code_of(r) == (409, "quote_outdated")
+        await set_setting(operator, oh, "media.voice.quality", "studio")
+        up = (await ask_quote(operator, oh, keys=[key], upgrade=True)).json()
+        backend(app).take = 2  # a new take: new audio, so the lip-sync video no longer matches
+        job = await run(app, operator, oh, up["confirm_token"])
+        assert (job["status"], job["quality"], job["upgrade"]) == ("done", "studio", True)
+        assert backend(app).qualities[-1] == "studio"
+        assert backend(app).calls[-1] == (
+            "voice",
+            "cloud",
+            question["text_tr"],
+            "tr",
+        )  # same text, same voice
+        entry = text_of(await detail(operator, question["item_id"]), key)
+        assert (entry["voice"]["quality"], entry["voice"]["speaker"]) == ("studio", "viva")
+        assert entry["video"]["state"] == "redo"
+        missing = (await operator.get(f"{BASE}/media/missing")).json()
+        assert missing["video_redo"] == 1
+        assert next(r for r in missing["departments"] if r["department"] == DEPT)["video_redo"] == 1
+        redo = (await ask_quote(operator, oh, kind="video", keys=[key], stale_only=True)).json()
+        assert redo["item_count"] == 1
+        # A voice keeps its speaker: with only the pod's voice connected, Viva's clip is not re-rendered.
+        await set_setting(operator, oh, "media.voice.quality", "studio")
+        backend(app).status = ON_PREM_ONLY
+        await set_setting(operator, oh, "media.voice.quality", "standard")
+        assert code_of(await ask_quote(operator, oh, keys=[key], upgrade=True)) == (422, "nothing_to_render")
+
+
+async def test_every_department_can_be_upgraded_at_once_and_only_with_upgrade(pod):
+    app, clock = pod
+    question = first_question(app)
+    operator, oh = await signed_in(app, clock, "operator-all", "platform_operator")
+    async with aclosing(operator):
+        await set_setting(operator, oh, "media.voice.quality", "standard")
+        made = await ask_quote(operator, oh, keys=[f"item:{question['item_id']}:text"])
+        await run(app, operator, oh, made.json()["confirm_token"])
+        await set_setting(operator, oh, "media.voice.quality", "studio")
+        body = {"kind": "voice", "language": "tr", "stale_only": True}
+        assert code_of(await operator.post(f"{BASE}/media/quote", json=body, headers=oh)) == (
+            422,
+            "scope_required",
+        )
+        # Every department: the clip made at standard (and any shipped clip without a master) is below.
+        r = await operator.post(
+            f"{BASE}/media/quote", json={**body, "stale_only": False, "upgrade": True}, headers=oh
+        )
+        quote = r.json()
+        assert r.status_code == 200, r.text
+        assert quote["upgrade"] and quote["quality"] == "studio" and quote["item_count"] >= 1
+        assert quote["item_count"] <= media.MAX_ITEMS and quote["more"] >= 0

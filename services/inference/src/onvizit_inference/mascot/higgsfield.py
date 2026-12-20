@@ -13,16 +13,21 @@ What the provider's public documentation states, and this adapter follows:
   ``queued``, ``in_progress``, ``completed``, ``failed``, ``nsfw``, ``canceled`` and, when completed,
   ``video.url``.
 
-What it does not state: the model path of a lip-sync model and its input names. The model path is the
-setting ``media.video.cloud_model``; while it is empty (the default) the provider is off. The inputs are
-sent as ``video_url`` (the silent speaking plate) and ``audio_url`` (the approved clip), the names the
-documentation gives for media inputs. A generator never gets text.
+What it does not state: the REST path of a lip-sync model and its input names. The lip-syncs made so far
+used ``sync_so`` ("Sync Lipsync 3", owner decision 112): inputs ``input_video`` and ``input_audio``,
+``sync_mode`` one of bounce, loop, cut_off, silence, remap (bounce by default). Every unknown is a live
+setting of the admin panel (:data:`CLOUD_DEFAULTS`): the model path ``media.video.cloud_model`` (empty, the
+default: the provider is off), the input names ``media.video.cloud_video_input`` / ``cloud_audio_input``
+(``video_url`` / ``audio_url``, the names the documentation gives for media inputs) and
+``media.video.cloud_sync_mode``. A generator never gets text. "Bağlantıyı dene" (:meth:`health`) spends
+nothing: a status read checks the key and, while the path is empty, answers ``model_unknown``.
 
 The upload and the result live on hosts the provider names in its answers (storage and delivery); each one
 is admitted to the egress allow-list when the provider names it, over HTTPS only. The video that comes back
-carries the clip's sound; it is removed, and the last frame held 300 ms (the tail the checks expect),
-with ffmpeg, which the pod has for the clip build. Errors are closed codes; no body, key or address is
-logged or returned.
+carries the clip's sound; it is removed, the last frame held 300 ms (the tail the checks expect) and the
+picture scaled to the booth's width (720 px, never up), with ffmpeg, which the pod has for the clip build.
+The download itself is handed back untouched as the master (owner decision 110). Errors are closed
+codes; no body, key or address is logged or returned.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ import json
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -48,8 +53,19 @@ BASE_URL = "https://api.higgsfield.ai"
 #: Credits one lip-synced line costs (measured on the approved lines, owner decision 93).
 CREDITS_PER_LINE = 18.48
 TAIL_S = 0.3
+#: The booth plays line videos at this width (the playback copy; the master keeps the provider's size).
+PLAYBACK_WIDTH = 720
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _MODEL = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
+_INPUT = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+SYNC_MODES = ("bounce", "loop", "cut_off", "silence", "remap")
+#: The admin panel's live settings of this provider and their defaults (owner decision 112).
+CLOUD_DEFAULTS = {
+    "media.video.cloud_model": "",
+    "media.video.cloud_video_input": "video_url",
+    "media.video.cloud_audio_input": "audio_url",
+    "media.video.cloud_sync_mode": "bounce",
+}
 _RUNNING = {"queued": "queued", "in_progress": "running"}
 _FAILED = {"failed": "generator_failed", "nsfw": "rejected", "canceled": "generator_failed"}
 
@@ -92,7 +108,7 @@ class Ffmpeg:
             src.write_bytes(mp4)
             await self._run(
                 "ffmpeg", "-v", "error", "-y", "-i", str(src), "-an",
-                "-vf", f"tpad=stop_mode=clone:stop_duration={TAIL_S}",
+                "-vf", f"scale='min({PLAYBACK_WIDTH},iw)':-2,tpad=stop_mode=clone:stop_duration={TAIL_S}",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst),
             )  # fmt: skip
             probe = await self._run(
@@ -120,7 +136,7 @@ class HiggsfieldLipSync:
         policy: EgressPolicy,
         *,
         api_key: KeyRef,
-        model: Callable[[], str],
+        settings: Mapping[str, Any],
         base_url: str = BASE_URL,
         tool: MediaTool | None = None,
         tool_available: Callable[[], bool] | None = None,
@@ -129,17 +145,36 @@ class HiggsfieldLipSync:
         self._client = client
         self._policy = policy
         self._key = api_key
-        self._model = model
+        #: The live settings (:data:`CLOUD_DEFAULTS` keys), changed in the admin panel with no restart.
+        self._settings = settings
         self._base = base_url.rstrip("/")
         self._tool = tool or Ffmpeg()
         # Looked up when asked, not bound at import, so the check follows the tool as installed now.
         self._tool_available = tool_available or (lambda: Ffmpeg.available())
         self._timeout_s = timeout_s
 
+    def _setting(self, name: str) -> str:
+        value = self._settings.get(name)
+        return value if isinstance(value, str) else CLOUD_DEFAULTS[name]
+
     @property
     def model(self) -> str:
-        value = self._model()
-        return value if _MODEL.match(value or "") and ".." not in value else ""
+        value = self._setting("media.video.cloud_model")
+        return value if _MODEL.match(value) and ".." not in value else ""
+
+    def _inputs(self, video_url: str, audio_url: str) -> dict[str, str]:
+        names = []
+        for kind in ("video", "audio"):
+            name = self._setting(f"media.video.cloud_{kind}_input")
+            names.append(name if _INPUT.match(name) else CLOUD_DEFAULTS[f"media.video.cloud_{kind}_input"])
+        if names[0] == names[1]:
+            raise GeneratorError("unreachable")  # the panel refuses this; never send one input twice
+        mode = self._setting("media.video.cloud_sync_mode")
+        return {
+            names[0]: video_url,
+            names[1]: audio_url,
+            "sync_mode": mode if mode in SYNC_MODES else "bounce",
+        }
 
     @property
     def has_key(self) -> bool:
@@ -221,7 +256,7 @@ class HiggsfieldLipSync:
             await self._call(
                 "POST",
                 f"{self._base}/{model}",
-                json={"video_url": video_url, "audio_url": audio_url},
+                json=self._inputs(video_url, audio_url),
                 headers={**self._headers(), "Idempotency-Key": job.video_key[:64]},
             )
         )
@@ -252,11 +287,14 @@ class HiggsfieldLipSync:
             data, duration_ms = await self._tool.finish(got.content)
         except GeneratorError as exc:
             return MascotResult("failed", error_code=exc.code)
-        return MascotResult("done", video=data, duration_ms=duration_ms, audio_track=False)
+        return MascotResult(
+            "done", video=data, duration_ms=duration_ms, audio_track=False, original=got.content
+        )
 
     async def health(self) -> tuple[bool, str | None]:
-        """A status read of a request id that does not exist: refused key → ``unauthorized``; any other
-        answer → reached with an accepted key. Nothing is generated or spent."""
+        """ "Bağlantıyı dene": a status read of a request id that does not exist. Refused key →
+        ``unauthorized``; any other answer → reached with an accepted key, then ``model_unknown`` while the
+        model path is not set. Nothing is submitted, generated or spent."""
         if not self.has_key:
             return False, "not_configured"
         try:
@@ -274,5 +312,5 @@ class HiggsfieldLipSync:
         if resp.status_code >= 500:
             return False, "http_5xx"
         if not self.model:
-            return False, "not_configured"
+            return False, "model_unknown"
         return True, None

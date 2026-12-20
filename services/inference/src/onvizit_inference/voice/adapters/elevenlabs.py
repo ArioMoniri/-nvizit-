@@ -24,7 +24,7 @@ import base64
 import contextlib
 import json
 import math
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlencode
@@ -37,6 +37,7 @@ from onvizit_inference.config import TTS_SEED_MAX, TTS_SPEED_MAX, TTS_SPEED_MIN,
 from onvizit_inference.egress import EgressPolicy
 from onvizit_inference.hashing import sha256_json
 from onvizit_inference.provider_keys import KeyRef, key_value
+from onvizit_inference.voice import quality
 from onvizit_inference.voice.adapters.base import (
     SAMPLE_RATE,
     AdapterError,
@@ -149,7 +150,12 @@ class ElevenLabsTts:
     def has_key(self) -> bool:
         return bool(key_value(self._key))
 
-    async def synthesize(self, text: str, voice: Voice, language: str = "tr") -> bytes:
+    async def synthesize(
+        self, text: str, voice: Voice, language: str = "tr", *, output_format: str = ""
+    ) -> bytes:
+        """``output_format`` overrides the voice's (a master at a higher quality, owner decision 110); it
+        is not part of the voice fingerprint, which names the playback copy."""
+        fmt = output_format or voice.output_format
         key = key_value(self._key)
         if not key:
             raise TtsError("no_api_key")
@@ -165,9 +171,9 @@ class ElevenLabsTts:
         try:
             resp = await self._client.post(
                 f"{self._base}/v1/text-to-speech/{voice.voice_id}",
-                params={"output_format": voice.output_format},
+                params={"output_format": fmt},
                 json=body,
-                headers={"xi-api-key": key, "accept": "audio/mpeg"},
+                headers={"xi-api-key": key, "accept": "audio/mpeg" if fmt.startswith("mp3") else "audio/*"},
                 timeout=30.0,
             )
         except httpx.HTTPError as exc:
@@ -177,6 +183,22 @@ class ElevenLabsTts:
         if not resp.headers.get("content-type", "").startswith("audio/") or not resp.content:
             raise TtsError("not_audio")
         return resp.content
+
+    async def synthesize_best(
+        self, text: str, voice: Voice, language: str, formats: Sequence[str]
+    ) -> tuple[bytes, str]:
+        """(audio, format) in the first of ``formats`` the account allows (best first). A format the
+        provider refuses (400, 403, 422: no charge) steps down to the next; any other error stops."""
+        for i, fmt in enumerate(formats):
+            try:
+                return await self.synthesize(text, voice, language, output_format=fmt), fmt
+            except TtsError as exc:
+                if i == len(formats) - 1 or exc.code not in _FORMAT_REFUSED:
+                    raise
+        raise TtsError("no_format")
+
+
+_FORMAT_REFUSED = frozenset({"http_400", "http_403", "http_422"})
 
 
 def closed_code(code: str) -> str:
@@ -198,9 +220,16 @@ class ElevenLabsTtsAdapter:
 
     name = "elevenlabs"
 
-    def __init__(self, tts: ElevenLabsTts, voice: Callable[[], Voice]) -> None:
+    def __init__(
+        self,
+        tts: ElevenLabsTts,
+        voice: Callable[[], Voice],
+        formats: Callable[[], Mapping[str, str]] | None = None,
+    ) -> None:
         self._tts = tts
         self._voice = voice
+        #: quality → provider output format (``voice/quality.py``), read when asked.
+        self._formats = formats or (lambda: quality.parse_formats(quality.DEFAULT_FORMATS))
 
     async def synthesize(self, text: str, *, language: str, voice: str, fmt: str = "mp3") -> TtsAudio:
         configured = self._voice()
@@ -213,6 +242,22 @@ class ElevenLabsTtsAdapter:
         except TtsError as exc:
             raise AdapterError(closed_code(exc.code)) from None
         return TtsAudio(data=data, mime="audio/mpeg", fingerprint=configured.fingerprint)
+
+    async def master(self, text: str, *, language: str, voice: str, quality_name: str) -> tuple[Any, str]:
+        """(:class:`quality.Master`, voice fingerprint): the best audio the account allows for
+        ``quality_name``. The fingerprint names the voice of the playback copy, as for ``synthesize``."""
+        configured = self._voice()
+        if voice and voice != "default":
+            configured = Voice(
+                voice, configured.model_id, configured.output_format, configured.seed, configured.settings
+            )
+        formats = quality.ladder(quality_name, self._formats())
+        try:
+            data, fmt = await self._tts.synthesize_best(text, configured, language, formats)
+        except TtsError as exc:
+            raise AdapterError(closed_code(exc.code)) from None
+        described = quality.describe(fmt)
+        return quality.Master(quality.as_file(data, described), described), configured.fingerprint
 
     async def health(self) -> AdapterHealth:
         """Whether a key is set. Nothing is synthesised: that would be a paid call."""

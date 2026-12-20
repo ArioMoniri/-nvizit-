@@ -66,7 +66,8 @@ def test_the_shipped_file_is_signed_by_role_and_active_for_every_adult_departmen
     codes = {d.code for d in shipped.departments()}
     # Pediatri keeps its signed parent and child openings (RB-47).
     assert set(active.prompts) == codes - {"pediatri"}
-    assert active.version == doc.approved_sha256
+    # Owner decision 111: the signed follow prompts are on, so their hash is part of the version.
+    assert active.version == f"{doc.approved_sha256}+{op.follow_sha256(_follow_doc())}"
     for code, prompt in active.prompts.items():
         assert len(prompt) <= op.MAX_PROMPT_LENGTH and prompt.count("?") == 1
         assert active.covers[code][0] == op.OPENING_ITEM
@@ -165,3 +166,192 @@ def test_a_malformed_file_stops_the_registry(tmp_path: Path):
 
 def test_the_sign_off_date_is_a_date():
     assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+
+
+# ------------------------------------------------------------------------- RB-22 follow prompts
+FOLLOW_SHIPPED = REPO_PACKS.parent / "overlays" / op.FOLLOW_PROMPTS_FILE
+
+
+def _follow_doc(**changes: Any) -> op.FollowPromptsFile:
+    doc = op.load_follow_prompts(FOLLOW_SHIPPED)
+    assert doc is not None
+    return doc.model_copy(update=changes)
+
+
+def _follow_signed(doc: op.FollowPromptsFile, enabled: bool = True) -> op.FollowPromptsFile:
+    """``doc`` as a clinician would sign it (role only) and switched on: what the gate needs."""
+    signoff = op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+    return doc.model_copy(
+        update={
+            "approved": True,
+            "signoff": signoff,
+            "approved_sha256": op.follow_sha256(doc),
+            "follow": op.FollowSwitch(enabled=enabled),
+        }
+    )
+
+
+@pytest.fixture(scope="module")
+def followed() -> PackRegistry:
+    registry = PackRegistry.load(REPO_PACKS)
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), _follow_signed(_follow_doc()))
+    return registry
+
+
+def _fact(fid: str, item_id: str, value: Any) -> dict[str, Any]:
+    return {"fact_id": fid, "item_id": item_id, "value": value, "spans": [{"start": 0, "end": 4}]}
+
+
+def _turn(log: Log, n: int, facts: list[dict[str, Any]], follow: int | None = None) -> Log:
+    extra: dict[str, Any] = {"max_turns": 4, "time_cap_s": 600} if n == 1 else {}
+    if follow is not None:
+        extra["follow_prompt"] = follow
+    log.add("narrative_submitted", text_ref=f"narr-{n}", source="typed", **extra)
+    log.add("facts_extracted", text_ref=f"narr-{n}", source="typed", facts=facts, yellow_review=[])
+    return log
+
+
+def _follow(registry: PackRegistry, log: Log) -> Any:
+    return SessionEngine(registry).replay(log.events).narrative["follow_prompt"]
+
+
+def test_the_shipped_follow_prompts_are_signed_by_role_and_switched_on(shipped: PackRegistry):
+    """Owner decision 111 (2026-12-20): both follow prompts signed by role clinician, no name, and on."""
+    raw = yaml.safe_load(FOLLOW_SHIPPED.read_text(encoding="utf-8"))
+    assert raw["approved"] is True and raw["follow"] == {"enabled": True}
+    assert raw["signoff"] == {"role": "clinician", "at": "2026-12-20", "decision": 111}
+    doc = _follow_doc()
+    assert raw["approved_sha256"] == op.follow_sha256(doc)
+    assert shipped.open_prompts.follow != {}
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    assert _follow(shipped, log) is not None
+    assert 1 <= len(doc.default) <= op.MAX_FOLLOW_PROMPTS
+    # Owner decision 111: prompt 1 in the story, prompt 2 (background) after the red flags; en, ar, ru.
+    assert [f.after_red_flags for f in doc.default] == [False, True]
+    for f in doc.default:
+        assert set(f.translations) == {"en", "ar", "ru"}
+        for text in (f.prompt_tr, *f.translations.values()):
+            assert len(text) <= op.MAX_PROMPT_LENGTH and sum(text.count(m) for m in "?؟") == 1
+
+
+def _state(registry: PackRegistry, log: Log) -> Any:
+    return SessionEngine(registry).replay(log.events)
+
+
+def _answer_red_flags_no(registry: PackRegistry, log: Log) -> Any:
+    """Answer every red-flag question that is due "no", as the booth asks them first."""
+    engine = SessionEngine(registry)
+    for _ in range(60):
+        state = engine.replay(log.events)
+        pack = registry.pack(DEPT)
+        due = [i for i in state.eligible if pack.items[i].red_flag]
+        if state.screen != "question" or not due:
+            return state
+        log.add("question_presented", item_id=due[0], chosen_by="static")
+        log.add("answer_recorded", item_id=due[0], value="no", skipped=False)
+    raise AssertionError("red flags never ran out")
+
+
+def test_story_then_prompt_one_then_the_red_flags_then_prompt_two(followed: PackRegistry):
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    first = _follow(followed, log)
+    assert first["n"] == 1 and first["text_tr"] == _follow_doc().default[0].prompt_tr
+    _turn(log, 2, [], follow=1)
+    assert _follow(followed, log) is None  # prompt 2 waits for the red flags
+    log.add("narrative_finished", reason="patient_done")
+    state = _state(followed, log)
+    pack = followed.pack(DEPT)
+    assert state.screen == "question" and any(pack.items[i].red_flag for i in state.eligible)
+    assert state.narrative["follow_waiting"] is None  # a red-flag question is due
+    state = _answer_red_flags_no(followed, log)
+    assert state.narrative["follow_waiting"] == 2
+    log.add("narrative_reopened", follow_prompt=2)
+    state = _state(followed, log)
+    assert state.screen == "narrative" and state.narrative["follow_prompt"]["n"] == 2
+    _turn(log, 3, [], follow=2)
+    state = _state(followed, log)
+    assert state.narrative["follow_prompt"] is None
+    log.add("narrative_finished", reason="patient_done")
+    assert _state(followed, log).narrative["follow_waiting"] is None  # once per prompt
+    log.add("narrative_reopened", follow_prompt=2)
+    assert _state(followed, log).screen == "question"  # refused a second time
+
+
+def test_a_prompt_whose_covers_the_story_told_is_skipped(followed: PackRegistry):
+    told = [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today"), _fact("f3", "severity", 6)]
+    log = _turn(_opening(), 1, told)
+    assert _follow(followed, log) is None  # prompt 1 told; prompt 2 waits for the red flags
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] == 2
+    everything = [
+        *told,
+        _fact("f4", "chronic_illness", "no"),  # a told "no" is told
+        _fact("f5", "previous_surgery", "yes"),
+        _fact("f6", "current_medicines", "no"),
+    ]
+    log = _turn(_opening(), 1, everything)
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] is None
+
+
+def test_prompts_go_in_order_and_never_back(followed: PackRegistry):
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today")])
+    _turn(log, 2, [], follow=2)
+    assert _follow(followed, log) is None  # prompt 1 was passed over before: not asked after 2
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] is None
+
+
+def test_no_follow_prompt_before_the_first_turn_or_after_the_story_and_each_language_its_own(
+    followed: PackRegistry,
+):
+    assert _follow(followed, _opening()) is None
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    log.add("narrative_finished", reason="patient_done")
+    assert _follow(followed, log) is None
+    english = Log()
+    english.add("session_started", department_booked=DEPT, language="en")
+    english.add("consent_given", scopes=["care"], terms_version="v1")
+    english.add("department_set", code=DEPT)
+    offered = _follow(followed, _turn(english, 1, [_fact("f1", op.OPENING_ITEM, "pain")]))
+    assert offered["text_tr"] == _follow_doc().default[0].translations["en"]
+
+
+@pytest.mark.parametrize(
+    "follow",
+    [
+        _follow_signed(_follow_doc(), enabled=False),
+        _follow_doc(approved=False, signoff=None, approved_sha256=None),
+        _follow_signed(_follow_doc()).model_copy(update={"approved_sha256": "0" * 64}),
+    ],
+    ids=["switched-off", "unsigned", "words-changed"],
+)
+def test_follow_prompts_need_the_switch_and_a_sign_off_over_exactly_their_words(follow: Any):
+    registry = PackRegistry.load(REPO_PACKS)
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), follow)
+    assert registry.open_prompts.follow == {}
+
+
+def test_follow_prompts_need_the_first_open_prompt_and_their_covers_in_the_pack():
+    registry = PackRegistry.load(REPO_PACKS)
+    stray = op.FollowPrompt(prompt_tr="Başka ne söylemek istersiniz?", covers=("not_an_item",))
+    doc = _follow_signed(_follow_doc(departments={DEPT: (stray,)}))
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), doc)
+    assert DEPT not in registry.open_prompts.follow
+    assert "pediatri" not in registry.open_prompts.follow  # keeps its signed openings (RB-47)
+    registry.use_open_prompts(None, doc)
+    assert registry.open_prompts.follow == {}
+
+
+def test_a_follow_prompt_never_covers_the_opening_item():
+    with pytest.raises(ValueError, match="chief_complaint"):
+        op.FollowPrompt(prompt_tr="Anlatır mısınız?", covers=(op.OPENING_ITEM,))
+    with pytest.raises(ValueError):
+        op.FollowPromptsFile.model_validate(
+            {
+                "overlay_version": 1,
+                "language": "tr",
+                "approved": False,
+                "default": [{"prompt_tr": "A?", "covers": ["onset"]}] * 3,
+            }
+        )

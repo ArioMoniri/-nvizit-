@@ -418,6 +418,8 @@ export const NarrativeState = z.object({
   max_turns: z.number().int().default(1),
   time_left_s: z.number().nullable().optional(),
   closed_reason: z.string().nullable().optional(),
+  /** RB-22: the next signed follow prompt, asked instead of "anything else?" (null: none). */
+  follow_prompt: z.object({ n: z.number().int(), text_tr: z.string() }).nullable().optional().catch(null),
   /** Signed labels in the session language; never model text. */
   covered: z
     .array(z.object({ item_id: z.string(), label_tr: z.string(), status: z.string().optional() }))

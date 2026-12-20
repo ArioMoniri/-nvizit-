@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from . import media
+
 PHASES = ("commissioning", "production")
 ENVS = ("test", "dev", "staging", "production")
 SCHEMES = ("https", "http")
@@ -107,6 +109,7 @@ class Bootstrap:
     objects: Path
     knowledge: Path
     clips: Path
+    media: Path  # var/media: an imported media pack (onvizit_ctl.media), used when it fits the release
     run_dir: Path
     log_dir: Path
     secrets_file: Path
@@ -123,6 +126,8 @@ class Bootstrap:
     stub_ports: Mapping[str, int]
     #: Set when the pod runs the bundled PostgreSQL (install.sh --local-db); None for the operator's own.
     bundled_db: BundledDatabase | None = None
+    #: The folder the booth gateway serves at /media/mascot (``gateway.booth.mounts``); None: not mounted.
+    booth_mascot: Path | None = None
 
     @property
     def commissioning(self) -> bool:
@@ -320,6 +325,7 @@ def load(path: Path | str) -> Bootstrap:
         objects=located(_table(doc, "storage"), "objects", "storage.objects", "var/objects"),
         knowledge=located(paths, "knowledge", "paths.knowledge", "knowledge/current"),
         clips=located(paths, "clips", "paths.clips", "media/clips"),
+        media=located(paths, "media", "paths.media", "var/media"),
         run_dir=located(paths, "run", "paths.run", "var/run"),
         log_dir=located(paths, "log", "paths.log", "var/log"),
         secrets_file=located(_table(doc, "secrets"), "file", "secrets.file", "etc/secrets.env"),
@@ -337,7 +343,14 @@ def load(path: Path | str) -> Bootstrap:
         stubs=tuple(stubs),
         stub_ports=stub_ports,
         bundled_db=bundled_db,
+        booth_mascot=_booth_mascot(doc, prefix),
     )
+
+
+def _booth_mascot(doc: Mapping[str, Any], prefix: Path) -> Path | None:
+    """``gateway.booth.mounts["/media/mascot"]``, as the gateway locates it (relative to the prefix)."""
+    folder = _table(doc, "gateway", "booth", "mounts").get("/media/mascot")
+    return prefix / str(folder) if isinstance(folder, str) and folder else None
 
 
 def endpoints(cfg: Bootstrap) -> dict[str, Endpoint]:
@@ -400,11 +413,15 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
     if process not in PROCESS_NAMES:
         raise ConfigError(f"unknown process {process!r}; choose one of {', '.join(PROCESS_NAMES)}")
     if process.startswith("gateway-"):
-        return {
+        env = {
             "ONVIZIT_CONFIG_FILE": str(cfg.path),
             "ONVIZIT_GATEWAY_PANEL": process.removeprefix("gateway-"),
             "ONVIZIT_GATEWAY_API_URL": cfg.api.url,
         }
+        pack = media.pack_mascot(cfg)
+        if pack is not None:
+            env["ONVIZIT_GATEWAY_MASCOT_DIR"] = str(pack)
+        return env
     if process == "api":
         env = {
             "ONVIZIT_CONFIG_FILE": str(cfg.path),  # for the [api] table; everything below wins over it
@@ -415,7 +432,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_LOCAL_SIGNING_KEY_FILE": str(cfg.signing_key),
             "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
             "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
-            "ONVIZIT_CLIPS_MANIFEST": str(cfg.knowledge / "content" / "clips" / "manifest.json"),
+            "ONVIZIT_CLIPS_MANIFEST": str(media.clip_paths(cfg)[1]),
             # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
@@ -441,11 +458,15 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_STT_ADAPTER": used["stt"].adapter,
         "ONVIZIT_TTS_ADAPTER": used["tts"].adapter,
         "ONVIZIT_CLIP_STORE": "fs",
-        "ONVIZIT_CLIP_FS_ROOT": str(cfg.clips),
+        "ONVIZIT_CLIP_FS_ROOT": str(media.clip_paths(cfg)[0]),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
     }
+    lines = media.booth_lines(cfg)
+    if lines is not None:
+        # The booth's line videos: a voice regenerated in the admin panel marks its old video stale there.
+        env["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] = str(lines)
     if used["model"].url:
         env["ONVIZIT_LLM_BASE_URL"] = used["model"].url + "/v1"
     for kind in ("stt", "tts"):

@@ -27,7 +27,10 @@ def jobs() -> dict[str, Any]:
 
 
 def _script(job: dict[str, Any]) -> str:
-    return "\n".join(str(step.get("run", "")) + str(step.get("uses", "")) for step in job["steps"])
+    """Every step's command; a job that calls a reusable workflow (``uses:``, e.g. installer.yml) has none."""
+    return "\n".join(
+        str(step.get("run", "")) + str(step.get("uses", "")) for step in job.get("steps", [])
+    ) + str(job.get("uses", ""))
 
 
 def _always_runs(job: dict[str, Any]) -> bool:

@@ -52,7 +52,7 @@ from onvizit_inference.lanes.side_reply import SideReplyRequest, side_reply
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
-from onvizit_inference.mascot.higgsfield import HiggsfieldLipSync
+from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
 from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
@@ -67,6 +67,7 @@ from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
 from onvizit_inference.runtime_settings import RuntimeSettings, apply_settings
+from onvizit_inference.voice import quality
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.adapters import ElevenLabsTtsAdapter, HttpTts, build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
@@ -165,6 +166,9 @@ class MediaRenderRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Picks the silent plate a video is made from; a clip does not use it.
     expression: Literal["neutral", "warm", "concerned", "encouraging", "celebrating"] = "neutral"
+    # Owner decision 110: the master's quality (voice: standard, high, studio; video: 720, 1080,
+    # original); none: this service's start value.
+    quality: Literal["standard", "high", "studio", "720", "1080", "original"] | None = None
 
 
 class LiveSpeechRequest(BaseModel):
@@ -337,8 +341,8 @@ def build_services(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
-    cloud_model = [settings.media_video_cloud_model]
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_model)
+    cloud_video = {**CLOUD_DEFAULTS, "media.video.cloud_model": settings.media_video_cloud_model}
+    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video)
 
     def speech_adapter(side: str, kind: str) -> Any:
         """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
@@ -356,7 +360,7 @@ def build_services(
         relay,
         live,
         media,
-        cloud_model,
+        cloud_video,
         make_adapter=speech_adapter,
         make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
     )
@@ -421,15 +425,19 @@ def build_media(
     elevenlabs: ElevenLabsTts,
     secrets: SecretSource,
     policy: EgressPolicy,
-    cloud_model: list[str],
+    cloud_video: dict[str, str],
 ) -> MediaService:
     """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
     the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
-    its key and lip-sync model are set, the on-prem generator while its address is set. Keys, addresses
-    and the model can change in the admin panel with no restart."""
+    its key and lip-sync model are set, the on-prem generator while its address is set. Keys, addresses,
+    the model and its inputs (``cloud_video``) can change in the admin panel with no restart."""
     voice = {
         "cloud": VoiceProvider(
-            ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings)),
+            ElevenLabsTtsAdapter(
+                elevenlabs,
+                lambda: Voice.from_settings(settings),
+                lambda: quality.parse_formats(settings.tts_quality_formats),
+            ),
             connected=lambda: elevenlabs.has_key,
         )
     }
@@ -439,7 +447,7 @@ def build_media(
         http,
         policy,
         api_key=secrets.getter("higgsfield"),
-        model=lambda: cloud_model[0],
+        settings=cloud_video,
         base_url=settings.higgsfield_base_url,
     )
     generator = HttpVideoGenerator(
@@ -460,6 +468,8 @@ def build_media(
         video=video,
         video_root=settings.media_video_root,
         character_rev=settings.mascot_character_rev,
+        voice_quality=settings.tts_quality,
+        booth_lines=settings.media_booth_lines_dir,
     )
 
 
@@ -775,9 +785,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if req.language not in settings.booth_languages:
             return media_failed("language_unavailable")
         try:
+            voice_quality = req.quality in ("standard", "high", "studio")
+            if req.quality is not None and voice_quality != (req.kind == "voice"):
+                return media_failed("rejected")
             if req.kind == "voice":
-                return await catalogue_media().render_voice(req.provider, req.text, req.language)
-            return await catalogue_media().render_video(req.provider, req.text, req.language, req.expression)
+                return await catalogue_media().render_voice(req.provider, req.text, req.language, req.quality)
+            return await catalogue_media().render_video(
+                req.provider, req.text, req.language, req.expression, req.quality
+            )
         except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
             logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
             return media_failed("internal")

@@ -7,7 +7,9 @@
    appointment → consent → the complaint → every question → the end check → the story read back and
    approved → done;
 4. the pre-visit row of each interview is ``filled`` and passes the checks the admin panel runs
-   (form JSON against its field map, page, red, story, ICD block, revision history).
+   (form JSON against its field map, page, red, story, ICD block, revision history);
+5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
+   (``onvizitctl eval``).
 
 The identities are the acceptance test patients the owner creates in the admin panel at move time (owner
 decision 99; each has an appointment on the day it is looked up), read from the database through the api's
@@ -289,6 +291,12 @@ def _checked(raw: Any) -> dict[str, dict[str, Any]]:
     ):
         raise ValueError('identities: {"<label>": {"tc": "<11 digits>"}}')
     return raw
+
+
+def eval_code(run: dict[str, Any]) -> str:
+    """The row code of one lane run (``--evals``): ``within_thresholds`` or the metrics out of bounds."""
+    bad = [m["metric"] for m in run["metrics"] if not m["passed"]]
+    return "within_thresholds" if not bad else "below:" + ",".join(bad)
 
 
 def table(rows: list[Row]) -> str:

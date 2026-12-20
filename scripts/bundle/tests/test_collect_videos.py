@@ -45,7 +45,8 @@ def test_installs_videos_and_the_booth_index(tmp_path: Path) -> None:
     assert cv.install(index, clips, videos, tmp_path / "out") == 0
     assert (tmp_path / "out" / "lines" / f"{TEXT}.mp4").read_bytes() == b"video"
     booth = json.loads((tmp_path / "out" / "lines" / "index.json").read_text())
-    assert booth == {"schema": 1, "lines": {TEXT: {"duration_ms": 2100}}}
+    # The audio a video was lip-synced to: a voice regenerated on the pod retires it (owner decision 110).
+    assert booth == {"schema": 1, "lines": {TEXT: {"duration_ms": 2100, "audio_sha256": AUDIO}}}
 
 
 def test_a_changed_video_writes_nothing(tmp_path: Path) -> None:

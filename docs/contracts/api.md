@@ -170,6 +170,7 @@ new reply facts are taken.
 ```json
 { "open": true, "turns": 2, "max_turns": 4, "time_left_s": 95,
   "closed_reason": "patient_done|max_turns|time_cap|red_flag|null", "queued": 0,
+  "follow_prompt": { "n": 1, "text_tr": "…" },
   "covered": [ { "item_id": "chief_complaint", "label_tr": "Ana şikâyet", "status": "pending|will_ask|confirmed" } ] }
 ```
 `covered` lists the items the patient's own words (narrative turns and replies) cover so far, by their signed
@@ -180,7 +181,13 @@ end check; `confirmed` was decided by the patient (an API-only status string; th
 the same way). `max_turns` and `time_left_s` are the signed policy limits in force, also before the first turn
 (then the full `time_cap_s`); `max_turns` is 1 and `time_left_s` null when no signed narrative policy is in
 force. `queued` counts the turns kept while the booth waits for the AI and not read by the model yet
-(the deterministic fills read them at once, R6-M1); `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
+(the deterministic fills read them at once, R6-M1). `follow_prompt` (RB-22, null when none) is the next signed
+follow prompt of the open story, asked instead of "anything else?", in the session language. Order (owner decision
+111): the story, prompt 1 while the story leaves one of its signed `covers` untold, then the red-flag questions,
+then prompt 2: once no red-flag question is due the API writes `narrative_reopened` with `follow_prompt` (the
+engine's `narrative.follow_waiting`) and the story opens again for it. The turn after a prompt is logged as
+answering it (`narrative_submitted.follow_prompt`). It never covers a red flag or an item a RED rule reads, and it
+is off until `content/overlays/open_prompts_follow_tr.yaml` is signed and `follow.enabled`; `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,
 `help_tr`, option `text_tr`, `label_tr`, `value_tr`, `title_tr`, `readback_text_tr`, `patient_text_tr`) keep their
 names and carry the session language; `department` and `booked_department` also carry `names`. Staff read

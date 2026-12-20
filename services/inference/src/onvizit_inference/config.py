@@ -160,6 +160,11 @@ class Settings:
     tts_model_id: str = "eleven_v4"
     tts_voice_id: str = "NNn9dv8zq2kUo7d3JSGG"  # Derya, native Turkish (owner pick 2026-12-11)
     tts_output_format: str = "mp3_44100_128"
+    # Owner decision 110 (voice/quality.py): the quality a clip's master is asked for (standard, high or
+    # studio; the admin panel's ``media.voice.quality`` overrides it per regeneration) and the provider
+    # output format of each quality. The playback copy stays ``tts_output_format``.
+    tts_quality: str = "studio"
+    tts_quality_formats: str = "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
     tts_seed: int = 20260101
     # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
     # same calm, even delivery instead of the voice's stored defaults. High stability = little
@@ -203,6 +208,9 @@ class Settings:
     media_video_cloud_model: str = ""  # [media.video.cloud_model]
     # Where the pod keeps the character's plates and the videos rendered here, with their index.
     media_video_root: str = "/var/lib/onvizit/mascot"
+    # The booth's line-video folder (``<media>/mascot/lines``, served by the gateway); when set, a
+    # regenerated voice marks its now unmatched lip-sync video stale there (owner decision 110).
+    media_booth_lines_dir: str = ""
     mascot_character_rev: str = "m1"
     # Live speech of a visit that never closed is removed after this long (voice/live.py).
     live_speech_ttl_s: float = 7200.0
@@ -366,6 +374,10 @@ def load_settings() -> Settings:
         tts_model_id=_env("ONVIZIT_TTS_MODEL_ID", "eleven_v4"),
         tts_voice_id=_env("ONVIZIT_TTS_VOICE_ID", "NNn9dv8zq2kUo7d3JSGG"),
         tts_output_format=_env("ONVIZIT_TTS_OUTPUT_FORMAT", "mp3_44100_128"),
+        tts_quality=_env_choice("ONVIZIT_TTS_QUALITY", "studio", ("standard", "high", "studio")),
+        tts_quality_formats=_env(
+            "ONVIZIT_TTS_QUALITY_FORMATS", "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
+        ),
         tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
         tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.5, 0.0, 1.0),
         tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.75, 0.0, 1.0),
@@ -395,6 +407,7 @@ def load_settings() -> Settings:
         higgsfield_api_key=_env("ONVIZIT_HIGGSFIELD_API_KEY"),
         media_video_cloud_model=_env("ONVIZIT_MEDIA_VIDEO_CLOUD_MODEL"),
         media_video_root=_env("ONVIZIT_MEDIA_VIDEO_ROOT", "/var/lib/onvizit/mascot"),
+        media_booth_lines_dir=_env("ONVIZIT_MEDIA_BOOTH_LINES_DIR"),
         mascot_character_rev=_env("ONVIZIT_MASCOT_CHARACTER_REV", "m1"),
         live_speech_ttl_s=_env_bounded("ONVIZIT_LIVE_SPEECH_TTL_S", 7200.0, 60.0, 86400.0),
         booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),

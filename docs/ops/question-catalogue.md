@@ -91,6 +91,43 @@ A video needs the clip of the same text first and the silent speaking plate of t
 pod's mascot folder (`ONVIZIT_MEDIA_VIDEO_ROOT`, `mascot/<rev>/plate.speaking.<expression>.mp4`). A video whose
 length does not match the voice line, or that still carries sound of its own, is rejected.
 
+### Quality: masters and playback copies (owner decision 110)
+
+Every generated voice clip and video keeps its **master** (the best the provider returns) next to the
+**playback copy** the booth plays. The booth's copies do not change: MP3 44.1 kHz 128 kbit/s for voice,
+720 px wide for video.
+
+| Setting (Settings › Ses ve video) | Values | Master |
+| --- | --- | --- |
+| `media.voice.quality` | `standard`, `high`, `studio` (default) | MP3 128 kbit/s, MP3 192 kbit/s (ElevenLabs Creator tier and above), 44.1 kHz PCM kept as WAV (Pro tier and above) |
+| `media.video.quality` | `720`, `1080`, `original` (default) | the 720 px copy itself, a 1080 px copy of the download, the provider's download untouched |
+
+A format the account does not allow is refused by the provider without a charge; the render steps down to the
+next quality, and the quality reached is recorded. The quality → output format map of the cloud voice is
+`ONVIZIT_TTS_QUALITY_FORMATS` (default `standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100`); the
+offline clip build uses `ONVIZIT_TTS_QUALITY` or `--quality`, and `--upgrade` re-renders clips below it. An
+on-prem endpoint is asked for WAV (its lossless output).
+
+Each manifest entry (`content/clips/manifest.json`), video index entry and catalogue asset carries
+`master: {object_key, sha256, format, ...}` (voice: `sample_rate`, `bitrate`); clips made before masters
+existed have `master: null`. `verify_manifest` accepts null and, with `--check-objects`, checks the master's
+hash. Voice masters live in the clip store under `masters/<clip sha>.<master sha prefix>.<wav|mp3>`; video
+masters under `mascot/<rev>/masters/`. The media pack carries the masters.
+
+**Daha yüksek kalitede yeniden üret.** In the question catalogue (one line, "Bölümü", "Tüm bölümler") and on
+the banner ("Tümünü"), media made below the chosen quality is re-rendered after the usual quote and confirm
+(`POST /catalogue/media/quote` with `upgrade: true`; without `department` for every department, 500 lines a
+job, `more` says how many are left). The text and the speaker stay the same: a voice is re-rendered only by its
+character's provider (Viva's cloud voice; Vela's on-prem one); the quote counts the lines left out
+(`other_speaker`). The new master is written under a new name and read back, the new playback copy is checked,
+and only then is the playback copy replaced and the old master removed; until then the old pair stays.
+
+**Video yeniden gerekli.** A regenerated voice no longer matches the lip-sync video made from it. Such a line's
+video shows `redo` in the catalogue and is counted on the banner (`video_redo`); the pod stops handing it out,
+and the speech service moves it to `stale` in the booth's line index (`ONVIZIT_MEDIA_BOOTH_LINES_DIR`, which `onvizitctl` sets to the
+`lines` folder of the gateway's `/media/mascot`), so the booth shows the listening pose for that line until the
+video is made again ("Kalanları tamamla").
+
 ## Connecting providers
 
 | Provider | Connected when | Where it is set |
@@ -109,15 +146,18 @@ drop the sound and hold the last frame 300 ms. The provider's public documentati
 yet: put the model path from the provider's console in `media.video.cloud_model`; while it is empty the cloud
 video provider stays off.
 
-The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** lip-sync with
-`sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the approved
-clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its REST API.
-Owner decision 99 asks for the same model as the default. It stays off because the public REST reference (checked
-2026-12-20) documents only Genjutsu motion transfer and Soul V2: it gives no REST path for `sync_so`, and it does
-not say whether that model reads `sync_mode` or which names its video and audio inputs take (this adapter sends
-`video_url` and `audio_url`). Once the provider publishes the path, or it is read from the provider's console,
-write it into `media.video.cloud_model`. If the model needs `sync_mode: bounce` or other input names, the adapter
-must change first. One line costs about 18.48 credits; the quote dialog shows the total before anything
+The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** ("Sync Lipsync 3")
+with `sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the
+approved clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its
+REST API. The public REST reference (`api.higgsfield.ai`, `Authorization: Key <id>:<secret>`,
+`POST /<model path>`, `GET /requests/{id}/status`, result `video.url`) gives no path for `sync_so`. Owner decision
+112: every unknown is a live setting on Settings › Questions and media: the model path (`media.video.cloud_model`,
+empty), the two input names (`media.video.cloud_video_input` / `cloud_audio_input`, default `video_url` /
+`audio_url`; `sync_so` names them `input_video` / `input_audio` in the app) and `media.video.cloud_sync_mode`
+(`bounce`, `loop`, `cut_off`, `silence` or `remap`; default `bounce`, sent with every line). "Bağlantıyı dene"
+spends nothing: it reads the status of a request that does not exist, so a refused key shows "anahtar reddedildi"
+and, while the path is empty, an accepted key shows `model_unknown` ("anahtar geçerli; dudak eşleme modelinin yolu
+henüz bilinmiyor"). One line costs about 18.48 credits; the quote dialog shows the total before anything
 is sent. The on-prem video endpoint speaks the small interface of `mascot/http_generator.py`.
 
 **Missing videos.** While any question line has no lip-synced video, every page shows "Videolar eksik: N satır".

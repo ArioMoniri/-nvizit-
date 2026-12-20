@@ -3,7 +3,8 @@
  * The connection pages of the on-prem admin panel (RB-38):
  * - `SecretsCard` and `ProbeCard` on the Settings page: write-only keys (`/admin/v1/secrets`) and the
  *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
- * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`);
+ * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`)
+ *   and `ModelEvalCard` ("Model değerlendirmesi"): the last `onvizitctl eval` run of each lane (`/admin/v1/eval-runs`);
  * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
  * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
@@ -13,7 +14,8 @@ import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
-import type { MissingVideos } from "@/lib/catalogue";
+import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
+import { QuoteDialog } from "@/screens/QuoteDialog";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
 
@@ -169,6 +171,7 @@ export const PROBE_CODE_TR: Record<string, string> = {
   quota: "kota doldu",
   unauthorized: "anahtar reddedildi",
   not_configured: "ayarlanmadı",
+  model_unknown: "anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor (Ayarlar › Sorular ve medya)",
 };
 
 const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
@@ -355,8 +358,90 @@ export function ConnectionsScreen() {
             </div>
           </Card>
         ) : null}
+        <ModelEvalCard />
       </div>
     </>
+  );
+}
+
+// --- model evaluation (RB-40) --------------------------------------------------------------------------------
+
+type EvalMetric = { metric: string; value: number | null; op: "min" | "max"; bound: number; passed: boolean };
+type EvalRun = {
+  lane: string;
+  passed: boolean;
+  ran_at: string;
+  metrics: EvalMetric[];
+  telemetry: { cases?: number; errors?: number; latency_p95_ms?: number; duration_ms?: number };
+};
+type EvalRuns = { lanes: string[]; runs: EvalRun[] };
+
+const LANE_TR: Record<string, string> = { extraction: "Bilgi çıkarma", interpret: "Cevap yorumlama", side_reply: "Yan soru cevabı", followup: "Ek soru" };
+const num = (v: number | null | undefined) => (v === null || v === undefined ? "—" : fmtNumber(v, { digits: 2 }));
+const count = (v: number | undefined) => (v === undefined ? "—" : fmtNumber(v));
+const bound = (m: EvalMetric) => `${m.op === "min" ? "≥" : "≤"} ${num(m.bound)}`;
+
+/** Read-only: the last `onvizitctl eval --lane` run of each model lane against `evals/thresholds.yaml`. */
+export function ModelEvalCard() {
+  const [load, reload] = useAdmin<EvalRuns>("/eval-runs");
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="model-eval-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="model-eval-h">
+          Model değerlendirmesi
+        </h2>
+        <Button variant="quiet" onClick={reload}>
+          Yenile
+        </Button>
+      </div>
+      <p className="ops-lead">Her model görevinin değerlendirme setiyle son çalıştırması ve eşikleri. Eşiğin altında kalan görev kapalı kalır; kabin imzalı şablon ve sorularla devam eder. Sunucuda `onvizitctl eval --lane all` ile çalıştırılır.</p>
+      {load.status === "loading" ? <Skeleton variant="card" label="Değerlendirme yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+      {load.status === "ready" && load.data.runs.length === 0 ? <p>Henüz çalıştırılmadı.</p> : null}
+      {load.status === "ready" && load.data.runs.length > 0 ? (
+        <div className="ops-table-wrap">
+          <table className="ops-table">
+            <caption className="ops-sr">Model değerlendirmesi</caption>
+            <thead>
+              <tr>
+                <th scope="col">Görev</th>
+                <th scope="col">Sonuç</th>
+                <th scope="col">Ölçüler (değer / eşik)</th>
+                <th scope="col">Örnek / hata</th>
+                <th scope="col">p95</th>
+                <th scope="col">Süre</th>
+                <th scope="col">Çalıştırma</th>
+              </tr>
+            </thead>
+            <tbody>
+              {load.data.runs.map((r) => (
+                <tr key={r.lane}>
+                  <th scope="row">{LANE_TR[r.lane] ?? r.lane}</th>
+                  <td>
+                    <StatusBadge status={r.passed ? "ok" : "alarm"} label={r.passed ? "Geçti" : "Eşik altında"} size="sm" />
+                  </td>
+                  <td>
+                    <ul className="onp-calls" aria-label={`${LANE_TR[r.lane] ?? r.lane}: ölçüler`}>
+                      {r.metrics.map((m) => (
+                        <li key={m.metric}>
+                          {m.passed ? "✓" : "✗"} {m.metric}: {num(m.value)} ({bound(m)})
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                  <td>
+                    {count(r.telemetry.cases)} / {count(r.telemetry.errors)}
+                  </td>
+                  <td>{ms(r.telemetry.latency_p95_ms ?? null)}</td>
+                  <td>{ms(r.telemetry.duration_ms ?? null)}</td>
+                  <td>{fmtDateTime(r.ran_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
@@ -409,10 +494,33 @@ export function AccessLinksScreen() {
  * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
  * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
  * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
- * by Viva without lip-sync (owner decision 103).
+ * by Viva without lip-sync (owner decision 103). Owner decision 110: lines whose lip-sync video was made from a
+ * clip since regenerated are flagged "video yeniden gerekli", and every clip made below the chosen quality can be
+ * regenerated higher from here, after its quote and the admin's confirm.
  */
 export function MediaBanner() {
   const [missing, setMissing] = useState<MissingVideos | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const askUpgrade = async () => {
+    setNote(null);
+    try {
+      setQuote(await adminRequest<Quote>("POST", "/catalogue/media/quote", { body: { kind: "voice", language: "tr", upgrade: true } }));
+    } catch (e) {
+      setNote(isAdminApiError(e) && e.code === "nothing_to_render" ? "Tüm ses kayıtları seçili kalitede." : "Fiyat alınamadı.");
+    }
+  };
+  const confirmUpgrade = async () => {
+    const token = quote?.confirm_token;
+    setQuote(null);
+    if (!token) return;
+    try {
+      await adminRequest("POST", "/catalogue/media/regenerate", { body: { confirm_token: token } });
+      setNote("Yeniden üretim başlatıldı; durumu Sorular sayfasından izleyebilirsiniz.");
+    } catch {
+      setNote("Yeniden üretim başlatılamadı.");
+    }
+  };
   useEffect(() => {
     const ctrl = new AbortController();
     adminRequest<MissingVideos>("GET", "/catalogue/media/missing", { signal: ctrl.signal })
@@ -422,6 +530,15 @@ export function MediaBanner() {
   }, []);
   const lines = missing ? (missing.lines ?? missing.total) : 0;
   if (!missing || lines === 0) return null;
+  const upgrade = (
+    <>
+      <Button variant="quiet" onClick={() => void askUpgrade()}>
+        Tümünü: {UPGRADE_TR.toLocaleLowerCase("tr")}
+      </Button>
+      {note ? <span role="status"> {note}</span> : null}
+      {quote ? <QuoteDialog quote={quote} onConfirm={() => void confirmUpgrade()} onCancel={() => setQuote(null)} /> : null}
+    </>
+  );
   const voice = missing.voice;
   const left = missing.balance?.voice_characters ?? null;
   const credits = missing.balance?.video_credits ?? null;
@@ -440,6 +557,7 @@ export function MediaBanner() {
             Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
           </>
         ) : null}
+        {missing.video_redo ? <>Video yeniden gerekli: {fmtNumber(missing.video_redo)} satır (ses daha yüksek kalitede yeniden üretildi; video eski sese ait). </> : null}
         Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
         {short ? (
           <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
@@ -449,7 +567,8 @@ export function MediaBanner() {
           <a className="onp-link" href="/sorular/">
             Kalanları tamamla
           </a>
-        )}
+        )}{" "}
+        {upgrade}
       </p>
     </div>
   );

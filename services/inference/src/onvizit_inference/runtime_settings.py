@@ -28,6 +28,7 @@ from typing import Any
 import httpx
 
 from onvizit_inference.config import Settings
+from onvizit_inference.mascot.higgsfield import SYNC_MODES
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ _MIME = r"|[a-z]+/[A-Za-z0-9.+-]+"
 _PATH = r"|[A-Za-z0-9_]+(\[\])?(\.[A-Za-z0-9_]+(\[\])?)*"
 _FOLDER = r"|/[^\r\n\x00]*"
 _FIELD = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
+_INPUT = r"[a-z][a-z0-9_]{0,63}"  # an input name of the cloud video model (mascot/higgsfield.py)
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -131,6 +133,9 @@ KEYS: dict[str, Key] = {
     "tts.secondary_audio_path": Key(min_len=0, max_len=128, pattern=_PATH),
     "mascot.generator_url": Key(url=True),
     "media.video.cloud_model": Key(min_len=0, max_len=128),
+    "media.video.cloud_video_input": Key(min_len=1, max_len=64, pattern=_INPUT),
+    "media.video.cloud_audio_input": Key(min_len=1, max_len=64, pattern=_INPUT),
+    "media.video.cloud_sync_mode": Key(options=SYNC_MODES),
     "icd.enabled": Key(flag=True),
     "icd.seats": Key(3, 9),
     "icd.quorum": Key(2, 9),
@@ -149,6 +154,9 @@ ENDPOINT_KEYS = (
     "tts.secondary_url",
     "mascot.generator_url",
     "media.video.cloud_model",
+    "media.video.cloud_video_input",
+    "media.video.cloud_audio_input",
+    "media.video.cloud_sync_mode",
     # Request and answer shapes of the speech endpoints (voice/adapters/http_stt.py, http_tts.py).
     "stt.wire",
     "stt.file_field",

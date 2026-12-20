@@ -59,10 +59,12 @@ class FollowupBody(BaseModel):
 
 class QuoteBody(BaseModel):
     kind: Literal["voice", "video"]
-    department: str = Ident
+    # None: every department (only with ``upgrade``, owner decision 110).
+    department: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,63}$")
     language: str = Language
     keys: list[str] | None = Field(default=None, min_length=1, max_length=media.MAX_ITEMS)
     stale_only: bool = False
+    upgrade: bool = False
 
 
 class ConfirmBody(BaseModel):
@@ -250,6 +252,7 @@ async def media_quote(body: QuoteBody, request: Request, response: Response) -> 
             language=body.language,
             keys=body.keys,
             stale_only=body.stale_only,
+            upgrade=body.upgrade,
         )
     _no_store(response)
     return out

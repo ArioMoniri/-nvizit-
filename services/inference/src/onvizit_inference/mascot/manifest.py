@@ -176,7 +176,31 @@ def validate_index(index: Index) -> list[str]:
             problems.append(f"{short}: bad duration_ms")
         if not entry.get("generator_profile") or not isinstance((entry.get("qc") or {}).get("passed"), bool):
             problems.append(f"{short}: no generator_profile or qc result")
+        problems += [f"{short}: {p}" for p in _master_problems(entry.get("master"))]
     return problems
+
+
+#: What a line video's master may be kept at (owner decision 110, ``media.video.quality``).
+MASTER_FORMATS = ("720", "1080", "original")
+
+
+def _master_problems(master: Any) -> list[str]:
+    """A line video's ``master``: absent or null (made before masters existed) or
+    ``{object_key, sha256, format, bytes}``; ``object_key`` and ``sha256`` are what the media pack reads."""
+    if master is None:
+        return []
+    if not isinstance(master, dict):
+        return ["master: not an object"]
+    out = []
+    if not isinstance(master.get("object_key"), str) or not master["object_key"].startswith(keys.PREFIX):
+        out.append("master: bad object_key")
+    if not keys.SHA_RE.match(str(master.get("sha256", ""))):
+        out.append("master: bad sha256")
+    if master.get("format") not in MASTER_FORMATS:
+        out.append("master: unknown format")
+    if not isinstance(master.get("bytes"), int) or master["bytes"] <= 0:
+        out.append("master: bad bytes")
+    return out
 
 
 def character_gaps(index: Index) -> list[str]:
@@ -218,6 +242,11 @@ def check_index(index: Index, audio_manifest: Mapping[str, Any], root: Path) -> 
             problems.append(f"{short}: approved audio changed since the video was rendered")
         elif audio.get("settings_sha") != entry["voice_fingerprint"]:
             problems.append(f"{short}: approved audio was rendered with another voice")
+        master = entry.get("master")
+        if isinstance(master, dict) and master["object_key"] != entry["object_key"]:
+            found = root / master["object_key"]
+            if not found.is_file() or sha256_bytes(found.read_bytes()) != master["sha256"]:
+                problems.append(f"{short}: master missing or does not match its sha256 for {key[:12]}")
     rev = index["character"]["rev"]
     lines_dir = root / keys.PREFIX / rev / "lines"
     if lines_dir.is_dir():

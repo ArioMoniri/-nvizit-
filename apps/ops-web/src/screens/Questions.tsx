@@ -7,7 +7,9 @@ import {
   JOB_TR,
   LANGUAGE_TR,
   PROVIDER_TR,
+  QUALITY_TR,
   SPEAKER_TR,
+  UPGRADE_TR,
   VIDEO_TR,
   VOICE_TR,
   can,
@@ -31,11 +33,12 @@ import {
   type TextEntry,
 } from "@/lib/catalogue";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
+import { QuoteDialog } from "@/screens/QuoteDialog";
 import { roleLabel } from "@/lib/labels";
 
 type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string; code: string };
 type Notice = { ok: boolean; text: string } | null;
-type QuoteAsk = { kind: MediaKind; department: string; language: string; keys?: string[]; stale_only?: boolean };
+type QuoteAsk = { kind: MediaKind; department?: string; language: string; keys?: string[]; stale_only?: boolean; upgrade?: boolean };
 type Pending = { ask: QuoteAsk; quote: Quote };
 
 const VOICE_STATUS: Record<string, Status> = { ready: "ok", stale: "waiting", missing: "neutral" };
@@ -179,7 +182,7 @@ export function QuestionsScreen() {
           {notice.text}
         </p>
       ) : null}
-      {pending ? <QuoteDialog pending={pending} onConfirm={confirmQuote} onCancel={() => setPending(null)} /> : null}
+      {pending ? <QuoteDialog quote={pending.quote} onConfirm={confirmQuote} onCancel={() => setPending(null)} /> : null}
 
       <div className="ops-catalogue">
         <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
@@ -258,6 +261,13 @@ export function QuestionsScreen() {
                 <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })}>
                   Kalanları tamamla
                 </Button>
+                {/* Owner decision 110: the department's clips made below the chosen quality, quoted first. */}
+                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, upgrade: true })}>
+                  Bölümü: {UPGRADE_TR.toLocaleLowerCase("tr")}
+                </Button>
+                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", language: scope.language, upgrade: true })}>
+                  Tüm bölümler: {UPGRADE_TR.toLocaleLowerCase("tr")}
+                </Button>
               </div>
             ) : null}
             {table.status === "loading" ? <Skeleton variant="row" label="Sorular yükleniyor" /> : null}
@@ -309,7 +319,7 @@ export function QuestionsScreen() {
                 return "İmzalı metne dönüldü.";
               })
             }
-            onRegenerate={(kind, t) => void askQuote({ kind, ...scope, keys: [t.key] })}
+            onRegenerate={(kind, t, upgrade) => void askQuote({ kind, ...scope, keys: [t.key], ...(upgrade ? { upgrade: true } : {}) })}
             onFollowups={(allowed) =>
               act(async () => {
                 await changeCatalogue("PUT", "followups", { department: scope.department, item_id: detail.data.item.item_id, allowed });
@@ -389,7 +399,7 @@ type DetailProps = {
   onDiscard: (t: TextEntry) => Promise<void>;
   onApprove: (t: TextEntry) => Promise<void>;
   onRollback: (t: TextEntry) => Promise<void>;
-  onRegenerate: (kind: MediaKind, t: TextEntry) => void;
+  onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void;
   onFollowups: (allowed: boolean) => Promise<void>;
 };
 
@@ -522,7 +532,7 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
   );
 }
 
-function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextEntry; canRegenerate: boolean; busy: boolean; onRegenerate: (kind: MediaKind, t: TextEntry) => void }) {
+function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextEntry; canRegenerate: boolean; busy: boolean; onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void }) {
   const { voice, video } = entry;
   const name = fieldTr(entry);
   const facts: ReactNode[] = [];
@@ -532,6 +542,7 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
   if (voice.fingerprint) facts.push(<code key="fp">{voice.fingerprint}</code>);
   if (voice.duration_ms) facts.push(`${(voice.duration_ms / 1000).toFixed(1)} sn`);
   if (voice.rendered_at) facts.push(fmtDateTime(voice.rendered_at));
+  if (voice.state === "ready") facts.push(`kalite: ${voice.quality ? (QUALITY_TR[voice.quality] ?? voice.quality) : "kayıtlı değil"}`);
   return (
     <div className="ops-catalogue__media">
       <div>
@@ -553,14 +564,24 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
           </p>
         ) : null}
         {canRegenerate ? (
-          <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
-            Sesi yenile
-          </Button>
+          <>
+            <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
+              Sesi yenile
+            </Button>
+            {voice.state === "ready" ? (
+              <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry, true)}>
+                {UPGRADE_TR}
+              </Button>
+            ) : null}
+          </>
         ) : null}
       </div>
       <div>
-        <StatusBadge status={video.state === "lip_sync" ? "ok" : "neutral"} label={VIDEO_TR[video.state]} size="sm" />
-        {video.state === "lip_sync" ? (
+        <StatusBadge status={video.state === "lip_sync" ? "ok" : video.state === "redo" ? "waiting" : "neutral"} label={VIDEO_TR[video.state]} size="sm" />
+        {video.state === "redo" ? (
+          // Owner decision 110: lip-synced to a clip since regenerated; the booth shows the listening pose.
+          <p className="ops-sub">Ses daha yüksek kalitede yeniden üretildi; bu video eski sese göre yapıldığı için oynatılmıyor. Kiosk bu satırda dinleme duruşunu gösterir.</p>
+        ) : video.state === "lip_sync" ? (
           <video controls muted playsInline preload="none" src={mediaUrl("video", video.clip_sha256)} aria-label={`Video: ${name}`} />
         ) : (
           <p className="ops-sub">
@@ -568,54 +589,17 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
           </p>
         )}
         {canRegenerate && video.eligible !== false ? (
-          <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry)}>
-            Videoyu yenile
-          </Button>
+          <>
+            <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry)}>
+              Videoyu yenile
+            </Button>
+            {video.state === "lip_sync" ? (
+              <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry, true)}>
+                {UPGRADE_TR}
+              </Button>
+            ) : null}
+          </>
         ) : null}
-      </div>
-    </div>
-  );
-}
-
-function QuoteDialog({ pending, onConfirm, onCancel }: { pending: Pending; onConfirm: () => void; onCancel: () => void }) {
-  const { quote } = pending;
-  const what = quote.kind === "voice" ? "ses kaydı" : "video";
-  return (
-    <div role="alertdialog" aria-modal="false" aria-labelledby="ops-quote-title" className="ops-card glass-thick ops-catalogue__quote">
-      <h2 id="ops-quote-title">Yenileme onayı</h2>
-      <p>
-        {fmtNumber(quote.item_count)} {what} yenilenecek
-        {quote.kind === "voice" ? ` (${fmtNumber(quote.characters)} karakter)` : ""}. Sağlayıcı: {PROVIDER_TR[quote.provider] ?? quote.provider}
-        {quote.paid ? " (ücretli)" : " (ücretsiz, kurum içi)"}.
-        {quote.credits !== null ? ` Tahmini tutar: ${fmtNumber(quote.credits, { digits: 2 })} kredi (satır başına 18,48).` : ""}
-      </p>
-      {quote.cap ? (
-        <p className="ops-sub">
-          Günlük sınır: {fmtNumber(quote.cap.limit)} {quote.kind === "voice" ? "karakter" : "video"} · bugün kullanılan {fmtNumber(quote.cap.used)} · kalan {fmtNumber(quote.cap.remaining)}
-        </p>
-      ) : null}
-      {quote.vela_lines?.count ? (
-        <p className="ops-sub" data-vela-lines={quote.vela_lines.count}>
-          Bulut ses sağlayıcısı kapalı kalırsa bu satırlardan {fmtNumber(quote.vela_lines.count)} tanesini Vela (ekran dışı, kurum içi ses) söyler:{" "}
-          {quote.vela_lines.keys.map((k, i) => (
-            <span key={k}>
-              {i ? ", " : ""}
-              <code>{k}</code>
-            </span>
-          ))}
-          {quote.vela_lines.count > quote.vela_lines.keys.length ? " …" : ""}
-        </p>
-      ) : null}
-      {quote.within_cap ? null : <p role="alert">Bu iş günlük harcama sınırını aşıyor; başlatılamaz. Sınır, ayarlardan değiştirilebilir.</p>}
-      <div className="ops-actions">
-        {quote.confirm_token ? (
-          <Button variant="primary" onClick={onConfirm}>
-            Onayla ve başlat
-          </Button>
-        ) : null}
-        <Button variant="ghost" onClick={onCancel}>
-          Vazgeç
-        </Button>
       </div>
     </div>
   );
