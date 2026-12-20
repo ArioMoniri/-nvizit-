@@ -299,6 +299,9 @@ class _Acc:
     core_closed: str | None = None
     #: Pack revision 20 (sign-off item 6, ``red_core_started.closing_item``): the open closing question.
     core_closing: str | None = None
+    #: Pack revision 21 (``red_core_started.closing_beyond_max``): the closing question may follow the
+    #: last slot question as one question beyond ``core_max``.
+    core_closing_extra: bool = False
     #: Pack revision 20 (sign-off item 5, ``red_core_started.told_open_slots``).
     core_told_open: frozenset[str] = frozenset()
     #: Pack revision 20 (sign-off item 7, ``narrative_submitted.informant``): a relative types.
@@ -940,6 +943,7 @@ class SessionEngine:
                         and closing.derived_from is None
                     ):
                         acc.core_closing = closing.id
+                        acc.core_closing_extra = e.closing_beyond_max
             case ev.RedCoreEnded():
                 if acc.core_slots is None:
                     self._reject(acc, e, "red_core_not_started")
@@ -1788,16 +1792,21 @@ class SessionEngine:
         asked only once its module is open and pregnancy only when its signed trigger selects the
         patient, both over confirmed answers (P2). Pack revision 20 (sign-off item 6): once the slots
         are done, the closing question the event named, once, as the core's last question and inside
-        its question budget like every other (a core that used its budget on the slots does not ask it)."""
+        its question budget like every other (a core that used its budget on the slots does not ask it).
+        Pack revision 21 (owner decision 64): where the event says ``closing_beyond_max`` the closing
+        question is always asked last, also after the slots used the whole budget (a seventh question
+        after six); the slot questions never go beyond the budget."""
         if acc.red is None or acc.core_slots is None or acc.core_closed is not None or acc.closed:
             return None
-        if len(acc.core_asked) >= acc.core_max or acc.department is None:
+        if acc.department is None:
             return None
         closing = acc.core_closing
         if closing is not None and (
             closing in acc.answers or closing in acc.skipped or closing in acc.core_asked
         ):
             return None  # the closing question was the core's last
+        if len(acc.core_asked) >= acc.core_max:
+            return closing if acc.core_closing_extra else None
         return self._core_slot_item(acc) or closing
 
     def _core_slot_item(self, acc: _Acc) -> str | None:
@@ -1843,6 +1852,8 @@ class SessionEngine:
             "item_id": self._core_item(acc),
             # Pack revision 20 (sign-off item 6): the closing question the event named (None: none).
             "closing_item": acc.core_closing,
+            # Pack revision 21: the closing question may be one question beyond ``max_questions``.
+            "closing_beyond_max": acc.core_closing_extra,
         }
 
     def _question(

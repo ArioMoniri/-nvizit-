@@ -471,7 +471,7 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
     from onvizit_protocols.body_sites import load_body_sites
     from onvizit_protocols.decision_model import load_tables, table_terms
     from onvizit_protocols.narrative_fill import (
-        cue_facts_from_narrative,
+        cue_facts_for_table,
         proxy_story,
         site_facts_from_text,
         story_symptom_fact,
@@ -505,7 +505,9 @@ def run_localise(cases: list[LocaliseCase] | None = None) -> list[tuple[Localise
             # Sim review r21: a story written for a relative ("babam için yazıyorum") is read as the API
             # reads it (``proxy_story``: the relative's clauses are the patient's).
             proxy = proxy_story(f"{before}\n{turn}")
-            for item_id, value, _a, _b in cue_facts_from_narrative(turn, free, proxy, before=before):
+            # Pack revision 21 (N2): with the department table's deny words, as the API reads it.
+            dept_table = tables.get(c.department)
+            for item_id, value, _a, _b in cue_facts_for_table(dept_table, turn, free, proxy, before=before):
                 told.setdefault(item_id, value)
             # Pack revision 20 (review of the build): a red flag told in the reader's own forms, as the
             # API's cue fill reads it ("bebek hiç kıpırdamadı", ``story_symptom_fact``).

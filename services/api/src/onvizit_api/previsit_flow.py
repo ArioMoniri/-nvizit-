@@ -637,15 +637,27 @@ class PrevisitFlow:
             max_suggestions=m.settings.get("icd.max_suggestions"),
         )
         identifiers = list(m.identifiers)
+        ended = False
 
-        def after_commit(_session: Any) -> None:
+        # A savepoint's release or rollback (the checkpoint's own ``begin_nested``) fires these hooks
+        # too. Only the outermost transaction counts: before it commits, the job's own session does
+        # not see the finished log, finds the interview unfinished and never writes the suggestions.
+        def after_commit(session: Any) -> None:
+            nonlocal ended
+            if ended or session.in_nested_transaction():
+                return
+            ended = True
             self._spawn(self._icd_job(session_id, key, facts, identifiers, request))
 
-        def after_rollback(_session: Any) -> None:
+        def after_rollback(session: Any) -> None:
+            nonlocal ended
+            if ended or session.in_nested_transaction():
+                return
+            ended = True
             self._icd_running.discard((session_id, key))
 
-        sa_event.listen(db.sync_session, "after_commit", after_commit, once=True)
-        sa_event.listen(db.sync_session, "after_rollback", after_rollback, once=True)
+        sa_event.listen(db.sync_session, "after_commit", after_commit)
+        sa_event.listen(db.sync_session, "after_rollback", after_rollback)
 
     async def _icd_job(
         self,

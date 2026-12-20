@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from .answer_support import _content, _has, _tokens, fold
 
@@ -27,6 +28,7 @@ __all__ = [
     "REASSURE_CUES",
     "RED_FLAG_CUES",
     "REPLY_SYMPTOM_CUES",
+    "REPLY_UNSURE",
     "STORY_SYMPTOM_CONTEXT",
     "RED_FLAG_GUARDS",
     "RELIEF_CONTEXT_STEMS",
@@ -336,9 +338,12 @@ NEGATED_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         # Pack revision 20 (review of the build): "kımıldamıyor" beside "kıpırdamıyor" and "oynamıyor".
         *(
             (f"{verb}{neg}",)
-            for verb in ("kipirdam", "oynam", "kimildam")
+            # Pack revision 21 (review of the build): the spoken "gıpırdamıyo"; "tekmelemiyor".
+            for verb in ("kipirdam", "oynam", "kimildam", "gipirdam")
             for neg in ("iyo", "iyi", "ad", "az", "iy")
         ),
+        *((f"tekmelem{neg}",) for neg in ("iyo", "ed", "ez", "iy")),
+        *(("hareket", f"hisse{neg}") for neg in ("tmiyo", "tmed", "demiyo", "demed", "tmiy", "demiy")),
         *(("hareket", f"etm{neg}") for neg in ("iyo", "ed", "ez", "iy")),
         *(("tekme", f"atm{neg}") for neg in ("iyo", "ad", "az", "iy")),
         *(("bebe", f"hisse{neg}") for neg in ("tmiyo", "tmed", "demiyo", "demed", "tmiy", "demiy")),
@@ -365,6 +370,8 @@ NEGATED_SYMPTOM_PHRASES: dict[str, tuple[tuple[frozenset[str], str], ...]] = {
         (frozenset({"az"}), "kimild"),
         (frozenset({"az"}), "oynu"),
         (frozenset({"az"}), "hareket"),
+        (frozenset({"az"}), "tekme"),  # pack revision 21 (review of the build): "çok az tekme atıyor"
+        (frozenset({"az"}), "gipird"),
     ),
 }
 
@@ -381,6 +388,71 @@ REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("azaliyo",),
         ("eskisi", "gibi", "degil"),
     ),
+    # Pack revision 21 (review of the build, N1): "Vajinanızdan su gibi bir sıvı geliyor mu?" answered
+    # with a wetness after a no ("yok ama iç çamaşırım ıslak", "yok sadece biraz ıslaklık", "pedim
+    # ıslanıyor"): an unsure reply on a red flag is a checked yes, never the no it read as. "ıslak değil",
+    # "ıslaklık yok" still deny it.
+    "preg_fluid_leak": (("islak",), ("islan",)),
+    # Pack revision 21 (review of the build, N2): "Son günlerde nefes açıcı (kurtarıcı) spreyinizin etkisi
+    # azaldı mı?" names the reliever, so a reply says only what the signed reliever rows say after the
+    # name: "yetmiyor", "hiç etki etmiyor", "işe yaramadı", "rahatlatmıyor", "etkisi azaldı", "faydası
+    # olmuyor", "fayda görmüyorum", "etkisiz". The negated verb is the finding (it read as a confident
+    # no). Every predicate of the two signed rows (``test_signoff_r21_review``), their past and aorist,
+    # and what patients say for the same: "kâr etmiyor", "etkisi kalmadı", "eskisi gibi değil", "tutmuyor",
+    # "rahatlamıyorum", "geçmiyor". Replies only, never the story (the signed rows read the story).
+    "reliever_failing": (
+        *(("ise", f"yara{neg}") for neg in ("mi", "mad", "maz")),
+        *((noun, f"et{neg}") for noun in ("etki", "fayda", "kar") for neg in ("mi", "med", "mez")),
+        *((f"{verb}{neg}",) for verb in ("ac", "rahatlat", "rahatla") for neg in ("mi", "mad", "maz")),
+        *((f"{verb}{neg}",) for verb in ("yet", "gec") for neg in ("mi", "med", "mez")),
+        *(("fayda", f"{verb}{neg}") for verb in ("ver", "gor") for neg in ("mi", "mu", "med", "mez")),
+        *(("faydasi", tail) for tail in ("olmu", "olmad", "olmaz", "yok", "kalmad")),
+        *(("etkisi", tail) for tail in ("azal", "kalmad", "kalmiy", "yok", "gecti", "bitti")),
+        ("etkisini", "kaybet"),
+        ("etkisiz",),
+        ("tutmu",),
+        ("azaldi",),
+        ("azalmis",),
+        ("azaliyo",),
+        ("eskisi", "gibi", "degil"),
+        ("eskisi", "kadar", "degil"),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ReplyUnsure:
+    """Pack revision 21 (review of the build, N4): the replies to a red flag's own question the reader
+    reads against what they read as before, each a checked reading (the patient confirms it):
+
+    * ``none_at_all``: the whole reply (fillers aside) is the symptom at its extreme ("hiç yok": no
+      movement at all), a yes;
+    * ``less``: a word of less after a contrast word ("yok ama bugün biraz *az* gibi"), a yes; never
+      before "önce" ("az önce tekmeledi": a moment ago) or "değil";
+    * ``unsure``: the patient did not notice ("fark etmedim", "dikkat etmedim"), an "I don't know";
+    * ``fine`` / ``fine_words``: the reply is only the finding's opposite ("hareket ediyor", "normal
+      hareket ediyor"), with nothing but these words beside it, a no."""
+
+    none_at_all: tuple[str, ...]
+    less: frozenset[str]
+    unsure: tuple[tuple[str, ...], ...]
+    fine: tuple[str, ...]
+    fine_after: dict[str, tuple[str, ...]]
+    fine_words: frozenset[str]
+
+
+REPLY_UNSURE: dict[str, ReplyUnsure] = {
+    "preg_reduced_movements": ReplyUnsure(
+        none_at_all=("hic", "yok"),
+        less=frozenset({"az", "azcik", "azicik"}),
+        unsure=tuple((w, f"etm{neg}") for w in ("fark", "dikkat") for neg in ("ed", "iyo", "iy")),
+        fine=("kipirdi", "kimildi", "oynuyo", "oynadi", "tekmeliyo", "tekmeledi", "tekmeliy"),
+        fine_after={"hareket": ("ediyo", "ediy", "etti", "eder"), "tekme": ("atiyo", "atti")},
+        fine_words=frozenset(
+            "normal iyi gayet guzel her zamanki gibi hep hala bebek bebegim bebem cok de da simdi suan bugun "
+            "rahat bol aktif hayir yok yoo".split()
+        ),
+    ),
 }
 
 #: Pack revision 20 (review of the build): the story's own second layer for a red flag whose signed table
@@ -389,11 +461,14 @@ REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
 #: (a pending "yes": asked first, staff alerted, never triage) when the clause names the unborn baby (a
 #: word that starts with one of the first stems) or the story says the pregnancy (the second), and the
 #: verb of movement is not the patient's own ("yerimden kıpırdamadım": the third, first-person endings).
+#: Pack revision 21 (N4): the signed movement cues now need the baby in their own sentence, so the baby
+#: named anywhere in the story counts like the pregnancy ("bebeğim 32 haftalık. dünden beri hiç oynamıyo"
+#: keeps its alert); the patient's own movement still tells nothing.
 STORY_SYMPTOM_CONTEXT: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
     "preg_reduced_movements": (
         ("bebe",),
-        ("hamile", "gebe"),
-        ("kipirdam", "oynam", "kimildam", "etm", "atm"),
+        ("hamile", "gebe", "bebe"),
+        ("kipirdam", "oynam", "kimildam", "etm", "atm", "gipirdam", "tekmelem"),
     ),
 }
 

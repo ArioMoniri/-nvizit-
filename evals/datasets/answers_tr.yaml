@@ -1049,3 +1049,42 @@ cases:
      tags: [regression, rate, range], expected: {values: [84], confidence: needs_check}}
   - {id: s20-22, department: gogus_hastaliklari, item_id: reliever_per_week, layer: rules,
      text: "ventolin 2 saatte geçiyor etkisi", tags: [regression, rate], expected: {abstain: episodic}}
+  # Pack revision 21 (new sign-off item N1): the ten new fluid-leak cues are read by the reply reader too.
+  - {id: s21-01, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "evet kesem patladı",
+     tags: [red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21-02, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "sularim geldi",
+     tags: [red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21-03, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "alttan su geliyo",
+     tags: [red_flag, ascii, colloquial], expected: {values: ["yes"], confidence: needs_check}}
+  # Pack revision 21 (new sign-off item N4): the movement row's story conditions leave the reply reader as it was.
+  - {id: s21-04, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "hic kipirdamiyo",
+     tags: [regression, red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  # Pack revision 21, review of the build (code, no signed text): the waters broke with another symptom denied
+  # beside it; a wetness after a no; the spoken forms of the baby not moving; the reliever rows' own words as a
+  # reply (each read as a no, the reliever ones as a confident no).
+  - {id: s21r-01, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum geldi sancım yok",
+     tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-02, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "kesem patladı ağrım yok",
+     tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-03, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "geldi ama sancım yok",
+     tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-04, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "yok ama iç çamaşırım ıslak",
+     tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-05, department: kadin_dogum, item_id: preg_fluid_leak, layer: rules, text: "suyum gelmedi sancım yok",
+     tags: [red_flag, negation], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s21r-06, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "gıpırdamıyo",
+     tags: [regression, red_flag, colloquial], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-07, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "tekmelemiyor",
+     tags: [regression, red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-08, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "yetmiyor",
+     tags: [regression, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-09, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "hiç etki etmiyor",
+     tags: [regression, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-10, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "ise yaramiyo",
+     tags: [regression, negation, ascii, colloquial], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-11, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "eskisi gibi değil",
+     tags: [regression, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s21r-12, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "spreyim yok",
+     tags: [regression, negation], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s21r-13, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "hayır",
+     tags: [negation], expected: {values: ["no"], confidence: confident}}

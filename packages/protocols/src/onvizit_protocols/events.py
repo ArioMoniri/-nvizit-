@@ -360,6 +360,11 @@ class RedCoreStarted(_Base):
     #: within ``max_questions`` (never beyond it, never after ``red_core_ended``). The engine keeps it only
     #: when it is a signed RED-core-only free-text item of the pack. Old logs: none.
     closing_item: StrictStr | None = None
+    #: Pack revision 21 (owner decision 64, 2026-12-19): the closing question is always the core's last
+    #: question and may be one question beyond ``max_questions`` (a seventh after six slot questions);
+    #: the slot questions themselves stay within ``max_questions``. Never after ``red_core_ended``. Logs of
+    #: revision 20 have none: their closing question stays inside ``max_questions`` (P15).
+    closing_beyond_max: StrictBool = False
     #: Pack revision 20 (sign-off item 5): slot items asked once their module is open by the answers
     #: or by what the story told and the patient has not yet checked (a fall told in the story opens the
     #: weight-bearing question, as it does in the ordinary questions), or once the item itself is told

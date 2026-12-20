@@ -98,6 +98,8 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
             "chronic_illness": "no",
             "age_years": 61,
             "sex": "erkek",
+            # Pack revision 21 (owner decision 64): the open closing question, always asked last.
+            "red_core_anything_else": "başka bir şey yok",
         }
         n = 0
         while state["screen"] == "red_core" and n < 10:
@@ -115,13 +117,16 @@ async def test_core_questions_then_red_screen_with_core_answers(make_app, staff_
             "allergy_list",
             "current_medicines",
             "chronic_illness",
-        ]  # six questions at most; the medicine list told in the story is not asked again (r12 M8)
+            "red_core_anything_else",
+        ]  # six slot questions at most; the medicine list told in the story is not asked again (r12 M8);
+        # pack revision 21: the closing question follows them as a seventh
         assert state["screen"] == "red" and state["red"]["script_id"]
         handoff = state["red"]["staff_handoff"]
         assert handoff["level"] == "RED" and handoff["core_status"] == "done"
         # Sim review r16 m12: the core ran out of questions, not out of time; the RED-deciding answer is
         # not a core question.
-        assert state["red_core"]["closed_reason"] == "done" and state["red_core"]["asked"] == 6
+        assert state["red_core"]["closed_reason"] == "done" and state["red_core"]["asked"] == 7
+        assert state["red_core"]["max_questions"] == 6  # the slot questions; the closing one is the seventh
         core = {r["item_id"]: r for r in handoff["core"]}
         assert core["allergies"]["value_tr"] == "Evet"
         assert "penisilin" in core["allergy_list"]["value_tr"].lower()

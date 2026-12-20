@@ -48,6 +48,20 @@ SECTION = "## Packs, lexicons, decision tables, staff text and UI phrases — re
 NUMBER_SIGNOFF = {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-19"}
 ROLE = {"by": "Vivax Teknoloji", "role": "clinical sign-off (organisation)", "at": "2026-12-19"}
 VERSIONS = {"common": "0.1.11", "ortopedi": "0.1.10", "uroloji": "0.1.8"}
+#: Pack revision 21 (test_signoff_r21) bumped these again: the fluid cues and the movement row's story
+#: conditions (kadin_dogum), the second reliever row (gogus_hastaliklari), the colic line's flank premise.
+FLUID_CUES_R21 = [
+    "sularim geldi",
+    "sularim geliyo",
+    "suyum bosaldi",
+    "suyum patladi",
+    "kesem patladi",
+    "alttan su geliyo",
+    "alttan su geldi",
+    "suyum gelmeye",
+    "suyum hala geliyo",
+    "suyum cok geldi",
+]
 #: Item 7 changes comments only in these: the pack, its version and its translations are unchanged.
 COMMENT_ONLY = {"dahiliye": "0.1.8", "endokrinoloji": "0.1.6"}
 TABLE_VERSIONS = {"gogus_hastaliklari": "0.1.2", "kadin_dogum": "0.1.3"}
@@ -166,7 +180,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 20).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21))  # 21: the new sign-off items
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and"
@@ -200,7 +214,9 @@ def test_review_document_has_one_row_per_item() -> None:
 
 @pytest.mark.parametrize(("name", "version"), sorted(VERSIONS.items()))
 def test_changed_packs_carry_their_revision_20_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 21 bumped uroloji again (test_signoff_r21): at least the revision-20 version.
+    have = tuple(int(x) for x in _raw(name)["version"].split("."))
+    assert have >= tuple(int(x) for x in version.split("."))
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(COMMENT_ONLY.items()))
@@ -213,6 +229,9 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
 def test_changed_decision_tables_are_signed_in_revision_20(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 21:  # signed again (test_signoff_r21)
+        assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"]["revision"] == 20 and data["signoff"]["at"] == "2026-12-19"
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
@@ -233,7 +252,8 @@ def test_translations_of_revision_20_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 20 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+        # Pack revision 21 signed uroloji again (test_signoff_r21).
+        assert re.search(r"pack revision 2[01] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
@@ -304,7 +324,8 @@ def test_item_1_the_three_rows_name_their_own_red_flag(repo: PackRegistry, table
     bleeding = rows[("hamileyim kanama", "gebeyim kanama", "hamileyken kanama")]
     assert bleeding.items == ("pregnancy", "preg_vaginal_bleeding")
     assert rows[tuple(MOVEMENT_CUES)].items == ("pregnancy", "preg_reduced_movements")
-    fluid = rows[("suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo")]
+    # Pack revision 21 (N1): ten more fluid cues on the same row.
+    fluid = rows[("suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", *FLUID_CUES_R21)]
     assert fluid.items == ("pregnancy", "preg_fluid_leak")
     # The two rows the item leaves as they were.
     assert rows[("cok kan kaybed", "kanama durmuyor", "durmayan kanama")].items == ("severe_bleeding",)
@@ -412,6 +433,7 @@ def test_item_1_option_a_all_three_rows_are_read_by_the_reply_reader(tables: dic
         "suyum akti",
         "suyum geliyo",
         "suyum akiyo",
+        *FLUID_CUES_R21,  # pack revision 21 (N1)
     }
     # The bleeding cues are read; the signed "pihti" row stays story only.
     assert {" ".join(c) for c in alert_cues(table, "preg_vaginal_bleeding", reader=True)} == {
@@ -428,10 +450,11 @@ def test_item_1_option_a_all_three_rows_are_read_by_the_reply_reader(tables: dic
 def test_item_1_the_known_cost_is_one_question_not_a_staff_alert(
     repo: PackRegistry, tables: dict[str, Any]
 ) -> None:
-    # The verb stems carry no "bebek" word: a child at the park matches the cue (the story closes and the
-    # question is asked first), but another child is no told red flag, so nobody is alerted.
+    # Revision 20: the verb stems carry no "bebek" word, so a child at the park matched the cue (the story
+    # closed and the question was asked first) though nobody was alerted. Pack revision 21 (N4): the cue
+    # needs the baby in its sentence, so the story no longer closes on it either.
     story = "cocugum parkta oynamiyo"
-    assert "preg_reduced_movements" in match_alerts(tables["kadin_dogum"], story)
+    assert "preg_reduced_movements" not in match_alerts(tables["kadin_dogum"], story)
     assert _staff_alerted(repo, tables, "kadin_dogum", story) == set()
 
 
@@ -448,7 +471,8 @@ def test_item_1_only_the_patients_own_baby_is_exempt() -> None:
 
 def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> None:
     table = tables["gogus_hastaliklari"]
-    (row,) = [a for a in table.alerts if a.items == ("reliever_failing",)]
+    # Pack revision 21 (N2) added a second reliever row after this one (test_signoff_r21).
+    row, _second = [a for a in table.alerts if a.items == ("reliever_failing",)]
     want = {
         f"{subject} {middle}{verb}"
         for subject in ("sprey", "ventolin", "nefes acici")
@@ -456,7 +480,7 @@ def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> 
         for middle in ("", "pek ", "artik ")
     }
     assert {" ".join(c) for c in row.cues} == want and len(row.cues) == 45
-    assert len(table.alerts) == 4  # the three signed rows and this one
+    assert len(table.alerts) == 5  # the three signed rows, this one and the revision-21 row
     assert validate_table(table, repo.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: asked first, no staff alert of its own.
     pack = repo.pack("gogus_hastaliklari")
@@ -509,7 +533,10 @@ def test_item_3_the_current_severity_fires_the_colic_rule_and_line(
 ) -> None:
     level, fired = _fires(repo, "uroloji", answers)
     assert level == "YELLOW" and "y_uncontrolled_colic" in fired
-    assert COLIC_LINE in _lines(repo, "uroloji", answers)
+    # Pack revision 21 (N3): the staff line also needs a flank pain; the YELLOW rule is unchanged.
+    flank = {**answers, "pain_sites": ["sol_yan"]}
+    assert COLIC_LINE in _lines(repo, "uroloji", flank)
+    assert (COLIC_LINE in _lines(repo, "uroloji", answers)) == ("pain_sites" in answers)
 
 
 @pytest.mark.parametrize(
@@ -532,7 +559,9 @@ def test_item_3_the_same_three_alternatives_in_the_rule_and_the_line(repo: PackR
     rule = next(r for r in pack.yellow_rules if r.id == "y_uncontrolled_colic")
     line = next(r for r in pack.staff_lines if r.id == "d_uncontrolled_colic")
     for when in (rule.when, line.when):
-        severities, nausea = when.all_
+        # Pack revision 21 (N3): the line has a third premise, a flank pain (test_signoff_r21).
+        severities, nausea = when.all_[:2]
+        assert len(when.all_) == (3 if when is line.when else 2)
         assert [(p.item, p.gte.value) for p in severities.any_] == [
             ("severity_peak", 8),
             ("severity_worst", 8),

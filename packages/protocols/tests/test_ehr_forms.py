@@ -289,3 +289,36 @@ def test_without_red_there_is_no_banner() -> None:
         _content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, {}, content_sha256="a" * 64
     )
     assert "data-red" not in html and html.index("<header>") < html.index('data-part="frmnewcomplaint"')
+
+
+def test_a_diagnosis_list_refuses_unknown_keys_and_rows_that_are_not_entries() -> None:
+    cardio = mapped("33")
+    diagnosis = cardio.diagnosis
+    good_row = previsit.diagnosis_entries(ICD)[0]
+    good = {diagnosis.version_field: diagnosis.versions[0], diagnosis.rows_field: [good_row]}
+    assert form_map._diagnosis_problems(good, diagnosis) == []
+    bad = {
+        diagnosis.version_field: "ICD-9",
+        diagnosis.rows_field: [dict(good_row, status="diagnosis")],
+        "extra": 1,
+    }
+    assert sorted(p.code for p in form_map._diagnosis_problems(bad, diagnosis)) == [
+        "bad_icd_version",
+        "diagnosis_row",
+        "unknown_field",
+    ]
+    assert [p.code for p in form_map._diagnosis_problems({**good, diagnosis.rows_field: "x"}, diagnosis)] == [
+        "diagnosis_row"
+    ]
+
+
+def test_a_list_diagnosis_with_a_code_field_or_a_popup_without_one_is_not_a_map() -> None:
+    cardio = mapped("33")
+    with pytest.raises(form_map.FieldMapError, match="a popup block has a code field"):
+        form_map.check(
+            cardio.model_copy(update={"diagnosis": cardio.diagnosis.model_copy(update={"code_field": "x"})})
+        )
+    with pytest.raises(form_map.FieldMapError, match="a popup block has a code field"):
+        form_map.check(
+            BASE.model_copy(update={"diagnosis": BASE.diagnosis.model_copy(update={"code_field": ""})})
+        )
