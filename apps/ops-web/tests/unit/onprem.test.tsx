@@ -421,7 +421,11 @@ describe("PanelShell", () => {
     await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Çıkış" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/giris/?neden=cikis"));
-    expect(calls.at(-1)).toMatchObject({ key: "POST /auth/logout", headers: { "X-CSRF": CSRF } });
+    // The shell's own background reads (the missing-media banner) may land after the sign-out; the
+    // sign-out itself is one call, with the CSRF header.
+    const logouts = calls.filter((c) => c.key === "POST /auth/logout");
+    expect(logouts).toHaveLength(1);
+    expect(logouts[0]).toMatchObject({ headers: { "X-CSRF": CSRF } });
   });
 
   it("leaves by itself when the idle time has passed, without asking the API", async () => {
