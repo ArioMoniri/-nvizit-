@@ -999,6 +999,7 @@ configured shape with a `4xx` (not a refused key), it tries `multipart` with `fi
 `raw`, then `contract`, and reports the first it took. `tts` and `tts_secondary` send "Merhaba". The answer
 adds `detail` (field names, kinds and paths; never a key, an address or content):
 
+<!-- example: probe-result.schema.json -->
 ```json
 {
   "target": "stt", "ok": true, "latency_ms": 640, "code": null, "checked_at": "2026-12-20T09:00:00+03:00",
@@ -2054,7 +2055,8 @@ rows still reach the doctor's side only through the owner's own SQL.
       "icd_present": true,
       "tc_masked": "*********46",
       "initials": "A. Y.",
-      "erased": false
+      "erased": false,
+      "test": false
     }
   ],
   "total": 1,
@@ -2380,7 +2382,8 @@ One wording as the item detail returns it:
   "within_cap": true,
   "confirm_token": "example-confirm-token-000000000000000000000",
   "expires_at": "2026-12-19T09:40:00Z",
-  "credits": null
+  "credits": null,
+  "vela_lines": {"count": 0, "keys": []}
 }
 ```
 
