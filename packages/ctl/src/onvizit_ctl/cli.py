@@ -6,7 +6,13 @@
     onvizitctl keys init|check|export    key files and internal tokens, made on this machine
     onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file
     onvizitctl migrate                   apply the database migrations
+    onvizitctl db backup [--to FILE]     pg_dump of the pod's database (default: var/backups, owner-only)
+    onvizitctl db restore FILE --yes     pg_restore of such a dump, with the services stopped
+    onvizitctl db init-local | start-local | stop-local
+                                         the bundled PostgreSQL (install.sh --local-db uses these)
     onvizitctl run                       start everything and keep it running (no service manager needed)
+    onvizitctl boot                      start `run` in the background unless it runs already (container
+                                         start, @reboot, a login hook); safe to call any number of times
     onvizitctl status | stop | restart [process]
     onvizitctl systemd render --out DIR  unit files, where the operator has systemd
     onvizitctl exec <process>            become one process (what a systemd unit runs)
@@ -29,12 +35,14 @@ Exit codes: 0 fine, 1 a check failed, 2 a setting or the command line is wrong, 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import getpass
 import importlib.util
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +53,7 @@ from onvizit_ctl import (
     health,
     keys,
     libc,
+    localdb,
     ports,
     processes,
     supervisor,
@@ -134,10 +143,14 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
         raise ConfigError(
             f"{problems[0][0]}: {problems[0][1]}; create the key files with `onvizitctl keys init`"
         )
+    if cfg.bundled_db is not None and not cfg.bundled_db.program("postgres").is_file():
+        raise ConfigError(
+            "database.bundled_bin: this release carries no PostgreSQL (built --without-postgres)"
+        )
     secrets = config.read_secrets(cfg)
 
-    def ready(url: str) -> Any:
-        return (lambda: health.probe_ready(url)) if READY_PROBE else None
+    def ready(spec: processes.ProcessSpec) -> Any:
+        return (lambda: health.probe(spec)) if READY_PROBE else None
 
     programs = [
         supervisor.Program(
@@ -145,8 +158,9 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             argv=spec.argv,
             env=config.render_env(cfg, spec.name, secrets),
             after=spec.after,
-            ready=ready(spec.ready_url),
+            ready=ready(spec),
             cwd=cfg.prefix,
+            stop_signal=spec.stop_signal,
         )
         for spec in specs
     ]
@@ -159,6 +173,71 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     except supervisor.AlreadyRunning as exc:
         _warn(str(exc))
         return 3
+
+
+def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
+    """Starts the supervisor in the background when none holds the run folder. For a machine without a
+    service manager: a container's start command, an ``@reboot`` crontab line or a login hook calls it,
+    as often as it likes; a second call while the stack runs changes nothing."""
+    if _run_by_systemd(cfg):
+        _say("systemd starts this pod (onvizit.target); nothing to do")
+        return 0
+    cfg.run_dir.mkdir(parents=True, exist_ok=True)
+    cfg.log_dir.mkdir(parents=True, exist_ok=True)
+    lock_fd = os.open(cfg.run_dir / "boot.lock", os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    with os.fdopen(lock_fd, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # two boots at once: the second waits and then finds it running
+        pid = supervisor.supervisor_pid(cfg.run_dir)
+        if pid is not None:
+            _say(f"already running (supervisor pid {pid})")
+            return 0
+        out = os.open(
+            cfg.log_dir / "supervisor.out", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o600
+        )
+        try:
+            child = subprocess.Popen(  # noqa: S603 - this interpreter, this package
+                [sys.executable, "-m", "onvizit_ctl", "--config", str(cfg.path), "run"],
+                stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=cfg.prefix,
+                start_new_session=True,  # outlives the shell, the login or the cron job that called boot
+            )  # fmt: skip
+        finally:
+            os.close(out)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            pid = supervisor.supervisor_pid(cfg.run_dir)
+            if pid is not None or child.poll() is not None:
+                break
+            time.sleep(0.2)
+    if pid is None:
+        _warn("the supervisor did not start; see var/log/supervisor.out")
+        return 1
+    _say(f"started (supervisor pid {pid}); `onvizitctl status` shows the processes")
+    return 0
+
+
+def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    action = args.action
+    if action == "init-local":
+        made = localdb.init_local(cfg)
+        _say("created: " + ", ".join(made) if made else "nothing to create: the bundled database is there")
+        return 0
+    if action == "start-local":
+        _say("started" if localdb.start(cfg) else "running already")
+        return 0
+    if action == "stop-local":
+        _say("stopped" if localdb.stop(cfg) else "not running")
+        return 0
+    if action == "backup":
+        dest = args.to or localdb.backup_path(cfg)
+        _say(f"backup: {localdb.backup(cfg, dest)}")
+        return 0
+    if args.file is None:
+        raise ConfigError("db restore needs the dump file")
+    if not args.yes:
+        raise ConfigError("db restore replaces every table of the pod: give --yes to confirm")
+    localdb.restore(cfg, args.file)
+    _say("restored; start the services again (onvizitctl boot, or systemctl start onvizit.target)")
+    return 0
 
 
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -441,6 +520,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("env", cmd_env, "print a process's environment, secrets hidden").add_argument("process")
     add("exec", cmd_exec, "become one process (for a service manager)").add_argument("process")
     add("run", cmd_run, "start every process and keep it running, in the foreground")
+    add("boot", cmd_boot, "start `run` in the background unless it is running (idempotent)")
     add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
     add("stop", cmd_stop, "stop every process")
     add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")
@@ -454,6 +534,11 @@ def build_parser() -> argparse.ArgumentParser:
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
     add("migrate", cmd_migrate, "apply the database migrations")
+    p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
+    p.add_argument("action", choices=["backup", "restore", "init-local", "start-local", "stop-local"])
+    p.add_argument("file", nargs="?", type=Path, help="restore: the dump file")
+    p.add_argument("--to", type=Path, help="backup: the file to write")
+    p.add_argument("--yes", action="store_true", help="restore: confirm that every table is replaced")
 
     p = add("admin", cmd_admin, "local admin accounts")
     p.add_argument("action", choices=["create-first", "create", "reset"])

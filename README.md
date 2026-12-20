@@ -79,8 +79,8 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
 
 ## Moving to the hospital's server (on-prem pod)
 
-The pod is one Linux x86-64 machine with PostgreSQL, no internet, no Docker. One file carries everything,
-voices and videos included. Details, options and troubleshooting: `docs/ops/install.md`.
+The pod is one Linux x86-64 machine, no internet, no Docker, no PostgreSQL needed: one file carries
+everything, voices, videos and a PostgreSQL 16 for a server without one included. Details, options and troubleshooting: `docs/ops/install.md`.
 
 1. **Voices.** The clip audio is not in git. On the current server it is a plain folder inside the inference
    container (`ONVIZIT_CLIP_FS_ROOT`, default `/var/lib/onvizit/clips`, the `clip-cache` volume); there is no
@@ -97,8 +97,14 @@ voices and videos included. Details, options and troubleshooting: `docs/ops/inst
    `dist/onvizit-<v>-linux-x86_64.run` and its `.sha256`.
 4. **Copy and check:** `scp dist/onvizit-<v>-* <operator>@<server>:/var/tmp/`, then on the server
    `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256`.
-5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin). It
+5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin;
+   on a server without PostgreSQL choose `3`, the bundled one, or run it with `--local-db -y`). It
    picks free ports and prints the two links, `https://<pod-ip>:<port>` for the booth and for the admin panel.
+   **Container without systemd:** the platform must run `/opt/onvizit/bin/onvizitctl boot` when the
+   container starts (with another `--prefix`: `<prefix>/bin/onvizitctl boot`). Where `crontab` exists the
+   installer adds `@reboot /opt/onvizit/bin/onvizitctl boot` itself (cron must start with the container);
+   a `/etc/profile.d` login hook is the documented fallback for platforms that only run sshd
+   (`docs/ops/install.md`, *Container without systemd*). Backups: `sudo onvizitctl db backup`.
 6. **Sign in** to the admin panel with the one-time password it showed; set a new password and the
    authenticator code.
 7. **Keys and addresses:** *Ayarlar*: speech-to-text, text-to-speech, appointment service and model addresses
