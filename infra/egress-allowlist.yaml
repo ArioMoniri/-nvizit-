@@ -22,6 +22,14 @@ egress:
     purpose: Download of the WHO ICD-11 release files (Turkish list, ICD-10 to ICD-11 map) with a pinned sha256, only when an administrator asks for it from the panel or the command line (on-prem).
     data: None sent. Public classification files received.
 
+# Hosts the build machine fetches from while it builds the on-prem bundle (scripts/bundle). Never
+# reached from the pod or the cloud services; each download is checked against a pinned SHA-256.
+build_time:
+  - host: ftp.postgresql.org
+    components: [scripts/bundle]
+    purpose: PostgreSQL 16 source for the PostgreSQL carried in the bundle (scripts/bundle/postgres.toml).
+    data: None sent. A public source archive received.
+
 # Endpoints configured at deploy time, never hard-coded (the checker rejects literal hosts for them).
 configured:
   - env: ONVIZIT_LLM_BASE_URL

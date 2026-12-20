@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import shutil
 import ssl
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -83,8 +84,30 @@ def probe_ready(url: str, timeout: float = 2.0) -> bool:
     return answer is not None and answer[0] == 200
 
 
+def probe_command(argv: tuple[str, ...], timeout: float = 5.0) -> bool:
+    """True when the readiness command (the bundled ``pg_isready``) exits 0."""
+    try:
+        done = subprocess.run(  # noqa: S603 - the command comes from the process table
+            argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+def probe(spec: processes.ProcessSpec, timeout: float = 2.0) -> bool:
+    """Is this process serving? The supervisor asks this before it starts what comes after it."""
+    if spec.ready_command is not None:
+        return probe_command(spec.ready_command, timeout + 3.0)
+    return probe_ready(spec.ready_url, timeout)
+
+
 def check_process(spec: processes.ProcessSpec, timeout: float) -> Check:
     name = f"process.{spec.name}"
+    if spec.ready_command is not None:
+        if probe_command(spec.ready_command, timeout + 3.0):
+            return _check(name, "ok", "ready", port=spec.port)
+        return _check(name, "fail", "unreachable", port=spec.port)
     answer = _get(spec.ready_url, timeout)
     if answer is None:
         return _check(name, "fail", "unreachable", port=spec.port)

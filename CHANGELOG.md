@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- Bundled PostgreSQL 16 for a server without one (owner decision 100): `build_bundle.sh --with-postgres` (default) compiles a relocatable build for glibc 2.28+ from the pinned source; `install.sh --local-db` (prompt choice 3) creates it under `var/pgdata` as the service account (SCRAM, 127.0.0.1 only, generated passwords in `etc/`), runs it as the supervised `postgres` process before the API, and keeps it across upgrade, rollback and uninstall (`--purge-data` deletes it); `onvizitctl db backup|restore`; `onvizitctl boot` for containers without systemd, with an idempotent `@reboot` crontab line (`--boot-hook cron`, the default there).
 - Pod research read-aloud (RB-37): with research on, the patient may read their story aloud sentence by sentence (16 kHz mono); takes are sent only after the research consent, the voice is transformed on the pod, kept in dated folders with no link to the visit, deleted after `research.retention_days`, and listed and played in the admin panel's "Araştırma" page.
 - Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.
 - Admin panel: "Erişim adresleri" (links per address plus the Chrome kiosk line) and "İstemler" (versioned prompts with rollback).

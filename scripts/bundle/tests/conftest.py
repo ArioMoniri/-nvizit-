@@ -59,6 +59,15 @@ case "$1" in
 esac
 """
 
+FAKE_CRONTAB = r"""#!/bin/sh
+# A stand-in for crontab: the account's table is the file $FAKE_CRONTAB, never the machine's.
+case "$1" in
+  -l) if [ -f "$FAKE_CRONTAB" ]; then cat "$FAKE_CRONTAB"; else echo "no crontab" >&2; exit 1; fi ;;
+  -) cat >"$FAKE_CRONTAB" ;;
+  *) exit 2 ;;
+esac
+"""
+
 
 @dataclass(frozen=True)
 class Bundles:
@@ -77,10 +86,13 @@ def _web(root: Path) -> Path:
 
 def build(out: Path, version: str, *extra: str) -> subprocess.CompletedProcess[str]:
     script = str(BUNDLE / "build_bundle.sh")
+    env = dict(os.environ)
+    if os.environ.get("ONVIZIT_TEST_BUNDLE_CACHE"):  # the compiled PostgreSQL outlives the session too
+        env["ONVIZIT_POSTGRES_CACHE"] = str(Path(os.environ["ONVIZIT_TEST_BUNDLE_CACHE"]) / "postgres")
     return subprocess.run(  # noqa: S603
         ["bash", script, "--version", version, "--out", str(out), "--no-clips",  # noqa: S607
          "--keep-tree", *extra],
-        cwd=REPO, capture_output=True, text=True, timeout=1800, check=False,
+        cwd=REPO, capture_output=True, text=True, timeout=3600, check=False, env=env,
     )  # fmt: skip
 
 
@@ -160,6 +172,8 @@ class Pod:
     bindir: Path
     systemctl_log: Path
     env: dict[str, str]
+    crontab: Path
+    service_user: str
 
     def ctl(self, *argv: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
@@ -182,42 +196,68 @@ class Pod:
                 return
 
 
-@pytest.fixture
-def pod(tmp_path: Path) -> Iterator[Pod]:
+def _make_pod(tmp_path: Path, prefix: Path, service_user: str) -> Pod:
     fake = tmp_path / "fakebin"
     fake.mkdir()
-    (fake / "systemctl").write_text(FAKE_SYSTEMCTL)
-    (fake / "systemctl").chmod(0o755)
-    prefix = tmp_path / "opt" / "onvizit"
+    for name, text in (("systemctl", FAKE_SYSTEMCTL), ("crontab", FAKE_CRONTAB)):
+        (fake / name).write_text(text)
+        (fake / name).chmod(0o755)
     env = {
         **os.environ,
         "PATH": f"{fake}:{os.environ['PATH']}",
         "TMPDIR": str(tmp_path),
         "FAKE_SYSTEMCTL_LOG": str(tmp_path / "systemctl.log"),
         "FAKE_SYSTEMCTL_PREFIX": str(prefix),
+        "FAKE_CRONTAB": str(tmp_path / "crontab"),
     }
     env.pop("ONVIZIT_CONFIG_FILE", None)
     env.pop("VIRTUAL_ENV", None)
-    made = Pod(tmp_path, prefix, tmp_path / "units", tmp_path / "usrbin", tmp_path / "systemctl.log", env)
+    return Pod(tmp_path, prefix, tmp_path / "units", tmp_path / "usrbin", tmp_path / "systemctl.log", env,
+               tmp_path / "crontab", service_user)  # fmt: skip
+
+
+@pytest.fixture
+def pod(tmp_path: Path) -> Iterator[Pod]:
+    made = _make_pod(tmp_path, tmp_path / "opt" / "onvizit", _me())
     try:
         yield made
     finally:
         made.stop()
 
 
+@pytest.fixture
+def local_pod(tmp_path: Path) -> Iterator[Pod]:
+    """A pod for the bundled database. PostgreSQL never runs as root: as root (the CI installer job) the
+    services run as an account made for the test, under a prefix that account can reach."""
+    import tempfile
+
+    user = _me()
+    if os.geteuid() == 0:
+        user = f"onvz{secrets.token_hex(3)}"
+        subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/bin/false", user], check=True)  # noqa: S603, S607
+    base = Path(tempfile.mkdtemp(prefix="onvizit-localdb-", dir="/tmp"))
+    base.chmod(0o755)
+    made = _make_pod(tmp_path, base / "opt" / "onvizit", user)
+    try:
+        yield made
+    finally:
+        made.stop()
+        if user != _me():
+            subprocess.run(["pkill", "-KILL", "-u", user], check=False)  # noqa: S603, S607
+            subprocess.run(["userdel", user], check=False)  # noqa: S603, S607
+        shutil.rmtree(base, ignore_errors=True)
+
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
-@pytest.fixture
-def install(pod: Pod) -> Runner:
-    """Runs ``install.sh`` of a bundle tree (or a .run file) for the pod, without a terminal."""
-
+def _runner(pod: Pod) -> Runner:
     def run(
         bundle: Path, *argv: str, manager: str = "systemd", timeout: float = 900
     ) -> subprocess.CompletedProcess[str]:
         command = ["sh", str(bundle)] if bundle.suffix == ".run" else [str(bundle / "install.sh")]
         base = [
-            "--non-interactive", "--prefix", str(pod.prefix), "--service-user", _me(),
+            "--non-interactive", "--prefix", str(pod.prefix), "--service-user", pod.service_user,
             "--service-manager", manager, "--systemd-dir", str(pod.units), "--bin-dir", str(pod.bindir),
             "--health-timeout", "240",
         ]  # fmt: skip
@@ -227,6 +267,17 @@ def install(pod: Pod) -> Runner:
         )  # fmt: skip
 
     return run
+
+
+@pytest.fixture
+def install(pod: Pod) -> Runner:
+    """Runs ``install.sh`` of a bundle tree (or a .run file) for the pod, without a terminal."""
+    return _runner(pod)
+
+
+@pytest.fixture
+def install_local(local_pod: Pod) -> Runner:
+    return _runner(local_pod)
 
 
 def _me() -> str:

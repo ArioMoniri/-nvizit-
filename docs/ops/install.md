@@ -1,7 +1,8 @@
 # Installing Önvizit on the hospital's server
 
-One file moves the whole product onto one Linux x86-64 machine that already has PostgreSQL. The machine
-needs no internet, no Docker, no Node and no Python of its own. Everything that differs per hospital
+One file moves the whole product onto one Linux x86-64 machine. The machine needs no internet, no Docker,
+no Node, no Python and no PostgreSQL of its own: the bundle carries PostgreSQL 16 for a server without one
+(`--local-db`, see *Bundled database*), and uses the hospital's PostgreSQL where there is one. Everything that differs per hospital
 (speech, appointment and model services and their keys, voice and video provider keys, ICD tables,
 department forms) is entered later in the admin panel, not here.
 
@@ -40,7 +41,7 @@ service that is not entered yet as `not configured` (or `stand_in`) and still ex
 
 | Question | Answer |
 | --- | --- |
-| PostgreSQL: existing database or create one | `1` when a database and login were made for Önvizit; `2` to create both with an administrator login (its password is used once and not stored) |
+| PostgreSQL: existing database, create one, or the bundled one | `1` when a database and login were made for Önvizit; `2` to create both with an administrator login (its password is used once and not stored); `3` the PostgreSQL in the bundle, created and run on this machine (the default when nothing answers on 127.0.0.1:5432) |
 | Host, port, names, password | typed at the prompt; passwords are not echoed and never written to the log |
 | Create the first admin account now? | `y`, then a work alias such as `yonetici-1` (never a person's name). The one-time password is shown on the terminal only |
 
@@ -51,6 +52,9 @@ machine and never printed.
 ### Without questions
 
 ```sh
+# a server without PostgreSQL: the bundled one
+sudo sh onvizit-<v>-linux-x86_64.run --non-interactive --local-db
+# the hospital's PostgreSQL, creating the login and the database:
 sudo sh onvizit-<v>-linux-x86_64.run --non-interactive \
   --db-admin-dsn postgresql://postgres@127.0.0.1:5432/postgres --db-admin-password-file /root/pg-admin.txt
 # or, for a database and login that exist already:
@@ -68,7 +72,8 @@ sudo onvizitctl admin create-first --username yonetici-1
 Other options: `--prefix` (default `/opt/onvizit`), `--service-user` (default `onvizit`, created when
 missing), `--service-manager auto|systemd|none`, `--scheme https|http`, `--public-host`, `--booth-port`,
 `--admin-port`, `--tls-cert FILE --tls-key FILE` (the hospital's certificate), `--verify-key`,
-`--health-timeout`. `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
+`--health-timeout`, `--boot-hook cron|none` (see *Container without systemd*).
+`sh onvizit-<v>-linux-x86_64.run --help` lists them all.
 The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
 with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
 
@@ -80,14 +85,17 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
      with the newest baseline any bundled compiled part needs (`MIN_GLIBC` in `BUNDLE.env`; 2.28 for the
      current wheels). musl is refused.
    - memory (refused under 2 GB, a note under 8 GB), free disk for the prefix (three times the bundle).
-   - root, systemd, the two preferred ports, PostgreSQL answering on the given address.
+   - root, systemd, the two preferred ports, PostgreSQL answering on the given address; with `--local-db`
+     it reports `PostgreSQL: bundled 16.x, will be created` (or `... is kept` on a later run) instead, and
+     refuses a bundle built `--without-postgres` and a service account that is root.
    - GPU and MIG instances through `nvidia-smi` when present: reported only.
 3. **Release.** The bundle is copied to `/opt/onvizit/<v>/` and its Python environment is built there from
    the bundled wheels (offline, every wheel hash-pinned). Then `onvizitctl preflight` of that release checks
    the machine's C library against the wheels now installed (the same check `onvizitctl health` reports as
    `libc`); a refusal is exit code 10. `/opt/onvizit/current` points at it.
 4. **Bootstrap file** `/opt/onvizit/etc/onvizit.toml`, written once; later runs keep it.
-5. **Database.** The login and database are created (option 2) or the given login is checked: it must
+5. **Database.** With `--local-db`: `onvizitctl db init-local` creates the bundled database (see
+   *Bundled database*). Otherwise the login and database are created (option 2) or the given login is checked: it must
    reach its database, PostgreSQL must be version 13 or newer (16 is the tested one), and the login must be
    able to create tables. A refused login stops the run before anything stays behind.
 6. **Keys and tokens** in `etc/keys/` and `etc/secrets.env` (owner-only), made once.
@@ -96,8 +104,8 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
 8. **Migrations.** Our login creates every table and therefore owns them; this is checked afterwards.
 9. **Knowledge check** (`onvizitctl verify`): signed packs, clip files, prompt index.
 10. **Services.** systemd units (`onvizit.target`) where systemd runs, otherwise the built-in supervisor
-    (`onvizitctl run`, started in the background; add `@reboot /opt/onvizit/bin/onvizitctl run` to the
-    service account's crontab to start it after a reboot).
+    (`onvizitctl boot` starts `onvizitctl run` in the background). Without systemd the start after a
+    reboot is the `@reboot` crontab line (see *Container without systemd*).
 11. **Health**, then the **access links** (also in `/opt/onvizit/var/access-links.txt`) and the **first
     admin** step.
 
@@ -109,10 +117,10 @@ not restarted.
 
 | Path | Content |
 | --- | --- |
-| `/opt/onvizit/<v>/` | one release: `runtime/` (Python), `venv/`, `web/`, `knowledge/`, `media/`, `installer/`, `install.sh` |
+| `/opt/onvizit/<v>/` | one release: `runtime/` (Python), `postgres/` (PostgreSQL 16), `venv/`, `web/`, `knowledge/`, `media/`, `installer/`, `install.sh` |
 | `/opt/onvizit/current`, `previous` | links to the running and the previous release |
-| `/opt/onvizit/etc/` | `onvizit.toml`, `secrets.env`, `keys/`, `tls/` (owned by the service account, 0700) |
-| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt` |
+| `/opt/onvizit/etc/` | `onvizit.toml`, `secrets.env`, `keys/`, `tls/`, `postgres-superuser.secret` with `--local-db` (owned by the service account, 0700) |
+| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database) |
 | `/opt/onvizit/bin/onvizitctl` | the command for this machine (also linked as `/usr/local/bin/onvizitctl`) |
 
 ## Upgrade and rollback
@@ -122,8 +130,9 @@ sudo sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
-When the new version brings database migrations, `pg_dump` writes `var/backups/pre-<new>.dump` first
-(`--no-backup` skips it when a backup was taken another way). Then the services stop, the migrations run,
+When the new version brings database migrations, `onvizitctl db backup` writes `var/backups/pre-<new>.dump`
+first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
+backup was taken another way). Then the services stop, the migrations run,
 `current` switches atomically, and the services start. If they do not become ready, `current` switches
 back. Releases older than the previous one are removed.
 
@@ -132,18 +141,84 @@ sudo /opt/onvizit/current/install.sh --rollback
 ```
 
 switches back to the previous release. When the upgrade had migrated the database, the rollback refuses
-and names the dump to restore first (`pg_restore --clean --dbname ... var/backups/pre-<new>.dump`),
-because the older code expects the older schema.
+and names the dump to restore first (`onvizitctl stop; onvizitctl db restore var/backups/pre-<new>.dump --yes`),
+because the older code expects the older schema. Upgrade and rollback never touch `var/pgdata`.
 
 ## Uninstall
 
 ```sh
 sudo /opt/onvizit/current/install.sh --uninstall                    # programs gone; etc/ and var/ stay
+sudo /opt/onvizit/current/install.sh --uninstall --purge-data       # also the bundled database (var/pgdata)
 sudo /opt/onvizit/current/install.sh --uninstall --purge --purge    # also keys, secrets, recordings, backups
 ```
 
-The database is never dropped by the installer; it prints the two SQL statements for a database
-administrator. The service account is kept.
+The hospital's database is never dropped by the installer; it prints the two SQL statements for a
+database administrator. The bundled database's data stays unless `--purge-data` (or the double `--purge`)
+is given. The `@reboot` line is removed. The service account is kept.
+
+## Bundled database (no PostgreSQL on the server)
+
+`--local-db` (choice `3` at the prompt) uses the PostgreSQL 16 in the bundle's `postgres/` folder:
+
+- `initdb` under `/opt/onvizit/var/pgdata`, owned by the service account (PostgreSQL never runs as root),
+  SCRAM-SHA-256 for every login, listening on `127.0.0.1` only (no Unix socket), on the first free port
+  from 5433. `etc/onvizit.toml` gets `database.bundled = true` and that address.
+- Two passwords are generated on the machine and never printed: the superuser's (`postgres`) in
+  `etc/postgres-superuser.secret`, the app login's (`onvizit`) in `etc/secrets.env`, both 0600.
+- The login and the database are created, then the migrations run as for any database.
+- `postgres` is a supervised process that starts first; the API waits until the bundle's `pg_isready`
+  answers. `onvizitctl status` and `onvizitctl health` list it (`process.postgres`). Under systemd it is
+  the unit `onvizit-postgres.service`.
+
+Backup and restore use the bundle's `pg_dump` and `pg_restore`:
+
+```sh
+sudo onvizitctl db backup                         # var/backups/onvizit-<time>.dump, owner-only
+sudo onvizitctl db backup --to /backup/onvizit.dump
+sudo onvizitctl stop                              # restore needs the services stopped
+sudo onvizitctl db restore /backup/onvizit.dump --yes
+sudo onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
+```
+
+Copy the dumps, and `etc/` (keys and the two passwords), off the machine on the hospital's backup
+schedule. A later bundle with another PostgreSQL major version refuses to start on the old data directory
+and says so: restore a dump into a fresh one instead.
+
+## Container without systemd
+
+Some servers are containers whose first process is `sshd`: no systemd, so nothing starts the pod when the
+container starts. The installer picks the built-in supervisor there (`--service-manager none`), and the
+pod is started by one idempotent command, safe to run any number of times (it does nothing while the pod
+runs):
+
+```sh
+/opt/onvizit/bin/onvizitctl boot
+```
+
+That is the exact line the container platform should run at start. With another `--prefix`, it is
+`<prefix>/bin/onvizitctl boot`. As root it switches to the service account itself.
+
+- **cron (the default where `crontab` exists).** The installer adds one line to the crontab of the account
+  that ran it, once, prints it in its summary, and removes it on uninstall (`--boot-hook none` leaves it
+  out):
+
+  ```
+  @reboot /opt/onvizit/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook (/opt/onvizit)
+  ```
+
+  `@reboot` runs when the cron daemon starts, so the platform must start cron with the container.
+- **Only sshd runs (fallback, not installed by default).** A login hook starts the pod the first time
+  someone logs in after the container started. Put this in `/etc/profile.d/onvizit-boot.sh` yourself:
+
+  ```sh
+  # Start Önvizit once per container start, at the first login (fallback: prefer the platform's start command).
+  if [ ! -e /run/onvizit-boot.done ] && [ -x /opt/onvizit/bin/onvizitctl ]; then
+    if [ "$(id -u)" = 0 ]; then touch /run/onvizit-boot.done; /opt/onvizit/bin/onvizitctl boot >/dev/null 2>&1; fi
+  fi
+  ```
+
+  `/run` is emptied when the container starts, so the guard lets it run once per start; logins by other
+  accounts skip it. An sshd `ForceCommand` can call the same `boot` command before the login shell.
 
 ## Kiosk browser (Chrome)
 
@@ -175,6 +250,7 @@ Model*). Until then the health report lists the model as `not configured`.
 | Part | Notes |
 | --- | --- |
 | `wheels/` | every Python package of the four services and `onvizitctl`, with all dependencies, as manylinux wheels (glibc 2.28 or older baselines), pinned by SHA-256 in `wheels/requirements.txt` |
+| `postgres/` | PostgreSQL 16 (server, `initdb`, `pg_ctl`, `pg_isready`, `pg_dump`, `pg_restore`, `psql`), compiled on the build machine from the official source pinned in `scripts/bundle/postgres.toml`, for glibc 2.28 or newer, relocatable; PostgreSQL License in `postgres/COPYRIGHT`, build note in `postgres/NOTICE`. Left out with `--without-postgres` |
 | `runtime/` | CPython 3.12 from python-build-standalone (relocatable; licence in `runtime/NOTICE` and `lib/python3.12/LICENSE.txt`). A bundle built with `--python-runtime none` has none and needs `python3.12` on the server (`--python`) |
 | `web/patient`, `web/admin` | the two static exports, served by the gateways |
 | `knowledge/` | signed packs, clip manifest, lexicons, ICD tables with their licence and source files, prompt index, eval datasets; `KNOWLEDGE.json` lists every file with its hash |
@@ -201,6 +277,10 @@ then lands in `media/mascot/lines/` with the booth's `index.json`; the gateway s
 stage plays its generic speaking loop. `--no-clips` makes a bundle without voice clips (the booth then speaks through the text-to-speech
 service). `--glibc-ceiling 2.17` limits the wheels to an older C library when the server needs it; the build
 fails if a dependency has no such wheel. `--with-stubs` adds the stand-in servers for commissioning drills.
+PostgreSQL is compiled once per pin (a few minutes) from the source and with the compiler named in
+`scripts/bundle/postgres.toml` (both checked by SHA-256; the source comes from `ftp.postgresql.org`, the
+compiler is the `ziglang` wheel from PyPI) and kept in `dist/.cache` (or `$ONVIZIT_POSTGRES_CACHE`);
+`--without-postgres` leaves it out.
 
 **Signature (optional).** `--sign-cmd CMD` runs `CMD SHA256SUMS` in the bundle folder and expects it to
 write `SHA256SUMS.sig`, for example a script that runs
@@ -227,7 +307,7 @@ commissioning) has an appointment for today. Numbers are never printed. Exit 0 o
 | 2 | an option is wrong or missing | the line names it; `--help` |
 | 10 | preflight refused the machine | each `REFUSED` line says why; nothing was changed |
 | 11 | the bundle does not match its checksums or signature | copy it again and re-check step 2 |
-| 12 | database | login refused (wrong password), not reachable, too old, lacking a right, or tables owned by another login |
+| 12 | database | login refused (wrong password), not reachable, too old, lacking a right, or tables owned by another login; with `--local-db`, the bundled database did not start (`var/log/postgres-maintenance.log`, `var/log/postgres.log`) |
 | 13 | the services did not become ready | `onvizitctl health`, then the logs in `/opt/onvizit/var/log/` (and `journalctl -u 'onvizit-*'` under systemd) |
 
 - A failed run prints the path of its full log. A successful one keeps it as `var/log/install-<time>.log`.

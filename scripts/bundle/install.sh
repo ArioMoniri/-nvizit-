@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Önvizit installer: moves the whole product onto one Linux x86-64 machine with PostgreSQL.
+# Önvizit installer: moves the whole product onto one Linux x86-64 machine, with the operator's
+# PostgreSQL or the one the bundle carries (--local-db).
 #
 #   sudo ./install.sh                          install, asking for what it needs (database, first admin)
+#   sudo ./install.sh --local-db -y            install with the bundled PostgreSQL, no questions
 #   sudo ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
 #   sudo ./install.sh --rollback               switch back to the previous version
 #   sudo ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
-#   sudo ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings and backups
+#   sudo ./install.sh --uninstall --purge-data      also delete the bundled database's data
+#   sudo ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings, backups and data
 #
 # Run it again with the same bundle and nothing changes. Speech, appointment, model and voice/video
 # provider addresses and keys are not asked here: they are entered later in the admin panel.
@@ -41,6 +44,10 @@ FIRST_ADMIN=""
 VERIFY_KEY=""
 HOST_PYTHON=""
 PURGE=0
+PURGE_DATA=0
+LOCAL_DB=0
+LOCAL_DB_STARTED=""
+BOOT_HOOK=auto
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
 LOG=""
@@ -52,8 +59,9 @@ Usage: install.sh [MODE] [OPTIONS]
 Modes (default: install, or re-run an installed version with no change):
   --upgrade                 install this bundle's version next to the running one and switch to it
   --rollback                switch back to the previous version
-  --uninstall [--purge --purge]
-                            stop and remove the programs; with --purge twice also keys, secrets and data
+  --uninstall [--purge-data] [--purge --purge]
+                            stop and remove the programs; --purge-data also the bundled database's data,
+                            --purge twice also keys, secrets, recordings and backups
 
 Where and as whom:
   --prefix DIR              install folder (root: /opt/onvizit, otherwise ~/onvizit)
@@ -62,8 +70,14 @@ Where and as whom:
   --systemd-dir DIR         where unit files go (default /etc/systemd/system)
   --bin-dir DIR             where the `onvizitctl` command is linked (root: /usr/local/bin)
   --python PATH             Python 3.12 to use when the bundle carries no runtime
+  --boot-hook cron|none     without systemd: start the pod when the machine (container) starts, through an
+                            `@reboot PREFIX/bin/onvizitctl boot` line in the crontab of the account running
+                            install.sh (default: cron when there is no systemd and crontab exists)
 
-Database (the operator's PostgreSQL; nothing is installed into it but our own tables):
+Database (the operator's PostgreSQL, or the one in the bundle):
+  --local-db                                   the bundled PostgreSQL 16: created under PREFIX/var/pgdata,
+                                               run by onvizitctl as the service account on 127.0.0.1 only,
+                                               passwords generated into PREFIX/etc (asked as choice 3)
   --db-dsn postgresql://LOGIN@HOST:PORT/DB     an existing database and login (no password in it)
   --db-password-file FILE                      that login's password (one line)
   --db-admin-dsn postgresql://ADMIN@HOST:PORT/postgres
@@ -118,9 +132,13 @@ ask() { # ask VAR "question" "default" (VAR must not be named _reply)
 }
 
 ask_secret() { # ask_secret VAR "question": never echoed, never logged
-  local _reply
+  local _reply _saved
+  # Echo goes off before the question shows, so an answer typed ahead is not echoed either.
+  _saved=$(stty -g </dev/tty 2>/dev/null) || _saved=""
+  stty -echo </dev/tty 2>/dev/null || true
   printf '%s: ' "$2" >/dev/tty
   IFS= read -rs _reply </dev/tty || _reply=""
+  if [[ -n "$_saved" ]]; then stty "$_saved" </dev/tty 2>/dev/null || true; fi
   printf '\n' >/dev/tty
   printf -v "$1" '%s' "$_reply"
 }
@@ -136,6 +154,9 @@ parse_args() {
       --rollback) MODE=rollback ;;
       --uninstall) MODE=uninstall ;;
       --purge) PURGE=$((PURGE + 1)) ;;
+      --purge-data) PURGE_DATA=1 ;;
+      --local-db) LOCAL_DB=1 ;;
+      --boot-hook) need_value "$@"; BOOT_HOOK="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
@@ -166,6 +187,10 @@ parse_args() {
   done
   case "$SERVICE_MANAGER" in auto | systemd | none) ;; *) die "$EXIT_USAGE" "--service-manager: auto, systemd or none" ;; esac
   case "$SCHEME" in "" | https | http) ;; *) die "$EXIT_USAGE" "--scheme: https or http" ;; esac
+  case "$BOOT_HOOK" in auto | cron | none) ;; *) die "$EXIT_USAGE" "--boot-hook: cron or none" ;; esac
+  if [[ $LOCAL_DB -eq 1 && -n "$DB_DSN$DB_ADMIN_DSN" ]]; then
+    die "$EXIT_USAGE" "--local-db and --db-dsn/--db-admin-dsn exclude each other"
+  fi
   for port in "$BOOTH_PORT" "$ADMIN_PORT"; do
     [[ -z "$port" || "$port" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "a port is a number"
   done
@@ -176,7 +201,9 @@ parse_args() {
     [[ -z "$dsn" || "$dsn" =~ ^postgres(ql)?://[^:/@]+@[^/]+/[^/?]+$ ]] ||
       die "$EXIT_USAGE" "a database address looks like postgresql://LOGIN@HOST:PORT/DATABASE, with no password in it"
   done
-  if [[ $PURGE -gt 0 && "$MODE" != uninstall ]]; then die "$EXIT_USAGE" "--purge goes with --uninstall"; fi
+  if [[ $PURGE -gt 0 || $PURGE_DATA -eq 1 ]] && [[ "$MODE" != uninstall ]]; then
+    die "$EXIT_USAGE" "--purge and --purge-data go with --uninstall"
+  fi
   if [[ "$MODE" == uninstall && $PURGE -eq 1 ]]; then
     die "$EXIT_USAGE" "--purge deletes the keys, the secrets and every recording: give it twice to confirm"
   fi
@@ -230,6 +257,12 @@ switch_link() { # switch_link NAME TARGET: atomic replacement of a symlink
 # The inner script expands its own $1/$2 (passed as arguments), so single quotes are intended.
 # shellcheck disable=SC2016
 tcp_open() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; }
+
+free_db_port() { # the first port from 5433 on that nothing answers on 127.0.0.1 (no `ss` needed)
+  local port=5433
+  while tcp_open 127.0.0.1 "$port"; do port=$((port + 1)); done
+  printf '%s\n' "$port"
+}
 
 dsn_host_port() { # prints "HOST PORT" of a postgresql:// address
   local rest=${1#*@}
@@ -295,6 +328,18 @@ settle_defaults() {
   fi
   if [[ "$SERVICE_MANAGER" == systemd ]] && ! is_root; then
     die "$EXIT_USAGE" "--service-manager systemd needs root; without root use --service-manager none"
+  fi
+  # An installed pod with the bundled database keeps it; one with the operator's keeps that.
+  if [[ -f "$PREFIX/etc/onvizit.toml" ]] && grep -qx 'bundled = true' "$PREFIX/etc/onvizit.toml"; then LOCAL_DB=1; fi
+  if [[ "$BOOT_HOOK" == auto && -f "$PREFIX/var/install-state" ]]; then
+    BOOT_HOOK=$(sed -n 's/^boot_hook=\(cron\|none\)$/\1/p' "$PREFIX/var/install-state" | head -n 1)
+    BOOT_HOOK=${BOOT_HOOK:-auto}
+  fi
+  if [[ "$BOOT_HOOK" == auto ]]; then
+    if [[ "$SERVICE_MANAGER" == none ]] && command -v crontab >/dev/null; then BOOT_HOOK=cron; else BOOT_HOOK=none; fi
+  fi
+  if [[ "$BOOT_HOOK" == cron && "$SERVICE_MANAGER" == systemd ]]; then
+    die "$EXIT_USAGE" "--boot-hook cron is for a machine without systemd; systemd starts the pod itself"
   fi
   if [[ "$INTERACTIVE" == auto ]]; then
     if [[ -t 0 && -t 1 ]] && { : </dev/tty; } 2>/dev/null; then INTERACTIVE=1; else INTERACTIVE=0; fi
@@ -397,7 +442,17 @@ preflight() {
   done
 
   local dsn=${DB_ADMIN_DSN:-$DB_DSN}
-  if [[ -n "$dsn" ]]; then
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    if [[ ! -x "$BUNDLE_DIR/postgres/bin/postgres" ]]; then
+      refuse "PostgreSQL: --local-db, but this bundle carries none (it was built --without-postgres)"
+    elif is_root && [[ "$SERVICE_USER" == root ]]; then
+      refuse "PostgreSQL: the bundled database never runs as root; give --service-user (default onvizit)"
+    elif [[ -f "$PREFIX/var/pgdata/PG_VERSION" ]]; then
+      report "PostgreSQL: bundled $(bundle_value POSTGRES), its data in $PREFIX/var/pgdata is kept"
+    else
+      report "PostgreSQL: bundled $(bundle_value POSTGRES), will be created (127.0.0.1 only, data in $PREFIX/var/pgdata)"
+    fi
+  elif [[ -n "$dsn" ]]; then
     read -r db_host db_port <<<"$(dsn_host_port "$dsn")"
     if tcp_open "$db_host" "$db_port"; then report "PostgreSQL answers on the given address (port $db_port); version checked after login"; else refuse "PostgreSQL does not answer at the given address (port $db_port)"; fi
   elif [[ "$MODE" == install && -z "$installed" ]]; then
@@ -412,6 +467,11 @@ preflight() {
   else
     note "GPU: nvidia-smi not found (report only; the model runs on its own server)"
   fi
+  if [[ "$BOOT_HOOK" == cron ]]; then
+    note "start at boot: an @reboot line in the crontab of $(id -un) (--boot-hook none to leave it out)"
+  elif [[ "$SERVICE_MANAGER" == none ]]; then
+    note "start at boot: nothing installed; have the platform run $PREFIX/bin/onvizitctl boot at start (docs/ops/install.md)"
+  fi
 
   if [[ $PREFLIGHT_FAIL -ne 0 ]]; then die "$EXIT_PREFLIGHT" "preflight refused the machine; nothing was changed"; fi
 }
@@ -421,14 +481,22 @@ preflight() {
 DB_PASSWORD_VALUE=""
 DB_ADMIN_PASSWORD_VALUE=""
 ask_database() {
-  [[ -n "$DB_DSN" || -n "$DB_ADMIN_DSN" ]] && return 0
+  [[ -n "$DB_DSN" || -n "$DB_ADMIN_DSN" || $LOCAL_DB -eq 1 ]] && return 0
   if [[ "$INTERACTIVE" != 1 ]]; then
-    die "$EXIT_USAGE" "no database given: --db-dsn with --db-password-file, or --db-admin-dsn to create one"
+    die "$EXIT_USAGE" "no database given: --db-dsn with --db-password-file, --db-admin-dsn to create one, or --local-db"
   fi
-  local how host port admin
+  local how host port admin default=2
+  # No PostgreSQL on this machine: the bundled one is the likely choice.
+  tcp_open 127.0.0.1 5432 || default=3
+  [[ -x "$BUNDLE_DIR/postgres/bin/postgres" ]] || default=2
   say ""
   say "PostgreSQL: 1) a database and login already made for Önvizit   2) create them now with an administrator login"
-  ask how "Choose 1 or 2" 2
+  say "            3) the PostgreSQL in this bundle, created and run here (local database)"
+  ask how "Choose 1, 2 or 3" "$default"
+  if [[ "$how" == 3 ]]; then
+    LOCAL_DB=1
+    return 0
+  fi
   ask host "PostgreSQL host" 127.0.0.1
   ask port "PostgreSQL port" 5432
   if [[ "$how" == 1 ]]; then
@@ -457,6 +525,7 @@ remember_new() { # remember_new PATH...: removed again when a fresh install fail
 }
 on_exit() {
   local code=$?
+  if [[ -n "$LOCAL_DB_STARTED" ]]; then local_db_down || true; fi
   if [[ $code -ne 0 && $COMMITTED -eq 0 ]]; then
     if [[ $CREATED_PREFIX -eq 1 ]]; then
       rm -rf "$PREFIX"
@@ -519,8 +588,11 @@ render_bootstrap() {
   local target=$PREFIX/etc/onvizit.toml
   [[ -f "$target" ]] && return 0
   step "Writing the bootstrap file etc/onvizit.toml"
-  local dsn=$DB_DSN
-  if [[ -z "$dsn" ]]; then
+  local dsn=$DB_DSN bundled=false
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    dsn="postgresql://$DB_USER@127.0.0.1:$(free_db_port)/$DB_NAME"
+    bundled=true
+  elif [[ -z "$dsn" ]]; then
     read -r db_host db_port <<<"$(dsn_host_port "$DB_ADMIN_DSN")"
     dsn="postgresql://$DB_USER@$db_host:$db_port/$DB_NAME"
   fi
@@ -529,6 +601,8 @@ render_bootstrap() {
     -e "s#^prefix = \"/opt/onvizit\"#prefix = \"$PREFIX\"#" \
     -e "s#^dsn = \"postgresql://onvizit@127.0.0.1:5432/onvizit\"#dsn = \"$dsn\"#" \
     -e "s#^service_manager = \"auto\".*#service_manager = \"$SERVICE_MANAGER\"#" \
+    -e "s#^bundled = false#bundled = $bundled#" \
+    -e 's|^# bundled_bin = "current/postgres/bin" .*|bundled_bin = "current/postgres/bin"|' \
     -e 's#^knowledge = "knowledge/current"#knowledge = "current/knowledge"#' \
     -e 's#^clips = "media/clips"#clips = "current/media/clips"#' \
     -e 's|^base_url = "http://127.0.0.1:8790" .*|base_url = ""   # not configured yet: set in the admin panel|' \
@@ -537,6 +611,7 @@ render_bootstrap() {
     -e 's#^"/media/mascot" = "var/media/mascot"#"/media/mascot" = "current/media/mascot"#' \
     "$PREFIX/current/config/onvizit.example.toml" >"$tmp"
   for expected in "prefix = \"$PREFIX\"" "dsn = \"$dsn\"" "service_manager = \"$SERVICE_MANAGER\"" 'knowledge = "current/knowledge"' \
+    "bundled = $bundled" 'bundled_bin = "current/postgres/bin"' \
     'web_root = "current/web/patient"' 'web_root = "current/web/admin"' 'base_url = ""'; do
     grep -qF "$expected" "$tmp" || die "$EXIT_FAIL" "the example bootstrap file changed shape; cannot set: ${expected%% =*}"
   done
@@ -598,10 +673,37 @@ helper_or_die() { # helper_or_die RELEASE COMMAND ...: one JSON line in the log;
   esac
 }
 
+# The bundled PostgreSQL outside the supervisor, for the installer's own steps (checks, migrations,
+# backups): local_db_up starts it when nothing answers, local_db_down stops only what local_db_up started.
+local_db_up() { # local_db_up CONFIG RELEASE
+  [[ $LOCAL_DB -eq 1 ]] || return 0
+  local out
+  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$1" db start-local 2>&1) ||
+    die "$EXIT_DATABASE" "the bundled PostgreSQL did not start: $out (see $PREFIX/var/log/postgres-maintenance.log)"
+  log_line "$out"
+  if [[ "$out" == started ]]; then LOCAL_DB_STARTED="$1 $2"; fi
+  return 0
+}
+
+local_db_down() {
+  [[ -n "$LOCAL_DB_STARTED" ]] || return 0
+  local config release
+  read -r config release <<<"$LOCAL_DB_STARTED"
+  LOCAL_DB_STARTED=""
+  as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$config" db stop-local >>"$LOG" 2>&1 ||
+    die "$EXIT_DATABASE" "the bundled PostgreSQL did not stop (see the log)"
+}
+
 setup_database() {
   local release=$1
   step "Database"
-  if [[ -n "$DB_ADMIN_DSN" ]]; then
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    local out
+    out=$(ctl_of "$release" db init-local 2>&1) || die "$EXIT_DATABASE" "the bundled database could not be created: $out"
+    log_line "$out"
+    say "    bundled PostgreSQL $(bundle_value POSTGRES "$PREFIX/$release/BUNDLE.env"): ${out#created: }"
+    local_db_up "$PREFIX/etc/onvizit.toml" "$release"
+  elif [[ -n "$DB_ADMIN_DSN" ]]; then
     if [[ -z "$DB_ADMIN_PASSWORD_VALUE" && -n "$DB_ADMIN_PASSWORD_FILE" ]]; then
       IFS= read -r DB_ADMIN_PASSWORD_VALUE <"$DB_ADMIN_PASSWORD_FILE" || true
     fi
@@ -704,11 +806,9 @@ start_services() { # start_services RESTART(0|1)
 }
 
 start_supervisor() {
-  touch "$PREFIX/var/log/supervisor.out"
-  if is_root; then chown "$SERVICE_USER:" "$PREFIX/var/log/supervisor.out"; fi
-  # 9>&-: the long-running supervisor must not inherit (and keep) the installer's lock.
-  as_svc setsid nohup "$PREFIX/bin/onvizitctl" run >>"$PREFIX/var/log/supervisor.out" 2>&1 </dev/null 9>&- &
-  disown || true
+  # `onvizitctl boot` starts `onvizitctl run` in its own session (the same command a container start or
+  # the @reboot line runs). 9>&-: the long-running supervisor must not inherit the installer's lock.
+  logged ctl boot 9>&- || die "$EXIT_FAIL" "the supervisor did not start (see $PREFIX/var/log/supervisor.out)"
 }
 
 stop_services() {
@@ -825,14 +925,48 @@ print_links() {
     warn "this bundle carries no voice clips: the booth speaks through the text-to-speech service until clips are imported (docs/RUNBOOK-onprem.md)"
   fi
   say "Kiosk browser   : Chrome; the full command and certificate steps are in docs/ops/install.md"
+  if [[ "$BOOT_HOOK" == cron ]]; then
+    say "Start at boot   : $(boot_line | cut -d'#' -f1)(crontab of $(id -un))"
+  elif [[ "$SERVICE_MANAGER" == none ]]; then
+    say "Start at boot   : have the machine run '$PREFIX/bin/onvizitctl boot' when it starts (docs/ops/install.md)"
+  fi
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    say "Database        : bundled PostgreSQL, data in $PREFIX/var/pgdata; backup: onvizitctl db backup"
+  fi
   say "Next            : sign in to the admin panel, enter the speech, appointment and model services and their"
   say "                  keys (Ayarlar), then upload the department forms. Links are kept in $PREFIX/var/access-links.txt"
 }
 
+# ── start at boot without systemd ───────────────────────────────────────────────────────────────────
+
+boot_line() { printf '@reboot %s/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook (%s)\n' "$PREFIX" "$PREFIX"; }
+
+install_boot_hook() { # idempotent: one @reboot line for this prefix in the installing account's crontab
+  [[ "$BOOT_HOOK" == cron ]] || return 0
+  local line current
+  line=$(boot_line)
+  current=$(crontab -l 2>/dev/null || true)
+  if ! grep -qxF "$line" <<<"$current"; then
+    { grep -vF "# onvizit boot hook ($PREFIX)" <<<"$current" | sed '/^$/d' || true; printf '%s\n' "$line"; } |
+      crontab - || die "$EXIT_FAIL" "the @reboot line could not be added to the crontab (--boot-hook none to skip it)"
+  fi
+  say "    start at boot: $line"
+}
+
+remove_boot_hook() {
+  command -v crontab >/dev/null || return 0
+  local current
+  current=$(crontab -l 2>/dev/null) || return 0
+  grep -qF "# onvizit boot hook ($PREFIX)" <<<"$current" || return 0
+  { grep -vF "# onvizit boot hook ($PREFIX)" <<<"$current" || true; } | crontab - ||
+    warn "the @reboot line of $PREFIX could not be removed from the crontab"
+  say "    removed the @reboot line from the crontab"
+}
+
 record_state() {
-  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\ntime=%s\n' \
-    "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    >"$PREFIX/var/install-state"
+  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\nboot_hook=%s\nlocal_db=%s\ntime=%s\n' \
+    "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$BOOT_HOOK" "$LOCAL_DB" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$PREFIX/var/install-state"
 }
 
 # ── modes ───────────────────────────────────────────────────────────────────────────────────────────
@@ -857,6 +991,7 @@ do_install() {
   if is_root; then chown "$SERVICE_USER:" "$PREFIX/etc/onvizit.toml"; fi
   chmod 0600 "$PREFIX/etc/onvizit.toml"
   if [[ -n "$installed" && -z "$DB_DSN$DB_ADMIN_DSN$DB_PASSWORD_FILE" ]]; then
+    local_db_up "$PREFIX/etc/onvizit.toml" "$VERSION"
     helper_or_die "$VERSION" db-check --config "$PREFIX/etc/onvizit.toml" >/dev/null
   else
     setup_database "$VERSION"
@@ -873,11 +1008,13 @@ do_install() {
   migrate "$VERSION"
   step "Knowledge check (signed packs, clips, prompts)"
   logged ctl verify || die "$EXIT_FAIL" "the knowledge directory of this release does not verify (see the log)"
+  local_db_down
   COMMITTED=1
   link_command
   start_services "$changed"
   wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s"
   report_health
+  install_boot_hook
   record_state
   print_links
   first_admin
@@ -885,9 +1022,7 @@ do_install() {
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
   local release=$1 tmp
-  tmp=$PREFIX/etc/.check-$release.toml
-  sed -e "s#\"current/#\"$release/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
-  if is_root; then chown "$SERVICE_USER:" "$tmp"; fi
+  tmp=$(release_config "$release")
   if ! logged as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify; then
     rm -f "$tmp"
     die "$EXIT_FAIL" "the knowledge directory of $release does not verify; nothing was switched"
@@ -895,23 +1030,25 @@ check_release_config() { # check_release_config RELEASE: verify the new release'
   rm -f "$tmp"
 }
 
-backup_database() { # backup_database NAME: a pg_dump of the pod's database, when pg_dump is there
+release_config() { # release_config RELEASE: a copy of the bootstrap file that points at RELEASE, for steps
+  # run with that release before the switch (its knowledge, its PostgreSQL programs)
+  local tmp=$PREFIX/etc/.check-$1.toml
+  sed -e "s#\"current/#\"$1/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
+  if is_root; then chown "$SERVICE_USER:" "$tmp"; fi
+  printf '%s\n' "$tmp"
+}
+
+backup_database() { # backup_database NAME RELEASE CONFIG: `onvizitctl db backup` of the release being installed
   local file=$PREFIX/var/backups/$1.dump
   if [[ $NO_BACKUP -eq 1 ]]; then warn "no database backup taken (--no-backup)"; return 0; fi
-  command -v pg_dump >/dev/null ||
-    die "$EXIT_DATABASE" "pg_dump is not installed: install the PostgreSQL client, or run with --no-backup after taking a backup yourself"
   step "Database backup before the migrations"
-  as_svc "$PREFIX/current/venv/bin/python" -I -c '
-import subprocess, sys
-from urllib.parse import urlsplit
-from onvizit_ctl import config
-cfg = config.load(sys.argv[1])
-dsn = urlsplit(cfg.dsn)
-env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "PGPASSWORD": config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")}
-argv = ["pg_dump", "--format=custom", "--no-owner", "--file", sys.argv[2], "--host", dsn.hostname,
-        "--port", str(dsn.port or 5432), "--username", dsn.username, dsn.path.lstrip("/")]
-sys.exit(subprocess.call(argv, env=env))
-' "$PREFIX/etc/onvizit.toml" "$file" >>"$LOG" 2>&1 || die "$EXIT_DATABASE" "the database backup failed; nothing was changed"
+  # The bundled database: the bundle's pg_dump; the operator's: the machine's (refused when missing).
+  local out
+  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" 2>&1) || {
+    log_line "$out"
+    die "$EXIT_DATABASE" "the database backup failed; nothing was changed: ${out#onvizitctl: } (or run with --no-backup after taking a backup yourself)"
+  }
+  log_line "$out"
   say "    $file"
 }
 
@@ -928,21 +1065,27 @@ do_upgrade() {
   preflight
   stage_release "$VERSION"
   check_release_config "$VERSION"
+  local tmp
+  tmp=$(release_config "$VERSION")
+  # With the services down (a container that just started), the bundled database is started for these steps.
+  local_db_up "$tmp" "$VERSION"
   local revision head
   revision=$(helper_or_die current db-revision --config "$PREFIX/etc/onvizit.toml" | sed -n 's/.*"revision": "\([^"]*\)".*/\1/p')
   head=$(bundle_value SCHEMA_HEAD)
-  [[ "$revision" == "$head" ]] || backup_database "pre-$VERSION"
+  [[ "$revision" == "$head" ]] || backup_database "pre-$VERSION" "$VERSION" "$tmp"
+  local_db_down
   stop_services
   keep_service_manager
   step "Database tables for $VERSION"
-  local tmp=$PREFIX/etc/.check-$VERSION.toml
-  sed -e "s#\"current/#\"$VERSION/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
-  if is_root; then chown "$SERVICE_USER:" "$tmp"; fi
+  tmp=$(release_config "$VERSION")
+  local_db_up "$tmp" "$VERSION" # the supervisor's database went with the services
   if ! logged as_svc "$PREFIX/$VERSION/venv/bin/onvizitctl" --config "$tmp" migrate; then
+    local_db_down
     rm -f "$tmp"
     start_services 0
     die "$EXIT_DATABASE" "the migrations of $VERSION failed; $installed was started again"
   fi
+  local_db_down
   rm -f "$tmp"
   COMMITTED=1
   switch_link previous "$installed"
@@ -955,7 +1098,7 @@ do_upgrade() {
     switch_link previous "$VERSION"
     start_services 1
     if [[ "$revision" != "$head" ]]; then
-      die "$EXIT_HEALTH" "$VERSION failed and its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump with pg_restore before relying on $installed"
+      die "$EXIT_HEALTH" "$VERSION failed and its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
     fi
     wait_for_health || die "$EXIT_HEALTH" "$installed did not come back either; see onvizitctl health"
     die "$EXIT_HEALTH" "$VERSION did not become ready; $installed runs again"
@@ -977,11 +1120,16 @@ do_rollback() {
   installed=$(installed_version)
   previous=$(previous_version)
   [[ -n "$previous" && -f "$PREFIX/$previous/.complete" ]] || die "$EXIT_USAGE" "there is no previous version to go back to"
+  if [[ $LOCAL_DB -eq 1 && ! -x "$PREFIX/$previous/postgres/bin/postgres" ]]; then
+    die "$EXIT_USAGE" "$previous carries no bundled PostgreSQL, and this pod's database is the bundled one"
+  fi
+  local_db_up "$PREFIX/etc/onvizit.toml" current
   local revision head
   revision=$(helper_or_die current db-revision --config "$PREFIX/etc/onvizit.toml" | sed -n 's/.*"revision": "\([^"]*\)".*/\1/p')
+  local_db_down
   head=$(bundle_value SCHEMA_HEAD "$PREFIX/$previous/BUNDLE.env")
   if [[ "$revision" != "$head" ]]; then
-    die "$EXIT_DATABASE" "the database was migrated past $previous ($revision, $previous needs $head): restore $PREFIX/var/backups/pre-$installed.dump with pg_restore first, then run --rollback again"
+    die "$EXIT_DATABASE" "the database was migrated past $previous ($revision, $previous needs $head): restore $PREFIX/var/backups/pre-$installed.dump first (onvizitctl stop; onvizitctl db restore FILE --yes), then run --rollback again"
   fi
   step "Rolling back from $installed to $previous"
   stop_services
@@ -1011,7 +1159,12 @@ do_uninstall() {
     systemctl daemon-reload || true
   elif [[ -x "$PREFIX/current/venv/bin/onvizitctl" ]]; then
     stop_services
+    # A bundled database left running by an interrupted installer step (the supervisor's went above).
+    if [[ $LOCAL_DB -eq 1 && -f "$PREFIX/var/pgdata/postmaster.pid" ]]; then
+      as_svc "$PREFIX/current/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" db stop-local >>"$LOG" 2>&1 || true
+    fi
   fi
+  remove_boot_hook
   step "Removing the programs"
   local entry
   for entry in "$PREFIX"/*/; do
@@ -1023,14 +1176,25 @@ do_uninstall() {
   rmdir "$PREFIX/bin" 2>/dev/null || true
   if [[ -n "$BIN_DIR" && -L "$BIN_DIR/onvizitctl" ]]; then rm -f "$BIN_DIR/onvizitctl"; fi
   if [[ $PURGE -ge 2 ]]; then
-    step "Purging keys, secrets, recordings and backups"
+    step "Purging keys, secrets, recordings, backups and the bundled database"
     rm -rf "${PREFIX:?}"
     say "    $PREFIX removed."
   else
+    if [[ $PURGE_DATA -eq 1 ]]; then
+      step "Deleting the bundled database's data"
+      rm -rf "${PREFIX:?}/var/pgdata" "${PREFIX:?}/etc/postgres-superuser.secret"
+      say "    $PREFIX/var/pgdata removed."
+    fi
     say "    kept: $PREFIX/etc (bootstrap file, keys, secrets) and $PREFIX/var (recordings, backups, logs)"
   fi
-  say "The database and its tables are not touched. To remove them, as a database administrator:"
-  say "    DROP DATABASE $DB_NAME;  DROP ROLE $DB_USER;"
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    if [[ -d "$PREFIX/var/pgdata" ]]; then
+      say "The bundled database's data stays in $PREFIX/var/pgdata; --uninstall --purge-data deletes it."
+    fi
+  else
+    say "The database and its tables are not touched. To remove them, as a database administrator:"
+    say "    DROP DATABASE $DB_NAME;  DROP ROLE $DB_USER;"
+  fi
   rm -f "$LOG"
   LOG=""
 }

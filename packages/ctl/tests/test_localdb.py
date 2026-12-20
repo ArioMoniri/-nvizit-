@@ -1,0 +1,174 @@
+"""The bundled PostgreSQL in the process table, the units and the supervisor; `onvizitctl boot`; and,
+where a build of the bundled PostgreSQL is at hand (``ONVIZIT_TEST_POSTGRES_BIN``, as a non-root user),
+the data directory from creation to backup and restore."""
+
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from conftest import free_port
+
+from onvizit_ctl import cli, config, keys, localdb, processes, supervisor, systemd
+from onvizit_ctl.config import ConfigError
+
+PG_BIN = os.environ.get("ONVIZIT_TEST_POSTGRES_BIN", "")
+
+
+def _bundled(tree, port: int | None = None, host: str = "127.0.0.1", **kw) -> Path:  # type: ignore[no-untyped-def]
+    port = port or free_port()
+    replace = {
+        "bundled = false": "bundled = true",
+        "postgresql://onvizit@127.0.0.1:5432/onvizit": f"postgresql://onvizit@{host}:{port}/onvizit",
+    }
+    if PG_BIN:
+        replace['# bundled_bin = "current/postgres/bin"'] = f'bundled_bin = "{PG_BIN}"'
+    return tree(ports={**replace, **kw.pop("ports", {})}, **kw)
+
+
+def test_the_bundled_database_is_the_first_process_and_the_api_waits_for_it(tree) -> None:
+    port = free_port()
+    cfg = config.load(_bundled(tree, port))
+    assert cfg.bundled_db is not None and cfg.bundled_db.port == port
+    assert cfg.bundled_db.data == cfg.prefix / "var" / "pgdata"
+    specs = processes.table(cfg)
+    assert specs[0].name == "postgres"
+    pg = specs[0]
+    assert pg.argv[0].endswith("current/postgres/bin/postgres") or PG_BIN
+    assert ["-p", str(port)] == list(pg.argv[3:5])
+    assert "listen_addresses=127.0.0.1" in pg.argv and "unix_socket_directories=" in pg.argv
+    assert pg.ready_command is not None and Path(pg.ready_command[0]).name == "pg_isready"
+    assert pg.stop_signal == signal.SIGINT, "fast shutdown"
+    api = next(s for s in specs if s.name == "api")
+    assert "postgres" in api.after
+    assert config.render_env(cfg, "postgres", {}) == {}
+    units = systemd.templates(cfg)
+    assert "KillSignal=SIGINT" in units["onvizit-postgres.service"]
+    assert "After=network-online.target onvizit-postgres.service" in units["onvizit-api.service"]
+    assert "onvizit-postgres.service" in units["onvizit.target"]
+
+
+def test_without_bundled_the_table_is_unchanged(tree) -> None:
+    cfg = config.load(tree())
+    assert cfg.bundled_db is None
+    assert [s.name for s in processes.table(cfg)] == ["api", "inference", "gateway-booth", "gateway-admin"]
+    with pytest.raises(ConfigError, match="operator's PostgreSQL"):
+        localdb.init_local(cfg)
+
+
+def test_the_bundled_database_listens_on_loopback_and_on_its_own_port(tree, tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="must be 127.0.0.1"):
+        config.load(_bundled(tree, host="db.example.org"))
+    with pytest.raises(ConfigError, match="share a port"):
+        config.load(_bundled(tree, port=8000))  # the API's port
+
+
+def test_run_refuses_a_release_without_postgres(tree) -> None:
+    path = _bundled(tree)
+    if PG_BIN:
+        pytest.skip("a PostgreSQL build is configured")
+    keys.init(config.load(path))
+    assert cli.main(["--config", str(path), "run"]) == 2
+
+
+def test_a_stale_pid_file_names_no_supervisor(tmp_path: Path) -> None:
+    pid_file = tmp_path / supervisor.PID_FILE
+    pid_file.write_text(f"{os.getpid()}\n")
+    os.utime(pid_file, (time.time(), time.time()))
+    assert supervisor.supervisor_pid(tmp_path) == os.getpid(), "started before it wrote the file"
+    # After a container restart the number belongs to a program started after the file was written.
+    os.utime(pid_file, (time.time() - 3600, time.time() - 3600))
+    late = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])  # noqa: S603
+    try:
+        pid_file.write_text(f"{late.pid}\n")
+        os.utime(pid_file, (time.time() - 3600, time.time() - 3600))
+        assert supervisor.supervisor_pid(tmp_path) is None
+    finally:
+        late.kill()
+        late.wait()
+
+
+def test_boot_starts_the_supervisor_once(tree, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tree(service_manager="none")
+    cfg = config.load(path)
+    keys.init(cfg)
+    monkeypatch.delenv("ONVIZIT_CONFIG_FILE", raising=False)
+    try:
+        assert cli.main(["--config", str(path), "boot"]) == 0
+        pid = supervisor.supervisor_pid(cfg.run_dir)
+        assert pid is not None
+        assert cli.main(["--config", str(path), "boot"]) == 0
+        assert supervisor.supervisor_pid(cfg.run_dir) == pid, "a second boot changes nothing"
+    finally:
+        cli.main(["--config", str(path), "stop"])
+        deadline = time.monotonic() + 60
+        while supervisor.supervisor_pid(cfg.run_dir) is not None and time.monotonic() < deadline:
+            time.sleep(0.5)
+    assert supervisor.supervisor_pid(cfg.run_dir) is None
+    assert "supervisor started" in (cfg.log_dir / "supervisor.out").read_text()
+
+
+def test_boot_reports_a_supervisor_that_cannot_start(tree) -> None:
+    path = tree(service_manager="none")  # no key files: `run` refuses at once
+    assert cli.main(["--config", str(path), "boot"]) == 1
+
+
+def test_boot_leaves_a_systemd_pod_to_systemd(tree, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["--config", str(tree(service_manager="systemd")), "boot"]) == 0
+    assert "systemd starts this pod" in capsys.readouterr().out
+
+
+def test_restore_needs_confirmation(tree, tmp_path: Path) -> None:
+    dump = tmp_path / "x.dump"
+    dump.write_bytes(b"PGDMP")
+    assert cli.main(["--config", str(tree()), "db", "restore", str(dump)]) == 2
+
+
+@pytest.mark.skipif(
+    not PG_BIN or os.geteuid() == 0, reason="needs ONVIZIT_TEST_POSTGRES_BIN, as a non-root user"
+)
+def test_the_data_directory_from_creation_to_restore(tree, tmp_path: Path) -> None:
+    import asyncio
+
+    import asyncpg
+
+    path = _bundled(tree)
+    cfg = config.load(path)
+    db = cfg.bundled_db
+    assert db is not None
+    made = localdb.init_local(cfg)
+    # The test tree's secrets file has a database password already: it becomes the login's.
+    assert made == ["superuser password", "data directory", "login", "database"]
+    assert db.superuser_password_file.stat().st_mode & 0o777 == 0o600
+    assert localdb.init_local(cfg) == [], "a second run makes nothing"
+    hba = (db.data / "pg_hba.conf").read_text()
+    assert "scram-sha-256" in hba and "trust" not in hba.split("# TYPE", 1)[1]
+    password = config.read_secrets(cfg)["ONVIZIT_DATABASE_PASSWORD"]
+
+    async def sql(statement: str) -> object:
+        connection = await asyncpg.connect(dsn=cfg.dsn, password=password)
+        try:
+            if statement.startswith("SELECT"):
+                return await connection.fetchval(statement)
+            return await connection.execute(statement)
+        finally:
+            await connection.close()
+
+    with localdb.running(cfg):
+        assert localdb.ready(cfg)
+        asyncio.run(sql("CREATE TABLE kept (n int); INSERT INTO kept VALUES (7)"))
+        dump = localdb.backup(cfg, localdb.backup_path(cfg))
+        assert dump.stat().st_mode & 0o777 == 0o600
+        asyncio.run(sql("UPDATE kept SET n = 8"))
+    assert not localdb.ready(cfg), "stopped again after the block"
+    localdb.restore(cfg, dump)
+    with localdb.running(cfg):
+        assert asyncio.run(sql("SELECT n FROM kept")) == 7
+    (db.data / "PG_VERSION").write_text("15\n")
+    with pytest.raises(ConfigError, match="from PostgreSQL 15"):
+        localdb.start(cfg)

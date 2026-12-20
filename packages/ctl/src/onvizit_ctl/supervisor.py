@@ -47,6 +47,8 @@ class Program:
     #: Answers "is it serving yet?"; None means "as soon as it is started".
     ready: Callable[[], bool] | None = None
     cwd: Path | None = None
+    #: Sent to stop it in an orderly way (a restart or the supervisor's own stop).
+    stop_signal: int = signal.SIGTERM
 
 
 def backoff_delay(failures: int, initial: float, maximum: float) -> float:
@@ -231,7 +233,7 @@ class Supervisor:
     def _claim(self) -> None:
         path = self.run_dir / PID_FILE
         other = _read_pid(path)
-        if other is not None and _alive(other):
+        if other is not None and _is_supervisor(other, path):
             raise AlreadyRunning(f"a supervisor is already running (pid {other})")
         _write_atomic(path, f"{os.getpid()}\n")
 
@@ -343,20 +345,20 @@ class Supervisor:
                 continue
             if child.state == "running" and child.proc is not None:
                 child.asked, child.asked_at = True, time.monotonic()
-                _signal_group(child.proc, signal.SIGTERM)
+                _signal_group(child.proc, child.program.stop_signal)
                 self._say("restart_requested", name=name)
             elif child.state == "backoff":
                 child.next_start = 0.0
                 child.failures = 0
 
     def _shutdown(self) -> None:
-        """SIGTERM to every child, last started first; SIGKILL for what is still there after the grace."""
+        """Each child's stop signal, last started first; SIGKILL for what is still there after the grace."""
         running = [
             c for c in reversed(self._children.values()) if c.state == "running" and c.proc is not None
         ]
         for child in running:
             assert child.proc is not None
-            _signal_group(child.proc, signal.SIGTERM)
+            _signal_group(child.proc, child.program.stop_signal)
             # One at a time, so a gateway is gone before the API it calls goes away.
             try:
                 child.proc.wait(timeout=self.grace)
@@ -416,13 +418,42 @@ def _alive(pid: int) -> bool:
     return True
 
 
+def _start_time(pid: int) -> float | None:
+    """When the process started (seconds since the epoch), from /proc; None where that cannot be read."""
+    try:
+        stat_line = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        ticks = int(stat_line.rsplit(")", 1)[1].split()[19])
+        boot = next(
+            int(line.split()[1])
+            for line in Path("/proc/stat").read_text(encoding="ascii").splitlines()
+            if line.startswith("btime ")
+        )
+        return boot + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def _is_supervisor(pid: int, pid_file: Path) -> bool:
+    """Alive, and started before it wrote the pid file. After a container restart the file of the last
+    run names a number that a newer, unrelated program may have now: that one started after the file."""
+    if not _alive(pid):
+        return False
+    started = _start_time(pid)
+    try:
+        written = pid_file.stat().st_mtime
+    except OSError:
+        return True
+    return started is None or started <= written + 2.0
+
+
 # ── used by `onvizitctl status | stop | restart` from another process ──────────────────────────────────
 
 
 def supervisor_pid(run_dir: Path) -> int | None:
     """The pid of the supervisor that holds ``run_dir``, or None when none is running."""
-    pid = _read_pid(Path(run_dir) / PID_FILE)
-    return pid if pid is not None and _alive(pid) else None
+    path = Path(run_dir) / PID_FILE
+    pid = _read_pid(path)
+    return pid if pid is not None and _is_supervisor(pid, path) else None
 
 
 def status(run_dir: Path) -> dict[str, Any] | None:

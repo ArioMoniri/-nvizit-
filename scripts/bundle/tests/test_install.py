@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import BUNDLE, Bundles, Database, Pod, Runner, _me
+from conftest import BUNDLE, Bundles, Database, Pod, Runner, _me, _runner
 
 pytestmark = pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="ONVIZIT_TEST_PG is not set")
 
@@ -294,7 +294,7 @@ def test_the_questions_and_the_first_admin_at_a_terminal(
     admin_password = database.admin_password_file.read_text().strip()
     admin_login = database.admin_dsn.split("//", 1)[1].split("@", 1)[0]
     answers = [
-        ("Choose 1 or 2", "2"),
+        ("Choose 1, 2 or 3", "2"),
         ("PostgreSQL host", database.host),
         ("PostgreSQL port", str(database.port)),
         ("Administrator login", admin_login),
@@ -318,3 +318,111 @@ def test_the_questions_and_the_first_admin_at_a_terminal(
     # A second first admin is refused by the tool itself.
     refused = pod.ctl("admin", "create-first", "--username", "yonetici-iki")
     assert refused.returncode == 2 and "already exists" in refused.stderr
+
+
+def _wait_down(pod: Pod) -> None:
+    deadline = time.monotonic() + 90
+    while pod.ctl("status").returncode == 0 and time.monotonic() < deadline:
+        time.sleep(1)
+    assert pod.ctl("status").returncode != 0, "the stack did not stop"
+
+
+def _owner(path: Path) -> str:
+    import pwd
+
+    return pwd.getpwuid(path.stat().st_uid).pw_name
+
+
+def test_local_database_install_rerun_upgrade_rollback_restart_uninstall(
+    bundles: Bundles, local_pod: Pod, install_local: Runner
+) -> None:
+    """Owner decision 100: a server without PostgreSQL. The bundled one is created under var/pgdata, run
+    by the built-in supervisor before the API, kept across upgrade, rollback and uninstall, and started
+    again by `onvizitctl boot` (the @reboot line) after the machine restarts."""
+    pod, install = local_pod, install_local
+    both = install(bundles.first, "--local-db", "--db-dsn", "postgresql://x@127.0.0.1/x", manager="none")
+    assert both.returncode == 2 and "exclude each other" in both.stderr
+    if os.geteuid() == 0:
+        as_root = _runner(Pod(**{**pod.__dict__, "service_user": "root"}))(
+            bundles.first, "--local-db", manager="none"
+        )
+        assert as_root.returncode == 10 and "never runs as root" in as_root.stdout
+    assert not pod.prefix.exists()
+
+    first = install(bundles.run_file, "--local-db", "--public-host", "127.0.0.1", manager="none")
+    out = first.stdout + first.stderr
+    assert first.returncode == 0, out[-4000:]
+    assert "ok       PostgreSQL: bundled 16." in out and "will be created (127.0.0.1 only" in out
+    assert "bundled PostgreSQL 16." in out and "data directory" in out and "database" in out
+    toml = (pod.prefix / "etc" / "onvizit.toml").read_text()
+    assert "bundled = true" in toml and 'bundled_bin = "current/postgres/bin"' in toml
+    port = int(re.search(r'dsn = "postgresql://onvizit@127\.0\.0\.1:(\d+)/onvizit"', toml)[1])
+    assert port >= 5433
+    data = pod.prefix / "var" / "pgdata"
+    superuser = pod.prefix / "etc" / "postgres-superuser.secret"
+    assert (data / "PG_VERSION").read_text().strip() == "16"
+    assert _owner(data) == pod.service_user and data.stat().st_mode & 0o777 == 0o700
+    assert superuser.stat().st_mode & 0o777 == 0o600 and _owner(superuser) == pod.service_user
+    hba = (data / "pg_hba.conf").read_text().split("# TYPE", 1)[1]
+    assert "scram-sha-256" in hba and "trust" not in hba
+    assert superuser.read_text().strip() not in out
+    _assert_no_secret(pod, out)
+    line = f"@reboot {pod.prefix}/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook ({pod.prefix})"
+    assert pod.crontab.read_text().splitlines() == [line]
+    assert f"Start at boot   : @reboot {pod.prefix}/bin/onvizitctl boot" in out
+    status = pod.ctl("status")
+    assert re.search(r"postgres\s+running .* ready", status.stdout), status.stdout
+    checks = {c["name"]: c for c in _health(pod)["checks"]}
+    assert checks["process.postgres"]["status"] == "ok" and checks["database"]["status"] == "ok"
+    assert checks["process.api"]["status"] == "ok"
+    # Nothing but 127.0.0.1 listens on the database's port.
+    with socket.socket() as sock:
+        sock.settimeout(2)
+        assert sock.connect_ex(("127.0.0.1", port)) == 0
+
+    # Run again: nothing changes, the data and the boot line are kept.
+    before = _state(pod)
+    again = install(bundles.first, "--public-host", "127.0.0.1", manager="none")
+    assert again.returncode == 0, (again.stdout + again.stderr)[-4000:]
+    assert "release t1 is installed and intact" in again.stdout and "is kept" in again.stdout
+    assert _state(pod) == before
+    assert pod.crontab.read_text().splitlines() == [line]
+
+    # A backup with the bundle's pg_dump.
+    backup = pod.ctl("db", "backup")
+    assert backup.returncode == 0, backup.stderr
+    dump = Path(backup.stdout.split("backup: ", 1)[1].strip())
+    assert dump.read_bytes()[:5] == b"PGDMP" and dump.stat().st_mode & 0o777 == 0o600
+
+    upgrade = install(bundles.second, "--upgrade", manager="none")
+    assert upgrade.returncode == 0, (upgrade.stdout + upgrade.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t2"
+    assert (data / "PG_VERSION").exists() and _health(pod)["status"] != "fail"
+    back = install(pod.prefix / "current", "--rollback", manager="none")
+    assert back.returncode == 0, (back.stdout + back.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t1"
+
+    # The container restarts: nothing runs, then the start command (or the @reboot line) runs boot.
+    assert pod.ctl("stop").returncode == 0
+    _wait_down(pod)
+    boot = pod.ctl("boot")
+    assert boot.returncode == 0 and "started" in boot.stdout, boot.stdout + boot.stderr
+    assert "already running" in pod.ctl("boot").stdout
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        checks = {c["name"]: c for c in _health(pod)["checks"]}
+        if checks["process.api"]["status"] == "ok":
+            break
+        time.sleep(2)
+    assert checks["database"]["status"] == "ok", checks
+
+    # Uninstall keeps the data and removes the boot line; --purge-data deletes the data.
+    gone = install(pod.prefix / "current", "--uninstall", manager="none")
+    assert gone.returncode == 0, gone.stderr[-2000:]
+    assert (data / "PG_VERSION").exists() and superuser.exists()
+    assert "--purge-data deletes it" in gone.stdout and "DROP DATABASE" not in gone.stdout
+    assert pod.crontab.read_text().strip() == ""
+    purged = install(bundles.first, "--uninstall", "--purge-data", manager="none")
+    assert purged.returncode == 0, purged.stderr[-2000:]
+    assert not data.exists() and not superuser.exists()
+    assert (pod.prefix / "etc" / "secrets.env").exists(), "keys and secrets stay"
