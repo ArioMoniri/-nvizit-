@@ -893,15 +893,17 @@ What the API sends the booth for each line the host speaks:
   "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
   "mascot": {"state": "checking_notes", "video_url": null},
   "interruptible": true,
-  "speaker": "colleague",
+  "speaker": "vela",
   "origin": "previous_context"
 }
 ```
 
 - `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3, or asked
   from the previous-visit context, section 13), `story` (the patient story).
-- `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
-  `previous_context` for a question of section 13, `settings` for a hand-over or return line.
+- `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.5): `viva`
+  (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
+  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
   (a paediatric visit, owner decision 75). Clips stay keyed by the hash of the spoken text, so a parent or child
@@ -914,6 +916,36 @@ What the API sends the booth for each line the host speaks:
   short fade, the mascot goes to `listening_notes`, and the interrupted line is not replayed unless asked. This
   holds for clips, live speech and video alike. Mascot videos carry no audio track; the only sound is the voice
   line.
+
+### 7.4 Who speaks a line (owner decisions 103, 104)
+
+A character only ever speaks in her own voice. Viva (the host, on screen) and Vida (the colleague) speak only
+clips made with their own cloud voices, and Viva's lip-sync videos are played only with the Viva clip they were
+made from (hash match). Every other line is said by **Vela**, a third character: off screen, never animated,
+voiced by the on-prem text-to-speech (`tts.url`, `tts.voice`; her name is `vela.name`). An on-prem voice never
+speaks as Viva or Vida.
+
+- **Provenance.** Every clip records `speaker` (`viva`, `vida`, `vela`) and `provider` (`cloud`, `on_prem`)
+  with its voice: `content/clips/manifest.json` entries carry `speaker`, `provider`, `voice_id` and
+  `settings_sha`; a catalogue asset carries `provider` and `fingerprint` (a pod-rendered clip is Vela's, a
+  cloud-rendered one Viva's). `verify_manifest.py` fails when a cloud-voiced speaker has an `on_prem` clip or
+  Vela a `cloud` one, when a character has two cloud voices and when two characters share one.
+- **Pin.** `session_started.voices` fixes, for the whole session, each character's provider and voice
+  fingerprint and `live`: who says lines that have no clip (`viva` where live speech is her own cloud voice,
+  the cloud profile; `vela` on the pod). A clip made with another voice than the pinned one is not that
+  character's: the line is said live by Vela.
+- **Resolution** (`onvizit_protocols.voices.Pin.resolve`, the single rule): the intended character's own clip
+  → that character; else Vela, with her clip when it was made with her pinned voice, else live. Lines the
+  model phrased (follow-ups, side replies, previous-context questions) are always Vela's unless a cloud clip of
+  that exact text exists.
+- **Where it shows.** `question.speaker`, `utterance.speaker` (section 7.3), and the session speech endpoint
+  (`POST /sessions/{id}/tts`, `/summary/tts`) answers `{clip_url, speaker}`: Viva's own clip of the exact
+  text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
+  mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
+  only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
+  off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
+  audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
 
 ## 8 Runtime settings
 
@@ -960,6 +992,7 @@ and the database connection are needed before the table can be read.
 | `voice.rate_max` | number | 0.5–2.0, not below `voice.rate_default` | `1.6` | Settings › Voice | live |
 | `voice.rate_step` | number | 0.05–0.25 | `0.1` | Settings › Voice | live |
 | `voice.barge_in` | boolean | true or false | `true` | Settings › Voice | live |
+| `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
@@ -1120,6 +1153,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "voice.rate_max": 1.6,
   "voice.rate_step": 0.1,
   "voice.barge_in": true,
+  "vela.name": "Vela",
   "appointments.adapter": "fake",
   "appointments.url": "",
   "appointments.timeout_ms": 5000,
@@ -1982,7 +2016,7 @@ the question to ask now, or none with a reason:
     "choices": ["yes", "no", "unknown"],
     "skippable": true,
     "state": "asked",
-    "speaker": "colleague",
+    "speaker": "vela",
     "origin": "previous_context",
     "colleague": {"mode": "voice_only", "name": "Vida"},
     "handover": {
@@ -1992,7 +2026,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "speaking", "video_url": null},
       "interruptible": true,
-      "speaker": "host",
+      "speaker": "viva",
       "origin": "settings"
     },
     "utterance": {
@@ -2002,7 +2036,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "checking_notes", "video_url": null},
       "interruptible": true,
-      "speaker": "colleague",
+      "speaker": "vela",
       "origin": "previous_context"
     },
     "return": {
@@ -2012,7 +2046,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "speaking", "video_url": null},
       "interruptible": true,
-      "speaker": "host",
+      "speaker": "viva",
       "origin": "settings"
     }
   },
@@ -2021,8 +2055,10 @@ the question to ask now, or none with a reason:
 }
 ```
 
-- The host speaks `handover`, the colleague asks `utterance`, the patient answers, the host speaks `return`.
-  With `colleague.mode = off` the host asks herself: `speaker` is `host` and `handover` and `return` are null.
+- The host speaks `handover`, Vela (off screen, on-prem voice; owner decisions 103, 104) asks `utterance`, the
+  patient answers, the host speaks `return`. The model phrased the question, so it is never the host's or the
+  colleague's: `speaker` is `vela`. With `colleague.mode = off` there is no hand-over: `handover` and `return`
+  are null and Vela still asks.
   `audio.url` is the session's speech endpoint: the booth posts the line's text to it.
 - Order: never during the red handling (the RED core and its closing screen), never before an open red-flag
   question or an open core (T0, T1) question of the department, and only in the question phase or right after

@@ -57,6 +57,8 @@ export const en: Dict = {
       correction_still_ask: "Still, for your safety, please answer this question.",
       red_core_bridge: "Until the staff member arrives, I will ask you a few short questions. Your answers help you get help faster. You can stop if you do not want to continue.",
       red_core_bridge_proxy: "Until the staff member arrives, I will ask a few short questions about the patient. Your answers help the patient get help faster. You can stop if you do not want to continue.",
+      // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
+      offscreen_asks: "{name} is asking",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },

@@ -305,6 +305,20 @@ async def missing_videos(db: AsyncSession, cat: Catalogue) -> dict[str, Any]:
     }
 
 
+def vela_lines(
+    cat: Catalogue, media: Any, kind: str, provider: str, items: Sequence[Mapping[str, Any]]
+) -> dict:
+    """Owner decisions 103, 104: the quoted lines that are Vela's if the cloud voice stays off: a voice
+    rendered on the pod is hers, and a line with no clip of the host's cloud voice is said live by her
+    (a lip-sync video is made only from the host's clip). Keys only, the first 50."""
+    keys = []
+    for item in items:
+        signed, active = cat.texts(item["department"], item["language"])[item["key"]]
+        if (kind == VOICE and provider == ON_PREM) or not media.is_vivas(active, signed):
+            keys.append(item["key"])
+    return {"count": len(keys), "keys": keys[:50]}
+
+
 async def quote(
     db: AsyncSession,
     cat: Catalogue,
@@ -323,7 +337,8 @@ async def quote(
     acting_role(actor, MEDIA_ROLES)
     if keys is None and not stale_only:
         raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
-    items = await plan_items(db, cat, kind, department, language, keys, stale_only)
+    media = await load_media(db, cat.manifest)
+    items = await plan_items(db, cat, kind, department, language, keys, stale_only, media)
     if not items:
         raise SafeError("nothing_to_render", "Yenilenecek bir şey yok.", status_code=422)
     if len(items) > MAX_ITEMS:
@@ -346,6 +361,7 @@ async def quote(
         else None,
         "cap": cap,
         "within_cap": within,
+        "vela_lines": vela_lines(cat, media, kind, selection.provider, items),
         "confirm_token": None,
         "expires_at": None,
     }

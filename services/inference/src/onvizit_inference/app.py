@@ -146,6 +146,9 @@ class TtsRequest(BaseModel):
     # The text in ``language`` (the field name predates other languages).
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
+    # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
+    # ``viva`` is the host's cloud voice, as before.
+    speaker: Literal["viva", "vela"] = "viva"
 
 
 class MediaRenderRequest(BaseModel):
@@ -686,6 +689,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
+        if req.speaker == "vela":
+            said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
+            if said["status"] != "done":
+                unavailable = said["reason"] == "provider_unavailable"
+                return _error(
+                    503 if unavailable else 502, "vela_voice_unavailable", retryable=not unavailable
+                )
+            url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+            return JSONResponse({"clip_url": url, "speaker": "vela"})
         try:
             sha, _ = await svc.clips.ensure(req.text_tr, voice, req.language)
         except TtsError as exc:
@@ -693,7 +705,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             return _error(status, exc.code, retryable=status == 502)
         # ``?v=`` carries the voice fingerprint: clips are served as immutable, so a clip re-rendered
         # with other voice settings must get a new URL or browsers keep playing the old audio.
-        return JSONResponse({"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}"})
+        return JSONResponse(
+            {"clip_url": f"{settings.clip_url_prefix}{sha}.mp3?v={voice.fingerprint}", "speaker": "viva"}
+        )
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:

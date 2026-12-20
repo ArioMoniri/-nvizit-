@@ -225,6 +225,14 @@
               "type": "null"
             }
           ]
+        },
+        "speaker": {
+          "description": "Owner decisions 103, 104: whose voice the clip is (viva: the host's cloud voice; vela: the off-screen character, on-prem). A wording with no clip is said live by vela.",
+          "enum": [
+            "viva",
+            "vida",
+            "vela"
+          ]
         }
       }
     },

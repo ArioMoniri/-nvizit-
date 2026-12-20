@@ -36,6 +36,8 @@ export type Voice = {
   state: VoiceState;
   clip_sha256: string;
   source?: "regenerated" | "shipped";
+  /** Owner decisions 103, 104: whose voice the clip is; a wording with no clip is said live by Vela. */
+  speaker?: Speaker;
   provider?: string;
   fingerprint?: string | null;
   bytes?: number | null;
@@ -73,7 +75,12 @@ export type Cap = { limit: number; used: number; remaining: number };
 export type ProviderKind = { choice: string; selected: string; cloud: { connected: boolean; needs_vendor_details?: boolean }; on_prem: { configured: boolean }; cap: Cap };
 export type Providers = { reachable: boolean; voice: ProviderKind; video: ProviderKind };
 export type MissingVideos = { total: number; credits_per_line: number; credits: number; departments: { department: string; missing: number }[] };
-export type Quote = { kind: MediaKind; provider: string; paid: boolean; item_count: number; characters: number; credits: number | null; cap: Cap | null; within_cap: boolean; confirm_token: string | null; expires_at: string | null };
+/** Who speaks a line (owner decisions 103, 104): Viva and Vida in their cloud voices, Vela off screen on the pod. */
+export type Speaker = "viva" | "vida" | "vela";
+export const SPEAKER_TR: Record<Speaker, string> = { viva: "Viva", vida: "Vida", vela: "Vela" };
+/** The quoted lines that are Vela's while the cloud voice stays off (keys only, the first 50). */
+export type VelaLines = { count: number; keys: string[] };
+export type Quote = { kind: MediaKind; provider: string; paid: boolean; item_count: number; characters: number; credits: number | null; cap: Cap | null; within_cap: boolean; confirm_token: string | null; expires_at: string | null; vela_lines?: VelaLines };
 export type JobItem = { department: string; language: string; key: string; clip_sha256: string; status: string; reason: string | null };
 export type Job = {
   id: string;

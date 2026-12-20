@@ -53,6 +53,7 @@ from onvizit_api import (
     previsit_output,
     previsit_store,
     settings_store,
+    voice_identity,
 )
 from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import hash_obj, utcnow
@@ -284,6 +285,8 @@ class PrevisitFlow:
             "kiosk": kiosk,
             "has_context": binding.has_context,
             **previsit_store.start_event_payload(binding),
+            # Owner decision 103: each character's voice, fixed for the whole session.
+            voice_identity.PINNED: voice_identity.build_pin(svc).payload(),
         }
         if existing is not None and existing.filled:
             payload["on_existing"] = "restart"

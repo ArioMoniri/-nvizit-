@@ -21,7 +21,7 @@ from typing import Any
 
 from onvizit_protocols.expression import EXPRESSIONS
 
-from onvizit_inference.hashing import clip_key, sha256_bytes
+from onvizit_inference.hashing import clip_key, sha256_bytes, sha256_text
 from onvizit_inference.mascot import keys, manifest, qc
 from onvizit_inference.mascot.generator import MascotJob, MascotVideoGenerator, await_result
 from onvizit_inference.mascot.http_generator import GeneratorError
@@ -63,6 +63,11 @@ SPEAKING = "speaking"
 RATE = 1.0  # rate is a playback property of the booth; nothing is rendered at another rate
 INDEX_NAME = "video_manifest.json"
 MP3_BITRATE = 128_000
+
+
+def offscreen_key(clip_sha256: str) -> str:
+    """The store key of Vela's clip of a text: domain-separated from the host's clip key of it."""
+    return sha256_text(f"vela:{clip_sha256}")
 
 
 def failed(reason: str) -> dict[str, Any]:
@@ -152,6 +157,28 @@ class MediaService:
             "bytes": len(audio.data),
             "duration_ms": mp3_ms(len(audio.data)),
         }
+
+    # ------------------------------------------------------------------ Vela
+    async def speak_offscreen(self, text: str, language: str) -> dict[str, Any]:
+        """A live line of Vela, the off-screen character (owner decision 103): voiced by the on-prem
+        provider only, never the cloud voice in her place, and kept as a visit clip under her own key so
+        it never takes the place of the host's clip of the same text."""
+        chosen = self.voice.get("on_prem")
+        if chosen is None or not chosen.connected():
+            return failed("provider_unavailable")
+        keyed = self._spoken(text, language)
+        if keyed is None:
+            return failed("language_unavailable")
+        spoken, sha = keyed
+        try:
+            audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
+        except AdapterError as exc:
+            return failed(_ADAPTER_REASONS[exc.code])
+        if audio.mime != "audio/mpeg" or not audio.data:
+            return failed("bad_response")
+        key = offscreen_key(sha)
+        await self.store.put(key, audio.data, audio.fingerprint, session=True)
+        return {"status": "done", "clip_sha256": key, "fingerprint": audio.fingerprint}
 
     # ------------------------------------------------------------------ video
     def _index_path(self) -> Path:

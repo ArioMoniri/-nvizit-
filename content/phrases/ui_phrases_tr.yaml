@@ -175,3 +175,10 @@ phrases:
     kind: confirm
     review: pending
     text_tr: "Anlattığınıza göre"
+  # Owner decisions 103, 104 (2026-12-20, signed by role clinician): the caption chip shown while Vela, the
+  # off-screen character with the on-prem voice, says a line. {name}: the `vela.name` setting. Shown, never
+  # spoken, so never pre-rendered (a template).
+  - id: offscreen_asks
+    kind: caption
+    template: true
+    text_tr: "{name} soruyor"

@@ -7,6 +7,7 @@ import {
   JOB_TR,
   LANGUAGE_TR,
   PROVIDER_TR,
+  SPEAKER_TR,
   VIDEO_TR,
   VOICE_TR,
   can,
@@ -525,6 +526,8 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
   const { voice, video } = entry;
   const name = fieldTr(entry);
   const facts: ReactNode[] = [];
+  // Owner decisions 103, 104: who speaks the line and through which provider (Vela: on the pod, off screen).
+  if (voice.speaker) facts.push(<span key="who" data-speaker={voice.speaker}>Konuşan: {SPEAKER_TR[voice.speaker] ?? voice.speaker}</span>);
   if (voice.provider) facts.push(voice.source === "shipped" ? "kurulumla gelen kayıt" : (PROVIDER_TR[voice.provider] ?? voice.provider));
   if (voice.fingerprint) facts.push(<code key="fp">{voice.fingerprint}</code>);
   if (voice.duration_ms) facts.push(`${(voice.duration_ms / 1000).toFixed(1)} sn`);
@@ -589,6 +592,18 @@ function QuoteDialog({ pending, onConfirm, onCancel }: { pending: Pending; onCon
       {quote.cap ? (
         <p className="ops-sub">
           Günlük sınır: {fmtNumber(quote.cap.limit)} {quote.kind === "voice" ? "karakter" : "video"} · bugün kullanılan {fmtNumber(quote.cap.used)} · kalan {fmtNumber(quote.cap.remaining)}
+        </p>
+      ) : null}
+      {quote.vela_lines?.count ? (
+        <p className="ops-sub" data-vela-lines={quote.vela_lines.count}>
+          Bulut ses sağlayıcısı kapalı kalırsa bu satırlardan {fmtNumber(quote.vela_lines.count)} tanesini Vela (ekran dışı, kurum içi ses) söyler:{" "}
+          {quote.vela_lines.keys.map((k, i) => (
+            <span key={k}>
+              {i ? ", " : ""}
+              <code>{k}</code>
+            </span>
+          ))}
+          {quote.vela_lines.count > quote.vela_lines.keys.length ? " …" : ""}
         </p>
       ) : null}
       {quote.within_cap ? null : <p role="alert">Bu iş günlük harcama sınırını aşıyor; başlatılamaz. Sınır, ayarlardan değiştirilebilir.</p>}

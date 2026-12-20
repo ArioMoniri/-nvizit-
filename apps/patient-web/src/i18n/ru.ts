@@ -57,6 +57,8 @@ export const ru: Dict = {
       correction_still_ask: "И всё же ради Вашей безопасности прошу ответить на этот вопрос.",
       red_core_bridge: "Пока сотрудник идёт к Вам, я задам несколько коротких вопросов. Ваши ответы помогут быстрее оказать Вам помощь. Если не хотите, можете остановиться.",
       red_core_bridge_proxy: "Пока сотрудник идёт, я задам несколько коротких вопросов о пациенте. Ваши ответы помогут быстрее оказать пациенту помощь. Если не хотите, можете остановиться.",
+      // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
+      offscreen_asks: "{name} спрашивает",
       confirm_absent_ending: "нет, верно?",
       confirm_present_ending: "да, верно?",
     },

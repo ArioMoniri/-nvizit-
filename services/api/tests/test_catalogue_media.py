@@ -245,6 +245,9 @@ async def test_a_quote_counts_characters_calls_no_provider_and_needs_its_role(po
         assert (quote["item_count"], quote["characters"]) == (1, len(spoken))
         assert quote["within_cap"] is True and quote["cap"]["remaining"] == 5000
         assert len(quote["confirm_token"]) >= 32 and quote["expires_at"]
+        # Owner decisions 103, 104: a line with no clip of the host's cloud voice is Vela's while the
+        # cloud stays off; the quote names it.
+        assert quote["vela_lines"] == {"count": 1, "keys": [key]}
         assert backend(app).calls == []
 
 
@@ -288,7 +291,7 @@ async def test_regeneration_needs_the_token_once_from_the_admin_who_asked(pod, r
         listed = (await author.get(f"{BASE}/media/jobs")).json()["jobs"]
         assert [j["id"] for j in listed] == [job["id"]]
         voice = text_of(await detail(author, question["item_id"]), key)["voice"]
-        assert voice["state"] == "ready" and voice["source"] == "regenerated"
+        assert voice["state"] == "ready" and voice["source"] == "regenerated" and voice["speaker"] == "viva"
         assert (voice["provider"], voice["fingerprint"], voice["duration_ms"]) == (
             "cloud",
             "0123456789abcdef",
@@ -388,14 +391,15 @@ async def test_new_wording_makes_the_clip_stale_and_all_stale_items_are_regenera
         operator, oh = await signed_in(app, clock, "operator-r", "platform_operator")
         async with aclosing(operator):
             shipped = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert (shipped["state"], shipped["source"], shipped["fingerprint"]) == (
+            assert (shipped["state"], shipped["source"], shipped["fingerprint"], shipped["speaker"]) == (
                 "ready",
                 "shipped",
                 "aa11",
+                "viva",
             )
             approval = await approved_overlay(app, clock, key)
             stale = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert stale == {"state": "stale", "clip_sha256": approval["clip_sha256"]}
+            assert stale == {"state": "stale", "speaker": "vela", "clip_sha256": approval["clip_sha256"]}
             url = f"{BASE}/departments/{DEPT}/questions"
             flagged = (await operator.get(url, params={"only": "stale_media"})).json()["items"]
             assert [r["item_id"] for r in flagged] == [question["item_id"]] and flagged[0]["voice"] == "stale"
@@ -404,11 +408,13 @@ async def test_new_wording_makes_the_clip_stale_and_all_stale_items_are_regenera
             assert services.catalogue.clip_offered(approval["clip_sha256"], shipped=False) is False
             quote = (await ask_quote(operator, oh, keys=[key], stale_only=True)).json()
             assert (quote["item_count"], quote["paid"], quote["cap"]) == (1, False, None)
+            # Rendered on the pod, the new wording's clip is Vela's (never played as Viva's).
+            assert quote["vela_lines"] == {"count": 1, "keys": [key]}
             job = await run(app, operator, oh, quote["confirm_token"])
             assert job["status"] == "done" and job["items"][0]["clip_sha256"] == approval["clip_sha256"]
             assert backend(app).calls == [("voice", "on_prem", NEW_TEXT, "tr")]
             ready = text_of(await detail(operator, question["item_id"]), key)["voice"]
-            assert (ready["state"], ready["provider"]) == ("ready", "on_prem")
+            assert (ready["state"], ready["provider"], ready["speaker"]) == ("ready", "on_prem", "vela")
             assert services.catalogue.clip_offered(approval["clip_sha256"], shipped=False) is True
             assert (await operator.get(url, params={"only": "stale_media"})).json()["items"] == []
             assert code_of(await ask_quote(operator, oh, keys=[key], stale_only=True)) == (

@@ -8,7 +8,11 @@ Checks (P11/P12):
   3. with --check-objects, the stored audio bytes hash to audio_sha256 (filesystem or S3 store);
   4. every scripted text's clip was rendered with the configured voice settings: its ``settings_sha``
      equals the fingerprint of the configured voice (``Voice.fingerprint``: voice, model, output
-     format, seed, stability/similarity/style/speaker boost/speed).
+     format, seed, stability/similarity/style/speaker boost/speed);
+  5. every entry records its provenance (owner decision 103, ``onvizit_protocols.voices``): ``speaker``
+     (viva, vida or vela) and ``provider`` (cloud or on_prem) with its voice; a cloud-voiced speaker
+     (Viva, Vida) never has an on_prem clip and Vela never a cloud one; each cloud speaker has one voice
+     and no two speakers share one.
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
@@ -38,6 +42,7 @@ from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, object_key
 from onvizit_inference.voice.tts import Voice
+from onvizit_protocols import voices
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -123,6 +128,7 @@ async def verify(
             problems.append(f"{sha[:12]}: object_key does not match its hash")
         if not isinstance(entry.get("bytes"), int) or entry["bytes"] <= 0:
             problems.append(f"{sha[:12]}: bad byte count")
+        problems.extend(f"{sha[:12]}: {code}" for code in voices.entry_problems(entry))
         if not SHA.match(str(entry.get("audio_sha256", ""))):
             problems.append(f"{sha[:12]}: bad audio_sha256")
             continue
@@ -132,6 +138,7 @@ async def verify(
                 problems.append(f"{sha[:12]}: object missing from store")
             elif sha256_bytes(data) != entry["audio_sha256"] or len(data) != entry["bytes"]:
                 problems.append(f"{sha[:12]}: stored audio does not match manifest")
+    problems.extend(voices.manifest_problems({k: v for k, v in manifest.items() if isinstance(v, dict)}))
     for w in warnings:
         print(f"WARN {w}", file=sys.stderr)
     if stale:

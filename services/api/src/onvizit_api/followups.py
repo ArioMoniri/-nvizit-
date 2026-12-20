@@ -1,18 +1,18 @@
 """Model-phrased follow-up questions on the pod (RB-41, owner decision 2; onprem-v1 sections 7.3, 10.3).
 
-After an answer in the patient's own words, the model may propose ONE question to clarify it (a
-medicine's name, an unclear part of the story). It is asked before the next signed question and never in
-place of one: signed questions are not reworded, skipped or reordered. Nothing is proposed before an open
-red-flag or core (T0, T1) question, in the cloud flow, without the AI consent, past
-``followup.max_per_session``, for a question listed in ``followup.blocked_items`` or while
-``followup.enabled`` is off. The booth never waits past ``followup.deadline_ms``; a late or refused
-proposal is simply none.
+After an answer in the patient's own words, the model may propose ONE question to clarify it (a medicine's
+name, an unclear part of the story). It is asked before the next signed question and never in place of
+one: signed questions are not reworded, skipped or reordered. Nothing is proposed before an open red-flag
+or core (T0, T1) question, in the cloud flow, without the AI consent, past ``followup.max_per_session``,
+for a question listed in ``followup.blocked_items`` or while ``followup.enabled`` is off. The booth never
+waits past ``followup.deadline_ms``; a late or refused proposal is simply none.
 
 Every proposal passes :func:`onvizit_protocols.followup.check` again here. The question is spoken by the
-colleague (``utterance.source: followup``, ``speaker: colleague``, mascot ``checking_notes``, never a
-lip-synced video). Its answer is read like any reply (told facts go to the batched check) and never sets
-red by itself. The words are in the vault; the events hold the vault reference, the hash, the cited facts
-and the validator version, so a replay never calls the model; ``records`` is ``_onvizit.followups``.
+off-screen character Vela in her on-prem voice (owner decisions 103, 104: ``utterance.source: followup``,
+``speaker: vela``, mascot ``checking_notes``, never a lip-synced video). Its answer is read like any reply
+(told facts go to the batched check) and never sets red by itself. The words are in the vault; the events
+hold the vault reference, the hash, the cited facts and the validator version, so a replay never calls the
+model; ``records`` is ``_onvizit.followups``.
 """
 
 from __future__ import annotations
@@ -177,7 +177,6 @@ async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, state: di
         return
     fid = on_screen.payload["followup_id"]
     text = await svc.s.vault.resolve_refs(db, on_screen.payload["text_ref"])
-    colleague = (await settings_store.snapshot(db)).values["colleague.mode"] != "off"
     state["question"] = {
         "item_id": fid,
         "kind": "free_text",
@@ -189,6 +188,7 @@ async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, state: di
         "allow_unknown": True,
         "tier": "T2",
         "clip_url": None,
+        "speaker": "vela",
         "group_id": None,
     }
     state["utterance"] = {
@@ -198,7 +198,7 @@ async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, state: di
         "audio": {"kind": "live", "url": f"/api/v1/sessions/{loaded.session_id}/tts"},
         "mascot": {"state": "checking_notes", "video_url": None},
         "interruptible": True,
-        "speaker": "colleague" if colleague else "host",
+        "speaker": "vela",
     }
     state["can_finish_early"] = False
 

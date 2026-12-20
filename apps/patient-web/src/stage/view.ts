@@ -100,17 +100,17 @@ export interface HistoryTurn {
   itemId: string | null;
   editable: boolean;
   corrected: boolean;
-  /** The colleague asked this question. */
-  byColleague: boolean;
+  /** Who asked this question from off screen (the colleague's or Vela's name); null: the host. */
+  askedBy: string | null;
   section: string | null;
 }
 
 /**
  * The conversation so far as question → answer turns, oldest first. A reply to a read-back ("Evet, doğru")
  * is not a turn. `previous` holds, per patient message, the value it had before it was corrected;
- * `byColleague` the item ids the colleague asked.
+ * `askedBy` the item ids asked from off screen, with the name of who asked (owner decisions 103, 104).
  */
-export function historyOf(msgs: readonly Msg[], collected: Collected | null | undefined, previous: ReadonlyMap<number, string>, byColleague: ReadonlySet<string>): HistoryTurn[] {
+export function historyOf(msgs: readonly Msg[], collected: Collected | null | undefined, previous: ReadonlyMap<number, string>, askedBy: ReadonlyMap<string, string>): HistoryTurn[] {
   const sectionOf = new Map<string, string>();
   for (const s of collected?.sections ?? []) for (const it of s.items) sectionOf.set(it.item_id, s.title_tr);
   const out: HistoryTurn[] = [];
@@ -134,7 +134,7 @@ export function historyOf(msgs: readonly Msg[], collected: Collected | null | un
       itemId,
       editable: !!card?.q && !card.fix,
       corrected: !!card?.corrected,
-      byColleague: !!itemId && byColleague.has(itemId),
+      askedBy: (itemId && askedBy.get(itemId)) || null,
       section: itemId ? (sectionOf.get(itemId) ?? null) : null,
     });
   }

@@ -332,7 +332,9 @@ def _utterance(session_id: uuid.UUID, line_id: str, text: str, source: str, spea
 
 def _payload(session_id: uuid.UUID, row: ContextQuestion, k: Knobs, remaining: int) -> dict[str, Any]:
     with_colleague = k.colleague_mode != "off"
-    speaker = "colleague" if with_colleague else "host"
+    # Owner decisions 103, 104: the model phrased the question and it has no clip: Vela asks it, off
+    # screen, in her on-prem voice; the hand-over and return lines are the host's.
+    speaker = "vela"
     return {
         "question": {
             "id": row.question_id,
@@ -345,11 +347,11 @@ def _payload(session_id: uuid.UUID, row: ContextQuestion, k: Knobs, remaining: i
             "speaker": speaker,
             "origin": "previous_context",
             "colleague": {"mode": k.colleague_mode, "name": k.colleague_name},
-            "handover": _utterance(session_id, "cq-handover", k.handover_line, "signed", "host")
+            "handover": _utterance(session_id, "cq-handover", k.handover_line, "signed", "viva")
             if with_colleague
             else None,
             "utterance": _utterance(session_id, row.question_id, row.question_text, "followup", speaker),
-            "return": _utterance(session_id, "cq-return", k.return_line, "signed", "host")
+            "return": _utterance(session_id, "cq-return", k.return_line, "signed", "viva")
             if with_colleague
             else None,
         },
@@ -455,7 +457,6 @@ async def answer(
         raise not_found()
     if row.state not in ("asked", "heard"):
         raise conflict()
-    k = await knobs(db)
     record = await bound_row(db, session_id)
     context = cq.flatten_context(record.previous_context) if record is not None else ""
     if cq.sha256_text(context) != row.context_sha256:
@@ -471,8 +472,8 @@ async def answer(
         if row.why_count >= MAX_WHY:
             row.state, row.status, row.answer_text, row.answered_at = "declined", None, None, utcnow()
         else:
-            speaker = "colleague" if k.colleague_mode != "off" else "host"
-            out["why"] = _utterance(session_id, "cq-why", frames.why, "signed", speaker)
+            # Said live after a model-phrased question: Vela's, like the question (owner decision 103).
+            out["why"] = _utterance(session_id, "cq-why", frames.why, "signed", "vela")
     elif action == "skip":
         row.state, row.status, row.answer_text, row.answered_at = "skipped", None, None, utcnow()
     elif action == "reject" and row.state == "heard":
