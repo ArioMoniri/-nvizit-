@@ -79,47 +79,44 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
 
 ## Moving to the hospital's server (on-prem pod)
 
-The pod is one Linux x86-64 machine, no internet, no Docker, no PostgreSQL needed: one file carries
-everything, voices, videos and a PostgreSQL 16 for a server without one included. Details, options and troubleshooting: `docs/ops/install.md`.
+One Linux x86-64 machine; no internet, Docker or PostgreSQL needed. Options and troubleshooting:
+`docs/ops/install.md`. `<v>` is the version, `<sha>` the media pack's hash.
 
-1. **Voices.** The clip audio is not in git. On the current server it is a plain folder inside the inference
-   container (`ONVIZIT_CLIP_FS_ROOT`, default `/var/lib/onvizit/clips`, the `clip-cache` volume); there is no
-   object store. On that server, pack the folder (`onvizit-inference-1`: compose project `onvizit`, service
-   `inference`; `docker ps` shows the name): `docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar`.
-   Copy `clip-store.tar` to the build machine the same way as the bundle in step 4
-   (`scp <operator>@<current server>:clip-store.tar .`), then unpack it and export exactly what
-   `content/clips/manifest.json` lists, verified by hash:
-   `mkdir clip-store && tar -C clip-store -xf clip-store.tar` and
-   `python3 scripts/bundle/collect_clips.py export --clips clip-store --manifest content/clips/manifest.json --out clip-export`
-2. **Videos** (build machine). The lip-synced line videos (`<text sha>.mp4`, silent) are not in git either; put
-   the render folder next to the checkout. `assets/mascot/line_videos.json` lists each one by hash.
-3. **Build:** `scripts/bundle/build_bundle.sh --clips clip-export --videos <lipsync folder>` →
-   `dist/onvizit-<v>-linux-x86_64.run` and its `.sha256`.
-4. **Copy and check:** `scp dist/onvizit-<v>-* <operator>@<server>:/var/tmp/`, then on the server
-   `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256`.
-5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin;
-   on a server without PostgreSQL choose `3`, the bundled one, or run it with `--local-db -y`). It
-   picks free ports and prints the two links, `https://<pod-ip>:<port>` for the booth and for the admin panel.
-   **Container without systemd:** after every container restart, the first step is to run
-   `/opt/onvizit/bin/onvizitctl boot` yourself (owner decision 109; with another `--prefix`:
-   `<prefix>/bin/onvizitctl boot`). Optionally, where `crontab` exists the installer adds
-   `@reboot /opt/onvizit/bin/onvizitctl boot` (it fires only if a cron daemon runs);
-   a `/etc/profile.d` login hook is the documented fallback for platforms that only run sshd
-   (`docs/ops/install.md`, *Container without systemd*). Backups: `sudo onvizitctl db backup`.
-6. **Sign in** to the admin panel with the one-time password it showed; set a new password and the
-   authenticator code.
-7. **Keys and addresses:** *Ayarlar*: speech-to-text, text-to-speech, appointment service and model addresses
-   and keys; ElevenLabs and Higgsfield keys.
-8. **Forms and ICD lists:** upload each department's examination form (the panel builds its field map and its
-   voice and video clips) and the ICD-10 / ICD-11 lists and their mapping.
-9. **Accept:** in the admin panel's *Test hastaları* page, add the three test patients (one per department,
-   T.C. numbers with a valid checksum; each gets an appointment on the day it is looked up). Then
-   `sudo onvizitctl acceptance` prints a pass/fail table (health, both panels, one scripted interview per test
-   patient through the booth, each written row checked). Their rows are marked `is_test` and kept out of the
-   real records, the counts and research. `--identities <file outside the bundle>` still works instead.
-   Open the booth link on each kiosk in Chrome (`docs/ops/install.md`, *Kiosk browser*).
+1. **Download** `onvizit-<v>-linux-x86_64.run` and its `.sha256` from the GitHub Release of `v<v>` (or the
+   `bundle` workflow's artifact for a main build), and the media pack `onvizit-media-<sha>.tar` with its
+   `.sha256` (voices and videos are not in git; making it: below). Copy all four to `/var/tmp` on the server.
+2. **Check:** `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256 onvizit-media-<sha>.tar.sha256`
+3. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-<sha>.tar`
+   It asks for the first admin's work alias, then prints the booth and admin panel links and a one-time
+   password. (`--local-db`: the bundled PostgreSQL; the hospital's own: `docs/ops/install.md`.)
+4. **Sign in** to the admin panel with that password; set a new one and the authenticator code.
+5. **Addresses:** *Ayarlar*: for speech-to-text, text-to-speech, the appointment service and the model, enter
+   the address and key, press *Bağlantıyı dene*, then *Bunu kullan*.
+6. **Forms and ICD lists:** upload each department's examination form and the ICD-10 / ICD-11 lists.
+7. **Accept:** add the three test patients on *Test hastaları* (one per department), then
+   `sudo onvizitctl acceptance` prints a pass/fail table. Open the booth link on each kiosk in Chrome.
 
-Upgrades use the same file (`install.sh` keeps the previous release for `--rollback`).
+**After any container restart:** `/opt/onvizit/bin/onvizitctl boot` (owner decision 109; the services do not
+start on their own in a container without systemd).
+
+**Upgrade:** `sudo sh onvizit-<new>-linux-x86_64.run --upgrade` (add `--media <pack>` when the new version
+names another clip manifest). **Roll back:** `sudo /opt/onvizit/current/install.sh --rollback`.
+**Back up:** `sudo onvizitctl db backup`. **Voices or videos only:** `sudo onvizitctl media import - < <pack>`
+then `sudo onvizitctl restart`; the same pack again changes nothing.
+
+**Making the media pack** (once per clip manifest, on a machine with this checkout):
+
+```sh
+# on the current cloud server: the clip folder of the inference container
+docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar
+# on the build machine, after copying clip-store.tar there
+mkdir clip-store && tar -C clip-store -xf clip-store.tar
+python3 scripts/bundle/collect_clips.py export --clips clip-store --manifest content/clips/manifest.json --out clip-export
+scripts/bundle/media_pack.sh --clips clip-export --videos <lip-sync render folder>   # dist/onvizit-media-<sha>.tar
+```
+
+The render folder holds the lip-synced line videos as `<text sha>.mp4`; every one is checked against
+`assets/mascot/line_videos.json` and every clip against `content/clips/manifest.json`.
 
 ## Models
 
