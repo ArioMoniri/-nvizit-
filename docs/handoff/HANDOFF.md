@@ -10,9 +10,10 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
   bundled PostgreSQL, configurable speech, inference fix) plus 37 clips (1,909 characters, rendered
   2026-12-20). CI running; merge with `scripts/ops/trymerge.sh 223` when green.
 - PR #222 (this handoff): CI running.
-- `claude/auto-bundle` (agent): GitHub Actions builds the install file on every main push and `v*` tag (release
-  with `.run` + `.sha256`); a media pack (voices + videos) with `install.sh --media` / `onvizitctl media import`;
-  README move guide rewritten as the shortest exact path.
+- `claude/auto-bundle` done (74ca1db): `bundle.yml` builds and smoke-installs the `.run` on main pushes and `v*`
+  tags (release on tags); shared `installer.yml` (check name now `installer / …`); media pack `media_pack.sh`,
+  `install.sh --media`, `onvizitctl media import|status`; README move guide rewritten. Manifest `master` field shape:
+  `{object_key, sha256}`.
 - `claude/last-features` (agent): RB-22 up to three opening prompts (new wording ships off until signed); RB-40
   `onvizitctl eval --lane` threshold runner and the admin "Model değerlendirmesi" table.
 
