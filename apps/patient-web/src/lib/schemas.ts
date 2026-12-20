@@ -1,11 +1,7 @@
 import { apiUrl } from "@onvizit/ui/runtime";
-import { z } from "zod";
+import { z } from "./zod";
 
 /** Schemas mirror docs/contracts/api.md (API contract v1). */
-
-// The booth's Content-Security-Policy has no 'unsafe-eval', so zod can never compile its fast path there.
-// Saying so up front stops it from probing `new Function`, which the browser reports as a CSP violation.
-z.config({ jitless: true });
 
 /** A clip address from the api (`/api/v1/clips/…`), resolved under the runtime API base (static build). */
 const ClipUrl = z.string().transform(apiUrl);

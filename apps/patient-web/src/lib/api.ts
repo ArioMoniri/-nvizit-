@@ -1,5 +1,5 @@
 import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
-import { z } from "zod";
+import { z } from "./zod";
 import type { Lang } from "@/i18n";
 import { Presentation } from "./presentation";
 import {

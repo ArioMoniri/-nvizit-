@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * What the booth shows and plays by setting (`GET /api/v1/booth/presentation`, docs/contracts/onprem-v1.md

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { z } from "zod";
+import { z } from "../lib/zod";
 import { api } from "@/lib/api";
 import { SttMessage, type SttWord } from "@/lib/schemas";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
