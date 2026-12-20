@@ -1,6 +1,7 @@
 """RB-22 over the API: the follow prompts in order (owner decision 111: the story, prompt 1, the complaint's
 red-flag questions, then prompt 2 in the story opened again), skipped when the story already told their
-covers, logged with the turn that answers them, and off until signed (the signed overlay here is a test one)."""
+covers, logged with the turn that answers them, and off until signed (the signed overlay here is a test
+one)."""
 
 from __future__ import annotations
 

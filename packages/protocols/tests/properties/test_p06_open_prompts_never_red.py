@@ -2,7 +2,8 @@
 a RED rule reads, and it never changes red, triage or the questions.
 
 Every session the machine drives is replayed through an engine whose registry has the follow prompts
-switched on and signed (a test overlay), with a hostile department list that tries to cover every urgent item of its pack.
+switched on and signed (a test overlay), with a hostile department list that tries to cover every urgent
+item of its pack.
 The offered prompt never covers an urgent item, and the whole state, apart from the offered prompt itself,
 is the one of the plain engine, also when every story turn is marked as answering a follow prompt."""
 

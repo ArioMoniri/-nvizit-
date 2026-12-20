@@ -1920,8 +1920,9 @@ class BoothService:
         await self.red_core(db, loaded)
         waiting = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_waiting")
         if waiting is not None and loaded.outstanding_question() is None:
-            # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story opens again for
-            # the background follow prompt (the engine decides which and refuses a second time).
+            # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story
+            # opens again for the background follow prompt (the engine decides which and refuses a second
+            # time).
             await self.append(db, loaded, "narrative_reopened", {"follow_prompt": int(waiting)})
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)

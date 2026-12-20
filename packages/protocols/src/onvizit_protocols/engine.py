@@ -2291,10 +2291,11 @@ class SessionEngine:
     def _follow_waiting(
         self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None, screen: str
     ) -> int | None:
-        """Owner decision 111: the follow prompt the API should open the story again for (``narrative_reopened``
-        with ``follow_prompt``), or None. Only in the question phase once no red-flag question is due, never
-        after RED or once the end check began, with a turn left; the next prompt in order that waits for
-        the red flags, is in the session language and still has a ``covers`` item untold."""
+        """Owner decision 111: the follow prompt the API should open the story again for
+        (``narrative_reopened`` with ``follow_prompt``), or None. Only in the question phase once no
+        red-flag question is due, never after RED or once the end check began, with a turn left; the next
+        prompt in order that waits for the red flags, is in the session language and still has a
+        ``covers`` item untold."""
         if (
             pack is None
             or frontier is None
