@@ -68,7 +68,7 @@ def test_signoff_records_revision_12(repo: PackRegistry) -> None:
         r"^\| 12 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
     assert re.search(
-        r"\*\*Signed \(revision (1[2-9]|2[01])\)\.\*\*", text
+        r"\*\*Signed \(revision (1[2-9]|2[0-2])\)\.\*\*", text
     )  # revisions 13 and 14 signed on top of it
     section = text[text.index(SECTION) :]
     section = section[: section.index("\n## ", 1)]
@@ -92,7 +92,7 @@ def test_translations_of_revision_12_are_signed(repo: PackRegistry, lang: str) -
         raw = path.read_text(encoding="utf-8")
         # Pack revisions 13 and 15 re-signed every translation whose Turkish pack they changed
         # (test_signoff_r13, test_signoff_r15).
-        assert re.search(r"pack revision (1[235-9]|20)", raw.splitlines()[0]), path
+        assert re.search(r"pack revision (1[235-9]|2[0-2])", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] in (
             ROLE,

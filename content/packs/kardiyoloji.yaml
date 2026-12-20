@@ -6,10 +6,14 @@
 # breathlessness at rest and weight gain after breathlessness or swelling.
 # Pack revision 18 (clinical owner "Approve all 9", 2026-12-16; sim review r21 C12): staff-only "Doktor
 # dikkatine" lines for the heart-failure signs and for chest pain with a cold sweat (item 4).
+# Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
+# of the review of revision 21; roles only): how many kilos and over how long (module
+# `weight_gain_detail`), "Kalp yetmezliği" in the heart-history list with guard aliases on "Başka uzun süreli
+# bir hastalık", and a known heart failure as a premise of `y_hf_pattern` (SC5; the owner's explicit yes).
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.9"
+version: "0.1.10"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -44,6 +48,8 @@ modules:
   - {id: palpitation_detail, title_tr: "Çarpıntı"}
   # Pack revision 17 (sign-off item 2): opened by breathlessness on exertion, leg swelling or orthopnoea.
   - {id: hf_detail, title_tr: "Nefes darlığı ve şişlik"}
+  # Pack revision 22 (sign-off item SC5): opened by weight_gain = yes; the title reuses the signed label.
+  - {id: weight_gain_detail, title_tr: "Kısa sürede kilo alma"}
 items:
   - id: cp_rest_20min
     kind: yes_no
@@ -232,6 +238,29 @@ items:
     section: details
     label_tr: "Kısa sürede kilo alma"
     text_tr: "Son günlerde kısa sürede kilo aldığınızı fark ettiniz mi?"
+  # Pack revision 22 (sign-off item SC5, sim review r24 S5): how much and over how long; record only, no
+  # rule reads them.
+  - id: weight_gain_kg
+    kind: number
+    tier: T1
+    module: weight_gain_detail
+    section: details
+    label_tr: "Alınan kilo"
+    text_tr: "Yaklaşık kaç kilo aldınız?"
+    unit: {code: kg, text_tr: "kilogram"}
+    min: 0
+    max: 30
+  - id: weight_gain_period
+    kind: single_choice
+    tier: T1
+    module: weight_gain_detail
+    section: details
+    label_tr: "Kilonun alındığı süre"
+    text_tr: "Bu kiloyu ne kadar sürede aldınız?"
+    options:
+      - {code: days_1_3, text_tr: "Üç gün içinde", aliases_tr: ["bir günde", "iki günde", "üç günde", "bir iki günde", "iki üç günde", "birkaç günde"]}
+      - {code: week_1, text_tr: "Bir hafta içinde", aliases_tr: ["bir haftada", "bu hafta", "dört beş günde", "beş altı günde"]}
+      - {code: weeks_2_plus, text_tr: "İki hafta ya da daha uzun sürede", aliases_tr: ["iki haftada", "on beş günde", "birkaç haftada", "bir ayda", "aylar içinde"]}
   - id: heart_history
     kind: multi_choice
     # Revision 11 (C12): required, the one past-history question of this department (covers
@@ -247,7 +276,10 @@ items:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
       - {code: heart_attack, text_tr: "Kalp krizi"}
       - {code: rhythm, text_tr: "Kalp ritmi sorunu"}
-      - {code: other_chronic, text_tr: "Başka uzun süreli bir hastalık"}
+      # Pack revision 22 (sign-off item SC5, sim review r24 P7).
+      - {code: heart_failure, text_tr: "Kalp yetmezliği", aliases_tr: ["kalp yetmezliğim", "kalp yetersizliği", "kalp büyümesi"]}
+      # Pack revision 22 (sign-off item SC5): other organ failures and the valve are not heart failure.
+      - {code: other_chronic, text_tr: "Başka uzun süreli bir hastalık", aliases_tr: ["böbrek yetmezliği", "karaciğer yetmezliği", "kalp kapak yetmezliği", "kapak yetmezliği"]}
       - {code: none, text_tr: "Hiçbiri"}
 triggers:
   # Revision 11: reads this pack's heart_history, so it lives here (the chest-pain set is in every
@@ -276,6 +308,10 @@ triggers:
     when: {item: cp_breathless, eq: "yes"}
     activate_modules: [cp_breathless_detail]
   # Pack revision 16 (sign-off item 17).
+  # Pack revision 22 (sign-off item SC5).
+  - id: t_weight_gain_detail
+    when: {item: weight_gain, eq: "yes"}
+    activate_modules: [weight_gain_detail]
   - id: t_palpitation_detail
     when: {item: palpitations, eq: "yes"}
     activate_modules: [palpitation_detail]
@@ -386,6 +422,8 @@ yellow_rules:
             - {item: heart_history, contains: rhythm}
             - {item: heart_history, contains: hypertension}
             - {item: heart_history, contains: diabetes}
+            # Pack revision 22 (sign-off item SC5; the owner's explicit yes, decision 83): a known heart failure.
+            - {item: heart_history, contains: heart_failure}
   - id: y_red_flag_unknown
     when:
       any:

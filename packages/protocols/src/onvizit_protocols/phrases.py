@@ -115,3 +115,35 @@ def told_confirm_text(directory: Path, language: str, label: str, value: str) ->
         if template is not None:
             return template.replace("{label}", label).replace("{value}", value)
     return None
+
+
+#: Pack revision 22 (sign-off item SC8): the check of a told "no" on a yes/no item that is no red flag.
+TOLD_CONFIRM_ABSENT = "told_confirm_absent"
+
+
+def _lower_first(label: str, language: str) -> str:
+    """The label with its first letter in lower case, as the read-back of revision 20 ("İ" → "i" in
+    Turkish, never the dotless "ı" Python gives "I")."""
+    if not label or (len(label) > 1 and label[1].isupper()):
+        return label  # an acronym ("KOAH")
+    first = label[0]
+    if language == "tr":
+        first = {"İ": "i", "I": "ı"}.get(first, first.lower())
+    else:
+        first = first.lower()
+    return first + label[1:]
+
+
+def told_absent_text(directory: Path, language: str, label: str) -> str | None:
+    """Pack revision 22 (sign-off item SC8): "Anlattığınıza göre {label} yok, doğru mu?" in ``language``
+    (Turkish when that language's phrases cannot be used), with the item's signed label, first letter in
+    lower case. None when no phrase file has the template."""
+    for lang in dict.fromkeys((language, "tr")):
+        try:
+            found = cached_phrases(directory, lang)
+        except PhraseFileError:
+            continue
+        template = next((p.text for p in found.phrases if p.id == TOLD_CONFIRM_ABSENT), None)
+        if template is not None:
+            return template.replace("{label}", _lower_first(label, lang))
+    return None

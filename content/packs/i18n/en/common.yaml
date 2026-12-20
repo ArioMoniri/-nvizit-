@@ -1,9 +1,9 @@
-# Translation (en) of common.yaml, drafted by an AI for pack revision 20 and signed off by Vivax Teknoloji on
+# Translation (en) of common.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: ced77dc09884885a5cdb03951303fe577f35b72d68275c348cbcdba35368f198
+source_sha256: 78463d74afb8db61aafe7cafcb63eece173375c6fea40bdcfce98576b358425f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:

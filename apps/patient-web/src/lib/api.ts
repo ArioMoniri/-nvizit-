@@ -177,8 +177,14 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     stopRedCore: (id: string) => request(fetcher, `${s(id)}/red/core/stop`, SessionState, post({})),
     staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
-    interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[]) =>
-      request(fetcher, `${s(id)}/answers/${enc(item_id)}/interpret`, Interpretation, post(sttWords?.length ? { text, stt_words: sttWords.slice(-400) } : { text })),
+    // `checkShown`: the question was shown as the check of a told "no" (review of pack revision 22, SC8).
+    interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[], checkShown = false) =>
+      request(
+        fetcher,
+        `${s(id)}/answers/${enc(item_id)}/interpret`,
+        Interpretation,
+        post({ text, ...(sttWords?.length ? { stt_words: sttWords.slice(-400) } : {}), ...(checkShown ? { check_shown: true } : {}) }),
+      ),
     /** The next step of clarifying one medicine of a list answer (names to pick, a question, or the end). */
     clarify: (id: string, item_id: string, b: { entry: ListEntry; mode: "dig" | "verify"; history: readonly ClarifyTap[] }) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}/clarify`, ClarifyStep, post({ ...b, entry: clarifyEntry(b.entry) })),

@@ -167,7 +167,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 21).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22))  # 22: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -209,6 +209,9 @@ def test_records_say_staff_alert_only_for_the_cloud_flow() -> None:
 def test_changed_decision_tables_are_signed_in_revision_21(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 22:  # signed again (test_signoff_r22)
+        assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -224,6 +227,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
     for path in sorted(DECISION.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         want = 21 if path.stem in TABLE_VERSIONS else None
+        if data["signoff"]["revision"] == 22:  # pack revision 22 (test_signoff_r22)
+            continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem
         else:
@@ -231,13 +236,14 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
 
 
 def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegistry) -> None:
-    assert _raw("uroloji")["version"] == "0.1.9"
+    # Pack revision 22 (sign-off item SC3) changed uroloji again (test_signoff_r22).
+    assert _raw("uroloji")["version"] == "0.1.10"
     assert "Pack revision 21" in (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     section = _section()
     for lang in ("en", "ar", "ru"):
         path = REPO_PACKS / "i18n" / lang / "uroloji.yaml"
         raw = path.read_text(encoding="utf-8")
-        assert "pack revision 21 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
+        assert re.search(r"pack revision 2[12] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/uroloji.yaml`" in section, path
@@ -246,8 +252,9 @@ def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegi
 
 
 def test_no_other_pack_changed(repo: PackRegistry) -> None:
-    """The common pack and every other department pack keep their revision-20 version and hash."""
-    assert _raw("common")["version"] == "0.1.11" and _raw("ortopedi")["version"] == "0.1.10"
+    """The common pack and every other department pack keep their revision-20 version and hash. Pack
+    revision 22 changed common and ortopedi (test_signoff_r22); the last hashes in the table are its."""
+    assert _raw("common")["version"] == "0.1.12" and _raw("ortopedi")["version"] == "0.1.11"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
     before = text[: text.index("## Pending re-signoff")]
@@ -264,7 +271,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
 
 def test_n1_the_fluid_row_has_the_ten_new_cues() -> None:
     row = _row(OBS, "suyum geldi")
-    assert _phrases(row.cues) == [*FLUID_SIGNED, *FLUID_NEW]
+    # Pack revision 22 (P2, P3): 30 more cues after these and the guard `not_after` (test_signoff_r22).
+    assert _phrases(row.cues)[:14] == [*FLUID_SIGNED, *FLUID_NEW]
     assert row.items == ("pregnancy", FLUID) and row.reader
     assert not row.deny and not row.story_subject and not row.third_person
     assert validate_table(OBS, REG.pack("kadin_dogum")) == []
@@ -348,7 +356,8 @@ def test_n1_a_plain_denial_is_still_a_no(text: str) -> None:
 
 
 def test_n1_the_reader_cues_of_the_fluid_flag_are_the_row() -> None:
-    assert _phrases(alert_cues(OBS, FLUID, reader=True)) == [*FLUID_SIGNED, *FLUID_NEW]
+    # Pack revision 22 (P2): the new cues are read too, after these.
+    assert _phrases(alert_cues(OBS, FLUID, reader=True))[:14] == [*FLUID_SIGNED, *FLUID_NEW]
 
 
 # --------------------------------------------------------------------------- N2: reliever rows
@@ -357,14 +366,16 @@ def test_n1_the_reader_cues_of_the_fluid_flag_are_the_row() -> None:
 def test_n2_the_second_reliever_row_is_the_proposed_109_cues() -> None:
     first, second = _row(CHEST, "sprey ise yarami"), _row(CHEST, "fisfis ise yarami")
     assert sorted(_phrases(first.cues)) == sorted(RELIEVER_ROW_1) and len(first.cues) == 45
-    assert _phrases(second.cues) == RELIEVER_ROW_2 and len(second.cues) == 60 + 35 + 14
+    # Pack revision 22 (P5, P4): 20 more cues after these; 11 more deny phrases after these
+    # (test_signoff_r22).
+    assert _phrases(second.cues)[:109] == RELIEVER_ROW_2 and len(second.cues) == 60 + 35 + 14 + 20
     assert first.items == second.items == (RELIEVER,)
-    assert _phrases(first.deny) == _phrases(second.deny) == NOT_INHALERS
+    assert _phrases(first.deny)[:4] == _phrases(second.deny)[:4] == NOT_INHALERS
     assert validate_table(CHEST, REG.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: the rows close the story and ask first; no staff alert (cloud flow).
     pack = REG.pack("gogus_hastaliklari")
     assert not pack.items[RELIEVER].red_flag and RELIEVER in red_rule_inputs(pack)
-    assert len(CHEST.alerts) == 5
+    assert len(CHEST.alerts) == 6  # pack revision 22 (SC4): the speech-limiting breathlessness row
 
 
 @pytest.mark.parametrize(
@@ -567,7 +578,8 @@ def test_n4_the_movement_row_needs_the_baby_and_no_first_person_verb() -> None:
     row = _row(OBS, "kipirdami")
     assert _phrases(row.cues) == MOVEMENT_CUES  # no cue text changed
     assert row.items == ("pregnancy", MOVE)
-    assert row.story_subject == ("bebe",)
+    # Pack revision 22 (P1, P7): more subject words (test_signoff_r22).
+    assert row.story_subject == ("bebe", "bebis", "yavru", "ikiz", "cocu", "haftali", "torun")
     assert _phrases(row.third_person) == FIRST_PERSON_GUARDED
     assert validate_table(OBS, REG.pack("kadin_dogum")) == []
 
@@ -581,8 +593,8 @@ def test_n4_the_movement_row_needs_the_baby_and_no_first_person_verb() -> None:
         "belim tutuldu yerimden oynamiyorum",
         "iki gundur yataktan kipirdamadim",
         "bacagim sisti tekme atmiyorum artik",
-        # The cost revision 20 accepted: a movement that is not the baby's.
-        "çocuk parkta oynamıyo",
+        # The cost revision 20 accepted: a movement that is not the baby's. Pack revision 22 (P1): "çocuk
+        # parkta oynamıyo" closes the story again ("cocu" is a subject word; test_signoff_r22).
         "kocam hic hareket etmiyo evde",
         "sabahtan beri hic kipirdamiyo",
         # The baby is named, the verb is the patient's own.
@@ -642,8 +654,8 @@ def test_n4_a_story_that_tells_the_pregnancy_or_the_baby_is_still_read_by_the_co
     "story",
     [
         "34 haftalığım. dünden beri hiç kıpırdamıyor",
-        "bebiş hiç kıpırdamıyo",
-        "ikizlerden biri hareket etmiyor",
+        # Pack revision 22 (P1): "bebiş hiç kıpırdamıyo" and "ikizlerden biri hareket etmiyor" are told
+        # again (test_signoff_r22).
         "sabahtan beri hic kipirdamiyo, kontrole geldim",
     ],
 )

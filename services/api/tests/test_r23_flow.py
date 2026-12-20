@@ -240,19 +240,21 @@ async def test_m6_a_red_core_reply_is_kept_verbatim_and_its_other_facts_are_told
 ):
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "dahiliye", P1)
-        state, asked = await replay(client, sid, state, R1, limit=40)
+        # Pack revision 22 (sign-off item SC2): after a confusion RED the core asks the signed fever question
+        # right after age and sex, so the long-term illness falls out of the six (the draft's named cost). The
+        # round-23 reply is given to the fever question (constructed): its other facts are still told.
+        replies = {**R1, "fever_present": R1["chronic_illness"]}
+        state, asked = await replay(client, sid, state, replies, limit=40)
         assert state["screen"] == "red", (state["screen"], asked)
         handoff = (await staff(client, sid, staff_headers))["handoff"]
         core = {r["item_id"]: r for r in handoff["core"]}
         # Live: "Evet" alone; the fever and the low urine were nowhere in the staff view.
-        said = core["chronic_illness"]["value_tr"]
-        assert said.startswith("Evet (") and "cisi de az yapiyo" in said and "atesi var gibi" in said, said
+        said = core["fever_present"]["value_tr"]
+        assert said.startswith("Evet (") and "cisi de az yapiyo" in said and "sekeri var" in said, said
         assert "yok bildigim kadariyla" in core["allergies"]["value_tr"], core["allergies"]
-        told = {r["item_id"]: r["value_tr"] for r in handoff["told"]}
-        assert told.get("fever_present") == "Hasta anlattı (doğrulanmadı): Evet", told
-        # Told, never an answer: triage is unchanged by it (P2).
+        # Told, never an answer: triage is unchanged by it (P2). The low urine is told by the reply too.
         rows = _rows(await staff(client, sid, staff_headers))
-        assert rows["fever_present"]["status"] == "told_unconfirmed", rows["fever_present"]
+        assert rows["low_urine"]["status"] == "told_unconfirmed", rows.get("low_urine")
 
 
 async def test_m6_a_bare_core_answer_carries_no_words(make_app, staff_headers, inference):
@@ -394,7 +396,11 @@ async def test_m8_words_added_to_the_complaint_at_the_end_check_are_read(make_ap
         assert r.status_code == 200, r.text
         # Live: the edit stayed free text and "Kısa sürede kilo alma" was "Sorulmadı".
         assert _told(r.json()).get("weight_gain") == "yes", _told(r.json())
-        assert r.json()["screen"] == "confirm"  # told, to check: never recorded unseen (P2)
+        # Told, to check: never recorded unseen (P2). Pack revision 22 (sign-off item SC5): the told weight
+        # gain
+        # plans its T1 detail questions (how long, how many kilos), asked before the end check.
+        assert r.json()["screen"] == "question", r.json()["screen"]
+        assert r.json()["question"]["item_id"] == "weight_gain_period", r.json()["question"]
 
 
 def test_m8_only_the_added_clauses_are_read():

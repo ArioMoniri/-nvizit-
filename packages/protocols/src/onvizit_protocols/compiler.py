@@ -439,6 +439,13 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         _check_predicate(pid, f"yellow rule '{y.id}'", y.when, items)
     for line in staff_lines:
         _check_predicate(pid, f"staff line '{line.id}'", line.when, items)
+        if line.told_in_red:
+            # Pack revision 22 (sign-off item SC6): a told value may only add the line.
+            for p, where in _walk_predicate(line.when, f"staff line '{line.id}'"):
+                if p.not_ is not None or p.ne is not None or p.answered is False or p.eq in ("no", "unknown"):
+                    raise PackCompileError(
+                        f"{pid}: {where}: told_in_red takes no not, ne, answered: false or eq no/unknown"
+                    )
         for q in line.qualifiers or ():
             _check_predicate(pid, f"staff line '{line.id}' qualifier", q.when, items)
     rule_inputs = {

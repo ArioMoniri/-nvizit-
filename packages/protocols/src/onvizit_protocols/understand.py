@@ -138,6 +138,8 @@ __all__ = [
     "Understood",
     "bounded_number",
     "flank_word_spans",
+    "bare_flank_said",
+    "low_urine_named",
     "low_urine_said",
     "negated_symptom_said",
     "symptom_clause_said",
@@ -5297,6 +5299,14 @@ def partial_options(item: ItemTerms, text: str) -> list[str]:
     return [p for p in partial if p not in named]
 
 
+#: Pack revision 22 (sim review r24 S3): "ölçmedik", "ölçemedim", "olcmedim" (not measured), any letters.
+#: Review of revision 22: "termometre yok", "evde termometrem yok" (nothing to measure with), the same.
+_NOT_MEASURED_WORDS = re.compile(
+    r"\b[öo]l[çc](?:me|eme)(?:d|y|z|m)\w*|\b(?:evde\s+)?termometre\w*\s+yok\w*(?:\s+evde)?",
+    re.IGNORECASE,
+)
+
+
 def understand(
     item: ItemTerms, text: str, answered: Sequence[ItemTerms] = (), lexicon: Any = None
 ) -> Understanding:
@@ -5309,6 +5319,21 @@ def understand(
     set aside as someone else's. Any other relative's clause still is; a yes in a clause of its own
     beside it ("he doğru, annem kimseyi tanımıyo") is the answer of whoever types, in any session, as
     "evet, dedem sürekli uyuyo" was before round 23 (a checked yes)."""
+    unmeasured = _NOT_MEASURED_WORDS.sub(" ", text) if item.kind == "yes_no" else text
+    rest = [
+        t
+        for t in tokens(unmeasured)
+        if t not in ("?", ",", ".", "ki", "ya", "da", "de", "hic", "hicbir", "zaten")
+    ]
+    if unmeasured != text and not [t for t in rest if t not in _FILLERS]:
+        # Pack revision 22 (sim review r24 S3): "ölçmedim", "hiç ölçmedik": not measured, never a "no".
+        return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
+    if unmeasured != text:
+        # "var gibi, ölçmedik": the thermometer was not used, which denies nothing the reply says; the
+        # rest is read, always checked.
+        got = understand(item, unmeasured, answered, lexicon)
+        found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
+        return replace(got, candidates=found)
     if item.proxy:
         plain = replace(item, proxy="")
         # Never on a question about relatives ("Anne, baba ya da kardeşlerinizde …"): read as before.
@@ -5783,7 +5808,37 @@ def _unsure_reply(c: _Ctx) -> str | None:
             k += 1
         else:
             return None
+    if rule.fine_needs and not rule.fine_needs & set(words):
+        return None  # pack revision 22 (SC2): "yapıyorum" alone echoes the question
     return "no" if moves else None
+
+
+#: Pack revision 22 (review of the build, SC2): the low-urine questions and the words that say little or no
+#: urine in a reply ("az" as a word, never before "önce", "daha" or "değil"; "tuvalete gitmedim").
+_LOW_URINE_ITEMS = frozenset({"uro_low_urine", "low_urine"})
+
+
+def _little_said(words: Sequence[str]) -> bool:
+    if any(w.startswith("degil") for w in words):
+        return False
+    for k, w in enumerate(words):
+        nxt = words[k + 1] if k + 1 < len(words) else ""
+        if w == "az" and not nxt.startswith(("once", "evvel", "daha", "kalsin", "kaldi")):
+            return True
+        if w.startswith("tuvalet") and nxt.startswith(("gitmed", "gitmiy", "gidemed", "gidemiy", "cikmad")):
+            return True
+    return False
+
+
+def _yes_then_fine(c: _Ctx) -> bool:
+    """Pack revision 22 (P8): a yes word, then only the finding's opposite ("evet hareket ediyor", "evet
+    kıpırdıyor"): it may answer the question or say the baby moves."""
+    if not c.toks or not (c.toks[0] in _YES_WORDS or c.toks[0] in _YES_SOUNDS):
+        return False
+    rest = [w for w in c.toks[1:] if w not in _YES_WORDS]
+    if not rest or _negated_symptom_said(c, reply=True):
+        return False
+    return _unsure_reply(replace(c, toks=rest, text=" ".join(rest))) == "no"
 
 
 def _asked_verb_then_another_denied(c: _Ctx) -> bool:
@@ -5827,6 +5882,115 @@ def _asked_verb_then_another_denied(c: _Ctx) -> bool:
     return denied
 
 
+#: Pack revision 22 (sign-off item SC8): the words that confirm the check of a told "no" ("Anlattığınıza göre
+#: ateş yok, doğru mu?"): a yes or "doğru", alone or with "yok" and the item's own words ("evet ateşim yok").
+_ABSENT_CONFIRM = frozenset(
+    {"evet", "evt", "aynen", "tamam", "tamamdir", "tmm", "dogru", "dogrudur", "he", "hee"}
+)
+_ABSENT_GLUE = frozenset({"yok", "yoktu", "ki", "hic", "zaten", "oyle", "dedim", "ya", "valla", "evet"})
+#: Review of revision 22: the negations that keep the item's own words a confirmation ("evet ateşim yok").
+_ABSENT_NEGATION = frozenset({"yok", "yoktu", "degil", "olmadi", "olmuyo", "olmuyor", "hic"})
+#: The words that say the check is wrong ("hayır", "yanlış", "doğru değil"): the item's own question is asked.
+_ABSENT_WRONG = frozenset({"hayir", "hayr", "yanlis", "degil", "dogru"})
+
+
+def _told_absent_check(item: ItemTerms, text: str) -> Understanding | None:
+    """Pack revision 22 (sign-off item SC8, sim review r24 F5): the reply to a yes/no question put as the
+    check of a told "no" (``ItemTerms.told_value`` "no"; never a red flag, which is asked as its own
+    question).
+    A bare confirmation ("evet", "doğru", "he", "aynen", "evet yok", "evet ateşim yok") is that "no",
+    checked; a bare "hayır" / "yanlış" / "doğru değil" is no reading (the question is asked again). Any
+    other reply (None here) is read as an answer to the item's own question: "evet var aslında", "biraz
+    ateşim var" are a yes, never a confirmed "no"."""
+    if item.kind != "yes_no" or item.red_flag or item.told_value != "no":
+        return None
+    words = [t for t in tokens(text) if t not in ("?", ",", ".")]
+    words = [w for w in words if w not in _FILLERS]
+    if not words or "?" in text:
+        return None
+    labels = list(item.labels)
+    if words[0] in _ABSENT_CONFIRM and all(
+        w in _ABSENT_CONFIRM or w in _ABSENT_GLUE or _label_word(w, labels) for w in words[1:]
+    ):
+        if any(_label_word(w, labels) for w in words[1:]) and not any(w in _ABSENT_NEGATION for w in words):
+            # Review of revision 22: the item named with no negation ("evet ateş", "he ateşim") is the
+            # item itself, a yes (checked), never the told "no".
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    if all(w in _ABSENT_WRONG for w in words) and (words[0] != "dogru" or "degil" in words):
+        return Understanding(abstain="episodic")
+    return None
+
+
+#: Pack revision 22 (sign-off item SC9, sim review r24 R2; owner decision 83): the pain pattern
+#: (``pain_frequency``: "Gelip gidiyor" / "Sürekli"). A bare "hep aynı" is "Sürekli", checked, only when the
+#: clause ends at "aynı" or goes on with "şekilde", "şiddette", "devam" or "gidiyor", and the reply says no
+#: "değil", no place ("yerde"), no time ("saatte") and no "gelip gidiyor" / "dalga dalga geliyor".
+_SAME_ITEM = "pain_frequency"
+_SAME_NEXT = ("sekil", "siddet", "devam", "gidiyo", "gidiy", "suruyo", "suruy")
+_SAME_NOT = ("degil", "yer", "saat", "zaman", "gun", "gece", "sabah", "aksam", "taraf", "nokta")
+
+
+def _same_all_along(item: ItemTerms, text: str) -> bool:
+    """Is the reply the bare "hep aynı" of :data:`_SAME_ITEM` read as constant (see there)?"""
+    if item.item_id != _SAME_ITEM or "surekli" not in item.options:
+        return False
+    words = [w for w in tokens(text) if w != "?"]
+    if any(w.startswith(_SAME_NOT) for w in words):
+        return False
+    for k, w in enumerate(words):
+        if w == "gelip" or (w.startswith("gid") and k > 0 and words[k - 1] == "gelip"):
+            return False
+        if (
+            w == "dalga"
+            and k + 2 < len(words)
+            and words[k + 1] == "dalga"
+            and not tr_negative_verb(words[k + 2])
+        ):
+            return False
+    for k, w in enumerate(words):
+        if w == "hep" and k + 1 < len(words) and words[k + 1] == "ayni":
+            nxt = words[k + 2] if k + 2 < len(words) else ""
+            if not nxt or nxt in {",", "."} or nxt.startswith(_SAME_NEXT):
+                return True
+    return False
+
+
+#: Pack revision 22 (sign-off item SC9): the words that may stand beside the signed "içmem" aliases of
+#: ``alcohol_use`` "Hiç kullanmıyorum" in a confident reading; any other content ("yılbaşında bi kadeh, onun
+#: dışında içmem", "normalde içmem", "sigara içmem") leaves the reading checked (a read-back).
+_NEVER_DRINK_ITEM = "alcohol_use"
+_NEVER_DRINK_WORDS = frozenset(
+    "icmem icmiyom icmiyorum hic kullanmam kullanmiyorum alkol yok hayir artik eskiden icerdim dedim ya ki "
+    "asla katiyen valla evet".split()
+)
+
+
+#: Review of revision 22 (SC9): words that undo an "içmem" ("dersem yalan olur"), a drinking verb in the
+#: present ("içerim", "içiyorum").
+_DRINK_DENIAL_UNDONE = frozenset({"dersem", "yalan"})
+_DRINK_NOW = ("icerim", "iceriz", "iciyo", "icerk")
+
+
+#: Review of revision 22 (SC5): "Bu kiloyu ne kadar sürede aldınız?" answered in digits ("3 gün içinde",
+#: "1 hafta", "15 günde"): the option whose span holds those days, always checked.
+_PERIOD_ITEM = "weight_gain_period"
+_PERIOD_SAID = re.compile(r"\b(\d{1,3})\s*(gun|hafta|ay)\w*")
+_PERIOD_DAYS = {"gun": 1, "hafta": 7, "ay": 30}
+_PERIOD_OPTIONS = ((3, "days_1_3"), (7, "week_1"), (10_000, "weeks_2_plus"))
+
+
+def _period_in_digits(item: ItemTerms, text: str) -> Understood | None:
+    if item.item_id != _PERIOD_ITEM:
+        return None
+    said = _PERIOD_SAID.findall(fold(text))
+    if len(said) != 1 or int(said[0][0]) == 0:
+        return None
+    days = int(said[0][0]) * _PERIOD_DAYS[said[0][1]]
+    code = next(c for limit, c in _PERIOD_OPTIONS if days <= limit)
+    return Understood(code, text.strip(), "needs_check") if code in item.options else None
+
+
 def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """The round-23 rules over the reading ``got`` of the earlier rounds (see the tests of
     ``test_r23_reader``): a count said in words (M11) and a yes to a told number (M4) where nothing was
@@ -5835,6 +5999,33 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     own alert (C4). An intent, a correction or a premise denial is returned as it is."""
     if got.intent is not None or got.corrects_item is not None or got.premise is not None:
         return got
+    absent = _told_absent_check(item, text)
+    if absent is not None:
+        return replace(got, candidates=absent.candidates, abstain=absent.abstain)
+    if not got.candidates and got.abstain is None and _same_all_along(item, text):
+        # Pack revision 22 (sign-off item SC9): "hep aynı", "dalga dalga gelmiyo, hep aynı".
+        return replace(got, candidates=(Understood("surekli", text.strip(), "needs_check"),))
+    if (
+        item.item_id == _NEVER_DRINK_ITEM
+        and [(u.value, u.confidence) for u in got.candidates] == [("hic", "confident")]
+        and any(
+            w not in _NEVER_DRINK_WORDS and w not in _FILLERS and not w.startswith(("icm", "kullanm"))
+            for w in tokens(text)
+            if w != "?"
+        )
+    ):
+        # Pack revision 22 (sign-off item SC9): "normalde içmem", "sigara içmem": a read-back.
+        got = replace(got, candidates=(replace(got.candidates[0], confidence="needs_check"),))
+    if item.item_id == _NEVER_DRINK_ITEM and [u.value for u in got.candidates] in (["hic"], ["ara_sira"]):
+        drink = [w for w in tokens(text) if w != "?"]
+        undone = any(w in _DRINK_DENIAL_UNDONE or w.startswith(_DRINK_NOW) for w in drink)
+        if "?" in text or (undone and got.candidates[0].value == "hic"):
+            # Review of revision 22 (SC9): "içmem dersem yalan olur", "içmem mi? içerim": the "içmem" is
+            # undone; no reading (asked again).
+            return replace(got, candidates=(), abstain="conflicting_options")
+        if any(w in _BUT_WORDS for w in drink):
+            # "pek içmem ama her akşam bir bira": more is said after it; a read-back, never confident.
+            got = replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
     words = [t for t in tokens(text) if t != "?"]
     if not words:
         return got
@@ -5844,6 +6035,10 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
         current = _current_rate(c)
         if current is not None:
             found, abstain = current, None
+    if not found and abstain is None:
+        period = _period_in_digits(item, text)
+        if period is not None:
+            found = [period]
     if item.kind in {"number", "scale"} and not found and abstain is None:
         read = _count_in_words(c) or _told_number_yes(c)
         if read is not None:
@@ -5874,6 +6069,10 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
         unsure = None if _negated_symptom_said(c, reply=True) else _unsure_reply(c)
         if unsure is not None and [u.value for u in found] != [unsure]:
             found, abstain = [Understood(unsure, text.strip(), "needs_check")], None
+        elif unsure is None and _yes_then_fine(c):
+            # Pack revision 22 (item P8 of the review of revision 21, owner decision 90): "evet hareket
+            # ediyor" is a yes to the question or "yes, it moves": no reading, the question is asked again.
+            found, abstain = [], "episodic"
     if (
         item.kind == "yes_no"
         and item.red_flag
@@ -5892,6 +6091,20 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
         # Pack revision 21 (review of the build, N2): where a negated verb can be the finding itself, only
         # a bare no or a no with the question's own verb negated ("hayır azalmadı") is a confident one
         # ("kullanmıyorum ki", "spreyim yok" are checked).
+        found = [replace(found[0], confidence="needs_check")]
+    if item.kind == "yes_no" and item.item_id in _LOW_URINE_ITEMS and _little_said(words):
+        # Pack revision 22 (review of the build, SC2): "su içmiyorum o yüzden az", "az ama su içmedim",
+        # "normalden az", "bugün hiç tuvalete gitmedim": the urine is less; a checked yes, never a no.
+        if [u.value for u in found] != ["yes"]:
+            found, abstain = [Understood("yes", text.strip(), "needs_check")], None
+    if (
+        item.kind == "yes_no"
+        and not item.red_flag
+        and item.told_value == "no"
+        and [(u.value, u.confidence) for u in found] == [("yes", "confident")]
+    ):
+        # Pack revision 22 (sign-off item SC8): a yes against the told "no" it was checked as ("evet var
+        # aslında") is the item's answer, checked.
         found = [replace(found[0], confidence="needs_check")]
     conflict = False
     if item.story_alert and item.kind == "yes_no" and [u.value for u in found] == ["no"]:
@@ -6172,6 +6385,24 @@ def flank_word_spans(text: str) -> list[tuple[int, int]]:
         if _FLANK_WORD.match(w) and w not in _CHEST_ALIAS_FORMS and not w.startswith("bogaz"):
             out.append((m.start(), m.end()))
     return out
+
+
+#: Pack revision 22 (item P6 of the review of revision 21, option (i)): a chest word other than "boğrum".
+_CHEST_WORDS = ("gogus", "gogs", "kalb", "kalp", "yureg", "gogsum")
+
+
+def bare_flank_said(text: str) -> bool:
+    """Pack revision 22 (P6, option (i)): does ``text`` say "böğrüm" / "boğrum" with no side ("sağ"/"sol")
+    before it and no other chest word? In urology that is the flank, never the chest (the API drops the
+    chest reading; the sided options "Sağ yan" / "Sol yan" are then asked)."""
+    words = [fold(m.group()) for m in _WORD_SPAN_ANY.finditer(text)]
+    if any(w.startswith(_CHEST_WORDS) or w.startswith("bagr") for w in words):
+        return False
+    return any(
+        (w in _CHEST_ALIAS_FORMS or (_FLANK_WORD.match(w) and not w.startswith("bogaz")))
+        and not (k and words[k - 1] in _FLANK_BY_SIDE)
+        for k, w in enumerate(words)
+    )
 
 
 #: Sim review r19 M6: the chronic-illness yes/no whose reply may name the conditions themselves.
@@ -6980,3 +7211,27 @@ def low_urine_said(text: str) -> bool:
         if before in {"cok", "ama", "pek", "biraz"} or _LOW_URINE_VERB.match(after) or not after:
             return True
     return False
+
+
+#: Pack revision 22 (sign-off item SC2, sim review r24 S4): the words of urine ("idrarı", "çişim", "sidik").
+_URINE_WORD = re.compile(r"^(?:idrar|cis|sidi[gk])\w*$")
+#: The urine word, then "yapmıyor / yapmadı / yapamıyor" (no urine passed).
+_NO_URINE_VERB = re.compile(r"^yap(?:mad|miy|mi$|maz|ami|amad)\w*$")
+
+
+def low_urine_named(text: str) -> bool:
+    """Pack revision 22 (sign-off item SC2): does a reply to another question say little or no urine *and*
+    name the urine ("çişi de az yapıyo", "idrarı damla damla", "hiç idrar yapmadı")? For internal
+    medicine, whose reduced-urine red flag ``low_urine`` is asked with a fever or a confusion: a clause
+    with no urine word ("sporu az yapıyor") never tells it. Never a denial ("çişi az değil")."""
+    words = tokens(text)
+    if not any(_URINE_WORD.match(w) for w in words):
+        return False
+    if any(w in {"degil", "degildi"} for w in words):
+        return False
+    if low_urine_said(text):
+        return True
+    return any(
+        _URINE_WORD.match(w) and k + 1 < len(words) and _NO_URINE_VERB.match(words[k + 1])
+        for k, w in enumerate(words)
+    ) or any(w.startswith("azal") and not tr_negative_verb(w) for w in words)

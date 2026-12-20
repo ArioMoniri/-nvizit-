@@ -107,7 +107,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 def test_signoff_records_revision_16_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (16, 17, 18, 19, 20, 21)
+        f"**Signed (revision {n}).**" in text for n in (16, 17, 18, 19, 20, 21, 22)
     )  # 17: the second 2026-12-15 list
     row = next(line for line in text.splitlines() if line.startswith("| 16 |"))
     assert row.endswith(
@@ -154,6 +154,7 @@ def test_changed_decision_tables_are_signed_in_revision_16(name: str, version: s
         (17, "2026-12-15"),
         (18, "2026-12-16"),
         (19, "2026-12-18"),
+        (22, "2026-12-19"),  # pack revision 22 (test_signoff_r22)
     }
     assert data["signoff"]["recorded_by"] == "Vivax Teknoloji"
 
@@ -165,7 +166,7 @@ def test_translations_of_revision_16_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         assert re.search(
-            r"pack revision (1[6-9]|2[01]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+            r"pack revision (1[6-9]|2[0-2]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
         ), path
         doc = yaml.safe_load(raw)
         # Pack revision 18 signed some again (test_signoff_r18), dated 2026-12-16.

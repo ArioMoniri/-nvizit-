@@ -332,6 +332,11 @@ class StaffLine(_Strict):
     line_tr: TextTr
     qualifier_label_tr: TextTr | None = None
     qualifiers: list[StaffQualifier] | None = None
+    #: Pack revision 22 (sign-off item SC6): in a RED session the line may also hold with the told, not
+    #: yet confirmed "yes"/value facts of items that have no confirmed answer; it then names them,
+    #: "(doğrulanmadı: <labels>)". A told value can only add the line, never remove one: the compiler
+    #: refuses ``not``, ``ne``, ``answered: false`` and ``eq: "no"`` / ``"unknown"`` in its ``when``.
+    told_in_red: bool | None = None
 
 
 class RedScript(_Strict):

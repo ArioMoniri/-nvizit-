@@ -3,6 +3,26 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 22, the independent review of the build
+
+`story_alerts_tr.yaml`: two rows for the review's reduced-urine cues "idrar da az" and "cis de az" (`alerted:
+[low_urine]`). The rows of the third-person waters cues "suyu geldi", "suyu geliyo", "sulari geldi" now state the
+pregnancy ("esim hamile, suyu geldi"): the review restricted these cues to a story that states it (bare, the cue
+said nothing about whose water). No gold label changed.
+
+## 2026-12-19 — pack revision 22 (sign-off items SC2 to SC9 and P1 to P8)
+
+`story_alerts_tr.yaml`: one row for each new alert cue: the 30 reduced-urine cues of dahiliye (SC2, `alerted:
+[low_urine]`), the 23 speech-limiting breathlessness cues of gogus_hastaliklari (SC4, `alerted:
+[breathless_at_rest]`; each form says "nefes", as the row requires), the 20 new reliever cues (P5, no `alerted`) and
+the 30 new fluid-leak cues of kadin_dogum (P2, `alerted: [preg_fluid_leak]`). `answers_tr.yaml`: `s22-01`–`s22-12`
+(the low-urine readings: "hiç yapmadı sabahtan beri" a checked yes, was a checked no on a red flag; "normal yapıyo" a
+checked no, was a checked yes; "cumle kuramiyorum" a checked yes, was a checked no; "her gun icmem" "Ara sıra", was
+"Her gün"; the bare "hep ayni"; "ölçmedim"). Gold labels changed, each a consequence of SC2's signed rule
+`r_low_urine` (dahiliye's fever is now a RED-rule input that guards a red flag): `r3-01` ("ateş mafi") confidence
+`needs_check` (was `confident`); `note_tr.yaml` `note-dah-01` and `patient_story_tr.yaml` `ps-dah-01`: the model
+sentence citing the fever is dropped (a RED-rule input's sentence is the template's), was kept.
+
 ## 2026-12-19 — pack revision 21 (new sign-off items N1, N2 and N4)
 
 New rows, no gold label changed. `story_alerts_tr.yaml`: one row for each of the 10 new fluid-leak cues of

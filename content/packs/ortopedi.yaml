@@ -14,10 +14,13 @@
 # Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items; sim review r23 M7): a staff line for
 # hip pain with no weight bearing after an injury (item 5); the relative's wording is shown in a relative's
 # session (item 7).
+# Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
+# of the review of revision 21; roles only): the hip staff line may read a told, unconfirmed
+# value in a RED session and also takes a confirmed head strike as the injury (SC6).
 dsl_version: 2
 kind: department
 pack_id: ortopedi
-version: "0.1.10"
+version: "0.1.11"
 department: {code: ortopedi, name_tr: "Ortopedi ve Travmatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -538,9 +541,15 @@ staff_lines:
   # Pack revision 20 (sign-off item 5, sim review r23 M7): hip pain with no weight bearing after a fall, a
   # blow or an accident (`recent_injury`; the owner accepted the wider premise under the word "Düşme").
   - id: d_fall_hip_no_weight
+    # Pack revision 22 (sign-off item SC6): in a RED session a told, unconfirmed value may complete the line,
+    # shown with "(doğrulanmadı: <labels>)".
+    told_in_red: true
     when:
       all:
-        - {item: recent_injury, eq: "yes"}
+        - any:
+            - {item: recent_injury, eq: "yes"}
+            # Pack revision 22 (sign-off item SC6): a confirmed head strike in a fall or blow is the injury too.
+            - {item: fall_head_strike, eq: "yes"}
         - any:
             - {item: pain_location, eq: hip}
             - {item: pain_sites, contains: sag_kalca}

@@ -17,10 +17,13 @@
 # the colic staff line also needs a flank pain (the sites `y_uro_fever_flank` reads). The YELLOW rule
 # `y_uncontrolled_colic` is unchanged: with the flank premise a worst pain of 8 or more with vomiting and no
 # flank site told would fall from YELLOW to GREEN (`y_high_severity` reads the current severity only).
+# Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
+# of the review of revision 21; roles only): the blood-in-urine, nausea and stone-history
+# items are protected from the cuts (SC3, `protected`).
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.9"
+version: "0.1.10"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -223,6 +226,27 @@ red_scripts:
 # asked in urology whatever opens its module (optional, inside the question budget).
 tier_overrides:
   - {item: abd_red_urine, tier: T2, ask_always: true}
+# Pack revision 22 (sign-off item SC3, sim review r24 F1): the urology history items are never cut by the
+# question budget, the optional-question coverage target or an early stop (confirmed answers only, P2).
+protected:
+  - id: p_uro_red_urine
+    items: [abd_red_urine]
+    when: {item: chief_complaint, answered: true}
+  - id: p_uro_flank_history
+    items: [uro_nausea, kidney_stone_history]
+    when:
+      any:
+        - {item: pain_sites, contains: bel}
+        - {item: pain_sites, contains: sag_yan}
+        - {item: pain_sites, contains: sol_yan}
+        - {item: abd_location, contains: yan_bel}
+  - id: p_uro_colic_nausea
+    items: [uro_nausea]
+    when:
+      any:
+        - {item: severity_peak, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+        - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+        - {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
 # Pack revision 18 (sign-off item 4, sim review r21 C12): a staff-only "Doktor dikkatine" line (Turkish, never
 # shown or spoken to the patient, never translated, never triage); confirmed answers only.
 staff_lines:

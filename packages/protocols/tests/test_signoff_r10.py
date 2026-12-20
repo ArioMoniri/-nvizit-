@@ -488,7 +488,7 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         # Pack revisions 11, 12, 13 and 15 re-signed every translation whose Turkish pack they changed
         # (test_signoff_r11, test_signoff_r12, test_signoff_r13, test_signoff_r15).
         assert re.search(
-            r"pack revision (1[0-35-9]|2[01]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+            r"pack revision (1[0-35-9]|2[0-2]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
         ), path
         assert doc["draft"] is False
         assert doc["signoff"]["by"] == "Vivax Teknoloji"

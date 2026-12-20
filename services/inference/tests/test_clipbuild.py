@@ -418,8 +418,9 @@ def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
     root = clipbuild.repo_root()
     real = clipbuild.collect_texts(root / "content" / "packs", [clipbuild.UI_PHRASES])
     proxies = {t for t, sources in real.items() if any(s.endswith(".text_proxy_tr") for s in sources)}
-    # The 17 wordings signed in revision 19 (1011 characters) and the closing question's (56).
-    assert len(proxies) == 18 and sum(len(t) for t in proxies) == 1011 + 56
+    # The 17 wordings signed in revision 19 (1011 characters), the closing question's (56) and
+    # revision 22's low-urine wording for a relative (65).
+    assert len(proxies) == 19 and sum(len(t) for t in proxies) == 1011 + 56 + 65
     assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
     assert ("en", "How old is the patient?") in localized

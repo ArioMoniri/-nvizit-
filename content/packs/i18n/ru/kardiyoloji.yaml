@@ -1,11 +1,11 @@
-# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of kardiyoloji.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 4f7aaf51837b3bc2196a33fdeb98d8e9127d6864d326dd41bd17ec8c4ea87b5d
+source_sha256: 5dffe74d8c65d219ef4a4e4f824c9f15271f293465f122ce1a9c3cd55355d7b9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Кардиология
 triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
@@ -15,6 +15,7 @@ groups:
   g_pain_character: Характер боли
   g_heart_history: Прежние проблемы со здоровьем
 modules:
+  weight_gain_detail: "Быстрая прибавка веса"
   chest_pain: Боль в груди
   cp_exertion: Боль в груди
   cp_breathless_detail: Боль в груди
@@ -95,6 +96,7 @@ items:
       heart_attack: Инфаркт
       rhythm: Нарушение ритма сердца
       none: Ничего из этого
+      heart_failure: "Сердечная недостаточность"
       other_chronic: Другое хроническое заболевание
   palpitation_pattern:
     label: Характер сердцебиения
@@ -116,5 +118,16 @@ items:
   weight_gain:
     label: "Быстрая прибавка веса"
     text: "За последние дни Вы заметили, что быстро прибавили в весе?"
+  weight_gain_kg:
+    label: "Набранный вес"
+    text: "Примерно на сколько килограммов Вы поправились?"
+    unit: "кг"
+  weight_gain_period:
+    label: "За какой срок набран вес"
+    text: "За какое время Вы набрали этот вес?"
+    options:
+      days_1_3: "За три дня"
+      week_1: "За неделю"
+      weeks_2_plus: "За две недели или дольше"
 red_scripts:
   s_red_cardiac: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

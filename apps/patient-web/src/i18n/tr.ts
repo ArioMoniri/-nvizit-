@@ -70,6 +70,8 @@ export const tr = {
       correction_still_ask: "Yine de güvenliğiniz için bu soruyu yanıtlamanızı rica ediyorum.",
       /** Pack revision 20 (sign-off item 11): said once before the first RED-core question. */
       red_core_bridge: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
+      /** Pack revision 22 (sign-off item SC7): the bridge in a relative's session. */
+      red_core_bridge_proxy: "Görevli gelene kadar hasta hakkında birkaç kısa soru soracağım. Cevaplarınız hastaya daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
       confirm_absent_ending: "yok, doğru mu?",
       confirm_present_ending: "var, doğru mu?",

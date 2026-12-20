@@ -1,11 +1,11 @@
-# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 18 and signed off by Vivax Teknoloji on
-# 2026-12-16 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of kardiyoloji.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 4f7aaf51837b3bc2196a33fdeb98d8e9127d6864d326dd41bd17ec8c4ea87b5d
+source_sha256: 5dffe74d8c65d219ef4a4e4f824c9f15271f293465f122ce1a9c3cd55355d7b9
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-16"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -15,6 +15,7 @@ groups:
   g_pain_character: طبيعة الألم
   g_heart_history: حالات صحية سابقة
 modules:
+  weight_gain_detail: "زيادة الوزن في وقت قصير"
   chest_pain: ألم الصدر
   cp_exertion: ألم الصدر
   cp_breathless_detail: ألم الصدر
@@ -95,6 +96,7 @@ items:
       heart_attack: نوبة قلبية
       rhythm: مشكلة في نظم القلب
       none: لا شيء مما سبق
+      heart_failure: "قصور القلب"
       other_chronic: مرض آخر طويل الأمد
   palpitation_pattern:
     label: نمط الخفقان
@@ -116,5 +118,16 @@ items:
   weight_gain:
     label: "زيادة الوزن في وقت قصير"
     text: "هل لاحظتم في الأيام الأخيرة أن وزنكم زاد في وقت قصير؟"
+  weight_gain_kg:
+    label: "الوزن المكتسب"
+    text: "كم كيلوغرامًا تقريبًا زاد وزنكم؟"
+    unit: "كيلوغرام"
+  weight_gain_period:
+    label: "المدة التي زاد فيها الوزن"
+    text: "في كم من الوقت زاد وزنكم بهذا القدر؟"
+    options:
+      days_1_3: "خلال ثلاثة أيام"
+      week_1: "خلال أسبوع"
+      weeks_2_plus: "خلال أسبوعين أو أكثر"
 red_scripts:
   s_red_cardiac: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

@@ -55,6 +55,7 @@ alerts:                  # story phrases that make a red-flag/urgent item go fir
   - {cues: ["sprey yetmi"], items: [reliever_failing], deny: ["burun spreyi"]}        # pack revision 21
   - {cues: ["oynami", "hareketi yok"], items: [pregnancy, preg_reduced_movements],   # pack revision 21
      story_subject: ["bebe"], third_person_cues: ["oynami"]}
+  - {cues: ["kesem patladi"], items: [pregnancy, preg_fluid_leak], not_after: ["safra"]}   # pack revision 22
 deny_cues:               # optional (pack revision 9, A2/R7-1): a red flag with no alert cue
   - {items: [cp_rest_20min], cues: ["durunca gec"], findings: ["yarim saat"]}
 likelihoods:
@@ -87,6 +88,12 @@ fetal-movement cues, which are verb stems with no baby word). `third_person_cues
 first-person verb never says ("kipirdami" is not said by "kıpırdamıyorum"). The last two are read in the story
 only (`match_alerts`, `alert_fact_from_narrative`): a reply to the item's own question is read with the cues as
 they are. A row with none of the three is read as before.
+
+Pack revision 22, one more optional field, signed with the table. `not_after`: single word stems that, right
+before a cue, make it another thing ("safra" before "kesem patladi": the gallbladder; "burn" before "suyu geldi":
+a runny nose). Read in the story (`match_alerts`, `alert_fact_from_narrative`); a reply to the item's own question is read with the cues as they are. Only the word right before the cue counts. Unlike
+`deny`, it may sit on a row that names a red flag, because it never sets aside a cue said elsewhere in the
+sentence.
 
 `deny_cues` (revision 9) are read by the reply reader only, never shown or spoken: a cue said beside a denial
 keeps the reader's "no" (always checked) where it would otherwise abstain (`episodic`); a cue negated by its

@@ -1,11 +1,11 @@
-# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
-# 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of dahiliye.yaml, drafted by an AI for pack revision 22 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: add25e18f27a96155031dffcb8a494fdcf770ad17e301530e2eaf6f822de27cc
+source_sha256: fb8431ff2b402dff12d13760d6baa36e726cc7a76afc57f47a4a3f496f48fee8
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: الأمراض الباطنية
 triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
@@ -36,6 +36,10 @@ items:
     label: مدة الحمّى
     text: منذ كم يومًا لديكم الحمّى؟
     unit: يوم
+  low_urine:
+    label: "التبول بكمية قليلة جدًا"
+    text: "في اليوم الأخير، هل تتبولون أقل بكثير من المعتاد؟"
+    proxy: "في اليوم الأخير، هل يتبول المريض أقل بكثير من المعتاد؟"
   abd_sudden_severe:
     label: ألم بطن مفاجئ وشديد جدًا
     text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟

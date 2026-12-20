@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
-from onvizit_protocols.red_core import RED_CORE_SLOTS
+from onvizit_protocols.red_core import RED_CORE_SLOTS, predicate_items
 from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
@@ -90,6 +90,9 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
     state = ENGINE.replay(log.events)
     assert state.screen == "red"
     assert state.red_core is None or state.red_core["red_seq"] == log.events[-1]["seq"]
-    rule = next(r for r in pack.red_rules if r.when.item == item_id)
+    # Pack revision 22 (sign-off item SC2): the rule that decided the RED reads the item; for dahiliye's
+    # ``low_urine`` it is ``r_low_urine`` (with the fever its module opens with), not a single-item rule.
+    rule = next(r for r in pack.red_rules if r.id == state.triage["rules_fired"][0])
+    assert item_id in predicate_items(rule.when)
     assert state.red is not None
     assert state.red["text_tr"] == pack.red_scripts[rule.script_id]

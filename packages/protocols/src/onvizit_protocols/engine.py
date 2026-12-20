@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from . import events as ev
+from .answer_support import guards_red_flag
 from .compiler import CompiledPack, derived_sources
 from .dsl import Predicate
 from .frontier import (
@@ -27,7 +28,7 @@ from .frontier import (
     follow_up_group,
 )
 from .i18n import LocalizedPack
-from .phrases import told_confirm_text
+from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
 from .summary import (
@@ -1825,7 +1826,7 @@ class SessionEngine:
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
             # question is asked as usual. Null when nothing is told.
-            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language),
+            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language, pack),
         }
 
     @staticmethod
@@ -1856,11 +1857,24 @@ class SessionEngine:
             return f"item:{item_id}:proxy", False
         return f"item:{item_id}:text", False
 
-    def _confirm_text(self, item: Any, told: dict[str, Any] | None, language: str) -> str | None:
-        """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" ("Evet"
-        must mean the told value), or no phrase file with the template."""
+    def _confirm_text(
+        self, item: Any, told: dict[str, Any] | None, language: str, pack: CompiledPack | None = None
+    ) -> str | None:
+        """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" or "no"
+        ("Evet" must mean the told value), or no phrase file with the template. Pack revision 22 (sign-off
+        item SC8, sim review r24 F5): a yes/no item that is no red flag, told "no" ("ateşim yok"), is put as
+        "Anlattığınıza göre ateş yok, doğru mu?" (``told_confirm_absent``); a red flag told "no" is still
+        asked as its own question (a check invites "evet", and a wrong "no" on a red flag must never be
+        confirmed by habit). Review of revision 22: nor an item a RED rule reads whose "yes" opens a red flag
+        (``guards_red_flag``: dahiliye's fever opens ``low_urine``), read as carefully as a red flag."""
         directory = getattr(self.registry, "phrases_dir", None)
-        if told is None or directory is None or (item.kind == "yes_no" and told["value"] != "yes"):
+        if told is None or directory is None:
+            return None
+        if item.kind == "yes_no" and told["value"] == "no":
+            if item.red_flag or (pack is not None and guards_red_flag(pack, item.id)):
+                return None
+            return told_absent_text(directory, language, told["label_tr"])
+        if item.kind == "yes_no" and told["value"] != "yes":
             return None
         return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
 

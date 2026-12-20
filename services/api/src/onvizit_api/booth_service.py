@@ -28,6 +28,7 @@ from onvizit_protocols.answer_support import (
     interpret_answer,
     keyword_fallback,
 )
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
@@ -100,7 +101,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
-from onvizit_protocols.phrases import told_confirm_text
+from onvizit_protocols.phrases import PhraseFileError, cached_phrases, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_CLOSING_BEYOND_MAX,
@@ -139,7 +140,9 @@ from onvizit_protocols.understand import (
     PREMISE_DENIED,
     Premise,
     asks_now,
+    bare_flank_said,
     bounded_number,
+    low_urine_named,
     low_urine_said,
     negated_symptom_said,
     number_words_kept,
@@ -227,8 +230,19 @@ _BACKGROUND: set[asyncio.Task[Any]] = set()
 #: Pack revision 13 (owner-approved staff wording, content/packs/SIGNOFF.md): the staff-only pre-alert
 #: for a red flag the story told that the patient has not confirmed yet, followed by the item's signed label.
 STORY_RED_FLAG_TR = "Doğrulanmamış kırmızı bayrak (hikâyeden)"
+#: Pack revision 22 (P6, option (i)): the department where a bare "böğrüm" is the flank, the site item and
+#: its chest option.
+_FLANK_DEPT, _SITE_ITEM, _CHEST_CODE = "uroloji", "pain_sites", "gogus"
+#: Pack revision 22 (sign-off item SC7): the signed RED script of a relative's session (content/phrases).
+RED_SCRIPT_PROXY = "red_script_proxy"
 #: Sim review r21 C11: (question answered, red flag its reply may tell) → the reader of those words.
-_REPLY_RED_FLAGS = {("urinary_retention", "uro_low_urine"): low_urine_said}
+#: Pack revision 22 (sign-off item SC2, sim review r24 S4): "*" is a reply to any other question; internal
+#: medicine's ``low_urine`` is told only when the reply names the urine ("çişi de az yapıyo").
+_ANY_QUESTION = "*"
+_REPLY_RED_FLAGS = {
+    ("urinary_retention", "uro_low_urine"): low_urine_said,
+    (_ANY_QUESTION, "low_urine"): low_urine_named,
+}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
@@ -761,7 +775,15 @@ class BoothService:
                 for k, v in answered.items()
                 if (v.get("value") if isinstance(v, Mapping) else v) == "yes"
             }
-            plan = red_core_plan(pack, thinner or thinner_rule_open(pack, said_yes), follow_ups=True)
+            # Pack revision 22 (sign-off item SC2): the slots of the rule that decided the RED (dahiliye's
+            # fever question after a confusion RED); the engine lists that rule first.
+            fired = (to_plain(get(state, "triage")) or {}).get("rules_fired") or []
+            plan = red_core_plan(
+                pack,
+                thinner or thinner_rule_open(pack, said_yes),
+                follow_ups=True,
+                red_rule=str(fired[0]) if fired else None,
+            )
             await self.append(
                 db,
                 loaded,
@@ -1585,6 +1607,18 @@ class BoothService:
             }
         return question
 
+    def _plain_absent_confirm(self, loaded: Loaded, item_id: str, text: str) -> bool:
+        """Review of pack revision 22 (SC8): the reply to the check of a told "no" is a plain confirmation
+        ("evet", "doğru", "evet ateşim yok"; never a dialect "he" or a name of the item alone) and the item is
+        read by no RED rule. Anything else is the "no" with its read-back."""
+        words = fold(text).replace(",", " ").replace(".", " ").split()
+        if not words or words[0] not in _PLAIN_ABSENT_CONFIRM:
+            return False
+        try:
+            return item_id not in red_rule_inputs(self.s.registry.pack(department_code(loaded.state) or ""))
+        except (AttributeError, KeyError, TypeError, ValueError):  # no compiled pack: checked
+            return False
+
     @staticmethod
     def _list_check_confirmed(text: str | None) -> bool:
         """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
@@ -1927,7 +1961,7 @@ class BoothService:
         narrative = render_narrative(to_plain(get(state, "narrative")), screen, limits)
         narrative["covered"] = await self._named_covered(db, state, narrative["covered"])
         narrative["queued"] = queued_turns(loaded)
-        red = self.render_red(to_plain(get(state, "red")), language)
+        red = self.render_red(to_plain(get(state, "red")), language, proxy=get(state, "informant") == "proxy")
         if red is not None:
             # Staff-only (Turkish) block for the RED takeover: what the patient told, unverified.
             # Sim review r11: should it fail, the RED screen still shows (the handoff is null, the client
@@ -1977,6 +2011,9 @@ class BoothService:
             "mode": get(state, "mode") or "typed",
             "question": self.render_question(question, language, dept) if question else None,
             "red": red,
+            # Pack revision 22 (sign-off item SC7): a relative types for the patient (revision 20 item 7):
+            # the booth says the relative's bridge sentence before the RED-core questions.
+            "informant": "proxy" if get(state, "informant") == "proxy" else "patient",
             "pending_confirmations": pending,
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
@@ -2068,20 +2105,47 @@ class BoothService:
             "recall_hint_tr": recall["hint"] if recall else None,
         }
 
-    def render_red(self, red: dict[str, Any] | None, language: str = "tr") -> dict[str, Any] | None:
+    def render_red(
+        self, red: dict[str, Any] | None, language: str = "tr", proxy: bool = False
+    ) -> dict[str, Any] | None:
         """``text``/``text_tr``: the RED script in the session language (spoken to the patient);
-        ``staff_text_tr``: the same script in Turkish for staff."""
+        ``staff_text_tr``: the same script in Turkish for staff. Pack revision 22 (sign-off item SC7, sim
+        review r24 m10): in a relative's session (``informant`` "proxy", revision 20 item 7) the signed
+        phrase ``red_script_proxy`` ("… hastanın oturmasına yardım edin ve yanında bekleyin.") is shown and
+        spoken in place of the pack's script, which tells whoever types to rest; staff keep the pack's
+        Turkish script. Where the phrase cannot be read, the pack's script shows, as before."""
         if not red:
             return None
         patient = red.get("text_tr")
+        clip_sha = red.get("clip_sha256")
+        lang = red.get("language") or language
+        swapped = self._proxy_red_script(str(lang)) if proxy else None
+        if swapped is not None:
+            patient, clip_sha = swapped
         return {
             "script_id": red.get("script_id"),
-            "language": red.get("language") or language,
+            "language": lang,
             "text": patient,
             "text_tr": patient,
-            "staff_text_tr": red.get("staff_text_tr") or patient,
-            "clip_url": red.get("clip_url") or self.clip_url_for(red.get("clip_sha256"), language),
+            "staff_text_tr": red.get("staff_text_tr") or red.get("text_tr"),
+            "clip_url": (None if swapped else red.get("clip_url")) or self.clip_url_for(clip_sha, language),
         }
+
+    def _proxy_red_script(self, language: str) -> tuple[str, str] | None:
+        """Pack revision 22 (sign-off item SC7): (text, clip sha256) of the signed ``red_script_proxy`` in
+        ``language`` (Turkish when that language's phrases cannot be used), or None."""
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        if directory is None:
+            return None
+        for lang in dict.fromkeys((language, "tr")):
+            try:
+                found = cached_phrases(Path(directory), lang)
+            except PhraseFileError:
+                continue
+            text = next((p.text for p in found.phrases if p.id == RED_SCRIPT_PROXY), None)
+            if text:
+                return text, clip_sha256(normalise_clip_text(text, lang), lang)
+        return None
 
     async def render_fact(
         self, db: AsyncSession, fact: dict[str, Any], language: str = "tr"
@@ -2761,6 +2825,7 @@ class BoothService:
             facts = await self.optional(
                 db, loaded, "cue_fill", [], self._cue_fill, loaded, dept, text, specs, [], ref
             )
+            facts = flank_not_chest(dept, text, facts)
             payload: dict[str, Any] = {
                 "run_id": None,
                 "facts": facts,
@@ -2882,6 +2947,7 @@ class BoothService:
         # story closes on a red flag only from facts that survived the guards.
         facts = [f for f in facts if not _cue_missing(f, text)]
         facts = self._plausible(loaded, dept, facts)
+        facts = flank_not_chest(dept, text, facts)
         payload: dict[str, Any] = {
             "run_id": run_id,
             "facts": facts,
@@ -3466,7 +3532,9 @@ class BoothService:
         out: list[dict[str, Any]] = []
         validate = getattr(self.s.engine, "validate_answer", None)
         for (asked, flag), said in _REPLY_RED_FLAGS.items():
-            if answered != asked or flag in answers or flag in waiting or not said(text):
+            if answered == flag or answered != asked and asked != _ANY_QUESTION:
+                continue
+            if flag in answers or flag in waiting or not said(text):
                 continue
             if not callable(validate) or not validate(loaded.state, flag, "yes"):
                 continue
@@ -4812,6 +4880,7 @@ class BoothService:
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         facts = await self._reply_rules(db, loaded, dept, answered, text, specs, [], ref)
         facts = [f for f in self._plausible(loaded, dept, facts) if f["item_id"] not in taken]
+        facts += self._core_reply_flags(loaded, dept, text, taken, ref)
         if not facts:
             return
         payload: dict[str, Any] = {
@@ -4825,6 +4894,46 @@ class BoothService:
             "source": "voice" if mode == "voice" else "typed",
         }
         await self.append(db, loaded, "facts_extracted", payload)
+
+    def _core_reply_flags(
+        self, loaded: Loaded, dept: str, text: str, taken: set[Any], ref: str
+    ) -> list[dict[str, Any]]:
+        """Pack revision 22 (sign-off item SC4, sim review r24 F4; P3's closing reply "konuşurken nefesim
+        yetmiyor"): a red flag a RED-core reply says in the words of the department table's alert rows
+        (``match_alerts``, each row with its own conditions) is a pending told "yes" for staff, so the
+        signed pre-alert "Doğrulanmamış kırmızı bayrak (hikâyeden): <label>" shows
+        (``story_red_flag_alert``). Never an answer, never triage (P2); never over an answer or a told
+        fact; a cue said only in a denied clause tells nothing (``alert_fact_from_narrative``). Cloud flow
+        only: on-prem (decision 1) there is no RED core."""
+        entry = self.s.decision.get(dept)
+        try:
+            items = self.s.registry.pack(dept).items
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return []
+        if entry is None:
+            return []
+        pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(text)
+        out: list[dict[str, Any]] = []
+        for item_id in match_alerts(entry[0], text):
+            item = items.get(item_id)
+            if item is None or not item.red_flag or item_id in taken or item.kind != "yes_no":
+                continue
+            cues, rows = alert_cues(entry[0], item_id), alert_rows(entry[0], item_id)
+            if alert_fact_from_narrative(text, item_id, cues, pediatric, rows=rows) is None:
+                continue
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": item_id,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                    "flag_check": True,
+                }
+            )
+        return out
 
     async def _no_pain_cover(self, db: AsyncSession, loaded: Loaded, by: str) -> None:
         """Sim review r23 M11: the worst-severity follow-up (``severity_worst``) is covered once the
@@ -5118,6 +5227,8 @@ class BoothService:
         item_id: str,
         text: str,
         stt_words: list[dict[str, Any]] | None = None,
+        *,
+        check_shown: bool = False,
     ) -> dict[str, Any]:
         """Free-text answer → candidate values for the patient to confirm. Records nothing: the
         confirmed value comes back through ``POST /answers`` and only that reaches triage.
@@ -5141,6 +5252,10 @@ class BoothService:
             )
             or {}
         )
+        if not check_shown and told_absent_check(question):
+            # Review of pack revision 22 (SC8): the check of a told "no" was not shown (the plain question
+            # after "Hayır", or an older booth): the reply answers the question itself, never the told "no".
+            question = {k: v for k, v in question.items() if k != "confirm_tr"}
         red_flag = bool(spec.get("red_flag"))
         terms = self.reader_terms(loaded, spec, question)
         terms = await self.optional(None, loaded, "story_terms", terms, self.story_terms, db, loaded, terms)
@@ -5325,7 +5440,15 @@ class BoothService:
             told_declined, out = len(kept) != len(out), kept
             if told_declined and not out:
                 source = "rules"
+        if item_id == _SITE_ITEM and department_code(loaded.state) == _FLANK_DEPT and bare_flank_said(text):
+            # Pack revision 22 (P6, option (i)): a bare "böğrüm" in urology is the flank, never the chest.
+            out = [c for c in out if c.get("code") != _CHEST_CODE]
         told_confirmed = told_check_confirmed(question, spec, out, intent, abstain, correction, stt_unsure)
+        plain = told_confirmed and self._plain_absent_confirm(loaded, item_id, text)
+        if told_confirmed and told_absent_check(question) and not plain:
+            # Review of pack revision 22 (SC8): a told "no" is taken unchecked only on a plain "evet" /
+            # "doğru" / "aynen" / "tamam" to the check, and never on an item a RED rule reads.
+            told_confirmed = False
         if told_confirmed:
             for c in out:
                 c["confidence"], c["confirm_explicitly"] = "confident", False
@@ -5803,7 +5926,8 @@ class BoothService:
     def display_text(self, loaded: Loaded, text: str) -> str:
         """Patient text in its standard written form (Turkish sessions: ``normalise_tr``, deterministic,
         no model). For display, read-back and summary only; the verbatim text stays the evidence."""
-        return normalise_tr(text) if self.language_of(loaded) == "tr" else text
+        # Pack revision 22 (P6, option (i)): the quote is never respelled to another organ ("bogrum").
+        return normalise_tr(text, respell_organs=False) if self.language_of(loaded) == "tr" else text
 
     def derived_values(
         self, loaded: Loaded, item_id: str, question: dict[str, Any], value: Any, text: str | None
@@ -7208,6 +7332,41 @@ def render_told(raw: Any) -> dict[str, Any] | None:
     return out
 
 
+def flank_not_chest(dept: str | None, text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pack revision 22 (item P6 of the review of revision 21, option (i)): in urology a bare "böğrüm" /
+    "boğrum" (no side, no other chest word: ``understand.bare_flank_said``) is the flank, never the chest:
+    the chest site and a told chest pain read from it are dropped (the sided flank options are then
+    asked). Any other department, or a chest word said, reads as before."""
+    if dept != _FLANK_DEPT or not bare_flank_said(text):
+        return facts
+    out = []
+    for f in facts:
+        if f.get("item_id") == _SITE_ITEM and isinstance(f.get("value"), list):
+            kept = [c for c in f["value"] if c != _CHEST_CODE]
+            if not kept:
+                continue
+            f = {**f, "value": kept}
+        elif f.get("item_id") == "chest_pain_present" and f.get("value") == "yes":
+            continue
+        out.append(f)
+    return out
+
+
+def told_absent_check(question: Mapping[str, Any]) -> bool:
+    """Review of pack revision 22 (SC8): is the question a yes/no item put as the check of a told "no"?"""
+    told = question.get("told")
+    return (
+        question.get("kind") == "yes_no"
+        and isinstance(told, Mapping)
+        and told.get("value") == "no"
+        and bool(str(question.get("confirm_tr") or "").strip())
+    )
+
+
+#: Review of pack revision 22 (SC8): the plain confirmations of a told "no" taken without a read-back.
+_PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
+
+
 def told_check_confirmed(
     question: Mapping[str, Any],
     spec: Mapping[str, Any],
@@ -7297,7 +7456,11 @@ def item_terms_of(spec: dict[str, Any], question: dict[str, Any] | None = None) 
         # The story told "yes", still pending (sim review r9, C1): on a red flag a "no" needs a no word.
         told_yes=isinstance(question.get("told"), dict) and question["told"].get("value") == "yes",
         # Sim review r23 M4: the told value the question checks ("…: 56 kez. Doğru mu?"): a yes is that value.
-        told_value=question["told"].get("value") if isinstance(question.get("told"), dict) else None,
+        # Review of pack revision 22 (SC8): a told "no" only when its check is the question as shown.
+        told_value=question["told"].get("value")
+        if isinstance(question.get("told"), dict)
+        and (question["told"].get("value") != "no" or str(question.get("confirm_tr") or "").strip())
+        else None,
     )
 
 

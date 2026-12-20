@@ -202,7 +202,9 @@ after `red_core_ended`, its reply stored word for word and shown under `handoff.
 decision of 2026-12-19), absent in older logs: `closing_beyond_max: true`, with which the closing question is
 always the core's last question and may be one beyond `max_questions` (a seventh after six slot questions;
 the slot questions themselves stay within `max_questions`, and `red_core.asked` counts the closing question
-too, so it can read 7 beside `max_questions` 6); `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
+too, so it can read 7 beside `max_questions` 6); pack revision 22: the `slots` of the rule that decided the RED
+follow the department's own slots (dahiliye's `fever_present` after `r_drowsy_confused`, `red_core.RED_CORE_RULE_SLOTS`),
+written into `slots` like every slot, so replay never reads the table; `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
 head-injury slots once an injury is confirmed or told, or the item itself is told) and the screen becomes
 `red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
@@ -442,7 +444,9 @@ which the story reads as a relative typing for the patient ("dedem için yazıyo
 `narrative_submitted.informant: "proxy"`; from then on `question.text_tr` and its clip are the item's signed
 third-person wording (`text_proxy_tr`) for every item that has one, in the ordinary questions and in the RED
 core. Wording only: answers, rules and triage are the same. Older logs have no such field and replay as they
-were.
+were. Pack revision 22 (sign-off item SC7): the session state carries `informant` ("patient" | "proxy"); in a
+relative's session `red.text` is the signed phrase `red_script_proxy` (staff keep the pack's script in
+`red.staff_text_tr`) and the booth says `red_core_bridge_proxy` before the first RED-core question (cloud flow).
 
 Fail-safe (sim review r11, C1/C2): the turn is stored before anything reads it, and the deterministic red-flag
 check (the department decision table's alerts) reads its words first. Every enrichment step after it (the

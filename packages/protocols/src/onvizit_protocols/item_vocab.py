@@ -417,6 +417,34 @@ REPLY_SYMPTOM_CUES: dict[str, tuple[tuple[str, ...], ...]] = {
         ("eskisi", "gibi", "degil"),
         ("eskisi", "kadar", "degil"),
     ),
+    # Review of revision 22 (SC4): "Dinlenirken de nefes darlığınız var mı?" answered "konuşurken yetmiyor",
+    # "konuşunca yetmiyor": the breath not enough for speech (the signed SC4 row without "nefes"); the
+    # negated verb is the finding. A checked yes.
+    "breathless_at_rest": tuple(
+        (when, f"yet{neg}") for when in ("konusurken", "konusunca") for neg in ("mi", "med", "mez")
+    ),
+    # Pack revision 22 (sign-off item SC2, sim review r24): "Son bir günde her zamankinden çok daha az idrar
+    # mı yapıyorsunuz?" (urology ``uro_low_urine``, internal medicine ``low_urine``) answered with no urine
+    # at all ("hiç yapmadı sabahtan beri", "hiç gelmedi", "hiç çıkmadı") read as a checked no: the negated
+    # verb is the finding. Also "çok az", "damla damla", "azaldı", "pek yapmadım", "idrar yapmadım",
+    # "yapamıyorum". A checked yes.
+    **{
+        item: (
+            *(("hic", f"{verb}{neg}") for verb in ("yap", "cik") for neg in ("mad", "miy", "maz")),
+            *(("hic", f"gel{neg}") for neg in ("med", "miy", "mez")),
+            *(("pek", f"{verb}{neg}") for verb in ("yap", "cik") for neg in ("mad", "miy")),
+            *(("pek", f"gel{neg}") for neg in ("med", "miy")),
+            *((noun, f"yap{neg}") for noun in ("idrar", "cis") for neg in ("mad", "miy", "maz")),
+            # Cannot pass urine at all ("idrar yapamıyorum", "yapamadım"): no less than the finding.
+            *((f"yapam{neg}",) for neg in ("iyo", "iy", "ad")),
+            ("cok", "az"),
+            ("damla", "damla"),
+            ("azaldi",),
+            ("azalmis",),
+            ("azaliyo",),
+        )
+        for item in ("uro_low_urine", "low_urine")
+    },
 }
 
 
@@ -439,6 +467,9 @@ class ReplyUnsure:
     fine: tuple[str, ...]
     fine_after: dict[str, tuple[str, ...]]
     fine_words: frozenset[str]
+    #: Pack revision 22 (sign-off item SC2): a word one of which a "fine" reply must say ("normal yapıyo"
+    #: is a no; a bare "yapıyorum" echoes the question and is not read here). Empty: none needed.
+    fine_needs: frozenset[str] = frozenset()
 
 
 REPLY_UNSURE: dict[str, ReplyUnsure] = {
@@ -453,6 +484,26 @@ REPLY_UNSURE: dict[str, ReplyUnsure] = {
             "rahat bol aktif hayir yok yoo".split()
         ),
     ),
+    # Pack revision 22 (sign-off item SC2, sim review r24): the reduced-urine question. "normal yapıyo",
+    # "idrarım normal geliyor", "her zamanki gibi yapıyorum" read as a checked yes (the question's verb);
+    # they say the output is as usual: a checked no. "hiç yok" (no urine at all) and "yapıyorum ama az" are
+    # a yes. A no needs "normal" or "her zamanki gibi" ("yapıyorum" alone is not read here).
+    **{
+        item: ReplyUnsure(
+            none_at_all=("hic", "yok"),
+            less=frozenset({"az", "azcik", "azicik"}),
+            # Review of revision 22: "dikkat etmedim", "fark etmedim": not noticed, unknown, never a no.
+            unsure=tuple((w, f"etm{neg}") for w in ("fark", "dikkat") for neg in ("ed", "iyo", "iy")),
+            fine=("yapiyo", "yapiyor", "yapiyom", "yapabiliyo", "yapti", "geliyo", "geldi", "cikiyo"),
+            fine_after={},
+            fine_words=frozenset(
+                "normal gayet her zamanki gibi gunluk hep yine idrar idrarim idrari cis cisim cisi tuvalete "
+                "de da simdi bugun rahat iyi hayir yok yoo".split()
+            ),
+            fine_needs=frozenset({"normal", "zamanki"}),
+        )
+        for item in ("uro_low_urine", "low_urine")
+    },
 }
 
 #: Pack revision 20 (review of the build): the story's own second layer for a red flag whose signed table

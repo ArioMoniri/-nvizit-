@@ -372,32 +372,39 @@ async def test_p1_a_relatives_session_is_asked_in_the_third_person(make_app, sta
                 break
             q = state["question"]
             seen[q["item_id"]] = q["text_tr"]
-            # Constructed: the reply to the closing question (the transcript has none).
-            state, _ = await replay(client, sid, state, {**R1, "red_core_anything_else": "yok"}, limit=1)
+            # Constructed: the reply to the closing question (the transcript has none). Pack revision 22
+            # (SC2):
+            # the round-23 chronic-illness reply is given to the fever question, now asked after the sex.
+            replies = {**R1, "fever_present": R1["chronic_illness"], "red_core_anything_else": "yok"}
+            state, _ = await replay(client, sid, state, replies, limit=1)
         assert seen["sex"] == "Hastanın cinsiyeti nedir?", seen
         assert seen["allergies"].startswith("Hastanın herhangi bir ilaca"), seen
         # P1 as typed uses the core's six questions on its slots (the medicine list is asked). Pack
         # revision 21 (owner decision 64): the closing question follows them as a seventh (revision 20:
         # inside the six, so this session was not asked it).
+        # Pack revision 22 (sign-off item SC2): the signed fever question after a confusion RED; the
+        # long-term illness falls out of the six (the draft's named cost). The fever question has no signed
+        # relative's wording, so it is asked in the patient's wording (proposed for the next revision).
         assert list(seen) == [
             "age_years",
             "sex",
+            "fever_present",
             "allergies",
             "current_medicines",
             "medicine_list",
-            "chronic_illness",
             "red_core_anything_else",
         ], seen
+        assert seen["fever_present"] == "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?", seen
         assert seen["red_core_anything_else"] == CLOSING_PROXY, seen
         assert state["screen"] == "red", state["screen"]
         body = await staff(client, sid, staff_headers)
         assert body["informant"] == "proxy"
         # The staff labels say whose words they are (pack revision 18, item 7): the relative's.
         core = {row["item_id"]: row for row in body["handoff"]["core"]}
-        assert "(Yakınının sözleri: " in core["chronic_illness"]["value_tr"], core["chronic_illness"]
+        assert "(Yakınının sözleri: " in core["fever_present"]["value_tr"], core["fever_present"]
         assert "Hastanın sözleri" not in str(body["handoff"]["core"])
-        # What the grandson added to the chronic-illness reply still reaches the staff in his words.
-        assert "atesi var gibi" in core["chronic_illness"]["value_tr"], core["chronic_illness"]
+        # What the grandson added to the reply still reaches the staff in his words.
+        assert "atesi var gibi" in core["fever_present"]["value_tr"], core["fever_present"]
 
 
 async def test_p1_the_patients_own_session_keeps_the_siz_wording(make_app, staff_headers, inference):
@@ -426,7 +433,9 @@ async def test_p1_the_closing_reply_reaches_the_staff_word_for_word(make_app, st
         }
         state, asked = await replay(client, sid, state, replies, stop="red_core_anything_else", limit=40)
         assert state["screen"] == "red_core", (state["screen"], asked)
-        assert len(asked[asked.index("age_years") :]) == 5, asked  # the closing question is the sixth
+        # Pack revision 22 (sign-off item SC2): the fever question after the sex; the closing one is the
+        # seventh.
+        assert len(asked[asked.index("age_years") :]) == 6, asked
         q = state["question"]
         assert (q["item_id"], q["kind"], q["text_tr"]) == (
             "red_core_anything_else",
