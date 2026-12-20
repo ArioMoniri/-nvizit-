@@ -150,7 +150,7 @@ def _lines(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> list[str]:
 
 def test_signoff_records_revision_19_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (19, 20))  # 20: the 2026-12-19 list
+    assert any(f"**Signed (revision {n}).**" in text for n in (19, 20, 21))  # 20, 21: the 2026-12-19 lists
     row = next(line for line in text.splitlines() if line.startswith("| 19 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-18, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -210,7 +210,7 @@ def test_translations_of_revision_19_are_signed(repo: PackRegistry, lang: str) -
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(raw)
-        if "pack revision 20 and signed off" in raw.splitlines()[0]:  # signed again (test_signoff_r20)
+        if re.search(r"pack revision 2[01] and signed off", raw.splitlines()[0]):  # signed again (r20, r21)
             assert doc["draft"] is False and doc["signoff"] == {**ROLE, "at": "2026-12-19"}, path
         else:
             assert "pack revision 19 and signed off by Vivax Teknoloji" in raw.splitlines()[0], path
@@ -304,7 +304,10 @@ def test_item_2_uncontrolled_colic_is_yellow_with_the_staff_line(
 ) -> None:
     level, fired = _fires(repo, "uroloji", answers)
     assert level == "YELLOW" and "y_uncontrolled_colic" in fired
-    assert COLIC_LINE in _lines(repo, "uroloji", answers)
+    # Pack revision 21 (N3): the staff line also needs a flank pain; the YELLOW rule is unchanged.
+    flank = {**answers, "pain_sites": ["sol_yan"]}
+    assert COLIC_LINE in _lines(repo, "uroloji", flank)
+    assert (COLIC_LINE in _lines(repo, "uroloji", answers)) == ("pain_sites" in answers)
 
 
 @pytest.mark.parametrize(

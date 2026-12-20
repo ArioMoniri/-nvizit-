@@ -52,6 +52,9 @@ hypotheses:              # priors sum to 1
 alerts:                  # story phrases that make a red-flag/urgent item go first (yes/no items)
   - {cues: ["soguk ter"], items: [chest_pain_present]}
   - {cues: ["pihti"], items: [preg_vaginal_bleeding], reader: false}   # story only (pack revision 17)
+  - {cues: ["sprey yetmi"], items: [reliever_failing], deny: ["burun spreyi"]}        # pack revision 21
+  - {cues: ["oynami", "hareketi yok"], items: [pregnancy, preg_reduced_movements],   # pack revision 21
+     story_subject: ["bebe"], third_person_cues: ["oynami"]}
 deny_cues:               # optional (pack revision 9, A2/R7-1): a red flag with no alert cue
   - {items: [cp_rest_20min], cues: ["durunca gec"], findings: ["yarim saat"]}
 likelihoods:
@@ -72,6 +75,18 @@ dedupe:                  # optional (sim review r3); signed with the table
 An alert row with `reader: false` (pack revision 17) is read in the story only (the alert and the told fact),
 never by the reply reader: a red flag's reply reading depends on whether it has cues (a denial beside other
 content is a "no" only for a flag with cues), so a new story cue never changes a signed reply reading.
+
+Pack revision 21, three optional fields of an alert row, signed with the table. `deny`: phrases that are not
+what the row's cues mean ("burun spreyi" on a row whose cues say "sprey"); a cue said with one of its own words
+inside such a phrase is not said, and only the phrase's words are set aside, so "burun spreyi işe yaramıyor ama
+ventolin yetmiyor" still says the row. The last word of a deny phrase is read without its compound ending, so
+"burun spreyi" is also "burun sprey", "burun spreyleri", "burun spreyim" (review of the build). `validate_table`
+accepts `deny` only on a row that names no red flag.
+`story_subject`: word stems one of which the story sentence must say beside the cue ("bebe" for the
+fetal-movement cues, which are verb stems with no baby word). `third_person_cues`: cues of the row that a
+first-person verb never says ("kipirdami" is not said by "kıpırdamıyorum"). The last two are read in the story
+only (`match_alerts`, `alert_fact_from_narrative`): a reply to the item's own question is read with the cues as
+they are. A row with none of the three is read as before.
 
 `deny_cues` (revision 9) are read by the reply reader only, never shown or spoken: a cue said beside a denial
 keeps the reader's "no" (always checked) where it would otherwise abstain (`episodic`); a cue negated by its
