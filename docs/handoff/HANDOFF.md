@@ -19,8 +19,9 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
   sign-off and 2 voice clips); RB-40 `onvizitctl eval --lane`, `acceptance --evals`, `evals/thresholds.yaml`,
   migration 0018 `eval_run`, admin "Model değerlendirmesi" on Bağlantılar.
 
-- `claude/media-quality` (agent, decision 110): masters kept beside playback copies; admin voice/video quality
-  settings; regenerate a line, a department or all at higher quality with a quote first.
+- `claude/media-quality` done (28806ea, decision 110): masters kept; Settings › Ses ve video; regenerate at higher
+  quality with a quote; stale lip-sync handling. Migration 0018 (clashes with last-features' 0018: renumber at combine);
+  the install config must set `ONVIZIT_MEDIA_BOOTH_LINES_DIR` to the booth's lines folder.
 
 **Media is stored in two places only**
 - Lip-sync videos and mascot clips: the orphan branch `media/store` (no shared history with main; checksums inside).
@@ -29,6 +30,8 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 
 **Remaining, in order**
 1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
+   Then combine `claude/auto-bundle`, `claude/last-features` (RB-22 follow prompts signed, decision 111; RB-40 eval
+   runner) and `claude/media-quality` on main, renumber the second 0018, open one PR, merge.
 2. Voices still to render (dry run first, quote if above approvals): the 25 opening prompts (3,830 characters),
    the paediatric wordings (2,145), the RB-46 frames.
 3. Simulator round 25 (pod mode); fix and repeat.
