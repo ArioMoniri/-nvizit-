@@ -3,6 +3,33 @@
 Written 2026-12-20 so a new session can pick up where this one stopped. Read this file, then
 `owner-decisions.md` (decisions 1–106, the owner's word; it overrides everything else), then the open PRs.
 
+## Status board (updated 2026-12-20 13:10 UTC; keep this current)
+
+**In progress**
+- `claude/integration-3`: an agent is merging `fix-inference-obs`, `remaining`, `bundle-postgres`, `pod-adapters`,
+  `voice-identity` and `signoff-r23` from main, one at a time with a push after each, then running every gate.
+- `claude/dialogue`: the agent is adding decision 105 (sign the 11 lines; yes-then-no confirm) and decision 106
+  (the patient's questions section at the top of the JSON and HTML; Viva's closing question; translations). It
+  merges into `integration-3` last.
+- PR #221 (inference image fix) and PR #222 (this handoff): CI running.
+
+**Remaining, in order**
+1. Merge `claude/dialogue` into `integration-3`, open one PR, merge when green.
+2. One ElevenLabs batch, dry run first: revision 23 (1,418 characters), the 25 opening prompts, the dialogue and
+   closing lines, the paediatric wordings (2,145), the RB-46 frames. Quote the total if above what was approved.
+3. Deploy main to the cloud pod; simulator round 25 (pod mode); fix and repeat.
+4. Build the install file (voices, videos, PostgreSQL) and send the owner the exact hospital-server install steps.
+5. Close the delivered roadmap issues (`issue-audit.md`).
+6. Later: RB-22's up-to-three prompt sequence; RB-40's per-model eval threshold runner; owner-gated 163, 194 and
+   the medical-officer reviews on 183 and 199; the Higgsfield `sync_so` API path.
+
+**Waiting on the owner**
+- Who restarts services after the hospital container restarts (so `onvizitctl boot` runs at start).
+- At move time: three test patients entered on the admin panel's "Test hastaları" page.
+
+**Done today** (2026-12-20): #220 merged (final wave); the inference image fix deployed to the cloud pod
+(healthy); `remaining`, `bundle-postgres`, `pod-adapters`, `voice-identity`, `signoff-r23` built and pushed.
+
 ## Product in one paragraph
 
 Önvizit is a pre-visit intake booth for one private hospital in Türkiye: Turkish first, with English, Arabic
