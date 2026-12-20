@@ -12,7 +12,8 @@ an empty field does not appear. Each carries its field id (``data-field``) and, 
 option value (``data-value``), so the page can be read back and compared with the JSON.
 
 The order is the doctor's (owner decision 89): the red banner (only when the row is red), the identity
-lines, the patient's questions for the doctor (owner decision 106, only when asked), the important items (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a
+lines, the patient's questions for the doctor (owner decision 106, only when asked), the important items
+(red-flag answers, blood thinner, allergies, medicines, pregnancy, what a
 child reported), the form's parts in the map's order (the general parts, then the department's own),
 the lists of what is owed or unconfirmed, the ICD suggestions with the WHO citation, and the story
 last. The look is the booth's (the stage's neutral page, one ink, one accent, white cards); it prints
@@ -331,7 +332,8 @@ def render(
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_red(extras)}"
         f"<header><h1>Ön vizit özeti</h1><dl>{identity}</dl></header>"
-        f"<main>{_patient_questions(extras)}{_important(extras)}{_parts(content, field_map)}{_blocks(extras, field_map)}{_icd(extras)}"
+        f"<main>{_patient_questions(extras)}{_important(extras)}{_parts(content, field_map)}"
+        f"{_blocks(extras, field_map)}{_icd(extras)}"
         f"{_story_block(content, field_map)}</main>"
         f"{_footer(content, extras)}</body></html>\n"
     )

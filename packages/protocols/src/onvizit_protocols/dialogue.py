@@ -56,7 +56,8 @@ _SIDE_PHRASES = {
     "wait": ("side_reply_wait",),
 }
 #: The Turkish wording of the booth's dialogue lines (owner decision 99: guide to the doctor, never
-#: answer), signed by the clinician role (owner decision 105; content/phrases, same ids). Mirrored in apps/patient-web/src/i18n (``dialogue``) with its translations; the pod's model
+#: answer), signed by the clinician role (owner decision 105; content/phrases, same ids). Mirrored in
+#: apps/patient-web/src/i18n (``dialogue``) with its translations; the pod's model
 #: sees the side lines as the wording it may vary; ``_onvizit.side_replies`` records the said line.
 LINES_TR = {
     "side_reply_1": (

@@ -54,7 +54,7 @@ async def test_the_questions_open_the_record_and_the_page(pod_factory) -> None:
     one = case(IdentityGenerator(seed=81), "dahiliye", age=45, sex="F")
     pod = pod_factory(one, inference=SideInference(replies=[None]))
     sid, state = await pod.begin(one.person.tc)
-    state = await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
     assert (await _ask(pod, sid, "allergies", "bu ciddi mi"))["intent"] == "side_question"
     r = await pod.client.get(f"/api/v1/sessions/{sid}/state")
     await _to_closing(pod, sid, r.json())
