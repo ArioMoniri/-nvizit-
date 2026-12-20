@@ -8,6 +8,11 @@ information system or anywhere else.
 Booth staff start each session with the patient's name and protocol number. Nothing else is asked of
 staff.
 
+The sections below describe the cloud deployment. On the hospital's own server (the on-prem pod,
+`docs/contracts/onprem-v1.md`) the patient starts alone with the T.C. number, the interview is the same for
+everyone, the patient approves their own story, and the result is written to the pre-visit table for the
+doctor's side (red is only a column there); see *Moving to the hospital's server* below.
+
 ## How a session goes
 
 1. Staff sign in and open a session (name, surname, protocol number, department).
@@ -71,6 +76,35 @@ make ci-local
 ```
 
 That runs the same gates as CI except e2e, image scans and nightly jobs.
+
+## Moving to the hospital's server (on-prem pod)
+
+The pod is one Linux x86-64 machine with PostgreSQL, no internet, no Docker. One file carries everything,
+voices and videos included. Details, options and troubleshooting: `docs/ops/install.md`.
+
+1. **Voices** (build machine). The clip audio is not in git; it lives in the running clip store. Copy the store to
+   a folder (S3: `aws s3 sync s3://<clip bucket>/clips/ clip-store/clips/`), then export exactly what
+   `content/clips/manifest.json` lists, verified by hash:
+   `python3 scripts/bundle/collect_clips.py export --clips clip-store --manifest content/clips/manifest.json --out clip-export`
+2. **Videos** (build machine). The lip-synced line videos (`<text sha>.mp4`, silent) are not in git either; put
+   the render folder next to the checkout. `assets/mascot/line_videos.json` lists each one by hash.
+3. **Build:** `scripts/bundle/build_bundle.sh --clips clip-export --videos <lipsync folder>` →
+   `dist/onvizit-<v>-linux-x86_64.run` and its `.sha256`.
+4. **Copy and check:** `scp dist/onvizit-<v>-* <operator>@<server>:/var/tmp/`, then on the server
+   `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256`.
+5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin). It
+   picks free ports and prints the two links, `https://<pod-ip>:<port>` for the booth and for the admin panel.
+6. **Sign in** to the admin panel with the one-time password it showed; set a new password and the
+   authenticator code.
+7. **Keys and addresses:** *Ayarlar*: speech-to-text, text-to-speech, appointment service and model addresses
+   and keys; ElevenLabs and Higgsfield keys.
+8. **Forms and ICD lists:** upload each department's examination form (the panel builds its field map and its
+   voice and video clips) and the ICD-10 / ICD-11 lists and their mapping.
+9. **Accept:** `sudo onvizitctl acceptance --identities <file outside the bundle>` prints a pass/fail table
+   (health, both panels, one scripted interview per department through the booth, each written row checked).
+   Open the booth link on each kiosk in Chrome (`docs/ops/install.md`, *Kiosk browser*).
+
+Upgrades use the same file (`install.sh` keeps the previous release for `--rollback`).
 
 ## Models
 

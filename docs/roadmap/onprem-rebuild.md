@@ -233,7 +233,7 @@ group starts when the groups before it that it depends on are merged.
 | RB-34 | Mascot pipeline: animation states, expression rules, keys, index, generator adapter, build CLI | M5 | mascot | L | A | - |
 | RB-35 | Mascot serving and the MascotStage component with the note-taking state machine | M5 | mascot | L | C | RB-32, RB-34 |
 | RB-36 | Mascot motion test and stage-1 render from the approved base frame (owner-gated, paid) | M5 | mascot | M | D | RB-34, RB-35 |
-| RB-37 | Research read-aloud capture, local voice transform, dated folders | M6 | research | L | F | RB-07, RB-16, RB-30 |
+| RB-37 | Research read-aloud of the story (16 kHz mono), local voice transform, dated folders, retention, admin listing and playback | M6 | research | L | F | RB-07, RB-16, RB-30 |
 | RB-38 | Admin panel: API routes and pages for every setting, health, telemetry and access links | M6 | admin | L | E | RB-10, RB-11, RB-15, RB-18, RB-42 |
 | RB-39 | Simulator in the repo, personas, review panel | M2 | qa | L | B | RB-05 |
 | RB-40 | Pod acceptance: self-check, eval thresholds, runbook | M6 | qa | M | G | RB-13, RB-23, RB-27, RB-41 |
@@ -304,7 +304,9 @@ Short scope of each issue (the full bodies, with files, first tests and done cri
 - RB-34: mascot states, expression rules, video keys and index, generator adapter, build CLI. No spend.
 - RB-35: mascot serving and the `MascotStage` state machine with the fallback ladder.
 - RB-36: lip-sync test and stage-1 render from the approved frame. Paid and owner-gated.
-- RB-37: research read-aloud capture, local voice transform, dated folders, retention.
+- RB-37: research read-aloud of the story sentence by sentence (16 kHz mono WAV, sent only after the research
+  consent), voice transformed on the pod, dated folders with no link to the visit, retention loop, admin page with
+  listing and playback (onprem-v1 section 4.3).
 - RB-38: admin panel pages: access links, settings, database, health, model telemetry, pre-visit list, research,
   mascot.
 - RB-39: simulator in the repo with personas, review panel and automatic log checks.

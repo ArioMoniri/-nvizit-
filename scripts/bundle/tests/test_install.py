@@ -1,0 +1,320 @@
+"""``install.sh`` end to end in a throw-away root: fresh install from the .run file, a re-run that changes
+nothing, upgrade, rollback, uninstall; the supervisor mode over plain HTTP; the first admin at a
+terminal; and the refusals that must come before any change.
+
+Needs PostgreSQL (``ONVIZIT_TEST_PG``, an administrator connection) and network on first use for the
+dependency wheels. Run: ``uv run pytest -q -o addopts="" scripts/bundle/tests``
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import select
+import shutil
+import socket
+import subprocess
+import termios
+import time
+from pathlib import Path
+
+import pytest
+from conftest import BUNDLE, Bundles, Database, Pod, Runner, _me
+
+pytestmark = pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="ONVIZIT_TEST_PG is not set")
+
+
+def _db_args(db: Database) -> list[str]:
+    return ["--db-admin-dsn", db.admin_dsn, "--db-admin-password-file", str(db.admin_password_file),
+            "--db-name", db.name, "--db-user", db.name, "--public-host", "127.0.0.1"]  # fmt: skip
+
+
+def _secret_values(pod: Pod) -> list[str]:
+    values = []
+    for line in (pod.prefix / "etc" / "secrets.env").read_text().splitlines():
+        if "=" in line:
+            values.append(line.split("=", 1)[1])
+    return [v for v in values if v]
+
+
+def _assert_no_secret(pod: Pod, *texts: str) -> None:
+    values = _secret_values(pod)
+    assert len(values) >= 3, "database password and two internal tokens"
+    logs = [p.read_text(errors="replace") for p in (pod.prefix / "var" / "log").glob("install-*.log")]
+    for text in (*texts, *logs):
+        for value in values:
+            assert value not in text
+
+
+def _state(pod: Pod) -> dict[str, str]:
+    """Hashes of everything the installer keeps: bootstrap file, secrets, keys, certificate, units."""
+    import hashlib
+
+    found = {}
+    for folder in (pod.prefix / "etc", pod.units):
+        for path in sorted(folder.rglob("*")):
+            if path.is_file():
+                found[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return found
+
+
+def _calls(pod: Pod) -> list[str]:
+    return pod.systemctl_log.read_text().splitlines() if pod.systemctl_log.exists() else []
+
+
+def _health(pod: Pod) -> dict:
+    done = pod.ctl("health", "--json")
+    return json.loads(done.stdout)
+
+
+@pytest.mark.skipif(
+    os.geteuid() != 0, reason="the systemd mode is the root installation (CI runs this with sudo)"
+)
+def test_fresh_rerun_upgrade_rollback_uninstall(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner
+) -> None:
+    # Fresh install from the one file, as the operator runs it.
+    first = install(bundles.run_file, *_db_args(database))
+    out = first.stdout + first.stderr
+    assert first.returncode == 0, out[-4000:]
+    assert "every file matches SHA256SUMS" in out
+    assert "ok       C library glibc" in out
+    assert "Hasta kabini   : https://127.0.0.1:" in out and "Yönetim paneli : https://127.0.0.1:" in out
+    assert "google-chrome --kiosk --autoplay-policy=no-user-gesture-required" in out
+    assert "not configured yet: model (not_configured)" in out
+    assert "not configured yet: speech to text" in out and "not configured yet: appointment service" in out
+    assert "onvizitctl admin create-first --username yonetici-1" in out, "the first-admin step"
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert (pod.prefix / "var" / "access-links.txt").read_text().startswith("Önvizit kurulumu tamamlandı.")
+    assert (pod.bindir / "onvizitctl").is_symlink()
+    assert {p.name for p in pod.units.iterdir()} >= {"onvizit.target", "onvizit-api.service"}
+    assert "enable onvizit.target" in _calls(pod) and "start onvizit.target" in _calls(pod)
+    assert (pod.prefix / "etc" / "secrets.env").stat().st_mode & 0o777 == 0o600
+    assert 'service_manager = "systemd"' in (pod.prefix / "etc" / "onvizit.toml").read_text()
+    assert not (pod.prefix / "t1" / "wheels").exists()
+    _assert_no_secret(pod, out)
+    report = _health(pod)
+    assert report["status"] == "warn" and report["phase"] == "commissioning"
+    checks = {c["name"]: c for c in report["checks"]}
+    assert checks["database"]["status"] == "ok" and checks["process.gateway-booth"]["status"] == "ok"
+    booth = int(re.search(r"Hasta kabini   : https://127\.0\.0\.1:(\d+)", out)[1])
+
+    # The same bundle again: nothing changes and nothing restarts.
+    before, calls = _state(pod), len(_calls(pod))
+    again = install(bundles.first, *_db_args(database))
+    assert again.returncode == 0, (again.stdout + again.stderr)[-4000:]
+    assert "release t1 is installed and intact" in again.stdout
+    assert _state(pod) == before
+    assert not [c for c in _calls(pod)[calls:] if c.split()[0] in ("start", "restart", "stop")]
+    assert f"https://127.0.0.1:{booth}" in again.stdout, "same ports"
+
+    # A different version without --upgrade is refused; with it, t2 runs and t1 is kept.
+    refused = install(bundles.second, *_db_args(database))
+    assert refused.returncode == 2 and "run with --upgrade" in refused.stderr
+    calls = len(_calls(pod))
+    upgrade = install(bundles.second, "--upgrade")
+    assert upgrade.returncode == 0, (upgrade.stdout + upgrade.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t2"
+    assert (pod.prefix / "previous").resolve().name == "t1"
+    during = [c for c in _calls(pod)[calls:] if not c.startswith("is-active")]
+    assert (
+        during.index("stop onvizit.target")
+        < during.index("daemon-reload")
+        < during.index("start onvizit.target")
+    )
+    assert "/t2/venv/bin/onvizitctl" in (pod.units / "onvizit-api.service").read_text(), (
+        "units follow the switch"
+    )
+    assert all(c["status"] == "ok" for c in _health(pod)["checks"] if c["name"].startswith("process."))
+    _assert_no_secret(pod, upgrade.stdout + upgrade.stderr)
+
+    # Rollback with the installed copy of the installer.
+    back = install(pod.prefix / "current", "--rollback")
+    assert back.returncode == 0, (back.stdout + back.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert (pod.prefix / "previous").resolve().name == "t2"
+    assert _health(pod)["status"] != "fail"
+
+    # Uninstall keeps keys, settings and data; purge needs to be said twice.
+    once = install(pod.prefix / "current", "--uninstall", "--purge")
+    assert once.returncode == 2 and "give it twice" in once.stderr
+    gone = install(pod.prefix / "current", "--uninstall")
+    assert gone.returncode == 0, gone.stderr[-2000:]
+    assert not (pod.prefix / "current").exists() and not (pod.prefix / "t1").exists()
+    assert (pod.prefix / "etc" / "secrets.env").exists() and (pod.prefix / "etc" / "keys").is_dir()
+    assert not list(pod.units.glob("onvizit*"))
+    assert "disable --now onvizit.target" in _calls(pod)
+    assert f"DROP DATABASE {database.name};  DROP ROLE {database.name};" in gone.stdout
+    purge = install(bundles.first, "--uninstall", "--purge", "--purge")
+    assert purge.returncode == 0 and not pod.prefix.exists()
+
+
+def test_supervisor_mode_over_http_with_a_given_login(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    from conftest import _admin_sql
+
+    password = "pod-login-" + os.urandom(6).hex()
+    _admin_sql(f"CREATE ROLE \"{database.name}\" LOGIN PASSWORD '{password}'")
+    _admin_sql(f'CREATE DATABASE "{database.name}" OWNER "{database.name}"')
+    secret = tmp_path / "db.txt"
+    secret.write_text(password + "\n")
+    done = install(bundles.first, "--db-dsn", database.dsn(), "--db-password-file", str(secret),
+                   "--scheme", "http", "--public-host", "127.0.0.1", manager="none")  # fmt: skip
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out[-4000:]
+    assert "Hasta kabini   : http://127.0.0.1:" in out
+    assert "--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:" in out
+    assert "Starting the services (onvizitctl run)" in out
+    assert 'service_manager = "none"' in (pod.prefix / "etc" / "onvizit.toml").read_text(), (
+        "onvizitctl asks the supervisor, never systemd, about this pod"
+    )
+    assert pod.ctl("status").returncode == 0, "the built-in supervisor runs"
+    assert not pod.systemctl_log.exists()
+    assert password not in out
+    _assert_no_secret(pod, out)
+
+
+def test_a_wrong_database_password_changes_nothing(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    wrong = tmp_path / "wrong.txt"
+    wrong.write_text("not-the-password\n")
+    done = install(
+        bundles.first,
+        *("--db-admin-dsn", database.admin_dsn, "--db-admin-password-file", str(wrong)),
+        *("--db-name", database.name, "--db-user", database.name),
+    )
+    assert done.returncode == 12, done.stdout + done.stderr
+    assert "refused the login" in done.stderr or "failed" in done.stderr
+    assert not pod.prefix.exists(), "a fresh install that fails leaves nothing behind"
+    assert not pod.units.exists() and not pod.bindir.exists()
+    assert "not-the-password" not in done.stdout + done.stderr
+
+
+def _copy(tree: Path, target: Path) -> Path:
+    shutil.copytree(tree, target, symlinks=True)
+    return target
+
+
+def _resum(tree: Path) -> None:
+    subprocess.run(["python3", str(BUNDLE / "bundle_tools.py"), "sums", str(tree)], check=True,  # noqa: S603, S607
+                   capture_output=True)  # fmt: skip
+
+
+def test_preflight_and_bundle_refusals(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    # A changed file: the bundle check stops it.
+    tampered = _copy(bundles.first, tmp_path / "tampered")
+    pack = next((tampered / "knowledge" / "content" / "packs").glob("*.yaml"))
+    pack.write_bytes(pack.read_bytes() + b"\n")
+    done = install(tampered, *_db_args(database))
+    assert done.returncode == 11 and "does not match SHA256SUMS" in done.stderr
+
+    # A bundle whose compiled parts need a newer C library than this machine has.
+    newer = _copy(bundles.first, tmp_path / "newer")
+    env = (newer / "BUNDLE.env").read_text()
+    (newer / "BUNDLE.env").write_text(re.sub(r"MIN_GLIBC=.*", "MIN_GLIBC=2.99", env))
+    _resum(newer)
+    done = install(newer, *_db_args(database))
+    assert done.returncode == 10, done.stdout + done.stderr
+    assert "REFUSED  C library glibc" in done.stdout and "need glibc 2.99" in done.stdout
+    assert not pod.prefix.exists()
+
+    # A forced port that another program holds.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        port = sock.getsockname()[1]
+        done = install(bundles.first, *_db_args(database), "--booth-port", str(port))
+    assert done.returncode == 10 and f"port {port} (forced for the booth panel) is in use" in done.stdout
+
+    # PostgreSQL not answering, and no database at all without a terminal.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        closed = sock.getsockname()[1]
+    done = install(
+        bundles.first, "--db-dsn", f"postgresql://x@127.0.0.1:{closed}/x", "--db-password-file", "/dev/null"
+    )
+    assert done.returncode == 10 and "PostgreSQL does not answer" in done.stdout
+    done = install(bundles.first)
+    assert done.returncode == 2 and "no database given" in done.stderr
+    done = install(bundles.first, "--db-dsn", "postgresql://x:secret@127.0.0.1/x")
+    assert done.returncode == 2 and "no password in it" in done.stderr
+    assert not pod.prefix.exists()
+
+
+def _pty_run(
+    argv: list[str], env: dict[str, str], answers: list[tuple[str, str]], timeout: float = 900
+) -> tuple[int, str]:
+    """Runs a command on a new terminal and answers its prompts: (prompt text, answer) in order."""
+    master, slave = os.openpty()
+
+    def controlling_tty() -> None:
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+    process = subprocess.Popen(  # noqa: S603
+        argv, stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=controlling_tty, close_fds=True
+    )
+    os.close(slave)
+    seen, pending, deadline = b"", list(answers), time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select([master], [], [], 1)
+        if ready:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            seen += chunk
+            if pending and pending[0][0].encode() in seen.rsplit(b"\n", 1)[-1]:
+                os.write(master, pending.pop(0)[1].encode() + b"\n")
+        elif process.poll() is not None:
+            break
+    code = process.wait(timeout=60)
+    os.close(master)
+    return code, seen.decode(errors="replace")
+
+
+def test_the_questions_and_the_first_admin_at_a_terminal(
+    bundles: Bundles, database: Database, pod: Pod
+) -> None:
+    """With a terminal and no database option, the installer asks for the database (option 2: create it
+    with an administrator login) and offers the first admin, whose one-time password reaches only the
+    terminal."""
+    argv = [
+        str(bundles.first / "install.sh"), "--prefix", str(pod.prefix), "--service-user", _me(),
+        "--service-manager", "none", "--bin-dir", str(pod.bindir), "--public-host", "127.0.0.1",
+    ]  # fmt: skip
+    admin_password = database.admin_password_file.read_text().strip()
+    admin_login = database.admin_dsn.split("//", 1)[1].split("@", 1)[0]
+    answers = [
+        ("Choose 1 or 2", "2"),
+        ("PostgreSQL host", database.host),
+        ("PostgreSQL port", str(database.port)),
+        ("Administrator login", admin_login),
+        (f"Password of {admin_login}", admin_password),
+        ("Database to create", database.name),
+        ("Login to create", database.name),
+        ("Create the first admin account now?", "y"),
+        ("Work alias", "yonetici-test"),
+    ]
+    code, screen = _pty_run(argv, pod.env, answers)
+    assert code == 0, screen[-4000:]
+    assert "username: yonetici-test" in screen
+    match = re.search(r"one-time password: (\S+)", screen)
+    assert match, screen[-3000:]
+    assert "First admin yonetici-test created" in screen
+    logs = "".join(p.read_text() for p in (pod.prefix / "var" / "log").glob("install-*.log"))
+    assert match[1] not in logs, "the one-time password is shown on the terminal only"
+    assert "Önvizit kurulumu tamamlandı." in logs
+    _assert_no_secret(pod, screen)
+    assert admin_password not in screen and admin_password not in logs, "the typed password is not echoed"
+    # A second first admin is refused by the tool itself.
+    refused = pod.ctl("admin", "create-first", "--username", "yonetici-iki")
+    assert refused.returncode == 2 and "already exists" in refused.stderr

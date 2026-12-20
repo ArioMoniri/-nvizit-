@@ -1,0 +1,611 @@
+"""Regenerating the voice clip and the video of a catalogue wording (owner decision 72, RB-45).
+
+Providers sit behind one backend with closed results. Per kind the provider is a setting: ``auto`` (the
+cloud provider when a key is connected, else the on-prem endpoint), ``cloud``, ``on_prem`` or ``off``.
+Video has one more rung: with no video provider the line is voice only (owner decision 53), which is the
+baseline and never an error for the patient.
+
+Nothing is sent to a provider without a quote and the admin's confirm token. A paid provider is also
+held to a spend cap a day. A regeneration is a background job; each item is rendered from the wording
+that is active when the job reaches it, and only when that wording still has the hash that was quoted.
+A clip is keyed by the hash of its text, so media rendered for other wording is never played.
+
+Quotes, jobs, assets and audit rows carry ids, hashes and counts: never wording, never a key.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import secrets
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Protocol
+from zoneinfo import ZoneInfo
+
+from onvizit_obs import SafeError
+from onvizit_protocols.expression import expression_for
+from onvizit_protocols.overlay import parse_key
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from onvizit_api import audit
+from onvizit_api.auth import Principal
+from onvizit_api.canonical import iso, utcnow
+from onvizit_api.catalogue import (
+    VIDEO,
+    VOICE,
+    Catalogue,
+    acting_role,
+    conflict,
+    line_source,
+    load_media,
+    not_found,
+)
+from onvizit_api.chain import lock_chain
+from onvizit_api.ids import uuid7
+from onvizit_api.models import MediaAsset, MediaJob, MediaQuote
+
+logger = logging.getLogger("onvizit.media")
+
+KINDS = (VOICE, VIDEO)
+CLOUD, ON_PREM = "cloud", "on_prem"
+CHOICES = ("auto", CLOUD, ON_PREM, "off")
+MEDIA_ROLES = ("platform_operator", "content_author")
+#: Why an item or a whole job did not render. Closed: a provider's own message never leaves the adapter.
+FAILURES = frozenset(
+    {
+        "provider_unavailable",
+        "text_changed",
+        "unreachable",
+        "timeout",
+        "quota",
+        "rejected",
+        "bad_response",
+        "language_unavailable",
+        "no_voice_clip",
+        "no_plate",
+        "qc_failed",
+        "interrupted",
+        "internal",
+    }
+)
+QUOTE_TTL = timedelta(minutes=10)
+#: Credits one lip-synced line costs at the cloud video provider (measured on the approved lines).
+CREDITS_PER_VIDEO_LINE = 18.48
+MAX_ITEMS = 500
+LOCK = "media_jobs"
+TZ = ZoneInfo("Europe/Istanbul")
+CAP_KEYS = {VOICE: "media.daily_cap.voice_chars", VIDEO: "media.daily_cap.video_items"}
+PROVIDER_KEYS = {VOICE: "media.voice.provider", VIDEO: "media.video.provider"}
+
+
+@dataclass(frozen=True)
+class ProviderStatus:
+    """What is connected, by presence only. ``reachable`` is false when the speech service did not
+    answer; nothing is then connected as far as a regeneration is concerned."""
+
+    voice_cloud: bool = False
+    voice_on_prem: bool = False
+    video_cloud: bool = False
+    video_on_prem: bool = False
+    reachable: bool = True
+
+    def has(self, kind: str, provider: str) -> bool:
+        return bool(getattr(self, f"{kind}_{provider}"))
+
+
+@dataclass(frozen=True)
+class Selection:
+    """``mode`` is ``cloud`` or ``on_prem`` (a provider renders), ``voice_only`` (video only: no video
+    provider, the line is spoken with the generic plate), ``off`` or ``unavailable``."""
+
+    mode: str
+
+    @property
+    def provider(self) -> str | None:
+        return self.mode if self.mode in (CLOUD, ON_PREM) else None
+
+    @property
+    def paid(self) -> bool:
+        return self.mode == CLOUD
+
+
+def select_provider(kind: str, choice: str, status: ProviderStatus) -> Selection:
+    """The provider a regeneration of ``kind`` uses under ``choice``."""
+    if kind not in KINDS or choice not in CHOICES:
+        raise ValueError("unknown kind or choice")
+    if choice == "off":
+        return Selection("off")
+    wanted = (CLOUD, ON_PREM) if choice == "auto" else (choice,)
+    for provider in wanted:
+        if status.has(kind, provider):
+            return Selection(provider)
+    return Selection("voice_only" if kind == VIDEO else "unavailable")
+
+
+@dataclass(frozen=True)
+class Rendered:
+    """The result of one render: done with what was stored, or failed with one of :data:`FAILURES`."""
+
+    ok: bool
+    reason: str | None = None
+    fingerprint: str = ""
+    bytes: int = 0
+    duration_ms: int | None = None
+
+    @classmethod
+    def failed(cls, reason: str) -> Rendered:
+        return cls(False, reason if reason in FAILURES else "bad_response")
+
+
+class MediaBackend(Protocol):
+    async def providers(self) -> ProviderStatus: ...
+
+    async def render(
+        self, kind: str, provider: str, *, text: str, language: str, expression: str
+    ) -> Rendered: ...
+
+    async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None: ...
+
+
+def parse_rendered(body: Any) -> Rendered:
+    """The speech service's answer to a render as a closed result. Anything unexpected is a failure."""
+    if not isinstance(body, dict):
+        return Rendered.failed("bad_response")
+    if body.get("status") != "done":
+        return Rendered.failed(str(body.get("reason")))
+    size, fingerprint, duration = body.get("bytes"), body.get("fingerprint"), body.get("duration_ms")
+    if type(size) is not int or size <= 0 or not isinstance(fingerprint, str) or not fingerprint:
+        return Rendered.failed("bad_response")
+    if duration is not None and (type(duration) is not int or duration <= 0):
+        duration = None
+    return Rendered(True, None, fingerprint[:64], size, duration)
+
+
+def parse_status(body: Any) -> ProviderStatus:
+    if not isinstance(body, dict):
+        return ProviderStatus(reachable=False)
+
+    def has(kind: str, provider: str) -> bool:
+        group = body.get(kind)
+        return isinstance(group, dict) and group.get(provider) is True
+
+    return ProviderStatus(has(VOICE, CLOUD), has(VOICE, ON_PREM), has(VIDEO, CLOUD), has(VIDEO, ON_PREM))
+
+
+class InferenceMedia:
+    """The media routes of the speech service (``/internal/media``)."""
+
+    def __init__(self, inference: Any) -> None:
+        self.inference = inference
+
+    async def providers(self) -> ProviderStatus:
+        return parse_status(await self.inference.media_providers())
+
+    async def render(
+        self, kind: str, provider: str, *, text: str, language: str, expression: str
+    ) -> Rendered:
+        body = await self.inference.media_render(kind, provider, text, language, expression)
+        return Rendered.failed("unreachable") if body is None else parse_rendered(body)
+
+    async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
+        return await self.inference.media_file(kind, clip_sha256)
+
+
+# --- cap ------------------------------------------------------------------------------------------------
+
+
+def day_start(now: datetime) -> datetime:
+    return now.astimezone(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+async def spent_today(db: AsyncSession, kind: str, now: datetime) -> int:
+    """What paid jobs of ``kind`` took from today's cap: characters for voice, items for video. A job
+    that failed as a whole took nothing."""
+    amount = MediaJob.characters if kind == VOICE else MediaJob.item_count
+    query = select(func.coalesce(func.sum(amount), 0)).where(
+        MediaJob.kind == kind,
+        MediaJob.paid.is_(True),
+        MediaJob.status != "failed",
+        MediaJob.created_at >= day_start(now),
+    )
+    return int((await db.execute(query)).scalar_one())
+
+
+def cost(kind: str, characters: int, items: int) -> int:
+    return characters if kind == VOICE else items
+
+
+async def cap_view(db: AsyncSession, values: Mapping[str, Any], kind: str, now: datetime) -> dict[str, int]:
+    limit, used = int(values[CAP_KEYS[kind]]), await spent_today(db, kind, now)
+    return {"limit": limit, "used": used, "remaining": max(0, limit - used)}
+
+
+# --- quote ----------------------------------------------------------------------------------------------
+
+
+def token_sha256(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def unavailable(mode: str) -> SafeError:
+    return SafeError(
+        "provider_unavailable",
+        "Bu iş için bağlı bir sağlayıcı yok.",
+        status_code=409,
+        ids={"mode": mode},
+    )
+
+
+async def plan_items(
+    db: AsyncSession,
+    cat: Catalogue,
+    kind: str,
+    department: str,
+    language: str,
+    keys: Sequence[str] | None,
+    stale_only: bool,
+    media: Any = None,
+) -> list[dict[str, Any]]:
+    """What a regeneration would render: one entry per distinct active wording, ids and hashes only.
+
+    ``keys`` names wordings; without it every wording of the department is taken. ``stale_only`` keeps
+    the wordings whose media no longer matches (voice: no clip for the active text; video: no lip-synced
+    video). An option label never gets a video."""
+    texts = cat.texts(department, cat.check_language(language))
+    pack = cat.pack(department)
+    if keys is not None:
+        unknown = [k for k in keys if k not in texts]
+        if unknown:
+            raise not_found("unknown_text", "Bu bölümde böyle bir metin yok.")
+    media = media or await load_media(db, cat.manifest)
+    items: dict[str, dict[str, Any]] = {}
+    for key in keys if keys is not None else texts:
+        signed, active = texts[key]
+        parsed = parse_key(key)
+        assert parsed is not None  # noqa: S101 - the key is an editable key
+        if kind == VIDEO:
+            state = media.video_of(active, line_source(pack.items[parsed.item_id], parsed))
+            if not state.get("eligible", True) or (stale_only and state["state"] == "lip_sync"):
+                continue
+        elif stale_only and media.voice_of(active, signed)["state"] == "ready":
+            continue
+        items.setdefault(
+            active.sha256,
+            {
+                "department": department,
+                "language": language,
+                "key": key,
+                "clip_sha256": active.sha256,
+                "characters": len(active.spoken),
+            },
+        )
+    return list(items.values())
+
+
+async def missing_videos(db: AsyncSession, cat: Catalogue) -> dict[str, Any]:
+    """Question lines with no lip-synced video yet, by department (owner decision 93: the panel shows a
+    banner until there are none), with what completing them would cost at the cloud provider's price."""
+    media = await load_media(db, cat.manifest)
+    rows = [
+        {"department": dep, "missing": len(await plan_items(db, cat, VIDEO, dep, "tr", None, True, media))}
+        for dep in cat.departments()
+    ]
+    total = sum(r["missing"] for r in rows)
+    return {
+        "total": total,
+        "credits_per_line": CREDITS_PER_VIDEO_LINE,
+        "credits": round(total * CREDITS_PER_VIDEO_LINE, 2),
+        "departments": [r for r in rows if r["missing"]],
+    }
+
+
+async def quote(
+    db: AsyncSession,
+    cat: Catalogue,
+    backend: MediaBackend,
+    values: Mapping[str, Any],
+    actor: Principal,
+    *,
+    kind: str,
+    department: str,
+    language: str,
+    keys: Sequence[str] | None,
+    stale_only: bool,
+) -> dict[str, Any]:
+    """What a regeneration would send and to whom, with a confirm token when it may run. No provider is
+    called. Over the cap the answer says so and carries no token."""
+    acting_role(actor, MEDIA_ROLES)
+    if keys is None and not stale_only:
+        raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
+    items = await plan_items(db, cat, kind, department, language, keys, stale_only)
+    if not items:
+        raise SafeError("nothing_to_render", "Yenilenecek bir şey yok.", status_code=422)
+    if len(items) > MAX_ITEMS:
+        raise SafeError("too_many_items", "Tek seferde en çok 500 öğe yenilenir.", status_code=422)
+    selection = select_provider(kind, values[PROVIDER_KEYS[kind]], await backend.providers())
+    if selection.provider is None:
+        raise unavailable(selection.mode)
+    now = utcnow()
+    characters = sum(i["characters"] for i in items) if kind == VOICE else 0
+    cap = await cap_view(db, values, kind, now) if selection.paid else None
+    within = cap is None or cost(kind, characters, len(items)) <= cap["remaining"]
+    out = {
+        "kind": kind,
+        "provider": selection.provider,
+        "paid": selection.paid,
+        "item_count": len(items),
+        "characters": characters,
+        "credits": round(len(items) * CREDITS_PER_VIDEO_LINE, 2)
+        if kind == VIDEO and selection.paid
+        else None,
+        "cap": cap,
+        "within_cap": within,
+        "confirm_token": None,
+        "expires_at": None,
+    }
+    if not within:
+        return out
+    token = secrets.token_urlsafe(32)
+    db.add(
+        MediaQuote(
+            id=uuid7(),
+            token_sha256=token_sha256(token),
+            kind=kind,
+            provider=selection.provider,
+            paid=selection.paid,
+            items=items,
+            item_count=len(items),
+            characters=characters,
+            requested_by=actor.sub,
+            created_at=now,
+            expires_at=now + QUOTE_TTL,
+        )
+    )
+    await db.flush()
+    return {**out, "confirm_token": token, "expires_at": iso(now + QUOTE_TTL)}
+
+
+async def confirm(
+    db: AsyncSession, backend: MediaBackend, values: Mapping[str, Any], actor: Principal, token: str
+) -> MediaJob:
+    """Turn a quote into a queued job. The token is the admin's explicit yes to exactly what was quoted:
+    it works once, for the admin who asked, within ten minutes, while the same provider is still the one
+    selected and the day's cap still has room."""
+    role = acting_role(actor, MEDIA_ROLES)
+    await lock_chain(db, LOCK)
+    found = await db.execute(select(MediaQuote).where(MediaQuote.token_sha256 == token_sha256(token)))
+    q = found.scalar_one_or_none()
+    if q is None or q.requested_by != actor.sub:
+        raise not_found("quote_not_found", "Bu onay kodu geçerli değil.")
+    now = utcnow()
+    if q.used_at is not None:
+        raise conflict("quote_used", "Bu onay kodu zaten kullanıldı.")
+    if q.expires_at <= now:
+        raise SafeError("quote_expired", "Onay süresi doldu. Yeniden fiyat alın.", status_code=410)
+    selection = select_provider(q.kind, values[PROVIDER_KEYS[q.kind]], await backend.providers())
+    if selection.provider != q.provider:
+        raise conflict("quote_outdated", "Sağlayıcı değişti. Yeniden fiyat alın.")
+    if q.paid:
+        cap = await cap_view(db, values, q.kind, now)
+        if cost(q.kind, q.characters, q.item_count) > cap["remaining"]:
+            raise conflict("daily_cap_reached", "Günlük harcama sınırına ulaşıldı.")
+    q.used_at = now
+    job = MediaJob(
+        id=uuid7(),
+        kind=q.kind,
+        provider=q.provider,
+        paid=q.paid,
+        status="queued",
+        items=[{**item, "status": "queued", "reason": None} for item in q.items],
+        item_count=q.item_count,
+        done_count=0,
+        failed_count=0,
+        characters=q.characters,
+        requested_by=actor.sub,
+        requested_role=role,
+        created_at=now,
+    )
+    db.add(job)
+    await db.flush()
+    await audit.write(
+        db,
+        audit.ADMIN,
+        actor_sub=actor.sub,
+        actor_realm=actor.realm,
+        action="catalogue.media_regenerate",
+        target_type="media_job",
+        target_id=str(job.id),
+        details={
+            "kind": job.kind,
+            "provider": job.provider,
+            "paid": job.paid,
+            "role": role,
+            "item_count": job.item_count,
+            "characters": job.characters,
+            "items": [
+                {k: item[k] for k in ("department", "language", "key", "clip_sha256")} for item in q.items
+            ],
+            "assertion": actor.assertion(),
+        },
+    )
+    return job
+
+
+def job_view(job: MediaJob) -> dict[str, Any]:
+    return {
+        "id": str(job.id),
+        "kind": job.kind,
+        "provider": job.provider,
+        "paid": job.paid,
+        "status": job.status,
+        "failure_reason": job.failure_reason,
+        "item_count": job.item_count,
+        "done_count": job.done_count,
+        "failed_count": job.failed_count,
+        "characters": job.characters,
+        "requested_role": job.requested_role,
+        "created_at": iso(job.created_at),
+        "started_at": iso(job.started_at) if job.started_at else None,
+        "finished_at": iso(job.finished_at) if job.finished_at else None,
+        "items": [
+            {k: item.get(k) for k in ("department", "language", "key", "clip_sha256", "status", "reason")}
+            for item in job.items
+        ],
+    }
+
+
+async def recent_jobs(db: AsyncSession, limit: int = 50) -> list[dict[str, Any]]:
+    rows = await db.execute(select(MediaJob).order_by(MediaJob.created_at.desc()).limit(limit))
+    return [job_view(job) for job in rows.scalars()]
+
+
+async def providers_view(
+    db: AsyncSession, backend: MediaBackend, values: Mapping[str, Any]
+) -> dict[str, Any]:
+    """What the panel shows about providers: the choice, what it resolves to now, and presence. The
+    cloud video provider is listed as needing the vendor's interface details until one is connected."""
+    status, now = await backend.providers(), utcnow()
+
+    def kind_view(kind: str) -> dict[str, Any]:
+        choice = values[PROVIDER_KEYS[kind]]
+        return {
+            "choice": choice,
+            "selected": select_provider(kind, choice, status).mode,
+            "cloud": {"connected": status.has(kind, CLOUD)},
+            "on_prem": {"configured": status.has(kind, ON_PREM)},
+        }
+
+    video = kind_view(VIDEO)
+    video["cloud"]["needs_vendor_details"] = not status.video_cloud
+    return {
+        "reachable": status.reachable,
+        "voice": kind_view(VOICE) | {"cap": await cap_view(db, values, VOICE, now)},
+        "video": video | {"cap": await cap_view(db, values, VIDEO, now)},
+    }
+
+
+# --- jobs -----------------------------------------------------------------------------------------------
+
+
+class MediaRunner:
+    """Runs regeneration jobs in the background, one task per job, progress stored item by item."""
+
+    def __init__(
+        self, sessionmaker: async_sessionmaker[AsyncSession], cat: Catalogue, backend: MediaBackend
+    ) -> None:
+        self.sessionmaker = sessionmaker
+        self.cat = cat
+        self.backend = backend
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def start(self, job_id: uuid.UUID) -> None:
+        task = asyncio.create_task(self.run(job_id))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def wait(self) -> None:
+        """Until every started job has ended, for a caller that needs the outcome."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+    async def stop(self) -> None:
+        """Shutdown: running jobs are cancelled, not waited for (a video can take minutes). What they
+        leave unfinished is marked ``interrupted`` by :meth:`recover` at the next start."""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def recover(self) -> int:
+        """At start: a job the last process left queued or running will never finish; mark it failed."""
+        async with self.sessionmaker() as db, db.begin():
+            rows = await db.execute(select(MediaJob).where(MediaJob.status.in_(("queued", "running"))))
+            jobs = list(rows.scalars())
+            for job in jobs:
+                job.status, job.failure_reason, job.finished_at = "failed", "interrupted", utcnow()
+        return len(jobs)
+
+    async def run(self, job_id: uuid.UUID) -> None:
+        try:
+            await self._run(job_id)
+        except Exception as exc:  # noqa: BLE001 - a job must end in a stored state, whatever broke
+            logger.warning("media_job_failed", extra={"error_type": type(exc).__name__})
+            async with self.sessionmaker() as db, db.begin():
+                job = await db.get(MediaJob, job_id)
+                if job is not None and job.status != "done":
+                    job.status, job.failure_reason, job.finished_at = "failed", "internal", utcnow()
+
+    async def _render(self, kind: str, provider: str, item: Mapping[str, Any]) -> Rendered:
+        """One item, from the wording that is active now. Media for wording that is no longer the active
+        text would never be played, so it is not rendered."""
+        try:
+            texts = self.cat.texts(item["department"], item["language"])
+        except (SafeError, KeyError):
+            return Rendered.failed("text_changed")
+        pair = texts.get(item["key"])
+        if pair is None or pair[1].sha256 != item["clip_sha256"]:
+            return Rendered.failed("text_changed")
+        parsed = parse_key(item["key"])
+        assert parsed is not None  # noqa: S101 - texts holds editable keys only
+        source = line_source(self.cat.pack(item["department"]).items[parsed.item_id], parsed)
+        # The expression picks the silent plate a video is made from; a clip does not use it.
+        return await self.backend.render(
+            kind, provider, text=pair[1].text, language=item["language"], expression=expression_for(source)
+        )
+
+    async def _run(self, job_id: uuid.UUID) -> None:
+        async with self.sessionmaker() as db, db.begin():
+            job = await db.get(MediaJob, job_id)
+            if job is None or job.status != "queued":
+                return
+            job.status, job.started_at = "running", utcnow()
+            kind, provider = job.kind, job.provider
+            items = [dict(item) for item in job.items]
+        for index, item in enumerate(items):
+            result = await self._render(kind, provider, item)
+            items[index] = {**item, "status": "done" if result.ok else "failed", "reason": result.reason}
+            async with self.sessionmaker() as db, db.begin():
+                row = await db.get(MediaJob, job_id)
+                assert row is not None  # noqa: S101 - jobs are never deleted
+                row.items = list(items)
+                row.done_count += result.ok
+                row.failed_count += not result.ok
+                if result.ok:
+                    await _store_asset(db, row, item, result)
+        async with self.sessionmaker() as db, db.begin():
+            row = await db.get(MediaJob, job_id)
+            assert row is not None  # noqa: S101
+            row.finished_at = utcnow()
+            if row.done_count:
+                row.status = "done"
+            else:
+                row.status = "failed"
+                row.failure_reason = next((i["reason"] for i in items if i["reason"]), "internal")
+            await self.cat.refresh(db)
+
+
+async def _store_asset(db: AsyncSession, job: MediaJob, item: Mapping[str, Any], result: Rendered) -> None:
+    values = {
+        "kind": job.kind,
+        "clip_sha256": item["clip_sha256"],
+        "language": item["language"],
+        "provider": job.provider,
+        "fingerprint": result.fingerprint,
+        "bytes": result.bytes,
+        "duration_ms": result.duration_ms,
+        "job_id": job.id,
+        "rendered_at": utcnow(),
+    }
+    stmt = insert(MediaAsset).values(**values)
+    await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[MediaAsset.kind, MediaAsset.clip_sha256],
+            set_={k: stmt.excluded[k] for k in values if k not in ("kind", "clip_sha256")},
+        )
+    )

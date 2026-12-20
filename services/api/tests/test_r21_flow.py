@@ -128,7 +128,10 @@ async def test_c2_a_told_blood_thinner_is_checked_early_and_the_red_arms_mid_flo
         # Live: the medicines waited for the end check and RED came only after it (~20 questions late).
         # The told head strike and its danger signs (red flags since revision 18) come first; the
         # medicines follow, before the core questions.
-        assert asked.index("medicine_list") < asked.index("age_years"), asked
+        # Sim review r24 F2: "evet coumadin kullaniyo" to the gate put as the told-list check confirms the
+        # told list too; the list is not asked again.
+        assert asked.index("current_medicines") < asked.index("age_years"), asked
+        assert "medicine_list" not in asked, asked
         assert state["red"] is not None, asked
         assert state["red"]["staff_handoff"]["trigger"]["rule_id"] == "r_anticoag_head_strike"
         assert asked.index("fall_head_strike") < 8, asked

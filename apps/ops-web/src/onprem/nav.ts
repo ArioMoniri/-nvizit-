@@ -18,15 +18,25 @@ export type PanelPage = {
 export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "ayarlar", href: "/ayarlar/", label: "nav.settings", icon: "api-ayarlari", roles: [] },
   { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hasta-yuku", roles: ["platform_operator", "auditor"] },
-  { id: "kayitlar", href: "/kayitlar/", label: "nav.records", icon: "icerik", roles: ["platform_operator", "records_viewer"] },
+  { id: "kayitlar", href: "/kayitlar/", label: "nav.records", icon: "icerik", roles: ["platform_operator", "records_viewer", "auditor"] },
+  // Research read-aloud recordings (RB-37): the admin role alone reads research (the API decides).
+  { id: "arastirma", href: "/arastirma/", label: "nav.research", icon: "arastirma", roles: ["platform_operator"] },
+  // Question catalogue (decision 72): every signed-in admin may read it; editing, approving and media
+  // regeneration are offered by role on the page (the API decides).
+  { id: "sorular", href: "/sorular/", label: "nav.questions", icon: "sorular", roles: [] },
   // Code tables (ICD): every signed-in admin may read them; only `platform_operator` changes them (the API decides).
   { id: "icd", href: "/icd/", label: "nav.icd", icon: "icd", roles: [] },
+  // Connections (RB-38): endpoint telemetry, access links, prompt versions. Every signed-in admin may
+  // read them; only `platform_operator` changes prompts (the API decides).
+  { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "izleme", roles: [] },
+  { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
+  { id: "istemler", href: "/istemler/", label: "nav.prompts", icon: "modeller", roles: [] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
 ];
 
 export const SETTINGS_WRITERS: ReadonlyArray<string> = ["platform_operator"];
 /** Who may open the pre-visit rows (decision 82); the API checks the same list on every call. */
-export const RECORD_VIEWERS: ReadonlyArray<string> = ["platform_operator", "records_viewer"];
+export const RECORD_VIEWERS: ReadonlyArray<string> = ["platform_operator", "records_viewer", "auditor"];
 export const ACCOUNT_MANAGERS: ReadonlyArray<string> = ["platform_operator"];
 
 export const hasRole = (roles: ReadonlyArray<string>, wanted: ReadonlyArray<string>) => wanted.length === 0 || wanted.some((r) => roles.includes(r));

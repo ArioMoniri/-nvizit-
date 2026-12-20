@@ -34,6 +34,8 @@ SECRET_NAMES = (
     "tts.api_key",
     "appointments.api_key",
     "mascot.generator_key",
+    "elevenlabs.api_key",
+    "higgsfield.api_key",
 )
 #: The only placeholder a spoken line may carry.
 COLLEAGUE_PLACEHOLDER = "{colleague_name}"
@@ -755,6 +757,134 @@ _SPECS = (
         BOOTH,
         {"type": "number", "minimum": 0, "maximum": 1, "default": 0.15},
     ),
+    _spec(
+        "media.voice.provider",
+        "enum",
+        "one of `auto`, `cloud`, `on_prem`, `off`",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"enum": ["auto", "cloud", "on_prem", "off"], "default": "auto"},
+    ),
+    _spec(
+        "media.video.provider",
+        "enum",
+        "one of `auto`, `cloud`, `on_prem`, `off`",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"enum": ["auto", "cloud", "on_prem", "off"], "default": "auto"},
+    ),
+    # The lip-sync model of the cloud video provider (its model path in the provider's API). Empty: the
+    # cloud video provider is off; the provider's public documentation names no lip-sync model yet.
+    _spec(
+        "media.video.cloud_model",
+        "string",
+        "≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off",
+        "Settings › Questions and media",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": "^([a-z0-9][a-z0-9._/-]*)?$", "default": ""},
+    ),
+    _spec(
+        "media.daily_cap.voice_chars",
+        "integer",
+        "0–1000000 characters a day sent to a paid voice provider; 0 = none",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 0, "maximum": 1000000, "default": 5000},
+    ),
+    _spec(
+        "media.daily_cap.video_items",
+        "integer",
+        "0–10000 videos a day sent to a paid video provider; 0 = none",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 20},
+    ),
+    _spec(
+        "followup.blocked_items",
+        "list",
+        "≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+                "type": "string",
+                "maxLength": 129,
+                "pattern": "^[a-z][a-z0-9_]{0,63}/[a-z][a-z0-9_]{0,63}$",
+            },
+            "default": [],
+        },
+    ),
+    _spec(
+        "child.mode_enabled",
+        "boolean",
+        "true or false",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "child.min_age",
+        "integer",
+        "3–12, not above `child.playful_max_age`",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "integer", "minimum": 3, "maximum": 12, "default": 6},
+    ),
+    _spec(
+        "child.playful_max_age",
+        "integer",
+        "6–17, not below `child.min_age`",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "integer", "minimum": 6, "maximum": 17, "default": 12},
+    ),
+    _spec(
+        "child.confirm_with_parent",
+        "boolean",
+        "true or false",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "child.voice_rate",
+        "number",
+        "0.5–2.0",
+        "Settings › Children",
+        "live",
+        API,
+        {"type": "number", "minimum": 0.5, "maximum": 2, "default": 1.0},
+    ),
+    _spec(
+        "ui.mode",
+        "enum",
+        "one of `stage`, `chat`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["stage", "chat"], "default": "stage"},
+    ),
+    _spec(
+        "celebrations.level",
+        "enum",
+        "one of `off`, `subtle`, `full`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["off", "subtle", "full"], "default": "subtle"},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -872,6 +1002,8 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         broken.append("icd.quorum")
     if v["access.booth_port"] == v["access.admin_port"]:
         broken.append("access.ports")
+    if v["child.min_age"] > v["child.playful_max_age"]:
+        broken.append("child.min_age")
     if v["research.enabled"] and v["research.retention_days"] is None:
         broken.append("research.retention_days")
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
@@ -904,11 +1036,26 @@ def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, 
     return value
 
 
+# --- who answers in a paediatric visit (RB-47) --------------------------------------------------------
+
+
+def child_settings(values: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``child.*`` settings as the booth service uses them (owner decision 75). Off by default in
+    every profile: nothing of a session changes until ``child.mode_enabled`` is switched on."""
+    return {
+        "enabled": bool(values["child.mode_enabled"]),
+        "min_age": int(values["child.min_age"]),
+        "playful_max_age": int(values["child.playful_max_age"]),
+        "confirm_with_parent": bool(values["child.confirm_with_parent"]),
+        "voice_rate": float(values["child.voice_rate"]),
+    }
+
+
 # --- what the booth screen reads ----------------------------------------------------------------------
 
 
 def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
-    """The host, colleague, voice, mascot and pen-sound settings as the booth uses them.
+    """The host, colleague, voice, mascot, pen-sound, view and celebration settings as the booth uses them.
 
     A line that introduces the colleague is left out while the colleague has no name or is switched off,
     so the host never speaks a sentence with a gap in it."""
@@ -936,4 +1083,8 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "voice": group("voice"),
         "mascot": group("mascot"),
         "pen_sound": group("pen_sound"),
+        "ui": group("ui"),
+        "celebrations": group("celebrations"),
+        # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
+        "research": {"enabled": bool(values["research.enabled"])},
     }

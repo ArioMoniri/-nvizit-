@@ -121,7 +121,9 @@ async def test_m8_a_tapped_yes_to_the_list_check_confirms_the_list(make_app, sta
         assert r.json()["red"] is not None, r.json()["screen"]
 
 
-@pytest.mark.parametrize("gate", ["evet coumadin iciyorum", "evet ama bazen unutuyorum"])
+# Sim review r24 F2: "evet coumadin iciyorum" (the names alone beside the yes) now confirms the list
+# (tests/test_r24_flow.py); words beside the names still answer the gate alone.
+@pytest.mark.parametrize("gate", ["evet coumadin iciyorum ama bazen unutuyorum", "evet ama bazen unutuyorum"])
 async def test_m8_a_yes_with_other_words_answers_the_gate_only_and_the_list_is_checked_next(
     make_app, staff_headers, inference, gate
 ):

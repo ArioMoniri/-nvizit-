@@ -5,12 +5,27 @@ What to do when the owner hands over the examination form of one department. The
 
 ## What exists
 
-- `content/forms/` holds the signed field maps: one general map and at most one file per department.
+- `content/forms/` holds the signed field maps: one general map and at most one file per department. The
+  general map is `muayene.yaml` (version `muayene-1`); its sign-off is recorded by role in
+  `content/forms/README.md`. The draft it was signed from stays under `packages/protocols/tests/fixtures/` for
+  the tests, and `test_signed_form_map.py` keeps the two equal.
 - A department with no file uses the general map. Its own questions are then sentences of the story field
   (`9900_TC`), under the fixed sub-headings; no confirmed answer is lost
   (`packages/protocols/tests/test_previsit_departments.py`).
 - A map holds only part ids and labels, field ids and labels, field kinds, option values and labels, a maximum
   length, the booth item that feeds a field and the fill rule. Nothing else from a form is ever committed.
+
+## On the pod: through the admin panel
+
+The owner's department-forms export (schema 1.2) needs no command: upload it on the panel's "Bölüm formları"
+page. Every department becomes a versioned map in the database (the general rules kept, the department's fields
+`fill: never` but for structured history fields), with the filler's map (CSS paths); tick "activate" or activate a
+version per row, roll back, and change which question pack a service code is interviewed with. Its ICD catalogue,
+and the hospital's ICD-10 export, are uploaded on the "ICD tabloları" page (json). The file itself is never kept.
+Contract: `docs/contracts/onprem-v1.md`, section 10.5.
+
+`scripts/form_to_field_map.py <export> --service <code> --department <pack> ...` writes the same map as a draft
+file, for a department whose map is to be signed into `content/forms/`.
 
 ## The raw form never enters the repository
 
@@ -85,7 +100,7 @@ If the new form is a new extract (another file, other names), add its fingerprin
    mapping that can never fill: fix the map or raise it as a pack question.
 
 5. **Sign.** A map under `content/forms/` must be `status: signed`; CI fails on a draft there. Signing is the
-   owner's and the medical officer's act (contract section 14): set `status: signed` in the change they approve.
+   owner's and the medical officer's act (contract section 15): set `status: signed` in the change they approve.
    Until then keep the draft out of `content/forms/` or on a branch.
 
 6. **Add the department to the tests.** `packages/protocols/tests/test_previsit_departments.py` runs every

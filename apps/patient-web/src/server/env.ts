@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { DEFAULT_TERMS_VERSION } from "@/lib/localize";
 import { Department } from "@/lib/schemas";
 
 /**
@@ -34,7 +35,7 @@ export const env = {
   // Fewer confirmation taps (ONVIZIT_LEAN_CONFIRM, default on; signed 2026-12-12, content/packs/SIGNOFF.md
   // "Fewer confirmation taps"). Set to off/false/0 to turn it off.
   leanConfirm: () => !["off", "false", "0"].includes((process.env.ONVIZIT_LEAN_CONFIRM || "on").trim().toLowerCase()),
-  termsVersion: () => process.env.TERMS_VERSION ?? "kvkk-aydinlatma-v1",
+  termsVersion: () => process.env.TERMS_VERSION ?? DEFAULT_TERMS_VERSION,
   departments: (): Department[] => {
     const raw = process.env.BOOTH_DEPARTMENTS;
     if (!raw) return [];

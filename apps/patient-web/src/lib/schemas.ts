@@ -1,11 +1,7 @@
 import { apiUrl } from "@onvizit/ui/runtime";
-import { z } from "zod";
+import { z } from "./zod";
 
 /** Schemas mirror docs/contracts/api.md (API contract v1). */
-
-// The booth's Content-Security-Policy has no 'unsafe-eval', so zod can never compile its fast path there.
-// Saying so up front stops it from probing `new Function`, which the browser reports as a CSP violation.
-z.config({ jitless: true });
 
 /** A clip address from the api (`/api/v1/clips/…`), resolved under the runtime API base (static build). */
 const ClipUrl = z.string().transform(apiUrl);
@@ -83,8 +79,57 @@ export const Question = z.object({
   recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
+  /** RB-47: who the question is worded for (absent: the patient, as before). */
+  audience: z.enum(["patient", "parent", "child"]).optional().catch(undefined),
+  /** RB-47: the child-mode decoration of this question, from the server's closed vocabulary; null: none. */
+  decoration: z.lazy(() => Decoration).nullable().optional().catch(null),
 });
 export type Question = z.infer<typeof Question>;
+
+/**
+ * RB-47 child mode (docs/design/child-mode.md). The server decides every decoration: the booth shows the
+ * emoji it is sent for the topic and nothing of its own. An emoji is shown only if it is on the safe list.
+ */
+export const CHILD_EMOJI = ["💬", "📅", "🙂", "🎂", "🧒", "🌡️", "👂", "😷", "🩹", "🤢", "🤕", "😴", "🍎", "🥤", "🌬️", "💊", "🤧", "🛡️"] as const;
+export const Decoration = z.object({
+  topic: z.string().nullable().optional().default(null),
+  emoji: z.string().nullable().optional().default(null).transform((e) => (e && (CHILD_EMOJI as readonly string[]).includes(e) ? e : null)),
+  reward: z.enum(["star", "none"]).catch("none").default("none"),
+  mascot_expression: z.enum(["smile", "calm", "care", "clap"]).catch("calm").default("calm"),
+});
+export type Decoration = z.infer<typeof Decoration>;
+export const AnswererRole = z.enum(["parent", "child"]);
+export type AnswererRole = z.infer<typeof AnswererRole>;
+/** Who answers in a paediatric visit; `required`: the choice screen comes first. */
+export const AnswererState = z.object({
+  value: AnswererRole.nullable().optional().default(null),
+  required: z.boolean().default(false),
+  options: z.array(AnswererRole).default([]),
+  age_band: z.enum(["unknown", "none", "playful", "teen"]).catch("unknown").default("unknown"),
+  age_source: z.enum(["appointment", "answer"]).nullable().optional().catch(null),
+  can_switch: z.boolean().default(false),
+});
+export type AnswererState = z.infer<typeof AnswererState>;
+export const ChildMode = z.enum(["off", "playful", "teen"]);
+export type ChildMode = z.infer<typeof ChildMode>;
+export const ChildPresentation = z.object({
+  child_mode: ChildMode.catch("off").default("off"),
+  audience: z.enum(["patient", "parent", "child"]).catch("patient").default("patient"),
+  /** The speaking rate for a child (pitch kept); null: the booth's own rate. */
+  voice_rate: z.number().min(0.5).max(2).nullable().optional().catch(null),
+  /** Rewards and the section-complete moment are allowed (never once a red-flag fact was told). */
+  celebrate: z.boolean().catch(false).default(false),
+  /** `celebrations.level` for this session (playful: full, teen: subtle, off after a red-flag fact); null outside child mode. */
+  celebration_level: z.enum(["off", "subtle", "full"]).nullable().optional().catch(null),
+  /** The mascot expression of the cheer: `clap` (the child cheer clip) only when playful at full; unknown values are dropped. */
+  cheer_expression: z.enum(["clap"]).nullable().optional().catch(null),
+  /** The opening question in the child's wording (approved overlay only); null: the booth's signed phrase. */
+  narrative_prompt_tr: z.string().nullable().optional().catch(null),
+  narrative_help_tr: z.string().nullable().optional().catch(null),
+});
+export type ChildPresentation = z.infer<typeof ChildPresentation>;
+export const ParentCheck = z.object({ required: z.boolean().default(false), item_ids: z.array(z.string()).default([]) });
+export type ParentCheck = z.infer<typeof ParentCheck>;
 
 /** `POST /sessions/{id}/answers/{item_id}/interpret`: what the patient's own words may mean, never applied unconfirmed. */
 export const InterpretCandidate = z
@@ -360,6 +405,8 @@ export const Screen = z.enum([
   "red",
   "summary",
   "readback",
+  // The pod: the patient's story read back for approval (onprem-v1 section 10.6).
+  "story",
   "research",
   "done",
 ]);
@@ -622,6 +669,12 @@ export const SessionState = z.object({
   collected: Collected.nullable().optional().catch(null),
   red_core: RedCore.nullable().optional().catch(null),
   site_ask: SiteAsk.nullable().optional().catch(null),
+  /** RB-47: who answers in a paediatric visit, child mode and the parent check; null or absent everywhere else. */
+  answerer: AnswererState.nullable().optional().catch(null),
+  presentation: ChildPresentation.nullable().optional().catch(null),
+  parent_check: ParentCheck.nullable().optional().catch(null),
+  /** The spoken line's source and mascot hints (on-prem, newer api); absent otherwise. */
+  utterance: z.lazy(() => Utterance).nullable().optional().catch(null),
   /** Pack revision 22 (sign-off item SC7): `proxy` when a relative types for the patient; absent on an older api. */
   informant: z.enum(["patient", "proxy"]).optional().catch(undefined),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
@@ -752,3 +805,41 @@ export const CONSENT_SCOPES = ["health_data_processing", "ai_processing_cross_bo
 export type ConsentScope = (typeof CONSENT_SCOPES)[number];
 export type Attestation = "read_aloud" | "content_correct" | "kvkk_ack";
 export type YesNoValue = "yes" | "no" | "unknown" | "not_understood";
+
+/** `POST /booth/lookup` (on-prem, onprem-v1 section 5.3): the day's appointments for the verification screen. */
+export const LookupAppointment = z.object({
+  choice_id: z.string(),
+  display_name: z.string(),
+  sex: z.string().nullable().optional().default(null),
+  age_years: z.number().nullable().optional().default(null),
+  department: z.string(),
+  doctor: z.string().nullable().optional().default(null),
+  date: z.string(),
+  time: z.string().nullable().optional().default(null),
+  existing: z.object({ status: z.string() }).passthrough().nullable().optional().catch(null),
+});
+export type LookupAppointment = z.infer<typeof LookupAppointment>;
+export const LookupResponse = z.object({ lookup_id: z.string(), expires_at: z.string().optional(), appointments: z.array(LookupAppointment).min(1) });
+export type LookupResponse = z.infer<typeof LookupResponse>;
+
+/** `GET /sessions/{id}/story` (pod, onprem-v1 section 10.6): the patient's own story, sentence by sentence. */
+export const StoryView = z.object({
+  story_sha256: z.string(),
+  text: z.string(),
+  sentences: z.array(z.object({ n: z.number(), text: z.string(), fact_ids: z.array(z.string()) })),
+  decision: z.enum(["approved", "not_approved"]).nullable(),
+  can_decide: z.boolean(),
+});
+export type StoryView = z.infer<typeof StoryView>;
+
+/**
+ * The line the host speaks, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a
+ * question the model phrased live: the colleague asks it. Absent on an api that does not send it.
+ */
+export const Utterance = z.object({
+  id: z.string().optional(),
+  source: z.enum(["signed", "followup", "story"]).catch("signed"),
+  text: z.string().optional(),
+  mascot: z.object({ state: z.string().optional(), video_url: z.string().nullable().optional() }).passthrough().nullable().optional().catch(null),
+});
+export type Utterance = z.infer<typeof Utterance>;

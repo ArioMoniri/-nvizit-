@@ -2,7 +2,8 @@
 
 The inference service may only talk to: the configured LLM endpoint(s), ElevenLabs (REST and
 realtime WebSocket host), the speech endpoints of the ``http`` adapters when set, the object store,
-services/api and the Lambda Cloud API. The managed GPU
+services/api, the Lambda Cloud API and the cloud video provider (plus the upload and result hosts its
+answers name). An address changed in the admin panel is admitted when it is applied. The managed GPU
 instance's host is added at runtime by the GPU controller and removed again on terminate.
 
 Every outbound HTTP request goes through :class:`EgressGuardTransport`; WebSocket URLs are checked
@@ -13,10 +14,11 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlsplit
 
 import httpx
+from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
 from onvizit_inference.config import Settings
 
@@ -51,6 +53,11 @@ class EgressPolicy:
             hosts.add(host_of(settings.stt_url))
         if settings.tts_adapter == "http" and settings.tts_url:
             hosts.add(host_of(settings.tts_url))
+        # Video endpoints of the question catalogue: the on-prem generator when set, and the cloud video
+        # provider's API (its upload and result hosts are admitted per job, mascot/higgsfield.py).
+        if settings.mascot_generator_url:
+            hosts.add(host_of(settings.mascot_generator_url))
+        hosts.add(host_of(settings.higgsfield_base_url))
         if settings.gpu_enabled:
             hosts.add(host_of(settings.lambda_base_url))
         if settings.openbao_addr:
@@ -121,10 +128,22 @@ class EgressGuardTransport(httpx.AsyncBaseTransport):
             await self._proxied.aclose()
 
 
-def guarded_client(policy: EgressPolicy, *, timeout: float = 10.0, **kwargs: object) -> httpx.AsyncClient:
-    """The only way src/ code creates an outbound HTTP client."""
+def guarded_client(
+    policy: EgressPolicy,
+    *,
+    timeout: float = 10.0,
+    telemetry: EndpointTelemetry | None = None,
+    names: Mapping[str, str] | None = None,
+    **kwargs: object,
+) -> httpx.AsyncClient:
+    """The only way src/ code creates an outbound HTTP client. With ``telemetry`` every request is recorded
+    under the endpoint ``names`` gives its host (``other`` when none)."""
+    transport: httpx.AsyncBaseTransport = EgressGuardTransport(policy)
+    if telemetry is not None:
+        table = names or {}
+        transport = TelemetryTransport(transport, telemetry, lambda host: table.get(host, "other"))
     return httpx.AsyncClient(
-        transport=EgressGuardTransport(policy),
+        transport=transport,
         timeout=timeout,
         follow_redirects=False,
         headers={"User-Agent": "onvizit-inference/1.0"},

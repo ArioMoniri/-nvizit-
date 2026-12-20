@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+
+- Pod research read-aloud (RB-37): with research on, the patient may read their story aloud sentence by sentence (16 kHz mono); takes are sent only after the research consent, the voice is transformed on the pod, kept in dated folders with no link to the visit, deleted after `research.retention_days`, and listed and played in the admin panel's "Araştırma" page.
+- Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.
+- Admin panel: "Erişim adresleri" (links per address plus the Chrome kiosk line) and "İstemler" (versioned prompts with rollback).
+- Higgsfield lip-sync adapter (off until a model path is set), the missing-video banner, and per-department "Kalanları tamamla" with a credit quote.
+- Department examination forms: admin import with versions, activate/roll back, service-to-pack routing; rows written as each department's form takes them.
+- ICD tables accept the hospital's ICD-10 JSON export and the forms file's ICD catalogue.
+- Pod booth: T.C. entry starts the session; story read-back with correction and approval; lip-synced line videos play with the voice.
+- Model-phrased follow-up questions on the pod (guarded, within budget, spoken by the colleague, recorded for the doctor).
+- `onvizitctl acceptance` go-live table; README guide for moving to the pod; bundle `--videos`.
 - Pre-visit story field (9900_TC): each fact is filed under the sub-heading of its own topic (an unknown allergy under Alerjiler, age and sex with the complaint, only declared height and weight under Beyan edilen ölçümler); one line per heading, so a line break in a reply cannot forge a heading.
 - Form builder: multi-choice values in the form's option order; notes filed under their fixed heading as a sentence and only when the story does not already state the fact (no duplicated height/weight, onset or pain-quality lines); the patient's own words for 'Diğer' reach 4231_LM_D; a 'don't know' is no longer reported as unmapped; the unit field names the unit item as its source; new source status `template`.
 - Form maps: one map per department. A department file extends the general map or is a whole map; FormMapRegistry selects by department code with the general map as fallback; new field rules text, flags and date; the map says when a visit is obstetric.
@@ -35,6 +45,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Admin panel (on-prem): Accounts page (add, reset, close and reopen, roles, end sessions, optional two-person approval), My account page, and a Settings page generated from the runtime settings registry with Turkish/English names, help and plain-language bounds for every setting.
 - Admin panel (on-prem): read-only "Kayıtlar" page to check the pre-visit rows written to the database (form JSON, stored page in a locked frame, patient story, ICD block, revisions); TC masked in the list, full identity on request for one row, limited and audited; new role `records_viewer`; no export.
 - API (on-prem): `/admin/v1/accounts*`, `/admin/v1/auth/password`, `/admin/v1/auth/totp/*`, `GET /admin/v1/previsit`, `GET /admin/v1/previsit/{id}`, `POST /admin/v1/previsit/{id}/reveal`; every change and view audited with ids only.
+- Admin panel (on-prem), records page: one implementation of the read-only pre-visit check. An opened row also carries `checks` (the write path's history, form JSON, page hash, red, story approval and ICD checks run again on what is stored), the list takes a `day` filter, `GET /admin/v1/previsit/{id}/revisions/{n}` returns one stored revision whole, and the `auditor` role reads too; every call audited, no export (contract section 12).
+- Admin panel (on-prem): question catalogue page "Sorular" (RB-45, owner decision 72). Every department's questions with their wording, voice clip, video and follow-ups; a changed wording is a draft until a `clinical_approver` approves it (write-once sign-off, rollback to the signed text); voice and video regeneration after a quote, through the cloud providers when their keys are connected in the panel, otherwise the on-prem endpoints, with daily caps; a per-question switch for model follow-ups. New settings `media.voice.provider`, `media.video.provider`, `media.daily_cap.*`, `followup.blocked_items`; new role `clinical_approver`; migration `0014_question_catalogue`; contract section 14.
+- On-prem booth (flow 2, owner decisions 1 and 76): an interview starts from an appointment lookup ticket; a signed RED rule only latches the `red` column and the interview goes on; at the end of the questions the pre-visit row is written (form JSON, page, patient story) with the ICD-10/ICD-11 suggestions as a later revision; the patient hears the story and approves it or not (`GET /api/v1/sessions/{id}/story`, `POST .../story/decision`); a failed write is retried in the background. The general form map is signed (`content/forms/muayene.yaml`, `muayene-1`). Contract sections 10.4 and 10.6.
+- Paediatric visits (RB-47, owner decision 75): who answers is chosen at the start (parent or child); signed parent and child wordings (overlay, hash-gated), child mode with age bands, playful decorations, a star path and the child cheer clip, a parent check of the child's red-flag, medicine and allergy answers, and child-reported facts marked for the doctor. Rules, red flags and question order are answerer-blind (property P16). Settings `child.*`, off by default.
+- Booth stage view (owner decisions 71, 77-80): a call with Viva (`ui.mode: stage`, the chat view stays), the colleague's voice-only hand-over, no overlaps (she peeks over what covers her), and a motivation layer with one celebration gate (`celebrations.level`; nothing celebrates after a red-flag fact).
+- On-prem installer (RB-13, RB-42): one self-extracting bundle and one command; preflight before any change, the release's Python environment built offline, database login and tables, keys, free ports chosen and the two access links printed (`onvizitctl ports assign`, `onvizitctl access links`); re-run, upgrade and rollback. It uses `onvizitctl preflight` and the health check's table-ownership check.
+- Round-24 flow: the told-medicine check is confirmed by "evet" with the told medicine's name; the RED-core words reach the staff lines (cloud flow).
 - ops-web: one typed `/admin/v1` client and a page registry for further on-prem panel pages; the cloud console is unchanged.
 - Removed dead code across the repo (no behaviour change): unused helpers, constants and superseded ops queries in the API; unread fields, an unused method and a duplicate probe script in inference; unused helpers, constants and root re-exports in the protocols and observability packages.
 - Metrics service: removed four unused catalogue queries (catalogue version 4), their metric declarations, fixtures and test doubles, an unused upstream method, the unused `python -m onvizit_metrics` start module and an ignore file Docker never read.
@@ -220,6 +237,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- Pre-visit HTML redesigned in the booth's look: red banner and important items on top, story last; no level wording.
+- The research switch and its retention are read live on the pod.
+
 - **Pack revision 20 (owner-approved, 2026-12-19), signed content.** The 11 items drafted from the simulation
   review of round 23, all approved by the clinical owner at their default recommendation (item 1 as option A; item
   4 as "do not lower 84"), signed by roles only (the clinician, the pharmacist for the medicine check, and Vivax
@@ -384,6 +404,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   requirement and no-store headers are unchanged. Compliance review: A15 resolved, A7 tooling ready.
 
 ### Fixed
+
+- Installer: a pod installed with `--service-manager none` on a machine booted by systemd now stops and restarts; `onvizitctl status | stop | restart` follow the manager recorded in `deployment.service_manager` instead of asking systemd whenever the machine has it.
+
+- **ICD suggestions that never reached the pre-visit row.** The suggestions job was started when the
+  checkpoint's savepoint was released, not when the request committed: SQLAlchemy fires `after_commit` for a
+  released savepoint too. On a busy server the job could read the session's log before the commit, find the
+  interview unfinished and drop the suggestions, so the row kept the "unavailable" ICD block. The job now
+  starts only on the outermost commit (and a savepoint rollback no longer counts as the transaction's end).
 
 - **The square around the round voice control (RB-31).** Round booth controls (microphone, record confirm and
   cancel, "+", number stepper, newest-message button, the orb's stop button) draw their keyboard focus ring as

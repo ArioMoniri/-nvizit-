@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import {
+  BARGE_LEVEL,
+  COMMIT_PAUSE_MS,
+  STORY_PAUSE_MS,
+  VOICE_FRAMES,
+  VOICE_LEVEL,
+  currentStep,
+  initialTurn,
+  isEcho,
+  phaseOf,
+  plan,
+  shownStep,
+  turnReducer,
+  type Line,
+  type TurnEvent,
+  type TurnSettings,
+  type TurnState,
+} from "@/stage/turn";
+
+const settings: TurnSettings = { colleagueMode: "voice_only", handoverLine: "Meslektaşımın size bir sorusu var.", returnLine: "Teşekkürler, not aldım. Devam edelim.", bargeIn: true };
+const run = (events: TurnEvent[], from: TurnState = initialTurn) => events.reduce(turnReducer, from);
+const signed: Line = { id: 1, text: "Her gün kullandığınız bir ilaç var mı?", question: true, source: "signed" };
+const lead: Line = { id: 2, text: "Şimdi birkaç kısa soru soracağım.", source: "signed" };
+const followup: Line = { id: 3, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
+const kinds = (st: TurnState) => st.steps.map((s) => (s.kind === "say" ? `${s.by}:${s.role}` : s.kind));
+/** Finish every step of the script, as the voice and the clips would. */
+const through = (st: TurnState) => {
+  let s = st;
+  while (s.at < s.steps.length) s = turnReducer(s, { type: "stepDone", at: s.at });
+  return s;
+};
+const loud = (level: number, at = 0): TurnEvent[] => Array.from({ length: VOICE_FRAMES }, (_, i) => ({ type: "level", level, at: at + i * 60, settings }));
+
+describe("voice turn: the script", () => {
+  it("she glances at her notes before the question she asks herself, not before a lead-in", () => {
+    const st = run([{ type: "lines", lines: [lead, signed], settings }]);
+    expect(kinds(st)).toEqual(["host:line", "check", "host:line"]);
+    expect(phaseOf(st)).toBe("speaking");
+    expect(shownStep(st)?.line.text).toBe(lead.text);
+  });
+
+  it("a follow-up is asked by the colleague: hand-over line, look away, his line, look back", () => {
+    const st = run([{ type: "lines", lines: [followup], settings }]);
+    expect(kinds(st)).toEqual(["host:handover", "lookaway", "colleague:line", "lookback"]);
+    const first = currentStep(st);
+    expect(first?.kind === "say" && first.line.text).toBe(settings.handoverLine);
+    let s = turnReducer(st, { type: "stepDone", at: 0 });
+    expect(phaseOf(s)).toBe("lookaway");
+    // While she turns, her hand-over line stays on screen; nothing of his shows before he speaks.
+    expect(shownStep(s)?.role).toBe("handover");
+    s = turnReducer(s, { type: "stepDone", at: 1 });
+    expect(phaseOf(s)).toBe("colleague");
+    expect(shownStep(s)?.by).toBe("colleague");
+    s = turnReducer(s, { type: "stepDone", at: 2 });
+    expect(phaseOf(s)).toBe("lookback");
+  });
+
+  it("after his question the host says the return line before she goes on, once", () => {
+    let st = through(run([{ type: "lines", lines: [followup], settings }]));
+    st = run([{ type: "sent" }, { type: "lines", lines: [signed], settings }], st);
+    expect(kinds(st)).toEqual(["host:return", "check", "host:line"]);
+    const ret = currentStep(st);
+    expect(ret?.kind === "say" && ret.line.text).toBe(settings.returnLine);
+    st = run([{ type: "sent" }, { type: "lines", lines: [lead], settings }], through(st));
+    expect(kinds(st)).toEqual(["host:line"]);
+  });
+
+  it("colleague off: the host asks the follow-up herself, with no hand-over and no return line", () => {
+    const off = { ...settings, colleagueMode: "off" as const };
+    let st = run([{ type: "lines", lines: [followup], settings: off }]);
+    expect(kinds(st)).toEqual(["check", "host:line"]);
+    st = run([{ type: "sent" }, { type: "lines", lines: [signed], settings: off }], through(st));
+    expect(kinds(st)).toEqual(["check", "host:line"]);
+  });
+
+  it("video mode keeps the same script (the view shows him instead of the off-frame look)", () => {
+    const { steps } = plan([followup], { ...settings, colleagueMode: "video" }, false, -1);
+    expect(steps.map((s) => s.kind)).toEqual(["say", "lookaway", "say", "lookback"]);
+  });
+
+  it("the stage's own lines get ids that never collide with the conversation's", () => {
+    const st = run([{ type: "lines", lines: [followup], settings }]);
+    const own = st.steps.flatMap((s) => (s.kind === "say" && s.role !== "line" ? [s.line.id] : []));
+    expect(own.every((id) => id < 0)).toBe(true);
+  });
+
+  it("a stale step report changes nothing; new lines replace what was still to be said", () => {
+    const st = run([{ type: "lines", lines: [lead, signed], settings }]);
+    expect(turnReducer(st, { type: "stepDone", at: 2 })).toBe(st);
+    const next = turnReducer(st, { type: "lines", lines: [followup], settings });
+    expect(next.at).toBe(0);
+    expect(next.steps).toHaveLength(4);
+  });
+});
+
+describe("voice turn: always listening, barge-in", () => {
+  const asking = () => run([{ type: "expect", on: true }, { type: "lines", lines: [signed], settings }, { type: "stepDone", at: 0 }]);
+
+  it("when the script is done the patient has the floor, with no button to press", () => {
+    const st = through(asking());
+    expect(phaseOf(st)).toBe("listening");
+    expect(phaseOf(run(loud(VOICE_LEVEL + 0.05), st))).toBe("hearing");
+  });
+
+  it("the patient's voice cuts her line at once; it is not replayed", () => {
+    const st = asking();
+    expect(phaseOf(st)).toBe("speaking");
+    const cut = run(loud(BARGE_LEVEL + 0.1), st);
+    expect(cut.interrupted).toBe(true);
+    expect(cut.at).toBe(cut.steps.length);
+    expect(phaseOf(cut)).toBe("hearing");
+  });
+
+  it("a level that is speech in a quiet room is not a barge-in while she speaks", () => {
+    const st = run(loud((VOICE_LEVEL + BARGE_LEVEL) / 2), asking());
+    expect(st.interrupted).toBe(false);
+    expect(phaseOf(st)).toBe("speaking");
+  });
+
+  it("her own voice in the microphone is not the patient: an echo of her line is ignored", () => {
+    expect(isEcho("kullandığınız bir ilaç", signed.text)).toBe(true);
+    expect(isEcho("İlaç var mı", signed.text)).toBe(true);
+    expect(isEcho("evet tansiyon ilacı", signed.text)).toBe(false);
+    const st = asking();
+    expect(turnReducer(st, { type: "heard", text: "her gün kullandığınız", at: 10, settings })).toBe(st);
+    const cut = turnReducer(st, { type: "heard", text: "evet var", at: 10, settings });
+    expect(cut.interrupted).toBe(true);
+    expect(cut.heard).toBe("evet var");
+  });
+
+  it("a touch cuts her line too", () => {
+    const cut = turnReducer(asking(), { type: "tap", settings });
+    expect(cut.interrupted).toBe(true);
+    expect(phaseOf(cut)).toBe("listening");
+  });
+
+  it("with barge-in switched off she finishes her line", () => {
+    const off = { ...settings, bargeIn: false };
+    let st = asking();
+    st = run(Array.from({ length: VOICE_FRAMES }, (_, i) => ({ type: "level" as const, level: 0.9, at: i * 60, settings: off })), st);
+    st = turnReducer(st, { type: "heard", text: "evet var", at: 300, settings: off });
+    st = turnReducer(st, { type: "tap", settings: off });
+    expect(st.interrupted).toBe(false);
+    expect(phaseOf(st)).toBe("speaking");
+  });
+
+  it("cutting the colleague still owes the return line", () => {
+    let st = run([{ type: "expect", on: true }, { type: "lines", lines: [followup], settings }, { type: "stepDone", at: 0 }, { type: "stepDone", at: 1 }]);
+    st = turnReducer(st, { type: "heard", text: "beloc elli", at: 5, settings });
+    expect(st.interrupted).toBe(true);
+    st = run([{ type: "sent" }, { type: "lines", lines: [signed], settings }], st);
+    expect(kinds(st)[0]).toBe("host:return");
+  });
+
+  it("spoken words are sent after a pause, the open story after a longer one, never mid-speech", () => {
+    let st = through(asking());
+    st = turnReducer(st, { type: "heard", text: "evet tansiyon için", at: 1000, settings });
+    expect(turnReducer(st, { type: "tick", at: 1000 + COMMIT_PAUSE_MS - 1 }).outbox).toBeNull();
+    expect(turnReducer(st, { type: "tick", at: 1000 + COMMIT_PAUSE_MS, story: true }).outbox).toBeNull();
+    expect(turnReducer(st, { type: "tick", at: 1000 + STORY_PAUSE_MS, story: true }).outbox).toBe("evet tansiyon için");
+    const speaking = run(loud(0.5, 2000), st);
+    expect(turnReducer(speaking, { type: "tick", at: 9000 }).outbox).toBeNull();
+    const sent = turnReducer(st, { type: "tick", at: 1000 + COMMIT_PAUSE_MS });
+    expect(sent.outbox).toBe("evet tansiyon için");
+    expect(turnReducer(sent, { type: "tick", at: 99_999 })).toBe(sent);
+  });
+
+  it("'Bitirdim' sends at once; sending clears the floor until the server answers", () => {
+    let st = through(asking());
+    expect(turnReducer(st, { type: "finish" }).outbox).toBeNull();
+    st = run([{ type: "heard", text: "yüz miligram", at: 5, settings }, { type: "finish" }], st);
+    expect(st.outbox).toBe("yüz miligram");
+    st = turnReducer(st, { type: "sent" });
+    expect(st).toMatchObject({ outbox: null, heard: "", waiting: true });
+    expect(phaseOf(st)).toBe("thinking");
+    expect(turnReducer(st, { type: "heard", text: "bir şey daha", at: 9, settings })).toBe(st);
+    expect(phaseOf(turnReducer(st, { type: "settled" }))).toBe("listening");
+  });
+
+  it("muted for privacy: nothing is heard, nothing is sent", () => {
+    let st = turnReducer(through(asking()), { type: "mute", on: true });
+    expect(phaseOf(st)).toBe("idle");
+    st = run([...loud(0.9), { type: "heard", text: "evet", at: 5, settings }, { type: "tick", at: 99_999 }], st);
+    expect(st).toMatchObject({ heard: "", voiced: false, outbox: null });
+    expect(phaseOf(turnReducer(st, { type: "mute", on: false }))).toBe("listening");
+  });
+
+  it("nothing is asked: a loud room is not a turn", () => {
+    const st = run(loud(0.9), run([{ type: "expect", on: false }]));
+    expect(phaseOf(st)).toBe("idle");
+  });
+});

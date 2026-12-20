@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,12 +17,15 @@ from onvizit_obs import (
     setup_error_tracking,
     setup_telemetry,
 )
+from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n
+from onvizit_api import __version__, errors_i18n, research_story
+from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
 from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
+from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
@@ -35,15 +39,25 @@ from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
+from onvizit_api.media import InferenceMedia, MediaRunner
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
+from onvizit_api.routes_admin_research import router as admin_research_router
+from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
+from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_booth import router as booth_router
+from onvizit_api.routes_catalogue import router as catalogue_router
 from onvizit_api.routes_context import router as context_router
 from onvizit_api.routes_documents import router as documents_router
+from onvizit_api.routes_forms import router as admin_forms_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
+from onvizit_api.routes_pod import router as pod_router
+from onvizit_api.secrets_store import LiveSecrets
+from onvizit_api.settings_store import LiveValues
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
@@ -176,8 +190,12 @@ def create_app(
     settings = settings or get_settings()
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
-    http = http_client or httpx.AsyncClient()
+    endpoint_telemetry = EndpointTelemetry()
+    http = http_client or httpx.AsyncClient(
+        transport=TelemetryTransport(httpx.AsyncHTTPTransport(), endpoint_telemetry, outbound_names(settings))
+    )
     db_engine = make_engine(settings.database_url, settings.db_pool)
+    record_database_calls(db_engine, endpoint_telemetry)
     # Built only when the process talks to OpenBao itself (tests inject local providers).
     openbao = (
         build_openbao_token(settings)
@@ -231,6 +249,7 @@ def create_app(
         ddx=DdxWeights.build(settings, registry),
         provider_keys=provider_keys or build_provider_keys(settings, openbao),
         code_hasher=code_hasher or build_code_hasher(settings, openbao),
+        telemetry=endpoint_telemetry,
     )
     checkpoint_job = CheckpointJob(
         services.sessionmaker,
@@ -240,8 +259,20 @@ def create_app(
         interval_s=settings.audit_checkpoint_interval_s,
     )
     services.checkpoints = checkpoint_job
+    previsit = PrevisitFlow(services)
+    services.previsit = previsit
+    background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
+        services.secrets = LiveSecrets(
+            services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
+        )
+        services.lookup.client, services.lookup.secrets = http, services.secrets
+        services.live = LiveValues(services.sessionmaker)
+        services.catalogue = Catalogue(registry, services.sessionmaker, settings.clips_manifest)
+        services.media = MediaRunner(
+            services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -251,9 +282,22 @@ def create_app(
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
+        if previsit.enabled and settings.previsit_retry_interval_s > 0:
+            background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
+        if previsit.enabled:
+            background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
+        if services.catalogue is not None and services.media is not None:
+            await services.media.recover()  # a job the last process left unfinished is marked failed
+            await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
+            background.append(asyncio.create_task(services.catalogue.keep_fresh()))
         try:
             yield
         finally:
+            for task in background:
+                task.cancel()
+            await previsit.drain()
+            if services.media is not None:
+                await services.media.stop()
             await checkpoint_job.stop()
             if openbao is not None:
                 await openbao.stop()
@@ -280,14 +324,23 @@ def create_app(
     @app.get("/healthz/profile", tags=["health"])
     async def healthz_profile() -> dict[str, str]:
         # Plus the appointment service: which adapter answers (never its address) and how its last
-        # call ended, so a wrong key or a wrong field map shows here as a configuration fault.
-        return {**runtime_profile(settings), **services.lookup.status()}
+        # call ended, so a wrong key or a wrong field map shows here as a configuration fault. On the
+        # pod also the pre-visit write path: the signed form map in use and whether a write is waiting.
+        return {**runtime_profile(settings), **services.lookup.status(), **await previsit.health()}
 
     if settings.local_accounts:
         # The guard passes everyone unless booth_require_device_token is on.
+        # On the pod a session starts from a lookup ticket: its router answers POST /booth/sessions
+        # first and hands a staff-started body on to the booth router's route.
+        app.include_router(pod_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
+        app.include_router(admin_runtime_router)
+        app.include_router(admin_research_router)
+        app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
+        app.include_router(admin_forms_router)
+        app.include_router(catalogue_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
         # Previous-visit context questions exist on the pod only; the cloud app has no such route.

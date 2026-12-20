@@ -18,6 +18,61 @@ _BASE = "https://onvizit.invalid/contracts/onprem-v1/"
 _DATE = r"^(|(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.(19|20)[0-9]{2})$"
 _ID = "^[A-Za-z0-9_]+$"
 _TIME = {"type": "string", "format": "date-time"}
+_CSS = r"^[A-Za-z0-9_#.\[\]=\"' :()-]*$"
+_CODE = {"type": "string", "minLength": 1}
+#: One row of a department form's diagnosis list: an ICD suggestion (``form_map.diagnosis_entry_ok``).
+_ENTRY = {
+    "type": "object",
+    "required": ["icd10", "icd11", "mapping", "side", "status"],
+    "additionalProperties": False,
+    "properties": {
+        "status": {"const": "suggestion"},
+        "icd10": {
+            "oneOf": [
+                {"type": "null"},
+                {
+                    "type": "object",
+                    "required": ["code", "title"],
+                    "additionalProperties": False,
+                    "properties": {"code": _CODE, "title": _CODE},
+                },
+            ]
+        },
+        "icd11": {
+            "oneOf": [
+                {"type": "null"},
+                {
+                    "type": "object",
+                    "required": ["code", "foundationUri", "title"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "code": _CODE,
+                        "title": _CODE,
+                        "foundationUri": {"type": "string", "pattern": "^https?://id\\.who\\.int/icd/"},
+                    },
+                },
+            ]
+        },
+        "mapping": {
+            "oneOf": [
+                {"type": "null"},
+                {
+                    "type": "object",
+                    "required": ["equivalence", "sourceCode", "sourceSystem", "targetCode", "targetSystem"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "sourceSystem": {"const": "ICD-10"},
+                        "sourceCode": _CODE,
+                        "targetSystem": {"const": "ICD-11"},
+                        "targetCode": _CODE,
+                        "equivalence": _CODE,
+                    },
+                },
+            ]
+        },
+        "side": {"enum": ["", "Sağ", "Sol", "Bilateral"]},
+    },
+}
 
 
 def _row(extra: str, schema: dict[str, Any]) -> dict[str, Any]:
@@ -47,9 +102,56 @@ EXTRAS_SCHEMA: dict[str, Any] = {
         "written_at",
         "pack",
         "language",
+        "important",
+        "filler",
     ],
     "additionalProperties": False,
     "properties": {
+        "important": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["item_id", "kind", "label_tr", "value_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {
+                        "enum": [
+                            "red_flag",
+                            "blood_thinner",
+                            "allergy",
+                            "medicine",
+                            "pregnancy",
+                            "child_reported",
+                        ]
+                    },
+                    "item_id": {"type": "string", "minLength": 1},
+                    "label_tr": {"type": "string"},
+                    "value_tr": {"type": "string"},
+                },
+            },
+        },
+        # The owner's filler: field key -> where it is written on the EHR page (CSS paths only).
+        "filler": {
+            "type": "object",
+            "propertyNames": {"type": "string", "pattern": _ID},
+            "additionalProperties": {
+                "type": "object",
+                "required": ["css", "id", "name", "type"],
+                "additionalProperties": False,
+                "properties": {
+                    "type": {"type": "string", "minLength": 1},
+                    "css": {"type": "string", "pattern": _CSS},
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "options": {
+                        "type": "object",
+                        "additionalProperties": {"type": "string", "pattern": _CSS},
+                    },
+                    "dateFormat": {"enum": ["dd.mm.yyyy"]},
+                    "systems": {"type": "array", "items": {"enum": ["ICD-10", "ICD-11"]}},
+                },
+            },
+        },
         "red": {
             "type": "object",
             "required": ["at", "sources", "value"],
@@ -374,16 +476,27 @@ def content_schema(field_map: FieldMap) -> dict[str, Any]:
         }
         for part in field_map.parts
     }
-    parts[diagnosis.part] = {
-        "type": "object",
-        "required": [diagnosis.code_field, diagnosis.version_field, diagnosis.rows_field],
-        "additionalProperties": False,
-        "properties": {
-            diagnosis.version_field: {"enum": list(diagnosis.versions)},
-            diagnosis.rows_field: {"type": "array", "maxItems": 0},
-            diagnosis.code_field: {"const": ""},
-        },
-    }
+    if diagnosis.kind == "list":
+        parts[diagnosis.part] = {
+            "type": "object",
+            "required": [diagnosis.version_field, diagnosis.rows_field],
+            "additionalProperties": False,
+            "properties": {
+                diagnosis.version_field: {"enum": list(diagnosis.versions)},
+                diagnosis.rows_field: {"type": "array", "items": _ENTRY},
+            },
+        }
+    else:
+        parts[diagnosis.part] = {
+            "type": "object",
+            "required": [diagnosis.code_field, diagnosis.version_field, diagnosis.rows_field],
+            "additionalProperties": False,
+            "properties": {
+                diagnosis.version_field: {"enum": list(diagnosis.versions)},
+                diagnosis.rows_field: {"type": "array", "maxItems": 0},
+                diagnosis.code_field: {"const": ""},
+            },
+        }
     properties = {
         "schema": {"const": SCHEMA_ID},
         "form_map_version": {"const": field_map.version},

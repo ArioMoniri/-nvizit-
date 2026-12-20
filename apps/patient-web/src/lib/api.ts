@@ -1,6 +1,7 @@
 import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
-import { z } from "zod";
+import { z } from "./zod";
 import type { Lang } from "@/i18n";
+import { Presentation } from "./presentation";
 import {
   ApiErrorBody,
   BoothContext,
@@ -9,6 +10,7 @@ import {
   IntakeRecordingResponse,
   Interpretation,
   LanguageList,
+  LookupResponse,
   PatientSummary,
   PhraseList,
   ReadbackResponse,
@@ -18,6 +20,7 @@ import {
   SignatureResponse,
   StaffCallAccepted,
   StartSessionResponse,
+  StoryView,
   TtsResponse,
   type Attestation,
   type ClarifyTap,
@@ -139,6 +142,23 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
     /** Assistant phrases in `lang`; 404 on an older api (the dictionary is used then). */
     phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
+    /** What the booth shows by setting (on-prem; 404 elsewhere: the booth keeps its defaults). */
+    presentation: () => request(fetcher, `${API_PREFIX}/booth/presentation`, Presentation),
+    /** TC in, today's appointment(s) out for the verification screen (on-prem, onprem-v1 section 5.3). */
+    lookup: (tc: string) => request(fetcher, `${API_PREFIX}/booth/lookup`, LookupResponse, post({ tc })),
+    /** "This is not me" on the verification screen: the ticket is deleted, nothing is created (204). */
+    lookupReject: async (lookupId: string): Promise<void> => {
+      try {
+        await fetcher(apiUrl(`${API_PREFIX}/booth/lookup/${enc(lookupId)}/reject`), { method: "POST", credentials: credentialsMode(), cache: "no-store" });
+      } catch {
+        // The ticket expires on its own; the screen goes back to the number either way.
+      }
+    },
+    /** On the pod: the patient confirmed the verification screen; the kiosk that looked them up is the
+     *  credential (onprem-v1 section 5.4). `410 lookup_expired`, `422 choice_unknown | department_unavailable`,
+     *  `409 previsit_busy | previsit_exists` (the last one is answered with `on_existing: "restart"`). */
+    startFromLookup: (b: { lookup_id: string; choice_id: string; on_existing?: "restart"; language: Lang; mode: Mode }) =>
+      request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post({ ...b, confirmed: true, on_existing: b.on_existing ?? null })),
     /** `booked_department`: the department code staff picked on P2, or null (the patient chooses). */
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang; booked_department: string | null }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post(b)),
@@ -193,6 +213,11 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),
+    /** RB-47: who answers in a paediatric visit (the choice at the start, a switch from the menu, the parent check). */
+    answerer: (id: string, answerer: "parent" | "child", reason: "start" | "menu" | "parent_check") =>
+      request(fetcher, `${s(id)}/answerer`, SessionState, post({ answerer, reason })),
+    /** RB-47: a parent confirms the child's red-flag, medicine and allergy answers as they stand. */
+    parentCheck: (id: string) => request(fetcher, `${s(id)}/parent-check`, SessionState, post({})),
     summary: (id: string) => request(fetcher, `${s(id)}/summary`, PatientSummary),
     editSummary: (id: string, item_id: string, value: unknown) =>
       request(fetcher, `${s(id)}/summary/edits`, PatientSummary, post({ item_id, value })),
@@ -236,6 +261,21 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       return request(fetcher, `${s(id)}/research/passage`, ResearchPassageResponse, { method: "POST", body: fd });
     },
     done: (id: string) => request(fetcher, `${s(id)}/done`, DoneInfo),
+    /** The pod's story read-back (`409 story_not_ready` while it is being written). */
+    story: (id: string) => request(fetcher, `${s(id)}/story`, StoryView),
+    /** The patient's decision on the story they heard; `409 story_changed` when it changed since. */
+    storyDecision: (id: string, decision: "approved" | "not_approved", story_sha256: string) =>
+      request(fetcher, `${s(id)}/story/decision`, SessionState, post({ decision, story_sha256 })),
+    /** One story sentence the patient read aloud for research on the pod (16 kHz mono WAV), sent after
+     *  they joined with the withdrawal code (RB-37). */
+    researchStoryChunk: (id: string, wav: Blob, b: { withdrawal_code: string; story_sha256: string; n: number }) => {
+      const fd = new FormData();
+      fd.append("audio", wav, `${String(b.n).padStart(3, "0")}.wav`);
+      fd.append("withdrawal_code", b.withdrawal_code);
+      fd.append("story_sha256", b.story_sha256);
+      fd.append("n", String(b.n));
+      return request(fetcher, `${s(id)}/research/story-chunks`, ResearchPassageResponse, { method: "POST", body: fd });
+    },
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>
       request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),

@@ -1,0 +1,1056 @@
+#!/usr/bin/env bash
+# Önvizit installer: moves the whole product onto one Linux x86-64 machine with PostgreSQL.
+#
+#   sudo ./install.sh                          install, asking for what it needs (database, first admin)
+#   sudo ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
+#   sudo ./install.sh --rollback               switch back to the previous version
+#   sudo ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
+#   sudo ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings and backups
+#
+# Run it again with the same bundle and nothing changes. Speech, appointment, model and voice/video
+# provider addresses and keys are not asked here: they are entered later in the admin panel.
+# `./install.sh --help` lists every option; docs/ops/install.md is the operator guide.
+set -Eeuo pipefail
+umask 022
+
+BUNDLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly BUNDLE_DIR
+readonly MIN_RAM_MB=2048 GOOD_RAM_MB=8192
+readonly EXIT_FAIL=1 EXIT_USAGE=2 EXIT_PREFLIGHT=10 EXIT_BUNDLE=11 EXIT_DATABASE=12 EXIT_HEALTH=13
+
+MODE=install
+PREFIX=""
+SERVICE_USER=""
+SERVICE_MANAGER=auto
+SYSTEMD_DIR=/etc/systemd/system
+BIN_DIR=""
+INTERACTIVE=auto
+DB_DSN=""
+DB_PASSWORD_FILE=""
+DB_ADMIN_DSN=""
+DB_ADMIN_PASSWORD_FILE=""
+DB_NAME=onvizit
+DB_USER=onvizit
+SCHEME=""
+PUBLIC_HOST=""
+BOOTH_PORT=""
+ADMIN_PORT=""
+TLS_CERT=""
+TLS_KEY=""
+FIRST_ADMIN=""
+VERIFY_KEY=""
+HOST_PYTHON=""
+PURGE=0
+NO_BACKUP=0
+HEALTH_TIMEOUT=240
+LOG=""
+
+usage() {
+  cat <<'EOF'
+Usage: install.sh [MODE] [OPTIONS]
+
+Modes (default: install, or re-run an installed version with no change):
+  --upgrade                 install this bundle's version next to the running one and switch to it
+  --rollback                switch back to the previous version
+  --uninstall [--purge --purge]
+                            stop and remove the programs; with --purge twice also keys, secrets and data
+
+Where and as whom:
+  --prefix DIR              install folder (root: /opt/onvizit, otherwise ~/onvizit)
+  --service-user NAME       account the services run as (root: onvizit, created if missing)
+  --service-manager M       auto | systemd | none   (none: the built-in supervisor, `onvizitctl run`)
+  --systemd-dir DIR         where unit files go (default /etc/systemd/system)
+  --bin-dir DIR             where the `onvizitctl` command is linked (root: /usr/local/bin)
+  --python PATH             Python 3.12 to use when the bundle carries no runtime
+
+Database (the operator's PostgreSQL; nothing is installed into it but our own tables):
+  --db-dsn postgresql://LOGIN@HOST:PORT/DB     an existing database and login (no password in it)
+  --db-password-file FILE                      that login's password (one line)
+  --db-admin-dsn postgresql://ADMIN@HOST:PORT/postgres
+                                               create the login and the database with this administrator
+  --db-admin-password-file FILE                the administrator's password (one line)
+  --db-name NAME, --db-user NAME               names used with --db-admin-dsn (default onvizit)
+  --no-backup                                  upgrade without a database dump first
+
+Access (the installer picks free ports and prints the links):
+  --scheme https|http       default https with a certificate made here
+  --public-host ADDRESS     the address shown in the links (default: every interface address)
+  --booth-port N, --admin-port N   force these ports
+  --tls-cert FILE --tls-key FILE   use the hospital's certificate instead of a generated one
+
+Other:
+  --first-admin NAME        work alias of the first admin account (interactive runs only)
+  --verify-key FILE         public key to check the bundle's signature (SHA256SUMS.sig)
+  --health-timeout SECONDS  how long to wait for the services (default 240)
+  --non-interactive, -y     never prompt; fail when something is missing
+  --help
+EOF
+}
+
+# ── output ──────────────────────────────────────────────────────────────────────────────────────────
+
+log_line() { if [[ -n "$LOG" ]]; then printf '%s\n' "$*" >>"$LOG"; fi; }
+say() { printf '%s\n' "$*"; log_line "$*"; }
+step() { say "==> $*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; log_line "warning: $*"; }
+die() {
+  local code=$1
+  shift
+  printf 'install.sh: %s\n' "$*" >&2
+  log_line "error: $*"
+  exit "$code"
+}
+
+# Runs a command with its output in the log only; on failure the end of the log is shown.
+logged() {
+  if ! "$@" >>"$LOG" 2>&1; then
+    printf -- '--- last lines of %s ---\n' "$LOG" >&2
+    tail -n 25 "$LOG" >&2
+    return 1
+  fi
+}
+
+ask() { # ask VAR "question" "default" (VAR must not be named _reply)
+  local _reply
+  printf '%s [%s]: ' "$2" "$3" >/dev/tty
+  IFS= read -r _reply </dev/tty || _reply=""
+  printf -v "$1" '%s' "${_reply:-$3}"
+}
+
+ask_secret() { # ask_secret VAR "question": never echoed, never logged
+  local _reply
+  printf '%s: ' "$2" >/dev/tty
+  IFS= read -rs _reply </dev/tty || _reply=""
+  printf '\n' >/dev/tty
+  printf -v "$1" '%s' "$_reply"
+}
+
+# ── arguments ───────────────────────────────────────────────────────────────────────────────────────
+
+need_value() { [[ $# -ge 2 && -n "$2" ]] || die "$EXIT_USAGE" "$1 needs a value"; }
+
+parse_args() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --upgrade) MODE=upgrade ;;
+      --rollback) MODE=rollback ;;
+      --uninstall) MODE=uninstall ;;
+      --purge) PURGE=$((PURGE + 1)) ;;
+      --no-backup) NO_BACKUP=1 ;;
+      --non-interactive | -y) INTERACTIVE=0 ;;
+      --help | -h) usage; exit 0 ;;
+      --prefix) need_value "$@"; PREFIX="$2"; shift ;;
+      --service-user) need_value "$@"; SERVICE_USER="$2"; shift ;;
+      --service-manager) need_value "$@"; SERVICE_MANAGER="$2"; shift ;;
+      --systemd-dir) need_value "$@"; SYSTEMD_DIR="$2"; shift ;;
+      --bin-dir) need_value "$@"; BIN_DIR="$2"; shift ;;
+      --python) need_value "$@"; HOST_PYTHON="$2"; shift ;;
+      --db-dsn) need_value "$@"; DB_DSN="$2"; shift ;;
+      --db-password-file) need_value "$@"; DB_PASSWORD_FILE="$2"; shift ;;
+      --db-admin-dsn) need_value "$@"; DB_ADMIN_DSN="$2"; shift ;;
+      --db-admin-password-file) need_value "$@"; DB_ADMIN_PASSWORD_FILE="$2"; shift ;;
+      --db-name) need_value "$@"; DB_NAME="$2"; shift ;;
+      --db-user) need_value "$@"; DB_USER="$2"; shift ;;
+      --scheme) need_value "$@"; SCHEME="$2"; shift ;;
+      --public-host) need_value "$@"; PUBLIC_HOST="$2"; shift ;;
+      --booth-port) need_value "$@"; BOOTH_PORT="$2"; shift ;;
+      --admin-port) need_value "$@"; ADMIN_PORT="$2"; shift ;;
+      --tls-cert) need_value "$@"; TLS_CERT="$2"; shift ;;
+      --tls-key) need_value "$@"; TLS_KEY="$2"; shift ;;
+      --first-admin) need_value "$@"; FIRST_ADMIN="$2"; shift ;;
+      --verify-key) need_value "$@"; VERIFY_KEY="$2"; shift ;;
+      --health-timeout) need_value "$@"; HEALTH_TIMEOUT="$2"; shift ;;
+      *) die "$EXIT_USAGE" "unknown option $1 (see --help)" ;;
+    esac
+    shift
+  done
+  case "$SERVICE_MANAGER" in auto | systemd | none) ;; *) die "$EXIT_USAGE" "--service-manager: auto, systemd or none" ;; esac
+  case "$SCHEME" in "" | https | http) ;; *) die "$EXIT_USAGE" "--scheme: https or http" ;; esac
+  for port in "$BOOTH_PORT" "$ADMIN_PORT"; do
+    [[ -z "$port" || "$port" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "a port is a number"
+  done
+  [[ "$HEALTH_TIMEOUT" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "--health-timeout is a number of seconds"
+  [[ -z "$TLS_CERT" && -z "$TLS_KEY" ]] || [[ -f "$TLS_CERT" && -f "$TLS_KEY" ]] ||
+    die "$EXIT_USAGE" "--tls-cert and --tls-key go together and must both be readable files"
+  for dsn in "$DB_DSN" "$DB_ADMIN_DSN"; do
+    [[ -z "$dsn" || "$dsn" =~ ^postgres(ql)?://[^:/@]+@[^/]+/[^/?]+$ ]] ||
+      die "$EXIT_USAGE" "a database address looks like postgresql://LOGIN@HOST:PORT/DATABASE, with no password in it"
+  done
+  if [[ $PURGE -gt 0 && "$MODE" != uninstall ]]; then die "$EXIT_USAGE" "--purge goes with --uninstall"; fi
+  if [[ "$MODE" == uninstall && $PURGE -eq 1 ]]; then
+    die "$EXIT_USAGE" "--purge deletes the keys, the secrets and every recording: give it twice to confirm"
+  fi
+}
+
+# ── small helpers ───────────────────────────────────────────────────────────────────────────────────
+
+bundle_value() { # the value of KEY in BUNDLE.env (read, never sourced)
+  local file=${2:-$BUNDLE_DIR/BUNDLE.env}
+  sed -n "s/^$1=//p" "$file" | head -n 1
+}
+
+version_ge() { # version_ge A B: A >= B (dotted numbers)
+  [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n 1)" == "$2" ]]
+}
+
+is_root() { [[ "$(id -u)" -eq 0 ]]; }
+
+readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+as_svc() { # run as the service user, with a clean environment and a fixed home inside the prefix
+  # Nothing of the operator's shell (proxies, certificate files, tokens) reaches the services.
+  local clean=(env -i "PATH=$SAFE_PATH" "HOME=$PREFIX/var" "LANG=C.UTF-8")
+  if [[ -n "${TZ:-}" ]]; then clean+=("TZ=$TZ"); fi
+  if is_root && [[ "$SERVICE_USER" != "$(id -un)" ]]; then
+    runuser -u "$SERVICE_USER" -- "${clean[@]}" "$@"
+  else
+    "${clean[@]}" "$@"
+  fi
+}
+
+ctl() { as_svc "$PREFIX/current/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" "$@"; }
+ctl_of() { # ctl_of RELEASE ...: the onvizitctl of one release
+  local release=$1
+  shift
+  as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" "$@"
+}
+helper() { # helper RELEASE COMMAND ...
+  local release=$1
+  shift
+  as_svc "$PREFIX/$release/venv/bin/python" -I "$PREFIX/$release/installer/install_helper.py" "$@"
+}
+
+installed_version() { if [[ -L "$PREFIX/current" ]]; then basename "$(readlink "$PREFIX/current")"; fi; }
+previous_version() { if [[ -L "$PREFIX/previous" ]]; then basename "$(readlink "$PREFIX/previous")"; fi; }
+
+switch_link() { # switch_link NAME TARGET: atomic replacement of a symlink
+  ln -sfn "$2" "$PREFIX/.$1.new"
+  mv -Tf "$PREFIX/.$1.new" "$PREFIX/$1"
+}
+
+# The inner script expands its own $1/$2 (passed as arguments), so single quotes are intended.
+# shellcheck disable=SC2016
+tcp_open() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; }
+
+dsn_host_port() { # prints "HOST PORT" of a postgresql:// address
+  local rest=${1#*@}
+  rest=${rest%%/*}
+  local host=${rest%:*} port=5432
+  [[ "$rest" == *:* ]] && port=${rest##*:}
+  host=${host#[}
+  host=${host%]}
+  printf '%s %s\n' "$host" "$port"
+}
+
+# ── 1. the bundle ───────────────────────────────────────────────────────────────────────────────────
+
+VERSION=""
+verify_bundle() {
+  step "Checking the bundle"
+  [[ -f "$BUNDLE_DIR/BUNDLE.env" && -f "$BUNDLE_DIR/SHA256SUMS" ]] ||
+    die "$EXIT_BUNDLE" "BUNDLE.env or SHA256SUMS is missing: run install.sh from an extracted bundle"
+  VERSION=$(bundle_value VERSION)
+  [[ "$VERSION" =~ ^[A-Za-z0-9._+-]+$ ]] || die "$EXIT_BUNDLE" "BUNDLE.env names no usable version"
+  local skip='^$'
+  # Run from an installed release (for --rollback): its wheels were removed after the install.
+  [[ -f "$BUNDLE_DIR/.complete" ]] && skip='  wheels/'
+  if ! (cd "$BUNDLE_DIR" && grep -v -E "$skip" SHA256SUMS | sha256sum --check --strict --quiet -) >>"${LOG:-/dev/null}" 2>&1; then
+    die "$EXIT_BUNDLE" "a file of the bundle does not match SHA256SUMS: the copy is damaged or was changed"
+  fi
+  if [[ -n "$VERIFY_KEY" ]]; then
+    [[ -f "$BUNDLE_DIR/SHA256SUMS.sig" ]] || die "$EXIT_BUNDLE" "--verify-key given, but the bundle is not signed"
+    openssl dgst -sha256 -verify "$VERIFY_KEY" -signature "$BUNDLE_DIR/SHA256SUMS.sig" \
+      "$BUNDLE_DIR/SHA256SUMS" >/dev/null 2>&1 || die "$EXIT_BUNDLE" "the bundle's signature does not verify"
+    say "    signature: verified"
+  elif [[ -f "$BUNDLE_DIR/SHA256SUMS.sig" ]]; then
+    say "    signature: present, not checked (give --verify-key PUBLIC_KEY to check it)"
+  fi
+  say "    Önvizit $VERSION: every file matches SHA256SUMS"
+}
+
+# ── 2. defaults and the existing installation ───────────────────────────────────────────────────────
+
+settle_defaults() {
+  if is_root; then
+    PREFIX=${PREFIX:-/opt/onvizit}
+    SERVICE_USER=${SERVICE_USER:-onvizit}
+    BIN_DIR=${BIN_DIR:-/usr/local/bin}
+  else
+    PREFIX=${PREFIX:-$HOME/onvizit}
+    [[ -z "$SERVICE_USER" || "$SERVICE_USER" == "$(id -un)" ]] ||
+      die "$EXIT_USAGE" "--service-user needs root; without root the services run as $(id -un)"
+    SERVICE_USER=$(id -un)
+  fi
+  [[ "$PREFIX" == /* ]] || die "$EXIT_USAGE" "--prefix must be an absolute path"
+  PREFIX=${PREFIX%/}
+  if [[ "$SERVICE_MANAGER" == auto && -f "$PREFIX/etc/onvizit.toml" ]]; then # an installed pod keeps its manager
+    SERVICE_MANAGER=$(sed -n 's/^service_manager = "\(systemd\|none\)".*/\1/p' "$PREFIX/etc/onvizit.toml" | head -n 1)
+    SERVICE_MANAGER=${SERVICE_MANAGER:-auto}
+  fi
+  if [[ "$SERVICE_MANAGER" == auto ]]; then
+    if is_root && [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
+      SERVICE_MANAGER=systemd
+    else
+      SERVICE_MANAGER=none
+    fi
+  fi
+  if [[ "$SERVICE_MANAGER" == systemd ]] && ! is_root; then
+    die "$EXIT_USAGE" "--service-manager systemd needs root; without root use --service-manager none"
+  fi
+  if [[ "$INTERACTIVE" == auto ]]; then
+    if [[ -t 0 && -t 1 ]] && { : </dev/tty; } 2>/dev/null; then INTERACTIVE=1; else INTERACTIVE=0; fi
+  fi
+  LOG=$(mktemp "${TMPDIR:-/tmp}/onvizit-install.XXXXXX")
+  log_line "install.sh $MODE $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+# ── 3. preflight: report everything, refuse before any change ────────────────────────────────────────
+
+PREFLIGHT_FAIL=0
+refuse() { say "    REFUSED  $*"; PREFLIGHT_FAIL=1; }
+report() { say "    ok       $*"; }
+note() { say "    note     $*"; }
+
+free_kb() { # free space where PATH is or would be created
+  local path=$1
+  while [[ ! -e "$path" ]]; do path=$(dirname "$path"); done
+  df -Pk "$path" | awk 'NR==2 {print $4}'
+}
+
+preflight() {
+  step "Preflight (nothing is changed yet)"
+  local arch
+  arch=$(uname -m)
+  if [[ "$(uname -s)" == Linux && "$arch" == x86_64 ]]; then report "Linux x86-64"; else refuse "this bundle is for Linux x86-64; this machine is $(uname -s) $arch"; fi
+
+  # The C library is not known before the move: it is read here, never assumed.
+  local need libc=""
+  need=$(bundle_value MIN_GLIBC)
+  libc=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+  if [[ "$libc" =~ ^glibc\ ([0-9]+\.[0-9]+) ]]; then
+    libc=${BASH_REMATCH[1]}
+    if [[ "$need" == none ]] || version_ge "$libc" "$need"; then
+      report "C library glibc $libc (the bundle needs $need or newer)"
+    else
+      refuse "C library glibc $libc, but the bundle's compiled parts need glibc $need or newer: build the bundle for this machine (scripts/bundle/build_bundle.sh --glibc-ceiling $libc)"
+    fi
+  elif compgen -G "/lib/ld-musl-*.so.1" >/dev/null; then
+    refuse "C library musl: the bundle is built for glibc $need or newer; use a glibc system"
+  else
+    refuse "C library not detected (getconf GNU_LIBC_VERSION gave nothing); the bundle needs glibc $need"
+  fi
+
+  if [[ -x "$BUNDLE_DIR/runtime/bin/python3" ]]; then
+    report "Python runtime: carried in the bundle ($(bundle_value PYTHON))"
+  else
+    HOST_PYTHON=${HOST_PYTHON:-$(command -v python3.12 || true)}
+    if [[ -n "$HOST_PYTHON" ]] && "$HOST_PYTHON" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info[:2] != (3, 12))' 2>/dev/null; then
+      report "Python runtime: $HOST_PYTHON (the bundle carries none)"
+    else
+      refuse "the bundle carries no Python runtime and no Python 3.12 with venv was found (--python PATH)"
+    fi
+  fi
+
+  local mem_kb
+  mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+  if ((mem_kb / 1024 < MIN_RAM_MB)); then
+    refuse "memory $((mem_kb / 1024)) MB; at least $MIN_RAM_MB MB are needed"
+  elif ((mem_kb / 1024 < GOOD_RAM_MB)); then
+    note "memory $((mem_kb / 1024)) MB: works, $GOOD_RAM_MB MB or more is recommended"
+  else
+    report "memory $((mem_kb / 1024)) MB"
+  fi
+
+  local bundle_kb want_kb have_kb
+  bundle_kb=$(du -sk "$BUNDLE_DIR" | awk '{print $1}')
+  want_kb=$((bundle_kb * 3 + 1048576))
+  have_kb=$(free_kb "$PREFIX")
+  if ((have_kb < want_kb)); then
+    refuse "disk: $((have_kb / 1024)) MB free for $PREFIX, $((want_kb / 1024)) MB needed"
+  else
+    report "disk: $((have_kb / 1024)) MB free for $PREFIX ($((want_kb / 1024)) MB needed)"
+  fi
+
+  if is_root; then report "running as root; services run as $SERVICE_USER"; else note "not root: services run as $(id -un) under the built-in supervisor"; fi
+  if [[ "$SERVICE_MANAGER" == systemd ]]; then report "service manager: systemd"; else note "service manager: none, the built-in supervisor (onvizitctl run) is used"; fi
+  if is_root && [[ "$SERVICE_USER" != "$(id -un)" ]] && ! command -v runuser >/dev/null; then
+    refuse "runuser (util-linux) is needed to run steps as $SERVICE_USER"
+  fi
+
+  for tool in sha256sum awk sed df timeout; do
+    command -v "$tool" >/dev/null || refuse "the tool $tool is missing"
+  done
+
+  # Ports: the real choice is made later by binding; a port forced here must not be in use already.
+  local installed
+  installed=$(installed_version)
+  for pair in "booth:${BOOTH_PORT:-8443}:$BOOTH_PORT" "admin:${ADMIN_PORT:-8444}:$ADMIN_PORT"; do
+    IFS=: read -r name port forced <<<"$pair"
+    if tcp_open 127.0.0.1 "$port"; then
+      if [[ -n "$forced" && -z "$installed" ]]; then
+        refuse "port $port (forced for the $name panel) is in use by another program"
+      else
+        note "port $port is in use; the $name panel gets the next free one (or keeps it if it is ours)"
+      fi
+    else
+      report "port $port is free for the $name panel"
+    fi
+  done
+
+  local dsn=${DB_ADMIN_DSN:-$DB_DSN}
+  if [[ -n "$dsn" ]]; then
+    read -r db_host db_port <<<"$(dsn_host_port "$dsn")"
+    if tcp_open "$db_host" "$db_port"; then report "PostgreSQL answers on the given address (port $db_port); version checked after login"; else refuse "PostgreSQL does not answer at the given address (port $db_port)"; fi
+  elif [[ "$MODE" == install && -z "$installed" ]]; then
+    note "no database address yet"
+  fi
+
+  if command -v nvidia-smi >/dev/null; then
+    local gpus mig
+    gpus=$(nvidia-smi -L 2>/dev/null | grep -c '^GPU' || true)
+    mig=$(nvidia-smi -L 2>/dev/null | grep -c 'MIG' || true)
+    note "GPU: $gpus visible, $mig MIG instances (report only; the model server is not ours to start)"
+  else
+    note "GPU: nvidia-smi not found (report only; the model runs on its own server)"
+  fi
+
+  if [[ $PREFLIGHT_FAIL -ne 0 ]]; then die "$EXIT_PREFLIGHT" "preflight refused the machine; nothing was changed"; fi
+}
+
+# ── 4. questions (interactive only) ─────────────────────────────────────────────────────────────────
+
+DB_PASSWORD_VALUE=""
+DB_ADMIN_PASSWORD_VALUE=""
+ask_database() {
+  [[ -n "$DB_DSN" || -n "$DB_ADMIN_DSN" ]] && return 0
+  if [[ "$INTERACTIVE" != 1 ]]; then
+    die "$EXIT_USAGE" "no database given: --db-dsn with --db-password-file, or --db-admin-dsn to create one"
+  fi
+  local how host port admin
+  say ""
+  say "PostgreSQL: 1) a database and login already made for Önvizit   2) create them now with an administrator login"
+  ask how "Choose 1 or 2" 2
+  ask host "PostgreSQL host" 127.0.0.1
+  ask port "PostgreSQL port" 5432
+  if [[ "$how" == 1 ]]; then
+    ask DB_NAME "Database" onvizit
+    ask DB_USER "Login" onvizit
+    ask_secret DB_PASSWORD_VALUE "Password of $DB_USER"
+    DB_DSN="postgresql://$DB_USER@$host:$port/$DB_NAME"
+  else
+    ask admin "Administrator login" postgres
+    ask_secret DB_ADMIN_PASSWORD_VALUE "Password of $admin (used once, not stored)"
+    ask DB_NAME "Database to create" onvizit
+    ask DB_USER "Login to create" onvizit
+    DB_ADMIN_DSN="postgresql://$admin@$host:$port/postgres"
+  fi
+}
+
+# ── 5. the release folder ───────────────────────────────────────────────────────────────────────────
+
+CREATED_PREFIX=0
+CREATED_RELEASE=""
+CREATED_PATHS=()
+COMMITTED=0
+remember_new() { # remember_new PATH...: removed again when a fresh install fails before its commit point
+  local path
+  for path in "$@"; do [[ -e "$path" || -L "$path" ]] || CREATED_PATHS+=("$path"); done
+}
+on_exit() {
+  local code=$?
+  if [[ $code -ne 0 && $COMMITTED -eq 0 ]]; then
+    if [[ $CREATED_PREFIX -eq 1 ]]; then
+      rm -rf "$PREFIX"
+      printf 'install.sh: the folder %s made by this run was removed again\n' "$PREFIX" >&2
+    else
+      [[ -n "$CREATED_RELEASE" ]] && rm -rf "${PREFIX:?}/$CREATED_RELEASE"
+      local path
+      for path in "${CREATED_PATHS[@]}"; do rm -rf "$path"; done
+    fi
+  fi
+  if [[ -n "$LOG" && -d "$PREFIX/var/log" && $code -eq 0 ]]; then
+    cp "$LOG" "$PREFIX/var/log/install-$(date -u +%Y%m%dT%H%M%SZ).log" 2>/dev/null || true
+  fi
+  if [[ $code -ne 0 && -n "$LOG" ]]; then printf 'install.sh: the full log is %s\n' "$LOG" >&2; fi
+  if [[ $code -eq 0 && -n "$LOG" ]]; then rm -f "$LOG"; fi
+}
+
+ensure_service_user() {
+  is_root || return 0
+  if id -u "$SERVICE_USER" >/dev/null 2>&1; then return 0; fi
+  step "Creating the service account $SERVICE_USER"
+  local shell=/usr/sbin/nologin
+  [[ -x "$shell" ]] || shell=/sbin/nologin
+  [[ -x "$shell" ]] || shell=/bin/false
+  useradd --system --user-group --home-dir "$PREFIX/var" --no-create-home --shell "$shell" "$SERVICE_USER"
+}
+
+stage_release() { # stage_release VERSION: copy the bundle and build its Python environment, once
+  local release=$PREFIX/$1
+  if [[ -f "$release/.complete" ]]; then
+    if ! (cd "$release" && grep -v -E '  (wheels|installer/tests)/' SHA256SUMS | sha256sum --check --strict --quiet -) >>"$LOG" 2>&1; then
+      die "$EXIT_BUNDLE" "the installed release $1 does not match its checksums; remove $release and run again"
+    fi
+    say "    release $1 is installed and intact"
+    return 0
+  fi
+  step "Installing release $1 under $PREFIX"
+  if [[ ! -d "$PREFIX" ]]; then CREATED_PREFIX=1; fi
+  rm -rf "$release"
+  mkdir -p "$release"
+  [[ $CREATED_PREFIX -eq 1 ]] || CREATED_RELEASE=$1
+  (cd "$BUNDLE_DIR" && tar -cf - .) | (cd "$release" && tar -xf -)
+  local python
+  if [[ -x "$release/runtime/bin/python3" ]]; then python="$release/runtime/bin/python3"; else python=$HOST_PYTHON; fi
+  say "    building the Python environment offline (this takes a minute)"
+  logged "$python" -m venv "$release/venv" || die "$EXIT_FAIL" "the Python environment could not be created"
+  logged "$release/venv/bin/python" -m pip install --no-index --no-cache-dir --disable-pip-version-check \
+    --find-links "$release/wheels" --require-hashes -r "$release/wheels/requirements.txt" ||
+    die "$EXIT_FAIL" "the offline package install failed (see the log)"
+  logged "$release/venv/bin/python" -m pip check || die "$EXIT_FAIL" "the installed packages do not fit together"
+  # The C library against the wheels now installed: `onvizitctl preflight`, the check `onvizitctl health`
+  # repeats on every run (the step-3 check above read the bundle's recorded minimum, before any change).
+  logged "$release/venv/bin/onvizitctl" preflight ||
+    die "$EXIT_PREFLIGHT" "onvizitctl preflight refused this machine's C library for the installed packages (see the log)"
+  rm -rf "$release/wheels"
+  touch "$release/.complete"
+}
+
+render_bootstrap() {
+  local target=$PREFIX/etc/onvizit.toml
+  [[ -f "$target" ]] && return 0
+  step "Writing the bootstrap file etc/onvizit.toml"
+  local dsn=$DB_DSN
+  if [[ -z "$dsn" ]]; then
+    read -r db_host db_port <<<"$(dsn_host_port "$DB_ADMIN_DSN")"
+    dsn="postgresql://$DB_USER@$db_host:$db_port/$DB_NAME"
+  fi
+  local tmp=$target.new
+  sed \
+    -e "s#^prefix = \"/opt/onvizit\"#prefix = \"$PREFIX\"#" \
+    -e "s#^dsn = \"postgresql://onvizit@127.0.0.1:5432/onvizit\"#dsn = \"$dsn\"#" \
+    -e "s#^service_manager = \"auto\".*#service_manager = \"$SERVICE_MANAGER\"#" \
+    -e 's#^knowledge = "knowledge/current"#knowledge = "current/knowledge"#' \
+    -e 's#^clips = "media/clips"#clips = "current/media/clips"#' \
+    -e 's|^base_url = "http://127.0.0.1:8790" .*|base_url = ""   # not configured yet: set in the admin panel|' \
+    -e 's#^web_root = "web/patient"#web_root = "current/web/patient"#' \
+    -e 's#^web_root = "web/admin"#web_root = "current/web/admin"#' \
+    -e 's#^"/media/mascot" = "var/media/mascot"#"/media/mascot" = "current/media/mascot"#' \
+    "$PREFIX/current/config/onvizit.example.toml" >"$tmp"
+  for expected in "prefix = \"$PREFIX\"" "dsn = \"$dsn\"" "service_manager = \"$SERVICE_MANAGER\"" 'knowledge = "current/knowledge"' \
+    'web_root = "current/web/patient"' 'web_root = "current/web/admin"' 'base_url = ""'; do
+    grep -qF "$expected" "$tmp" || die "$EXIT_FAIL" "the example bootstrap file changed shape; cannot set: ${expected%% =*}"
+  done
+  mv "$tmp" "$target"
+}
+
+keep_service_manager() { # the bootstrap file names the manager this run uses: onvizitctl asks only that one
+  local target=$PREFIX/etc/onvizit.toml line="service_manager = \"$SERVICE_MANAGER\""
+  [[ -f "$target" ]] || return 0
+  grep -qxF "$line" "$target" && return 0
+  if grep -q '^service_manager = ' "$target"; then
+    sed -i "s#^service_manager = .*#$line#" "$target"
+  else # a bootstrap file from before the key: add it to [deployment]
+    sed -i "/^\[deployment\]\$/a $line" "$target"
+  fi
+  grep -qxF "$line" "$target" || die "$EXIT_FAIL" "could not set service_manager in $target"
+}
+
+prepare_folders() {
+  mkdir -p "$PREFIX/etc" "$PREFIX/var/run" "$PREFIX/var/log" "$PREFIX/var/objects" "$PREFIX/var/backups" "$PREFIX/bin"
+  chmod 0700 "$PREFIX/etc" "$PREFIX/var/objects" "$PREFIX/var/backups"
+  if is_root; then chown -R "$SERVICE_USER:" "$PREFIX/etc" "$PREFIX/var"; fi
+  cat >"$PREFIX/bin/onvizitctl.new" <<EOF
+#!/bin/sh
+# onvizitctl for this machine (written by install.sh): the current release, this bootstrap file, the
+# service account. Every onvizitctl command works through it, for example: onvizitctl health
+ctl='$PREFIX/current/venv/bin/onvizitctl'
+if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
+  exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
+    "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+fi
+exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+EOF
+  chmod 0755 "$PREFIX/bin/onvizitctl.new"
+  mv -f "$PREFIX/bin/onvizitctl.new" "$PREFIX/bin/onvizitctl"
+}
+
+link_command() { # after the commit point: `onvizitctl` on the PATH
+  if [[ -n "$BIN_DIR" ]]; then
+    mkdir -p "$BIN_DIR"
+    ln -sfn "$PREFIX/bin/onvizitctl" "$BIN_DIR/onvizitctl"
+  fi
+}
+
+# ── 6. database ─────────────────────────────────────────────────────────────────────────────────────
+
+helper_or_die() { # helper_or_die RELEASE COMMAND ...: one JSON line in the log; a refusal explained
+  local out code=0
+  out=$(helper "$@") || code=$?
+  log_line "$out"
+  case $code in
+    0) printf '%s\n' "$out" ;;
+    3) die "$EXIT_DATABASE" "the database refused the login: wrong password or login name" ;;
+    4) die "$EXIT_DATABASE" "the database cannot be reached, or the database does not exist" ;;
+    5) die "$EXIT_DATABASE" "the login lacks a right it needs (create tables in its database): $out" ;;
+    6) die "$EXIT_DATABASE" "PostgreSQL is older than version 13: $out" ;;
+    7) die "$EXIT_DATABASE" "tables of Önvizit in this database belong to another login; use an empty database owned by the pod's login" ;;
+    *) die "$EXIT_DATABASE" "database step $2 failed: $out" ;;
+  esac
+}
+
+setup_database() {
+  local release=$1
+  step "Database"
+  if [[ -n "$DB_ADMIN_DSN" ]]; then
+    if [[ -z "$DB_ADMIN_PASSWORD_VALUE" && -n "$DB_ADMIN_PASSWORD_FILE" ]]; then
+      IFS= read -r DB_ADMIN_PASSWORD_VALUE <"$DB_ADMIN_PASSWORD_FILE" || true
+    fi
+    local out
+    out=$(printf '%s\n' "$DB_ADMIN_PASSWORD_VALUE" |
+      helper "$release" db-create --config "$PREFIX/etc/onvizit.toml" --admin-dsn "$DB_ADMIN_DSN" \
+        --db-name "$DB_NAME" --db-user "$DB_USER") || {
+      log_line "$out"
+      die "$EXIT_DATABASE" "creating the database login or the database failed: $out"
+    }
+    log_line "$out"
+    local created
+    created=$(printf '%s' "$out" | sed -n 's/.*"created": \[\([^]]*\)\].*/\1/p' | tr -d '"')
+    say "    created: ${created:-nothing, the login and the database were there already}"
+  elif [[ -n "$DB_PASSWORD_FILE" ]]; then
+    as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" \
+      secrets set ONVIZIT_DATABASE_PASSWORD --from-file /dev/stdin <"$DB_PASSWORD_FILE" >>"$LOG" 2>&1 ||
+      die "$EXIT_DATABASE" "the database password could not be stored"
+  elif [[ -n "$DB_PASSWORD_VALUE" ]]; then
+    printf '%s\n' "$DB_PASSWORD_VALUE" |
+      as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" \
+        secrets set ONVIZIT_DATABASE_PASSWORD --from-file /dev/stdin >>"$LOG" 2>&1 ||
+      die "$EXIT_DATABASE" "the database password could not be stored"
+  fi
+  DB_PASSWORD_VALUE=""
+  DB_ADMIN_PASSWORD_VALUE=""
+  local check
+  check=$(helper_or_die "$release" db-check --config "$PREFIX/etc/onvizit.toml")
+  local version
+  version=$(printf '%s' "$check" | sed -n 's/.*"server_version_num": \([0-9]*\).*/\1/p')
+  say "    PostgreSQL $((version / 10000)) reachable; the login may create its tables"
+  if ((version < 160000)); then note "the suite is tested on PostgreSQL 16"; fi
+}
+
+migrate() {
+  local release=$1
+  step "Database tables (migrations)"
+  logged ctl_of "$release" migrate || die "$EXIT_DATABASE" "the migrations failed (see the log)"
+  helper_or_die "$release" db-owner --config "$PREFIX/etc/onvizit.toml" >/dev/null
+  say "    schema at $(bundle_value SCHEMA_HEAD "$PREFIX/$release/BUNDLE.env"); the pod's login owns the tables"
+}
+
+# ── 7. services ─────────────────────────────────────────────────────────────────────────────────────
+
+running() {
+  if [[ "$SERVICE_MANAGER" == systemd ]]; then
+    systemctl is-active --quiet onvizit.target
+  else
+    ctl status >/dev/null 2>&1
+  fi
+}
+
+UNITS_CHANGED=0
+install_units() { # sets UNITS_CHANGED=1 when a unit file was written
+  local tmp
+  tmp=$(mktemp -d)
+  chmod 0755 "$tmp"
+  as_svc "$PREFIX/current/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" \
+    systemd render --out "$tmp" --service-user "$SERVICE_USER" >>"$LOG" 2>&1 ||
+    die "$EXIT_FAIL" "the unit files could not be rendered"
+  mkdir -p "$SYSTEMD_DIR"
+  local changed=0 unit
+  for unit in "$tmp"/*; do
+    if ! cmp -s "$unit" "$SYSTEMD_DIR/$(basename "$unit")"; then
+      install -m 0644 "$unit" "$SYSTEMD_DIR/$(basename "$unit")"
+      changed=1
+    fi
+  done
+  rm -rf "$tmp"
+  if [[ $changed -eq 1 ]]; then
+    systemctl daemon-reload
+    systemctl enable onvizit.target >>"$LOG" 2>&1
+    UNITS_CHANGED=1
+  fi
+}
+
+start_services() { # start_services RESTART(0|1)
+  local restart=$1
+  if [[ "$SERVICE_MANAGER" == systemd ]]; then
+    install_units
+    [[ $UNITS_CHANGED -eq 1 ]] && restart=1
+    if running; then
+      if [[ $restart -eq 1 ]]; then step "Restarting the services (systemd)"; systemctl restart onvizit.target 9>&-; fi
+    else
+      step "Starting the services (systemd)"
+      systemctl start onvizit.target 9>&-
+    fi
+  else
+    if running; then
+      if [[ $restart -eq 1 ]]; then
+        step "Restarting the services (onvizitctl run)"
+        stop_services
+        start_supervisor
+      fi
+    else
+      step "Starting the services (onvizitctl run)"
+      start_supervisor
+    fi
+  fi
+}
+
+start_supervisor() {
+  touch "$PREFIX/var/log/supervisor.out"
+  if is_root; then chown "$SERVICE_USER:" "$PREFIX/var/log/supervisor.out"; fi
+  # 9>&-: the long-running supervisor must not inherit (and keep) the installer's lock.
+  as_svc setsid nohup "$PREFIX/bin/onvizitctl" run >>"$PREFIX/var/log/supervisor.out" 2>&1 </dev/null 9>&- &
+  disown || true
+}
+
+stop_services() {
+  if [[ "$SERVICE_MANAGER" == systemd ]]; then
+    systemctl stop onvizit.target 2>>"$LOG" || true
+  else
+    ctl stop >>"$LOG" 2>&1 || true
+  fi
+  local waited=0
+  while running && ((waited < 60)); do sleep 1; waited=$((waited + 1)); done
+  running && die "$EXIT_FAIL" "the services did not stop within 60 s"
+  return 0
+}
+
+wait_for_health() {
+  step "Waiting for the services to answer"
+  local deadline=$((SECONDS + HEALTH_TIMEOUT)) out=""
+  while ((SECONDS < deadline)); do
+    if out=$(ctl health --json 2>/dev/null) &&
+      printf '%s' "$out" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-ready; then
+      HEALTH_JSON=$out
+      return 0
+    fi
+    sleep 2
+  done
+  ctl health >&2 || true
+  return 1
+}
+
+HEALTH_JSON=""
+report_health() {
+  printf '%s' "$HEALTH_JSON" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-summary
+}
+
+# ── 8. access, certificate, first admin ─────────────────────────────────────────────────────────────
+
+CONFIG_CHANGED=0
+assign_ports() { # sets CONFIG_CHANGED=1 when a port, the scheme or the public host changed
+  local args=(ports assign)
+  [[ -n "$BOOTH_PORT" ]] && args+=(--booth-port "$BOOTH_PORT")
+  [[ -n "$ADMIN_PORT" ]] && args+=(--admin-port "$ADMIN_PORT")
+  [[ -n "$SCHEME" ]] && args+=(--scheme "$SCHEME")
+  [[ -n "$PUBLIC_HOST" ]] && args+=(--public-host "$PUBLIC_HOST")
+  local before after
+  before=$(sha256sum "$PREFIX/etc/onvizit.toml")
+  ctl "${args[@]}" >>"$LOG" 2>"$LOG.err" || {
+    cat "$LOG.err" >&2
+    rm -f "$LOG.err"
+    die "$EXIT_PREFLIGHT" "no usable ports"
+  }
+  rm -f "$LOG.err"
+  after=$(sha256sum "$PREFIX/etc/onvizit.toml")
+  [[ "$before" == "$after" ]] || CONFIG_CHANGED=1
+}
+
+ensure_tls() {
+  if [[ -n "$TLS_CERT" ]]; then
+    local dir=$PREFIX/etc/tls
+    mkdir -p "$dir"
+    chmod 0700 "$dir"
+    if ! cmp -s "$TLS_CERT" "$dir/server.crt" || ! cmp -s "$TLS_KEY" "$dir/server.key"; then
+      install -m 0644 "$TLS_CERT" "$dir/server.crt"
+      install -m 0600 "$TLS_KEY" "$dir/server.key"
+      if is_root; then chown -R "$SERVICE_USER:" "$dir"; fi
+      say "    certificate: the one supplied (--tls-cert)"
+      CONFIG_CHANGED=1
+    fi
+    return 0
+  fi
+  local hosts=() address
+  while IFS= read -r address; do [[ -n "$address" ]] && hosts+=(--host "$address"); done < <(
+    "$PREFIX/current/venv/bin/python" -I -c 'from onvizit_ctl import access; print("\n".join(access.interface_addresses()))'
+  )
+  local out
+  out=$(helper current tls --config "$PREFIX/etc/onvizit.toml" "${hosts[@]}") ||
+    die "$EXIT_FAIL" "the certificate pair in etc/tls cannot be used (a half pair, or key and certificate differ)"
+  log_line "$out"
+  case "$out" in
+    *'"created"'*) say "    certificate: self-signed, made on this machine for its addresses (trust it once on each kiosk)" ;;
+    *'"reused"'*) say "    certificate: the existing one is kept" ;;
+  esac
+}
+
+first_admin() {
+  say ""
+  if [[ "$INTERACTIVE" != 1 ]]; then
+    say "First admin account (run once, in a terminal that is not recorded):"
+    say "    sudo onvizitctl admin create-first --username yonetici-1"
+    say "It prints a one-time password; the panel then asks for a new password and sets up the code app."
+    return 0
+  fi
+  local answer name=${FIRST_ADMIN:-yonetici-1}
+  ask answer "Create the first admin account now? (y/n)" y
+  if [[ "$answer" != [yYeE]* ]]; then
+    say "Later: sudo onvizitctl admin create-first --username yonetici-1"
+    return 0
+  fi
+  [[ -n "$FIRST_ADMIN" ]] || ask name "Work alias (not a person's name)" "$name"
+  # The one-time password goes to this terminal only: never to the log or to a captured output.
+  printf '\n' >/dev/tty
+  if ctl admin create-first --username "$name" >/dev/tty 2>&1; then
+    say "First admin $name created. Sign in on the admin panel link with the one-time password shown above."
+  else
+    say "No new account (one may exist already). Lost access: sudo onvizitctl admin reset --username <alias>"
+  fi
+}
+
+print_links() {
+  say ""
+  ctl access links --write >"$LOG.links" 2>>"$LOG" || die "$EXIT_FAIL" "the access links could not be written"
+  while IFS= read -r line; do say "$line"; done <"$LOG.links"
+  rm -f "$LOG.links"
+  if [[ "$(bundle_value CLIPS "$PREFIX/current/BUNDLE.env")" == 0 ]]; then
+    warn "this bundle carries no voice clips: the booth speaks through the text-to-speech service until clips are imported (docs/RUNBOOK-onprem.md)"
+  fi
+  say "Kiosk browser   : Chrome; the full command and certificate steps are in docs/ops/install.md"
+  say "Next            : sign in to the admin panel, enter the speech, appointment and model services and their"
+  say "                  keys (Ayarlar), then upload the department forms. Links are kept in $PREFIX/var/access-links.txt"
+}
+
+record_state() {
+  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\ntime=%s\n' \
+    "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    >"$PREFIX/var/install-state"
+}
+
+# ── modes ───────────────────────────────────────────────────────────────────────────────────────────
+
+do_install() {
+  local installed
+  installed=$(installed_version)
+  if [[ -n "$installed" && "$installed" != "$VERSION" ]]; then
+    die "$EXIT_USAGE" "version $installed is installed; run with --upgrade to switch to $VERSION"
+  fi
+  [[ -n "$installed" ]] || ask_database
+  preflight
+  ensure_service_user
+  [[ -n "$installed" ]] || remember_new "$PREFIX/current" "$PREFIX/etc" "$PREFIX/var" "$PREFIX/bin"
+  stage_release "$VERSION"
+  local changed=0
+  [[ -z "$installed" ]] && changed=1
+  switch_link current "$VERSION"
+  prepare_folders
+  render_bootstrap
+  keep_service_manager
+  if is_root; then chown "$SERVICE_USER:" "$PREFIX/etc/onvizit.toml"; fi
+  chmod 0600 "$PREFIX/etc/onvizit.toml"
+  if [[ -n "$installed" && -z "$DB_DSN$DB_ADMIN_DSN$DB_PASSWORD_FILE" ]]; then
+    helper_or_die "$VERSION" db-check --config "$PREFIX/etc/onvizit.toml" >/dev/null
+  else
+    setup_database "$VERSION"
+  fi
+  step "Keys and internal tokens (made here, never printed)"
+  local made
+  made=$(ctl keys init 2>>"$LOG") || die "$EXIT_FAIL" "the key files could not be created"
+  log_line "$made"
+  if [[ "$made" == *created* ]]; then say "    created: key-encryption key, signing key, internal tokens"; else say "    kept: the existing keys and tokens"; fi
+  step "Ports and certificate"
+  assign_ports
+  ensure_tls
+  [[ $CONFIG_CHANGED -eq 1 ]] && changed=1
+  migrate "$VERSION"
+  step "Knowledge check (signed packs, clips, prompts)"
+  logged ctl verify || die "$EXIT_FAIL" "the knowledge directory of this release does not verify (see the log)"
+  COMMITTED=1
+  link_command
+  start_services "$changed"
+  wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s"
+  report_health
+  record_state
+  print_links
+  first_admin
+}
+
+check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
+  local release=$1 tmp
+  tmp=$PREFIX/etc/.check-$release.toml
+  sed -e "s#\"current/#\"$release/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
+  if is_root; then chown "$SERVICE_USER:" "$tmp"; fi
+  if ! logged as_svc "$PREFIX/$release/venv/bin/onvizitctl" --config "$tmp" verify; then
+    rm -f "$tmp"
+    die "$EXIT_FAIL" "the knowledge directory of $release does not verify; nothing was switched"
+  fi
+  rm -f "$tmp"
+}
+
+backup_database() { # backup_database NAME: a pg_dump of the pod's database, when pg_dump is there
+  local file=$PREFIX/var/backups/$1.dump
+  if [[ $NO_BACKUP -eq 1 ]]; then warn "no database backup taken (--no-backup)"; return 0; fi
+  command -v pg_dump >/dev/null ||
+    die "$EXIT_DATABASE" "pg_dump is not installed: install the PostgreSQL client, or run with --no-backup after taking a backup yourself"
+  step "Database backup before the migrations"
+  as_svc "$PREFIX/current/venv/bin/python" -I -c '
+import subprocess, sys
+from urllib.parse import urlsplit
+from onvizit_ctl import config
+cfg = config.load(sys.argv[1])
+dsn = urlsplit(cfg.dsn)
+env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "PGPASSWORD": config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")}
+argv = ["pg_dump", "--format=custom", "--no-owner", "--file", sys.argv[2], "--host", dsn.hostname,
+        "--port", str(dsn.port or 5432), "--username", dsn.username, dsn.path.lstrip("/")]
+sys.exit(subprocess.call(argv, env=env))
+' "$PREFIX/etc/onvizit.toml" "$file" >>"$LOG" 2>&1 || die "$EXIT_DATABASE" "the database backup failed; nothing was changed"
+  say "    $file"
+}
+
+do_upgrade() {
+  local installed
+  installed=$(installed_version)
+  [[ -n "$installed" ]] || die "$EXIT_USAGE" "nothing is installed under $PREFIX; run without --upgrade"
+  if [[ "$installed" == "$VERSION" ]]; then
+    say "Version $VERSION is already the current one: checking it instead."
+    MODE=install
+    do_install
+    return
+  fi
+  preflight
+  stage_release "$VERSION"
+  check_release_config "$VERSION"
+  local revision head
+  revision=$(helper_or_die current db-revision --config "$PREFIX/etc/onvizit.toml" | sed -n 's/.*"revision": "\([^"]*\)".*/\1/p')
+  head=$(bundle_value SCHEMA_HEAD)
+  [[ "$revision" == "$head" ]] || backup_database "pre-$VERSION"
+  stop_services
+  keep_service_manager
+  step "Database tables for $VERSION"
+  local tmp=$PREFIX/etc/.check-$VERSION.toml
+  sed -e "s#\"current/#\"$VERSION/#" "$PREFIX/etc/onvizit.toml" >"$tmp"
+  if is_root; then chown "$SERVICE_USER:" "$tmp"; fi
+  if ! logged as_svc "$PREFIX/$VERSION/venv/bin/onvizitctl" --config "$tmp" migrate; then
+    rm -f "$tmp"
+    start_services 0
+    die "$EXIT_DATABASE" "the migrations of $VERSION failed; $installed was started again"
+  fi
+  rm -f "$tmp"
+  COMMITTED=1
+  switch_link previous "$installed"
+  switch_link current "$VERSION"
+  step "Switched: current is $VERSION, previous is $installed"
+  start_services 1
+  if ! wait_for_health; then
+    warn "$VERSION did not become ready: switching back to $installed"
+    switch_link current "$installed"
+    switch_link previous "$VERSION"
+    start_services 1
+    if [[ "$revision" != "$head" ]]; then
+      die "$EXIT_HEALTH" "$VERSION failed and its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump with pg_restore before relying on $installed"
+    fi
+    wait_for_health || die "$EXIT_HEALTH" "$installed did not come back either; see onvizitctl health"
+    die "$EXIT_HEALTH" "$VERSION did not become ready; $installed runs again"
+  fi
+  # Keep the current and the previous release; older ones go.
+  local entry
+  for entry in "$PREFIX"/*/; do
+    entry=$(basename "$entry")
+    [[ -L "$PREFIX/$entry" ]] && continue # current, previous
+    case "$entry" in "$VERSION" | "$installed" | etc | var | bin) ;; *) [[ -f "$PREFIX/$entry/.complete" ]] && rm -rf "${PREFIX:?}/$entry" ;; esac
+  done
+  report_health
+  record_state
+  print_links
+}
+
+do_rollback() {
+  local installed previous
+  installed=$(installed_version)
+  previous=$(previous_version)
+  [[ -n "$previous" && -f "$PREFIX/$previous/.complete" ]] || die "$EXIT_USAGE" "there is no previous version to go back to"
+  local revision head
+  revision=$(helper_or_die current db-revision --config "$PREFIX/etc/onvizit.toml" | sed -n 's/.*"revision": "\([^"]*\)".*/\1/p')
+  head=$(bundle_value SCHEMA_HEAD "$PREFIX/$previous/BUNDLE.env")
+  if [[ "$revision" != "$head" ]]; then
+    die "$EXIT_DATABASE" "the database was migrated past $previous ($revision, $previous needs $head): restore $PREFIX/var/backups/pre-$installed.dump with pg_restore first, then run --rollback again"
+  fi
+  step "Rolling back from $installed to $previous"
+  stop_services
+  keep_service_manager
+  COMMITTED=1
+  switch_link current "$previous"
+  switch_link previous "$installed"
+  start_services 1
+  wait_for_health || die "$EXIT_HEALTH" "$previous did not become ready; see onvizitctl health"
+  report_health
+  record_state
+  print_links
+}
+
+do_uninstall() {
+  [[ -d "$PREFIX" ]] || die "$EXIT_USAGE" "nothing is installed under $PREFIX"
+  local dsn
+  dsn=$(sed -n 's/^dsn = "\([^"]*\)".*/\1/p' "$PREFIX/etc/onvizit.toml" 2>/dev/null | head -n 1)
+  if [[ "$dsn" =~ ^postgres(ql)?://([^:/@]+)@[^/]+/([^/?]+)$ ]]; then
+    DB_USER=${BASH_REMATCH[2]}
+    DB_NAME=${BASH_REMATCH[3]}
+  fi
+  step "Stopping the services"
+  if [[ "$SERVICE_MANAGER" == systemd ]]; then
+    systemctl disable --now onvizit.target >>"$LOG" 2>&1 || true
+    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR/onvizit.target"
+    systemctl daemon-reload || true
+  elif [[ -x "$PREFIX/current/venv/bin/onvizitctl" ]]; then
+    stop_services
+  fi
+  step "Removing the programs"
+  local entry
+  for entry in "$PREFIX"/*/; do
+    entry=$(basename "$entry")
+    [[ -L "$PREFIX/$entry" ]] && continue # current, previous: removed below
+    [[ -f "$PREFIX/$entry/.complete" ]] && rm -rf "${PREFIX:?}/$entry"
+  done
+  rm -f "$PREFIX/current" "$PREFIX/previous" "$PREFIX/bin/onvizitctl"
+  rmdir "$PREFIX/bin" 2>/dev/null || true
+  if [[ -n "$BIN_DIR" && -L "$BIN_DIR/onvizitctl" ]]; then rm -f "$BIN_DIR/onvizitctl"; fi
+  if [[ $PURGE -ge 2 ]]; then
+    step "Purging keys, secrets, recordings and backups"
+    rm -rf "${PREFIX:?}"
+    say "    $PREFIX removed."
+  else
+    say "    kept: $PREFIX/etc (bootstrap file, keys, secrets) and $PREFIX/var (recordings, backups, logs)"
+  fi
+  say "The database and its tables are not touched. To remove them, as a database administrator:"
+  say "    DROP DATABASE $DB_NAME;  DROP ROLE $DB_USER;"
+  rm -f "$LOG"
+  LOG=""
+}
+
+main() {
+  parse_args "$@"
+  settle_defaults
+  trap on_exit EXIT
+  if [[ "$MODE" == uninstall ]]; then do_uninstall; return; fi
+  verify_bundle
+  local lock=${TMPDIR:-/tmp}/onvizit-install.lock
+  if command -v flock >/dev/null; then
+    exec 9>"$lock"
+    flock -n 9 || die "$EXIT_USAGE" "another install.sh is running"
+  fi
+  case "$MODE" in
+    install) do_install ;;
+    upgrade) do_upgrade ;;
+    rollback) do_rollback ;;
+  esac
+}
+
+main "$@"

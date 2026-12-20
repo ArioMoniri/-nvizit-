@@ -212,8 +212,13 @@ describe("one conversation page", () => {
 
 describe("the summary goes nowhere: it is only shown to the patient", () => {
   it("no booth copy says the summary is sent to a doctor or another system", () => {
-    const all = JSON.stringify(tr);
+    // The stage view's finish rows are the on-prem exception (owner decisions 76, 80: the pre-visit row is
+    // written for the doctor, and the owner signed "Anlattıklarınız doktorunuza iletildi."); the stage
+    // view is never shown in the cloud product, which keeps the chat view.
+    const { stage, ...cloud } = tr;
+    const all = JSON.stringify(cloud);
     expect(all).not.toMatch(/doktorunuza ilet|doktorunuz özetinizi|hekime ilet|özetiniz.*iletil/i);
+    expect(stage.done.sent).toBe("Anlattıklarınız doktorunuza iletildi.");
     expect(all).not.toMatch(/İmzala ve gönder/);
   });
 

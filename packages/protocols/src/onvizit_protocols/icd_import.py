@@ -79,6 +79,18 @@ SIDE_REVIEW = "owner approval of 2026-12-19 (clinician and pharmacist roles)"
 FILES = {"icd10": "icd10.tsv", "icd11": "icd11.tsv", "map_10_11": "map_10_11.tsv"}
 PARTS_FILE = "PARTS.json"  # what each part came from: read back by parts_of
 PAIRS_FILE = "map_pairs.tsv"  # every link of the map source, before the two lists narrow it
+#: Per-code marks an ICD-10 list may carry (the hospital's export): asks for a side, notifiable.
+MARKS_FILE = "icd10_marks.tsv"
+MARKS_COLUMNS = ("code", "needs_side", "notifiable")
+#: The map's own terms where its source states them (a department-forms export's catalogue).
+MAP_TERMS_FILE = "map_terms.tsv"
+MAP_TERMS_COLUMNS = ("icd10", "icd11", "equivalence", "department_scope")
+#: The JSON exports this importer reads: the hospital's ICD-10 list, and the ICD catalogue of a
+#: department-forms export (``ehr_forms.SCHEMA_VERSION``).
+EXPORT10 = "1.4-icd10-only"
+FORMS_EXPORT = "1.2"
+#: How an export writes "no side" (any other letter: the code asks for one).
+_NO_SIDE = frozenset({"", "N", "0", "FALSE", "HAYIR", "YOK", "NO"})
 KINDS = ("icd10", "icd11", "map")
 #: Who handed a list over. A role, never a person.
 SUPPLIER_ROLES = (
@@ -272,6 +284,69 @@ def rows_of(
     if not numbered:
         raise SourceError(f"{label}: empty")
     return numbered[0][1], numbered[1:]
+
+
+def _flag01(value: Any) -> str:
+    return "0" if str(value if value is not None else "").strip().upper() in _NO_SIDE else "1"
+
+
+def json_rows(data: bytes, name: str, kind: str) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """(header, [(row number, cells)]) of one list of a JSON export, in this importer's column names:
+    the ICD-10 list of the hospital's export (``schemaVersion`` :data:`EXPORT10`: code, name, side,
+    notifiable), or the ``icdCatalog`` of a department-forms export (its ICD-10 or ICD-11 codes, or
+    its ICD-10 to ICD-11 mappings with their equivalence and department scope). Nothing else of the
+    file is read: its origin and endpoints are dropped."""
+    label = Path(name.replace("\\", "/")).name or "file"
+    if len(data) > MAX_SOURCE_BYTES:
+        raise SourceError(f"{label}: larger than this importer reads")
+    try:
+        raw = json.loads(data.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        raise SourceError(f"{label}: not a JSON file") from None
+    version = raw.get("schemaVersion") if isinstance(raw, dict) else None
+    catalogue = raw.get("icdCatalog") if isinstance(raw, dict) else None
+    rows: list[list[str]] = []
+    if version == EXPORT10 and kind == "icd10" and isinstance(raw.get("icd10"), dict):
+        header = ["code", "title_tr", "needs_side", "notifiable"]
+        for entry in raw["icd10"].values():
+            if isinstance(entry, dict):
+                rows.append(
+                    [str(entry.get("code") or ""), str(entry.get("name") or ""), _flag01(entry.get("side")),
+                     _flag01(entry.get("notifiable"))]
+                )  # fmt: skip
+    elif version == FORMS_EXPORT and isinstance(catalogue, dict) and kind in ("icd10", "icd11"):
+        codes = (catalogue.get(kind) or {}).get("codes") if isinstance(catalogue.get(kind), dict) else None
+        if not isinstance(codes, dict):
+            raise SourceError(f"{label}: the ICD catalogue holds no {kind} codes")
+        header = ["code", "title_tr", "billable"] if kind == "icd10" else ["code", "title_en", "uri"]
+        for entry in codes.values():
+            if isinstance(entry, dict):
+                third = entry.get("billable") if kind == "icd10" else entry.get("foundationUri")
+                rows.append([str(entry.get("code") or ""), str(entry.get("title") or ""), str(third or "")])
+    elif version == FORMS_EXPORT and isinstance(catalogue, dict) and kind == "map":
+        header = list(MAP_TERMS_COLUMNS)
+        for entry in catalogue.get("mappings") or []:
+            if not isinstance(entry, dict) or (entry.get("sourceSystem"), entry.get("targetSystem")) != (
+                "ICD-10",
+                "ICD-11",
+            ):
+                continue
+            scope = entry.get("departmentScope") if isinstance(entry.get("departmentScope"), list) else []
+            rows.append(
+                [str(entry.get("sourceCode") or ""), str(entry.get("targetCode") or ""),
+                 str(entry.get("equivalence") or ""), ",".join(str(code) for code in scope)]
+            )  # fmt: skip
+    else:
+        raise SourceError(f"{label}: not an export this importer reads for {kind}")
+    if len(rows) > MAX_ROWS:
+        raise SourceError(f"{label}: more rows than this importer reads")
+    if not rows:
+        raise SourceError(f"{label}: empty")
+    return header, [(n, [cell.strip() for cell in cells]) for n, cells in enumerate(rows, start=2)]
+
+
+def _is_json(name: str) -> bool:
+    return Path(name.replace("\\", "/")).suffix.lower() == ".json"
 
 
 def read_rows(
@@ -900,11 +975,25 @@ def icd10_part(
     statement: Statement,
     encoding: str = "utf-8-sig",
 ) -> Part:
-    """An ICD-10 list (xlsx, csv or tsv in any layout; ``columns`` names its code and title columns)."""
+    """An ICD-10 list (xlsx, csv or tsv in any layout; ``columns`` names its code and title columns), or
+    a JSON export (:func:`json_rows`; its columns are known). An export's side and notifiable marks
+    travel with the list (:data:`MARKS_FILE`): a code marked with a side asks for one."""
     statement, edition = statement.checked(), _edition(edition)
-    header, rows = rows_of(data, name, encoding=encoding)
+    marks: dict[str, bytes] = {}
+    if _is_json(name):
+        header, rows = json_rows(data, name, "icd10")
+        columns = {"code": "code", "title_tr": "title_tr"}
+        if "needs_side" in header:
+            kept = {}
+            for _, cells in rows:
+                code = icd_tables.normalise("icd10", cells[0])
+                if code is not None:
+                    kept[code] = [code, cells[2], cells[3]]
+            marks[MARKS_FILE] = _tsv(MARKS_COLUMNS, (kept[c] for c in sorted(kept))).encode()
+    else:
+        header, rows = rows_of(data, name, encoding=encoding)
     listed, counts = _icd10_rows(header, rows, Path(name).name, columns_of(columns))
-    return Part("icd10", listed, statement, edition, _counts(counts), hashlib.sha256(data).hexdigest())
+    return Part("icd10", listed, statement, edition, _counts(counts), hashlib.sha256(data).hexdigest(), marks)
 
 
 def icd11_part(
@@ -921,7 +1010,12 @@ def icd11_part(
     statement = statement.checked()
     names = columns_of(columns) if columns else {}
     label = Path(name).name
-    if names:
+    if _is_json(name):
+        header, rows = json_rows(data, name, "icd11")
+        listed, counts = _icd11_plain(
+            header, rows, label, {"code": "code", "title_en": "title_en", "uri": "uri"}
+        )
+    elif names:
         header, rows = rows_of(data, name, encoding=encoding)
         listed, counts = _icd11_plain(header, rows, label, names)
     else:
@@ -946,9 +1040,15 @@ def map_part(
     with ``columns``, a list with one ICD-10 and one ICD-11 column."""
     statement = statement.checked()
     names = columns_of(columns) if columns else None
-    header, rows = rows_of(data, name, member="" if names else MAP_MEMBER, encoding=encoding)
+    terms: dict[str, bytes] = {}
+    if _is_json(name):
+        header, rows = json_rows(data, name, "map")
+        names = {"icd10": "icd10", "icd11": "icd11"}
+        terms[MAP_TERMS_FILE] = _tsv(MAP_TERMS_COLUMNS, (cells for _, cells in rows)).encode()
+    else:
+        header, rows = rows_of(data, name, member="" if names else MAP_MEMBER, encoding=encoding)
     pairs, counts = _pairs(header, rows, Path(name).name, names)
-    return Part("map", pairs, statement, "", counts, hashlib.sha256(data).hexdigest())
+    return Part("map", pairs, statement, "", counts, hashlib.sha256(data).hexdigest(), terms)
 
 
 def who_map_statement() -> Statement:
@@ -1036,7 +1136,11 @@ def compose(
                 left["icd11_not_in_list"] += 1
             else:
                 kept.append([code10, code11])
-    side10 = {code for code in codes10 if code[:3] in side}
+    marked = set()
+    if icd10 is not None and MARKS_FILE in icd10.extra:
+        listed_marks = _listed(icd10.extra[MARKS_FILE].decode(), MARKS_COLUMNS, MARKS_FILE)
+        marked = {row["code"] for row in listed_marks if row["needs_side"] == "1"}
+    side10 = {code for code in codes10 if code[:3] in side or code in marked}
     side11 = side_by_map(kept or [], side10, codes11)
     unreviewed = bool(side10 or side11) and not side_review.strip()
     synthetic = unreviewed or (permission is not None and not permission.strip())
@@ -1081,6 +1185,8 @@ def compose(
     attached: dict[str, bytes] = {
         URI_FILE: _tsv(URI_COLUMNS, ([row["code"], row["uri"]] for row in list11)).encode(),
         **icd11.extra,
+        **(icd10.extra if icd10 is not None else {}),
+        **(links.extra if links is not None else {}),
     }
     if links is not None:
         attached[PAIRS_FILE] = _tsv(MAP_COLUMNS, links.rows).encode()

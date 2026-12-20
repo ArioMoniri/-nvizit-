@@ -54,6 +54,11 @@ Sets `__Host-onvizit_booth` (Secure, HttpOnly, SameSite=Strict, Path=/). Every `
 requires that cookie for that session; it is destroyed by `GET /done`, by withdrawing `health_data_processing`,
 or after 10 min without a request (`401 session_idle`).
 
+On the pod (on-prem profile) the same path also takes a lookup ticket instead (`lookup_id`, `choice_id`,
+`confirmed`): the session of flow 2, bound to one pre-visit row, with no staff token. That body, its answer and the
+story routes `GET /sessions/{id}/story` and `POST /sessions/{id}/story/decision` are defined in
+[`onprem-v1.md`](onprem-v1.md) sections 5.4 and 10.6. In the cloud profile a ticket body is refused (`422`).
+
 ### `POST /booth/sessions/{id}/resume`
 Staff (same auth as above) re-issues the booth cookie for an unsigned session within 7 days of its start
 (`410 resume_window_closed` otherwise). → `SessionState`
@@ -69,7 +74,7 @@ reaches inference from an API process. Answers the current readiness (below).
 ```json
 {
   "session_id": "uuid",
-  "screen": "consent|department|narrative|confirm|question|red_core|red|summary|readback|research|done",
+  "screen": "consent|department|narrative|confirm|question|red_core|red|summary|readback|story|research|done",
   "department": { "code": "kardiyoloji", "name_tr": "Kardiyoloji" } ,
   "booked_department": { "code": "...", "name_tr": "..." },
   "progress": { "answered": 7, "estimated_total": 18, "fraction": 0.39 },
@@ -237,6 +242,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
   "told": [StaffEntry],
   "core": [StaffEntry], "core_status": "asking|done|patient_stop|staff_arrived|time_limit|null",
   "doctor_completes": [StaffEntry],
+  "told_lines": [ { "item_ids": ["string"], "said_tr": "string", "core": true, "text_tr": "string" } ],
   "narrative_alert": [ StaffAlert ],
   "story_red_flags": [ StaffAlert ],
   "priority": "high|null",
@@ -281,6 +287,11 @@ when the session never entered the core.
 examination-page items the booth never asks (DSL `doctor_completes`; a module item only when its module is
 open), each with its answer if one exists (a value the patient volunteers in the story or a reply is kept
 and confirmed at the end check, never asked), else `value_tr` "Doktor tamamlar" and `status: "doctor_completes"`.
+`told_lines` (sim review r24 F4; absent on older servers): on a RED, what a RED-core reply told beside its
+answer and the patient has not confirmed, one line per reply sentence with the patient's words: `text_tr`
+"Hasta anlattı (doğrulanmadı): Baş ağrısı; Ağrının yeri: “…”". Empty otherwise. No rule reads it: the staff
+lines and triage read confirmed answers only. The staff RED text (`red.staff_text_tr`) puts the core's closing
+reply ("Hastanın eklediği: “…”", word for word) and these lines right after the fired rule's items.
 `StaffEntry`: `{ "item_id", "label_tr", "value_tr", "status": "answered|unknown|skipped|told_unconfirmed" }`
 from the staff summary (Turkish labels and values). `trigger`: the RED rule that fired and the items its
 condition reads (null unless RED). `complaint` is the normalised `chief_complaint` (vault refs resolved),
@@ -1014,6 +1025,74 @@ question screen (labels come from the patient-web `siteAsk` strings). Writes `fa
 ### `POST /sessions/{id}/mode`
 `{ "mode": "voice|typed" }` → `SessionState`
 
+### Who answers in a paediatric visit (RB-47, owner decision 75)
+Off unless the runtime setting `child.mode_enabled` is on (default off in every profile) and the session's pack is
+a child pack (pack metadata: its signed age item stops below 18; today `pediatri`). Otherwise the three state
+fields below are `null`, the endpoints answer `404 answerer_not_applicable`, and nothing of a session changes.
+
+`SessionState` gains:
+```json
+{ "answerer": { "value": "parent|child|null", "required": false, "options": ["parent", "child"],
+                "age_band": "unknown|none|playful|teen", "age_source": "appointment|answer|null", "can_switch": true },
+  "presentation": { "child_mode": "off|playful|teen", "audience": "patient|parent|child", "voice_rate": 1.0,
+                    "celebrate": true, "celebration_level": "off|subtle|full|null", "cheer_expression": "clap|null",
+                    "narrative_prompt_tr": "string|null", "narrative_help_tr": "string|null" },
+  "parent_check": { "required": false, "item_ids": ["allergies"] } }
+```
+and, while an answerer is set, `question.audience` (`parent|child`) and `question.decoration`
+(`{ "topic", "emoji", "reward": "star|none", "mascot_expression": "smile|calm|care" }` or `null`).
+`presentation.celebration_level` is `full` when playful, `subtle` for a teen and `off` once a red-flag fact was
+told; a stored `celebrations.level: "off"` (the adult stage layer's setting, read defensively) turns it off too.
+`cheer_expression: "clap"` (the child cheer clip) only when playful at `full`; both `null` outside child mode. What a view
+renders from these is in `docs/design/child-mode.md`.
+
+- **Choice.** `answerer.required` is true on `narrative` before the first turn while a child may answer; until
+  then `POST /narrative` answers `409 answerer_required`. The child option needs an age at or above
+  `child.min_age` (or no age known yet), a Turkish session and an approved child wording
+  (`content/overlays/answerer_wording_tr.yaml`, `approved: true` with a sign-off record and the entry's words
+  still hashing to its `approved_sha256`; signed in Turkish, clinician, 2026-12-19). When only the parent may
+  answer there is no choice: the first `POST /narrative` records `answerer_set { answerer: "parent", reason: "auto" }`.
+- **Age.** From the appointment when the session was bound to one (below), else the confirmed answer to
+  `age_years`. Bands: under `child.min_age` `none`; up to `child.playful_max_age` `playful`; above `teen`; no age
+  yet `unknown`, shown restrained (`child_mode: "teen"`).
+- **Wording.** One seam, `onvizit_protocols.answerer.select_wording`: parent → the parent wording, else the
+  signed relative's wording (`text_proxy_tr`), else the signed text; child → the child wording, else the signed
+  text; one source per question (a child wording brings its own help and option labels). A clarify text or a
+  signed variant stays signed. Item ids, option codes, rules, thresholds and order are the same for every
+  answerer (property test `test_p16_answerer_blind.py`). `clip_sha256` is the hash of the wording asked, so a
+  wording with no rendered clip has `clip_url: null` and is spoken live.
+- **RED.** On `red_core` and `red`: `child_mode: "off"`, `audience: "parent"`, `celebrate: false`, no decoration;
+  the core questions are adult wording addressed to the parent, never the child wording.
+- **Record.** Every change is an engine event `answerer_set { answerer, reason: "start|menu|parent_check|auto" }`
+  (replayed; wording only). An answer recorded while an answerer is set keeps `by: "parent|child"`.
+
+#### `POST /sessions/{id}/answerer`
+`{ "answerer": "parent|child", "reason": "start|menu|parent_check" }` → `SessionState`. Screens `narrative`,
+`confirm`, `question`, `summary` (else `409 invalid_screen`); `422 answerer_not_offered` for an option the state
+does not list; the same choice again changes nothing.
+
+#### `POST /sessions/{id}/answerer/appointment`
+`{ "lookup_id": "uuid", "choice_id": "c1" }` → `SessionState`. The age of the appointment the patient confirmed is
+read on the server from this kiosk's lookup ticket and kept as the API-only event
+`appointment_bound { age_years, source: "appointment" }`; the client sends no age (`422` for any other field).
+`404` for a ticket that is gone or another kiosk's.
+
+#### `POST /sessions/{id}/parent-check`
+No body → `SessionState`. With `child.confirm_with_parent` (default on), `parent_check.item_ids` lists the child's
+red-flag (and RED-rule input), medicine and allergy answers that no parent has confirmed or corrected;
+`parent_check.required` is true on `summary`, where `POST /summary/approve` answers `409 parent_check_required`.
+A correction goes through `POST /summary/edits` (the corrected answer is the parent's and leaves the list); this
+call confirms the rest as it stands: `answerer_set { parent, parent_check }` when the child was answering, and the
+API-only event `parent_check_confirmed { item_ids, by: "parent" }`.
+
+#### Staff view
+`StaffSummary` gains `answerer`, `answerer_log`, `child_reported` (`[{ item_id, label_tr, confirmed_by_parent }]`)
+and `child_reported_tr` ("Çocuk bildirdi: …. Çocuk bildirdi, ebeveyn onayladı: …."). A child's answer to a
+red-flag item or RED-rule input, a medicine, allergy or dose item, or a numeric item has `reported_by: "child"`
+and its `value_tr` ends "(çocuk bildirdi)" or "(çocuk bildirdi, ebeveyn onayladı)". The fact sheet of the doctor
+note marks the same facts `reported_by: "child"` and the stored note carries `child_reported { fact_ids, text }`.
+The patient's own summary and signed document carry no mark. The two staff labels are draft wording.
+
 ### `GET /sessions/{id}/summary` → `PatientSummary`
 Screens `confirm`, `summary`, `readback`, `research` and `done` only; before them `409 invalid_screen` (sim
 review r11, C3: before the end check the triage level is only the engine's default GREEN and its closing line
@@ -1471,6 +1550,10 @@ pack revision 11). No applicable plan, or no
     `415 unsupported_media_type`, `413 payload_too_large`, `422 empty_audio`, `503 voice_anonymiser_unavailable`
     (no ElevenLabs key), `502 voice_anonymiser_failed` (upstream error/timeout). MEDLOG lane `voice_anonymise`
     with model id and byte sizes only (`input_ref`/`output_ref` = `bytes:<n>`); audio is never logged or kept.
+    With `ONVIZIT_VOICE_ANONYMISE_BACKEND=local` (the on-prem default, RB-37) the lane makes no outbound call: it
+    takes `audio/wav` only (16 kHz mono 16-bit PCM) and answers `200` `audio/wav` of the same length, every frequency
+    moved by `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (−12..12, default −4); any other type is `415`, a WAV it cannot
+    read `502 voice_anonymiser_failed`; MEDLOG model id `local_transform`.
 - `GET /internal/models` (served by api to caller `inference`, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
 - `POST /internal/medlog` (served by api to caller `inference`, `Authorization: Bearer <inference token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
   — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`

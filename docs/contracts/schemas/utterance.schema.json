@@ -83,6 +83,13 @@
         "previous_context",
         "settings"
       ]
+    },
+    "audience": {
+      "enum": [
+        "patient",
+        "parent",
+        "child"
+      ]
     }
   },
   "required": [

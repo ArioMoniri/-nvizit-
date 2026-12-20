@@ -8,6 +8,7 @@ the key, the old and the new value (host only for an address) and who made it; n
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -144,3 +145,25 @@ async def put(
     )
     await db.flush()
     return Snapshot(version, {**current.values, key: value}, tuple(sorted({*current.changed, key})))
+
+
+LIVE_TTL_S = 15.0
+
+
+class LiveValues:
+    """The settings as this process reads them for a switch it applies itself (research capture), at
+    most :data:`LIVE_TTL_S` seconds old."""
+
+    def __init__(self, sessionmaker: Any, clock: Any = None) -> None:
+        self._sessionmaker = sessionmaker
+        self._clock = clock or time.monotonic
+        self._values: dict[str, Any] | None = None
+        self._at = 0.0
+
+    async def get(self) -> dict[str, Any]:
+        now = self._clock()
+        if self._values is None or now - self._at >= LIVE_TTL_S:
+            async with self._sessionmaker() as db:
+                self._values = (await snapshot(db)).values
+            self._at = now
+        return self._values

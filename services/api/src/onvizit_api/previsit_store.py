@@ -72,9 +72,11 @@ __all__ = [
     "WriteResult",
     "apply_retention",
     "canonical_json",
+    "check",
     "checkpoint_head",
     "create_or_bind",
     "erase_person",
+    "find_for_appointment",
     "find_for_day",
     "history",
     "read",
@@ -165,6 +167,8 @@ class RowSummary:
     written_at: datetime | None
     parts: tuple[str, ...]
     has_context: bool
+    #: The session bound to the row, if any. For the booth's own use; never sent to a screen.
+    session_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -418,9 +422,16 @@ async def find_for_day(db: AsyncSession, tc: str, on: date) -> list[RowSummary]:
             written_at=r.written_at,
             parts=_filled_parts(r.content_json),
             has_context=_has_context(r.previous_context),
+            session_id=r.session_id,
         )
         for r in rows
     ]
+
+
+async def find_for_appointment(db: AsyncSession, tc: str, appointment_id: str, on: date) -> RowSummary | None:
+    """The row of one appointment of that person on that day, or None: what a session is about to be
+    bound to, with the session that holds it now."""
+    return next((r for r in await find_for_day(db, tc, on) if r.appointment_id == appointment_id), None)
 
 
 async def create_or_bind(
@@ -681,6 +692,23 @@ def _check_row(row: PrevisitRecord, revisions: list[PrevisitRevision]) -> str | 
     if any(r.red for r in revisions) and not row.red:
         return f"{last.revision}:red"
     return None
+
+
+async def check(db: AsyncSession, previsit_id: uuid.UUID) -> str | None:
+    """:func:`verify` for one row (the admin panel's check of what was written): the first thing wrong
+    with the row and its history as ``<revision>:<what>``, or None. Codes only, never a value."""
+    row = await _load(db, previsit_id)
+    revisions = list(
+        (
+            await db.execute(
+                select(PrevisitRevision)
+                .where(PrevisitRevision.previsit_id == previsit_id)
+                .order_by(PrevisitRevision.revision)
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+    )
+    return _check_row(row, revisions)
 
 
 async def verify(db: AsyncSession) -> ChainReport:

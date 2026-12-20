@@ -178,8 +178,9 @@ def check_database(cfg: Bootstrap, password: str, timeout: float) -> Check:
 
 
 #: Every table of ours, and apart from them the pre-visit tables: erasing one person
-#: (``onvizit-admin previsit erase``) needs the owner's rights on those.
-_OWNER_SQL = """
+#: (``onvizit-admin previsit erase``) needs the owner's rights on those. The installer's database steps
+#: (scripts/bundle/install_helper.py) count with the same query.
+OWNER_SQL = """
 SELECT count(*) AS tables,
        count(*) FILTER (WHERE tableowner <> current_user) AS not_owned,
        count(*) FILTER (WHERE tablename LIKE 'previsit\\_%') AS previsit,
@@ -202,7 +203,7 @@ def check_table_owner(cfg: Bootstrap, password: str, timeout: float) -> Check:
     async def counts() -> Any:
         connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
         try:
-            return await connection.fetchrow(_OWNER_SQL, timeout=timeout)
+            return await connection.fetchrow(OWNER_SQL, timeout=timeout)
         finally:
             await connection.close()
 

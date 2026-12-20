@@ -13,6 +13,10 @@
     onvizitctl health [--json]           exit 0 unless a required check fails
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
+    onvizitctl acceptance --identities F the go-live check: health, both panels, a scripted interview per
+                                         department through the booth, the written rows; a pass/fail table
+    onvizitctl ports assign              free ports for the two panels and the two inner processes
+    onvizitctl access links [--write]    the two access links (and the kiosk command line)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool)
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
@@ -34,7 +38,19 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from onvizit_ctl import config, health, keys, libc, processes, supervisor, systemd, verify
+from onvizit_ctl import (
+    acceptance,
+    access,
+    config,
+    health,
+    keys,
+    libc,
+    ports,
+    processes,
+    supervisor,
+    systemd,
+    verify,
+)
 from onvizit_ctl.config import Bootstrap, ConfigError
 
 DEFAULT_CONFIG = "etc/onvizit.toml"
@@ -67,6 +83,15 @@ def _warn(text: str) -> None:
 
 def _user_units() -> bool:
     return os.geteuid() != 0
+
+
+def _run_by_systemd(cfg: Bootstrap) -> bool:
+    """Whether this pod's processes are systemd units, so that systemd knows about a stack with no
+    supervisor. The installer's choice wins over what the machine offers: a pod installed for the
+    built-in supervisor on a machine booted by systemd has no units to ask about."""
+    if cfg.service_manager == "auto":
+        return systemd.available()
+    return cfg.service_manager == "systemd"
 
 
 # ── commands ─────────────────────────────────────────────────────────────────────────────────────────
@@ -139,7 +164,7 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     state = supervisor.status(cfg.run_dir)
     if state is None:
-        if systemd.available():
+        if _run_by_systemd(cfg):
             return subprocess.call(systemd.status_command(user_units=_user_units()))  # noqa: S603
         _say("not running (no supervisor holds the run folder)")
         return 3
@@ -157,7 +182,7 @@ def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
 def cmd_stop(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     if supervisor.request_stop(cfg.run_dir):
         return 0
-    if systemd.available():
+    if _run_by_systemd(cfg):
         return subprocess.call(systemd.stop_command(user_units=_user_units()))  # noqa: S603
     _warn("not running")
     return 3
@@ -169,7 +194,7 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
     )
     if supervisor.request_restart(cfg.run_dir, names):
         return 0
-    if systemd.available():
+    if _run_by_systemd(cfg):
         return subprocess.call(systemd.restart_command(args.process, user_units=_user_units()))  # noqa: S603
     _warn("not running: there is no supervisor and no systemd to ask")
     return 3
@@ -229,6 +254,18 @@ def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
         for part in parts:
             _say(f"  {part['status']} {part['name']} {part['code']}")
     return 1 if status == "fail" else 0
+
+
+def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """RB-40: the pod's go-live check as one pass/fail table (see :mod:`onvizit_ctl.acceptance`)."""
+    try:
+        identities = acceptance.load_identities(args.identities) if args.identities else {}
+    except (OSError, ValueError) as exc:
+        _warn(f"acceptance: {exc}")
+        return 2
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    check = acceptance.api_row_check(lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a], env)
+    return acceptance.main_output(acceptance.run(cfg, identities, check))
 
 
 def _api_tool(cfg: Bootstrap, argv: list[str]) -> int:
@@ -351,6 +388,29 @@ def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ports(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    forced = {name: port for name, port in (("booth", args.booth_port), ("admin", args.admin_port)) if port}
+    assignment = ports.assign(cfg, forced)
+    ports.write(cfg, assignment, scheme=args.scheme or "", public_host=args.public_host or "")
+    for name, port in assignment.ports.items():
+        moved = (
+            "  (moved: the previous port is held by another program)" if name in assignment.changed else ""
+        )
+        _say(f"  {name:<10} {port}{moved}")
+    return 0
+
+
+def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    addresses = access.hosts(cfg)
+    if args.write:
+        access.write(cfg, addresses)
+    if args.json:
+        _say(json.dumps(access.document(cfg, addresses[0]), indent=1))
+    else:
+        sys.stdout.write(access.text(cfg, addresses))
+    return 0
+
+
 def cmd_knowledge_manifest(args: argparse.Namespace) -> int:
     doc = verify.write_manifest(args.dir, pack_revision=args.pack_revision, requires_app=args.requires_app)
     _say(doc["knowledge_hash"])
@@ -383,6 +443,8 @@ def build_parser() -> argparse.ArgumentParser:
     add("health", cmd_health, "the health report").add_argument("--json", action="store_true")
     add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
     add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
+    p = add("acceptance", cmd_acceptance, "the go-live check: a pass/fail table")
+    p.add_argument("--identities", type=Path, help='JSON outside the bundle: {"<label>": {"tc": "..."}}')
     add("migrate", cmd_migrate, "apply the database migrations")
 
     p = add("admin", cmd_admin, "local admin accounts")
@@ -413,6 +475,17 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("preflight", help="the machine's C library against the installed wheels")
     p.add_argument("--json", action="store_true")
     p.set_defaults(handler=None)
+
+    p = add("ports", cmd_ports, "pick free ports and write them to the bootstrap file")
+    p.add_argument("action", choices=["assign"])
+    p.add_argument("--booth-port", type=int, help="force this port for the patient booth")
+    p.add_argument("--admin-port", type=int, help="force this port for the admin panel")
+    p.add_argument("--scheme", choices=config.SCHEMES, help="https (default) or http")
+    p.add_argument("--public-host", help="the address shown in the links (default: every interface)")
+    p = add("access", cmd_access, "the two access links")
+    p.add_argument("action", choices=["links"])
+    p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")
+    p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
     p.add_argument("action", choices=["manifest"])

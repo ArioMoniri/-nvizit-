@@ -440,6 +440,93 @@
       "minimum": 0,
       "maximum": 1,
       "default": 0.15
+    },
+    "media.voice.provider": {
+      "enum": [
+        "auto",
+        "cloud",
+        "on_prem",
+        "off"
+      ],
+      "default": "auto"
+    },
+    "media.video.provider": {
+      "enum": [
+        "auto",
+        "cloud",
+        "on_prem",
+        "off"
+      ],
+      "default": "auto"
+    },
+    "media.video.cloud_model": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^([a-z0-9][a-z0-9._/-]*)?$",
+      "default": ""
+    },
+    "media.daily_cap.voice_chars": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 5000
+    },
+    "media.daily_cap.video_items": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 20
+    },
+    "followup.blocked_items": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "string",
+        "maxLength": 129,
+        "pattern": "^[a-z][a-z0-9_]{0,63}/[a-z][a-z0-9_]{0,63}$"
+      },
+      "default": []
+    },
+    "child.mode_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "child.min_age": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 12,
+      "default": 6
+    },
+    "child.playful_max_age": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 17,
+      "default": 12
+    },
+    "child.confirm_with_parent": {
+      "type": "boolean",
+      "default": true
+    },
+    "child.voice_rate": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "default": 1.0
+    },
+    "ui.mode": {
+      "enum": [
+        "stage",
+        "chat"
+      ],
+      "default": "stage"
+    },
+    "celebrations.level": {
+      "enum": [
+        "off",
+        "subtle",
+        "full"
+      ],
+      "default": "subtle"
     }
   },
   "additionalProperties": false

@@ -2,9 +2,12 @@
 ``previsit_record`` and ``previsit_revision`` (migration 0008), so an operator can check it without SQL.
 
 Nothing here writes to those tables, and nothing here exports: the owner's service reads the rows with
-SQL. The list shows no identity beyond the last two digits of the TC number and the initials; the full
-TC and name are given for one row at a time, on request, a limited number of times. Every list, open and
-reveal is one admin audit row (who, with which roles, which row, which action) and never any content.
+SQL. An opened row carries ``checks``: what the write path checks before a write (the history chain, the
+form JSON against its signed map, the page's content hash, red and the approval against the columns, the
+ICD block), run again on what is stored now, as codes and field paths only. The list shows no identity
+beyond the last two digits of the TC number and the initials; the full TC and name are given for one row at
+a time, on request, a limited number of times. Every list, open, revision and reveal is one admin audit
+row (who, with which roles, which row, which action) and never any content.
 Nothing from a row is logged or counted in a metric.
 
 The content is read defensively: a row written by an older or newer booth may lack a block (the ICD
@@ -14,22 +17,24 @@ suggestions arrive with a later change), and a missing block is shown as missing
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols import previsit
+from onvizit_protocols.form_map import FieldMap, FieldMapError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit
+from onvizit_api import audit, previsit_output
 from onvizit_api import previsit_store as store
 from onvizit_api.auth import Principal
-from onvizit_api.canonical import iso, utcnow
+from onvizit_api.canonical import canonical_json, iso, sha256_hex, utcnow
 from onvizit_api.models import PrevisitRecord, PrevisitRevision
 
-#: Who may see the rows.
-VIEWERS = ("platform_operator", "records_viewer")
+#: Who may see the rows: the pod's operator, the records viewer and the auditor (the rows hold health data).
+VIEWERS = ("platform_operator", "records_viewer", "auditor")
 STATUSES = ("empty", "in_progress", "filled")
 PAGE_DEFAULT, PAGE_MAX = 25, 100
 #: Identity reveals one account may make in a window.
@@ -57,6 +62,8 @@ ONVIZIT_BLOCKS = (
     "written_at",
     "pack",
     "language",
+    "important",
+    "filler",
 )
 
 
@@ -112,8 +119,11 @@ def icd_present(content: Any) -> bool:
     block = icd_block(content)
     if block is not None and isinstance(block.get("items"), list) and block["items"]:
         return True
-    rows = _dict(_dict(content).get("diagnosisPopup_TaniEkle")).get("rows")
-    return isinstance(rows, list) and bool(rows)
+    # The general form's popup rows, or a department form's diagnosis list (its ``entries``).
+    found = _dict(content)
+    rows = _dict(found.get("diagnosisPopup_TaniEkle")).get("rows")
+    listed = [_dict(v).get("entries") for v in found.values() if isinstance(v, dict) and "entries" in v]
+    return (isinstance(rows, list) and bool(rows)) or any(isinstance(e, list) and e for e in listed)
 
 
 def red_rule_ids(content: Any) -> list[str]:
@@ -127,16 +137,28 @@ def red_rule_ids(content: Any) -> list[str]:
     return found
 
 
-def structure(content: Any) -> dict[str, Any] | None:
-    """Which parts of the content document are there. Not a full schema check: names of missing parts
-    only, never a value."""
+def structure(content: Any, field_map: FieldMap | None = None) -> dict[str, Any] | None:
+    """Which parts of the content document are there: the general form's (:data:`CONTENT_PARTS`), or
+    those of the map the content names when it is known (a department's form). Not a full schema
+    check: names of missing parts only, never a value."""
     if not isinstance(content, dict):
         return None
-    missing = [p for p in CONTENT_PARTS if p not in content]
+    parts = (
+        CONTENT_PARTS
+        if field_map is None
+        else (
+            "schema",
+            "form_map_version",
+            *(p.id for p in field_map.parts),
+            field_map.diagnosis.part,
+            "_onvizit",
+        )
+    )
+    missing = [p for p in parts if p not in content]
     block = content.get("_onvizit")
     if isinstance(block, dict):
         missing += [f"_onvizit.{b}" for b in ONVIZIT_BLOCKS if b not in block]
-    unknown = sorted(str(k)[:64] for k in content if k not in CONTENT_PARTS)
+    unknown = sorted(str(k)[:64] for k in content if k not in parts)
     return {"complete": not missing and not unknown, "missing": missing, "unknown": unknown[:10]}
 
 
@@ -210,6 +232,7 @@ async def list_rows(
     db: AsyncSession,
     who: Principal,
     *,
+    day: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     department: str | None = None,
@@ -219,6 +242,11 @@ async def list_rows(
     offset: int = 0,
 ) -> dict[str, Any]:
     first, last = _day(date_from), _day(date_to)
+    one_day = _day(day)
+    if one_day is not None:
+        if (first and first != one_day) or (last and last != one_day):
+            raise bad_filter()
+        first = last = one_day
     if status not in (None, "", *STATUSES) or (first and last and first > last):
         raise bad_filter()
     if not 1 <= limit <= PAGE_MAX or not 0 <= offset <= 1_000_000:
@@ -280,9 +308,68 @@ async def _row(db: AsyncSession, record_id: str) -> PrevisitRecord:
     return row
 
 
-async def open_row(db: AsyncSession, who: Principal, record_id: str) -> dict[str, Any]:
-    """The head of one row (its latest revision) and the list of its revisions, without their content."""
+def _map_of(content: Any, field_map: Callable[[str], FieldMap | None]) -> FieldMap | None:
+    try:
+        return field_map(str(_dict(content).get("form_map_version") or ""))
+    except (KeyError, FieldMapError, OSError):
+        return None
+
+
+def _check(name: str, problems: list[str]) -> dict[str, Any]:
+    return {"check": name, "ok": not problems, "problems": problems}
+
+
+def checks(
+    row: PrevisitRecord, chain: str | None, field_map: Callable[[str], FieldMap | None]
+) -> list[dict[str, Any]]:
+    """What the write path checks, run again on what is stored now. Codes and field paths only, never a
+    value. An empty, in-progress or erased row has the ``history`` check only."""
+    out = [_check("history", [chain] if chain else [])]
+    content = row.content_json
+    if _erased(row) or not isinstance(content, dict) or not content:
+        return out
+    try:
+        found_map = field_map(str(content.get("form_map_version") or ""))
+    except (KeyError, FieldMapError, OSError):
+        found_map = None
+    if found_map is None:
+        out.append(_check("form_json", ["form_map_unknown"]))
+    else:
+        found = previsit.problems(content, found_map, visit_date=row.visit_date, red_column=bool(row.red))
+        out.append(_check("form_json", sorted({f"{p.code}:{p.path}" for p in found})))
+    page = previsit_output.page_content_sha256(row.html or "")
+    out.append(_check("page", [] if page == sha256_hex(canonical_json(content)) else ["page_not_of_content"]))
+    extras = _onvizit(content)
+    red = _dict(extras.get("red"))
+    out.append(_check("red", [] if red.get("value") is bool(row.red) else ["red_column_differs"]))
+    approval = _dict(extras.get("approval"))
+    approved = approval.get("story_approved") is True
+    story: list[str] = []
+    if approved != (row.patient_story_approved_at is not None):
+        story.append("approval_differs")
+    if approved and approval.get("approved_at") != (
+        row.patient_story_approved_at.isoformat() if row.patient_story_approved_at else None
+    ):
+        story.append("approved_at_differs")
+    if not row.patient_story:
+        story.append("no_story")
+    out.append(_check("story", story))
+    block = extras.get("icd_suggestions")
+    if isinstance(block, Mapping):
+        out.append(_check("icd", [p.code for p in previsit.icd_problems(block)]))
+    return out
+
+
+async def open_row(
+    db: AsyncSession,
+    who: Principal,
+    record_id: str,
+    field_map: Callable[[str], FieldMap | None] = lambda _version: None,
+) -> dict[str, Any]:
+    """The head of one row (its latest revision), the list of its revisions without their content, and
+    the checks. ``field_map`` finds the signed map a content names (None: not loaded)."""
     row = await _row(db, record_id)
+    chain = await store.check(db, row.id)
     revisions = (
         await db.execute(
             select(
@@ -318,7 +405,8 @@ async def open_row(db: AsyncSession, who: Principal, record_id: str) -> dict[str
             "rule_ids": red_rule_ids(row.content_json),
         },
         "icd": icd_block(row.content_json),
-        "structure": structure(row.content_json),
+        "structure": structure(row.content_json, _map_of(row.content_json, field_map)),
+        "checks": checks(row, chain, field_map),
         "revisions": [
             {
                 "revision": r.revision,
@@ -330,6 +418,27 @@ async def open_row(db: AsyncSession, who: Principal, record_id: str) -> dict[str
             }
             for r in revisions
         ],
+    }
+
+
+async def open_revision(db: AsyncSession, who: Principal, record_id: str, revision: int) -> dict[str, Any]:
+    """One stored revision whole: what the row held after that write."""
+    row = await _row(db, record_id)
+    found = await store.read_revision(db, row.id, revision)
+    if found is None:
+        raise not_found()
+    await _audit(db, who, "previsit.revision_opened", str(row.id), revision=revision)
+    return {
+        "id": str(row.id),
+        "revision": found.revision,
+        "change_kind": found.change_kind,
+        "changed_parts": list(found.changed_parts),
+        "written_at": iso(found.written_at),
+        "red": bool(found.red),
+        "content_sha256": found.content_sha256,
+        "content_json": found.content_json,
+        "html": found.html,
+        "patient_story": found.patient_story,
     }
 
 

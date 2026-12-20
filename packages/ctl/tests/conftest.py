@@ -95,6 +95,7 @@ def tree(tmp_path: Path) -> Callable[..., Path]:
         secrets: bool = True,
         knowledge: bool = True,
         ports: dict[str, int] | None = None,
+        service_manager: str = "auto",
     ) -> Path:
         prefix = tmp_path / "pod"
         text = EXAMPLE.read_text(encoding="utf-8")
@@ -102,6 +103,7 @@ def tree(tmp_path: Path) -> Callable[..., Path]:
         text = text.replace('phase = "commissioning"', f'phase = "{phase}"')
         text = text.replace("stubs = []", "stubs = " + json.dumps(list(stubs)))
         text = text.replace('scheme = "https"', f'scheme = "{scheme}"')
+        text = text.replace('service_manager = "auto"', f'service_manager = "{service_manager}"')
         for old, new in (ports or {}).items():
             assert old in text, old
             text = text.replace(old, str(new))

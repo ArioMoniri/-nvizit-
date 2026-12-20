@@ -2025,3 +2025,14 @@ Clinician sign-off recorded by Vivax Teknoloji on the clinical owner's explicit 
 
 Told facts still go through the end check (P2); no engine or triage rule changed. Changing anything above
 needs a new sign-off recorded here.
+
+## Paediatric parent and child wordings (RB-47, 2026-12-19)
+
+Signed by the clinician (role only) on 2026-12-19 on the clinical owner's instruction (owner decision 86 item 9),
+as reviewed in [docs/review/child-wording-rb47-2026-12-19.md](../../docs/review/child-wording-rb47-2026-12-19.md):
+the 28 entries of `content/overlays/answerer_wording_tr.yaml` (5 parent wordings, 28 child wordings, 3 child help
+texts, 12 child option labels) and the two staff labels "çocuk bildirdi" and "çocuk bildirdi, ebeveyn onayladı".
+Turkish only. The overlay is outside the signed packs and changes no pack hash: no rule, red flag, threshold,
+option code or order. Record: `signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}` in the
+overlay, and per entry `approved_sha256`, the hash of exactly the words signed; an entry edited later, or whose
+signed pack text changed (`source_sha256`), is not used until it is signed again.

@@ -13,7 +13,8 @@ Rules the builder keeps and the validator enforces:
 * an onset without a count leaves the start date empty and lists it as owed: a date is never
   invented. The one exception is the same-day category ("today"), where the start date is the visit
   date itself and nothing else;
-* the diagnosis rows and the diagnosis code field are always empty;
+* the general form's diagnosis rows and code field are always empty; a department form's diagnosis
+  list holds only ICD suggestions, each marked ``suggestion`` (the doctor decides);
 * a multi-choice value is in the form's own option order, so the same answers always give the same
   JSON whatever order the patient named them in;
 * what the form has no place for is a sentence under one of the story field's fixed sub-headings,
@@ -60,6 +61,11 @@ _NOT_NEUTRAL = re.compile(
     re.IGNORECASE,
 )
 _ONSET_KINDS = {"count": "text", "unit": "single", "date": "date"}
+#: The story sub-headings a structured history field of a department form can take whole.
+SECTION_HEADINGS = ("past", "medicines", "allergies", "family", "social")
+#: The keys of one entry of a ``list`` diagnosis block (a suggestion, never a diagnosis).
+ENTRY_KEYS = frozenset({"status", "icd10", "icd11", "mapping", "side"})
+_ENTRY_SIDES = ("", "Sağ", "Sol", "Bilateral")
 
 
 class FieldMapError(ValueError):
@@ -94,10 +100,22 @@ class Source(_Model):
     Besides the general form's rules, three serve department forms: ``text`` writes a text field from
     an option code through ``values`` (the map's own text per code) or, with ``free_text``, from the
     patient's reply on one line; ``flags`` ticks the option of every yes/no item of ``options`` that
-    was answered "yes"; ``date`` writes a date the patient gave, never one after the visit."""
+    was answered "yes"; ``date`` writes a date the patient gave, never one after the visit. ``section``
+    serves a form with a structured history field (Özgeçmiş, Soygeçmiş, medicines, allergies, habits):
+    the story's line under ``heading`` moves into that field whole, so it is written once."""
 
     rule: Literal[
-        "complaint", "story", "onset", "choice", "number", "multi", "days_ago", "text", "flags", "date"
+        "complaint",
+        "story",
+        "onset",
+        "choice",
+        "number",
+        "multi",
+        "days_ago",
+        "text",
+        "flags",
+        "date",
+        "section",
     ]
     item: str = ""
     slot: Literal["", "count", "unit", "date"] = ""
@@ -149,11 +167,17 @@ class Onset(_Model):
 
 
 class Diagnosis(_Model):
+    """Where the form takes diagnoses. ``popup``: the general form's block, whose rows and code stay
+    empty. ``list``: a department form's diagnosis list, whose rows are the ICD suggestions as entries
+    marked ``suggestion`` (:func:`diagnosis_entry_ok`); ``versions`` are its coding systems, the
+    active one first, and it has no code field."""
+
     part: str
     version_field: str
     versions: list[str]
     rows_field: str
-    code_field: str
+    code_field: str = ""
+    kind: Literal["popup", "list"] = "popup"
 
 
 class DeclaredItem(_Model):
@@ -302,6 +326,7 @@ _RULE_FITS: dict[str, _RuleCheck] = {
         and not any(t.text for t in s.options.values())
     ),
     "date": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item),
+    "section": lambda f, s, allowed, by_id: f.kind == "text" and not s.item and s.heading in SECTION_HEADINGS,
 }
 
 
@@ -381,6 +406,8 @@ def _map_problems(field_map: FieldMap) -> list[str]:
         out.append("onset categories: each is a count (with its unit unless zero) or a text")
     if not field_map.diagnosis.versions:
         out.append("diagnosis: no ICD version listed")
+    if (field_map.diagnosis.kind == "popup") != bool(field_map.diagnosis.code_field):
+        out.append("diagnosis: a popup block has a code field, a list has none")
     if not _VERSION.fullmatch(field_map.version):
         out.append("version must be a short name of lower-case letters, digits, dash and dot")
     codes = field_map.departments
@@ -602,8 +629,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
     answer = ctx.answers.get(source.item)
     if source.rule == "complaint":
         return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
-    if source.rule == "story":
-        return _Cell("")
+    if source.rule in ("story", "section"):
+        return _Cell("")  # placed from the finished story text (:func:`_place_sections`)
     if source.rule == "onset":
         value = {"count": ctx.onset.count, "unit": ctx.onset.unit, "date": ctx.onset.start}[source.slot]
         item = ctx.onset.unit_item if source.slot == "unit" else ctx.onset.item
@@ -673,6 +700,24 @@ def _file(story: str, heading: str, sentence: str) -> str:
     return "\n".join(lines)
 
 
+def _place_sections(text: str, field_map: FieldMap, content: dict[str, Any], flat: dict[str, Any]) -> str:
+    """``text`` without the lines a ``section`` field takes: each such line moves whole into its field.
+    A line longer than the field's bound stays in the story, so nothing is cut."""
+    lines = text.splitlines()
+    for part in field_map.parts:
+        for field in part.fields:
+            if _rule(field)[0] != "section" or field.source is None:
+                continue
+            heading = NOTE_HEADINGS[field.source.heading]
+            for n, line in enumerate(lines):
+                head, _, body = line.partition(": ")
+                if head == heading and body and (field.max_length is None or len(body) <= field.max_length):
+                    content[part.id][field.id] = flat[field.id] = body
+                    del lines[n]
+                    break
+    return "\n".join(lines)
+
+
 def obstetric_visit(answers: Mapping[str, Any], department: str, field_map: FieldMap) -> bool:
     """Whether the ``fill: obstetric`` fields are filled for this visit, by the map's own rule. A map
     without the rule never fills them."""
@@ -709,7 +754,7 @@ def build_form(
     story text already states: nothing is added to the story for them. `other_texts` holds the
     patient's own words for an item's "other" answer.
     """
-    if icd_version not in field_map.diagnosis.versions:
+    if field_map.diagnosis.kind == "popup" and icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
     onset = _resolve_onset(answers, field_map, visit_date)
@@ -763,14 +808,17 @@ def build_form(
     story_part, story_field = next(
         (p.id, f.id) for p in field_map.parts for f in p.fields if _rule(f)[0] == "story"
     )
-    content[story_part][story_field] = text
+    content[story_part][story_field] = _place_sections(text, field_map, content, flat)
 
     diagnosis = field_map.diagnosis
-    content[diagnosis.part] = {
-        diagnosis.version_field: icd_version,
-        diagnosis.rows_field: [],
-        diagnosis.code_field: "",
-    }
+    if diagnosis.kind == "list":
+        content[diagnosis.part] = {diagnosis.version_field: diagnosis.versions[0], diagnosis.rows_field: []}
+    else:
+        content[diagnosis.part] = {
+            diagnosis.version_field: icd_version,
+            diagnosis.rows_field: [],
+            diagnosis.code_field: "",
+        }
     content[EXTRAS_KEY] = {"unfilled_required": _unfilled(flat, field_map), "sources": sources}
     return FormBuild(content, tuple(added), tuple(sorted(unmapped)))
 
@@ -851,9 +899,49 @@ def _onset_problems(field_map: FieldMap, flat: Mapping[str, Any], visit: date | 
     return []
 
 
+def _code_ok(entry: Any, keys: tuple[str, ...]) -> bool:
+    return (
+        isinstance(entry, Mapping)
+        and set(entry) == set(keys)
+        and all(isinstance(entry[key], str) and entry[key] for key in keys)
+    )
+
+
+def diagnosis_entry_ok(entry: Any) -> bool:
+    """One row of a ``list`` diagnosis block: an ICD suggestion for the doctor, never a diagnosis. An
+    ICD-10 code with its title, an ICD-11 code with its title and WHO URI, or both; with both, the
+    mapping between them in the department form's own terms."""
+    if not (isinstance(entry, Mapping) and set(entry) == ENTRY_KEYS and entry["status"] == "suggestion"):
+        return False
+    ten, eleven, mapping = entry["icd10"], entry["icd11"], entry["mapping"]
+    ok10 = ten is None or _code_ok(ten, ("code", "title"))
+    ok11 = eleven is None or (
+        _code_ok(eleven, ("code", "title", "foundationUri"))
+        and eleven["foundationUri"].replace("https://", "http://", 1).startswith("http://id.who.int/icd/")
+    )
+    both = ten is not None and eleven is not None
+    ok_map = (mapping is None and not both) or (
+        both
+        and _code_ok(mapping, ("sourceSystem", "sourceCode", "targetSystem", "targetCode", "equivalence"))
+        and (mapping["sourceCode"], mapping["targetCode"]) == (ten["code"], eleven["code"])
+    )
+    return (
+        ok10 and ok11 and ok_map and (ten is not None or eleven is not None) and entry["side"] in _ENTRY_SIDES
+    )
+
+
 def _diagnosis_problems(block: Any, diagnosis: Diagnosis) -> list[Problem]:
     if not isinstance(block, Mapping):
         return [Problem("missing_part", diagnosis.part)]
+    if diagnosis.kind == "list":
+        known_list = (diagnosis.version_field, diagnosis.rows_field)
+        out = [Problem("unknown_field", f"{diagnosis.part}.{key}") for key in block if key not in known_list]
+        if block.get(diagnosis.version_field) not in diagnosis.versions:
+            out.append(Problem("bad_icd_version", f"{diagnosis.part}.{diagnosis.version_field}"))
+        rows = block.get(diagnosis.rows_field)
+        if not (isinstance(rows, list) and all(diagnosis_entry_ok(entry) for entry in rows)):
+            out.append(Problem("diagnosis_row", f"{diagnosis.part}.{diagnosis.rows_field}"))
+        return out
     known = (diagnosis.version_field, diagnosis.rows_field, diagnosis.code_field)
     out = [Problem("unknown_field", f"{diagnosis.part}.{key}") for key in block if key not in known]
     if block.get(diagnosis.version_field) not in diagnosis.versions:

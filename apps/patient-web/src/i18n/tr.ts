@@ -188,8 +188,8 @@ export const tr = {
     empty: "Anlattıklarınız burada görünecek.",
     announce: (labels: string) => `Tamamlandı: ${labels}`,
   },
-  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
-   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  /** The live panel's change marks (struck, added, corrected, "+N daha"), also used by the stage view's summary.
+   * Signed 2026-12-19, product owner (product wording; owner decision 80). */
   collectedLive: {
     notNeeded: "Gerek kalmadı",
     coveredBy: (label: string) => `“${label}” yanıtınız bunu kapsıyor`,
@@ -339,6 +339,28 @@ export const tr = {
       ai_processing_cross_border: "Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)",
       voice_recording: "Sesli yanıt ve ses kaydı",
       research: "Bilimsel araştırma",
+    },
+  },
+  /**
+   * RB-47 (owner decision 75): who answers in a paediatric visit, child mode and the parent check.
+   * NOT SIGNED: drafts awaiting clinician review and a sign-off in content/packs/SIGNOFF.md.
+   */
+  child: {
+    choiceTitle: "Soruları kim yanıtlayacak?",
+    choiceLead: "İstediğiniz zaman değiştirebilirsiniz.",
+    parent: "Ebeveyn",
+    parentHint: "Çocuğum adına ben yanıtlayacağım",
+    child: "Çocuk",
+    childHint: "Soruları kendim yanıtlayacağım",
+    switchTo: { parent: "Ebeveyn devam etsin", child: "Çocuk devam etsin" },
+    switched: { parent: "Tamam, bundan sonra ebeveyn yanıtlıyor.", child: "Tamam, bundan sonra çocuk yanıtlıyor." },
+    starPath: (done: number, total: number) => `İlerleme: ${total} yıldızdan ${done} tanesi tamam`,
+    sectionDone: { title: "Sorular bitti", body: "Çok iyi gidiyorsun." },
+    parentCheck: {
+      title: "Ebeveyn kontrolü",
+      lead: "Çocuğunuzun bu yanıtlarını lütfen siz kontrol edin. Yanlış olan varsa aşağıdaki özetten düzeltebilirsiniz.",
+      confirm: "Kontrol ettim, doğru",
+      pending: "Önce ebeveyn kontrolü gerekiyor.",
     },
   },
   milestone: {
@@ -696,6 +718,108 @@ export const tr = {
     shape: { round: "Yuvarlak tablet", oval: "Oval tablet", capsule: "Kapsül", liquid: "Şurup", injection: "İğne", inhaler: "Sprey, fıs fıs", other: "Başka" },
     colour: { white: "Beyaz", yellow: "Sarı", pink: "Pembe", red: "Kırmızı", blue: "Mavi", other: "Başka renk" },
     duration: { under_month: "1 aydan az", months: "Birkaç aydır", years: "1–5 yıldır", many_years: "5 yıldan fazla" },
+  },
+  /**
+   * The stage view (the call with the host, owner decision 71), with the motivation lines and the finish
+   * rows. Signed 2026-12-19, product owner (product wording; owner decision 80, which signs every Turkish
+   * line drafted by then; the finish rows and the research invitation are the owner's own wording). The host's lines
+   * (intro, hand-over, return) are settings, and every clinical question comes from the server; none of
+   * them is here.
+   */
+  stage: {
+    host: "Viva",
+    brand: "Vivax",
+    call: "Viva ile ön görüşme",
+    summaryOpen: (name: string, n: number, total: number) => `Görüşme özetini aç. ${name}, ${n}/${total}`,
+    historyOpen: "Görüşme geçmişini aç",
+    listening: "Dinliyorum",
+    waiting: "Not alıyorum",
+    muted: "Mikrofon kapalı",
+    micOff: "Mikrofonu kapat",
+    micOn: "Mikrofonu aç",
+    micDenied: "Mikrofona ulaşamadım. Yanıtınızı yazabilirsiniz.",
+    finished: "Bitirdim",
+    send: "Gönder",
+    typeAnswer: "Yazarak yanıtla",
+    speakAnswer: "Sesle yanıtla",
+    field: "Yanıtınız",
+    fieldHint: "Yanıtınızı yazın",
+    next: "Devam",
+    ready: "Hazırım",
+    noted: "Not alındı",
+    corrected: "Düzeltildi",
+    heard: "Söyledikleriniz",
+    sectionDone: (name: string) => `${name} tamam`,
+    close: "Kapat",
+    skipped: "Boş bırakıldı",
+    thinking: "Notlarıma bakıyorum…",
+    thinkingLong: "Biraz uzun sürdü, kusura bakmayın. Hâlâ buradayım.",
+    headStart: "Kimliğiniz ve randevunuz tamam",
+    researchInvite: "Ses kaydınız, kimliğiniz gizlenerek, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur. Katılmak tamamen sizin tercihiniz; katılmasanız da muayeneniz aynı şekilde sürer.",
+    summary: {
+      title: "Görüşme özeti",
+      left: (min: number) => (min <= 1 ? "Az kaldı, yaklaşık 1 dakika." : `Yaklaşık ${min} dakika kaldı.`),
+      allDone: "Hepsi tamam.",
+      upNext: (labels: string) => `Sırada: ${labels}`,
+      changed: "değiştirildi",
+      tired: "Yoruldum, burada bitirelim",
+    },
+    history: {
+      title: "Görüşme geçmişi",
+      hint: "Bir yanıta dokunun; soruyu yeniden açıp düzeltiriz.",
+      empty: "Anlattıklarınız burada görünecek.",
+      asked: (name: string, question: string) => `${name} · ${question}`,
+    },
+    keyboard: { label: "Ekran klavyesi", shift: "Büyük harf", backspace: "Sil", space: "Boşluk" },
+    story: {
+      title: "Anlattıklarınız",
+      intro: "Anlattıklarınızı size okuyorum. Yanlış bir şey varsa o cümlede Düzelt'e dokunun.",
+      preparing: "Anlattıklarınızı derliyorum…",
+      listen: "Yeniden dinle",
+      fix: "Düzelt",
+      fixTitle: "Bu cümlenin doğrusunu yazın",
+      save: "Kaydet",
+      cancel: "Vazgeç",
+      approve: "Evet, doğru",
+      notApprove: "Onaylamadan bitir",
+      changed: "Düzelttiğiniz hâliyle yeniden hazırladım. Lütfen bir kez daha bakın.",
+      unreadable: "Bunu anlayamadım. Başka sözcüklerle yazar mısınız?",
+      failed: "Bir sorun oldu. Lütfen bir kez daha deneyin.",
+    },
+    onboarding: {
+      ask: "Merhaba. Başlamak için T.C. kimlik numaranızı tuşlayın.",
+      tc: "T.C. kimlik numarası",
+      tcProgress: (n: number) => `${n}/11 hane girildi`,
+      erase: "Sil",
+      go: "Devam",
+      pick: "Bugün birden fazla randevunuz var. Hangisi için geldiniz?",
+      found: "Randevunuz bulundu.",
+      mine: "Evet, benim randevum",
+      notMine: "Benim değil",
+      today: "bugün",
+      sex: { F: "Kadın", M: "Erkek" },
+      age: (n: number) => `${n} yaş`,
+      looking: "Randevunuza bakıyorum",
+      notFound: "Randevunuzu bulamadım. Lütfen danışmaya başvurun.",
+      invalid: "Numarada bir hata var gibi. Bir kez daha tuşlar mısınız?",
+      busy: "Çok fazla deneme oldu. Lütfen biraz sonra yeniden deneyin.",
+      starting: "Görüşmeyi hazırlıyorum",
+      expired: "Biraz zaman geçti. Güvenliğiniz için numaranızı yeniden tuşlar mısınız?",
+      gone: "Bu randevuyu bulamadım. Numaranızı yeniden tuşlar mısınız?",
+      unavailable: "Bu bölüm için burada ön görüşme yapılamıyor. Lütfen danışmaya başvurun.",
+      elsewhere: "Bu randevu için başka bir kabinde görüşme sürüyor. Lütfen danışmaya başvurun.",
+      failed: "Görüşmeyi başlatamadım. Lütfen bir kez daha deneyin.",
+      exists: "Bu randevu için ön görüşmeyi daha önce doldurdunuz. Baştan yapmak ister misiniz?",
+      restart: "Baştan başla",
+      keep: "Vazgeç",
+    },
+    done: {
+      title: "Tamamlandı",
+      sent: "Anlattıklarınız doktorunuza iletildi.",
+      wait: "Doktorunuz sizi çağırana kadar bekleme salonunda bekleyebilirsiniz.",
+      research: "Ses kaydınızla araştırmaya katkıda bulunduğunuz için teşekkür ederiz.",
+      finish: "Bitir",
+    },
   },
   /** Staff-only: idle lock of the staff screen, RED hand-over. */
   staff: {

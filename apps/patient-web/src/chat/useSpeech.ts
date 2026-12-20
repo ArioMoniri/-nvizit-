@@ -136,8 +136,14 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   );
   const stop = useCallback(() => queue.current?.clear(), []);
   const level = useCallback(() => meter.current?.read() ?? 0, []);
+  /** How far the clip being spoken has played (0..1), for words lit in time with the voice; null when unknown. */
+  const progress = useCallback((): number | null => {
+    const a = audio.current;
+    if (!a || a.paused || !Number.isFinite(a.duration) || a.duration <= 0) return null;
+    return Math.min(1, a.currentTime / a.duration);
+  }, []);
 
-  return { say, replay, stop, speaking, level };
+  return { say, replay, stop, speaking, level, progress };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };

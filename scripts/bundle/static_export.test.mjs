@@ -15,7 +15,7 @@ const APPS = [
   {
     name: "ops-web",
     pages: ["index.html", "404.html", "giris/index.html", "robots.txt"].concat(
-      ["api-ayarlari", "arastirma", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses"].map((p) => `${p}/index.html`),
+      ["api-ayarlari", "arastirma", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses", "sorular"].map((p) => `${p}/index.html`),
       // The on-prem admin panel: settings, accounts, records, ICD tables, own account (the sign-in page is giris/ above).
       ["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim"].map((p) => `${p}/index.html`),
     ),
@@ -32,7 +32,9 @@ const SERVER_ONLY = ["api", "bff", "healthz", "readyz", "metrics", "version", "s
  * and one-letter parse bases (`new URL(x, "http://n")`). None is contacted by the apps
  * (the gateway's CSP is `connect-src 'self'`).
  */
-const TEXT_ONLY_HOSTS = new Set(["www.w3.org", "nextjs.org", "react.dev", "github.com", "json-schema.org"]);
+// Hosts named as text only (no port): framework comments, schema ids, and the font licence (SIL OFL) that
+// travels beside the stage view's bundled font.
+const TEXT_ONLY_HOSTS = new Set(["www.w3.org", "nextjs.org", "react.dev", "github.com", "json-schema.org", "scripts.sil.org"]);
 const TEXT_EXT = new Set([".html", ".js", ".css", ".json", ".txt", ".map", ".svg", ".webmanifest"]);
 
 function walk(dir) {

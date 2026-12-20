@@ -1,0 +1,380 @@
+/*
+ * RB-47 child mode (docs/design/child-mode.md). Everything is scoped to the answerer choice screen and to
+ * `[data-child-mode]` on the conversation, so no other screen changes. Motion is CSS only, never loops,
+ * never flashes, and is off under prefers-reduced-motion and on a low-power kiosk (`[data-low-power]`).
+ */
+
+/* --- "Soruları kim yanıtlayacak?" ------------------------------------------------------------------ */
+.kid-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  text-align: center;
+}
+.kid-choice__title {
+  margin: 0;
+  font: 800 clamp(30px, 4vw, 40px) / 1.15 var(--font-sans);
+  color: var(--c-text);
+}
+.kid-choice__lead {
+  margin: 0;
+  font: 500 20px/1.4 var(--font-sans);
+  color: var(--c-text-2);
+}
+.kid-choice__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--s-5);
+  inline-size: min(100%, 720px);
+  margin-block-start: var(--s-4);
+}
+.kid-choice__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-block-size: 240px;
+  padding: var(--s-6) var(--s-5);
+  border: 2px solid var(--c-hairline-strong);
+  border-radius: 28px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.kid-choice__tile[data-who="parent"] {
+  border-color: var(--c-blue);
+}
+.kid-choice__tile[data-who="child"] {
+  border-color: var(--c-teal);
+  border-radius: 44px;
+}
+.kid-choice__tile[data-who="parent"] .kid-choice__icon {
+  color: var(--c-blue-fg);
+}
+.kid-choice__tile[data-who="child"] .kid-choice__icon {
+  color: var(--c-teal-fg);
+}
+.kid-choice__tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.kid-choice__tile:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.kid-choice__tile:focus-visible {
+  outline: 3px solid var(--c-focus, var(--c-ink));
+  outline-offset: 4px;
+}
+.kid-choice__name {
+  font: 800 28px/1.2 var(--font-sans);
+}
+.kid-choice__hint {
+  font: 500 18px/1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+
+/* --- star path (header progress cue) ----------------------------------------------------------------- */
+.kid-path {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  min-block-size: 44px;
+}
+.kid-path__step {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  block-size: 32px;
+}
+/* the path between steps */
+.kid-path__step + .kid-path__step::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: 100%;
+  inline-size: var(--s-3);
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--c-hairline-strong);
+}
+.kid-path__step[data-done] + .kid-path__step::before {
+  background: var(--c-teal);
+}
+.kid-path__step svg {
+  fill: var(--c-surface);
+  stroke: var(--c-hairline-strong);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transition: fill var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-emph);
+}
+.kid-path__step[data-done] svg {
+  fill: #f5b800;
+  stroke: #8a6100;
+}
+.kid-path__step[data-now] svg {
+  stroke: var(--c-teal-fg);
+  stroke-width: 2.2;
+}
+.kid-path__dot {
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--c-hairline-strong);
+  background: var(--c-surface);
+}
+.kid-path__step[data-done] .kid-path__dot {
+  background: var(--c-ink);
+  border-color: var(--c-ink);
+}
+.kid-path__step[data-now] .kid-path__dot {
+  border-color: var(--c-ink);
+}
+
+/* --- the conversation in child mode ------------------------------------------------------------------ */
+/* Larger touch targets and type in both bands (nothing under 56px; the minimum allowed is 44px). */
+[data-child-mode="playful"] .pw-chip,
+[data-child-mode="teen"] .pw-chip {
+  min-height: 64px;
+}
+[data-child-mode="playful"] .chatx-answers__opts .pw-chip {
+  min-height: 76px;
+  padding-inline: var(--s-6);
+  border-radius: 24px;
+  border-width: 3px;
+  font-size: 24px;
+}
+[data-child-mode="playful"] .chatx-yn__cell {
+  min-block-size: 104px;
+  border-radius: 24px;
+  border-width: 2px;
+  font-size: 28px;
+}
+[data-child-mode="playful"] .chatx-onset__cell {
+  min-block-size: 88px;
+  border-radius: 22px;
+}
+[data-child-mode="playful"] .chatx-ask {
+  font-size: 1.12em;
+}
+
+/* The topic emoji the server sent, large, beside the answer tray. Decorative. */
+.kid-emoji {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 72px;
+  block-size: 72px;
+  margin-block-end: var(--s-2);
+  border-radius: 24px;
+  background: var(--c-teal-bg);
+  font-size: 44px;
+  line-height: 1;
+}
+.kid-tray {
+  position: relative;
+}
+
+/* --- reward star and section-complete moment --------------------------------------------------------- */
+[data-child-mode] .pw-chat__pane {
+  position: relative;
+}
+.kid-reward {
+  position: absolute;
+  inset-block-end: var(--s-6);
+  inset-inline-end: var(--s-8);
+  z-index: 5;
+  pointer-events: none;
+}
+.kid-reward svg,
+.kid-celebrate__stars svg {
+  fill: #f5b800;
+  stroke: #8a6100;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.kid-celebrate-slot {
+  position: fixed;
+  inset-block-start: 96px;
+  inset-inline: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.kid-celebrate {
+  position: relative;
+  padding: var(--s-4) var(--s-8);
+  border-radius: 28px;
+  background: var(--c-surface);
+  box-shadow: var(--shadow-float);
+  text-align: center;
+}
+.kid-celebrate__title {
+  margin: 0;
+  font: 800 24px/1.2 var(--font-sans);
+  color: var(--c-text);
+}
+.kid-celebrate__body {
+  margin: 0;
+  font: 500 18px/1.35 var(--font-sans);
+  color: var(--c-text-2);
+}
+.kid-celebrate__stars {
+  position: absolute;
+  inset: 0;
+}
+/* The child cheer clip: white background multiplied onto a soft circle, so no rectangle shows (decision 42). */
+.kid-celebrate[data-cheer] {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding-inline-start: var(--s-4);
+  text-align: start;
+}
+.kid-cheer {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #fff 0%, var(--c-blue-bg) 100%);
+}
+.kid-cheer__clip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+.kid-celebrate__stars svg {
+  position: absolute;
+  inset-block-start: -14px;
+  inset-inline-start: calc(8% + var(--i) * 16%);
+}
+
+/* --- parent check ------------------------------------------------------------------------------------- */
+.kid-parentcheck {
+  margin-block-end: var(--s-5);
+  padding: var(--s-5);
+  border: 2px solid var(--c-blue);
+  border-radius: var(--r-card);
+  background: var(--c-blue-bg);
+}
+.kid-parentcheck__title {
+  margin: 0 0 var(--s-2);
+  font: 800 24px/1.2 var(--font-sans);
+  color: var(--c-text);
+}
+.kid-parentcheck__lead {
+  margin: 0 0 var(--s-4);
+  font: 500 19px/1.4 var(--font-sans);
+  color: var(--c-text);
+}
+.kid-parentcheck__list {
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s-2);
+}
+.kid-parentcheck__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-control);
+  background: var(--c-surface);
+  font: 500 19px/1.35 var(--font-sans);
+  color: var(--c-text);
+}
+.kid-parentcheck__a {
+  font-weight: 800;
+}
+
+/* --- motion: once, short, no flashing; off when asked ------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  :not([data-low-power]) > .kid-path__step[data-done] svg {
+    transform: scale(1.08);
+  }
+  [data-child-mode="playful"]:not([data-low-power]) .kid-emoji {
+    animation: kid-settle 520ms var(--ease-emph) both;
+  }
+  :not([data-low-power]) > .kid-reward {
+    animation: kid-pop 900ms var(--ease-out) both;
+  }
+  :not([data-low-power]) > .kid-celebrate {
+    animation: kid-rise 1800ms var(--ease-out) both;
+  }
+  :not([data-low-power]) > .kid-celebrate[data-cheer] {
+    animation-duration: 3600ms;
+  }
+  :not([data-low-power]) > .kid-celebrate .kid-celebrate__stars svg {
+    animation: kid-drift 1500ms var(--ease-out) both;
+    animation-delay: calc(var(--i) * 40ms);
+  }
+}
+@keyframes kid-settle {
+  from {
+    transform: scale(0.8) rotate(-6deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes kid-pop {
+  0% {
+    transform: translateY(10px) scale(0.6);
+    opacity: 0;
+  }
+  35% {
+    transform: translateY(-6px) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-22px) scale(1);
+    opacity: 0;
+  }
+}
+@keyframes kid-rise {
+  0% {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes kid-drift {
+  0% {
+    transform: translateY(8px) scale(0.6);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-18px) scale(1);
+    opacity: 0;
+  }
+}
+
+/* No clapping figure under reduced motion: the line and the still stars stay. */
+@media (prefers-reduced-motion: reduce) {
+  .kid-cheer {
+    display: none;
+  }
+}

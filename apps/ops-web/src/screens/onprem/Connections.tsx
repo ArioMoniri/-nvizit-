@@ -1,0 +1,403 @@
+"use client";
+/**
+ * The connection pages of the on-prem admin panel (RB-38):
+ * - `SecretsCard` and `ProbeCard` on the Settings page: write-only keys (`/admin/v1/secrets`) and the
+ *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
+ * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`);
+ * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
+ * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
+ * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
+ */
+import { Button, Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { adminRequest, isAdminApiError } from "@/lib/adminApi";
+import type { MissingVideos } from "@/lib/catalogue";
+
+type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
+
+export const failText = (e: unknown) => (isAdminApiError(e) ? (e.serverMessage ?? e.code) : "İşlem yapılamadı.");
+
+export function useAdmin<T>(path: string): [Load<T>, () => void] {
+  const [load, setLoad] = useState<Load<T>>({ status: "loading" });
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<T>("GET", path, { signal: ctrl.signal })
+      .then((data) => setLoad({ status: "ready", data }))
+      .catch((e: unknown) => {
+        if ((e as { name?: string }).name === "AbortError" || (isAdminApiError(e) && e.status === 401)) return;
+        setLoad({ status: "error", text: failText(e) });
+      });
+    return () => ctrl.abort();
+  }, [path, n]);
+  return [load, useCallback(() => setN((x) => x + 1), [])];
+}
+
+// --- secrets -----------------------------------------------------------------------------------------------
+
+type SecretItem = { name: string; used_by: string; paired: boolean; set: boolean; fingerprint: string | null; updated_at: string | null; version: number };
+
+export const SECRET_TR: Record<string, string> = {
+  "appointments.api_key": "Randevu hizmeti anahtarı",
+  "model.api_key": "Model uç noktası anahtarı",
+  "stt.api_key": "Konuşmayı yazıya çevirme (STT) anahtarı",
+  "tts.api_key": "Yazıyı konuşmaya çevirme (TTS) anahtarı",
+  "mascot.generator_key": "Kurum içi video üretici anahtarı",
+  "elevenlabs.api_key": "Bulut ses sağlayıcısı (ElevenLabs) anahtarı",
+  "higgsfield.api_key": "Bulut video sağlayıcısı (Higgsfield) anahtarı",
+};
+
+export function SecretsCard({ canWrite }: { canWrite: boolean }) {
+  const [load, reload] = useAdmin<{ items: SecretItem[] }>("/secrets");
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const act = async (name: string, value: string | null) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (value === null) await adminRequest("DELETE", `/secrets/${name}`);
+      else await adminRequest("PUT", `/secrets/${name}`, { body: { value } });
+      setNotice({ ok: true, text: `${SECRET_TR[name] ?? name} ${value === null ? "silindi" : "kaydedildi"}. 15 saniye içinde kullanılır.` });
+      reload();
+    } catch (e) {
+      setNotice({ ok: false, text: failText(e) });
+    } finally {
+      setDraft((d) => ({ ...d, [name]: "" }));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card as="section" className="ops-card glass-thick onp-group" id="anahtarlar" aria-labelledby="anahtarlar-h">
+      <h2 className="onp-group__title" id="anahtarlar-h">
+        Anahtarlar
+      </h2>
+      <p className="ops-sub">Anahtarlar yalnızca yazılır: kaydedildikten sonra hiçbir yerde gösterilmez. Yeniden başlatma gerekmez.</p>
+      {notice ? (
+        <p className={notice.ok ? "onp-ok" : "onp-alert"} role={notice.ok ? "status" : "alert"}>
+          {notice.text}
+        </p>
+      ) : null}
+      {load.status === "loading" ? <Skeleton variant="row" label="Anahtarlar yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+      {load.status === "ready" ? (
+        <ul className="onp-fields onp-secrets">
+          {load.data.items.map((s) => {
+            const label = SECRET_TR[s.name] ?? s.name;
+            const submit = (ev: FormEvent) => {
+              ev.preventDefault();
+              if (draft[s.name]) void act(s.name, draft[s.name]!);
+            };
+            return (
+              <li key={s.name} className="onp-field">
+                <form onSubmit={submit} aria-label={label}>
+                  <label htmlFor={`secret-${s.name}`} className="onp-field__label">
+                    {label}
+                  </label>
+                  <p className="ops-sub">
+                    <StatusBadge status={s.set ? "ok" : "neutral"} label={s.set ? "Bağlı" : "Girilmedi"} size="sm" />
+                    {s.set && s.fingerprint ? ` · parmak izi ${s.fingerprint} · ${s.updated_at ? fmtDateTime(s.updated_at) : ""}` : ""}
+                  </p>
+                  {canWrite ? (
+                    <div className="ops-actions">
+                      <input
+                        id={`secret-${s.name}`}
+                        className="ov-input"
+                        type="password"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={s.paired ? "anahtar-kimliği:anahtar-gizlisi" : s.set ? "Yeni anahtar" : "Anahtar"}
+                        value={draft[s.name] ?? ""}
+                        onChange={(e) => setDraft((d) => ({ ...d, [s.name]: e.target.value }))}
+                      />
+                      <Button type="submit" variant="secondary" disabled={busy || !draft[s.name]}>
+                        {s.set ? "Değiştir" : "Kaydet"}
+                      </Button>
+                      {s.set ? (
+                        <Button variant="ghost" disabled={busy} onClick={() => void act(s.name, null)}>
+                          Sil
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </Card>
+  );
+}
+
+// --- probes ------------------------------------------------------------------------------------------------
+
+type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string };
+
+export const ENDPOINT_TR: Record<string, string> = {
+  appointments: "Randevu hizmeti",
+  database: "Veritabanı",
+  inference: "Konuşma ve model hizmeti",
+  who_map: "WHO ICD eşleme indirmesi",
+  tsa: "Zaman damgası hizmeti",
+  model: "Model uç noktası",
+  stt: "Konuşmayı yazıya çevirme (STT)",
+  tts: "Yazıyı konuşmaya çevirme (TTS)",
+  elevenlabs: "Bulut ses sağlayıcısı (ElevenLabs)",
+  higgsfield: "Bulut video sağlayıcısı (Higgsfield)",
+  mascot_generator: "Kurum içi video üretici",
+  object_store: "Nesne deposu",
+  lambda: "Yönetilen GPU",
+  openbao: "Anahtar kasası",
+  other: "Diğer",
+};
+
+export const PROBE_CODE_TR: Record<string, string> = {
+  unreachable: "ulaşılamadı",
+  timeout: "zaman aşımı",
+  http_4xx: "istek reddedildi",
+  http_5xx: "sunucu hatası",
+  bad_response: "beklenmeyen yanıt",
+  not_audio: "ses dönmedi",
+  language_unavailable: "dil desteklenmiyor",
+  quota: "kota doldu",
+  unauthorized: "anahtar reddedildi",
+  not_configured: "ayarlanmadı",
+};
+
+const PROBE_TARGETS = ["model", "stt", "tts", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+
+export function ProbeCard({ canWrite }: { canWrite: boolean }) {
+  const [results, setResults] = useState<Record<string, ProbeResult | string>>({});
+  const [running, setRunning] = useState<string | null>(null);
+  const run = async (target: string) => {
+    setRunning(target);
+    try {
+      const r = await adminRequest<ProbeResult>("POST", `/probe/${target}`);
+      setResults((x) => ({ ...x, [target]: r }));
+    } catch (e) {
+      setResults((x) => ({ ...x, [target]: failText(e) }));
+    } finally {
+      setRunning(null);
+    }
+  };
+  return (
+    <Card as="section" className="ops-card glass-thick onp-group" id="baglanti-testi" aria-labelledby="baglanti-testi-h">
+      <h2 className="onp-group__title" id="baglanti-testi-h">
+        Bağlantı testi
+      </h2>
+      <p className="ops-sub">Her uç noktaya hasta bilgisi içermeyen sabit bir istek gönderilir; ücretli bir üretim yapılmaz.</p>
+      <ul className="onp-fields">
+        {PROBE_TARGETS.map((target) => {
+          const r = results[target];
+          return (
+            <li key={target} className="onp-field ops-actions">
+              <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
+              {canWrite ? (
+                <Button variant="quiet" disabled={running !== null} onClick={() => void run(target)}>
+                  {running === target ? "Deneniyor…" : "Bağlantıyı dene"}
+                </Button>
+              ) : null}
+              {typeof r === "string" ? <span role="alert">{r}</span> : null}
+              {r && typeof r !== "string" ? (
+                <span role="status">
+                  <StatusBadge status={r.ok ? "ok" : "alarm"} label={r.ok ? "Çalışıyor" : PROBE_CODE_TR[r.code ?? ""] ?? "Hata"} size="sm" />
+                  {r.latency_ms !== null ? ` ${fmtNumber(r.latency_ms)} ms` : ""}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+// --- telemetry ---------------------------------------------------------------------------------------------
+
+type Call = { at: string; route: string; status: string; ms: number };
+type EndpointRow = {
+  service: string;
+  endpoint: string;
+  state: "up" | "down" | "unknown";
+  last_success_at: string | null;
+  last_error_at: string | null;
+  last_error_code: string | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  calls_1h: number;
+  calls_24h: number;
+  error_rate_1h: number | null;
+  error_rate_24h: number | null;
+  recent: Call[];
+};
+type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
+
+const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
+const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
+const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
+const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
+
+export function ConnectionsScreen() {
+  // Read on demand, never polled: a poll would keep an unattended session alive.
+  const [load, reload] = useAdmin<Telemetry>("/telemetry/endpoints");
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
+      <div className="onp-page">
+        <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
+        {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
+        {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+        {load.status === "ready" ? (
+          <Card as="section" className="ops-card glass-thick" aria-labelledby="baglantilar-h">
+            <div className="ops-actions">
+              <h2 className="onp-group__title" id="baglantilar-h">
+                Uç noktalar
+              </h2>
+              <Button variant="quiet" onClick={reload}>
+                Yenile
+              </Button>
+            </div>
+            {load.data.inference_reachable ? null : (
+              <p className="onp-alert" role="alert">
+                Konuşma ve model hizmetine ulaşılamadı; onun uç noktaları gösterilemiyor.
+              </p>
+            )}
+            <div className="ops-table-wrap">
+              <table className="ops-table">
+                <caption className="ops-sr">Uç noktalar</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Uç nokta</th>
+                    <th scope="col">Durum</th>
+                    <th scope="col">Son başarılı</th>
+                    <th scope="col">Son hata</th>
+                    <th scope="col">p50 / p95 (1 sa)</th>
+                    <th scope="col">Hata oranı 1 sa / 24 sa</th>
+                    <th scope="col">Çağrı 1 sa / 24 sa</th>
+                    <th scope="col">Son çağrılar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {load.data.endpoints.map((e) => {
+                    const id = `${e.service}:${e.endpoint}`;
+                    const [status, label] = STATE[e.state];
+                    return (
+                      <tr key={id}>
+                        <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
+                        <td>
+                          <StatusBadge status={status} label={label} size="sm" />
+                        </td>
+                        <td>{when(e.last_success_at)}</td>
+                        <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>
+                        <td>
+                          {ms(e.p50_ms)} / {ms(e.p95_ms)}
+                        </td>
+                        <td>
+                          {pct(e.error_rate_1h)} / {pct(e.error_rate_24h)}
+                        </td>
+                        <td>
+                          {fmtNumber(e.calls_1h)} / {fmtNumber(e.calls_24h)}
+                        </td>
+                        <td>
+                          {e.recent.length ? (
+                            <Button variant="quiet" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                              {open === id ? "Gizle" : `${e.recent.length} çağrı`}
+                            </Button>
+                          ) : (
+                            "—"
+                          )}
+                          {open === id ? (
+                            <ul className="onp-calls" aria-label={`${ENDPOINT_TR[e.endpoint] ?? e.endpoint}: son çağrılar`}>
+                              {e.recent.map((c, i) => (
+                                <li key={i}>
+                                  {fmtDateTime(c.at)} · {c.route} · {c.status} · {fmtNumber(c.ms)} ms
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+// --- access links ------------------------------------------------------------------------------------------
+
+type Links = { links: { public_host?: string; booth_url: string; admin_url: string }[]; kiosk_command: string | null };
+
+export function AccessLinksScreen() {
+  const [load, reload] = useAdmin<Links>("/access");
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" meta="Kabin ve panel bağlantıları" title="Erişim adresleri" />
+      <div className="onp-page">
+        <p className="ops-lead">Kurulum aracının bu sunucunun her ağ adresi için yazdığı bağlantılar. Kiosk tarayıcısı Chrome&apos;dur; aşağıdaki komutla başlatılır.</p>
+        {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
+        {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+        {load.status === "ready" ? (
+          <Card as="section" className="ops-card glass-thick" aria-labelledby="erisim-h">
+            <h2 className="onp-group__title" id="erisim-h">
+              Bağlantılar
+            </h2>
+            <ul className="onp-fields">
+              {load.data.links.map((l) => (
+                <li key={l.booth_url} className="onp-field">
+                  <p>
+                    Hasta kabini: <code>{l.booth_url}</code>
+                  </p>
+                  <p>
+                    Yönetim paneli: <code>{l.admin_url}</code>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {load.data.kiosk_command ? (
+              <>
+                <h3 className="onp-group__title">Kiosk (Chrome) başlatma komutu</h3>
+                <pre className="onp-code">{load.data.kiosk_command}</pre>
+              </>
+            ) : null}
+          </Card>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+// --- media banner ------------------------------------------------------------------------------------------
+
+/** Shown on every page while any question line lacks a lip-synced video (owner decision 93). */
+export function MediaBanner() {
+  const [missing, setMissing] = useState<MissingVideos | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<MissingVideos>("GET", "/catalogue/media/missing", { signal: ctrl.signal })
+      .then(setMissing)
+      .catch(() => undefined); // the banner is a reminder; the Sorular page shows the details
+    return () => ctrl.abort();
+  }, []);
+  if (!missing || missing.total === 0) return null;
+  return (
+    <div className="onp-warning" role="note" aria-label="Eksik videolar">
+      <p>
+        Videolar eksik: {fmtNumber(missing.total)} satır (yaklaşık {fmtNumber(missing.credits, { digits: 2 })} kredi).{" "}
+        <a className="onp-link" href="/sorular/">
+          Sorular sayfasında “Kalanları tamamla”
+        </a>
+      </p>
+    </div>
+  );
+}

@@ -191,6 +191,18 @@ class Settings:
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
     tts_api_key: str = ""  # [tts.api_key] only when the endpoint needs one
+    # Video for the question catalogue (media.py). On the pod: the endpoint of ``mascot.generator_url``
+    # (mascot/http_generator.py). The cloud video provider (mascot/higgsfield.py) is on while its key
+    # (``higgsfield.api_key`` in the admin panel, or this start value) and ``media.video.cloud_model``
+    # are set.
+    mascot_generator_url: str = ""  # [mascot.generator_url]
+    mascot_generator_key: str = ""  # [mascot.generator_key] only when the endpoint needs one
+    higgsfield_base_url: str = "https://api.higgsfield.ai"
+    higgsfield_api_key: str = ""  # "<key id>:<key secret>"
+    media_video_cloud_model: str = ""  # [media.video.cloud_model]
+    # Where the pod keeps the character's plates and the videos rendered here, with their index.
+    media_video_root: str = "/var/lib/onvizit/mascot"
+    mascot_character_rev: str = "m1"
     # Live speech of a visit that never closed is removed after this long (voice/live.py).
     live_speech_ttl_s: float = 7200.0
     # Patient languages the booth offers (ONVIZIT_BOOTH_LANGUAGES); /tts and STT accept these.
@@ -201,6 +213,10 @@ class Settings:
     voice_anonymise_output_format: str = "mp3_44100_128"
     voice_anonymise_max_bytes: int = 10 * 1024 * 1024
     voice_anonymise_timeout_s: float = 120.0
+    # Which research voice transform runs: ``elevenlabs`` (the cloud) or ``local`` (voice/local.py; the
+    # on-prem default, so a patient's voice never leaves the pod), and how far ``local`` moves it.
+    voice_anonymise_backend: str = "elevenlabs"
+    voice_anonymise_semitones: float = -4.0
     # Clip store
     clip_store: str = "fs"  # fs | s3
     clip_fs_root: str = "/var/lib/onvizit/clips"
@@ -286,6 +302,7 @@ class Settings:
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
 DEPLOYMENTS = ("cloud", "onprem")
+VOICE_ANONYMISE_BACKENDS = ("elevenlabs", "local")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
@@ -376,6 +393,12 @@ def load_settings() -> Settings:
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
         tts_api_key=_env("ONVIZIT_TTS_API_KEY"),
+        mascot_generator_url=_env("ONVIZIT_MASCOT_GENERATOR_URL"),
+        mascot_generator_key=_env("ONVIZIT_MASCOT_GENERATOR_KEY"),
+        higgsfield_api_key=_env("ONVIZIT_HIGGSFIELD_API_KEY"),
+        media_video_cloud_model=_env("ONVIZIT_MEDIA_VIDEO_CLOUD_MODEL"),
+        media_video_root=_env("ONVIZIT_MEDIA_VIDEO_ROOT", "/var/lib/onvizit/mascot"),
+        mascot_character_rev=_env("ONVIZIT_MASCOT_CHARACTER_REV", "m1"),
         live_speech_ttl_s=_env_bounded("ONVIZIT_LIVE_SPEECH_TTL_S", 7200.0, 60.0, 86400.0),
         booth_languages=booth_languages(_env("ONVIZIT_BOOTH_LANGUAGES", "tr")),
         research_voice_id=_env("ONVIZIT_RESEARCH_VOICE_ID"),
@@ -383,6 +406,10 @@ def load_settings() -> Settings:
         voice_anonymise_output_format=_env("ONVIZIT_VOICE_ANONYMISE_OUTPUT_FORMAT", "mp3_44100_128"),
         voice_anonymise_max_bytes=_env_int("ONVIZIT_VOICE_ANONYMISE_MAX_BYTES", 10 * 1024 * 1024),
         voice_anonymise_timeout_s=_env_float("ONVIZIT_VOICE_ANONYMISE_TIMEOUT_S", 120.0),
+        voice_anonymise_backend=_env_choice(
+            "ONVIZIT_VOICE_ANONYMISE_BACKEND", "local" if onprem else "elevenlabs", VOICE_ANONYMISE_BACKENDS
+        ),
+        voice_anonymise_semitones=_env_bounded("ONVIZIT_VOICE_ANONYMISE_SEMITONES", -4.0, -12.0, 12.0),
         clip_store=_env("ONVIZIT_CLIP_STORE", "fs"),
         clip_fs_root=_env("ONVIZIT_CLIP_FS_ROOT", "/var/lib/onvizit/clips"),
         clip_bucket=_env("ONVIZIT_CLIP_BUCKET"),

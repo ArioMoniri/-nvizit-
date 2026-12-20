@@ -1,8 +1,9 @@
 # Neutral field map of the Muayene Formu. Approved by the owner on 2026-12-19 in the roles of the clinician
 # and the pharmacist (roles only; record: docs/review/onprem-signoff-2026-12-19.md): the fall-risk rule, the
-# seven pain sites and the one pain type. The file keeps its place, name and version id until the maps move
-# under content/forms/. It holds field ids, labels, option values, the booth item that feeds each field,
-# option translations and the fill policy. Nothing else from the form may be written here.
+# seven pain sites and the one pain type. The file keeps its place, name and version id for the tests; the
+# copy the booth writes with is content/forms/muayene.yaml (version muayene-1), equal to it but for version
+# and status. It holds field ids, labels, option values, the booth item that feeds each field, option
+# translations and the fill policy. Nothing else from the form may be written here.
 version: muayene-draft-1
 status: signed
 

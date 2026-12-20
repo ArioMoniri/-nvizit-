@@ -154,10 +154,26 @@ missing clip. Findings are a code and a relative path.
 | 2 | a setting or the command line is wrong; the line names the key |
 | 3 | nothing is running, or a supervisor already is |
 
+## Ports and access links
+
+`onvizitctl ports assign [--booth-port N] [--admin-port N] [--scheme https|http] [--public-host H]` picks a
+port for each of the four listeners by binding it: the two panels on the network address (preferred 8443
+and 8444), the API and the inference service on loopback (8000 and 8001). A listener keeps the port the
+bootstrap file names when it is free or answers `/readyz` (our own process), so a second run changes
+nothing; otherwise the next free port above the preferred one is taken. A forced port that another
+program holds exits 2 with the setting's name. The result is written into the bootstrap file
+(`[access]`, `[services]`, `[api] inference_url`, `[gateway] api_url`), keeping its comments.
+
+`onvizitctl access links [--write] [--json]` prints the two links for `access.public_host`, or for every
+interface address (read with an `ioctl`, no packet sent), and the Chrome kiosk command line
+(`--kiosk --autoplay-policy=no-user-gesture-required`, plus the secure-origin flag over plain HTTP).
+`--write` also writes `var/access-links.txt` and `var/access-links.json` (contract section 2).
+
+The installer (`scripts/bundle/install.sh`, `docs/ops/install.md`) runs both.
+
 ## Not here yet
 
-- `onvizitctl ports assign` and the printed access links: RB-42.
-- The bundle, `install.sh`, upgrade, rollback, backup and `knowledge install`: RB-13.
+- `knowledge install` (a knowledge directory replaced on its own, without a new release).
 - `selfcheck` reports the per-lane model evaluation as `not_run`; the lanes and thresholds are RB-40.
 - `verify` does not re-run the clinical sign-off check of the packs, and `health` does not open a sealed
   database value with the key file. The API does both for itself at start.

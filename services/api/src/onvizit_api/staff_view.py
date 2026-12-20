@@ -26,7 +26,7 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
-from onvizit_protocols.summary import CONDITION_ITEMS, told_from_pending
+from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, told_from_pending
 from onvizit_protocols.triage import matched_items
 
 from onvizit_api import list_capture
@@ -831,6 +831,78 @@ def told_span_text(
     return ". ".join(kept)[:_SAID_MAX]
 
 
+#: Sim review r24 F4: the signed label of the RED core's closing question (pack revision 20, item 6),
+#: by item id; the row's own ``label_tr`` is used when present.
+CLOSING_ITEM = "red_core_anything_else"
+
+
+def _span_sentences(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    """The sentences of ``text`` that hold a fact's spans (the whole reply without spans), capped."""
+    spans = list(spans)
+    if not spans:
+        return text.strip()[:_SAID_MAX]
+    kept = [
+        m.group().strip()
+        for m in _SENTENCE.finditer(text)
+        if m.group().strip() and any(a < m.end() and m.start() < b for a, b in spans)
+    ]
+    return ". ".join(kept)[:_SAID_MAX] if kept else text.strip()[:_SAID_MAX]
+
+
+async def told_core_lines(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, label: Any
+) -> list[dict[str, Any]]:
+    """Sim review r24 F4 (P1 fever, P2 headache, P3 breathlessness, all said inside the RED core): every
+    fact a RED-core reply told and the patient has not confirmed (still pending), with the patient's own
+    words, one line per reply sentence: "Hasta anlattı (doğrulanmadı): Baş ağrısı; Ağrının yeri: “…”".
+    Staff only, Turkish; no clinical rule reads it and nothing is added to triage or the staff lines
+    (P2). Empty outside a RED core."""
+    started = next((e.seq for e in loaded.events if e.type == "red_core_started"), None)
+    if started is None:
+        return []
+    pending = {
+        str(f.get("fact_id")): f
+        for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+        if isinstance(f, Mapping) and not f.get("conflict") and f.get("origin") != "answer_check"
+    }
+    grouped: dict[str, dict[str, Any]] = {}
+    for e in loaded.events:
+        if e.type != "facts_extracted" or e.seq <= started:
+            continue
+        ref = parse_text_ref(str(e.payload.get("text_ref") or ""))
+        text = await svc.s.vault.get(db, ref) if ref is not None else None
+        if not isinstance(text, str) or not text.strip():
+            continue
+        for f in e.payload.get("facts") or []:
+            if not isinstance(f, Mapping) or str(f.get("fact_id")) not in pending:
+                continue
+            spans = [
+                (int(x["start"]), int(x["end"]))
+                for x in f.get("spans") or []
+                if isinstance(x, Mapping)
+                and isinstance(x.get("start"), int)
+                and isinstance(x.get("end"), int)
+            ]
+            said = svc.display_text(loaded, _span_sentences(text, spans))
+            if not said:
+                continue
+            row = grouped.setdefault(said, {"item_ids": [], "labels": [], "said_tr": said, "core": True})
+            item_id = str(f.get("item_id"))
+            if item_id not in row["item_ids"]:
+                row["item_ids"].append(item_id)
+                row["labels"].append(str(label(item_id)))
+    told = TOLD_UNCONFIRMED_TEXT["tr"]
+    return [
+        {
+            "item_ids": r["item_ids"],
+            "said_tr": r["said_tr"],
+            "core": True,
+            "text_tr": f"{told}: {'; '.join(r['labels'])}: “{r['said_tr']}”",
+        }
+        for r in grouped.values()
+    ]
+
+
 def _trigger_module_items(
     svc: BoothService, dept: str, found: Mapping[str, Any], shown: Mapping[str, Any]
 ) -> list[str]:
@@ -1162,6 +1234,8 @@ async def handoff(
         "prompts": told_prompts(staff_prompts(dept, level), story_red_flags) + notes,
         "core": core_rows,
         "core_status": core_status,
+        # Sim review r24 F4: what the RED-core replies told beside their answers, in the patient's words.
+        "told_lines": await told_core_lines(svc, db, loaded, label) if level == "RED" else [],
         "doctor_completes": doctor_rows,
     }
     onset = onset_for(summary, trigger, level)
@@ -1234,6 +1308,23 @@ def staff_red_text(handoff: Mapping[str, Any], proxy: bool = False) -> str | Non
         return None
     parts = [
         "; ".join(f"{i.get('label_tr') or i.get('item_id')}: {i.get('value_tr') or 'Evet'}" for i in items)
+    ]
+    # Sim review r24 F4 (P3: "konusurken nefesim yetmiyo. uzun konusamıyorum" only mid-paragraph in the
+    # story text): the RED core's closing reply, word for word under its signed label, right after the
+    # rule's own items; then what the core replies told beside their answers, marked unconfirmed.
+    for row in handoff.get("core") or []:
+        if (
+            isinstance(row, Mapping)
+            and row.get("item_id") == CLOSING_ITEM
+            and row.get("status") == "answered"
+        ):
+            said = str(row.get("value_tr") or "").strip()
+            if said:
+                parts.append(f"{row.get('label_tr') or CLOSING_ITEM}: “{said}”")
+    parts += [
+        str(x["text_tr"])
+        for x in handoff.get("told_lines") or []
+        if isinstance(x, Mapping) and x.get("core") and x.get("text_tr")
     ]
     ids = [i.get("item_id") for i in items]
     rows: dict[str, Mapping[str, Any]] = {}

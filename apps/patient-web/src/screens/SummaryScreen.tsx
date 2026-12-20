@@ -10,9 +10,10 @@ import { useClip } from "@/hooks/useClip";
 import { useLoad } from "@/hooks/useLoad";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
+import { ParentCheck } from "@/child/ParentCheck";
 
 /** P8 Özetiniz — patient-view summary as one checklist card; approve all at once or fix any item inline. */
-export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenProps) {
+export default function SummaryScreen({ sessionId, state, act, busy, phrases }: ScreenProps) {
   const { t } = useI18n();
   const load = useCallback(() => api.summary(sessionId), [sessionId]);
   const { data, setData, error, loading, reload } = useLoad<PatientSummary>(load);
@@ -27,6 +28,8 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
   if (!data) return null;
 
   const clips = data.sections.map((s) => s.clip_url).filter((u): u is string => !!u);
+  // RB-47: a parent confirms the child's red-flag, medicine and allergy answers before the summary is approved.
+  const parentCheck = state.parent_check?.required ? state.parent_check : null;
   let row = 0;
 
   const saveEdit = async (item: SummaryItem) => {
@@ -53,6 +56,7 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
           </Button>
         </div>
       ) : null}
+      {parentCheck ? <ParentCheck summary={data} itemIds={parentCheck.item_ids} busy={busy} onConfirm={() => void act((a) => a.parentCheck(sessionId))} /> : null}
       {/* One card, one column: section headers, then rows of [mark] [question / answer] [Düzelt]. */}
       <div className="fin-sumcard">
         {data.sections.map((s) => (
@@ -122,7 +126,8 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
           variant="primary"
           size="booth"
           loading={busy}
-          disabled={editing !== null}
+          disabled={editing !== null || parentCheck !== null}
+          aria-describedby={parentCheck ? "sum-parent-pending" : undefined}
           onClick={() => {
             clip.stop();
             void act((a) => a.approveSummary(sessionId, "all", data.document_hash));
@@ -130,6 +135,11 @@ export default function SummaryScreen({ sessionId, act, busy, phrases }: ScreenP
         >
           {t.summary.approveAll}
         </Button>
+        {parentCheck ? (
+          <p id="sum-parent-pending" className="pw-sr-only">
+            {t.child.parentCheck.pending}
+          </p>
+        ) : null}
       </div>
     </section>
   );

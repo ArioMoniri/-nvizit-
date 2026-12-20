@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
+from onvizit_api import answerer as answerer_view
 from onvizit_api import consent, languages, patient_records, research
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
@@ -26,6 +27,8 @@ from onvizit_api.engine_adapter import departments_list
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
+    AnswererAppointmentBody,
+    AnswererBody,
     ApproveBody,
     ClarifyBody,
     ClarifyStep,
@@ -382,6 +385,38 @@ async def post_mode(session_id: uuid.UUID, body: ModeBody, request: Request) -> 
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).set_mode(db, session_id, body.mode)
+
+
+@router.post("/sessions/{session_id}/answerer", response_model=SessionState)
+async def post_answerer(session_id: uuid.UUID, body: AnswererBody, request: Request) -> dict[str, Any]:
+    """Who answers in a paediatric visit (RB-47): the choice at the start, a switch from the menu or the
+    parent taking over for the parent check. 404 ``answerer_not_applicable`` outside a child pack or with
+    child mode off; 422 ``answerer_not_offered`` for an option the state does not list."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await answerer_view.choose(booth(request), db, session_id, body.answerer, body.reason)
+
+
+@router.post("/sessions/{session_id}/answerer/appointment", response_model=SessionState)
+async def post_answerer_appointment(
+    session_id: uuid.UUID, body: AnswererAppointmentBody, request: Request
+) -> dict[str, Any]:
+    """The age of the appointment the patient confirmed, read from this kiosk's lookup ticket (the client
+    sends no age). It decides the child-mode age band; 404 for a ticket that is gone or another kiosk's."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await answerer_view.bind_appointment(
+            booth(request), db, session_id, body.lookup_id, body.choice_id, kiosk_id(request)
+        )
+
+
+@router.post("/sessions/{session_id}/parent-check", response_model=SessionState)
+async def post_parent_check(session_id: uuid.UUID, request: Request) -> dict[str, Any]:
+    """A parent confirms the child's red-flag, medicine and allergy answers as they stand
+    (``child.confirm_with_parent``). A correction is made first, through ``/summary/edits``."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await answerer_view.confirm_parent_check(booth(request), db, session_id)
 
 
 @router.get("/sessions/{session_id}/summary")

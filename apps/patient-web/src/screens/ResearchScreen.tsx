@@ -11,13 +11,26 @@ import { ReadAlongText } from "@/components/ReadAlongText";
 import { useRecorder } from "@/hooks/useRecorder";
 import { errorText } from "@/booth/errors";
 import type { ScreenProps } from "@/booth/types";
+import { markRecorded } from "@/stage/session";
+import { dropTakes, sendTakes } from "@/lib/storyTakes";
 
 /**
  * P9 Araştırma — only reached when the server returns screen=research (flag on + ethics approval).
  * Separate consent (what is kept: anonymised transcript + voice-anonymised audio), withdrawal code.
  * An optional second line (unticked, its own text hash) adds the read-aloud passage step before the code.
  */
-export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProps) {
+export default function ResearchScreen({
+  sessionId,
+  booth,
+  refresh,
+  invite,
+  even = false,
+}: ScreenProps & {
+  /** The stage view's invitation (owner decision 80), shown just above the signed consent text, which is unchanged. */
+  invite?: string;
+  /** Both answers the same size and weight, nothing pre-selected (the stage view). */
+  even?: boolean;
+}) {
   const { t, lang } = useI18n();
   const [agree, setAgree] = useState(false);
   const [passage, setPassage] = useState(false);
@@ -40,8 +53,16 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
           }
         : { consent: false };
       const res = await api.research(sessionId, body);
-      if (join && res.withdrawal_code) setCode(res.withdrawal_code);
-      else await refresh();
+      const code = join ? res.withdrawal_code : null;
+      if (code) {
+        // The pod's story read aloud on the story screen (RB-37): sent now, with the code, then dropped.
+        const sent = await sendTakes(sessionId, (story_sha256, take) => api.researchStoryChunk(sessionId, take.blob, { withdrawal_code: code, story_sha256, n: take.n }));
+        if (sent > 0) markRecorded(sessionId);
+        setCode(code);
+      } else {
+        dropTakes(sessionId);
+        await refresh();
+      }
     } catch (e) {
       setError(errorText(e, t));
     } finally {
@@ -80,6 +101,11 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
           ))}
         </ul>
       </Card>
+      {invite ? (
+        <p className="pw-lead" data-research-invite>
+          {invite}
+        </p>
+      ) : null}
       <Checkbox
         className="pw-choice glass"
         checked={agree}
@@ -100,10 +126,10 @@ export default function ResearchScreen({ sessionId, booth, refresh }: ScreenProp
       />
       {error ? <InlineError title={error} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">
-        <Button variant="ghost" size="lg" loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
+        <Button variant={even ? "secondary" : "ghost"} size={even ? "booth" : "lg"} loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {t.research.decline}
         </Button>
-        <Button variant="primary" size="booth" loading={busy === "join"} disabled={!agree || busy !== null} onClick={() => void send(true)}>
+        <Button variant={even ? "secondary" : "primary"} size="booth" loading={busy === "join"} disabled={!agree || busy !== null} onClick={() => void send(true)}>
           {t.research.join}
         </Button>
       </div>
@@ -150,6 +176,8 @@ function PassageStep({ sessionId, code, onDone }: { sessionId: string; code: str
         passage_version: PASSAGE_VERSION,
         duration_ms: take.durationMs,
       });
+      // A research voice recording was made in this visit: the stage's finish thanks for it (only then).
+      markRecorded(sessionId);
       onDone();
     } catch (e) {
       setUpload({ state: "error", error: errorText(e, t) });

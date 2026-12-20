@@ -166,7 +166,7 @@ def test_mask_and_reveal_limiter():
 # --- access --------------------------------------------------------------------------------------------
 
 
-async def test_only_operators_and_records_viewers_reach_the_rows(pod):
+async def test_only_operators_records_viewers_and_auditors_reach_the_rows(pod):
     app, clock = pod
     row = await _row(app, _case())
     async with client_for(app) as anon:
@@ -174,17 +174,24 @@ async def test_only_operators_and_records_viewers_reach_the_rows(pod):
         assert (await anon.get(f"/admin/v1/previsit/{row}")).status_code == 401
     c, h, v, vh = await _viewer(app, clock)
     async with aclosing(c), aclosing(v):
-        one_time = (await _add(c, h, "denetci-a", "auditor")).json()["one_time_password"]
-        secret = await _first_login(app, clock, "denetci-a", one_time)
-        a, csrf = await _session(app, clock, secret, "denetci-a")
+        one_time = (await _add(c, h, "yazar-a", "content_author")).json()["one_time_password"]
+        secret = await _first_login(app, clock, "yazar-a", one_time)
+        a, csrf = await _session(app, clock, secret, "yazar-a")
         async with aclosing(a):
             ah = {"Origin": ORIGIN, "X-CSRF": csrf}
             for r in (
                 await a.get("/admin/v1/previsit"),
                 await a.get(f"/admin/v1/previsit/{row}"),
+                await a.get(f"/admin/v1/previsit/{row}/revisions/1"),
                 await a.post(f"/admin/v1/previsit/{row}/reveal", headers=ah),
             ):
                 assert (r.status_code, _error(r)) == (403, {"error": "forbidden"})
+        one_time = (await _add(c, h, "denetci-a", "auditor")).json()["one_time_password"]
+        secret = await _first_login(app, clock, "denetci-a", one_time)
+        auditor, _csrf = await _session(app, clock, secret, "denetci-a")
+        async with aclosing(auditor):
+            assert (await auditor.get("/admin/v1/previsit")).status_code == 200
+            assert (await auditor.get(f"/admin/v1/previsit/{row}")).status_code == 200
         for who in (c, v):
             assert (await who.get("/admin/v1/previsit")).status_code == 200
         # A records viewer sees the rows and nothing else of the panel's management.

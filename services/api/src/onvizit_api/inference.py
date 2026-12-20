@@ -32,6 +32,10 @@ class LaneResult:
     remote_run: bool = False
 
 
+#: A clip is one request; a video is submitted and polled by the speech service until it is done.
+MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
+
+
 def _json_or_none(resp: httpx.Response) -> Any:
     try:
         return resp.json()
@@ -51,6 +55,7 @@ class InferenceClient:
         rank_plan_deadline_ms: int = 15000,
         sweep_deadline_ms: int = 4000,
         text_deadline_ms: int = 90000,
+        icd_deadline_ms: int = 60000,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
@@ -62,6 +67,8 @@ class InferenceClient:
         self.sweep_deadline_ms = sweep_deadline_ms
         # The note and the story are background work: a model call with retries, then the judge.
         self.text_deadline_ms = text_deadline_ms
+        # The ICD council: seats, the table check and one verify call per kept code. Nobody waits for it.
+        self.icd_deadline_ms = icd_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
 
@@ -342,6 +349,37 @@ class InferenceClient:
             metric_lane="red_check",
         )
 
+    async def followup(
+        self,
+        session_id: uuid.UUID,
+        *,
+        facts: list[dict[str, str]],
+        last_question: str,
+        said: str,
+        asked: list[str],
+        identifiers: list[str],
+        deadline_ms: int,
+    ) -> LaneResult:
+        """RB-41: at most one model-phrased follow-up question from this visit's facts (``question``,
+        ``fact_ids``; ``question`` null when there is none or it did not pass the lane's guard). The
+        booth waits no longer than ``deadline_ms``; the caller runs the guard again."""
+        ref = {"facts": [f.get("id") for f in facts], "said_sha256": hash_obj(said), "mode": "followup"}
+        if not facts:
+            return self._skipped("summary", {"question": None, "fact_ids": []}, ref)
+        body = {
+            "session_id": str(session_id),
+            "facts": facts[:60],
+            "last_question": last_question[:600],
+            "said": said[:6000],
+            "asked": asked[-150:],
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
+        )
+
     async def context_flags(
         self,
         session_id: uuid.UUID,
@@ -480,9 +518,49 @@ class InferenceClient:
         """The patient story from the confirmed facts of ``sheet`` (patient voice)."""
         return await self._text("story", session_id, sheet, identifiers, judge_votes, force_template)
 
-    async def anonymise_voice(self, audio: bytes, content_type: str) -> tuple[bytes | None, str]:
-        """Voice-convert raw speech for research. Returns (mp3, "ok") or (None, reason). No session id
-        is sent: research audio must not be linkable to a visit."""
+    async def icd(
+        self,
+        session_id: uuid.UUID,
+        facts: list[dict[str, Any]],
+        identifiers: list[str],
+        *,
+        age_years: int | None = None,
+        sex: str | None = None,
+        enabled: bool | None = None,
+        seats: int | None = None,
+        quorum: int | None = None,
+        max_suggestions: int | None = None,
+    ) -> LaneResult:
+        """ICD-10 and ICD-11 suggestions for the doctor from the confirmed ``facts`` of this visit (the
+        block of docs/contracts/onprem-v1.md section 11 under ``icd_suggestions``). The ``icd.*``
+        settings in force travel with the request; ``identifiers`` only for the scrubber."""
+        body = {
+            "session_id": str(session_id),
+            "facts": facts,
+            "age_years": age_years,
+            "sex": sex,
+            "enabled": enabled,
+            "seats": seats,
+            "quorum": quorum,
+            "max_suggestions": max_suggestions,
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+        }
+        return await self.call(
+            "summary",
+            "/internal/icd",
+            body,
+            self.icd_deadline_ms,
+            {"kind": "icd", "facts_sha256": hash_obj(facts)},
+            metric_lane="icd",
+        )
+
+    async def anonymise_voice(
+        self, audio: bytes, content_type: str, answer_type: str = "audio/mpeg"
+    ) -> tuple[bytes | None, str]:
+        """Voice-convert raw speech for research. Returns (audio, "ok") or (None, reason). No session id
+        is sent: research audio must not be linkable to a visit. ``answer_type`` is what the lane gives
+        back: MP3 from the cloud's voice changer, WAV from the pod's local transform (RB-37)."""
         reason = "voice_anonymiser_failed"
         try:
             resp = await self._client.post(
@@ -494,8 +572,8 @@ class InferenceClient:
         except httpx.HTTPError:
             INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="error").inc()
             return None, reason
-        mpeg = resp.headers.get("content-type", "").split(";")[0].strip() == "audio/mpeg"
-        if resp.status_code == 200 and mpeg and resp.content:
+        answered = resp.headers.get("content-type", "").split(";")[0].strip() == answer_type
+        if resp.status_code == 200 and answered and resp.content:
             INFERENCE_CALLS.labels(lane="voice_anonymise", outcome="ok").inc()
             return resp.content, "ok"
         body = _json_or_none(resp)
@@ -527,6 +605,69 @@ class InferenceClient:
             return url
         INFERENCE_CALLS.labels(lane="tts", outcome=f"http_{resp.status_code // 100}xx").inc()
         return None
+
+    # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
+    async def media_providers(self) -> dict[str, Any] | None:
+        """Which voice and video providers are connected, by presence only; None when unreachable."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/media/providers", headers=self._headers(), timeout=5.0
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
+    async def media_render(
+        self, kind: str, provider: str, text: str, language: str, expression: str
+    ) -> dict[str, Any] | None:
+        """Render one signed or approved wording as a clip or a video. The answer is ``{"status": "done",
+        …}`` or ``{"status": "failed", "reason": <closed code>}``; None when the service did not answer."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/media/render",
+                json={
+                    "kind": kind,
+                    "provider": provider,
+                    "text": text,
+                    "language": language,
+                    "expression": expression,
+                },
+                headers=self._headers(),
+                timeout=MEDIA_RENDER_TIMEOUT_S[kind],
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
+    async def media_file(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
+        """The rendered clip or video of a clip key, with its content type; None when there is none."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/media/file/{kind}/{clip_sha256}",
+                headers=self._headers(),
+                timeout=15.0,
+            )
+        except httpx.HTTPError:
+            return None
+        mime = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+        if resp.status_code != 200 or not resp.content or not mime.startswith(("audio/", "video/")):
+            return None
+        return resp.content, mime
+
+    async def admin(
+        self, method: str, path: str, *, json: Any = None, timeout: float = 10.0
+    ) -> tuple[int, Any] | None:
+        """An ``/internal`` route of the speech and model service for the admin panel (endpoint probes,
+        telemetry, prompts, secrets); (status, JSON body or None), or None when it did not answer."""
+        try:
+            resp = await self._client.request(
+                method, f"{self.base_url}{path}", json=json, headers=self._headers(), timeout=timeout
+            )
+        except httpx.HTTPError:
+            return None
+        return resp.status_code, _json_or_none(resp)
 
     def activity_due(self) -> bool:
         return time.monotonic() - self._last_activity >= self.activity_interval_s

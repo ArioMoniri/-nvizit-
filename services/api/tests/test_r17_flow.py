@@ -19,7 +19,14 @@ import pytest
 
 from onvizit_api.booth_service import BoothService, Loaded
 from tests.conftest import client_for
-from tests.test_confirm_redflag import at_narrative, confirm, confirm_all, make_app, safe_value, say  # noqa: F401
+from tests.test_confirm_redflag import (  # noqa: F401
+    at_narrative,
+    confirm,
+    confirm_all,
+    make_app,
+    safe_value,
+    say,
+)
 from tests.test_r11_fail_safe import events, staff
 
 pytestmark = pytest.mark.integration

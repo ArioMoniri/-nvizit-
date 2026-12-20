@@ -7,6 +7,10 @@ for flow 1; where this document and an older one disagree about the pod, this do
 The owner decisions of 2026-12-19 are applied throughout:
 
 - Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
+- There are two panels only, the booth and the admin panel. There is no doctor page and no read API for the
+  doctor's side: the owner moves the row from the database to the doctor's side. The admin panel can check what
+  was written, read only (section 12, "Pre-visit rows, read-only"). ICD-10 and ICD-11 suggestions are part of the row, in the form JSON and
+  on the page.
 - The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
   questions.
 - The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet. It is a GPU pod under the
@@ -32,24 +36,28 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 2 | Ports and printed access links | RB-09, RB-12, RB-42, RB-38 |
 | 3 | Pre-visit table, revision history, database roles, SQL for the owner's service | RB-17, RB-18, RB-29 |
 | 4 | Documents stored in the row: identifiers, previous-visit context, research references | RB-18, RB-19, RB-37 |
-| 5 | Appointment lookup adapter, its fake, and the booth lookup endpoint | RB-05, RB-19 |
+| 5 | Appointment lookup adapter, its fake, the booth lookup endpoint, and the session started from a lookup | RB-05, RB-19, RB-20 |
 | 6 | Model endpoint | RB-14, RB-15 |
 | 7 | Speech to text, text to speech, speaking rate, spoken lines | RB-16, RB-31, RB-33, RB-35, RB-41 |
 | 8 | Runtime settings keys | RB-11, RB-38 |
 | 9 | Secrets | RB-07, RB-11 |
-| 10 | Form JSON keyed by field ids | RB-26, RB-29 |
+| 10 | Form JSON keyed by field ids, the page, when the row is written, the story read-back | RB-26, RB-29, RB-30 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
-| 12 | Admin sign-in, accounts and the read-only records page | RB-10, RB-38 |
+| 12 | Admin sign-in, accounts and the read-only records page with the checks of the written rows | RB-10, RB-38 |
 | 13 | Previous-visit context questions asked by the colleague | RB-46 |
+| 14 | Question catalogue: wording overlays, approval, media regeneration | RB-45 |
 
 ## 1 Migration chain
 
 | Revision | Adds | Issue |
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
-| `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+| `0009_onprem_runtime` | local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
 | `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
 | `0013_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
+| `0014_question_catalogue` | `question_overlay_draft`, `question_overlay_signoff` (write-once), `media_quote`, `media_job`, `media_asset` (section 14) | RB-45 |
+| `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
+| `0016_department_forms` | `department_form_imports`, `department_form_versions`, `department_form_activations`, `department_form_routes` | owner decisions 89, 91 |
 
 All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -93,6 +101,12 @@ chromium --kiosk --user-data-dir=<profile-dir> --unsafely-treat-insecure-origin-
 ```
 
 Without HTTPS and without that flag the booth works by typing only.
+
+The kiosk browser is Chrome (owner decision 86.6). The installer (`onvizitctl access links`) therefore
+prints one more line for both schemes, the Chrome command with autoplay allowed so that the voice and video
+play without a tap: `google-chrome --kiosk --autoplay-policy=no-user-gesture-required
+--user-data-dir=<profile-dir> [--unsafely-treat-insecure-origin-as-secure=<booth link>] <booth link>`. With
+several interface addresses and no `access.public_host`, the two link lines repeat for each address.
 
 `GET /admin/v1/access` returns the same values and the admin panel's Access page shows them. Changing the port or
 the scheme there restarts only the gateways.
@@ -178,12 +192,12 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `revision` | booth | Current revision number; 0 means no content. |
 | `session_id` | booth | The one session bound to the row. Every write locks the row and checks it. |
 | `content_json` | booth | The form JSON (section 10). |
-| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It carries the hash of the content it was rendered from. |
+| `html` | booth | One self-contained page: inline CSS, no script, no external URL (section 10.4). It is rendered from three things only: this row's `content_json`, the field map that content names in `form_map_version` (for the labels, the option texts and the order) and this row's `identifiers`, `department`, `doctor` and `appointment_time`. It shows name, age, sex, department, doctor and appointment time, and never the TC. It shows the ICD-10 and ICD-11 suggestions of the content in a section of their own. It carries the hash of the content it was rendered from. |
 | `patient_story` | booth | The patient's own-words story that the patient approved, in the language the session ran in (`content_json._onvizit.language`). Different text from the doctor's note inside `content_json`, which is always Turkish. |
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
-| `research_refs` | booth | Where the research read-aloud files are (section 4.3). NULL without research consent. |
+| `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
@@ -386,7 +400,11 @@ noted there, whether an earlier health problem is still there. Such a question n
 verbatim in the context, inside a fixed frame. Apart from that the context never supplies wording, never sets
 red by itself, is never shown on the screen as text, and is never the basis of an ICD suggestion.
 
-### 4.3 `research_refs`
+### 4.3 `research_refs` and the research read-aloud
+
+The pod keeps research read-aloud recordings with no link to the visit (RB-37), so the booth leaves
+`research_refs` NULL in every row it writes. The shape below stays reserved for the column; nothing on the pod
+fills it, and the erasure procedure only acts on a value it finds there.
 
 <!-- example: research-refs.schema.json -->
 ```json
@@ -401,10 +419,47 @@ red by itself, is never shown on the screen as text, and is never the basis of a
 }
 ```
 
-The files under `folder` are `chunks/NNN.wav` with the matching text beside each chunk. No file name and no file
-holds a TC, name, appointment id, red value or code. This column is the only link from a person to a recording;
-it exists so a deletion request can be honoured. While it exists the recordings are pseudonymised, not
-anonymous.
+**What is recorded.** Only while `research.enabled` is on (section 8) and the patient ticked the research line
+on the consent screen, the story screen (section 10.6) offers to read the story aloud, one sentence a take. The
+booth records 16 kHz mono 16-bit PCM WAV and holds the takes in the page's memory. The research consent comes
+after the story (screen `research`): when the patient joins, the booth sends each take with the withdrawal code
+it was just shown, then drops it; when they decline, the takes are dropped unsent. A corrected story drops the
+takes of the old one.
+
+`POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
+`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the voice is transformed after the answer.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `404` | `research_disabled` | `research.enabled` is off. |
+| `404` | `withdrawal_code_unknown` | The code is not this session's research consent. |
+| `403` | `consent_required` | The research consent was withdrawn. |
+| `415` | `unsupported_media_type` | Not `audio/wav`. |
+| `422` | `invalid_audio` | Not 16 kHz mono 16-bit PCM, empty, or larger than the audio limit. |
+| `409` | `story_changed` | `story_sha256` is no longer the story. |
+| `422` | `chunk_unknown` | The story has no sentence `n`. |
+| `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
+
+**The voice transform stays on the pod.** The api sends the take to the inference service's research voice lane
+(`/internal/voice/anonymise`), which in the on-prem profile is local (`ONVIZIT_VOICE_ANONYMISE_BACKEND=local`, the
+default there): a pitch and formant shift of `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (default −4), WAV in, WAV out, no
+outbound call. The raw take is never stored. A failed transform keeps nothing and frees the sentence.
+
+**Where it is kept.** On the pod's own store, in a folder dated by the record's day and named by its random
+research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the transformed voice) and `NNN.txt` (the
+sentence, through the anonymiser with the row's identifiers). No path or file holds a session id, TC, name,
+appointment id, red value or code. The record's row (`research_records`) lists the files; the withdrawal code is
+the only way from a person to it (`POST /api/v1/research/withdraw` deletes every file).
+
+**Retention.** The api deletes records older than `research.retention_days` (default 3650) with every file they
+name, then any dated folder older than that: when the api starts and every 6 hours after.
+
+**Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
+records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
+`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
+`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
+(`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
+`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
 
 ## 5 Appointment lookup
 
@@ -567,6 +622,63 @@ enrolled device when device tokens are on, else the source address.
 `POST /api/v1/booth/lookup/{lookup_id}/reject` is "this is not me" on the verification screen: the ticket is
 deleted, nothing else is created, and one `appointment.lookup_rejected` audit row is written. The answer is
 `204` whether or not that kiosk had such a ticket.
+
+### 5.4 Session from a lookup
+
+`POST /api/v1/booth/sessions` starts the interview once the patient has confirmed the verification screen. The
+kiosk that made the lookup is the credential: no staff sign-in is needed. On the pod a body with `lookup_id` is
+the body below; a body without it is the staff-started session of the cloud contract, with its staff token,
+which stays the fallback when the appointment service is down. In the cloud profile the path, its body and its
+staff token are unchanged, a ticket body is refused there (`422`), and the story routes of section 10.6 do not
+exist.
+
+<!-- example: booth-session-request.schema.json -->
+```json
+{
+  "lookup_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c",
+  "choice_id": "c1",
+  "confirmed": true,
+  "on_existing": null,
+  "language": "tr",
+  "mode": "voice"
+}
+```
+
+The answer is `201` with `{session_id, resume_until, state, resumed}` and the booth cookie; `state` is the
+session state every later call returns (`screen` is `consent` first). `confirmed` must be `true`.
+
+- The session is bound to the row of that appointment and to no other (`previsit_store.create_or_bind`): the row
+  is created when the owner's side has not created it, `identifiers`, `department`, `doctor` and
+  `appointment_time` are filled from the ticket, `status` becomes `in_progress`.
+- The department of the appointment is resolved to its question pack by code, then by name; a department with no
+  pack uses the general pack and the code the appointment gave is kept (`_onvizit.pack.requested`).
+- Name, sex, age, department and doctor are never asked. Right after the consent the department is set and age
+  and sex are recorded as answered (`identity_verified`), so their questions are not eligible. An age outside
+  what a pack takes is passed over, not asked. A sex the service did not give is the one thing still asked.
+- The session's events hold no TC, no name and no appointment id: the start event carries the row id, the pack
+  code and the kiosk. Nothing of the identity goes to the vault; the scrubbers read the names from the row.
+- A second request for an appointment whose session is still live (open, and used within the idle window):
+  the same kiosk gets that session back (`resumed: true`, a fresh cookie); another kiosk is refused. A session
+  that ended or went idle without writing is replaced by the new one, and can no longer write.
+- A row that is already `filled` needs `on_existing: "restart"`: a new interview whose first write is a
+  `restart` revision. Changing one part of a filled row is not built yet.
+
+| Status | `error.code` | When |
+| --- | --- | --- |
+| `410` | `lookup_expired` | The ticket is unknown, expired or another kiosk's. |
+| `422` | `choice_unknown` | The ticket holds no such `choice_id`. |
+| `422` | `department_unavailable` | No pack and no general pack. |
+| `409` | `previsit_busy` | Another kiosk's live session holds the row. |
+| `409` | `previsit_exists` | The row is filled and `on_existing` was not given. |
+
+The interview then runs on the same routes as before (`/api/v1/sessions/{id}/consent`, `/narrative`,
+`/answers`, `/confirmations`). What differs on the pod, and only there (`flow: 2` in the start event; a session
+started by staff is flow 1 and is unchanged):
+
+- no department screen, no RED screen, no RED core questions, no summary approval, no signature;
+- after the questions and the end check the screen is `story` (section 10.6), then `research` when the patient
+  asked for it, then `done`; the research answer is taken once the story is decided (there is no signature);
+- the state never carries a red value, a level or a rule.
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
 server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
@@ -791,6 +903,11 @@ What the API sends the booth for each line the host speaks:
 - `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
   `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
+- `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
+  (a paediatric visit, owner decision 75). Clips stay keyed by the hash of the spoken text, so a parent or child
+  wording has its own clip once one is rendered and is spoken live (or shown as text) until then. For
+  `audience: child` the booth plays at `child.voice_rate` (1.0) instead of `voice.rate_default`, pitch kept,
+  unless the patient picked a rate.
 - `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
   has a lip-synced video; the booth plays the generic loop for the state.
 - Barge-in (`voice.barge_in`): when the patient starts to speak or taps, audio and video stop at once with a
@@ -876,10 +993,24 @@ and the database connection are needed before the table can be read.
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `pen_sound.volume` | number | 0.0–1.0 | `0.15` | Settings › Mascot and sound | live |
+| `media.voice.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
+| `media.video.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
+| `media.video.cloud_model` | string | ≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off | `""` | Settings › Questions and media | live |
+| `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
+| `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
+| `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
+| `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
+| `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
+| `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
+| `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
+| `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
-`research.enabled` is true only with `research.retention_days` set; a host or colleague line carries no
+`research.enabled` is true only with `research.retention_days` set; `child.min_age` is not above
+`child.playful_max_age`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
@@ -887,7 +1018,10 @@ Research recordings (owner decision 69): they are kept for 10 years, so `researc
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
 panel can shorten the period; 3650 is also the upper bound. A record older than the period is deleted with its
 files. `research.enabled` stays `false`: the period does not switch capture on, and the legal basis for research
-recordings is the hospital's to state. The cloud profile is unchanged: no period until one is set.
+recordings is the hospital's to state. On the pod both keys are read live (at most 15 s old): switching
+`research.enabled` on in Settings › Features offers research capture to the next patients (each still asked for
+consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
+until one is set, and capture follows its start settings.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
@@ -896,7 +1030,15 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
+`ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
+conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
+journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
+light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
+level, nothing celebrates once a red-flag fact was told, in the RED core or after RED, or on a skipped or
+"I do not know" answer; with reduced motion only a static tick shows.
+A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
@@ -905,6 +1047,25 @@ and other mentions); `context.disclosure` says whether the item is named (`named
 naming it (`open`); `context.max_questions` is a safety ceiling on how many are asked in one visit and
 `context.time_budget_s` how long they may take together. There is no fixed number: as many as the context
 warrants are asked inside these two bounds, every medicine before anything else.
+
+Questions and media (owner decision 72, section 14): `media.voice.provider` and `media.video.provider` choose
+the provider a regeneration uses (`auto`: the cloud provider when its key is connected, else the on-prem
+endpoint; `cloud`; `on_prem`; `off`). `media.daily_cap.voice_chars` and `media.daily_cap.video_items` cap what
+a paid provider is sent in one day (Europe/Istanbul). `followup.blocked_items` lists the questions after which
+the model may not phrase a follow-up of its own, one `<department>/<item id>` per entry; the catalogue's
+per-question switch edits it, and the follow-up lane must skip a listed question.
+
+Who answers in a paediatric visit (owner decision 75; `docs/contracts/api.md`, "Who answers in a paediatric
+visit"): `child.mode_enabled` is off by default in every profile, so no session changes until it is switched on.
+With it on, a visit in a child pack starts with the choice "Soruları kim yanıtlayacak?". The child option is
+offered from `child.min_age`; the playful presentation runs up to `child.playful_max_age` and is restrained above
+it; `child.confirm_with_parent` asks a parent to confirm the child's red-flag, medicine and allergy answers
+before the session finishes; `child.voice_rate` is the speaking rate for a child (1.0, not the default 1.2;
+pitch kept). The child option also needs an approved child wording
+(`content/overlays/answerer_wording_tr.yaml`). Child mode sets its own celebrations level (playful `full` with
+the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the stage layer's
+`celebrations.level` only to obey an `off`; the stage view uses the level child mode sends instead of the
+setting while one is sent (`presentation.celebration_level`).
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -995,7 +1156,20 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,
   "pen_sound.enabled": true,
-  "pen_sound.volume": 0.15
+  "pen_sound.volume": 0.15,
+  "media.voice.provider": "auto",
+  "media.video.provider": "auto",
+  "media.video.cloud_model": "",
+  "media.daily_cap.voice_chars": 5000,
+  "media.daily_cap.video_items": 20,
+  "followup.blocked_items": [],
+  "child.mode_enabled": false,
+  "child.min_age": 6,
+  "child.playful_max_age": 12,
+  "child.confirm_with_parent": true,
+  "child.voice_rate": 1.0,
+  "ui.mode": "stage",
+  "celebrations.level": "subtle"
 }
 ```
 
@@ -1028,16 +1202,59 @@ page code.
 
 ## 9 Secrets
 
-Secrets are not settings. They are write-only from the admin panel, stored encrypted in `runtime_secret`, and
-never returned, logged or audited by value; a read returns a fingerprint and the time of the last change.
+Secrets are not settings. They are write-only from the admin panel (Settings › Anahtarlar), sealed with the
+installation key in `runtime_secret` (revision `0015_admin_runtime`), and never returned, logged or audited by
+value; a read returns whether it is set, a fingerprint, its version and the time of the last change. An audit
+row (`secret.set`, `secret.rotate`, `secret.delete`) names the secret only.
 
-| Name | Used for |
-| --- | --- |
-| `database.password` | The PostgreSQL login. Mirrored into the root-only secrets file beside the bootstrap file. |
-| `model.api_key` | Model endpoint, when it needs a key. |
-| `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. |
-| `appointments.api_key` | Appointment service. |
-| `mascot.generator_key` | On-prem mascot generator. |
+| Name | Used for | Read by |
+| --- | --- | --- |
+| `database.password` | The PostgreSQL login. Set by the installer only; mirrored into the root-only secrets file. | installer |
+| `model.api_key` | Model endpoint, when it needs a key. | inference |
+| `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. | inference |
+| `appointments.api_key` | Appointment service. | api |
+| `mascot.generator_key` | On-prem mascot generator. | inference |
+| `elevenlabs.api_key` | Cloud voice provider (question catalogue clips). | inference |
+| `higgsfield.api_key` | Cloud video provider, written `<key id>:<key secret>`. | inference |
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /admin/v1/secrets` | none | `{items: [{name, used_by, paired, set, fingerprint, updated_at, version}]}` |
+| `PUT /admin/v1/secrets/{name}` | `{value}` | the item; `404 unknown_secret`, `422 secret_invalid` |
+| `DELETE /admin/v1/secrets/{name}` | none | `204` |
+| `GET /internal/secrets` | none (internal token of the inference service) | `{values: {name: value}}` of the secrets it reads |
+
+The processes re-read their secrets every 15 s (the inference service with its runtime-settings pull, the API on
+its next appointment lookup), so a set, rotated or deleted key applies with no restart. A secret the panel never
+set falls back to the value the process was started with. The cloud video provider's address is not a setting:
+it is fixed in the release and listed in `infra/egress-allowlist.yaml`.
+
+### 9.1 Connections
+
+`POST /admin/v1/probe/{target}` (section 6.3) also takes `elevenlabs`, `higgsfield` and `mascot_generator`.
+`GET /admin/v1/telemetry/endpoints` answers `{inference_reachable, endpoints: [...]}`: one row per outbound endpoint
+of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`; inference: `model`, `stt`, `tts`,
+`elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
+(`up`/`down`/`unknown`), `last_success_at`, `last_error_at`, `last_error_code`, `p50_ms`, `p95_ms` (last hour),
+`calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
+A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
+store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it empty.
+
+`GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
+the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
+before the installer has written it.
+
+### 9.2 Prompts
+
+The model lanes' prompts and the video provider's prompts are versioned in `prompt_version`. A release ships
+version N of each (`GET /internal/prompts` of the inference service: `{prompts: [{id, kind, version, text}]}`); a
+draft made in the panel gets the next number, and activating it retires the version in use. Rolling back to
+the shipped version retires every panel version. The lanes pull `GET /internal/prompts/active` with the runtime
+settings (every 15 s) and use an active version instead of the file. Routes: `GET /admin/v1/prompts`,
+`GET /admin/v1/prompts/{id}`, `POST /admin/v1/prompts/{id}/drafts {text, note}`,
+`DELETE /admin/v1/prompts/{id}/drafts/{version}`, `POST /admin/v1/prompts/{id}/activate {version}`. Every change
+is an audit row (`prompt.draft`, `prompt.discard`, `prompt.activate`, `prompt.rollback`) with the version and the
+text's sha256, never the text.
 
 ## 10 Form JSON
 
@@ -1161,8 +1378,15 @@ Required by the form on approval and left to the doctor when the booth could not
 
 ### 10.3 `diagnosisPopup_TaniEkle` and `_onvizit`
 
-The booth never writes a diagnosis row: `rows` is always empty and `hdnPatientDiagnosisCode` is always `""`.
-Suggestions are in `_onvizit.icd_suggestions` (section 11) for the doctor to accept or ignore.
+With the general form the booth never writes a diagnosis row: `rows` is always empty and
+`hdnPatientDiagnosisCode` is always `""`. Suggestions are in `_onvizit.icd_suggestions` (section 11) for the doctor
+to accept or ignore. A department form imported with a diagnosis list (section 10.5) has its own block instead.
+
+`_onvizit.important` lists what the doctor reads first: a red-flag answer said yes, a blood thinner, allergies,
+medicines, a pregnancy, and every answer a child gave that is marked child-reported (`kind`, `item_id`, `label_tr`,
+`value_tr`). `_onvizit.filler` is the owner's filler's map of the form the row was written with: field key to its
+`type`, `id`, `name` and CSS path (`css`), each option value's CSS path (`options`), a calendar's `dateFormat` and a
+diagnosis list's `systems` (only the general fields' entries when the row used the general map).
 
 Keys under `_onvizit` are ours; a form filler ignores them.
 
@@ -1268,7 +1492,16 @@ Keys under `_onvizit` are ours; a form filler ignores them.
     "written_at": "2026-12-19T09:41:10+03:00",
     "pack": {"department": "kardiyoloji", "hash": "sha256:9d3c1a7e"},
     "language": "tr",
-    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}]
+    "unanswered": [{"item_id": "family_history", "label_tr": "Ailede hastalık", "status": "skipped"}],
+    "important": [
+      {"kind": "medicine", "item_id": "current_medicines", "label_tr": "Kullandığı ilaçlar", "value_tr": "Ramipril"}
+    ],
+    "filler": {
+      "chkTime": {"type": "radio_group", "css": "input[name=\"chkTime\"]", "id": "", "name": "chkTime",
+                  "options": {"G": "input[name=\"chkTime\"][value=\"G\"]"}},
+      "dtStartTime": {"type": "calendar", "css": "#dtStartTime", "id": "dtStartTime", "name": "dtStartTime",
+                      "dateFormat": "dd.mm.yyyy"}
+    }
   }
 }
 ```
@@ -1286,12 +1519,13 @@ nothing else. Its structure is fixed, so it can be read back and compared with t
 | --- | --- |
 | Document | Starts with `<!DOCTYPE html>`, then `<html lang="tr" dir="ltr">`. One `head`, one `body`, one `style`. |
 | Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
-| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. |
+| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. Nothing on the page is loaded or followed: the only addresses are WHO's (the URI of an ICD-11 code, the citation, the licence), printed as text inside the suggestions section. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
-| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then one `<section data-part="…">` per form part that has a filled field, parts and fields in the field map's order. Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then `<footer>`. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then `data-block="important"` (`_onvizit.important`) when it has items. Then one `<section data-part="…">` per form part that has a filled field other than the story, parts and fields in the field map's order (the general parts, then the department's). Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then, when there is a suggestion to show, `data-block="icd"`. Then the story field in `data-block="story"`. Then `<footer>`. The look is the booth's (neutral page, white cards); red or not red is the only mark: no colour code, no level. |
+| Suggestions | `<section class="icd" data-block="icd">`, titled "Tanı kodu önerileri (ICD-10 ve ICD-11)", only when `_onvizit.icd_suggestions.status` is `ok` and it has items. First a notice (`data-icd="notice"`): suggestions, not a diagnosis, made from what the patient confirmed in this interview, not shown to the patient. Then one `<li data-icd-item="n" data-mapped="true|false" data-group="…">` per item, in the JSON's order: the ICD-10 code and title (`<span data-system="icd10" data-code="…">`) beside the ICD-11 code, title and WHO URI (`data-system="icd11"`) when the item pairs them, else the one code; under them the group, "üst kategori" for a category, the side when given, and "Öneri: hekim onayı gerekir". Then the editions of the tables (`data-icd="tables"`). When an ICD-11 code is shown, the WHO citation and the licence address (`data-icd="citation"`). |
 | Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
 | Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
-| Not shown | The TC, the row id, the session id, the diagnosis block (always empty), never-fill fields (always empty), ICD suggestions. |
+| Not shown | The TC, the row id, the session id, the diagnosis block (empty, or the suggestions already shown in `data-block="icd"`), never-fill fields (always empty), `_onvizit.filler`, the council's tally. |
 
 The page prints without any network access.
 
@@ -1316,12 +1550,101 @@ of a converted form starts that way (docs/ops/department-form-maps.md).
 
 `docs/contracts/schemas/previsit-content.schema.json` is the schema of a row built with the general map. The
 schema of a department's rows is the same envelope with that department's parts and is made from its map:
-`scripts/form_map_report.py --schema <department>`.
+`scripts/form_map_report.py --schema <department>`, or `GET /admin/v1/forms/<service code>/schema` for an
+imported form.
+
+**Imported from the admin panel (the pod).** The owner's department-forms export (`schemaVersion` 1.2) is uploaded
+on the panel's "Bölüm formları" page (`POST /admin/v1/forms/import`). Each department becomes a whole map in
+the database (`department_form_versions`, version `form-<service code>-<n>`): the general form's fields that the
+department's page has, with their signed rules, then the page's own fields in its order (`text`/`textarea` →
+text, `radio_group`/`select`/`checkbox` → one choice, `checkbox_group` → several, `calendar` → a `dd.mm.yyyy`
+date), all `fill: never` except a structured history field (Özgeçmiş, Soygeçmiş, allergies, medicines, habits),
+which takes the story's line of that heading whole (rule `section`). The page's `icd_diagnosis_list` becomes the
+diagnosis block `{"activeSystem": "ICD-10", "entries": [...]}`: one entry per ICD suggestion, `status:
+"suggestion"`, with `icd10` `{code, title}`, `icd11` `{code, title, foundationUri}` and, when both, `mapping`
+`{sourceSystem, sourceCode, targetSystem, targetCode, equivalence: "relatedto"}`. The source system's origin,
+endpoints, hidden fields, action links and answers are dropped on import. A version is used only once activated
+(`department_form_activations`, append-only; roll-back returns to the previous one or to the general map). The
+appointment's department code is the service code: it selects the active form, and the panel's route table
+(`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
+general pack and the general map. Activating a form plans the voice clips and videos its pack still lacks with
+the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
+one.
+
+### 10.6 When the row is written, and the story read-back
+
+The row is written by the booth and by nothing else, through one checked path
+(`previsit_output.build` → `previsit_output.write_output` → `previsit_store.write`). Each write is a full new
+revision (section 3.2).
+
+| When | What changes in the row |
+| --- | --- |
+| A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
+| The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
+| The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
+
+- The same state written again (a retry, a reload, a second device) is no new revision.
+- The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
+  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
+  template texts. A model text the last check refuses is replaced by the template text; it never refuses the
+  write.
+- `_onvizit.red.sources` lists every signed rule that held at some point in the session, from the event it first
+  held at, with the labels of the answers that satisfied it then. It is latched like the column: a corrected
+  answer removes nothing. A row whose red was latched by a session that ended before it wrote carries one source
+  with `rule_id: "earlier_session"`.
+- A write that fails never fails the patient's request. It is recorded on the session with a closed code
+  (`previsit_write_failed`) and written again by the API every `ONVIZIT_PREVISIT_RETRY_INTERVAL_S` (30 s), up to
+  20 times. `GET /healthz/profile` shows `form_map` (the version of the signed general map, or `missing`),
+  `previsit_write` (`ok`, `none`, `pending`, `stuck`), `previsit_pending` (a count) and `previsit_last` (`ok` or
+  the code of the last failure: `write_error`, `output_refused`, `form_map_unavailable`, a store code).
+- A session that ends before its questions are done wrote nothing; its row is `empty` again and free.
+- Metrics, with closed label values and no department, code or text: `onvizit_api_previsit_sessions_total`,
+  `onvizit_api_previsit_writes_total`, `onvizit_api_previsit_texts_total`, `onvizit_api_previsit_icd_total`,
+  `onvizit_api_previsit_red_total`, `onvizit_api_previsit_story_decisions_total`.
+
+The story read-back (screen `story`). `GET /api/v1/sessions/{id}/story` returns the patient's own story: never
+the doctor's note, a code suggestion or the red value. It is spoken through the session's speech route.
+
+<!-- example: story.schema.json -->
+```json
+{
+  "session_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d",
+  "language": "tr",
+  "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708",
+  "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var. Şikâyetiniz 3 gün önce başladı.",
+  "sentences": [
+    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"]},
+    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"]}
+  ],
+  "decision": null,
+  "can_decide": true
+}
+```
+
+`POST /api/v1/sessions/{id}/story/decision` records what the patient decided and returns the session state.
+
+<!-- example: story-decision-request.schema.json -->
+```json
+{"decision": "approved", "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708"}
+```
+
+- `story_sha256` is the hash of the story the patient heard. When it is no longer the story, the answer is
+  `409 story_changed` and the booth reads the new story back: a story is never approved after it changed.
+- "Düzelt" on a sentence corrects one of its `fact_ids` through the existing correction route,
+  `PUT /api/v1/sessions/{id}/answers/{item_id}`. The red rules run again (red only ever latches), the note and
+  the story are written again, and any earlier decision is void.
+- `not_approved` finishes without approving. The row is written either way, with the approval state.
+- The decision event holds the decision and the hash, nothing of the text.
+- `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
 
 ## 11 ICD suggestion block
 
-`_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, never shown to the patient
-and never in the patient story, a log line, a metric label or a trace.
+`_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, written to the row in the form
+JSON and on the page (section 10.4), never shown to the patient and never in the patient story, a log line, a
+metric label or a trace. The form's own diagnosis block stays empty (section 10.3): the field map marks it as the
+doctor's, so a suggestion is never placed there.
 
 <!-- example: icd-suggestions.schema.json -->
 ```json
@@ -1390,7 +1713,14 @@ and never in the patient story, a log line, a metric label or a trace.
   model title does not match the table title, is dropped and never repaired.
 - `fact_ids` are confirmed facts of this visit, at least one. Nothing from the previous-visit context alone, and
   no suggestion when fewer than three confirmed complaint facts exist.
-- `council.tally` is for audit only. No confidence, score or band is stored for display.
+- `council.tally` is for audit only. No confidence, score or band is stored for display: the order of `items` is
+  the rank (symptom codes first, then by the seats that agreed).
+- The booth sends the lane the confirmed facts of the doctor's note. A fact's role follows the topic the signed
+  pack files it under: the complaint, its course and the accompanying symptoms are complaint facts; a past or
+  chronic illness the patient said they have is a stated condition; medicines, allergies, family history, habits
+  and who the patient is support no code. A "don't know" is not sent; a "no" is sent as denied.
+- A block that breaks this section is refused at the write (`bad_icd`); one that arrives broken from the lane is
+  stored as `unavailable`.
 - The example codes and titles illustrate the shape; real values come from the tables the owner supplies.
 
 To accept a suggestion the doctor's side adds a form row with the ICD-10 code, type `F` (Ön tanı), the side when
@@ -1514,29 +1844,73 @@ Accounts (`platform_operator` changes, `auditor` reads, every other role gets `4
 - Every change is one row of the admin audit stream with the acting account's id and the target's id; no
   username, password, code or secret is logged or audited.
 
-Pre-visit rows, read-only (decision 82: check what was written to the database). `platform_operator` and
-`records_viewer` read; every other role gets `403 forbidden`. There is no route that changes, removes,
-exports or downloads a row.
+Pre-visit rows, read-only (owner decision 82: check what was written to the database). `platform_operator`,
+`records_viewer` and `auditor` read; every other role gets `403 forbidden` (`401` signed out). The routes are
+mounted in the on-prem profile only. There is no route that changes, removes, exports or downloads a row: the
+rows still reach the doctor's side only through the owner's own SQL.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/previsit` | query: `from`, `to` (visit date, `YYYY-MM-DD`), `department` (code), `red` (`true`/`false`), `status` (`empty`, `in_progress`, `filled`), `limit` (1-100, default 25), `offset` | `{items: [{id, visit_date, department, department_code, status, red, revision, updated_at, story_approved, icd_present, tc_masked, initials, erased}], total, limit, offset, departments: [{code, name}], statuses}`, newest visit first; `422 invalid_filter` |
-| `GET /admin/v1/previsit/{id}` | none | the list fields and `appointment_time, created_at, written_at, content_json, html, patient_story, patient_story_approved_at, red_detail: {value, at, rule_ids}, icd, structure: {complete, missing, unknown}, revisions: [{revision, change_kind, changed_parts, written_at, red, content_sha256}]` (the latest revision; the revision list without content); `404 record_not_found` |
+| `GET /admin/v1/previsit` | query: `day` (one visit date, `YYYY-MM-DD`), `from`, `to` (visit date range), `department` (code), `red` (`true`/`false`), `status` (`empty`, `in_progress`, `filled`), `limit` (1-100, default 25), `offset` | `{items: [{id, visit_date, department, department_code, status, red, revision, updated_at, story_approved, icd_present, tc_masked, initials, erased}], total, limit, offset, departments: [{code, name}], statuses}`, newest visit first; `day` is the same as `from` and `to` both set to that date (`422 invalid_filter` when they disagree) |
+| `GET /admin/v1/previsit/{id}` | none | the list fields and `appointment_time, created_at, written_at, content_json, html, patient_story, patient_story_approved_at, red_detail: {value, at, rule_ids}, icd, structure: {complete, missing, unknown}, checks: [{check, ok, problems}], revisions: [{revision, change_kind, changed_parts, written_at, red, content_sha256}]` (the latest revision; the revision list without content); `404 record_not_found` |
+| `GET /admin/v1/previsit/{id}/revisions/{n}` | none | one stored revision whole: `{id, revision, change_kind, changed_parts, written_at, red, content_sha256, content_json, html, patient_story}`; `404 record_not_found` for an unknown row or revision |
 | `POST /admin/v1/previsit/{id}/reveal` | none | `{id, tc, first_name, last_name}` of that row only; `410 record_erased`, `429 too_many_reveals` with `Retry-After` |
+
+<!-- example: admin-previsit-list.schema.json -->
+```json
+{
+  "items": [
+    {
+      "id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0e",
+      "visit_date": "2026-12-21",
+      "department": "Dahiliye",
+      "department_code": "dahiliye",
+      "status": "filled",
+      "red": true,
+      "revision": 3,
+      "updated_at": "2026-12-21T06:58:31Z",
+      "story_approved": true,
+      "icd_present": true,
+      "tc_masked": "*********46",
+      "initials": "A. Y.",
+      "erased": false
+    }
+  ],
+  "total": 1,
+  "limit": 25,
+  "offset": 0,
+  "departments": [{"code": "dahiliye", "name": "Dahiliye"}],
+  "statuses": ["empty", "in_progress", "filled"]
+}
+```
 
 - The list and the opened row carry the TC number as `*` and its last two digits (`tc_masked`) and the name as
   initials; an erased row (`erased: true`) carries neither. The full TC and name come only from `reveal`,
-  ten times per account in ten minutes (counted in the API's memory).
+  ten times per account in ten minutes (counted in the API's memory). The appointment id and `identifiers`
+  are never in an answer.
 - `content_json` is returned as stored and is read defensively: a block that is missing (for example
   `_onvizit.icd_suggestions` from a booth that does not write it yet) is `null` or absent, never an error.
   `icd` is `_onvizit.icd_suggestions`; `icd_present` is true when it has items or the form's diagnosis rows
   are filled. `red_detail.rule_ids` are the `rule_id`s of `_onvizit.red.sources`. `structure` names the
   required top-level parts and `_onvizit` blocks of `previsit-content.schema.json` that are missing, and
   unexpected top-level keys; it is not a full schema validation and carries no value.
-- Every list, open and reveal is one admin audit row (`previsit.listed`, `previsit.opened`,
-  `previsit.identity_revealed`) with the account's id and roles, the row id and, for a list, the filters
-  and the count; never content, TC or name. Nothing of a row is logged or counted in a metric (metrics
-  carry the route template only). Every answer has `Cache-Control: no-store`.
+- `checks` runs again, on what is stored now, what the write path (section 10.6) checks before a write. Each
+  entry is `{check, ok, problems}`, problems as codes and field paths, never values. A row that is empty, in
+  progress or erased has the `history` check only.
+
+| `check` | Fails when |
+| --- | --- |
+| `history` | The revisions have a gap, a revision's digest is not its content, or the row is not its last revision (`<revision>:sequence`, `content_sha256`, `head`, `red`, `erased`). |
+| `form_json` | The form JSON breaks its signed map or the `_onvizit` block (the problem codes of section 10.3, as `code:path`), or the map it names is not loaded (`form_map_unknown`). |
+| `page` | The page does not carry the hash of this content (`page_not_of_content`). |
+| `red` | `_onvizit.red.value` is not the `red` column (`red_column_differs`). |
+| `story` | The approval in the content and `patient_story_approved_at` disagree (`approval_differs`, `approved_at_differs`), or there is no story (`no_story`). |
+| `icd` | Present only when the row holds a suggestion block; fails as the write would (`bad_icd`). |
+
+- Every list, open, revision and reveal is one admin audit row (`previsit.listed`, `previsit.opened`,
+  `previsit.revision_opened`, `previsit.identity_revealed`) with the account's id and roles, the row id and,
+  for a list, the filters and the count; never content, TC or name. Nothing of a row is logged or counted in a
+  metric (metrics carry the route template only). Every answer has `Cache-Control: no-store`.
 - The panel shows the stored HTML in an `iframe` with `sandbox=""` and `srcdoc`, with its own
   Content-Security-Policy (`default-src 'none'; style-src 'unsafe-inline'; img-src data:`) as the first
   element of its head. The panel's page policy also applies to that frame, so the page's own `<style>` block
@@ -1706,9 +2080,218 @@ two settings stay: a site without that control at the door sets `context.disclos
 nothing: "Daha önce kullandığınız ilaçlarda değişiklik oldu mu?") or `context.questions_mode = off`. The context
 text itself is never shown on the screen, in any mode.
 
-## 14 Changing this document
+## 14 Question catalogue
+
+The admin panel's page "Sorular" (owner decision 72): for every department its questions, each wording in every
+offered language, the voice clip and the video of each wording, and the follow-ups. On-prem profile only: in the
+cloud profile none of these routes, tables or behaviours exist.
+
+### 14.1 Signed wording and overlays
+
+- The signed packs are read and never written. Ids, rule logic, red-flag marks, thresholds, option codes and
+  the pack hash cannot be changed from the panel.
+- A wording typed in the panel is a **draft** (`question_overlay_draft`): the pack item key, department,
+  language, the hash of the signed text it replaces, the new text and its hash, the author's role and the time.
+  A draft is never shown or spoken to a patient and is never loaded into the engine.
+- A draft becomes active only through an approval by an account holding the role `clinical_approver`. The
+  approver names the hash of the text they read; the approval is one row of `question_overlay_signoff`
+  (write-once: the database refuses UPDATE, DELETE and TRUNCATE) with the exact text, its hash, the hash of the
+  signed text it replaces, the clip key of the new text, both roles and the time. With two-person approval on,
+  the author of a draft cannot approve it.
+- A **rollback** to the signed pack text is one action and one more write-once row. The active wording of a
+  text is its last sign-off row when that row is an approval.
+- The engine reads approved overlays through one seam: `PackRegistry.localized()` applies
+  `onvizit_protocols.overlay.apply_overlays` to the signed texts of the department and language. An overlay can
+  replace these wordings and nothing else: the question text, help, why, plain wording, relative's wording,
+  conditional wordings, option labels and the clarify text. RED scripts, triage texts, labels, units and titles
+  are not editable. An overlay whose signed text has changed since (the pack was re-signed) no longer applies.
+- How an answer is read (the reader's evidence words) always uses the signed texts. An approved option label is
+  also the wording the summary and the doctor note show for that answer; codes and form fields do not change.
+- The clip key of an overlaid text is the hash of the new text. A clip rendered for other wording is never
+  played for it: until a clip for the new text is rendered on the pod the line is spoken through live speech.
+
+Overlay key grammar (the clip key of the wording): `item:<id>:text`, `item:<id>:help`, `item:<id>:why`,
+`item:<id>:simple`, `item:<id>:proxy`, `item:<id>:variant:<n>`, `item:<id>:option:<code>`, `clarify:<id>`.
+Text form rules: one line, 1 to 600 characters, at most one question mark, no markup and no placeholder.
+
+One wording as the item detail returns it:
+
+<!-- example: catalogue-text.schema.json -->
+```json
+{
+  "key": "item:onset:text",
+  "field": "text",
+  "part": "",
+  "signed_text": "Şikâyetiniz ne zaman başladı?",
+  "signed_sha256": "5f0c3a1b9d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+  "text": "Şikâyetiniz ilk olarak ne zaman başladı?",
+  "text_sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+  "state": "overlay",
+  "draft": null,
+  "signoff": {
+    "action": "approve",
+    "approver_role": "clinical_approver",
+    "author_role": "content_author",
+    "decided_at": "2026-12-19T09:30:00Z",
+    "signed_text_sha256": "5f0c3a1b9d2e4f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8",
+    "text_sha256": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+    "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"
+  },
+  "voice": {"state": "stale", "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"},
+  "video": {
+    "state": "plate",
+    "plate": "speaking.neutral",
+    "eligible": true,
+    "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"
+  }
+}
+```
+
+- `voice.state`: `ready` (a clip for the active text exists: `source` is `shipped` or `regenerated`, with
+  provider, fingerprint, size, length when known and render time), `stale` (only audio of other wording of this
+  text exists) or `missing`.
+- `video.state`: `lip_sync` (a lip-synced video of the active text exists) or `plate` (the generic speaking
+  plate of the line's expression is used; `eligible` is false for an option label, which never gets a video).
+
+### 14.2 Follow-ups
+
+- Signed: every pack trigger an answer to the question can fire, with its condition, the modules it opens and
+  the questions those open. Structure is read-only; the wording of each opened question is its own entry.
+- Live: whether the model may phrase a follow-up after this question (`followup.enabled` and the question not
+  in `followup.blocked_items`). `recent` lists the follow-ups actually asked, wording only; no record of them is
+  kept in this build, so the list is empty and `records_available` is false.
+
+### 14.3 Media
+
+- Providers sit behind adapters with closed results. Voice: the cloud provider when its key is connected, else
+  the on-prem endpoint of `tts.url`. Video: the cloud provider when connected, else the on-prem endpoint of
+  `mascot.generator_url`, else **voice only** (owner decision 53), which is the baseline and never an error for
+  the patient. The speech service reads both addresses when it starts, as it does `tts.url`.
+- The video adapters speak one small HTTP interface of our own (`services/inference` module
+  `mascot/http_generator.py`): submit the silent plate and the approved clip, poll, download. A generator never
+  gets text. The cloud video provider NEEDS THE VENDOR'S API DETAILS: it has no address configured and stays
+  disabled until they are supplied.
+- A regeneration is asked in two steps. `quote` calls no provider and answers what would be sent (characters
+  for voice, items for video), to which provider, whether it is paid, the day's cap, and a confirm token.
+  `regenerate` needs that token: it works once, for the admin who asked, for ten minutes, while the same
+  provider is still selected and the cap still has room.
+- A job runs in the background: `queued`, `running`, `done`, `failed` with one closed reason. Each item is
+  rendered from the wording that is active when the job reaches it, and only when that wording still has the
+  quoted hash (`text_changed` otherwise). Media is keyed by the hash of its text, so it is active exactly while
+  that text is the active text. A job the service left unfinished at a restart is marked `failed`,
+  `interrupted`.
+- A video is made from the stored clip of the same text and passes the checks of the offline build (length
+  equal to the voice line plus the rest pose, no sound track of the generator's own) before it is indexed.
+- Every regeneration is one `admin_audit.v1` row: role, job id, kind, provider, counts and the keys and hashes
+  of the items. No wording, no key.
+
+<!-- example: media-quote.schema.json -->
+```json
+{
+  "kind": "voice",
+  "provider": "cloud",
+  "paid": true,
+  "item_count": 3,
+  "characters": 142,
+  "cap": {"limit": 5000, "used": 380, "remaining": 4620},
+  "within_cap": true,
+  "confirm_token": "example-confirm-token-000000000000000000000",
+  "expires_at": "2026-12-19T09:40:00Z",
+  "credits": null
+}
+```
+
+<!-- example: media-job.schema.json -->
+```json
+{
+  "id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d",
+  "kind": "voice",
+  "provider": "cloud",
+  "paid": true,
+  "status": "done",
+  "failure_reason": null,
+  "item_count": 2,
+  "done_count": 1,
+  "failed_count": 1,
+  "characters": 71,
+  "requested_role": "content_author",
+  "created_at": "2026-12-19T09:31:00Z",
+  "started_at": "2026-12-19T09:31:00Z",
+  "finished_at": "2026-12-19T09:31:04Z",
+  "items": [
+    {
+      "department": "kardiyoloji",
+      "language": "tr",
+      "key": "item:onset:text",
+      "clip_sha256": "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3",
+      "status": "done",
+      "reason": null
+    },
+    {
+      "department": "kardiyoloji",
+      "language": "tr",
+      "key": "item:onset:help",
+      "clip_sha256": "7b1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091",
+      "status": "failed",
+      "reason": "quota"
+    }
+  ]
+}
+```
+
+Closed reasons: `provider_unavailable`, `text_changed`, `unreachable`, `timeout`, `quota`, `rejected`,
+`bad_response`, `language_unavailable`, `no_voice_clip`, `no_plate`, `qc_failed`, `interrupted`, `internal`.
+
+### 14.4 Admin API
+
+Session, origin and CSRF checks are those of the other `/admin/v1` routes. Reading is open to every signed-in
+admin.
+
+| Method and path | Role | Body | Result |
+| --- | --- | --- | --- |
+| `GET /admin/v1/catalogue/departments` | any | none | `{departments: [{code, name, questions, drafts_pending, overlays}], languages, filters}` |
+| `GET /admin/v1/catalogue/departments/{code}/questions?language=&q=&only=` | any | none | `{department, language, languages, items: [row]}`; `only` is `stale_media`, `drafts_pending` or `no_video`; `404 unknown_department`, `422 language_unavailable` |
+| `GET /admin/v1/catalogue/departments/{code}/questions/{item_id}?language=` | any | none | `{department, language, languages, item, texts: [wording], followups: {signed, live}}`; `404 unknown_item` |
+| `PUT /admin/v1/catalogue/drafts` | `content_author`, `platform_operator` | `{department, language, key, text, base_sha256}` | `{id, text_sha256, status}`; `404 unknown_text`, `409 signed_text_changed`, `422 invalid_text` (with `reason`), `422 no_change` |
+| `DELETE /admin/v1/catalogue/drafts/{id}` | `content_author`, `platform_operator`, `clinical_approver` | none | `204`; `404 unknown_draft` |
+| `POST /admin/v1/catalogue/drafts/{id}/approve` | `clinical_approver` | `{text_sha256}` | `{signoff_id, text_sha256, clip_sha256}`; `409 draft_changed`, `409 signed_text_changed`, `403 second_person_required` |
+| `POST /admin/v1/catalogue/rollback` | `clinical_approver` | `{department, language, key}` | `{signoff_id, signed_text_sha256}`; `409 no_overlay` |
+| `PUT /admin/v1/catalogue/followups` | `clinical_approver`, `platform_operator` | `{department, item_id, allowed}` | `{department, item_id, allowed}` (a change of `followup.blocked_items`) |
+| `GET /admin/v1/catalogue/media/providers` | any | none | `{reachable, voice, video}`, each `{choice, selected, cloud: {connected}, on_prem: {configured}, cap}`; presence only |
+| `POST /admin/v1/catalogue/media/quote` | `content_author`, `platform_operator` | `{kind, department, language, keys?, stale_only?}` | quote; `409 provider_unavailable` (with `mode`), `422 scope_required`, `422 nothing_to_render`, `422 too_many_items` |
+| `POST /admin/v1/catalogue/media/regenerate` | `content_author`, `platform_operator` | `{confirm_token}` | `202` job; `404 quote_not_found`, `409 quote_used`, `409 quote_outdated`, `409 daily_cap_reached`, `410 quote_expired` |
+| `GET /admin/v1/catalogue/media/jobs` | any | none | `{jobs: [job]}`, the last 50 |
+| `GET /admin/v1/catalogue/media/jobs/{id}` | any | none | job; `404 unknown_job` |
+| `GET /admin/v1/catalogue/media/file/{kind}/{clip_sha256}` | any | none | the clip (`audio/mpeg`) or video (`video/mp4`) for the panel's player; `404 no_media` |
+
+Without a real pack registry every route answers `503 catalogue_unavailable`. Audit actions:
+`catalogue.draft_saved`, `catalogue.draft_discarded`, `catalogue.approved`, `catalogue.rolled_back`,
+`catalogue.media_regenerate`; rows carry ids, roles and hashes only.
+
+Speech service routes the API calls (internal token of the API only):
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /internal/media/providers` | none | `{voice: {cloud, on_prem}, video: {cloud, on_prem}}`, booleans |
+| `POST /internal/media/render` | `{kind, provider, text, language, expression?}` | always `200`: `{status: "done", clip_sha256, fingerprint, bytes, duration_ms}` or `{status: "failed", reason}` |
+| `GET /internal/media/file/{kind}/{sha}` | none | the stored clip or video; `404` |
+
+### 14.5 Tables
+
+| Table | Holds | Mutability |
+| --- | --- | --- |
+| `question_overlay_draft` | one draft per (department, language, key): signed-text hash, text, text hash, author and role, times | changed and deleted freely |
+| `question_overlay_signoff` | approvals and rollbacks: key, action, signed-text hash, text and hashes (approval), roles, time | write-once |
+| `media_quote` | hash of the confirm token, kind, provider, paid, item keys and hashes, counts, who asked, expiry, used time | used once |
+| `media_job` | kind, provider, paid, status, closed failure reason, items with their outcome, counts, who and role, times | status and progress only |
+| `media_asset` | per (kind, clip key): language, provider, fingerprint, size, length, job, render time | replaced by a later render |
+
+No table holds wording other than drafts and approvals, and none holds a secret or anything from a patient.
+
+## 15 Changing this document
 
 - A shape changes here first, with its schema and example in the same change; the code follows.
 - Every JSON example carries the comment line naming its schema, and every schema has at least one example.
 - No real address, host name, person, TC or secret is written here. Addresses are loopback examples.
-- The medical officer reviews changes to sections 4.2, 10 and 11; the watchdog reviews sections 3, 5 and 8.
+- The medical officer reviews changes to sections 4.2, 10, 11 and 14.1; the watchdog reviews sections 3, 5, 8
+  and 14.3.

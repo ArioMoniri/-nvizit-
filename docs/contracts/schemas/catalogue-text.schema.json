@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/catalogue-text.schema.json",
+  "title": "Question catalogue: one wording of one question in one language",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key",
+    "field",
+    "part",
+    "signed_text",
+    "signed_sha256",
+    "text",
+    "text_sha256",
+    "state",
+    "draft",
+    "signoff",
+    "voice",
+    "video"
+  ],
+  "properties": {
+    "key": {
+      "type": "string",
+      "pattern": "^(item:[a-z][a-z0-9_]{0,63}:(text|help|why|simple|proxy|variant:[0-9]{1,2}|option:[a-z][a-z0-9_]{0,63})|clarify:[a-z][a-z0-9_]{0,63})$"
+    },
+    "field": {
+      "enum": [
+        "text",
+        "help",
+        "why",
+        "simple",
+        "proxy",
+        "variant",
+        "option",
+        "clarify"
+      ]
+    },
+    "part": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "signed_text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    },
+    "signed_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    },
+    "text_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": [
+        "signed",
+        "overlay"
+      ]
+    },
+    "draft": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "text_sha256",
+        "author_role",
+        "updated_at",
+        "stale"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "text_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "author_role": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "stale": {
+          "type": "boolean"
+        }
+      }
+    },
+    "signoff": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "approver_role",
+        "author_role",
+        "decided_at",
+        "signed_text_sha256",
+        "text_sha256",
+        "clip_sha256"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "approve",
+            "rollback"
+          ]
+        },
+        "approver_role": {
+          "type": "string"
+        },
+        "author_role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signed_text_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "text_sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clip_sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "voice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "clip_sha256"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "ready",
+            "stale",
+            "missing"
+          ]
+        },
+        "clip_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source": {
+          "enum": [
+            "regenerated",
+            "shipped"
+          ]
+        },
+        "provider": {
+          "enum": [
+            "cloud",
+            "on_prem"
+          ]
+        },
+        "fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rendered_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "video": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "clip_sha256"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "lip_sync",
+            "plate"
+          ]
+        },
+        "clip_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "plate": {
+          "type": "string",
+          "pattern": "^speaking\\.(neutral|warm|concerned|encouraging|celebrating)$"
+        },
+        "eligible": {
+          "type": "boolean"
+        },
+        "provider": {
+          "enum": [
+            "cloud",
+            "on_prem"
+          ]
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rendered_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

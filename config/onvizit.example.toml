@@ -15,6 +15,10 @@ prefix = "/opt/onvizit"
 # commissioning: stand-in endpoints (adapter "fake", or a stand-in server) are reported as a warning.
 # production: any stand-in fails `onvizitctl health`, and stand-in servers are not started at all.
 phase = "commissioning"   # commissioning | production
+# Who runs the processes: systemd (the onvizit units), none (the built-in supervisor, `onvizitctl run`)
+# or auto (systemd when the machine was booted by it). install.sh writes the one it chose; `onvizitctl
+# status | stop | restart` ask systemd only for a pod that systemd runs.
+service_manager = "auto"  # auto | systemd | none
 
 [database]
 # External PostgreSQL through a connection string. The password comes from ONVIZIT_DATABASE_PASSWORD.

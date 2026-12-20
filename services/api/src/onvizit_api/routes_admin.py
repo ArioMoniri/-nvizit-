@@ -357,6 +357,7 @@ async def previsit_list(request: Request, response: Response) -> dict[str, Any]:
         result = await admin_previsit.list_rows(
             db,
             who,
+            day=q.get("day"),
             date_from=q.get("from"),
             date_to=q.get("to"),
             department=q.get("department"),
@@ -372,8 +373,24 @@ async def previsit_list(request: Request, response: Response) -> dict[str, Any]:
 @router.get("/previsit/{record_id}")
 async def previsit_open(record_id: str, request: Request, response: Response) -> dict[str, Any]:
     who = await admin_principal(request, *admin_previsit.VIEWERS)
+    flow = services(request).previsit
+    field_map = flow.forms.by_version if flow is not None else (lambda _v: None)
     async with tx(request) as db:
-        result = await admin_previsit.open_row(db, who, record_id)
+        if flow is not None:
+            await flow.forms.refresh(db)  # a row written with an imported department form names it
+        result = await admin_previsit.open_row(db, who, record_id, field_map)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/previsit/{record_id}/revisions/{revision}")
+async def previsit_revision(
+    record_id: str, revision: int, request: Request, response: Response
+) -> dict[str, Any]:
+    """One stored revision whole (its form JSON, page and story); read only and audited."""
+    who = await admin_principal(request, *admin_previsit.VIEWERS)
+    async with tx(request) as db:
+        result = await admin_previsit.open_revision(db, who, record_id, revision)
     response.headers["Cache-Control"] = "no-store"
     return result
 

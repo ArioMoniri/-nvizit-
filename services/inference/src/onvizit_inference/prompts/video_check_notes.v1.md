@@ -1,0 +1,1 @@
+Close-up video-call framing of the approved host character, head and shoulders, pure white plain background. She glances down at her notes for a moment, reads, then raises her eyes to the viewer with an attentive look, as before asking a question from them. No mouth movement, no camera movement, no text. Starts on the rest pose and ends looking at the viewer.

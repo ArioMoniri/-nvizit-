@@ -132,6 +132,7 @@ from onvizit_protocols.told_derivations import (
     site_covers,
     told_derivations,
 )
+from onvizit_protocols.told_list_reply import told_list_restated
 from onvizit_protocols.triage import evaluate_predicate, matched_items
 from onvizit_protocols.understand import (
     ANSWER_WITH_INTENT,
@@ -159,14 +160,17 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     audit,
     codehash,
     consent,
     eventstore,
+    followups,
     languages,
     list_capture,
     medlog,
+    previsit_flow,
     research,
     site_localise,
     staff_view,
@@ -427,9 +431,12 @@ class BoothService:
         if url is None:
             return None
         rendered = rendered_clips(self.s.settings.clips_manifest)
-        if rendered is None:
-            return url if language == "tr" else None
-        return url if sha256 in rendered else None
+        shipped = language == "tr" if rendered is None else sha256 in rendered
+        # Wording approved in the admin panel has no shipped clip: a clip regenerated on this pod is
+        # offered, anything else is spoken live.
+        overlays = self.s.catalogue
+        offered = shipped if overlays is None else overlays.clip_offered(sha256, shipped)
+        return url if offered else None
 
     def __init__(self, services: Services) -> None:
         self.s = services
@@ -542,6 +549,9 @@ class BoothService:
         return False
 
     async def known_identifiers(self, db: AsyncSession, loaded: Loaded) -> list[str]:
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW and self.s.previsit is not None:
+            # Flow 2: the names and numbers live on the pre-visit row only, never in the vault.
+            return await self.s.previsit.identifiers(db, loaded)
         ref = loaded.events[0].payload.get("identity_ref")
         if not ref:
             return []
@@ -1622,12 +1632,15 @@ class BoothService:
     @staticmethod
     def _list_check_confirmed(text: str | None) -> bool:
         """Sim review r23 M8: does a "yes" to the gate put as the told-list check confirm that list too? A
-        tap or a bare yes ("evet", "he", "evet doğru") only. A reply with any other words ("evet coumadin
-        kullanıyo", "evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its
-        own check, as before (the r21 C2 and r22 C2 cases)."""
+        tap or a bare yes ("evet", "he", "evet doğru"); sim review r24 F2: a yes that only names the told
+        medicines is read by ``told_list_restated`` in :meth:`_confirm_told_list`. A reply with any other
+        words ("evet ama bazen unutuyorum") answers the gate alone and the list is asked next as its own
+        check, as before."""
         return not isinstance(text, str) or not text.strip() or yes_no_reply(text) == "yes"
 
-    async def _confirm_told_list(self, db: AsyncSession, loaded: Loaded, item_id: str) -> None:
+    async def _confirm_told_list(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None = None
+    ) -> None:
         """Sim review r23 M8: the told medicine list the patient just confirmed through the gate's check
         ("Anlattığınıza göre: Kullanılan ilaçlar: Coumadin. Doğru mu?" → "Evet") is decided like a told
         fact confirmed at the end check (``fact_decided`` ``confirm``, with its lexicon entries and the
@@ -1636,13 +1649,28 @@ class BoothService:
         found = await self._told_exact_list(db, loaded, item_id)
         if found is None:
             return
+        added: list[str] | None = []
+        if not self._list_check_confirmed(text):
+            added = told_list_restated(text, found[2], self.lexicons)
+            if added is None:
+                return  # the gate alone: the list is asked next as its own check
         fact = dict(found[0])
-        decision = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
-        payload: dict[str, Any] = dict(decision)
+        decision: dict[str, Any] = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
+        payload: dict[str, Any] = {"fact_id": fact.get("fact_id"), "decision": "confirm"}
+        if added:
+            # Sim review r24 F2: the told list with the new names the same reply named, recorded as an
+            # edit of the told list (the lexicon's own names, read like an end-check edit's words).
+            decision = {**decision, "decision": "edit", "value": {"text": ", ".join([*found[2], *added])}}
+            edit = await self.fact_edit(db, loaded, fact, decision["value"])
+            if edit.value is None:
+                return
+            payload = {"fact_id": fact.get("fact_id"), "decision": "edit", "value": edit.value}
+            if edit.related:
+                payload["related"] = list(edit.related)
         payload |= await self._decided_list(db, loaded, fact, decision)
         markers = await self._decided_markers(db, loaded, fact, decision)
         if markers:
-            payload["related"] = markers
+            payload["related"] = [*(payload.get("related") or []), *markers]
         await self.append(db, loaded, "fact_decided", payload)
 
     async def decision_choice(self, db: AsyncSession, loaded: Loaded) -> Choice | None:
@@ -1875,12 +1903,22 @@ class BoothService:
         # projection's ``red``) is written in the request that decided RED, before anything else is
         # asked: the RED core below never delays it (owner instruction 2026-12-12).
         await self.medlog_triage(db, loaded, triage_before)
-        await self.story_red_flag_alert(db, loaded)
+        flow2 = self.s.previsit if previsit_flow.flow_of(loaded) == previsit_flow.FLOW else None
+        if flow2 is not None:
+            # The pod (owner decision): a RED rule only latches the row's red value, in this very
+            # transaction. No staff alert, no RED screen, no core: the interview goes on to its end.
+            await flow2.latch_red(db, loaded)
+        else:
+            await self.story_red_flag_alert(db, loaded)
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
+        if flow2 is not None:
+            # Once the questions are done the pre-visit row is written, and again whenever what it
+            # holds changed. A failed write is recorded and retried; the session goes on.
+            await flow2.checkpoint(self, db, loaded)
         projection = await project(
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
@@ -1996,7 +2034,11 @@ class BoothService:
                 "closed_reason": core.get("closed_reason")
                 or (None if screen == "red_core" or core.get("item_id") else "done"),
             }
-        return {
+        # RB-47: who answers in a paediatric visit and the child-mode presentation. Null (and no setting
+        # read) outside a child pack; should it fail, the session goes on with the signed wording.
+        child = await self.optional(None, loaded, "answerer", None, answerer_view.view, self, db, loaded)
+        child = child or {"answerer": None, "presentation": None, "parent_check": None, "question": {}}
+        out = {
             "session_id": str(loaded.session_id),
             "language": language,
             "screen": screen,
@@ -2009,7 +2051,9 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept) if question else None,
+            "question": self.render_question(question, language, dept) | child["question"]
+            if question
+            else None,
             "red": red,
             # Pack revision 22 (sign-off item SC7): a relative types for the patient (revision 20 item 7):
             # the booth says the relative's bridge sentence before the RED-core questions.
@@ -2036,7 +2080,14 @@ class BoothService:
             "red_core": red_core,
             # ONVIZIT_SITE_ASK (default off): the booth's "Nerede?" question, keys only.
             "site_ask": await self.optional(None, loaded, "site_ask", None, self.site_ask_view, loaded),
+            "answerer": child["answerer"],
+            "presentation": child["presentation"],
+            "parent_check": child["parent_check"],
+            # RB-41: the spoken line of a model-phrased follow-up on screen (pod only).
+            "utterance": None,
         }
+        await followups.overlay(self, db, loaded, out)
+        return out
 
     async def render_collected(
         self, db: AsyncSession, loaded: Loaded, pending: list[dict[str, Any]]
@@ -2202,6 +2253,14 @@ class BoothService:
 
     # ------------------------------------------------------------------ endpoints
 
+    async def _research(self) -> tuple[bool, int | None]:
+        """(research capture on, days a record is kept). On the pod both are the admin panel's settings
+        (``research.enabled``, ``research.retention_days``); elsewhere the start settings decide."""
+        if self.s.live is None:
+            return self.s.settings.research_available, self.s.settings.research_retention_days
+        values = await self.s.live.get()
+        return bool(values["research.enabled"]), values["research.retention_days"]
+
     async def start(
         self,
         db: AsyncSession,
@@ -2221,7 +2280,7 @@ class BoothService:
                 ids={"language": language},
             )
         await research.purge_intake(db, self.s.storage)
-        await research.purge_expired_records(db, self.s.storage, self.s.settings.research_retention_days)
+        await research.purge_expired_records(db, self.s.storage, (await self._research())[1])
         session_id = uuid7()
         identity_ref = await self.s.vault.put(
             db,
@@ -2308,7 +2367,7 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and self.s.settings.research_available else []
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and (await self._research())[0] else []
         await self.append(
             db,
             loaded,
@@ -2319,6 +2378,9 @@ class BoothService:
                 "text_sha256": {s: text_sha256[s] for s in wanted},
             },
         )
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW and self.s.previsit is not None:
+            # The department and what else the appointment gave are never asked.
+            await self.s.previsit.enter_interview(self, db, loaded)
         return await self.finish(db, loaded, triage_before, screen_before)
 
     async def withdraw_consent(
@@ -2383,6 +2445,8 @@ class BoothService:
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
         self.require_screen(loaded, "narrative")
+        # RB-47: in a paediatric visit with child mode on, who answers is chosen before the first words.
+        await answerer_view.ensure(self, db, loaded)
         before = triage_of(loaded.state), get(loaded.state, "screen")
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
@@ -4298,6 +4362,11 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
+        if followups.is_followup(item_id) or followups.pending(loaded) is not None:
+            # RB-41: the model-phrased follow-up on screen comes before the next signed question.
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await followups.answer(self, db, loaded, item_id, value, text, mode, skipped)
+            return await self.finish(db, loaded, *before)
         if get(loaded.state, "screen") not in ASKING_SCREENS or item_id not in {
             loaded.current_question(),
             loaded.outstanding_question(),
@@ -4427,16 +4496,12 @@ class BoothService:
             await self.append(db, loaded, "answer_recorded", payload)
         except eventstore.DuplicateAnswer:
             raise conflict("duplicate_answer") from None
-        if (
-            checked
-            and checked.get("told_list_gate")
-            and not skipped
-            and stored == "yes"
-            and self._list_check_confirmed(text)
-        ):
+        if checked and checked.get("told_list_gate") and not skipped and stored == "yes":
             # Sim review r23 M8: "Evet" to the gate put as the check of the told medicine list confirms
-            # that list too (the blood-thinner marker with it), so RED is not one question later.
-            await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]))
+            # that list too (the blood-thinner marker with it), so RED is not one question later. Sim
+            # review r24 F2: so does a yes that only names the told medicines ("evet coumadin iciyorum
+            # her aksam"); a new exact name beside them is added to the list.
+            await self._confirm_told_list(db, loaded, str(checked["told_list_gate"]), text)
         ANSWERS.labels(mode=mode, skipped=str(skipped).lower()).inc()
         if item_id == "allergy_more" and not skipped and isinstance(text, str):
             await self._allergy_more_append(db, loaded, text, mode)
@@ -4477,7 +4542,15 @@ class BoothService:
             # Sim review r14 M4: a pain gate corrected from "yes" to "no" takes back the answers its
             # module alone opened (a first "no" beside told details leaves them to the end check, P2).
             await self.retract_after_gate(db, loaded, item_id, "gate_no")
-        return await self.finish(db, loaded, *before)
+        state = await self.finish(db, loaded, *before)
+        # RB-41: one model-phrased follow-up to this reply, when the pod allows it; optional, never
+        # waited past its deadline, never in place of a signed question.
+        spec = {**question, "red_flag": self.item_spec(loaded, item_id).get("red_flag")}
+        if not skipped and await self.optional(
+            db, loaded, "followup", False, followups.propose, self, db, loaded, item_id, spec, said
+        ):
+            state = await self.render_state(db, loaded)
+        return state
 
     def _denied_list_parent(
         self,
@@ -5115,7 +5188,15 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
-        if get(loaded.state, "screen") not in {"narrative", "confirm", "question", "red_core", "red"}:
+        # "story" is a screen of flow 2 only: a fact corrected while the story is read back.
+        if get(loaded.state, "screen") not in {
+            "narrative",
+            "confirm",
+            "question",
+            "red_core",
+            "red",
+            "story",
+        }:
             raise conflict("invalid_screen", "Bu adım şu an yapılamaz.")
         answers = to_plain(get(loaded.state, "answers")) or {}
         if item_id not in answers:
@@ -6256,6 +6337,8 @@ class BoothService:
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "summary")
+        # RB-47: a child's red-flag, medicine and allergy answers are confirmed by a parent first.
+        await answerer_view.require_parent_check(self, db, loaded)
         current = await self.summary(db, session_id, loaded)
         if current["document_hash"] != document_hash:
             raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
@@ -6323,7 +6406,7 @@ class BoothService:
         self, db: AsyncSession, session_id: uuid.UUID, audio: bytes, content_type: str
     ) -> dict[str, Any]:
         """Raw voice during the conversation, kept only until the research answer (or 24 h)."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.VOICE)
@@ -6480,10 +6563,14 @@ class BoothService:
 
         ``passage_consent`` is the screen's own line for the read-aloud passage recording: a separate
         ledger scope with its own text hash, only together with the research consent."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
-        if not loaded.signed:
+        # The pod has no signature: there the patient's decision on the story ends the questions (RB-37).
+        story_decided = previsit_flow.flow_of(loaded) == previsit_flow.FLOW and any(
+            e.type == "story_decided" for e in loaded.events
+        )
+        if not (loaded.signed or story_decided):
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")
@@ -6553,7 +6640,7 @@ class BoothService:
         """The read-aloud passage, after the research answer. The booth proves the record with the
         withdrawal code it was just shown (the session never stores the research id). The caller runs
         the returned job after commit (research.process_passage); raw audio is never stored."""
-        if not self.s.settings.research_available:
+        if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
         if await consent.session_for_withdrawal_code(db, withdrawal_code, self.s.code_hasher) != session_id:
@@ -6623,6 +6710,8 @@ class BoothService:
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
             shown["red_flags_not_applicable"] = True
+        # RB-47: the answers a child gave to red-flag, medicine, allergy, dose and numeric questions.
+        child_rows = answerer_view.mark_staff_summary(self, loaded, summary)
         story_text = tidy_story_text(str(summary.get("readback_text_tr") or ""))
         # Sim review r23 m9: a condition the list already names is not stated a second time.
         story_text = staff_view.condition_once(story_text, summary)
@@ -6644,6 +6733,12 @@ class BoothService:
             "informant": "proxy" if proxy else "patient",
             # Sim review r23 C5: whether the model read anything in this session ("rules-only intake").
             "ai": staff_view.ai_record(loaded.events),
+            # RB-47: who answered (null: an adult visit), every change of answerer, the child's answers
+            # that are marked for the doctor and the line of them for the doctor note.
+            "answerer": get(loaded.state, "answerer"),
+            "answerer_log": to_plain(get(loaded.state, "answerer_log")) or [],
+            "child_reported": child_rows,
+            "child_reported_tr": answerer_view.note_line(child_rows),
         }
 
     async def proxy_informant(self, db: AsyncSession, loaded: Loaded) -> bool:
@@ -6730,6 +6825,8 @@ class BoothService:
             before = triage_of(loaded.state), get(loaded.state, "screen")
             if not _terminal_recorded(loaded):
                 record_terminal(loaded, "abandoned")
+            if self.s.previsit is not None:
+                await self.s.previsit.close(self, db, loaded)
             await self.append(db, loaded, "session_closed", {"reason": "done"})
             await self.finish(db, loaded, *before)
         if not any(e.type == "research_consented" for e in loaded.events):

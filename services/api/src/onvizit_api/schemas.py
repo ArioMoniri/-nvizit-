@@ -482,6 +482,48 @@ class SiteAsk(BaseModel):
     multiple: bool = False
 
 
+class AnswererState(BaseModel):
+    """Who answers (``parent`` | ``child``; null: not chosen). ``required``: the booth shows the choice
+    "Soruları kim yanıtlayacak?" before anything else. ``options``: who may be chosen (the child option
+    needs the minimum age and an approved child wording). ``age_band``: ``unknown`` | ``none`` |
+    ``playful`` | ``teen``; ``age_source``: ``appointment`` | ``answer`` | null."""
+
+    value: Literal["parent", "child"] | None = None
+    required: bool = False
+    options: list[Literal["parent", "child"]] = []
+    age_band: Literal["unknown", "none", "playful", "teen"] = "unknown"
+    age_source: Literal["appointment", "answer"] | None = None
+    can_switch: bool = False
+
+
+class ChildPresentation(BaseModel):
+    """The child-mode presentation contract (docs/design/child-mode.md). The booth renders only what is
+    here and in ``question.decoration``; it never invents content."""
+
+    child_mode: Literal["off", "playful", "teen"] = "off"
+    audience: Literal["patient", "parent", "child"] = "patient"
+    voice_rate: float | None = None
+    celebrate: bool = False
+    #: ``celebrations.level`` for this session: ``full`` (playful), ``subtle`` (teen), ``off`` (a red-flag
+    #: fact was told, or the site set off); null outside child mode.
+    celebration_level: Literal["off", "subtle", "full"] | None = None
+    #: The mascot expression of the cheer: ``clap`` (the child cheer clip) when playful and full; else null.
+    cheer_expression: Literal["clap"] | None = None
+    #: The opening question (and its help) in the child's wording, from the approved overlay; null: the
+    #: booth asks its own signed phrase.
+    narrative_prompt_tr: str | None = None
+    narrative_help_tr: str | None = None
+
+
+class ParentCheck(BaseModel):
+    """``child.confirm_with_parent``: the child's red-flag, medicine and allergy answers a parent has
+    not confirmed or corrected yet. ``required`` on the summary screen: approving is refused until
+    ``POST /sessions/{id}/parent-check``."""
+
+    required: bool = False
+    item_ids: list[str] = []
+
+
 class SessionState(BaseModel):
     session_id: str
     language: str = "tr"
@@ -514,6 +556,14 @@ class SessionState(BaseModel):
     # ONVIZIT_SITE_ASK (default off; live bug 2026-12-12): the booth's own site question, as keys only
     # (``ask``, option ``options``, ``multiple``); its texts are the booth's i18n. Null otherwise.
     site_ask: SiteAsk | None = None
+    # RB-47 (owner decision 75): who answers in a paediatric visit, the child-mode presentation and the
+    # parent check. All null outside a child pack and while ``child.mode_enabled`` is off.
+    answerer: AnswererState | None = None
+    presentation: ChildPresentation | None = None
+    parent_check: ParentCheck | None = None
+    # RB-41 (pod): the spoken line of a model-phrased follow-up on screen (onprem-v1 section 7.3);
+    # null otherwise.
+    utterance: dict[str, Any] | None = None
     # Pack revision 22 (sign-off item SC7): ``proxy`` when a relative types for the patient (revision 20
     # item 7, ``narrative_submitted.informant``); the booth then says the relative's RED-core bridge.
     informant: Literal["patient", "proxy"] = "patient"
@@ -561,6 +611,53 @@ class SessionCreated(BaseModel):
     session_id: str
     resume_until: str
     state: SessionState
+
+
+class TicketSessionBody(Strict):
+    """``POST /booth/sessions`` on the pod: the lookup and the appointment the patient confirmed on the
+    verification screen (docs/contracts/onprem-v1.md section 5.4). ``confirmed`` must be true: the
+    screen showed name, sex, age, department and doctor and the patient said "this is me"."""
+
+    lookup_id: uuid.UUID
+    choice_id: str = Field(min_length=1, max_length=16, pattern=r"^c[0-9]{1,3}$")
+    confirmed: Literal[True]
+    # What to do with a row that is already filled: ``restart`` writes a new revision from a new
+    # interview. Left out, a filled row is refused with ``previsit_exists``.
+    on_existing: Literal["restart"] | None = None
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
+    mode: Literal["voice", "typed"] = "typed"
+
+
+class TicketSessionCreated(SessionCreated):
+    # True when the booth got back the session it had already started for this appointment.
+    resumed: bool = False
+
+
+class StorySentence(BaseModel):
+    n: int
+    text: str
+    # The answers this sentence states: what "Düzelt" corrects (PUT /sessions/{id}/answers/{item_id}).
+    fact_ids: list[str]
+
+
+class StoryView(BaseModel):
+    """``GET /sessions/{id}/story``: the patient's own story for the read-back. Never the doctor's
+    note, a code suggestion or the red value."""
+
+    session_id: str
+    language: str
+    story_sha256: str
+    text: str
+    sentences: list[StorySentence]
+    # The patient's decision on exactly this story; null before it and after a correction.
+    decision: Literal["approved", "not_approved"] | None
+    can_decide: bool
+
+
+class StoryDecisionBody(Strict):
+    decision: Literal["approved", "not_approved"]
+    # The hash of the story the patient heard (``StoryView.story_sha256``).
+    story_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class ConsentBody(Strict):
@@ -758,6 +855,16 @@ class StaffPrompt(BaseModel):
     text_tr: str
 
 
+class StaffToldLine(BaseModel):
+    """Sim review r24 F4: facts a RED-core reply told beside its answer, not confirmed, with the patient's
+    own words: "Hasta anlattı (doğrulanmadı): <labels>: “<words>”". Staff only; never triage."""
+
+    item_ids: list[str]
+    said_tr: str
+    core: bool = True
+    text_tr: str
+
+
 class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
@@ -785,6 +892,9 @@ class StaffHandoff(BaseModel):
     #: Pack revision 11, "shorten the core": examination-page items the booth never asks, each with its
     #: answer if one was given, else "Doktor tamamlar" (status ``doctor_completes``).
     doctor_completes: list[StaffEntry] = []
+    #: Sim review r24 F4: on a RED, what the RED-core replies told beside their answers, unconfirmed, in
+    #: the patient's words (one line per reply sentence). Empty otherwise.
+    told_lines: list[StaffToldLine] = []
 
 
 class StaffSummary(BaseModel):
@@ -803,6 +913,13 @@ class StaffSummary(BaseModel):
     #: story turn (``no_consent``: the patient did not allow it; null on logs from before the record);
     #: ``notice_tr`` the staff line of a rules-only intake. Null before any story turn.
     ai: dict[str, Any] | None = None
+    #: RB-47: who answers now (null: an adult visit), every change of answerer, the answers a child gave
+    #: that are marked for the doctor (red-flag, medicine, allergy, dose and numeric items) and the line
+    #: of them for the doctor note ("Çocuk bildirdi: …"; draft staff wording).
+    answerer: Literal["parent", "child"] | None = None
+    answerer_log: list[dict[str, Any]] = []
+    child_reported: list[dict[str, Any]] = []
+    child_reported_tr: str | None = None
 
 
 class ConsentEntry(BaseModel):
@@ -861,6 +978,22 @@ class SiteAskBody(Strict):
 
 class FinishEarlyBody(Strict):
     reason: Literal["tired", "other"]
+
+
+class AnswererBody(Strict):
+    """``POST /sessions/{id}/answerer``: who answers from now on. ``reason``: ``start`` (the choice
+    screen), ``menu`` (a switch in the middle) or ``parent_check`` (the parent takes over at the end)."""
+
+    answerer: Literal["parent", "child"]
+    reason: Literal["start", "menu", "parent_check"] = "start"
+
+
+class AnswererAppointmentBody(Strict):
+    """``POST /sessions/{id}/answerer/appointment``: the lookup ticket and the appointment the patient
+    confirmed. The age is read from the ticket on the server; the client sends none."""
+
+    lookup_id: uuid.UUID
+    choice_id: str = Field(min_length=1, max_length=16, pattern=r"^[a-z0-9]+$")
 
 
 class ModeBody(Strict):

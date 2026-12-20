@@ -405,6 +405,22 @@ function RecordDetail({ id, back }: { id: string; back: string | null }) {
                   <p className="onp-hint">{t("records.detail.parts.note")}</p>
                 </div>
               ) : null}
+              {r.checks?.length ? (
+                <div className="onp-parts">
+                  <p className="onp-hint">
+                    <strong>{t("records.detail.checks")}:</strong>
+                  </p>
+                  <ul className="onp-checks">
+                    {r.checks.map((c) => (
+                      <li key={c.check} data-check={c.check} data-ok={c.ok ? "true" : "false"}>
+                        {translateOr(lang, `records.check.${c.check}`, c.check)}:{" "}
+                        {c.ok ? t("records.detail.checks.ok") : t("records.detail.checks.failed", { problems: c.problems.join(", ") })}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="onp-hint">{t("records.detail.checks.note")}</p>
+                </div>
+              ) : null}
             </Card>
 
             <Card as="section" className="ops-card glass-thick" aria-label={t("records.tabs")}>

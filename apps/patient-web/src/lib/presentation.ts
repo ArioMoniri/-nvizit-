@@ -1,0 +1,45 @@
+import { z } from "./zod";
+
+/**
+ * What the booth shows and plays by setting (`GET /api/v1/booth/presentation`, docs/contracts/onprem-v1.md
+ * section 8): the host's intro lines, the colleague, the speaking rate, mascot clips, the pen sound and the
+ * view. Every field falls back to its default, so a booth that reads a partial answer still runs.
+ */
+const Colleague = z.object({
+  mode: z.enum(["voice_only", "video", "off"]).catch("voice_only").default("voice_only"),
+  name: z.string().catch("").default(""),
+  handover_line: z.string().catch("").default(""),
+  return_line: z.string().catch("").default(""),
+});
+const Voice = z.object({
+  rate_default: z.number().positive().catch(1.2).default(1.2),
+  rate_min: z.number().positive().catch(0.8).default(0.8),
+  rate_max: z.number().positive().catch(1.6).default(1.6),
+  rate_step: z.number().positive().catch(0.1).default(0.1),
+  barge_in: z.boolean().catch(true).default(true),
+});
+const Mascot = z.object({ enabled: z.boolean().catch(true).default(true), clips_enabled: z.boolean().catch(true).default(true) });
+const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
+const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
+/** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
+const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
+const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
+
+export const Presentation = z.object({
+  version: z.number().optional(),
+  host: z.object({ intro_lines: z.array(z.string()).catch([]).default([]) }).catch({ intro_lines: [] }).default({ intro_lines: [] }),
+  colleague: Colleague.catch(Colleague.parse({})).default(Colleague.parse({})),
+  voice: Voice.catch(Voice.parse({})).default(Voice.parse({})),
+  mascot: Mascot.catch(Mascot.parse({})).default(Mascot.parse({})),
+  pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
+  ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
+  celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
+  research: Research.catch(Research.parse({})).default(Research.parse({})),
+});
+export type Presentation = z.infer<typeof Presentation>;
+
+/**
+ * The booth without the endpoint (the cloud product, an older api, a failed read): the chat view, and the
+ * defaults of the settings registry for everything else.
+ */
+export const DEFAULT_PRESENTATION: Presentation = Presentation.parse({});
