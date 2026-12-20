@@ -5,10 +5,11 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 COPY packages/clinical-schemas /src/packages/clinical-schemas
 COPY packages/protocols /src/packages/protocols
+COPY packages/observability /src/packages/observability
 COPY services/inference /src/services/inference
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
- && /opt/venv/bin/pip install /src/packages/clinical-schemas /src/packages/protocols \
+ && /opt/venv/bin/pip install /src/packages/clinical-schemas /src/packages/protocols /src/packages/observability \
  && /opt/venv/bin/pip install /src/services/inference \
  && /opt/venv/bin/pip install --upgrade "setuptools>=78.1.1" \
  && /opt/venv/bin/pip uninstall -y pip
