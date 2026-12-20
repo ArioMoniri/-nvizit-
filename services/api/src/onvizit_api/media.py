@@ -311,7 +311,7 @@ def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
         try:
             texts += [p.text for p in cached_phrases(Path(directory), "tr").phrases if not p.template]
         except PhraseFileError:
-            pass
+            logger.info("booth_phrases_unreadable")  # the phrase gate reports this file; count the rest
     if values:
         shown = presentation(values)
         texts += [
