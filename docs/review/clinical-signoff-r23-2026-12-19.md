@@ -75,7 +75,9 @@ scratchpad `r23-clip-texts.md`.
   (a pack without them keeps "other").
 - `onvizit_protocols.engine`: `_waived` (no children, no health question); a relative's wording before a
   variant (only `family_history` and `children_health` have both).
-- `onvizit_protocols.frontier`: `HISTORY_BLOCK` outside the question budget.
+- `onvizit_protocols.frontier`: `HISTORY_BLOCK` outside the question budget; `decision_model.settled` leaves it
+  out, so the pending block never keeps the optional questions going once the differential is settled (sim
+  review r15 M7's cap of two discriminators holds).
 - `onvizit_protocols.red_core`: no paediatric long-term-illness slot.
 - `onvizit_inference.lanes.grounding`: the siblings and children facts are never model-worded.
 - `apps/patient-web`: the bridge line.
@@ -105,5 +107,7 @@ Each pinned the old signed text or behaviour of an approved item; no test was de
   leaves out the family block. `test_collected_panel`: the golden summary hashes regenerated (the family block's
   answers and rows are new).
 - `evals` `test_decision`, `test_r16_flow`: the budget counts leave out the family block.
-- Merge of the round-24 reader branch: eval row `r24r-08` ("ateşi yok, ölçtük", dahiliye) reads a checked no,
+- Merge of the round-24 reader branch: `services/api` `test_r24_flow` F4/P2 lists revision 22's SC6 hip line
+  "… (doğrulanmadı: Ağrının yeri)" (the branch's S5 reads the told right hip; the revision-22 record's P2
+  example); eval row `r24r-08` ("ateşi yok, ölçtük", dahiliye) reads a checked no,
   as revision 22's SC2 made every "no" to dahiliye's fever (the branch predates revision 22).

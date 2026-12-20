@@ -187,10 +187,14 @@ async def test_f4_p2_facts_told_in_the_red_core_reach_staff_as_told_not_confirme
         # The same line in the staff RED text (the core reply came after the takeover began).
         assert head[0]["text_tr"] in state["red"]["staff_text_tr"], state["red"]["staff_text_tr"]
         # Staff lines read confirmed answers (SC6, revision 22): the confirmed fall on a blood thinner and
-        # the head strike; no line on the told headache.
+        # the head strike; no line on the told headache. The round-24 reader (S5) reads the told right hip
+        # ("sag kalcam cok agriyo hic basamiyorum"), so SC6's hip line holds with it, marked unconfirmed (the
+        # revision-22 record's P2 example).
         assert [p["text_tr"] for p in s["handoff"]["prompts"]] == [
             "Kan sulandırıcı kullanırken yaralanma: kanama açısından değerlendirin",
             "Doktor dikkatine: Antikoagülan + başa darbe",
+            "Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin"
+            " (doğrulanmadı: Ağrının yeri)",
         ]
 
 

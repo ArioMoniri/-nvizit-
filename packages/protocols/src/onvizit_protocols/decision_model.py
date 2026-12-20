@@ -42,6 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
+from .frontier import HISTORY_BLOCK
 from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
 from .story_context import cue_context_ok, subject_said
 from .told_derivations import PAIN_ITEMS
@@ -1179,7 +1180,9 @@ def settled(
     by a rule or a trigger, and the differential is settled (top hypothesis ≥ the table's
     confidence) or no remaining item is informative (EIG below the table's minimum, raised with
     fatigue). T0/T1 and red flags are never dropped (P6, P8)."""
-    eligible = [i for i in state.eligible or [] if i in pack.items]
+    # Pack revision 23: the family block is asked last whatever is settled (``HISTORY_BLOCK``); it never keeps
+    # the optional questions going.
+    eligible = [i for i in state.eligible or [] if i in pack.items and i not in HISTORY_BLOCK]
     if state.screen != "question" or not eligible or state.red is not None:
         return False
     # Sim review r15 M7: capped discriminators (optional T2, read by no rule) count as asked out
