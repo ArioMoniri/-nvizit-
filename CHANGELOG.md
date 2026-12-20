@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- RB-22 (owner decision 99): a signed opening prompt for each adult department (`content/overlays/open_prompts_tr.yaml`, clinician sign-off) and an ask-direct list (pregnancy, allergies, blood thinner) that is asked at once even when told. `ONVIZIT_OPEN_PROMPTS` (on by default) switches it off.
+- Acceptance test patients (owner decision 99): the "Test hastaları" admin page (`platform_operator`, audited, T.C. checksum, masked). The booth lookup answers them without the appointment service. Their rows are `is_test` (migration 0017) and are kept out of the records list, its counts and research. `onvizitctl acceptance` reads them from the database.
+- Pod research (owner decisions 55 and 96): the original voice is stored (the pitch-shift transform is removed), the intake speech is in the research record again in the booth's format, and "Araştırma" downloads ticked records or a date range as one audited zip with a manifest.
 - Pod research read-aloud (RB-37): with research on, the patient may read their story aloud sentence by sentence (16 kHz mono); takes are sent only after the research consent, the voice is transformed on the pod, kept in dated folders with no link to the visit, deleted after `research.retention_days`, and listed and played in the admin panel's "Araştırma" page.
 - Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.
 - Admin panel: "Erişim adresleri" (links per address plus the Chrome kiosk line) and "İstemler" (versioned prompts with rollback).

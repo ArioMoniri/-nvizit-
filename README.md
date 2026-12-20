@@ -82,9 +82,14 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
 The pod is one Linux x86-64 machine with PostgreSQL, no internet, no Docker. One file carries everything,
 voices and videos included. Details, options and troubleshooting: `docs/ops/install.md`.
 
-1. **Voices** (build machine). The clip audio is not in git; it lives in the running clip store. Copy the store to
-   a folder (S3: `aws s3 sync s3://<clip bucket>/clips/ clip-store/clips/`), then export exactly what
+1. **Voices.** The clip audio is not in git. On the current server it is a plain folder inside the inference
+   container (`ONVIZIT_CLIP_FS_ROOT`, default `/var/lib/onvizit/clips`, the `clip-cache` volume); there is no
+   object store. On that server, pack the folder (`onvizit-inference-1`: compose project `onvizit`, service
+   `inference`; `docker ps` shows the name): `docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar`.
+   Copy `clip-store.tar` to the build machine the same way as the bundle in step 4
+   (`scp <operator>@<current server>:clip-store.tar .`), then unpack it and export exactly what
    `content/clips/manifest.json` lists, verified by hash:
+   `mkdir clip-store && tar -C clip-store -xf clip-store.tar` and
    `python3 scripts/bundle/collect_clips.py export --clips clip-store --manifest content/clips/manifest.json --out clip-export`
 2. **Videos** (build machine). The lip-synced line videos (`<text sha>.mp4`, silent) are not in git either; put
    the render folder next to the checkout. `assets/mascot/line_videos.json` lists each one by hash.
