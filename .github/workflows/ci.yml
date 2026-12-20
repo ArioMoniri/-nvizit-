@@ -103,9 +103,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [protocols, clinical-schemas, observability, devtools, api, inference, metrics, gateway, ctl]
-    # The api suite needs a real Postgres (services/api/tests/conftest.py, ONVIZIT_TEST_PG); without one
-    # every database test errors at setup.
+        # api runs in the api-shard jobs below and is gated by the "python (api)" job.
+        package: [protocols, clinical-schemas, observability, devtools, inference, metrics, gateway, ctl]
     services:
       postgres:
         image: postgres:16
@@ -143,6 +142,89 @@ jobs:
         if: always()
         with:
           name: coverage-${{ matrix.package }}
+          path: reports/
+          retention-days: 14
+
+  # The api suite (about 1,900 tests) outgrows the runner's memory in one pytest process, so it runs in
+  # shards: each takes every Nth test file (scripts/ci/coverage_gates.sh --shard K/N) on its own Postgres,
+  # and "python (api)" combines their coverage data and checks the same 85 % gate as an unsharded run.
+  # The suite needs a real Postgres (services/api/tests/conftest.py, ONVIZIT_TEST_PG); without one every
+  # database test errors at setup.
+  api-shard:
+    name: python (api shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: uv sync
+        run: uv sync --all-packages --locked
+      - name: pytest (shard ${{ matrix.shard }}/6, coverage data only)
+        run: scripts/ci/coverage_gates.sh api --shard ${{ matrix.shard }}/6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-api-shard-${{ matrix.shard }}
+          path: reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  api-coverage:
+    name: python (api)
+    needs: api-shard
+    # Runs when a shard fails too, so the combined report is there; the job fails all the same.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - name: uv sync
+        run: uv sync --all-packages --locked
+      - name: ruff (this package only; repo-wide lint is the ruff job)
+        run: |
+          uv run --no-sync ruff check services/api
+          uv run --no-sync ruff format --check services/api
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-api-shard-*
+          path: reports/
+          merge-multiple: true
+      - name: coverage combine + gate (every shard present, 85 %)
+        run: scripts/ci/coverage_gates.sh api --combine
+      - name: every shard passed
+        if: always()
+        env:
+          SHARDS: ${{ needs.api-shard.result }}
+        run: |
+          echo "api shards: $SHARDS"
+          [ "$SHARDS" = success ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-api
           path: reports/
           retention-days: 14
 
