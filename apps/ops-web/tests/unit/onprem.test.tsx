@@ -1186,6 +1186,25 @@ describe("connections (RB-38)", () => {
     expect(within(note).getByText("Kalanları tamamla").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("flags videos to redo and regenerates every clip at a higher quality after its quote (owner decision 110)", async () => {
+    const missing = { total: 3, credits_per_line: 18.48, credits: 55.44, lines: 3, video_redo: 2, departments: [{ department: "kardiyoloji", missing: 3, video_redo: 2 }] };
+    const quote = { kind: "voice", provider: "cloud", paid: true, item_count: 40, characters: 2400, credits: null, cap: null, within_cap: true, confirm_token: "t".repeat(40), expires_at: null, quality: "studio", upgrade: true, other_speaker: 0, more: 0 };
+    const calls = renderInShell(<p>ekran</p>, {}, {
+      "GET /catalogue/media/missing": json(missing),
+      "POST /catalogue/media/quote": json(quote),
+      "POST /catalogue/media/regenerate": json({ id: "j", status: "queued" }, 202),
+    });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Video yeniden gerekli: 2 satır/);
+    fireEvent.click(within(note).getByRole("button", { name: "Tümünü: daha yüksek kalitede yeniden üret" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Yenileme onayı" });
+    expect(dialog.textContent).toMatch(/40 ses kaydı yenilenecek \(2\.400 karakter\)/);
+    expect(calls.map((c) => c.key)).not.toContain("POST /catalogue/media/regenerate");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
+    expect(await within(note).findByText(/Yeniden üretim başlatıldı/)).toBeTruthy();
+    expect(calls.map((c) => c.key)).toContain("POST /catalogue/media/regenerate");
+  });
+
   it("saves a prompt draft, activates it and rolls back to the shipped version", async () => {
     const detail = {
       id: "note",

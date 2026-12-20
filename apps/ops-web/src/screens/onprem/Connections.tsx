@@ -13,7 +13,8 @@ import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
-import type { MissingVideos } from "@/lib/catalogue";
+import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
+import { QuoteDialog } from "@/screens/QuoteDialog";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
 
@@ -409,10 +410,33 @@ export function AccessLinksScreen() {
  * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
  * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
  * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
- * by Viva without lip-sync (owner decision 103).
+ * by Viva without lip-sync (owner decision 103). Owner decision 110: lines whose lip-sync video was made from a
+ * clip since regenerated are flagged "video yeniden gerekli", and every clip made below the chosen quality can be
+ * regenerated higher from here, after its quote and the admin's confirm.
  */
 export function MediaBanner() {
   const [missing, setMissing] = useState<MissingVideos | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const askUpgrade = async () => {
+    setNote(null);
+    try {
+      setQuote(await adminRequest<Quote>("POST", "/catalogue/media/quote", { body: { kind: "voice", language: "tr", upgrade: true } }));
+    } catch (e) {
+      setNote(isAdminApiError(e) && e.code === "nothing_to_render" ? "Tüm ses kayıtları seçili kalitede." : "Fiyat alınamadı.");
+    }
+  };
+  const confirmUpgrade = async () => {
+    const token = quote?.confirm_token;
+    setQuote(null);
+    if (!token) return;
+    try {
+      await adminRequest("POST", "/catalogue/media/regenerate", { body: { confirm_token: token } });
+      setNote("Yeniden üretim başlatıldı; durumu Sorular sayfasından izleyebilirsiniz.");
+    } catch {
+      setNote("Yeniden üretim başlatılamadı.");
+    }
+  };
   useEffect(() => {
     const ctrl = new AbortController();
     adminRequest<MissingVideos>("GET", "/catalogue/media/missing", { signal: ctrl.signal })
@@ -422,6 +446,15 @@ export function MediaBanner() {
   }, []);
   const lines = missing ? (missing.lines ?? missing.total) : 0;
   if (!missing || lines === 0) return null;
+  const upgrade = (
+    <>
+      <Button variant="quiet" onClick={() => void askUpgrade()}>
+        Tümünü: {UPGRADE_TR.toLocaleLowerCase("tr")}
+      </Button>
+      {note ? <span role="status"> {note}</span> : null}
+      {quote ? <QuoteDialog quote={quote} onConfirm={() => void confirmUpgrade()} onCancel={() => setQuote(null)} /> : null}
+    </>
+  );
   const voice = missing.voice;
   const left = missing.balance?.voice_characters ?? null;
   const credits = missing.balance?.video_credits ?? null;
@@ -440,6 +473,7 @@ export function MediaBanner() {
             Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
           </>
         ) : null}
+        {missing.video_redo ? <>Video yeniden gerekli: {fmtNumber(missing.video_redo)} satır (ses daha yüksek kalitede yeniden üretildi; video eski sese ait). </> : null}
         Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
         {short ? (
           <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
@@ -449,7 +483,8 @@ export function MediaBanner() {
           <a className="onp-link" href="/sorular/">
             Kalanları tamamla
           </a>
-        )}
+        )}{" "}
+        {upgrade}
       </p>
     </div>
   );

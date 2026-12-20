@@ -254,6 +254,38 @@ describe("Sorular screen", () => {
     expect(within(optionSection).getByRole("button", { name: "Sesi yenile" })).toBeTruthy();
   });
 
+  it("regenerates a line, a department or every department at a higher quality, quote first (owner decision 110)", async () => {
+    serve({ quote: quote({ quality: "studio", upgrade: true, other_speaker: 2, more: 0 }) });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    expect(drawer.textContent).toMatch(/kalite: kayıtlı değil/); // a shipped clip made before qualities were recorded
+    fireEvent.click(within(drawer).getAllByRole("button", { name: "Daha yüksek kalitede yeniden üret" })[0]!);
+    const dialog = await screen.findByRole("alertdialog", { name: "Yenileme onayı" });
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", keys: ["item:onset:text"], upgrade: true });
+    expect(dialog.textContent).toMatch(/Daha yüksek kalitede yeniden üretim: aynı metin, aynı ses; ana kopya kalitesi: stüdyo \(44,1 kHz WAV\)/);
+    expect(dialog.textContent).toMatch(/Eski kopyalar, yenileri doğrulanana kadar korunur/);
+    expect(dialog.textContent).toMatch(/Başka bir sağlayıcının sesiyle konuşan 2 satır dışarıda bırakıldı/);
+    expect(sent("POST", "media/regenerate")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
+    await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Bölümü: daha yüksek kalitede yeniden üret" }));
+    await screen.findByRole("alertdialog");
+    expect(sent("POST", "media/quote")[1]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", upgrade: true });
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Vazgeç" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tüm bölümler: daha yüksek kalitede yeniden üret" }));
+    await screen.findByRole("alertdialog");
+    expect(sent("POST", "media/quote")[2]!.body).toEqual({ kind: "voice", language: "tr", upgrade: true });
+  });
+
+  it("flags a lip-sync video made from a voice since regenerated", async () => {
+    serve({ texts: [text({ video: { state: "redo", clip_sha256: CLIP, provider: "cloud", quality: "original" } })] });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    expect(drawer.textContent).toMatch(/Video yeniden gerekli/);
+    expect(drawer.textContent).toMatch(/Kiosk bu satırda dinleme duruşunu gösterir/);
+    expect(drawer.querySelector("video")).toBeNull();
+  });
+
   it("regenerates only after showing the quote and getting an explicit confirmation", async () => {
     serve();
     render(<QuestionsScreen />);
