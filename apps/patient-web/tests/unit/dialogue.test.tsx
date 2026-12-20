@@ -82,6 +82,13 @@ describe("dialogue (reducer)", () => {
     expect(texts(st).at(-2)).toBe("Kendi gerekçesi.");
   });
 
+  it("a denial against the patient's own earlier yes: the apology only, then Vela's check from the server", async () => {
+    const s = await question();
+    const st = shown(run([{ type: "server", state: s, copy }, { type: "premise", q: s.question!, noted: [], skip: false, copy, confirm: true }]));
+    expect(texts(st).at(-1)).toBe(tr.chat.phrases.correction_ack);
+    expect(texts(st).some((x) => x === tr.chat.phrases.correction_still_ask)).toBe(false);
+  });
+
   it("every language has every dialogue line", () => {
     for (const dict of [en, ar, ru]) {
       expect(Object.keys(dict.dialogue).sort()).toEqual(Object.keys(tr.dialogue).sort());
