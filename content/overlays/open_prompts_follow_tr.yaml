@@ -1,0 +1,25 @@
+# RB-22: up to two follow prompts after each department's open prompt (onvizit_protocols.open_prompts).
+#
+# DRAFT, NOT SIGNED and switched off (`follow.enabled: false`). After the first story turn the booth asks
+# follow prompt 1, then 2, each only while the story so far leaves one of its `covers` items untold; then
+# the normal questions continue. A follow prompt never covers the opening item, a red flag or an item a RED
+# rule reads. `default` applies to every department whose open prompt is active; `departments` may give a
+# department its own list (an empty list: none). Nothing here is used until a clinician signs it: set
+# `approved: true`, a `signoff` (role, date, owner decision; never a person's name), `approved_sha256`
+# (onvizit_protocols.open_prompts.follow_sha256) and `follow.enabled: true`. Never sign on someone's behalf.
+overlay_version: 1
+language: tr
+follow:
+  enabled: false
+approved: false
+default:
+- prompt_tr: Şikâyetiniz başladığından beri nasıl seyretti? Ne zaman başladığını ve ne kadar şiddetli olduğunu da anlatabilirsiniz.
+  covers:
+  - onset
+  - severity
+- prompt_tr: Bilinen bir hastalığınız, geçirdiğiniz bir ameliyat ya da düzenli kullandığınız bir ilaç var mı? Varsa kendi sözlerinizle anlatabilirsiniz.
+  covers:
+  - chronic_illness
+  - previous_surgery
+  - current_medicines
+departments: {}

@@ -165,3 +165,143 @@ def test_a_malformed_file_stops_the_registry(tmp_path: Path):
 
 def test_the_sign_off_date_is_a_date():
     assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+
+
+# ------------------------------------------------------------------------- RB-22 follow prompts
+FOLLOW_SHIPPED = REPO_PACKS.parent / "overlays" / op.FOLLOW_PROMPTS_FILE
+
+
+def _follow_doc(**changes: Any) -> op.FollowPromptsFile:
+    doc = op.load_follow_prompts(FOLLOW_SHIPPED)
+    assert doc is not None
+    return doc.model_copy(update=changes)
+
+
+def _follow_signed(doc: op.FollowPromptsFile, enabled: bool = True) -> op.FollowPromptsFile:
+    """``doc`` as a clinician would sign it (role only) and switched on: what the gate needs."""
+    signoff = op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+    return doc.model_copy(
+        update={
+            "approved": True,
+            "signoff": signoff,
+            "approved_sha256": op.follow_sha256(doc),
+            "follow": op.FollowSwitch(enabled=enabled),
+        }
+    )
+
+
+@pytest.fixture(scope="module")
+def followed() -> PackRegistry:
+    registry = PackRegistry.load(REPO_PACKS)
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), _follow_signed(_follow_doc()))
+    return registry
+
+
+def _fact(fid: str, item_id: str, value: Any) -> dict[str, Any]:
+    return {"fact_id": fid, "item_id": item_id, "value": value, "spans": [{"start": 0, "end": 4}]}
+
+
+def _turn(log: Log, n: int, facts: list[dict[str, Any]], follow: int | None = None) -> Log:
+    extra: dict[str, Any] = {"max_turns": 4, "time_cap_s": 600} if n == 1 else {}
+    if follow is not None:
+        extra["follow_prompt"] = follow
+    log.add("narrative_submitted", text_ref=f"narr-{n}", source="typed", **extra)
+    log.add("facts_extracted", text_ref=f"narr-{n}", source="typed", facts=facts, yellow_review=[])
+    return log
+
+
+def _follow(registry: PackRegistry, log: Log) -> Any:
+    return SessionEngine(registry).replay(log.events).narrative["follow_prompt"]
+
+
+def test_the_shipped_follow_prompts_are_an_unsigned_draft_and_switched_off(shipped: PackRegistry):
+    raw = yaml.safe_load(FOLLOW_SHIPPED.read_text(encoding="utf-8"))
+    assert raw["approved"] is False and raw["follow"] == {"enabled": False} and "signoff" not in raw
+    assert shipped.open_prompts.follow == {}
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    assert _follow(shipped, log) is None
+    doc = _follow_doc()
+    assert 1 <= len(doc.default) <= op.MAX_FOLLOW_PROMPTS
+    for f in doc.default:
+        assert len(f.prompt_tr) <= op.MAX_PROMPT_LENGTH and f.prompt_tr.count("?") == 1
+
+
+def test_all_three_prompts_are_asked_after_a_one_word_story(followed: PackRegistry):
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    first = _follow(followed, log)
+    assert first["n"] == 1 and first["text_tr"] == _follow_doc().default[0].prompt_tr
+    _turn(log, 2, [], follow=1)
+    assert _follow(followed, log)["n"] == 2
+    _turn(log, 3, [], follow=2)
+    assert _follow(followed, log) is None  # then the normal questions continue
+
+
+def test_a_prompt_whose_covers_the_story_told_is_skipped(followed: PackRegistry):
+    told = [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today"), _fact("f3", "severity", 6)]
+    log = _turn(_opening(), 1, told)
+    assert _follow(followed, log)["n"] == 2  # onset and course told: prompt 2 next
+    everything = [
+        *told,
+        _fact("f4", "chronic_illness", "no"),  # a told "no" is told
+        _fact("f5", "previous_surgery", "yes"),
+        _fact("f6", "current_medicines", "no"),
+    ]
+    assert _follow(followed, _turn(_opening(), 1, everything)) is None
+
+
+def test_prompts_go_in_order_and_never_back(followed: PackRegistry):
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today")])
+    _turn(log, 2, [], follow=2)
+    assert _follow(followed, log) is None  # prompt 1 was passed over before: not asked after 2
+
+
+def test_no_follow_prompt_before_the_first_turn_after_the_story_or_outside_turkish(followed: PackRegistry):
+    assert _follow(followed, _opening()) is None
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    log.add("narrative_finished", reason="patient_done")
+    assert _follow(followed, log) is None
+    english = Log()
+    english.add("session_started", department_booked=DEPT, language="en")
+    english.add("consent_given", scopes=["care"], terms_version="v1")
+    english.add("department_set", code=DEPT)
+    assert _follow(followed, _turn(english, 1, [_fact("f1", op.OPENING_ITEM, "pain")])) is None
+
+
+@pytest.mark.parametrize(
+    "follow",
+    [
+        _follow_signed(_follow_doc(), enabled=False),
+        _follow_doc(),
+        _follow_signed(_follow_doc()).model_copy(update={"approved_sha256": "0" * 64}),
+    ],
+    ids=["switched-off", "unsigned", "words-changed"],
+)
+def test_follow_prompts_need_the_switch_and_a_sign_off_over_exactly_their_words(follow: Any):
+    registry = PackRegistry.load(REPO_PACKS)
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), follow)
+    assert registry.open_prompts.follow == {}
+
+
+def test_follow_prompts_need_the_first_open_prompt_and_their_covers_in_the_pack():
+    registry = PackRegistry.load(REPO_PACKS)
+    stray = op.FollowPrompt(prompt_tr="Başka ne söylemek istersiniz?", covers=("not_an_item",))
+    doc = _follow_signed(_follow_doc(departments={DEPT: (stray,)}))
+    registry.use_open_prompts(op.load_open_prompts(SHIPPED), doc)
+    assert DEPT not in registry.open_prompts.follow
+    assert "pediatri" not in registry.open_prompts.follow  # keeps its signed openings (RB-47)
+    registry.use_open_prompts(None, doc)
+    assert registry.open_prompts.follow == {}
+
+
+def test_a_follow_prompt_never_covers_the_opening_item():
+    with pytest.raises(ValueError, match="chief_complaint"):
+        op.FollowPrompt(prompt_tr="Anlatır mısınız?", covers=(op.OPENING_ITEM,))
+    with pytest.raises(ValueError):
+        op.FollowPromptsFile.model_validate(
+            {
+                "overlay_version": 1,
+                "language": "tr",
+                "approved": False,
+                "default": [{"prompt_tr": "A?", "covers": ["onset"]}] * 3,
+            }
+        )

@@ -251,6 +251,8 @@ class _Acc:
     #: Sim review r13 M6: when the story closed (event time) and whether it was reopened once.
     narrative_closed_at: datetime | None = None
     narrative_reopened: bool = False
+    #: RB-22: the follow prompts the story turns answered (``narrative_submitted.follow_prompt``).
+    follow_asked: set[int] = field(default_factory=set)
     extraction_done: bool = False
     open_presentation: str | None = None
     facts: dict[str, _Fact] = field(default_factory=dict)
@@ -721,6 +723,8 @@ class SessionEngine:
                 acc.narrative_submitted += 1
                 acc.narrative_ref, acc.narrative_voice = e.text_ref, e.source == "voice"
                 acc.proxy = acc.proxy or e.informant == "proxy"
+                if e.follow_prompt is not None:
+                    acc.follow_asked.add(e.follow_prompt)
             case ev.NarrativeFinished():
                 if acc.narrative_closed is not None:
                     self._reject(acc, e, "narrative_closed")
@@ -2198,6 +2202,7 @@ class SessionEngine:
                 )
         return {
             "open": not acc.extraction_done,
+            "follow_prompt": self._follow_prompt(acc, pack),
             "turns": acc.narrative_turns,
             "max_turns": acc.narrative_max_turns,
             "time_cap_s": acc.narrative_time_cap_s,
@@ -2205,6 +2210,35 @@ class SessionEngine:
             "closed_reason": acc.narrative_closed,
             "covered": covered,
         }
+
+    def _follow_prompt(self, acc: _Acc, pack: CompiledPack | None) -> dict[str, Any] | None:
+        """RB-22: the next signed follow prompt of the open story, or None. Only in Turkish, once every
+        turn is read, with a turn left; the prompts go in order (never back to one passed over) and one is
+        asked only while the story so far leaves one of its ``covers`` untold (told in the story or
+        answered; a told "no" counts as told). An entry that covers a red flag or an item a RED rule reads
+        is never used: prompts only invite the story, red flags stay direct questions (P6)."""
+        if (
+            pack is None
+            or acc.extraction_done
+            or acc.language != "tr"
+            or acc.narrative_turns < 1
+            or acc.narrative_turns < acc.narrative_submitted
+            or acc.narrative_turns >= acc.narrative_max_turns
+        ):
+            return None
+        follows = getattr(self.registry, "open_prompts", None)
+        entries = follows.follow.get(pack.department_code, ()) if follows is not None else ()
+        if not entries:
+            return None
+        told = set(acc.answers) | {f.item_id for f in self._described(acc) if f.status not in _SETTLED}
+        urgent = self.urgent_items(pack)
+        for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
+            entry = entries[n - 1]
+            if urgent & set(entry.covers):
+                continue
+            if not set(entry.covers) <= told:
+                return {"n": n, "text_tr": entry.prompt_tr, "covers": list(entry.covers)}
+        return None
 
     # ----------------------------------------------------------------- facade
     def static_next(self, state: EngineState) -> str | None:

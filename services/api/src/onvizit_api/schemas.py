@@ -422,12 +422,19 @@ class CoveredItem(BaseModel):
     status: Literal["pending", "will_ask", "confirmed"]
 
 
+class FollowPrompt(BaseModel):
+    n: int = Field(ge=1, le=2)
+    text_tr: str
+
+
 class NarrativeState(BaseModel):
     open: bool
     turns: int
     max_turns: int
     time_left_s: int | None = None
     closed_reason: Literal["patient_done", "max_turns", "time_cap", "red_flag"] | None = None
+    # RB-22: the next signed follow prompt (asked instead of "anything else?"); None: the usual question.
+    follow_prompt: FollowPrompt | None = None
     covered: list[CoveredItem] = []
     # Turns kept while the booth waits for the AI, extracted when the wait ends.
     queued: int = 0
