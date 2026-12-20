@@ -59,6 +59,8 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
 | `0016_department_forms` | `department_form_imports`, `department_form_versions`, `department_form_activations`, `department_form_routes` | owner decisions 89, 91 |
 | `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
+| `0018_media_quality` | `media_asset` gains `quality`, `master` (the master kept beside the playback copy) and `audio_sha256`; `media_quote` and `media_job` record the quality asked for and whether the job is a higher-quality regeneration | owner decision 110 |
+| `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.

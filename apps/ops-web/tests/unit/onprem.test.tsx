@@ -1131,6 +1131,7 @@ describe("connections (RB-38)", () => {
   it("lists every endpoint with state, latency, error rate, counts and the latest calls", async () => {
     const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
       "GET /telemetry/endpoints": json({
         inference_reachable: true,
         endpoints: [
@@ -1147,6 +1148,34 @@ describe("connections (RB-38)", () => {
     fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
     expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
+  });
+
+  it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({
+        lanes: ["extraction", "followup"],
+        runs: [
+          { lane: "extraction", passed: false, ran_at: "2026-12-20T09:00:00Z", metrics: [{ metric: "item_f1", value: 0.5, op: "min", bound: 0.75, passed: false }, { metric: "trap_hits", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 80, errors: 2, latency_p95_ms: 900, duration_ms: 41000 } },
+          { lane: "followup", passed: true, ran_at: "2026-12-20T09:01:00Z", metrics: [{ metric: "guard_escapes", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 19, errors: 0 } },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Model değerlendirmesi" });
+    const ext = within(table).getByRole("row", { name: /Bilgi çıkarma/ });
+    expect(ext.textContent).toMatch(/Eşik altında/);
+    expect(within(ext).getByRole("list", { name: "Bilgi çıkarma: ölçüler" }).textContent).toMatch(/✗ item_f1: 0,5 \(≥ 0,75\).*✓ trap_hits/);
+    expect(ext.textContent).toMatch(/80 \/ 2/);
+    expect(within(table).getByRole("row", { name: /Ek soru/ }).textContent).toMatch(/Geçti/);
+    expect(within(table).queryByRole("button")).toBeNull(); // read-only
+  });
+
+  it("says when no evaluation has run yet", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+    });
+    expect(await screen.findByText("Henüz çalıştırılmadı.")).toBeTruthy();
   });
 
   it("shows the booth and admin links of every address and the kiosk line", async () => {

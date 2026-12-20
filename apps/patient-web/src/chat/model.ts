@@ -379,7 +379,10 @@ function resumeAfterFix(st: ChatState, resume: Ask | null, fallback: Ask | null,
   return { ...s, waiting: false, held: null, ask };
 }
 
-/** After a narrative turn the server stayed on the narrative: what was noted, then "anything else?". */
+/**
+ * After a narrative turn the server stayed on the narrative: what was noted, then "anything else?", or the
+ * signed follow prompt the server offers (RB-22), answered in the patient's own words like the first one.
+ */
 function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatState {
   const b = copy.t.booth2;
   const n = state.narrative;
@@ -387,6 +390,7 @@ function narrativeMore(st: ChatState, state: SessionState, copy: Copy): ChatStat
   const covered = [...new Set((n?.covered.length ? n.covered.map((c) => c.label_tr) : factsToConfirm(state.pending_confirmations).map((f) => f.label_tr)).map((l) => l.trim()).filter(Boolean))];
   // A "Not aldım: …" receipt is shown, never spoken: the voice goes straight to the next question.
   let s = covered.length ? say(st, { text: b.narrativeNoted(covered.join(", ")), silent: true }) : say(st, copy.p.ack_short_1);
+  if (n?.follow_prompt) return { ...say(s, { text: n.follow_prompt.text_tr }), waiting: false, held: null, ask: { kind: "narrative" } };
   s = say(s, b.narrativeMore);
   const left = n && n.max_turns > 1 ? Math.max(0, n.max_turns - n.turns) : null;
   return { ...s, waiting: false, held: null, ask: { kind: "narrativeMore", covered, left } };
@@ -506,6 +510,8 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     case "narrative":
       // A multi-turn narrative (newer api): the server stays here after a turn.
       if (prev === "narrative" && st.waiting) return narrativeMore(s, state, copy);
+      // RB-22 (owner decision 111): the story opened again after the red flags for the background prompt.
+      if (prev && prev !== "narrative" && state.narrative?.follow_prompt) return { ...say(s, { text: state.narrative.follow_prompt.text_tr }), ask: { kind: "narrative" } };
       // RB-47: a child is asked the opening question in the child's wording when the server sends one.
       if (state.presentation?.narrative_prompt_tr)
         return { ...say(s, { text: state.presentation.narrative_prompt_tr, ...(state.presentation.narrative_help_tr ? { sub: state.presentation.narrative_help_tr } : {}) }), ask: { kind: "narrative" } };

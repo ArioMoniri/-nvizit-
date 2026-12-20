@@ -169,7 +169,7 @@ def test_selfcheck_runs_every_part_and_says_what_is_not_run(
     doc = json.loads(out)
     assert code == 0
     assert [p["name"] for p in doc["parts"]] == ["config", "keys", "knowledge", "health", "lanes"]
-    assert doc["parts"][-1] == {"name": "lanes", "status": "not_run", "code": "no_eval_runner"}
+    assert doc["parts"][-1] == {"name": "lanes", "status": "not_run", "code": "see_onvizitctl_eval"}
     assert doc["status"] == "ok"
     config.load(path).kek_file.chmod(0o644)
     code, out, _ = run(capsys, "--config", path, "selfcheck")

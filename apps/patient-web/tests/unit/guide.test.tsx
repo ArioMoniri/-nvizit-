@@ -438,6 +438,29 @@ describe("the guide on the page", () => {
     expect(more && "silent" in more ? more.silent : undefined).toBeFalsy();
   });
 
+  it("RB-22: a signed follow prompt replaces 'anything else?' and the story goes on in the patient's words", async () => {
+    const n = (await stateFixture("narrative")) as unknown as SessionState;
+    const text_tr = "Şikâyetiniz başladığından beri nasıl seyretti?";
+    const after = {
+      ...structuredClone(n),
+      narrative: { ...n.narrative!, open: true, turns: 1, max_turns: 4, follow_prompt: { n: 1, text_tr }, covered: [] },
+    } as SessionState;
+    const st = shown(run([{ type: "server", state: n, copy }, { type: "wait" }, { type: "server", state: after, copy }]));
+    expect(st.msgs.find((m) => m.text === text_tr)).toMatchObject({ from: "assistant" });
+    expect(st.msgs.find((m) => m.text === tr.booth2.narrativeMore)).toBeUndefined();
+    expect(st.ask).toEqual({ kind: "narrative" });
+  });
+
+  it("RB-22: after the red flags the story opens again with the background prompt, not the first prompt", async () => {
+    const n = (await stateFixture("narrative")) as unknown as SessionState;
+    const q = (await stateFixture("question_1")) as unknown as SessionState;
+    const text_tr = "Bilinen bir hastalığınız var mı?";
+    const reopened = { ...structuredClone(n), narrative: { ...n.narrative!, open: true, turns: 2, max_turns: 4, follow_prompt: { n: 2, text_tr }, covered: [] } } as SessionState;
+    const st = shown(run([{ type: "server", state: q, copy }, { type: "server", state: reopened, copy }]));
+    expect(st.msgs.at(-1)).toMatchObject({ from: "assistant", text: text_tr });
+    expect(st.ask).toEqual({ kind: "narrative" });
+  });
+
   it("#32 multi-turn narrative: covered labels as '✓' chips, the composer stays open, 'Bu kadar, başka yok' sends done: true", async () => {
     const n = await stateFixture("narrative");
     const c = await stateFixture("confirm");

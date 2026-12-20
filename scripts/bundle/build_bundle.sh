@@ -186,6 +186,9 @@ cp -R content "$tree/knowledge/content"
 cp -R knowledge/codes "$tree/knowledge/codes"
 mkdir -p "$tree/knowledge/evals"
 cp -R evals/datasets "$tree/knowledge/evals/datasets"
+# RB-40: the per-lane eval runner and its floors (`onvizitctl eval --lane <lane>` runs them from here).
+cp -R evals/onvizit_evals evals/thresholds.yaml "$tree/knowledge/evals/"
+find "$tree/knowledge/evals" -name __pycache__ -type d -prune -exec rm -rf {} +
 uv run --no-sync python -c '
 import json, sys
 from pathlib import Path
