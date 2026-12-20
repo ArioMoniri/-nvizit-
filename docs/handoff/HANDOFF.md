@@ -11,7 +11,7 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 - `claude/dialogue`: the agent is adding decision 105 (sign the 11 lines; yes-then-no confirm) and decision 106
   (the patient's questions section at the top of the JSON and HTML; Viva's closing question; translations). It
   merges into `integration-3` last.
-- PR #221 (inference image fix) and PR #222 (this handoff): CI running.
+- PR #222 (this handoff): CI running. PR #221 merged (main 9ce8f63; the cloud pod already runs the same code).
 
 **Remaining, in order**
 1. Merge `claude/dialogue` into `integration-3`, open one PR, merge when green.
@@ -46,8 +46,7 @@ Revisions 20–22, the final wave (#220: admin integrations and telemetry, depar
 booth, acceptance, installer, research recording).
 
 ### Open PR
-- **#221** `claude/fix-inference-obs`: the inference Docker image installs `packages/observability`. The cloud
-  pod already runs this branch (healthy). Merge when CI is green, then deploy main.
+- **#222** `claude/handoff`: this file. (#221, the inference image fix, is merged.)
 
 ### Branches built and pushed, not yet in a PR (combine them into one integration branch, then PR)
 | Branch | What | State |
@@ -64,8 +63,7 @@ migration must chain after the last one at combine time (rename to keep one line
 migrations table in `docs/contracts/onprem-v1.md`).
 
 ### Next steps, in order
-1. Merge #221 and deploy main to the cloud pod.
-2. When the three in-progress branches are pushed and green, combine all six into one branch from main, resolve
+1. When the three in-progress branches are pushed and green, combine all six into one branch from main, resolve
    conflicts (CHANGELOG by union: `scripts/ops/changelog_union.py`), run the gates, open one PR, merge.
 3. Voices: one ElevenLabs batch, dry run first. Approved: revision 23 (about 1,610 characters), paediatric
    wordings (2,145), the RB-46 frames, the 25 opening prompts, the 12 dialogue and closing lines. Quote the
