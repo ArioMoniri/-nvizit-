@@ -1,0 +1,82 @@
+# RB-22 drafts for sign-off: open prompts and the ask-direct list
+
+Drafted from the signed packs (decision 97). Owner pre-approved (decision 99, role clinician, 2026-12-20).
+Shipped as `content/overlays/open_prompts_tr.yaml`; `ONVIZIT_OPEN_PROMPTS` (default on) switches it off.
+
+Each prompt replaces only the Turkish text of `chief_complaint` (the first question). `covers` = item ids the
+story can fill (told facts are then checked, not asked cold). Pediatri keeps its signed parent/child opening.
+
+New voice clips are needed for these lines; until they exist the colleague (Vida) speaks them, voice only.
+
+## Open prompts
+
+| Department | Prompt | Chars | Covers |
+|---|---|---:|---|
+| beyin_cerrahisi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zaman başladığını, ne kadar şiddetli olduğunu ve ağrı ya da uyuşmanın nerede olduğunu da söyleyebilirsiniz. | 168 | chief_complaint, onset, severity |
+| dahiliye | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü, ateş, kilo kaybı ya da yorgunluk olup olmadığını da söyleyebilirsiniz. | 151 | chief_complaint, onset, severity, fever_present, weight_loss, fatigue |
+| dermatoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; derinizdeki değişikliğin nerede olduğunu, nasıl göründüğünü ve kaşıntı yapıp yapmadığını da söyleyebilirsiniz. | 168 | chief_complaint, onset, skin_sites, skin_appearance, skin_itch |
+| dis_hekimligi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi dişte ya da ağzınızın neresinde olduğunu ve ne zamandır sürdüğünü de söyleyebilirsiniz. | 161 | chief_complaint, onset, severity |
+| endokrinoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; sık idrara çıkma, çok su içme varsa onları da söyleyebilirsiniz. | 122 | chief_complaint, onset, polyuria, polydipsia |
+| enfeksiyon_hastaliklari | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ateşiniz olup olmadığını ve ne zamandır sürdüğünü de söyleyebilirsiniz. | 129 | chief_complaint, onset, severity, fever_present |
+| fiziksel_tip_rehabilitasyon | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrının nerede olduğunu, ne zamandır sürdüğünü ve günlük işlerinizi nasıl etkilediğini de söyleyebilirsiniz. | 166 | chief_complaint, onset, severity |
+| gastroenteroloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; karın ağrısı, bulantı, ishal ya da kabızlık varsa ne zamandır sürdüğünü de söyleyebilirsiniz. | 151 | chief_complaint, onset, severity |
+| genel | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zaman başladığını ve sizi ne kadar rahatsız ettiğini de söyleyebilirsiniz. | 135 | chief_complaint, onset, severity |
+| genel_cerrahi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin vücudunuzun neresinde olduğunu, ne zaman başladığını ve ne kadar şiddetli olduğunu da söyleyebilirsiniz. | 172 | chief_complaint, onset, severity |
+| gogus_hastaliklari | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; öksürük, balgam ya da nefes darlığı varsa ne zamandır sürdüğünü de söyleyebilirsiniz. | 143 | chief_complaint, onset, cough_present, sputum, exertional_dyspnea |
+| goz_hastaliklari | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; hangi gözünüzde olduğunu, ne zamandır sürdüğünü ve görmenizde bir değişiklik olup olmadığını da söyleyebilirsiniz. | 172 | chief_complaint, onset, severity |
+| hematoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü ve sizi ne kadar rahatsız ettiğini de söyleyebilirsiniz. | 136 | chief_complaint, onset, severity |
+| kadin_dogum | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; adet, kanama, ağrı ya da gebelikle ilgili ne varsa ne zamandır sürdüğüyle birlikte söyleyebilirsiniz. | 159 | chief_complaint, onset, severity, gyn_visit_reason |
+| kalp_damar_cerrahisi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrı, şişlik ya da renk değişikliğinin nerede olduğunu ve ne zaman başladığını da söyleyebilirsiniz. | 158 | chief_complaint, onset, severity |
+| kardiyoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; göğüs ağrısı, çarpıntı ya da nefes darlığı varsa ne zaman ve ne yaparken geldiğini de söyleyebilirsiniz. | 162 | chief_complaint, onset, severity, cp_trigger, palpitations, exertional_dyspnea |
+| kulak_burun_bogaz | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; kulak, burun, boğaz ya da sesinizle ilgili şikâyetinizi ve ne zamandır sürdüğünü söyleyebilirsiniz. | 157 | chief_complaint, onset, severity, voice_change |
+| nefroloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ne zamandır sürdüğünü ve idrarınızda bir değişiklik olup olmadığını da söyleyebilirsiniz. | 147 | chief_complaint, onset, severity |
+| noroloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; baş ağrısı, baş dönmesi ya da uyuşma varsa ne sıklıkla olduğunu da söyleyebilirsiniz. | 143 | chief_complaint, onset, severity, headache_frequency, dizziness, numbness_tingling |
+| ortopedi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; ağrının tam olarak nerede olduğunu, ne zaman başladığını ve bir düşme ya da çarpmadan sonra olup olmadığını da söyleyebilirsiniz. | 187 | chief_complaint, onset, severity, pain_location, recent_injury |
+| plastik_cerrahi | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi bölgede olduğunu ve ne zamandan beri sürdüğünü de söyleyebilirsiniz. | 142 | chief_complaint, onset |
+| psikiyatri | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın, acele etmeden; ne zamandır böyle hissettiğinizi de söyleyebilirsiniz. | 127 | chief_complaint, onset |
+| romatoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; hangi eklemlerinizin ağrıdığını, ne zamandır sürdüğünü ve ne kadar şiddetli olduğunu da söyleyebilirsiniz. | 164 | chief_complaint, onset, severity |
+| tibbi_onkoloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; son tedavinizin ne zaman olduğunu ve şu an sizi en çok neyin rahatsız ettiğini söyleyebilirsiniz. | 155 | chief_complaint, onset, severity, recent_chemotherapy |
+| uroloji | Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; idrarla ilgili şikâyetinizi, ateşiniz olup olmadığını ve ne zamandır sürdüğünü söyleyebilirsiniz. | 155 | chief_complaint, onset, fever_present |
+
+Total: 25 prompts, 3830 characters (ElevenLabs characters for their clips).
+
+## Ask-direct list
+
+Asked as their own question, first, even when the story already told them (never left to the batched check).
+
+Added by RB-22 (every department that has the item): `pregnancy`, `allergies`, `on_blood_thinner`.
+
+- `pregnancy`: tests and medicines depend on it; a told "hamileyim" is still confirmed directly.
+- `allergies`: a told allergy is confirmed directly before any medicine is discussed.
+- `on_blood_thinner`: bleeding risk; a told medicine name is confirmed directly.
+
+Already asked directly by the engine and unchanged (red flags, items a RED rule reads, P6/P9/P10):
+
+| Department | Items |
+|---|---|
+| beyin_cerrahisi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, bladder_bowel_change, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, pain_sites, severe_bleeding, sudden_face_swelling, sudden_one_side_weakness |
+| dahiliye | abd_faint, abd_sudden_severe, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, blood_vomit_stool, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, drowsy_confused, fever_present, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, low_urine, on_blood_thinner, polydipsia, polyuria, rapid_breathing, severe_bleeding, sudden_face_swelling |
+| dermatoloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, rash_fever_widespread, rash_with_mouth_eye_sores, severe_bleeding, sudden_face_swelling |
+| dis_hekimligi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, face_neck_swelling_airway, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling |
+| endokrinoloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, drowsy_confused, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, polydipsia, polyuria, rapid_breathing, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| enfeksiyon_hastaliklari | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, fever_non_fading_rash, fever_present, fever_stiff_neck, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling |
+| fiziksel_tip_rehabilitasyon | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| gastroenteroloji | abd_faint, abd_sudden_severe, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, blood_vomit_stool, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling |
+| genel | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| genel_cerrahi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, rigid_abdomen, severe_bleeding, severe_pain_rigid_abdomen, sudden_face_swelling, vomiting_blood |
+| gogus_hastaliklari | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, coughing_blood, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, night_waking_per_week, on_blood_thinner, reliever_failing, reliever_per_week, severe_bleeding, sudden_face_swelling |
+| goz_hastaliklari | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chemical_eye_injury, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, painful_red_eye_vision, severe_bleeding, sudden_face_swelling, sudden_vision_loss |
+| hematoloji | abd_faint, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, ha_fever_stiff_neck, ha_thunderclap, headache_present, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| kadin_dogum | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, preg_fluid_leak, preg_reduced_movements, preg_severe_abdominal_pain, preg_vaginal_bleeding, pregnancy, severe_bleeding, sudden_face_swelling |
+| kalp_damar_cerrahisi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cold_painful_limb, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling, tearing_chest_back_pain |
+| kardiyoloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_breathless, cp_breathless_rest, cp_cold_sweat, cp_crescendo, cp_haemoptysis, cp_rest_20min, exertional_dyspnea, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, leg_swelling, on_blood_thinner, orthopnea, pain_present, severe_bleeding, sudden_face_swelling, syncope |
+| kulak_burun_bogaz | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathing_difficulty_noisy, breathless_at_rest, cannot_swallow_saliva, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling |
+| nefroloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| noroloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sudden_face_swelling, sudden_one_side_weakness, sudden_speech_difficulty, worst_headache |
+| ortopedi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, bladder_bowel_change, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, fall_head_strike, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, head_injury_drowsy, head_injury_loc, head_injury_vomiting, headache_present, leg_weakness, limb_cold_numb, on_blood_thinner, pain_location, pain_sites, recent_injury, saddle_anaesthesia, severe_bleeding, sudden_face_swelling, weakness_progressive |
+| pediatri | child_breathing_difficulty, child_dehydration, child_fever, child_lethargy, child_non_fading_rash, child_seizure, child_stiff_neck, infant_under_3_months, severe_bleeding |
+| plastik_cerrahi | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| psikiyatri | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, harm_to_others, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| romatoloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, self_harm_thoughts, severe_bleeding, sudden_face_swelling |
+| tibbi_onkoloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, fever_after_chemo, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, recent_chemotherapy, severe_bleeding, sudden_face_swelling |
+| uroloji | abd_faint, abd_vaginal_bleeding, abdominal_pain, allergy_group_clash, allergy_hives, breathless_at_rest, chest_pain_present, cp_abrupt_tearing, cp_haemoptysis, fever_present, ha_fever_stiff_neck, ha_head_injury, ha_thunderclap, headache_present, on_blood_thinner, severe_bleeding, sex, sudden_face_swelling, sudden_testicular_pain, urinary_retention, uro_confused, uro_faint_standing, uro_low_urine, uro_no_fluids |

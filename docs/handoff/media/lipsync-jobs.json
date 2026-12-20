@@ -1,0 +1,306 @@
+{
+ "f71a3ea37d1c47966eb64b56c264ed2c2d9e97c6925be7dbc9cde234581787d8": {
+  "id": "host_intro_1",
+  "file": "f71a3ea37d1c47966eb64b56c264ed2c2d9e97c6925be7dbc9cde234581787d8.mp4",
+  "duration": 2.72,
+  "audio_duration": 2.769,
+  "source_job": "54117423-ac4d-4d20-a38a-e50b99414b40",
+  "audio_track": false
+ },
+ "7bc1ea02a143203dfd0ec8ff462a7de73c3e548bc99c672e29784d7f036a3e14": {
+  "id": "host_intro_2",
+  "file": "7bc1ea02a143203dfd0ec8ff462a7de73c3e548bc99c672e29784d7f036a3e14.mp4",
+  "duration": 8.64,
+  "audio_duration": 8.673,
+  "source_job": "d0b8ced4-e7eb-445e-9a93-3fabb2f29976",
+  "audio_track": false
+ },
+ "9897bc1e3cbf01c36e65312bbc26ac4ca5bab6fe4d918f5aa9d63079a701c06d": {
+  "id": "host_intro_3",
+  "file": "9897bc1e3cbf01c36e65312bbc26ac4ca5bab6fe4d918f5aa9d63079a701c06d.mp4",
+  "duration": 7.76,
+  "audio_duration": 7.811,
+  "source_job": "0d19b4dc-91c7-41a4-b64b-4215278a2199",
+  "audio_track": false
+ },
+ "5ed16eeee7f9e68d59f9ba6253ef48ae989b58fe8e91c651bb3a52057a6e2d19": {
+  "id": "colleague_handover",
+  "file": "5ed16eeee7f9e68d59f9ba6253ef48ae989b58fe8e91c651bb3a52057a6e2d19.mp4",
+  "duration": 2.4,
+  "audio_duration": 2.429,
+  "source_job": "ddef1243-050e-473c-a796-cf7cd3a0b34a",
+  "audio_track": false
+ },
+ "f95888347f7e618e064d08c5d458db20f8819dbbc99e289e328ed8a3937a942d": {
+  "id": "colleague_return",
+  "file": "f95888347f7e618e064d08c5d458db20f8819dbbc99e289e328ed8a3937a942d.mp4",
+  "duration": 2.8,
+  "audio_duration": 2.847,
+  "source_job": "78ae0ca4-416d-4a97-b279-08a33a2b685c",
+  "audio_track": false
+ },
+ "279e9f2bda4b1eaae334458926d74a8b7ff401c29731029334fbbc8d48e39b87": {
+  "id": "phrase.how_it_works",
+  "file": "279e9f2bda4b1eaae334458926d74a8b7ff401c29731029334fbbc8d48e39b87.mp4",
+  "duration": 3.68,
+  "audio_duration": 3.709,
+  "source_job": "4b125059-a014-4ba9-a024-39024ecb5194",
+  "audio_track": false
+ },
+ "9aa7957ad8712c9d1238455bce94a2c72d079972c23399c771d8671c8533afe4": {
+  "id": "phrase.voice_or_type",
+  "file": "9aa7957ad8712c9d1238455bce94a2c72d079972c23399c771d8671c8533afe4.mp4",
+  "duration": 4.4,
+  "audio_duration": 4.441,
+  "source_job": "c9303eb6-dc31-46a4-bcfd-420f7e6d45b3",
+  "audio_track": false
+ },
+ "00a13eb9649dc2c7d838c2280b0a6b5127a73bff10395562743d2b8dcf8858b4": {
+  "id": "phrase.narrative_prompt",
+  "file": "00a13eb9649dc2c7d838c2280b0a6b5127a73bff10395562743d2b8dcf8858b4.mp4",
+  "duration": 5.12,
+  "audio_duration": 5.146,
+  "source_job": "aa511b8e-7dd5-4d29-ac9a-aeb74621164b",
+  "audio_track": false
+ },
+ "a357eb9f5c3b45c892a4fb201f02f62650da34b4cb91b3d8e5808b3cf7c46bac": {
+  "id": "phrase.ack_short_1",
+  "file": "a357eb9f5c3b45c892a4fb201f02f62650da34b4cb91b3d8e5808b3cf7c46bac.mp4",
+  "duration": 1.84,
+  "audio_duration": 1.881,
+  "source_job": "f337e3df-a341-41b4-ac50-49af55c54bb4",
+  "audio_track": false
+ },
+ "b28020c526f4dab816ff027789a1eb525cdfb26c7e8d789f4b883843137da506": {
+  "id": "phrase.ack_short_2",
+  "file": "b28020c526f4dab816ff027789a1eb525cdfb26c7e8d789f4b883843137da506.mp4",
+  "duration": 1.76,
+  "audio_duration": 1.802,
+  "source_job": "10a05113-fdfa-4010-8839-a3371bc621ac",
+  "audio_track": false
+ },
+ "fe4e5662f308abf54789d3d8eaf59145c948ee31762b309f41b54c9df18bd9c9": {
+  "id": "phrase.ack_short_3",
+  "file": "fe4e5662f308abf54789d3d8eaf59145c948ee31762b309f41b54c9df18bd9c9.mp4",
+  "duration": 1.52,
+  "audio_duration": 1.567,
+  "source_job": "e2221aab-47ff-4aef-807b-d60732fa8adb",
+  "audio_track": false
+ },
+ "55d0fdcf69f630c1ec73257b74c7c88c874daf6bc1427cb43f4f96cf8965f368": {
+  "id": "phrase.transition_questions",
+  "file": "55d0fdcf69f630c1ec73257b74c7c88c874daf6bc1427cb43f4f96cf8965f368.mp4",
+  "duration": 2.56,
+  "audio_duration": 2.586,
+  "source_job": "a49ece63-737b-4fd9-a75b-7b6b35c72010",
+  "audio_track": false
+ },
+ "d1ccb268ad935528557760039ac2b696c01a45589f98d3a777f35d6d13b5e204": {
+  "id": "phrase.clarify",
+  "file": "d1ccb268ad935528557760039ac2b696c01a45589f98d3a777f35d6d13b5e204.mp4",
+  "duration": 2.0,
+  "audio_duration": 2.038,
+  "source_job": "085eccf0-636d-4adb-b7c0-7f2723f46c93",
+  "audio_track": false
+ },
+ "9b4b6df965b8344a9335fcebe85f9bdc07af8b3a8d48a04632eb43e3a046749d": {
+  "id": "phrase.not_heard",
+  "file": "9b4b6df965b8344a9335fcebe85f9bdc07af8b3a8d48a04632eb43e3a046749d.mp4",
+  "duration": 3.12,
+  "audio_duration": 3.161,
+  "source_job": "7d7c5aba-dfa4-4a79-a43a-0c2a4d85ea39",
+  "audio_track": false
+ },
+ "9e6592f30115ca0864cc081fb2c1a807f9260effd89a8758a71d352f61e5cdd7": {
+  "id": "phrase.dont_know",
+  "file": "9e6592f30115ca0864cc081fb2c1a807f9260effd89a8758a71d352f61e5cdd7.mp4",
+  "duration": 3.68,
+  "audio_duration": 3.709,
+  "source_job": "16b23342-8cb7-4c86-a8c2-ba1acc5db8fe",
+  "audio_track": false
+ },
+ "f9c90a71bde2f9944dc15bd607651fa5b3a8709b8a4733e91a9b592efec067b0": {
+  "id": "phrase.type_instead",
+  "file": "f9c90a71bde2f9944dc15bd607651fa5b3a8709b8a4733e91a9b592efec067b0.mp4",
+  "duration": 3.04,
+  "audio_duration": 3.082,
+  "source_job": "f16684b8-ca88-4e0e-a52c-add7e8d0c343",
+  "audio_track": false
+ },
+ "c8ca2269fa64810d731f1fbe18caa4386024bc5c1a959472e5a96a5e45a0e7c3": {
+  "id": "phrase.few_more",
+  "file": "c8ca2269fa64810d731f1fbe18caa4386024bc5c1a959472e5a96a5e45a0e7c3.mp4",
+  "duration": 2.0,
+  "audio_duration": 2.038,
+  "source_job": "76842918-6cdb-4d69-843d-976a50d1616d",
+  "audio_track": false
+ },
+ "74c2b4a2ed1aadfb1e470b6e865ae7cbed2133b7a9cc18ca5f9f012ca3fbd6b0": {
+  "id": "phrase.closing",
+  "file": "74c2b4a2ed1aadfb1e470b6e865ae7cbed2133b7a9cc18ca5f9f012ca3fbd6b0.mp4",
+  "duration": 2.32,
+  "audio_duration": 2.351,
+  "source_job": "3b2fc5b7-fb28-41a8-ba8a-955c39bdcc64",
+  "audio_track": false
+ },
+ "e075a8de7e9ba0c2eba04ce321153ec0d7f1eebaa4aeb74a38ce6600fef25f63": {
+  "id": "phrase.summary_intro",
+  "file": "e075a8de7e9ba0c2eba04ce321153ec0d7f1eebaa4aeb74a38ce6600fef25f63.mp4",
+  "duration": 5.84,
+  "audio_duration": 5.878,
+  "source_job": "d3ea1795-a048-47cb-b95b-9065d433b3ea",
+  "audio_track": false
+ },
+ "bf296007b3afe1d7be4b442de3fc8c2b779daa98878ecb4e649c81fe6aaaa4a2": {
+  "id": "phrase.review_check",
+  "file": "bf296007b3afe1d7be4b442de3fc8c2b779daa98878ecb4e649c81fe6aaaa4a2.mp4",
+  "duration": 3.68,
+  "audio_duration": 3.709,
+  "source_job": "ab7654e2-598b-46f9-ba1e-0801f0bcbb6c",
+  "audio_track": false
+ },
+ "976393db857c6f65bbe760a02cc01a43e1a35dc5d0d236abf2feb38c75f7d6b2": {
+  "id": "phrase.done",
+  "file": "976393db857c6f65bbe760a02cc01a43e1a35dc5d0d236abf2feb38c75f7d6b2.mp4",
+  "duration": 3.68,
+  "audio_duration": 3.709,
+  "source_job": "d6a51c4c-93ca-41d6-aa07-11dca78ae0bd",
+  "audio_track": false
+ },
+ "19ff8019425d7d655d5bcf34d941398b856414c290b544eeb48de2aff44ae85e": {
+  "id": "common.onset",
+  "file": "19ff8019425d7d655d5bcf34d941398b856414c290b544eeb48de2aff44ae85e.mp4",
+  "duration": 2.08,
+  "audio_duration": 2.116,
+  "source_job": "e58eb4da-0974-45a3-9b79-adbae3fb5ff5",
+  "audio_track": false
+ },
+ "4bad685a08880ca44c83ac39e69ad1098f44b3b3946d685c8824c22bedff1f4c": {
+  "id": "common.allergies",
+  "file": "4bad685a08880ca44c83ac39e69ad1098f44b3b3946d685c8824c22bedff1f4c.mp4",
+  "duration": 4.64,
+  "audio_duration": 4.676,
+  "source_job": "64138674-cd18-4781-ab96-49b7abb71665",
+  "audio_track": false
+ },
+ "8366e3abe9a1928bffb4b444761f9266c2913a9d22b51d7b1b719e51378562e6": {
+  "id": "common.allergy_list",
+  "file": "8366e3abe9a1928bffb4b444761f9266c2913a9d22b51d7b1b719e51378562e6.mp4",
+  "duration": 5.12,
+  "audio_duration": 5.146,
+  "source_job": "c5ab0986-5d37-418d-a581-c2350005ba16",
+  "audio_track": false
+ },
+ "28d54d8735f3286a41567f461512e49e8f9c410dc60fabe196b283ca8c0284dd": {
+  "id": "common.current_medicines",
+  "file": "28d54d8735f3286a41567f461512e49e8f9c410dc60fabe196b283ca8c0284dd.mp4",
+  "duration": 3.44,
+  "audio_duration": 3.474,
+  "source_job": "7ec4a783-638f-4a3b-960b-311f5047f9c2",
+  "audio_track": false
+ },
+ "e056889cfb768446e870690e28b6fb688855cf0b0f71beafea1d934d181a7e67": {
+  "id": "common.medicine_list",
+  "file": "e056889cfb768446e870690e28b6fb688855cf0b0f71beafea1d934d181a7e67.mp4",
+  "duration": 4.72,
+  "audio_duration": 4.754,
+  "source_job": "2bd5654c-ab4b-4324-b17c-911cd07e3a19",
+  "audio_track": false
+ },
+ "b2a25d39f9c6ab0d9912765e5f46297fc4ffbcf2ff58cd81d7460806e02b7de7": {
+  "id": "common.chronic_illness",
+  "file": "b2a25d39f9c6ab0d9912765e5f46297fc4ffbcf2ff58cd81d7460806e02b7de7.mp4",
+  "duration": 5.68,
+  "audio_duration": 5.721,
+  "source_job": "6c39c5b4-0301-4926-a9cd-1ecbe011b990",
+  "audio_track": false
+ },
+ "50388731062098c0d827aaef177e36597b035941adc81836bce4df0129836b88": {
+  "id": "common.chronic_illness_list",
+  "file": "50388731062098c0d827aaef177e36597b035941adc81836bce4df0129836b88.mp4",
+  "duration": 4.88,
+  "audio_duration": 4.911,
+  "source_job": "60aa6ec5-6b4b-43f0-8397-9f00bb012d79",
+  "audio_track": false
+ },
+ "28aa1fc3b5a8c51f7b3dbf2089bb6dd40ef6e07e962037d2dcc0e18ef792713c": {
+  "id": "common.previous_surgery",
+  "file": "28aa1fc3b5a8c51f7b3dbf2089bb6dd40ef6e07e962037d2dcc0e18ef792713c.mp4",
+  "duration": 2.08,
+  "audio_duration": 2.116,
+  "source_job": "d22a6e61-0cda-4fb8-8f03-e746997567c3",
+  "audio_track": false
+ },
+ "e98bd97bcc78542f2fce81f4db03d0af75d8b06a30daf9d56224ac7cf6df3705": {
+  "id": "common.surgery_list",
+  "file": "e98bd97bcc78542f2fce81f4db03d0af75d8b06a30daf9d56224ac7cf6df3705.mp4",
+  "duration": 4.4,
+  "audio_duration": 4.441,
+  "source_job": "247c4506-427e-477a-ace3-26ae94c68835",
+  "audio_track": false
+ },
+ "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5": {
+  "id": "common.family_history",
+  "file": "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5.mp4",
+  "duration": 6.08,
+  "audio_duration": 6.113,
+  "source_job": "82507f9c-eda4-4597-9f93-45d0b4381c46",
+  "audio_track": false
+ },
+ "b459f4b0f0c31873d5e62b77f0922f99fd0d6a75d8e3630815c82dab83203b0e": {
+  "id": "common.alcohol_use",
+  "file": "b459f4b0f0c31873d5e62b77f0922f99fd0d6a75d8e3630815c82dab83203b0e.mp4",
+  "duration": 1.68,
+  "audio_duration": 1.724,
+  "source_job": "6ecf6530-f05c-4a8b-ab15-c4fe8ad1fc5b",
+  "audio_track": false
+ },
+ "75aa5ba5e3302dd032177d9cec51c5dd8dc2fa8545a65bfb4e83bbb4de1dc73e": {
+  "id": "common.pain_present",
+  "file": "75aa5ba5e3302dd032177d9cec51c5dd8dc2fa8545a65bfb4e83bbb4de1dc73e.mp4",
+  "duration": 3.68,
+  "audio_duration": 3.709,
+  "source_job": "533228da-8d67-4695-9ded-f9f2b9c75216",
+  "audio_track": false
+ },
+ "21f866b4850ead75445387e53c849c33ff0e85d87bbb63dc40f56c71eec8ee5c": {
+  "id": "common.height_cm",
+  "file": "21f866b4850ead75445387e53c849c33ff0e85d87bbb63dc40f56c71eec8ee5c.mp4",
+  "duration": 2.48,
+  "audio_duration": 2.508,
+  "source_job": "64dd5d2a-87fb-4f26-96b0-14638957846c",
+  "audio_track": false
+ },
+ "dd4571e725481f5ee27d0d9d40b3347e54662f4e45ba96b1a0366872374b15a1": {
+  "id": "common.weight_kg",
+  "file": "dd4571e725481f5ee27d0d9d40b3347e54662f4e45ba96b1a0366872374b15a1.mp4",
+  "duration": 2.16,
+  "audio_duration": 2.194,
+  "source_job": "e27f3313-8b59-4e02-b4a8-8f55a0062b76",
+  "audio_track": false
+ },
+ "24930d138f0166a5001778df335355e4f632344f485b9b75dcc9d2d32de8b0e7": {
+  "id": "common.red_core_anything_else",
+  "file": "24930d138f0166a5001778df335355e4f632344f485b9b75dcc9d2d32de8b0e7.mp4",
+  "duration": 2.32,
+  "audio_duration": 2.351,
+  "source_job": "2090aa0d-bdff-432c-bc59-fe43208e6265",
+  "audio_track": false
+ },
+ "eea6a065fe101549d8174f42e72fa8aa1f341eadb040e55dc5362421ae9c79ff": {
+  "id": "common.severity",
+  "file": "eea6a065fe101549d8174f42e72fa8aa1f341eadb040e55dc5362421ae9c79ff.mp4",
+  "duration": 8.96,
+  "audio_duration": 8.986,
+  "source_job": "fdf8e4cd-a4ca-470c-a665-4de8b6427e03",
+  "audio_track": false
+ },
+ "dbdc7bea9e0b92efcf8401b773c1b8ff794b4dfa9c407d1d23dfd6bfa119b9aa": {
+  "id": "common.smoking",
+  "file": "dbdc7bea9e0b92efcf8401b773c1b8ff794b4dfa9c407d1d23dfd6bfa119b9aa.mp4",
+  "duration": 1.6,
+  "audio_duration": 1.646,
+  "source_job": "a32e1f01-2a41-4f26-b2ed-953648f0edf1",
+  "audio_track": false
+ }
+}
