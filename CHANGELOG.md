@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 
 - Voice identity (owner decisions 103, 104): every clip records its `speaker` (viva, vida, vela) and `provider`; `verify_manifest` refuses a cloud character with an on-prem clip and the reverse; each session pins its characters' voices; a line with no clip of Viva's own cloud voice (or a model-phrased line) is said by Vela, a third, off-screen character in the on-prem voice, with Viva listening and a "Vela soruyor" caption, never lip-synced.
+- Admin panel banner "Ses/video eksik: N satır — kredi olduğunda tamamlayın" (owner decision 106): counts lines without Viva's cloud clip (questions and the booth's signed lines) or lip-sync video, quotes characters and credits, shows the ElevenLabs balance and greys out "Kalanları tamamla" when it is short.
 - Admin panel: `vela.name` setting; the question catalogue shows each wording's speaker and provider, and every quote lists the lines that stay Vela's while the cloud voice is off.
 - Pod research read-aloud (RB-37): with research on, the patient may read their story aloud sentence by sentence (16 kHz mono); takes are sent only after the research consent, the voice is transformed on the pod, kept in dated folders with no link to the visit, deleted after `research.retention_days`, and listed and played in the admin panel's "Araştırma" page.
 - Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.

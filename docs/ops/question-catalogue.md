@@ -80,6 +80,13 @@ lists the lines that would be Vela's while the cloud voice stays off (`vela_line
 keys). Vela's name is `vela.name` (Settings › Voice); her voice is the on-prem text-to-speech (`tts.url`,
 `tts.voice`), pinned at each visit's start.
 
+**The banner** (owner decisions 93, 106). Every page shows "Ses/video eksik: N satır — kredi olduğunda
+tamamlayın" while a line meant for Viva lacks its cloud voice clip (question wordings, and the booth's own
+signed phrases and intro, hand-over and return lines) or its lip-sync video (`GET /catalogue/media/missing`:
+`lines`, `voice.lines` and `voice.characters` for ElevenLabs, `total` and `credits` for lip-sync, `balance`
+where the provider exposes one, `affordable`). "Kalanları tamamla" is greyed out while a known balance is below
+the quote. Until completed, such a line is said by Vela or by Viva without lip-sync (decision 103).
+
 A video needs the clip of the same text first and the silent speaking plate of the line's expression under the
 pod's mascot folder (`ONVIZIT_MEDIA_VIDEO_ROOT`, `mascot/<rev>/plate.speaking.<expression>.mp4`). A video whose
 length does not match the voice line, or that still carries sound of its own, is rejected.

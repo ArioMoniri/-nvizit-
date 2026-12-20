@@ -609,6 +609,17 @@ class InferenceClient:
         return None
 
     # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
+    async def voice_subscription(self) -> dict[str, Any] | None:
+        """The cloud voice provider's character usage and limit (counts only); None when not known."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/voice/subscription", headers=self._headers(), timeout=5.0
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
     async def media_providers(self) -> dict[str, Any] | None:
         """Which voice and video providers are connected, by presence only; None when unreachable."""
         try:

@@ -74,7 +74,21 @@ export type QuestionDetail = {
 export type Cap = { limit: number; used: number; remaining: number };
 export type ProviderKind = { choice: string; selected: string; cloud: { connected: boolean; needs_vendor_details?: boolean }; on_prem: { configured: boolean }; cap: Cap };
 export type Providers = { reachable: boolean; voice: ProviderKind; video: ProviderKind };
-export type MissingVideos = { total: number; credits_per_line: number; credits: number; departments: { department: string; missing: number }[] };
+/**
+ * `GET /catalogue/media/missing` (owner decisions 93, 106): lines meant for Viva with no lip-sync video
+ * (`total`, `credits`) or no clip of her cloud voice (`voice`), the providers' balance where known and whether
+ * it covers the quote. The voice fields are absent on an older api.
+ */
+export type MissingVideos = {
+  total: number;
+  credits_per_line: number;
+  credits: number;
+  lines?: number;
+  voice?: { lines: number; characters: number; booth_lines: number };
+  balance?: { voice_characters: number | null; video_credits: number | null };
+  affordable?: { voice: boolean | null; video: boolean | null };
+  departments: { department: string; missing: number; voice_missing?: number }[];
+};
 /** Who speaks a line (owner decisions 103, 104): Viva and Vida in their cloud voices, Vela off screen on the pod. */
 export type Speaker = "viva" | "vida" | "vela";
 export const SPEAKER_TR: Record<Speaker, string> = { viva: "Viva", vida: "Vida", vela: "Vela" };

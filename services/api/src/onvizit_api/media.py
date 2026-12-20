@@ -23,10 +23,12 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from onvizit_obs import SafeError
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.expression import expression_for
 from onvizit_protocols.overlay import parse_key
 from sqlalchemy import func, select
@@ -196,6 +198,14 @@ class InferenceMedia:
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         return await self.inference.media_file(kind, clip_sha256)
 
+    async def balances(self) -> dict[str, Any]:
+        """What the providers say is left (owner decision 106): the voice provider's characters this
+        period; the lip-sync provider exposes no balance to the speech service, so that one is None."""
+        sub = await self.inference.voice_subscription()
+        count, limit = (sub or {}).get("character_count"), (sub or {}).get("character_limit")
+        left = max(0, limit - count) if isinstance(count, int) and isinstance(limit, int) else None
+        return {"voice_characters": left, "video_credits": None}
+
 
 # --- cap ------------------------------------------------------------------------------------------------
 
@@ -288,20 +298,78 @@ async def plan_items(
     return list(items.values())
 
 
-async def missing_videos(db: AsyncSession, cat: Catalogue) -> dict[str, Any]:
-    """Question lines with no lip-synced video yet, by department (owner decision 93: the panel shows a
-    banner until there are none), with what completing them would cost at the cloud provider's price."""
+def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
+    """The booth's own Turkish lines meant for Viva: the signed phrases spoken as clips (not templates) and
+    her intro, hand-over and return lines from the settings (owner decision 106)."""
+    from onvizit_protocols.phrases import PhraseFileError, cached_phrases
+
+    from onvizit_api.settings_registry import presentation
+
+    texts: list[str] = []
+    directory = getattr(cat.registry, "phrases_dir", None)
+    if directory is not None:
+        try:
+            texts += [p.text for p in cached_phrases(Path(directory), "tr").phrases if not p.template]
+        except PhraseFileError:
+            pass
+    if values:
+        shown = presentation(values)
+        texts += [
+            *shown["host"]["intro_lines"],
+            shown["colleague"]["handover_line"],
+            shown["colleague"]["return_line"],
+        ]
+    return [t for t in dict.fromkeys(t.strip() for t in texts) if t]
+
+
+async def missing_videos(
+    db: AsyncSession, cat: Catalogue, backend: Any = None, values: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Lines meant for Viva that are not complete yet (owner decisions 93, 106: the panel shows a banner
+    until there are none): question lines with no lip-synced video, question wordings and the booth's own
+    signed lines with no clip of her cloud voice. With what completing them would cost (characters for the
+    voice provider, credits for lip-sync), the providers' balance where they expose one, and whether it
+    covers that. Until completed a line is said by Vela, or by Viva without lip-sync (owner decision 103)."""
     media = await load_media(db, cat.manifest)
-    rows = [
-        {"department": dep, "missing": len(await plan_items(db, cat, VIDEO, dep, "tr", None, True, media))}
-        for dep in cat.departments()
-    ]
+    rows, lines, characters = [], set(), 0
+    for dep in cat.departments():
+        videos = await plan_items(db, cat, VIDEO, dep, "tr", None, True, media)
+        voices = await plan_items(db, cat, VOICE, dep, "tr", None, True, media)
+        lines |= {(dep, i["key"]) for i in [*videos, *voices]}
+        characters += sum(i["characters"] for i in voices)
+        rows.append({"department": dep, "missing": len(videos), "voice_missing": len(voices)})
+    booth = []
+    for text in booth_lines(cat, values or {}):
+        try:
+            spoken = normalise_clip_text(text, "tr")
+        except (ValueError, KeyError):
+            continue
+        if not media.has_voice(clip_sha256(spoken, "tr")):
+            booth.append(spoken)
     total = sum(r["missing"] for r in rows)
+    voice_lines = sum(r["voice_missing"] for r in rows) + len(booth)
+    voice_chars = characters + sum(len(t) for t in booth)
+    credits = round(total * CREDITS_PER_VIDEO_LINE, 2)
+    balance = {"voice_characters": None, "video_credits": None}
+    reader = getattr(backend, "balances", None)
+    if reader is not None:
+        try:
+            balance |= {k: v for k, v in (await reader() or {}).items() if k in balance}
+        except Exception:  # noqa: BLE001 - a balance is a hint; the banner stands without it
+            logger.info("media_balance_unavailable")
+    voice_left, credits_left = balance["voice_characters"], balance["video_credits"]
     return {
         "total": total,
         "credits_per_line": CREDITS_PER_VIDEO_LINE,
-        "credits": round(total * CREDITS_PER_VIDEO_LINE, 2),
-        "departments": [r for r in rows if r["missing"]],
+        "credits": credits,
+        "lines": len(lines) + len(booth),
+        "voice": {"lines": voice_lines, "characters": voice_chars, "booth_lines": len(booth)},
+        "balance": balance,
+        "affordable": {
+            "voice": None if voice_left is None else voice_left >= voice_chars,
+            "video": None if credits_left is None else credits_left >= credits,
+        },
+        "departments": [r for r in rows if r["missing"] or r["voice_missing"]],
     }
 
 

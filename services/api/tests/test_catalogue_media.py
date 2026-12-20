@@ -54,9 +54,14 @@ class FakeBackend:
     calls: list[tuple[str, str, str, str]] = field(default_factory=list)
     files: dict[tuple[str, str], tuple[bytes, str]] = field(default_factory=dict)
     expressions: list[str] = field(default_factory=list)
+    #: What the providers say is left (owner decision 106); None: not exposed.
+    balance: dict[str, Any] = field(default_factory=lambda: {"voice_characters": None, "video_credits": None})
 
     async def providers(self) -> ProviderStatus:
         return self.status
+
+    async def balances(self) -> dict[str, Any]:
+        return dict(self.balance)
 
     async def render(
         self, kind: str, provider: str, *, text: str, language: str, expression: str
@@ -622,3 +627,25 @@ async def save_draft_for_schema(c, h, item_id: str) -> None:
 def test_the_day_starts_at_midnight_in_istanbul():
     late = dt.datetime(2026, 12, 19, 22, 30, tzinfo=dt.UTC)  # 01:30 on the 20th in Istanbul
     assert media.day_start(late).astimezone(dt.UTC) == dt.datetime(2026, 12, 19, 21, 0, tzinfo=dt.UTC)
+
+
+async def test_the_banner_counts_missing_voices_and_videos_with_the_quote_and_the_balance(pod):
+    """Owner decision 106: any line meant for Viva without her cloud clip (questions and the booth's own
+    signed lines) or without its lip-sync video is counted, with the characters and credits to complete it,
+    the provider balance where one is known, and whether that balance covers the quote."""
+    app, clock = pod
+    operator, oh = await signed_in(app, clock, "operator-b", "platform_operator")
+    async with aclosing(operator):
+        body = (await operator.get(f"{BASE}/media/missing")).json()
+        voice = body["voice"]
+        assert voice["lines"] > 0 and voice["characters"] > 0
+        assert voice["booth_lines"] >= 1  # the booth's signed phrases and Viva's own lines have no clip here
+        row = next(r for r in body["departments"] if r["department"] == DEPT)
+        assert row["voice_missing"] >= 1
+        assert body["lines"] >= max(body["total"], voice["lines"])
+        assert body["balance"] == {"voice_characters": None, "video_credits": None}
+        assert body["affordable"] == {"voice": None, "video": None}
+        backend(app).balance = {"voice_characters": 10, "video_credits": 1_000_000.0}
+        body = (await operator.get(f"{BASE}/media/missing")).json()
+        assert body["balance"] == {"voice_characters": 10, "video_credits": 1_000_000.0}
+        assert body["affordable"] == {"voice": False, "video": True}
