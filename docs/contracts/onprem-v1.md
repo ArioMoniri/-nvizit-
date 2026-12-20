@@ -58,8 +58,9 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0014_question_catalogue` | `question_overlay_draft`, `question_overlay_signoff` (write-once), `media_quote`, `media_job`, `media_asset` (section 14) | RB-45 |
 | `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
 | `0016_department_forms` | `department_form_imports`, `department_form_versions`, `department_form_activations`, `department_form_routes` | owner decisions 89, 91 |
+| `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
 
-All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
