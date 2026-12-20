@@ -83,6 +83,7 @@ def test_import_switches_the_clips_and_the_same_pack_again_changes_nothing(pod: 
     assert api["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
     assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.media / "clips")
     assert booth["ONVIZIT_GATEWAY_MASCOT_DIR"] == str(pod.media / "mascot")
+    assert inference["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] == str(pod.media / "mascot" / "lines")
     assert cli._verify(pod).counts["clips"] == 2
     assert media.import_pack(pod, io.BytesIO(make_pack(video=b"mp4-bytes")))[0] is False
 
@@ -126,6 +127,27 @@ def test_after_an_upgrade_to_another_manifest_the_release_clips_are_used(pod: co
     assert media.active(pod) is None
     assert media.clip_paths(pod)[0] == pod.clips
     assert "ONVIZIT_GATEWAY_MASCOT_DIR" not in config.render_env(pod, "gateway-booth", SECRETS)
+    inference = config.render_env(pod, "inference", SECRETS)
+    assert inference["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] == str(pod.prefix / "var/media/mascot/lines")
+
+
+MOUNT = '"/media/mascot" = "var/media/mascot"'
+
+
+@pytest.mark.parametrize(
+    ("mount", "lines"),
+    [
+        ('"/media/mascot" = "current/media/mascot"', "current/media/mascot/lines"),  # what install.sh writes
+        ('"/media/other" = "var/media/other"', None),
+    ],
+)
+def test_the_speech_service_is_told_the_booth_lines_folder(
+    tree: Callable[..., Path], mount: str, lines: str | None
+) -> None:
+    """Owner decision 110: a regenerated voice marks its old video stale in the folder the booth serves."""
+    cfg = config.load(tree(ports={MOUNT: mount}))
+    env = config.render_env(cfg, "inference", SECRETS)
+    assert env.get("ONVIZIT_MEDIA_BOOTH_LINES_DIR") == (str(cfg.prefix / lines) if lines else None)
 
 
 def test_a_release_that_names_no_manifest_refuses(pod: config.Bootstrap) -> None:

@@ -124,7 +124,7 @@ and only then is the playback copy replaced and the old master removed; until th
 
 **Video yeniden gerekli.** A regenerated voice no longer matches the lip-sync video made from it. Such a line's
 video shows `redo` in the catalogue and is counted on the banner (`video_redo`); the pod stops handing it out,
-and the speech service moves it to `stale` in the booth's line index (`ONVIZIT_MEDIA_BOOTH_LINES_DIR`, the
+and the speech service moves it to `stale` in the booth's line index (`ONVIZIT_MEDIA_BOOTH_LINES_DIR`, which `onvizitctl` sets to the
 `lines` folder of the gateway's `/media/mascot`), so the booth shows the listening pose for that line until the
 video is made again ("Kalanları tamamla").
 

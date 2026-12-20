@@ -126,6 +126,8 @@ class Bootstrap:
     stub_ports: Mapping[str, int]
     #: Set when the pod runs the bundled PostgreSQL (install.sh --local-db); None for the operator's own.
     bundled_db: BundledDatabase | None = None
+    #: The folder the booth gateway serves at /media/mascot (``gateway.booth.mounts``); None: not mounted.
+    booth_mascot: Path | None = None
 
     @property
     def commissioning(self) -> bool:
@@ -341,7 +343,14 @@ def load(path: Path | str) -> Bootstrap:
         stubs=tuple(stubs),
         stub_ports=stub_ports,
         bundled_db=bundled_db,
+        booth_mascot=_booth_mascot(doc, prefix),
     )
+
+
+def _booth_mascot(doc: Mapping[str, Any], prefix: Path) -> Path | None:
+    """``gateway.booth.mounts["/media/mascot"]``, as the gateway locates it (relative to the prefix)."""
+    folder = _table(doc, "gateway", "booth", "mounts").get("/media/mascot")
+    return prefix / str(folder) if isinstance(folder, str) and folder else None
 
 
 def endpoints(cfg: Bootstrap) -> dict[str, Endpoint]:
@@ -409,8 +418,9 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_GATEWAY_PANEL": process.removeprefix("gateway-"),
             "ONVIZIT_GATEWAY_API_URL": cfg.api.url,
         }
-        if media.active(cfg) is not None and (cfg.media / "mascot").is_dir():
-            env["ONVIZIT_GATEWAY_MASCOT_DIR"] = str(cfg.media / "mascot")
+        pack = media.pack_mascot(cfg)
+        if pack is not None:
+            env["ONVIZIT_GATEWAY_MASCOT_DIR"] = str(pack)
         return env
     if process == "api":
         env = {
@@ -453,6 +463,10 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
     }
+    lines = media.booth_lines(cfg)
+    if lines is not None:
+        # The booth's line videos: a voice regenerated in the admin panel marks its old video stale there.
+        env["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] = str(lines)
     if used["model"].url:
         env["ONVIZIT_LLM_BASE_URL"] = used["model"].url + "/v1"
     for kind in ("stt", "tts"):

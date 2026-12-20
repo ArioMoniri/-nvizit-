@@ -169,6 +169,19 @@ def active(cfg: Bootstrap) -> Media | None:
     return Media(int(info.get("clips", 0)), int(info.get("videos", 0)), want)
 
 
+def pack_mascot(cfg: Bootstrap) -> Path | None:
+    """The imported media's mascot folder when it fits the release: the gateway serves it at /media/mascot."""
+    folder = cfg.media / "mascot"
+    return folder if active(cfg) is not None and folder.is_dir() else None
+
+
+def booth_lines(cfg: Bootstrap) -> Path | None:
+    """The ``lines`` folder of what the booth gateway serves at /media/mascot (the imported media's, else
+    the bootstrap mount); None when the booth mounts no mascot folder."""
+    mascot = pack_mascot(cfg) or cfg.booth_mascot
+    return mascot / "lines" if mascot is not None else None
+
+
 def clip_paths(cfg: Bootstrap) -> tuple[Path, Path]:
     """(clip folder, clip manifest) the services use: the imported media's, else the release's."""
     if active(cfg) is not None:
