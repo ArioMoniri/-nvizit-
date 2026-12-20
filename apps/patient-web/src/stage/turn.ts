@@ -32,6 +32,8 @@ export interface Line {
   question?: boolean;
   /** A lip-synced video for exactly this line, when the server has one. */
   video?: string | null;
+  /** Its video was made from a voice since regenerated: the host listens while it plays (owner decision 110). */
+  listen?: boolean;
   speaker?: LineSpeaker;
 }
 
