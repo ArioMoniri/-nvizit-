@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+
+- Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.
+- Admin panel: "Erişim adresleri" (links per address plus the Chrome kiosk line) and "İstemler" (versioned prompts with rollback).
+- Higgsfield lip-sync adapter (off until a model path is set), the missing-video banner, and per-department "Kalanları tamamla" with a credit quote.
+- Department examination forms: admin import with versions, activate/roll back, service-to-pack routing; rows written as each department's form takes them.
+- ICD tables accept the hospital's ICD-10 JSON export and the forms file's ICD catalogue.
+- Pod booth: T.C. entry starts the session; story read-back with correction and approval; lip-synced line videos play with the voice.
+- Model-phrased follow-up questions on the pod (guarded, within budget, spoken by the colleague, recorded for the doctor).
+- `onvizitctl acceptance` go-live table; README guide for moving to the pod; bundle `--videos`.
 - Pre-visit story field (9900_TC): each fact is filed under the sub-heading of its own topic (an unknown allergy under Alerjiler, age and sex with the complaint, only declared height and weight under Beyan edilen ölçümler); one line per heading, so a line break in a reply cannot forge a heading.
 - Form builder: multi-choice values in the form's option order; notes filed under their fixed heading as a sentence and only when the story does not already state the fact (no duplicated height/weight, onset or pain-quality lines); the patient's own words for 'Diğer' reach 4231_LM_D; a 'don't know' is no longer reported as unmapped; the unit field names the unit item as its source; new source status `template`.
 - Form maps: one map per department. A department file extends the general map or is a whole map; FormMapRegistry selects by department code with the general map as fallback; new field rules text, flags and date; the map says when a visit is obstetric.
@@ -226,6 +235,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   example in the document against them (dev dependency `jsonschema`). Documents and one test only.
 
 ### Changed
+
+- Pre-visit HTML redesigned in the booth's look: red banner and important items on top, story last; no level wording.
+- The research switch and its retention are read live on the pod.
 
 - **Pack revision 20 (owner-approved, 2026-12-19), signed content.** The 11 items drafted from the simulation
   review of round 23, all approved by the clinical owner at their default recommendation (item 1 as option A; item

@@ -167,4 +167,3 @@ class LiveValues:
                 self._values = (await snapshot(db)).values
             self._at = now
         return self._values
-

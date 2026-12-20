@@ -295,7 +295,12 @@ def test_deterministic() -> None:
 
 # --------------------------------------------------------------------------- told allergies (any answer)
 
-from onvizit_protocols.allergy_recall import RECALL_DEPARTMENTS, RECALL_HINT, RECALL_WORDS, recall_for  # noqa: E402
+from onvizit_protocols.allergy_recall import (  # noqa: E402
+    RECALL_DEPARTMENTS,
+    RECALL_HINT,
+    RECALL_WORDS,
+    recall_for,
+)
 from onvizit_protocols.narrative_fill import (  # noqa: E402
     allergy_facts_from_narrative,
     medicine_clauses,
