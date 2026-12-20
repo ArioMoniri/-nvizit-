@@ -150,9 +150,18 @@ missing clip. Findings are a code and a relative path.
 | Code | Meaning |
 | --- | --- |
 | 0 | fine |
-| 1 | a check failed (`preflight`, `health`, `verify`, `selfcheck`, `keys check`, the ownership check of `migrate`) |
+| 1 | a check failed (`preflight`, `health`, `verify`, `selfcheck`, `keys check`, the ownership check of `migrate`, a metric of `eval` outside its bound) |
 | 2 | a setting or the command line is wrong; the line names the key |
 | 3 | nothing is running, or a supervisor already is |
+
+## Model evaluation (RB-40)
+
+`onvizitctl eval --lane extraction|interpret|side_reply|followup|all [--thresholds F] [--json]` runs the
+lane's eval set (`onvizit_evals.lanes_eval`, from the knowledge directory's `evals/`) through the production
+lane code against the inference process's model endpoint, compares it with `evals/thresholds.yaml` and prints
+a pass/fail table; exit 1 when a metric is outside its bound, 2 when the run cannot start. The result (names
+and numbers only) is stored with `onvizit-admin eval record` for the admin panel's "Model değerlendirmesi"
+table. `onvizitctl acceptance --evals` adds one row per lane to the go-live table.
 
 ## Ports and access links
 
@@ -174,7 +183,8 @@ The installer (`scripts/bundle/install.sh`, `docs/ops/install.md`) runs both.
 ## Not here yet
 
 - `knowledge install` (a knowledge directory replaced on its own, without a new release).
-- `selfcheck` reports the per-lane model evaluation as `not_run`; the lanes and thresholds are RB-40.
+- `selfcheck` reports the per-lane model evaluation as `not_run` (it needs the model and minutes: run
+  `onvizitctl eval --lane all`).
 - `verify` does not re-run the clinical sign-off check of the packs, and `health` does not open a sealed
   database value with the key file. The API does both for itself at start.
 - Endpoints are read from the bootstrap file's first-start values. Once the settings store is in, the

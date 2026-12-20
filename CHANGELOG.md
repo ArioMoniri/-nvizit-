@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- RB-22 follow prompts and RB-40 eval thresholds: up to two signed follow prompts per department after the opening one, each only while the story leaves its `covers` untold, never a red flag or RED input (shipped off, `content/overlays/open_prompts_follow_tr.yaml` awaits sign-off); `onvizitctl eval --lane <lane>` (and `acceptance --evals`) runs a lane's eval set against the configured model and `evals/thresholds.yaml`, exits non-zero on fail, and the admin panel's "Bağlantılar" page shows the last run per lane ("Model değerlendirmesi").
 - RB-22 (owner decision 99): a signed opening prompt for each adult department (`content/overlays/open_prompts_tr.yaml`, clinician sign-off) and an ask-direct list (pregnancy, allergies, blood thinner) that is asked at once even when told. `ONVIZIT_OPEN_PROMPTS` (on by default) switches it off.
 - Acceptance test patients (owner decision 99): the "Test hastaları" admin page (`platform_operator`, audited, T.C. checksum, masked). The booth lookup answers them without the appointment service. Their rows are `is_test` (migration 0017) and are kept out of the records list, its counts and research. `onvizitctl acceptance` reads them from the database.
 - Pod research (owner decisions 55 and 96): the original voice is stored (the pitch-shift transform is removed), the intake speech is in the research record again in the booth's format, and "Araştırma" downloads ticked records or a date range as one audited zip with a manifest.
