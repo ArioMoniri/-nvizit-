@@ -6,17 +6,16 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- `claude/integration-3`: an agent is merging `fix-inference-obs`, `remaining`, `bundle-postgres`, `pod-adapters`,
-  `voice-identity` and `signoff-r23` from main, one at a time with a push after each, then running every gate.
-- `claude/dialogue` finished (a4a7e8a: signed lines, yes-then-no confirm, patient-questions section, Viva's closing
-  question); the integration agent merges it last.
-- PR #222 (this handoff): CI running. PR #221 merged (main 9ce8f63; the cloud pod already runs the same code).
+- PR #223 `claude/integration-3`: all seven branches combined (dialogue, voice identity, revision 23, remaining,
+  bundled PostgreSQL, configurable speech, inference fix) plus 37 clips (1,909 characters, rendered
+  2026-12-20). CI running; merge with `scripts/ops/trymerge.sh 223` when green.
+- PR #222 (this handoff): CI running.
 
 **Remaining, in order**
-1. When `integration-3` (with `claude/dialogue`) is green, open one PR and merge it.
-2. One ElevenLabs batch, dry run first: revision 23 (1,418 characters), the 25 opening prompts, the dialogue and
-   closing lines, the paediatric wordings (2,145), the RB-46 frames. Quote the total if above what was approved.
-3. Deploy main to the cloud pod; simulator round 25 (pod mode); fix and repeat.
+1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
+2. Voices still to render (dry run first, quote if above approvals): the 25 opening prompts (3,830 characters),
+   the paediatric wordings (2,145), the RB-46 frames.
+3. Simulator round 25 (pod mode); fix and repeat.
 4. Build the install file (voices, videos, PostgreSQL) and send the owner the exact hospital-server install steps.
 5. Close the delivered roadmap issues (`issue-audit.md`).
 6. Later: RB-22's up-to-three prompt sequence; RB-40's per-model eval threshold runner; owner-gated 163, 194 and
