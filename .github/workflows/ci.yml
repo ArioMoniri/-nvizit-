@@ -126,6 +126,10 @@ jobs:
       - name: uv sync
         run: |
           uv sync --all-packages --locked
+      # The speech adapters convert real audio with ffmpeg (the hospital server has it); their tests run it.
+      - name: ffmpeg (inference speech adapters)
+        if: matrix.package == 'inference'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - name: ruff (this package only; repo-wide lint is the ruff job)
         env:
           PKG: ${{ matrix.package }}
