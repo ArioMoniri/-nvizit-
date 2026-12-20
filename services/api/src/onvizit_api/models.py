@@ -793,3 +793,19 @@ class AcceptancePatient(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class EvalRun(Base):
+    """One lane of one ``onvizitctl eval`` run (migration 0018, RB-40): names and numbers only."""
+
+    __tablename__ = "eval_run"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    lane: Mapped[str] = mapped_column(String(32), nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    metrics: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    telemetry: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    ran_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
