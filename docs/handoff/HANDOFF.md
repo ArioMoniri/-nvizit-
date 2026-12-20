@@ -14,8 +14,10 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
   tags (release on tags); shared `installer.yml` (check name now `installer / …`); media pack `media_pack.sh`,
   `install.sh --media`, `onvizitctl media import|status`; README move guide rewritten. Manifest `master` field shape:
   `{object_key, sha256}`.
-- `claude/last-features` (agent): RB-22 up to three opening prompts (new wording ships off until signed); RB-40
-  `onvizitctl eval --lane` threshold runner and the admin "Model değerlendirmesi" table.
+- `claude/last-features` (done, da9be34, gates green): RB-22 follow prompts (up to two after the opening one, by
+  `covers`, never red; `content/overlays/open_prompts_follow_tr.yaml` ships off, 2 lines / 257 chars await clinician
+  sign-off and 2 voice clips); RB-40 `onvizitctl eval --lane`, `acceptance --evals`, `evals/thresholds.yaml`,
+  migration 0018 `eval_run`, admin "Model değerlendirmesi" on Bağlantılar.
 
 - `claude/media-quality` (agent, decision 110): masters kept beside playback copies; admin voice/video quality
   settings; regenerate a line, a department or all at higher quality with a quote first.
@@ -85,8 +87,8 @@ migrations table in `docs/contracts/onprem-v1.md`).
 5. Deploy, run simulator round 25 (pod mode), fix, repeat.
 6. Build the install file with voices and videos (`scripts/bundle/build_bundle.sh --clips … --videos …`), and
    send the owner the exact install steps for the hospital server (see below).
-7. Close the delivered roadmap issues (the issue audit lists them: `issue-audit.md`). Left: RB-22's up-to-three
-   prompt sequence, RB-40's per-model eval threshold runner; owner-gated: 163, 194, the medical-officer
+7. Close the delivered roadmap issues (the issue audit lists them: `issue-audit.md`). RB-22 and RB-40 are built on
+   `claude/last-features` (merge it; RB-22's follow prompts need sign-off); owner-gated: 163, 194, the medical-officer
    reviews on 183 and 199.
 
 ## The hospital server (from the read-only probes in `scripts/ops/pod-probe*.sh`)
