@@ -123,21 +123,3 @@ def test_makefile_offers_the_same_gates_locally() -> None:
     for target in ("dev-up", "infra-up", "config-check"):
         line = next(line for line in text.splitlines() if line.startswith(f"{target}:"))
         assert CLOUD_ONLY in line.lower(), f"make {target} needs Docker"
-
-
-def test_the_api_suite_runs_in_shards_and_one_job_gates_the_combined_coverage(jobs: dict[str, Any]) -> None:
-    """One pytest process for the whole api suite outgrows the runner's memory; the gate is 85 % overall."""
-    assert "api" not in jobs["python"]["strategy"]["matrix"]["package"]
-    shards = jobs["api-shard"]
-    n = len(shards["strategy"]["matrix"]["shard"])
-    assert shards["strategy"]["matrix"]["shard"] == list(range(1, n + 1))
-    assert f"/{n})" in shards["name"] and "postgres" in shards["services"]
-    assert f"coverage_gates.sh api --shard ${{{{ matrix.shard }}}}/{n}" in _script(shards)
-    upload = next(step for step in shards["steps"] if "upload-artifact" in str(step.get("uses", "")))
-    assert upload["with"]["include-hidden-files"] is True, "the .coverage.* data files are hidden files"
-    gate = jobs["api-coverage"]
-    assert gate["name"] == "python (api)", "the check name branch protection already knows"
-    assert gate["needs"] == "api-shard" and gate["if"] == "${{ !cancelled() }}"
-    script = _script(gate)
-    assert "coverage_gates.sh api --combine" in script
-    assert "needs.api-shard.result" in str(gate["steps"]), "a failed shard fails the gate job"

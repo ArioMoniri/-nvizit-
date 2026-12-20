@@ -18,6 +18,8 @@
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
     onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
+                                         the same pack again changes nothing); media status: what is used
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
@@ -54,6 +56,7 @@ from onvizit_ctl import (
     keys,
     libc,
     localdb,
+    media,
     ports,
     processes,
     supervisor,
@@ -286,8 +289,13 @@ def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def _verify(cfg: Bootstrap) -> verify.Result:
+    clips, manifest = media.clip_paths(cfg)
     return verify.knowledge(
-        cfg.knowledge, cfg.clips, phase=cfg.phase, prompts_dir=verify.installed_prompts_dir()
+        cfg.knowledge,
+        clips,
+        phase=cfg.phase,
+        prompts_dir=verify.installed_prompts_dir(),
+        clip_manifest=manifest if clips != cfg.clips else None,
     )
 
 
@@ -301,6 +309,37 @@ def cmd_verify(cfg: Bootstrap, args: argparse.Namespace) -> int:
         for finding in result.findings:
             _say(f"  {finding.severity} {finding.code} {finding.path}".rstrip())
     return 0 if result.ok else 1
+
+
+def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    if args.action == "status":
+        now = media.active(cfg)
+        if now is None:
+            _say("media: none for this release (the release's own clips; text-to-speech for the rest)")
+        else:
+            _say(f"media: {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+        return 0
+    if args.file is None:
+        _warn("media import needs FILE (or - for standard input)")
+        return 2
+    try:
+        handle = sys.stdin.buffer if str(args.file) == "-" else args.file.open("rb")
+    except OSError as exc:
+        hint = "; use: onvizitctl media import - < FILE" if isinstance(exc, PermissionError) else ""
+        _warn(f"cannot read {args.file} ({type(exc).__name__}){hint}")
+        return 1
+    try:
+        with handle:
+            changed, now = media.import_pack(cfg, handle)
+    except (OSError, media.MediaError) as exc:
+        _warn(f"media import refused: {exc}")
+        return 1
+    state = "imported" if changed else "unchanged"
+    counts = f"{now.clips} clips, {now.videos} videos, {now.masters} masters"
+    _say(f"media: {state} {now.clip_manifest_sha256[:12]} ({counts})")
+    if changed:
+        _say("media: restart to use it: onvizitctl restart")
+    return 0
 
 
 def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -533,6 +572,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
+    p = add("media", cmd_media, "voice clips and line videos from a media pack")
+    p.add_argument("action", choices=["import", "status"])
+    p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")
     add("migrate", cmd_migrate, "apply the database migrations")
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
     p.add_argument("action", choices=["backup", "restore", "init-local", "start-local", "stop-local"])

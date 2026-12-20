@@ -6,6 +6,7 @@
 #   sudo ./install.sh --local-db -y            install with the bundled PostgreSQL, no questions
 #   sudo ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
 #   sudo ./install.sh --rollback               switch back to the previous version
+#   sudo ./install.sh --media FILE             add or refresh the voices and videos (a media pack); also with --upgrade
 #   sudo ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
 #   sudo ./install.sh --uninstall --purge-data      also delete the bundled database's data
 #   sudo ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings, backups and data
@@ -50,6 +51,8 @@ LOCAL_DB_STARTED=""
 BOOT_HOOK=auto
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
+MEDIA_PACK=""
+MEDIA_CHANGED=0
 LOG=""
 
 usage() {
@@ -95,6 +98,8 @@ Access (the installer picks free ports and prints the links):
 Other:
   --first-admin NAME        work alias of the first admin account (interactive runs only)
   --verify-key FILE         public key to check the bundle's signature (SHA256SUMS.sig)
+  --media FILE              voices and lip-synced videos from a media pack (onvizit-media-*.tar, made with
+                            scripts/bundle/media_pack.sh): every hash checked, the same pack again changes nothing
   --health-timeout SECONDS  how long to wait for the services (default 240)
   --non-interactive, -y     never prompt; fail when something is missing
   --help
@@ -181,6 +186,7 @@ parse_args() {
       --first-admin) need_value "$@"; FIRST_ADMIN="$2"; shift ;;
       --verify-key) need_value "$@"; VERIFY_KEY="$2"; shift ;;
       --health-timeout) need_value "$@"; HEALTH_TIMEOUT="$2"; shift ;;
+      --media) need_value "$@"; MEDIA_PACK="$2"; shift ;;
       *) die "$EXIT_USAGE" "unknown option $1 (see --help)" ;;
     esac
     shift
@@ -195,6 +201,8 @@ parse_args() {
     [[ -z "$port" || "$port" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "a port is a number"
   done
   [[ "$HEALTH_TIMEOUT" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "--health-timeout is a number of seconds"
+  [[ -z "$MEDIA_PACK" || -f "$MEDIA_PACK" && -r "$MEDIA_PACK" ]] || die "$EXIT_USAGE" "--media: $MEDIA_PACK is not a readable file"
+  [[ -z "$MEDIA_PACK" || "$MODE" == install || "$MODE" == upgrade ]] || die "$EXIT_USAGE" "--media goes with an install or --upgrade"
   [[ -z "$TLS_CERT" && -z "$TLS_KEY" ]] || [[ -f "$TLS_CERT" && -f "$TLS_KEY" ]] ||
     die "$EXIT_USAGE" "--tls-cert and --tls-key go together and must both be readable files"
   for dsn in "$DB_DSN" "$DB_ADMIN_DSN"; do
@@ -921,8 +929,8 @@ print_links() {
   ctl access links --write >"$LOG.links" 2>>"$LOG" || die "$EXIT_FAIL" "the access links could not be written"
   while IFS= read -r line; do say "$line"; done <"$LOG.links"
   rm -f "$LOG.links"
-  if [[ "$(bundle_value CLIPS "$PREFIX/current/BUNDLE.env")" == 0 ]]; then
-    warn "this bundle carries no voice clips: the booth speaks through the text-to-speech service until clips are imported (docs/RUNBOOK-onprem.md)"
+  if [[ "$(bundle_value CLIPS "$PREFIX/current/BUNDLE.env")" == 0 ]] && [[ "$(ctl media status 2>/dev/null)" != "media: "[0-9a-f]* ]]; then
+    warn "no voice clips for this release: the booth speaks through the text-to-speech service until a media pack is imported (install.sh --media FILE)"
   fi
   say "Kiosk browser   : Chrome; the full command and certificate steps are in docs/ops/install.md"
   if [[ "$BOOT_HOOK" == cron ]]; then
@@ -1006,6 +1014,8 @@ do_install() {
   ensure_tls
   [[ $CONFIG_CHANGED -eq 1 ]] && changed=1
   migrate "$VERSION"
+  import_media die
+  [[ $MEDIA_CHANGED -eq 1 ]] && changed=1
   step "Knowledge check (signed packs, clips, prompts)"
   logged ctl verify || die "$EXIT_FAIL" "the knowledge directory of this release does not verify (see the log)"
   local_db_down
@@ -1018,6 +1028,22 @@ do_install() {
   record_state
   print_links
   first_admin
+}
+
+import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHANGED=1 when it changed)
+  [[ -n "$MEDIA_PACK" ]] || return 0
+  step "Voices and videos from $(basename "$MEDIA_PACK")"
+  local out
+  # Read here and passed on standard input: the service account need not be able to open the file.
+  if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
+    log_line "$out"
+    [[ "$1" == die ]] && die "$EXIT_BUNDLE" "the media pack was refused: ${out#onvizitctl: }"
+    warn "the media pack was refused (${out#onvizitctl: }); the booth uses text-to-speech until one fits: onvizitctl media import FILE"
+    return 0
+  fi
+  log_line "$out"
+  say "    ${out%%$'\n'*}"
+  if [[ "$out" == *imported* ]]; then MEDIA_CHANGED=1; fi
 }
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
@@ -1091,6 +1117,7 @@ do_upgrade() {
   switch_link previous "$installed"
   switch_link current "$VERSION"
   step "Switched: current is $VERSION, previous is $installed"
+  import_media warn
   start_services 1
   if ! wait_for_health; then
     warn "$VERSION did not become ready: switching back to $installed"

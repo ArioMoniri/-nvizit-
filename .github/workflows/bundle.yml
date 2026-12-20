@@ -1,0 +1,111 @@
+# The on-prem install file, built automatically (owner decision 92): the .run bundle (code, Python
+# runtime, bundled PostgreSQL, both static web exports, signed knowledge) and its .sha256.
+#
+# - every push to main and manual runs: a workflow artifact, kept 90 days
+# - a v* tag: also a GitHub Release with both files and the CHANGELOG section of that version
+#
+# Voices and lip-synced videos are not in git: the bundle carries none, and the media pack
+# (scripts/bundle/media_pack.sh, docs/ops/install.md) adds them on the server.
+name: bundle
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  installer:
+    uses: ./.github/workflows/installer.yml
+
+  bundle:
+    name: build, smoke-install, publish
+    needs: installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write # the release on v* tags
+    env:
+      ONVIZIT_POSTGRES_CACHE: ${{ github.workspace }}/.cache/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: .cache/postgres
+          key: bundle-postgres-${{ hashFiles('scripts/bundle/postgres.toml') }}
+
+      - name: version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(date -u +%Y.%m.%d)-g$(git rev-parse --short=10 HEAD)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: build the bundle
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/bundle/build_bundle.sh --no-clips --version "$VERSION" --out dist
+
+      - name: smoke install as root (install, health, uninstall)
+        working-directory: dist
+        env:
+          RUN: onvizit-${{ steps.version.outputs.version }}-linux-x86_64.run
+        run: |
+          sha256sum -c "$RUN.sha256"
+          sudo sh "$RUN" --local-db -y --service-manager none --boot-hook none --public-host 127.0.0.1
+          sudo /opt/onvizit/bin/onvizitctl health
+          sudo /opt/onvizit/bin/onvizitctl verify
+          sudo /opt/onvizit/current/install.sh --uninstall --purge-data -y
+          test ! -e /opt/onvizit/current
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onvizit-${{ steps.version.outputs.version }}
+          path: |
+            dist/onvizit-*.run
+            dist/onvizit-*.run.sha256
+          retention-days: 90
+          compression-level: 0
+
+      - name: release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The CHANGELOG section of this version (## [x.y.z] ...), else the Unreleased one.
+          section() { awk -v h="## [$1]" 'index($0, h) == 1 {on = 1; next} on && /^## / {exit} on' CHANGELOG.md; }
+          notes=$(section "$VERSION")
+          [[ -n "$notes" ]] || notes=$(section Unreleased)
+          printf '%s\n\nVoices and videos: the media pack (docs/ops/install.md).\n' "$notes" > release-notes.md
+          files=(dist/onvizit-*.run dist/onvizit-*.run.sha256)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --title "Önvizit $VERSION" \
+              --notes-file release-notes.md --generate-notes
+          fi

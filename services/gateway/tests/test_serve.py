@@ -188,6 +188,15 @@ key = "etc/tls/server.key"
     )
     assert (booth.port, booth.prefixes) == (9500, ("/api/v1/",))
     assert booth.mounts == {"/media/mascot": tmp_path / "opt" / "var" / "media" / "mascot"}
+    # An imported media pack (onvizitctl sets the variable only when it fits the release) wins.
+    packed = load_settings(
+        "booth", {"ONVIZIT_CONFIG_FILE": str(toml), "ONVIZIT_GATEWAY_MASCOT_DIR": "var/media/mascot-pack"}
+    )
+    assert packed.mounts == {"/media/mascot": tmp_path / "opt" / "var" / "media" / "mascot-pack"}
+    assert (
+        load_settings("admin", {"ONVIZIT_CONFIG_FILE": str(toml), "ONVIZIT_GATEWAY_MASCOT_DIR": "x"}).mounts
+        == {}
+    )
 
 
 @pytest.mark.parametrize(
