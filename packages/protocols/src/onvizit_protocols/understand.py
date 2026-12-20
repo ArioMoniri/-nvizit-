@@ -86,6 +86,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from . import item_vocab
 from .answer_support import (
     CONTRAST_WORDS,
     PHRASE_ALIAS_ITEMS,
@@ -5361,7 +5362,8 @@ def understand(
             return replace(got, candidates=found)
         item = plain
     got = _r23(item, text, _understand_whole(item, text, answered, lexicon))
-    return _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
+    got = _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
+    return _r25(item, text, got, answered, lexicon)
 
 
 #: Pack revision 23 (sign-off items H1, H2, H4, H5, P1): the sibling and children counts.
@@ -7029,7 +7031,9 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
     words = [t for t in toks if t != "?"]
     # Sim review r14 M3: an insisted denial of the pain the question takes for granted is a correction
     # of the booth before any "why do you ask" ("ne alakası var, ağrımıyor. sadece kaşınıyor").
-    denial = _pain_denial(item, words, text)
+    # Sim review r25 D1: "aslında", "artık", "şu an" beside the denial never stop it.
+    plain_words, plain_text = _without_now(words, text)
+    denial = _pain_denial(item, plain_words, plain_text)
     if denial is not None:
         return Understanding(intent=PREMISE_DENIED, premise=denial)
     said = _intent_at(words, item.labels) if words else None
@@ -7053,7 +7057,7 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
                 )
                 return Understanding(candidates=found, intent=intent, duration=sub.duration)
         return Understanding(intent=intent)
-    premise = _premise(item, words, text)
+    premise = _premise(item, plain_words, plain_text)
     if premise is None and presupposition(item.question) is None:
         premise = _restatement(item, words, text)
     if premise is not None:
@@ -7528,3 +7532,166 @@ def low_urine_named(text: str) -> bool:
         _URINE_WORD.match(w) and k + 1 < len(words) and _NO_URINE_VERB.match(words[k + 1])
         for k, w in enumerate(words)
     ) or any(w.startswith("azal") and not tr_negative_verb(w) for w in words)
+
+
+# --------------------------------------------------------------------------- round 25
+
+#: Sim review r25 U1: where a signed red-flag question joins two parts ("… az çiş yapıyor mu, ya da ağzı
+#: çok kuru …?"). Folded.
+_EITHER = re.compile(r",?\s+(?:ya\s+da|yada|yahut|veya|veyahut)\s+")
+#: Words of a question part that say nothing of its own (degree, time, a bare "var/olur", the particle).
+_PART_SKIP = frozenset(
+    "her cok daha pek bir hic son ve ile gibi kadar var yok oldu oluyor olur olan mi mu misin musun misiniz "
+    "musunuz".split()
+)
+#: A part is said with this many of its own word starts in one clause.
+_PART_WORDS = 2
+
+
+def _either_parts(item: ItemTerms) -> list[dict[str, bool]]:
+    """U1: the parts of a two-part red-flag yes/no question, each as {word start: negated in the
+    question}; a part with fewer than two own words is left out. Empty for any other item."""
+    if not item.red_flag or item.kind != "yes_no":
+        return []
+    pieces = _EITHER.split(fold(item.question))
+    if len(pieces) < 2:
+        return []
+    parts: list[dict[str, bool]] = []
+    for piece in pieces:
+        part: dict[str, bool] = {}
+        for w in tokens(piece):
+            if w == "?" or w in _PART_SKIP or w.startswith("zaman") or w.isdigit():
+                continue
+            part.setdefault(w[:3], bool(_TR_NEG_VERB(w)))
+        if len(part) >= _PART_WORDS:
+            parts.append(part)
+    return parts
+
+
+def _part_hits(part: dict[str, bool], clause: Sequence[str]) -> set[str]:
+    return {stem for stem in part if any(w.startswith(stem) for w in clause)}
+
+
+def _clause_denies(part: dict[str, bool], clause: Sequence[str]) -> bool:
+    """A word of the clause denies: a fine word, "değil/yok/hayır", or a negative verb that is not the
+    question's own negated word ("gözyaşı gelmiyor" asks a "gelmiyor")."""
+    for w in clause:
+        if w in _FINE_WORDS or w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS:
+            return True
+        if _TR_NEG_VERB(w) and not any(neg and w.startswith(stem) for stem, neg in part.items()):
+            return True
+    return False
+
+
+def _either_reading(item: ItemTerms, text: str) -> str | None:
+    """U1: "yes" when a clause affirms one part of a two-part red flag with two of that part's own words
+    ("bugün az yaptı" under "… az çiş yapıyor mu, ya da …"; the subject may be elided), "no" when every
+    part is denied ("çişi normal, ağzı kuru değil"), else None. Never with a question, an "I don't know",
+    a relative or reported speech: those are read as before."""
+    parts = _either_parts(item)
+    words = [t for t in tokens(text) if t != "?"]
+    if not parts or not words or "?" in text or _has_kin(words) or reported_speech(words):
+        return None
+    if any(w in _QUESTION_PARTICLES or w.startswith("bilm") for w in words):
+        return None
+    clauses = _clauses(_marked(words, text))
+    for clause in clauses:
+        for part in parts:
+            if len(_part_hits(part, clause)) >= _PART_WORDS and not _clause_denies(part, clause):
+                return "yes"
+    denied = [any(_part_hits(part, c) and _clause_denies(part, c) for c in clauses) for part in parts]
+    return "no" if all(denied) and len(denied) == len(_EITHER.split(fold(item.question))) else None
+
+
+#: D1: words that say "now" or "actually" beside an insisted pain denial ("başım ağrımıyor ki aslında").
+_NOW_GLUE = frozenset({"aslinda", "artik"})
+_NOW_PAIRS = (("su", "an"), ("su", "anda"))
+
+
+def _without_now(words: Sequence[str], text: str) -> tuple[list[str], str]:
+    """``words`` and a text (clause breaks kept) without "aslında", "artık", "şu an(da)" (D1)."""
+    marked = _marked(words, text)
+    out: list[str] = []
+    skip = 0
+    for k, w in enumerate(marked):
+        if skip:
+            skip -= 1
+            continue
+        if w in _NOW_GLUE:
+            continue
+        if any(tuple(marked[k : k + 2]) == pair for pair in _NOW_PAIRS):
+            skip = 1
+            continue
+        out.append(w)
+    if len(out) == len(marked):
+        return list(words), text
+    clauses = _clauses(out)
+    return [w for cl in clauses for w in cl], ". ".join(" ".join(cl) for cl in clauses)
+
+
+#: D2: a question about an injury ("… bir düşme, çarpma ya da kazadan sonra mı başladı?"). Folded starts.
+_INJURY_QUESTION = ("dusme", "carpma", "kaza", "yaralan")
+#: D4: the bare negative aorist of taking medicines ("içmem"), alone or with "ilaç" and glue.
+_TAKE_NONE = frozenset({"icmem", "icmeyiz"})
+
+
+def _injury_said(item: ItemTerms, words: Sequence[str]) -> bool:
+    """D2: the reply to an injury question names another injury with an affirmed verb ("ayağım
+    burkuldu", "maçta sakatlandım", "kapıya çarptım")."""
+    if not any(q.startswith(_INJURY_QUESTION) for q in tokens(item.question)):
+        return False
+    return any(w.startswith(item_vocab.R25_INJURY_VERBS) and not _TR_NEG_VERB(w) for w in words)
+
+
+def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
+    """D5 (r24 S10, for sign-off): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
+    the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı")."""
+    if item.item_id != _SAME_ITEM or "aralikli" not in item.options:
+        return False
+    return any(
+        w == "dalga" and words[k + 1] == "dalga" and not any(_TR_NEG_VERB(x) for x in words[k + 2 :])
+        for k, w in enumerate(words[:-1])
+    )
+
+
+def _r25(
+    item: ItemTerms, text: str, got: Understanding, answered: Sequence[ItemTerms] = (), lexicon: Any = None
+) -> Understanding:
+    """The round-25 rules over the reading ``got`` (``test_r25_reader``): U1 two-part red flags, D2 an
+    injury verb never a "no recent injury", D4 the answer beside "why" and the bare "içmem"."""
+    if got.corrects_item is not None or got.premise is not None:
+        return got
+    words = [t for t in tokens(text) if t != "?"]
+    if got.intent == "why_asked" and not got.candidates and item.kind == "yes_no" and words:
+        said = _intent_at(words, item.labels)
+        if said is not None and said[0] == "why_asked":
+            rest, rest_text = _without_span(words, text, said[1], said[2])
+            sub = understand(item, rest_text, answered, lexicon) if rest else Understanding()
+            if sub.intent is None and [u.value for u in sub.candidates] in (["yes"], ["no"]):
+                answer = replace(sub.candidates[0], quote=text.strip(), confidence="needs_check")
+                return Understanding(candidates=(answer,), intent=got.intent)
+        return got
+    if got.intent is not None:
+        return got
+    values = [u.value for u in got.candidates]
+    either = _either_reading(item, text) if got.abstain is None and values in ([], ["no"]) else None
+    if either == "yes" or (either == "no" and not values):
+        return Understanding(candidates=(Understood(either, text.strip(), "needs_check"),))
+    if "no" in values and _injury_said(item, words):
+        if item_vocab.R25_WORDS_SIGNED:
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        return replace(got, candidates=tuple(u for u in got.candidates if u.value != "no"))
+    if not got.candidates and got.abstain is None and item_vocab.R25_WORDS_SIGNED and _in_waves(item, words):
+        return Understanding(candidates=(Understood("aralikli", text.strip(), "needs_check"),))
+    if (
+        not got.candidates
+        and got.abstain is None
+        and item.item_id in _REGULAR_USE_ITEMS
+        and any(w in _TAKE_NONE for w in words)
+        and all(
+            w in _TAKE_NONE or w.startswith("ilac") or w in _FILLERS or w in {"ben", "ki", "hic"}
+            for w in words
+        )
+    ):
+        return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    return got
