@@ -30,6 +30,15 @@ PG = os.environ.get("ONVIZIT_TEST_PG", "")
 
 FAKE_SYSTEMCTL = r"""#!/bin/sh
 # A stand-in for systemctl: it records every call and runs the stack with `onvizitctl run`.
+# On a machine booted by systemd (/run/systemd/system exists, as on the CI runner), `onvizitctl status`
+# and `stop` ask systemctl when no supervisor runs, and this stand-in is the systemctl on their PATH.
+# Such a call back means the stack is down: answer as systemd does for an inactive target, and do not
+# ask onvizitctl again, which would call back without end.
+if [ -n "${FAKE_SYSTEMCTL_INNER:-}" ]; then
+  case "$1" in stop | disable) exit 0 ;; *) exit 3 ;; esac
+fi
+FAKE_SYSTEMCTL_INNER=1
+export FAKE_SYSTEMCTL_INNER
 printf '%s\n' "$*" >>"$FAKE_SYSTEMCTL_LOG"
 ctl="$FAKE_SYSTEMCTL_PREFIX/bin/onvizitctl"
 up() { "$ctl" status >/dev/null 2>&1; }
