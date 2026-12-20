@@ -37,8 +37,13 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 3. Simulator round 25 (pod mode); fix and repeat.
 4. Build the install file (voices, videos, PostgreSQL) and send the owner the exact hospital-server install steps.
 5. Close the delivered roadmap issues (`issue-audit.md`).
-6. Later: owner-gated 163, 194 and the medical-officer reviews on 183 and 199; the Higgsfield `sync_so` API path;
-   lip-sync videos for new Viva lines (only on the owner's request; the admin banner lists them).
+6. Close issues 163, 183, 194, 199 (decision 112: reviews approved; banner accepted) with the rest of the audit.
+7. Higgsfield lip-sync in the admin panel (decision 112): model `sync_so` ("Sync Lipsync 3"; inputs `input_video`,
+   `input_audio`; `sync_mode` bounce|loop|cut_off|silence|remap; optional `active_speaker_detection`, `segments`). The
+   public REST docs (api.higgsfield.ai; `Authorization: Key id:secret`; `POST /<model path>`;
+   `GET /requests/{id}/status`; result `video.url`) do not list its path, so make the model path and input field names
+   editable with a probe (default `sync_mode` bounce); include it in the next combine.
+8. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
