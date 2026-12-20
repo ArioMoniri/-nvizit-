@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// A loaded CI runner can take over 1 s (the library default) to render the first screen of a file; the waits
+// still fail on a real miss, only later.
+configure({ asyncUtilTimeout: 5000 });
 
 const browser = typeof window !== "undefined";
 

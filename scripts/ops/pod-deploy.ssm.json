@@ -1,0 +1,8 @@
+{"commands":[
+"set -e",
+"cd /opt/onvizit/src && git fetch --quiet origin && git checkout --quiet --detach 42881fd7754d862ac3be08655bee1b1d285ce6e6",
+"grep -E '^(ONVIZIT_ENV|ONVIZIT_DOMAIN|CLOUDFLARE_TUNNEL_TOKEN)=' /usr/local/sbin/onvizit-pod > /root/params && echo ONVIZIT_REF=42881fd7754d862ac3be08655bee1b1d285ce6e6 >> /root/params",
+"sed -e '/^# @@ONVIZIT_PARAMS@@$/r /root/params' infra/aws/pod-userdata.sh > /root/onvizit-pod-new && chmod 700 /root/onvizit-pod-new && bash -n /root/onvizit-pod-new && rm -f /root/params",
+"systemd-run --unit onvizit-deploy-$(date +%s) --collect /root/onvizit-pod-new firstboot",
+"echo started"
+]}
