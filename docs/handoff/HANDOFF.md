@@ -16,6 +16,14 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 - `claude/last-features` (agent): RB-22 up to three opening prompts (new wording ships off until signed); RB-40
   `onvizitctl eval --lane` threshold runner and the admin "Model değerlendirmesi" table.
 
+- `claude/media-quality` (agent, decision 110): masters kept beside playback copies; admin voice/video quality
+  settings; regenerate a line, a department or all at higher quality with a quote first.
+
+**Media is stored in two places only**
+- Lip-sync videos and mascot clips: the orphan branch `media/store` (no shared history with main; checksums inside).
+- Voice clips (ElevenLabs, about 700): the cloud pod's clip store only. Export them into a media pack
+  (`claude/auto-bundle`, README step 1) and keep that pack safe before the cloud pod is ever retired.
+
 **Remaining, in order**
 1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
 2. Voices still to render (dry run first, quote if above approvals): the 25 opening prompts (3,830 characters),

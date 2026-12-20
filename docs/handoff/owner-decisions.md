@@ -175,3 +175,9 @@
 106. (2026-12-20) Pre-visit JSON and HTML get a top section "Hastanın doktora soruları" (questions the patient wants to ask the doctor): the side questions the patient asked during the interview plus answers to a closing question. Viva asks at the end: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (owner-requested; signed role clinician). All new lines translated (en/ar/ru). Missing voice clips or lip-sync videos show an admin banner to complete them when credit is available.
 
 107. (2026-12-20) Push everything, always: every agent commits and pushes after each meaningful step (at least every 30 min). Keep docs/handoff/ (HANDOFF.md, owner-decisions.md) current so a new session can continue.
+
+108. (2026-12-20) Keep the handoff status board (docs/handoff/HANDOFF.md: in progress, remaining, waiting on the owner) and the task list updated at every change, and push it.
+
+109. (2026-12-20) After the hospital container restarts, the owner restarts services himself; he runs /opt/onvizit/bin/onvizitctl boot (the install guide must say this plainly).
+
+110. (2026-12-20) Media is kept at high quality: every generated voice and video keeps its original master (highest quality the provider returns) alongside the playback copy; the media pack carries the masters. In the admin panel the owner chooses the generation quality (voice and video) and can regenerate a line, a department or everything at a higher quality, with a credit/character quote first.
