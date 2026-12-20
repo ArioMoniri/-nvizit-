@@ -6,48 +6,24 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- PR #223 `claude/integration-3`: all seven branches combined (dialogue, voice identity, revision 23, remaining,
-  bundled PostgreSQL, configurable speech, inference fix) plus 37 clips (1,909 characters, rendered
-  2026-12-20). CI running; merge with `scripts/ops/trymerge.sh 223` when green.
-- PR #222 (this handoff): CI running.
-- `claude/auto-bundle` done (74ca1db): `bundle.yml` builds and smoke-installs the `.run` on main pushes and `v*`
-  tags (release on tags); shared `installer.yml` (check name now `installer / …`); media pack `media_pack.sh`,
-  `install.sh --media`, `onvizitctl media import|status`; README move guide rewritten. Manifest `master` field shape:
-  `{object_key, sha256}`.
-- `claude/last-features` (done, da9be34, gates green): RB-22 follow prompts (up to two after the opening one, by
-  `covers`, never red; `content/overlays/open_prompts_follow_tr.yaml` ships off, 2 lines / 257 chars await clinician
-  sign-off and 2 voice clips); RB-40 `onvizitctl eval --lane`, `acceptance --evals`, `evals/thresholds.yaml`,
-  migration 0018 `eval_run`, admin "Model değerlendirmesi" on Bağlantılar.
-
-- `claude/media-quality` done (28806ea, decision 110): masters kept; Settings › Ses ve video; regenerate at higher
-  quality with a quote; stale lip-sync handling. Migration 0018 (clashes with last-features' 0018: renumber at combine);
-  the install config must set `ONVIZIT_MEDIA_BOOTH_LINES_DIR` to the booth's lines folder.
-
-**Media is stored in two places only**
-- Lip-sync videos and mascot clips: the orphan branch `media/store` (no shared history with main; checksums inside).
-- Voice clips (ElevenLabs, about 700): the cloud pod's clip store only. Export them into a media pack
-  (`claude/auto-bundle`, README step 1) and keep that pack safe before the cloud pod is ever retired.
-
-- #223's API job died at about 3 h (runner shutdown: one process runs out of memory). An agent is splitting the API
-  job into parallel shards plus a coverage-combine job (`coverage_gates.sh api --shard K/N`, `--combine`); this
-  also cuts CI time.
+- `claude/integration-4` (agent): merging `claude/auto-bundle`, `claude/media-quality`, `claude/last-features`
+  (RB-22 follow prompts signed and on, decision 111; RB-40 eval runner) onto main; renumbering the second 0018;
+  setting `ONVIZIT_MEDIA_BOOTH_LINES_DIR`; Higgsfield `sync_so` settings and probe (decision 112). Then one PR.
+- PR #222 (this handoff): main merged in so its API CI is sharded.
 
 **Remaining, in order**
-1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
-   Then combine `claude/auto-bundle`, `claude/last-features` (RB-22 follow prompts signed, decision 111; RB-40 eval
-   runner) and `claude/media-quality` on main, renumber the second 0018, open one PR, merge.
-2. Voices still to render (dry run first, quote if above approvals): the 25 opening prompts (3,830 characters),
-   the paediatric wordings (2,145), the RB-46 frames.
+1. Merge the integration-4 PR; deploy main to the cloud pod.
+2. Voices (dry run first): the 25 opening prompts (3,830 characters), the two follow prompts (257), the paediatric
+   wordings (2,145), the RB-46 frames.
 3. Simulator round 25 (pod mode); fix and repeat.
-4. Build the install file (voices, videos, PostgreSQL) and send the owner the exact hospital-server install steps.
-5. Close the delivered roadmap issues (`issue-audit.md`).
-6. Issues 163, 183, 194, 199 closed (decision 112). Close the rest of the audit list once #223 and the next PR merge.
-7. Higgsfield lip-sync in the admin panel (decision 112): model `sync_so` ("Sync Lipsync 3"; inputs `input_video`,
-   `input_audio`; `sync_mode` bounce|loop|cut_off|silence|remap; optional `active_speaker_detection`, `segments`). The
-   public REST docs (api.higgsfield.ai; `Authorization: Key id:secret`; `POST /<model path>`;
-   `GET /requests/{id}/status`; result `video.url`) do not list its path, so make the model path and input field names
-   editable with a probe (default `sync_mode` bounce); include it in the next combine.
-8. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
+4. Build the install file (CI does it on every main push) and the media pack; send the owner the exact hospital
+   install steps.
+5. Close the remaining delivered roadmap issues (`issue-audit.md`).
+6. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
+
+**Done 2026-12-20:** #220, #221 and #223 merged; the cloud pod runs main 731bf86 (healthy); API CI split into 6
+shards (under an hour instead of about 3); issues 163, 183, 194 and 199 closed (decision 112); media stored on
+the orphan branch `media/store`.
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
