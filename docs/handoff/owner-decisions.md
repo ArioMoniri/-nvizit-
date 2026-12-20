@@ -173,3 +173,5 @@
 105. (2026-12-20) Owner explicitly signed the 11 Vela dialogue lines (786 chars, dialogue-lines-for-signoff.md) by role clinician. A later denial ("başım ağrımıyor") after an earlier "Evet": Vela asks once to confirm ("Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?"); the answer replaces the earlier one; on a red-flag question the earlier yes stays. That confirm line is signed with this decision.
 
 106. (2026-12-20) Pre-visit JSON and HTML get a top section "Hastanın doktora soruları" (questions the patient wants to ask the doctor): the side questions the patient asked during the interview plus answers to a closing question. Viva asks at the end: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (owner-requested; signed role clinician). All new lines translated (en/ar/ru). Missing voice clips or lip-sync videos show an admin banner to complete them when credit is available.
+
+107. (2026-12-20) Push everything, always: every agent commits and pushes after each meaningful step (at least every 30 min). Keep docs/handoff/ (HANDOFF.md, owner-decisions.md) current so a new session can continue.
