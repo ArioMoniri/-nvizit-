@@ -5,7 +5,8 @@ Every session the machine drives is replayed through an engine whose registry ha
 switched on and signed (a test overlay), with a hostile department list that tries to cover every urgent
 item of its pack.
 The offered prompt never covers an urgent item, and the whole state, apart from the offered prompt itself,
-is the one of the plain engine, also when every story turn is marked as answering a follow prompt."""
+is the one of the machine's engine (the shipped registry: since owner decision 111 its signed follow prompts
+are on), also when every story turn is marked as answering a follow prompt."""
 
 from __future__ import annotations
 
@@ -86,6 +87,8 @@ TestP6OpenPromptsMachine = P6OpenPromptsMachine.TestCase
 TestP6OpenPromptsMachine.settings = MACHINE
 
 
-def test_the_plain_registry_offers_no_follow_prompt() -> None:
-    assert REGISTRY.open_prompts.follow == {}
-    assert FOLLOWED.open_prompts.follow  # the hostile lists are active: the invariant is not vacuous
+def test_the_shipped_registry_offers_the_signed_follow_prompts() -> None:
+    """Owner decision 111: the shipped follow prompts are signed and on; the hostile lists differ from them,
+    so the invariant is not vacuous."""
+    assert REGISTRY.open_prompts.follow
+    assert FOLLOWED.open_prompts.follow != REGISTRY.open_prompts.follow
