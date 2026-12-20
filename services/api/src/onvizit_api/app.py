@@ -17,8 +17,10 @@ from onvizit_obs import (
     setup_error_tracking,
     setup_telemetry,
 )
+from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
 from onvizit_api import __version__, errors_i18n
+from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
 from onvizit_api.auth import TokenValidator
@@ -43,6 +45,8 @@ from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
+from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
+from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
 from onvizit_api.routes_context import router as context_router
@@ -50,6 +54,8 @@ from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.routes_pod import router as pod_router
+from onvizit_api.secrets_store import LiveSecrets
+from onvizit_api.settings_store import LiveValues
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
 from onvizit_api.storage import EncryptedFilesystemStorage, FilesystemStorage, ObjectStorage, S3Storage
 from onvizit_api.stt import connect_upstream
@@ -182,8 +188,12 @@ def create_app(
     settings = settings or get_settings()
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
-    http = http_client or httpx.AsyncClient()
+    endpoint_telemetry = EndpointTelemetry()
+    http = http_client or httpx.AsyncClient(
+        transport=TelemetryTransport(httpx.AsyncHTTPTransport(), endpoint_telemetry, outbound_names(settings))
+    )
     db_engine = make_engine(settings.database_url, settings.db_pool)
+    record_database_calls(db_engine, endpoint_telemetry)
     # Built only when the process talks to OpenBao itself (tests inject local providers).
     openbao = (
         build_openbao_token(settings)
@@ -237,6 +247,7 @@ def create_app(
         ddx=DdxWeights.build(settings, registry),
         provider_keys=provider_keys or build_provider_keys(settings, openbao),
         code_hasher=code_hasher or build_code_hasher(settings, openbao),
+        telemetry=endpoint_telemetry,
     )
     checkpoint_job = CheckpointJob(
         services.sessionmaker,
@@ -251,6 +262,11 @@ def create_app(
     background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
+        services.secrets = LiveSecrets(
+            services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
+        )
+        services.lookup.client, services.lookup.secrets = http, services.secrets
+        services.live = LiveValues(services.sessionmaker)
         services.catalogue = Catalogue(registry, services.sessionmaker, settings.clips_manifest)
         services.media = MediaRunner(
             services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
@@ -315,6 +331,8 @@ def create_app(
         app.include_router(pod_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
+        app.include_router(admin_runtime_router)
+        app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
         app.include_router(catalogue_router)
         app.include_router(admin_device_router)

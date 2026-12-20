@@ -244,8 +244,11 @@ async def map_fetch(body: BaseBody, request: Request) -> dict[str, Any]:
     """Download WHO's map from its official address; refused when its sha256 is not the reviewed one."""
     who = await admin_principal(request, *WRITERS)
 
+    telemetry = services(request).telemetry
+
     def read() -> Part:
-        data = icd_import.fetch("map")
+        with telemetry.timed("who_map", "GET /mapping.zip"):
+            data = icd_import.fetch("map")
         return icd_import.map_part(data, "mapping.zip", statement=icd_import.who_map_statement())
 
     return await _build(request, who, "map", body.base, read)

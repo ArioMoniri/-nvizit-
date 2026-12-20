@@ -367,6 +367,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
+            "ONVIZIT_ACCESS_LINKS_FILE": str(cfg.run_dir.parent / "access-links.hosts.json"),
             # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
             "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",
             "ONVIZIT_INFERENCE_URL": cfg.inference.url,

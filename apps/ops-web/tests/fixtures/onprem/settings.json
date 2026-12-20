@@ -798,6 +798,17 @@
       "type": "enum"
     },
     {
+      "applied_by": "inference",
+      "bounds": "≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off",
+      "default": "",
+      "editable": true,
+      "key": "media.video.cloud_model",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
       "applied_by": "api",
       "bounds": "0–1000000 characters a day sent to a paid voice provider; 0 = none",
       "default": 5000,
@@ -1144,6 +1155,11 @@
       "minimum": 0,
       "type": "integer"
     },
+    "media.video.cloud_model": {
+      "maxLength": 128,
+      "pattern": "^([a-z0-9][a-z0-9._/-]*)?$",
+      "type": "string"
+    },
     "media.video.provider": {
       "enum": [
         "auto",
@@ -1392,6 +1408,7 @@
     "mascot.generator_url": "",
     "media.daily_cap.video_items": 20,
     "media.daily_cap.voice_chars": 5000,
+    "media.video.cloud_model": "",
     "media.video.provider": "auto",
     "media.voice.provider": "auto",
     "model.api_style": "responses",

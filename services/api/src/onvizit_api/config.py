@@ -191,6 +191,9 @@ class Settings(BaseSettings):
     # the admin and device cookies cannot be ``Secure`` (so they drop the ``__Host-`` prefix) and the
     # admin panel shows a standing warning that the password crosses the network unencrypted.
     access_scheme: Literal["https", "http"] = "https"
+    # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
+    # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
+    access_links_file: str = ""
     admin_idle_minutes: int = Field(default=30, ge=1, le=240)
     admin_session_hours: int = Field(default=8, ge=1, le=24)
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only

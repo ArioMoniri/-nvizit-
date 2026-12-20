@@ -165,8 +165,16 @@ def test_links_list_every_address_and_are_written(tree, capsys) -> None:
     assert access.hosts(cfg, detect=list) == ["127.0.0.1"]
     text = access.text(cfg, ["127.0.0.2", "127.0.0.3"])
     assert text.count("Hasta kabini") == 2
-    target = access.write(cfg, ["127.0.0.2"])
-    assert target.read_text() == access.text(cfg, ["127.0.0.2"])
+    target = access.write(cfg, ["127.0.0.2", "127.0.0.3"])
+    assert target.read_text() == access.text(cfg, ["127.0.0.2", "127.0.0.3"])
+    every = json.loads((target.parent / "access-links.hosts.json").read_text())
+    assert [link["booth_url"] for link in every["links"]] == [
+        "https://127.0.0.2:8443",
+        "https://127.0.0.3:8443",
+    ]
+    assert every["kiosk_command"].startswith(
+        "google-chrome --kiosk --autoplay-policy=no-user-gesture-required"
+    )
     assert json.loads((target.parent / "access-links.json").read_text())["booth_url"].endswith(":8443")
     pinned = cfg.__class__(**{**cfg.__dict__, "public_host": "127.0.0.9"})
     assert access.hosts(pinned, detect=lambda: ["127.0.0.2"]) == ["127.0.0.9"]

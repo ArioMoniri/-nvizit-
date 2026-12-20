@@ -72,7 +72,8 @@ export type QuestionDetail = {
 export type Cap = { limit: number; used: number; remaining: number };
 export type ProviderKind = { choice: string; selected: string; cloud: { connected: boolean; needs_vendor_details?: boolean }; on_prem: { configured: boolean }; cap: Cap };
 export type Providers = { reachable: boolean; voice: ProviderKind; video: ProviderKind };
-export type Quote = { kind: MediaKind; provider: string; paid: boolean; item_count: number; characters: number; cap: Cap | null; within_cap: boolean; confirm_token: string | null; expires_at: string | null };
+export type MissingVideos = { total: number; credits_per_line: number; credits: number; departments: { department: string; missing: number }[] };
+export type Quote = { kind: MediaKind; provider: string; paid: boolean; item_count: number; characters: number; credits: number | null; cap: Cap | null; within_cap: boolean; confirm_token: string | null; expires_at: string | null };
 export type JobItem = { department: string; language: string; key: string; clip_sha256: string; status: string; reason: string | null };
 export type Job = {
   id: string;

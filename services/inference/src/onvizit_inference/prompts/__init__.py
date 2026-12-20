@@ -1,5 +1,9 @@
 """Versioned system prompts. Files are ``<lane>.v<N>.md``; the highest version wins unless pinned
-with ``ONVIZIT_PROMPT_<LANE>=v<N>``. The sha256 of the file is recorded in MEDLOG model_version."""
+with ``ONVIZIT_PROMPT_<LANE>=v<N>`` or a version made in the admin panel is active (:func:`set_active`,
+pulled from services/api every 15 s). The sha256 of the text is recorded in MEDLOG model_version.
+
+``video_<plate>.v<N>.md`` are the video provider's prompts for the mascot's plates: listed and versioned
+in the admin panel like the lanes' prompts, read by no lane."""
 
 from __future__ import annotations
 
@@ -39,6 +43,28 @@ def available(lane: str, directory: Path = PROMPT_DIR) -> dict[int, Path]:
     return out
 
 
+#: Versions made in the admin panel and active now, by lane.
+_active: dict[str, Prompt] = {}
+VIDEO_PREFIX = "video_"
+
+
+def set_active(versions: dict[str, tuple[int, str]]) -> None:
+    """Replace the panel's active versions (lane -> (version, text)); a lane left out uses its file."""
+    _active.clear()
+    _active.update({lane: Prompt(lane, version, text.strip()) for lane, (version, text) in versions.items()})
+
+
+def baselines(directory: Path = PROMPT_DIR) -> list[dict[str, object]]:
+    """Every prompt this release ships, at the version :func:`load_prompt` reads without the panel."""
+    lanes = sorted({m.group("lane") for p in directory.glob("*.md") if (m := _NAME.match(p.name))})
+    out = []
+    for lane in lanes:
+        prompt = _load(lane, max(available(lane, directory)), directory)
+        kind = "video" if lane.startswith(VIDEO_PREFIX) else "lane"
+        out.append({"id": lane, "kind": kind, "version": prompt.version, "text": prompt.text})
+    return out
+
+
 @cache
 def _load(lane: str, version: int, directory: Path) -> Prompt:
     path = available(lane, directory)[version]
@@ -50,6 +76,8 @@ def load_prompt(lane: str, directory: Path = PROMPT_DIR) -> Prompt:
     if not versions:
         raise FileNotFoundError(f"no prompt files for lane {lane}")
     pinned = os.environ.get(f"ONVIZIT_PROMPT_{lane.upper()}", "").strip().lstrip("v")
+    if not pinned and directory == PROMPT_DIR and lane in _active:
+        return _active[lane]
     version = int(pinned) if pinned.isdigit() and int(pinned) in versions else max(versions)
     return _load(lane, version, directory)
 

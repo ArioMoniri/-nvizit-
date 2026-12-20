@@ -17,6 +17,7 @@ from onvizit_inference import media
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.mascot import keys, manifest
 from onvizit_inference.mascot.generator import DryRunGenerator, MascotJob, await_result
+from onvizit_inference.mascot.higgsfield import Ffmpeg
 from onvizit_inference.mascot.http_generator import GeneratorError, HttpVideoGenerator
 from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
 from onvizit_inference.metrics import Metrics
@@ -32,7 +33,6 @@ SHA = clip_key(SPOKEN)
 MP3 = b"ID3" + b"\x00" * 15997  # one second at 128 kbit/s
 REV = "m1"
 VIDEO_BASE = "http://127.0.0.1:8795"
-CLOUD_VIDEO = "https://video.example.invalid"
 
 
 class FakeTts:
@@ -373,14 +373,21 @@ def test_providers_route_reports_presence_only(make_client):
     }
 
 
-def test_the_cloud_video_provider_stays_off_until_an_address_and_a_key_are_configured(make_client):
+def test_the_cloud_video_provider_stays_off_until_a_key_and_a_model_are_configured(make_client, monkeypatch):
+    monkeypatch.setattr(Ffmpeg, "available", staticmethod(lambda: True))
+
     def video(**overrides: Any) -> dict[str, bool]:
         return make_client(**overrides).get("/internal/media/providers", headers=AUTH).json()["video"]
 
     assert video() == {"cloud": False, "on_prem": False}
-    assert video(media_video_cloud_url=CLOUD_VIDEO)["cloud"] is False
-    assert video(media_video_cloud_key="k-1")["cloud"] is False
-    assert video(media_video_cloud_url=CLOUD_VIDEO, media_video_cloud_key="k-1")["cloud"] is True
+    assert video(media_video_cloud_model="vendor/lipsync")["cloud"] is False
+    assert video(higgsfield_api_key="kid-1:secret-1")["cloud"] is False
+    assert (
+        video(higgsfield_api_key="only-one-part", media_video_cloud_model="vendor/lipsync")["cloud"] is False
+    )
+    assert (
+        video(higgsfield_api_key="kid-1:secret-1", media_video_cloud_model="vendor/lipsync")["cloud"] is True
+    )
 
 
 def test_render_route_renders_a_clip_through_the_on_prem_endpoint(make_client, router, tmp_path):

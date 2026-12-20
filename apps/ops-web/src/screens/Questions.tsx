@@ -254,6 +254,9 @@ export function QuestionsScreen() {
                 <Button variant="quiet" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
                   Seçilenlerin videosunu yenile
                 </Button>
+                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })}>
+                  Kalanları tamamla
+                </Button>
               </div>
             ) : null}
             {table.status === "loading" ? <Skeleton variant="row" label="Sorular yükleniyor" /> : null}
@@ -324,7 +327,7 @@ function ProviderLine({ providers }: { providers: Providers }) {
   return (
     <p className="ops-sub" aria-label="Sağlayıcı durumu">
       {providers.reachable ? `${part("Ses", providers.voice)} · ${part("Video", providers.video)}` : "Ses servisine ulaşılamıyor; yenileme şu an yapılamaz."}
-      {providers.video.cloud.needs_vendor_details ? " · Bulut video sağlayıcısı bağlı değil (sağlayıcının arayüz bilgisi bekleniyor)." : ""}
+      {providers.video.cloud.needs_vendor_details ? " · Bulut video sağlayıcısı bağlı değil (Ayarlar: anahtar ve dudak eşleme modeli)." : ""}
     </p>
   );
 }
@@ -581,6 +584,7 @@ function QuoteDialog({ pending, onConfirm, onCancel }: { pending: Pending; onCon
         {fmtNumber(quote.item_count)} {what} yenilenecek
         {quote.kind === "voice" ? ` (${fmtNumber(quote.characters)} karakter)` : ""}. Sağlayıcı: {PROVIDER_TR[quote.provider] ?? quote.provider}
         {quote.paid ? " (ücretli)" : " (ücretsiz, kurum içi)"}.
+        {quote.credits !== null ? ` Tahmini tutar: ${fmtNumber(quote.credits, { digits: 2 })} kredi (satır başına 18,48).` : ""}
       </p>
       {quote.cap ? (
         <p className="ops-sub">

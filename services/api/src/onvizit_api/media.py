@@ -75,6 +75,8 @@ FAILURES = frozenset(
     }
 )
 QUOTE_TTL = timedelta(minutes=10)
+#: Credits one lip-synced line costs at the cloud video provider (measured on the approved lines).
+CREDITS_PER_VIDEO_LINE = 18.48
 MAX_ITEMS = 500
 LOCK = "media_jobs"
 TZ = ZoneInfo("Europe/Istanbul")
@@ -248,6 +250,7 @@ async def plan_items(
     language: str,
     keys: Sequence[str] | None,
     stale_only: bool,
+    media: Any = None,
 ) -> list[dict[str, Any]]:
     """What a regeneration would render: one entry per distinct active wording, ids and hashes only.
 
@@ -260,7 +263,7 @@ async def plan_items(
         unknown = [k for k in keys if k not in texts]
         if unknown:
             raise not_found("unknown_text", "Bu bölümde böyle bir metin yok.")
-    media = await load_media(db, cat.manifest)
+    media = media or await load_media(db, cat.manifest)
     items: dict[str, dict[str, Any]] = {}
     for key in keys if keys is not None else texts:
         signed, active = texts[key]
@@ -283,6 +286,23 @@ async def plan_items(
             },
         )
     return list(items.values())
+
+
+async def missing_videos(db: AsyncSession, cat: Catalogue) -> dict[str, Any]:
+    """Question lines with no lip-synced video yet, by department (owner decision 93: the panel shows a
+    banner until there are none), with what completing them would cost at the cloud provider's price."""
+    media = await load_media(db, cat.manifest)
+    rows = [
+        {"department": dep, "missing": len(await plan_items(db, cat, VIDEO, dep, "tr", None, True, media))}
+        for dep in cat.departments()
+    ]
+    total = sum(r["missing"] for r in rows)
+    return {
+        "total": total,
+        "credits_per_line": CREDITS_PER_VIDEO_LINE,
+        "credits": round(total * CREDITS_PER_VIDEO_LINE, 2),
+        "departments": [r for r in rows if r["missing"]],
+    }
 
 
 async def quote(
@@ -321,6 +341,9 @@ async def quote(
         "paid": selection.paid,
         "item_count": len(items),
         "characters": characters,
+        "credits": round(len(items) * CREDITS_PER_VIDEO_LINE, 2)
+        if kind == VIDEO and selection.paid
+        else None,
         "cap": cap,
         "within_cap": within,
         "confirm_token": None,

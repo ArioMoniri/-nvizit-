@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
+import { MediaBanner } from "@/screens/onprem/Connections";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
 
@@ -198,6 +199,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
           </header>
           <main id="icerik-ana" className="ops-main" tabIndex={-1}>
             <Warnings codes={info.warnings.map((w) => w.code)} />
+            <MediaBanner />
             {allowed ? (
               children
             ) : (

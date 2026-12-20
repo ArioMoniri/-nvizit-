@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from ipaddress import ip_address
 from typing import Any, Literal, Protocol
@@ -397,7 +397,7 @@ class HttpAppointmentLookup:
         *,
         timeout_s: float = 5.0,
         field_map: Mapping[str, str] | None = None,
-        api_key: str = "",
+        api_key: str | Callable[[], str] = "",
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self._url = url
@@ -434,13 +434,20 @@ class HttpAppointmentLookup:
 
     async def _post(self, client: httpx.AsyncClient, tc: str, on: dt.date) -> httpx.Response:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
+        key = self._api_key() if callable(self._api_key) else self._api_key
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         body = {"tc": tc, "date": on.isoformat()}
         failed = False
         for attempt in (1, 2):
             try:
-                return await client.post(self._url, json=body, headers=headers, timeout=self._timeout_s)
+                return await client.post(
+                    self._url,
+                    json=body,
+                    headers=headers,
+                    timeout=self._timeout_s,
+                    extensions={"onvizit_endpoint": "appointments"},
+                )
             except httpx.ConnectError:
                 failed = attempt == 2
             except (httpx.HTTPError, httpx.InvalidURL):
@@ -461,16 +468,34 @@ class NotConfiguredLookup:
         raise LookupUnavailable("not_configured")
 
 
-def build_lookup(settings: Any, client: httpx.AsyncClient | None) -> AppointmentLookup:
-    """The adapter the settings select. ``fake`` names the in-process test double, which lives with
+def build_lookup(
+    settings: Any, client: httpx.AsyncClient | None, api_key: str | Callable[[], str] | None = None
+) -> AppointmentLookup:
+    """The adapter the start settings select. ``fake`` names the in-process test double, which lives with
     the tests and is put in place by them; on its own it means that no service is set, so lookups answer
     "no result" and never invented appointments."""
-    if settings.appointments_adapter == "http" and settings.appointments_url:
+    return lookup_for(
+        {
+            "appointments.adapter": settings.appointments_adapter,
+            "appointments.url": settings.appointments_url,
+            "appointments.timeout_ms": settings.appointments_timeout_ms,
+            "appointments.field_map": settings.appointments_field_map,
+        },
+        client,
+        settings.appointments_api_key if api_key is None else api_key,
+    )
+
+
+def lookup_for(
+    values: Mapping[str, Any], client: httpx.AsyncClient | None, api_key: str | Callable[[], str]
+) -> AppointmentLookup:
+    """The adapter the ``appointments.*`` settings select (the start values or the panel's)."""
+    if values["appointments.adapter"] == "http" and values["appointments.url"]:
         return HttpAppointmentLookup(
-            settings.appointments_url,
-            timeout_s=settings.appointments_timeout_ms / 1000,
-            field_map=settings.appointments_field_map,
-            api_key=settings.appointments_api_key,
+            values["appointments.url"],
+            timeout_s=values["appointments.timeout_ms"] / 1000,
+            field_map=values["appointments.field_map"],
+            api_key=api_key,
             client=client,
         )
     return NotConfiguredLookup()

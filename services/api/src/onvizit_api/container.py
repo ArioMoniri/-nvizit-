@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from onvizit_obs.endpoints import EndpointTelemetry
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from onvizit_api.ai_readiness import AiReadiness
@@ -23,6 +24,8 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import MediaRunner
 from onvizit_api.rank_planner import RankPlanner
+from onvizit_api.secrets_store import LiveSecrets
+from onvizit_api.settings_store import LiveValues
 from onvizit_api.signing import Signer
 from onvizit_api.storage import ObjectStorage
 from onvizit_api.vault import PiiVault, ProviderKeyStore
@@ -66,3 +69,8 @@ class Services:
     # Question catalogue (wording overlays) and its media regeneration; only in the on-prem profile.
     catalogue: Catalogue | None = None
     media: MediaRunner | None = None
+    # Outbound calls of this process (admin panel, "Bağlantılar") and the secrets set in the panel.
+    telemetry: EndpointTelemetry = field(default_factory=EndpointTelemetry)
+    secrets: LiveSecrets | None = None
+    # On the pod: the panel's settings this process applies itself (research capture).
+    live: LiveValues | None = None

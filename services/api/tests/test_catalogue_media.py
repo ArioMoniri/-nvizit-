@@ -549,11 +549,17 @@ async def test_video_falls_back_to_voice_only_and_renders_when_an_endpoint_is_co
         assert question["item_id"] not in no_video and len(no_video) > 5
         backend(app).status = ProviderStatus(video_cloud=True)
         paid = (await ask_quote(operator, oh, kind="video", keys=[f"item:{no_video[0]}:text"])).json()
-        assert (paid["provider"], paid["paid"], paid["cap"]) == (
+        assert (paid["provider"], paid["paid"], paid["cap"], paid["credits"]) == (
             "cloud",
             True,
             {"limit": 20, "used": 0, "remaining": 20},
+            18.48,
         )
+        assert quote["credits"] is None  # on-prem renders cost no credits
+        missing = (await operator.get(f"{BASE}/media/missing")).json()
+        row = next(r for r in missing["departments"] if r["department"] == DEPT)
+        assert row["missing"] >= len(no_video) and missing["total"] >= row["missing"]
+        assert missing["credits"] == round(missing["total"] * 18.48, 2)
 
 
 async def test_the_panel_player_gets_a_file_only_for_a_known_clip_key(pod):

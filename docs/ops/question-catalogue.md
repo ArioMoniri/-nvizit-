@@ -80,18 +80,24 @@ length does not match the voice line, or that still carries sound of its own, is
 
 | Provider | Connected when | Where it is set |
 | --- | --- | --- |
-| Cloud voice | the voice provider key is present in the speech service | deployment secret (`ELEVENLABS_API_KEY`); where the write-only key store exists, the panel's "API ayarları" page. A key set while the service runs connects it with no restart |
-| On-prem voice | `tts.adapter` is `http` and `tts.url` is set | Settings › Text to speech |
-| On-prem video | a generator address is set | `ONVIZIT_MASCOT_GENERATOR_URL` (key: `ONVIZIT_MASCOT_GENERATOR_KEY`) |
-| Cloud video | an address and a key are both set | `ONVIZIT_MEDIA_VIDEO_CLOUD_URL`, `ONVIZIT_MEDIA_VIDEO_CLOUD_API_KEY` |
+| Cloud voice | the voice provider key is present | Settings › Anahtarlar, `elevenlabs.api_key` (or the start value `ELEVENLABS_API_KEY`) |
+| On-prem voice | `tts.adapter` is `http` and `tts.url` is set | Settings › Text to speech; key `tts.api_key` |
+| On-prem video | `mascot.generator_url` is set | Settings › Features; key `mascot.generator_key` |
+| Cloud video | the key and the lip-sync model are set, and ffmpeg is on the machine | Settings › Anahtarlar, `higgsfield.api_key` (`<key id>:<key secret>`); Settings › Questions and media, `media.video.cloud_model` |
 
-The panel shows presence only, never a key or an address.
+Keys are set, rotated and deleted on the Settings page and apply within 15 seconds, with no restart. The panel
+shows only whether a key is set and a short fingerprint, never the key.
 
-**Cloud video is disabled.** The adapter speaks a small HTTP interface of our own (submit plate and clip, poll,
-download; see `services/inference/src/onvizit_inference/mascot/http_generator.py`). No vendor is known to speak
-it. It needs the vendor's API details: until they are supplied, and the adapter is adjusted or a bridge that
-speaks our interface is put in front of the vendor, leave the address unset. The on-prem video endpoint has to
-speak the same interface.
+**Cloud video** (`services/inference/src/onvizit_inference/mascot/higgsfield.py`) follows the provider's public
+API: upload the silent plate and the clip (converted to WAV), submit to the lip-sync model, poll, download, then
+drop the sound and hold the last frame 300 ms. The provider's public documentation does not name a lip-sync model
+yet: put the model path from the provider's console in `media.video.cloud_model`; while it is empty the cloud
+video provider stays off. One line costs about 18.48 credits; the quote dialog shows the total before anything
+is sent. The on-prem video endpoint speaks the small interface of `mascot/http_generator.py`.
+
+**Missing videos.** While any question line has no lip-synced video, every page shows "Videolar eksik: N satır".
+On the Sorular page, "Kalanları tamamla" quotes the department's missing lines (count and credits) and, once
+confirmed, regenerates them all.
 
 The pod has no internet: a cloud provider can only be reached where the network allows it. A provider that
 cannot be reached fails the job with "could not reach the provider"; nothing else is affected.

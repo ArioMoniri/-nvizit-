@@ -46,6 +46,7 @@ const quote = (over: Partial<Quote> = {}): Quote => ({
   paid: true,
   item_count: 1,
   characters: 29,
+  credits: null,
   cap: { limit: 5000, used: 100, remaining: 4900 },
   within_cap: true,
   confirm_token: TOKEN,
@@ -168,7 +169,7 @@ describe("Sorular screen", () => {
     expect(within(table).getAllByText("Genel görüntü")).toHaveLength(2);
     expect(within(table).getByText("0 · canlı kapalı")).toBeTruthy();
     expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Ses: Bulut sağlayıcı · Video: Yalnızca ses/);
-    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/arayüz bilgisi bekleniyor/);
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/anahtar ve dudak eşleme modeli/);
     expect(document.body.textContent).toMatch(/onaylayana kadar hastaya gösterilmez/);
   });
 
@@ -271,6 +272,19 @@ describe("Sorular screen", () => {
     await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
     expect(sent("POST", "media/regenerate")[0]!.body).toEqual({ confirm_token: TOKEN });
     expect(document.body.textContent).not.toContain(TOKEN);
+  });
+
+  it("completes the department's missing videos after showing the credits", async () => {
+    serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, credits: 221.76 }) });
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    fireEvent.click(screen.getByRole("button", { name: "Kalanları tamamla" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", stale_only: true });
+    expect(dialog.textContent).toMatch(/12 video yenilenecek/);
+    expect(dialog.textContent).toMatch(/221,76 kredi/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
+    await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
   });
 
   it("offers no confirmation over the daily cap, and explains voice-only when no video provider is connected", async () => {

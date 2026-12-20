@@ -622,6 +622,19 @@ class InferenceClient:
             return None
         return resp.content, mime
 
+    async def admin(
+        self, method: str, path: str, *, json: Any = None, timeout: float = 10.0
+    ) -> tuple[int, Any] | None:
+        """An ``/internal`` route of the speech and model service for the admin panel (endpoint probes,
+        telemetry, prompts, secrets); (status, JSON body or None), or None when it did not answer."""
+        try:
+            resp = await self._client.request(
+                method, f"{self.base_url}{path}", json=json, headers=self._headers(), timeout=timeout
+            )
+        except httpx.HTTPError:
+            return None
+        return resp.status_code, _json_or_none(resp)
+
     def activity_due(self) -> bool:
         return time.monotonic() - self._last_activity >= self.activity_interval_s
 

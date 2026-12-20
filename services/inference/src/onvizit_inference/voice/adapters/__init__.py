@@ -33,13 +33,15 @@ def build_stt(
     policy: EgressPolicy,
     elevenlabs_key: KeyRef,
     connector: Connector = default_connector,
+    *,
+    key: KeyRef | None = None,
 ) -> SttAdapter:
     if settings.stt_adapter == "http":
         return HttpStt(
             http,
             settings.stt_url,
             timeout_s=settings.stt_timeout_ms / 1000,
-            api_key=settings.stt_api_key,
+            api_key=settings.stt_api_key if key is None else key,
             wire=settings.stt_wire,
             mode=settings.stt_mode,
         )
@@ -54,13 +56,15 @@ def build_stt(
     )
 
 
-def build_tts(settings: Settings, http: httpx.AsyncClient, elevenlabs: ElevenLabsTts) -> TtsAdapter:
+def build_tts(
+    settings: Settings, http: httpx.AsyncClient, elevenlabs: ElevenLabsTts, *, key: KeyRef | None = None
+) -> TtsAdapter:
     if settings.tts_adapter == "http":
         return HttpTts(
             http,
             settings.tts_url,
             timeout_s=settings.tts_timeout_ms / 1000,
-            api_key=settings.tts_api_key,
+            api_key=settings.tts_api_key if key is None else key,
             wire=settings.tts_wire,
             voice=settings.tts_voice,
             fmt=settings.tts_format,

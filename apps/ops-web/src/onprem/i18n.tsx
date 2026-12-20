@@ -41,6 +41,9 @@ const tr = {
   "nav.records": "Kayıtlar",
   "nav.icd": "ICD tabloları",
   "nav.questions": "Sorular",
+  "nav.connections": "Bağlantılar",
+  "nav.access": "Erişim adresleri",
+  "nav.prompts": "İstemler",
 
   "role.platform_operator": "Platform operatörü",
   "role.content_author": "İçerik yazarı",
@@ -414,6 +417,9 @@ const en: Record<MessageKey, string> = {
   "nav.records": "Records",
   "nav.icd": "ICD tables",
   "nav.questions": "Questions",
+  "nav.connections": "Connections",
+  "nav.access": "Access links",
+  "nav.prompts": "Prompts",
 
   "role.platform_operator": "Platform operator",
   "role.content_author": "Content author",
