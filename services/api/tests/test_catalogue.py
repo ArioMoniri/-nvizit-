@@ -190,7 +190,14 @@ async def test_reading_needs_a_session_and_lists_departments_and_questions(pod):
         assert [row["item_id"] for row in table["items"]] == asked
         assert table["department"]["pack_hash"] == pack.hash
         row = table["items"][0]
-        assert row["text"] == pack.items[row["item_id"]].text_tr and row["overlays"] == 0
+        # The active wording: the signed text, or the signed RB-22 open prompt for the opening question.
+        active = app.state.services.registry.localized(DEPT, "tr").clips[f"item:{row['item_id']}:text"].text
+        # A wording other than the pack's counts as an overlay of the row (the open prompt included).
+        assert row["text"] == active and row["overlays"] == int(active != pack.items[row["item_id"]].text_tr)
+        assert active in (
+            pack.items[row["item_id"]].text_tr,
+            app.state.services.registry.open_prompts.prompts.get(DEPT),
+        )
         assert row["video"] == "plate" and row["voice"] in {"ready", "missing"}
         assert code_of(await c.get(f"{BASE}/departments/yok/questions")) == (404, "unknown_department")
         assert code_of(await c.get(f"{BASE}/departments/{DEPT}/questions?language=xx")) == (

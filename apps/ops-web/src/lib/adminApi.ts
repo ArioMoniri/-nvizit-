@@ -325,6 +325,8 @@ export type PrevisitSummary = {
   initials: string;
   /** The person's identity was erased by the documented procedure. */
   erased: boolean;
+  /** An acceptance test patient's row (owner decision 99); listed only under the test filter. */
+  test: boolean;
 };
 export type PrevisitList = {
   items: PrevisitSummary[];
