@@ -134,3 +134,18 @@ def test_d4_an_answer_beside_why_is_kept(text: str) -> None:
 
 def test_d4_the_bare_aorist_denial_of_taking_medicines_is_a_checked_no() -> None:
     assert read(MEDICINES, "içmem") == [("no", N)]
+
+
+@pytest.mark.parametrize(
+    ("text", "rest"),
+    [
+        ("evet yanıyo, kanser mi bu yoksa?", "evet yanıyo"),
+        ("yok, bu ciddi mi?", "yok"),
+        ("bu ciddi mi?", ""),
+        ("kanser mi bu? evet yanıyo", "evet yanıyo"),
+    ],
+)
+def test_d4_the_answer_part_leaves_out_the_asked_pieces(text: str, rest: str) -> None:
+    from onvizit_protocols.dialogue import answer_part
+
+    assert answer_part(text) == rest
