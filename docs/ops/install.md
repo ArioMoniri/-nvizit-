@@ -186,6 +186,9 @@ and says so: restore a dump into a fresh one instead.
 
 ## Container without systemd
 
+**After every container restart, the first step: run `/opt/onvizit/bin/onvizitctl boot` yourself**
+(owner decision 109). The hooks below are optional conveniences; do not rely on them.
+
 Some servers are containers whose first process is `sshd`: no systemd, so nothing starts the pod when the
 container starts. The installer picks the built-in supervisor there (`--service-manager none`), and the
 pod is started by one idempotent command, safe to run any number of times (it does nothing while the pod
@@ -198,7 +201,7 @@ runs):
 That is the exact line the container platform should run at start. With another `--prefix`, it is
 `<prefix>/bin/onvizitctl boot`. As root it switches to the service account itself.
 
-- **cron (the default where `crontab` exists).** The installer adds one line to the crontab of the account
+- **cron (optional; installed by default where `crontab` exists).** The installer adds one line to the crontab of the account
   that ran it, once, prints it in its summary, and removes it on uninstall (`--boot-hook none` leaves it
   out):
 
@@ -206,7 +209,7 @@ That is the exact line the container platform should run at start. With another 
   @reboot /opt/onvizit/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook (/opt/onvizit)
   ```
 
-  `@reboot` runs when the cron daemon starts, so the platform must start cron with the container.
+  `@reboot` fires only if a cron daemon runs when the container starts; otherwise run `boot` by hand.
 - **Only sshd runs (fallback, not installed by default).** A login hook starts the pod the first time
   someone logs in after the container started. Put this in `/etc/profile.d/onvizit-boot.sh` yourself:
 

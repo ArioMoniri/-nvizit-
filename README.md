@@ -100,9 +100,10 @@ everything, voices, videos and a PostgreSQL 16 for a server without one included
 5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin;
    on a server without PostgreSQL choose `3`, the bundled one, or run it with `--local-db -y`). It
    picks free ports and prints the two links, `https://<pod-ip>:<port>` for the booth and for the admin panel.
-   **Container without systemd:** the platform must run `/opt/onvizit/bin/onvizitctl boot` when the
-   container starts (with another `--prefix`: `<prefix>/bin/onvizitctl boot`). Where `crontab` exists the
-   installer adds `@reboot /opt/onvizit/bin/onvizitctl boot` itself (cron must start with the container);
+   **Container without systemd:** after every container restart, the first step is to run
+   `/opt/onvizit/bin/onvizitctl boot` yourself (owner decision 109; with another `--prefix`:
+   `<prefix>/bin/onvizitctl boot`). Optionally, where `crontab` exists the installer adds
+   `@reboot /opt/onvizit/bin/onvizitctl boot` (it fires only if a cron daemon runs);
    a `/etc/profile.d` login hook is the documented fallback for platforms that only run sshd
    (`docs/ops/install.md`, *Container without systemd*). Backups: `sudo onvizitctl db backup`.
 6. **Sign in** to the admin panel with the one-time password it showed; set a new password and the
