@@ -190,12 +190,14 @@ export default function StageScreen({
     }
     if (chat.queue.length > 0) return;
     const fresh = chat.msgs.filter((m) => m.id > planned.current);
-    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" ? [m.text] : [])))) return;
+    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? [m.text] : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
       .map((m) => {
         const asks = !!m.question && m.text === state.question?.text_tr;
+        // Owner decisions 98, 99, 103: a side reply is Vela's, voice only (no lip-synced video, never Vida).
+        if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", video: null };
         return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)) };
       });
     if (lines.length === 0) return;

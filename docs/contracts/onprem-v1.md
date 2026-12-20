@@ -972,6 +972,9 @@ and the database connection are needed before the table can be read.
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
+| `dialogue.side_reply.enabled` | boolean | true or false | `true` | Settings › Features | live |
+| `dialogue.side_reply.max_per_session` | integer | 0–20 | `5` | Settings › Features | live |
+| `dialogue.side_reply.deadline_ms` | integer | 300–5000 | `1500` | Settings › Features | live |
 | `icd.enabled` | boolean | true or false; true only with the active tables loaded and a passed self-check (section 11.1) | `false` | Settings › Features | live |
 | `context.questions_mode` | enum | one of `off`, `medicines_only`, `all` | `"all"` | Settings › Features | live |
 | `context.disclosure` | enum | one of `named`, `open` | `"named"` | Settings › Features | live |
@@ -1398,6 +1401,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
 | `note` | How the complaint and story text were produced: `model`, `mixed` or `template`, with the prompt tag and run id. No model identifier. |
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
+| `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |

@@ -298,6 +298,21 @@ class InterpretPremise(BaseModel):
     site_label: str | None = None
 
 
+class InterpretSide(BaseModel):
+    """The booth's reply to a side question or an off-topic remark (owner decisions 98, 99): the signed
+    line ``phrase_id`` (patient-web copy), or on the pod a model variation of it (``text``, which passed
+    ``onvizit_protocols.dialogue.check_side_reply``); never medical content. Said by Vela, the off-screen
+    voice (owner decisions 103, 104, never Vida), voice only, then ``side_return`` and the same question."""
+
+    topic: Literal["doctor", "medicine", "wait", "off_topic"]
+    phrase_id: str
+    # The model's variation (Turkish only), or None: say the signed ``phrase_id``.
+    text: str | None = None
+    source: Literal["signed", "model"] = "signed"
+    # Owner decision 103: an on-prem-voiced live line is never Vida's: Vela, off screen, no video.
+    speaker: Literal["vela"] = "vela"
+
+
 class InterpretResult(BaseModel):
     item_id: str
     language: str
@@ -307,10 +322,25 @@ class InterpretResult(BaseModel):
     # ``premise_denied`` (rules only): the patient corrects the booth, the question's premise is denied
     # or an earlier complaint restated ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …");
     # ``premise`` says what posting it does. Never an answer to the question.
+    # Owner decision 98: ``side_question`` ("bu ciddi mi?", "ilacımı içebilir miyim?", "doktor ne zaman
+    # bakacak?"), ``off_topic`` ("Fenerbahçe maçı") and ``restated`` ("karnım ağrıyor dedim zaten"): the
+    # booth says ``side`` (or its signed line), then the same question again. Never an answer.
     intent: (
-        Literal["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"]
+        Literal[
+            "why_asked",
+            "not_understood",
+            "repeat",
+            "call_staff",
+            "stop",
+            "off_topic",
+            "premise_denied",
+            "side_question",
+            "restated",
+        ]
         | None
     ) = None
+    # With ``intent`` ``side_question`` or ``off_topic``: the booth's reply (``InterpretSide``).
+    side: InterpretSide | None = None
     source: Literal["llm", "rules", "none"]
     # The reply in standard written form ("basim catliyo" → "başım çatlıyor"; Turkish sessions only,
     # else the reply as sent): what the booth shows and reads back instead of the raw typing.
@@ -1141,6 +1171,7 @@ ModelJob = Literal[
     "context_questions",
     "red_check",
     "followup",
+    "side_reply",
     "why",
     "summary",
     "note",

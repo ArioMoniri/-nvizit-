@@ -4950,6 +4950,19 @@ _INSIST_WORDS = frozenset(
 _PAIN_DENIAL_GLUE = _PREMISE_GLUE | _INSIST_WORDS | _PREMISE_SAID | frozenset({"ya", "!"})
 
 
+def _insisted_part_denial(item: ItemTerms, clause: Sequence[str]) -> tuple[int, int] | None:
+    """Owner decision 98: "karnım ağrımıyor ki", "başım ağrımıyor ki" to a question that takes the pain for
+    granted ("Ağrınızı en iyi hangileri anlatıyor?"): the named part's pain denied with an insistence
+    word in the same clause is a denial of the pain. Never on a question that asks where the pain is
+    ("Ağrınız nerede?": "dizim ağrımıyor" may leave another place that hurts)."""
+    if "nere" in fold(item.question) or not any(w in _INSIST_WORDS for w in clause):
+        return None
+    for k in range(1, len(clause)):
+        if _any_part(clause[k - 1]) and _PAIN_NEG.match(clause[k]):
+            return k - 1, k + 1
+    return None
+
+
 def _pain_denial(item: ItemTerms, words: Sequence[str], text: str) -> Premise | None:
     """Sim review r14 M3: a question that takes a pain for granted ("Ağrınız nerede?", "Ağrınız sürekli
     mi …?", "… göğüs ağrınız artıyor mu?") answered with an insisted denial of the pain itself: "agri yok
@@ -4968,7 +4981,7 @@ def _pain_denial(item: ItemTerms, words: Sequence[str], text: str) -> Premise | 
     denied_at: int | None = None
     said: list[str] = []
     for n, clause in enumerate(clauses):
-        span = _denial(clause, PAIN)
+        span = _denial(clause, PAIN) or _insisted_part_denial(item, clause)
         if span is not None and denied_at is None:
             left = [w for k, w in enumerate(clause) if not span[0] <= k < span[1]]
             if any(w not in _PAIN_DENIAL_GLUE and w not in _NONE_WORDS and w not in _NO_WORDS for w in left):

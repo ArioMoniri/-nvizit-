@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx
+from onvizit_protocols import ddx, dialogue
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -172,6 +172,7 @@ from onvizit_api import (
     medlog,
     previsit_flow,
     research,
+    side_replies,
     site_localise,
     staff_view,
     static_speech,
@@ -2136,6 +2137,9 @@ class BoothService:
             "help_tr": q.get("help_tr"),
             # Why the item is asked (signed pack text, pack revision 7, C1); null: the booth's line.
             "why_tr": q.get("why_tr"),
+            # Owner decision 98: the section of the booth's signed reason for an item with no ``why_tr``
+            # of its own (``dialogue.why_section``); null: the booth's general line.
+            "why_section": None if q.get("why_tr") else self.why_section(department, q.get("item_id")),
             "options": q.get("options") or [],
             "unit": q.get("unit"),
             "allow_skip": bool(q.get("allow_skip", False)),
@@ -2155,6 +2159,13 @@ class BoothService:
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
         }
+
+    def why_section(self, department: str | None, item_id: Any) -> str | None:
+        try:
+            item = self.s.registry.pack(department).items[item_id]  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None  # a follow-up, a booth question or a test double: the general line
+        return dialogue.why_section(getattr(item, "section", None), bool(getattr(item, "red_flag", False)))
 
     def render_red(
         self, red: dict[str, Any] | None, language: str = "tr", proxy: bool = False
@@ -5422,9 +5433,32 @@ class BoothService:
                             "related": [],
                         }
                     ]
+        # Owner decision 98: a related side question ("bu ciddi mi?", "ilacımı içebilir miyim?", "sıra bana
+        # ne zaman gelecek?") or a remark about something else ("Fenerbahçe maçı", "çay var mı") is no
+        # answer ("ilacımı …" is never a "yes" to the medicines question): the booth replies with its
+        # signed line (``side``) and asks the same question again.
+        topic = None
+        why = intent == "why_asked" and dialogue.asks_why(text)
+        if (
+            premise is None
+            and not list_yes
+            and told_check is None
+            and intent in (None, "why_asked")
+            and not why
+        ):
+            topic = dialogue.side_question(text)
+            if topic is not None:
+                intent = "side_question"
+            elif intent is None and dialogue.off_topic(text):
+                intent, topic = "off_topic", "off_topic"
+            if topic is not None:
+                candidates, abstain, correction = [], None, None
         source = "rules" if intent or candidates or abstain or correction else "none"
         if question.get("told_list") and yes_no_reply(text) == "no" and not intent:
             source = "rules"  # the check was declined: nothing to read, no model call
+        if source == "none" and spec.get("kind") != "free_text" and dialogue.restated(text):
+            # "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "anlayamadım").
+            intent, source = "restated", "rules"
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
         if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
@@ -5437,6 +5471,7 @@ class BoothService:
                 said = body.get("intent")
                 if said in LLM_INTENTS:
                     intent, source = str(said), "llm"
+                    topic = "off_topic" if said == "off_topic" else None
                 else:
                     candidates = [
                         {**c, "confidence": "needs_check", "related": []}
@@ -5542,12 +5577,19 @@ class BoothService:
         if not intent and not abstain and not correction and spec.get("kind") == "yes_no":
             if all(c.get("code") == "yes" for c in out):
                 reply = await self.list_reply(db, loaded, item_id, language, text, words, not out)
+        side = (
+            None
+            if topic is None
+            else await side_replies.reply(self, db, loaded, item_id, spec, question, topic, text)
+        )
         return {
             "item_id": item_id,
             "language": language,
             "candidates": out,
             "needs_confirmation": True,
             "intent": intent,
+            # Owner decisions 98, 99: the reply to a side question or an off-topic remark.
+            "side": side,
             "source": source if out or intent or abstain or correction or told_declined else "none",
             # Why the reader gave no answer on purpose (the booth asks again / offers the choices).
             "abstain": abstain,

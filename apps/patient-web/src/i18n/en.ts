@@ -475,6 +475,22 @@ export const en: Dict = {
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
   },
+  /** Owner decisions 98 and 99: see tr.ts `dialogue`. Translation drafted by an AI; sign-off record pending. */
+  dialogue: {
+    side_reply_1: "That is a good question; your doctor will explain it to you best, and I have noted it.",
+    side_reply_2: "Your doctor will give you the best answer to this question; I have noted it.",
+    side_reply_3: "I understand your question; your doctor will talk it through with you, and I have noted it.",
+    side_reply_wait: "Our staff will tell you about your turn; I have noted your question.",
+    side_return: "Now let us go back to our question.",
+    off_topic_redirect: "It is nice to listen to you; now let us go back to the questions about your health.",
+    restate_ack: "Yes, I have noted that; now I am asking for a little more detail.",
+    why: {
+      safety: "We ask this so that we do not miss anything important.",
+      details: "The details of your complaint help your doctor understand your situation better.",
+      history: "Your past health information helps your doctor care for you correctly and safely.",
+      medicines: "Knowing the medicines you use helps your doctor care for you safely.",
+    },
+  },
   booth2: {
     nextTitle: "What happens next?",
     nextSummary: [

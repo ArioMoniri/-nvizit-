@@ -69,6 +69,9 @@ API_ONLY_EVENTS = frozenset(
         # RB-41: a model-phrased follow-up on screen and its reply; the engine never reads them.
         "followup_asked",
         "followup_answered",
+        # Owner decisions 98 and 99: the booth's reply to a side question or an off-topic remark (signed
+        # line or the pod's checked variation of it); no answer, the engine never reads it.
+        "side_reply_given",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

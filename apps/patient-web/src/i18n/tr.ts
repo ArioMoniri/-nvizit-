@@ -552,6 +552,27 @@ export const tr = {
     nextTitle: "Sıradaki adım",
   },
   /**
+   * Owner decisions 98 and 99 (2026-12-20): the booth's replies to what is not an answer. The wording was approved
+   * by the owner (clinician role, decision 99); the formal sign-off record is pending. Side
+   * replies guide to the doctor (the queue: to the staff) and never answer; the Turkish texts are
+   * `onvizit_protocols.dialogue.LINES_TR` (the pod's model varies them only within that intent).
+   */
+  dialogue: {
+    side_reply_1: "Çok yerinde bir soru; bunu doktorunuz size en doğru şekilde anlatacak, ben notunu aldım.",
+    side_reply_2: "Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim.",
+    side_reply_3: "Sorunuzu anlıyorum, doktorunuz bunu sizinle konuşacak; ben not ettim.",
+    side_reply_wait: "Sıranızla ilgili bilgiyi görevli arkadaşlarımız verecek; ben sorunuzu not aldım.",
+    side_return: "Şimdi sorumuza dönelim.",
+    off_topic_redirect: "Sizi dinlemek güzel; şimdi sağlığınızla ilgili sorularımıza dönelim.",
+    restate_ack: "Evet, bunu not aldım; şimdi biraz daha ayrıntı soruyorum.",
+    why: {
+      safety: "Bu soruyu, gözden kaçmaması gereken önemli bir durumu atlamamak için soruyoruz.",
+      details: "Şikâyetinizin ayrıntıları, doktorunuzun durumunuzu daha iyi anlamasına yardım eder.",
+      history: "Geçmiş sağlık bilgileriniz, doktorunuzun size doğru ve güvenli bakabilmesi için önemlidir.",
+      medicines: "Kullandığınız ilaçları bilmek, doktorunuzun size güvenle bakabilmesi için önemlidir.",
+    },
+  },
+  /**
    * Booth design v2: "what happens next" lines (each [muted, strong, muted], so the strong words are
    * marked in the dictionary, never guessed), in-place button states.
    */

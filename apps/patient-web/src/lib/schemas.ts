@@ -54,6 +54,8 @@ export const Question = z.object({
   help_tr: z.string().nullable().optional().default(null),
   /** Why the item is asked ("Neden soruyoruz?"), only when the pack supplies one; never written by the booth. */
   why_tr: z.string().nullable().optional(),
+  /** Owner decision 98: with no `why_tr`, the section of the booth's signed reason (copy `dialogue.why`). */
+  why_section: z.enum(["safety", "details", "history", "medicines"]).nullable().catch(null).optional(),
   options: z.array(z.object({ code: z.string(), text_tr: z.string() })).default([]),
   unit: z.object({ code: z.string(), text_tr: z.string() }).nullable().optional().default(null),
   allow_skip: z.boolean().default(false),
@@ -281,7 +283,24 @@ export const Interpretation = z.object({
     })),
   source: z.string().optional(),
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
-  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"]).nullable().catch(null).optional(),
+  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied", "side_question", "restated"]).nullable().catch(null).optional(),
+  /**
+   * Owner decisions 98, 99: with `intent` `side_question` ("bu ciddi mi?") or `off_topic` ("Fenerbahçe maçı"),
+   * the booth's reply: the signed line `phrase_id` (copy `dialogue`), or the pod's checked variation `text`
+   * (Turkish). It guides to the doctor and never answers; Vela says it, then the same question.
+   */
+  side: z
+    .object({
+      topic: z.enum(["doctor", "medicine", "wait", "off_topic"]),
+      phrase_id: z.string(),
+      text: z.string().nullable().catch(null).default(null),
+      source: z.enum(["signed", "model"]).catch("signed"),
+      /** Owner decision 103: who says it: Vela, the off-screen voice (never Vida). */
+      speaker: z.literal("vela").catch("vela").default("vela"),
+    })
+    .nullable()
+    .catch(null)
+    .optional(),
   /**
    * With `intent: "premise_denied"` (live booth 2026-12-12): the patient corrects the question's premise
    * ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"). `skip`: posting the words with

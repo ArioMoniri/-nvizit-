@@ -6,8 +6,12 @@
  * (owner decisions 10, 22, 40, 53).
  */
 
-/** `signed`: pack or phrase text; `followup`: phrased live by the model, so the colleague asks it. */
-export type LineSource = "signed" | "followup";
+/**
+ * `signed`: pack or phrase text; `followup`: phrased live by the model, so the colleague asks it; `side`: the
+ * reply to a side question (owner decisions 98, 99, 103): said by Vela, the off-screen voice (never Vida),
+ * voice only, while Viva listens; no hand-over, no return line.
+ */
+export type LineSource = "signed" | "followup" | "side";
 export type ColleagueMode = "voice_only" | "video" | "off";
 
 /** One thing to say, as the conversation gives it. */
@@ -24,7 +28,7 @@ export interface Line {
 }
 
 export type Step =
-  | { kind: "say"; by: "host" | "colleague"; role: "line" | "handover" | "return"; line: Line }
+  | { kind: "say"; by: "host" | "colleague" | "vela"; role: "line" | "handover" | "return"; line: Line }
   /** She glances at her notes before she asks. */
   | { kind: "check" }
   /** She turns toward the colleague's voice / back to the patient. */
@@ -165,6 +169,11 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
   }
   lines.forEach((line, i) => {
     const followup = line.source === "followup";
+    if (line.source === "side") {
+      // Owner decision 103: the one place a side line's speaker is set.
+      steps.push({ kind: "say", by: "vela", role: "line", line: { ...line, video: null } });
+      return;
+    }
     if (followup && withColleague) {
       if (settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim(), settings.handoverVideo) });
       steps.push({ kind: "lookaway" });
@@ -199,7 +208,8 @@ export function phaseOf(st: TurnState): Phase {
     if (step.kind === "check") return "checking";
     if (step.kind === "lookaway") return "lookaway";
     if (step.kind === "lookback") return st.voiced || st.heard ? "hearing" : "lookback";
-    return step.by === "colleague" ? "colleague" : "speaking";
+    // Vela is off screen: Viva listens while the voice speaks (owner decisions 103, 104).
+    return step.by === "colleague" ? "colleague" : step.by === "vela" ? "listening" : "speaking";
   }
   if (st.waiting) return "thinking";
   if (st.voiced || st.heard) return st.expects && !st.muted ? "hearing" : "idle";

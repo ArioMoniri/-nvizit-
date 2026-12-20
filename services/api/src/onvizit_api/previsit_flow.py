@@ -53,6 +53,7 @@ from onvizit_api import (
     previsit_output,
     previsit_store,
     settings_store,
+    side_replies,
 )
 from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import hash_obj, utcnow
@@ -490,6 +491,7 @@ class PrevisitFlow:
             approved_at=approved_at,
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
+            side_replies=await side_replies.records(svc, db, loaded),
             icd_suggestions=icd,
             identifiers=m.identifiers,
             selectors=m.selectors,

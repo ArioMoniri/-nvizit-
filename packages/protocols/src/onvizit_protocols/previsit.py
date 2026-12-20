@@ -282,6 +282,7 @@ def content(
     respondent: str = "patient",
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
+    side_replies: Sequence[Mapping[str, Any]] = (),
     icd_suggestions: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     facts: Iterable[Mapping[str, Any]] = (),
@@ -309,6 +310,9 @@ def content(
         "icd_suggestions": dict(icd_suggestions) if icd_suggestions is not None else dict(_NO_ICD),
         **build.content[EXTRAS_KEY],
         "followups": [dict(f) for f in followups],
+        # Owner decisions 98, 99: the side questions the patient asked and the booth's replies (present
+        # only when there were any).
+        **({"side_replies": [dict(r) for r in side_replies]} if side_replies else {}),
         "unanswered": [_row(r, "status") for r in rows if r.get("status") in ("skipped", "not_asked")],
         "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
         "narrative_verbatim": list(narrative_verbatim),
