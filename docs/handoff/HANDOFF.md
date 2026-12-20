@@ -10,6 +10,11 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
   bundled PostgreSQL, configurable speech, inference fix) plus 37 clips (1,909 characters, rendered
   2026-12-20). CI running; merge with `scripts/ops/trymerge.sh 223` when green.
 - PR #222 (this handoff): CI running.
+- `claude/auto-bundle` (agent): GitHub Actions builds the install file on every main push and `v*` tag (release
+  with `.run` + `.sha256`); a media pack (voices + videos) with `install.sh --media` / `onvizitctl media import`;
+  README move guide rewritten as the shortest exact path.
+- `claude/last-features` (agent): RB-22 up to three opening prompts (new wording ships off until signed); RB-40
+  `onvizitctl eval --lane` threshold runner and the admin "Model değerlendirmesi" table.
 
 **Remaining, in order**
 1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
@@ -18,8 +23,8 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 3. Simulator round 25 (pod mode); fix and repeat.
 4. Build the install file (voices, videos, PostgreSQL) and send the owner the exact hospital-server install steps.
 5. Close the delivered roadmap issues (`issue-audit.md`).
-6. Later: RB-22's up-to-three prompt sequence; RB-40's per-model eval threshold runner; owner-gated 163, 194 and
-   the medical-officer reviews on 183 and 199; the Higgsfield `sync_so` API path.
+6. Later: owner-gated 163, 194 and the medical-officer reviews on 183 and 199; the Higgsfield `sync_so` API path;
+   lip-sync videos for new Viva lines (only on the owner's request; the admin banner lists them).
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
