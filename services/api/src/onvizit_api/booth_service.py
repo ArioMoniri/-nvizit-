@@ -4381,8 +4381,9 @@ class BoothService:
             # Owner decision 106: the closing question; never a clinical answer, never red.
             if not closing_question.due(self, loaded, get(loaded.state, "screen")):
                 raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+            before = triage_of(loaded.state), get(loaded.state, "screen")
             await closing_question.answer(self, db, loaded, value, text, skipped)
-            return await self.render_state(db, loaded)
+            return await self.finish(db, loaded, *before)  # the row is written again with the answer
         if premise_check.is_check(item_id) or premise_check.pending(loaded) is not None:
             # Owner decision 105: Vela's check of an earlier yes comes before anything else.
             before = triage_of(loaded.state), get(loaded.state, "screen")

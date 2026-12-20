@@ -28,7 +28,14 @@ async def _to_closing(pod: Any, sid: str, state: dict[str, Any]) -> dict[str, An
 async def _reply(pod: Any, sid: str, words: str | None, skipped: bool = False) -> dict[str, Any]:
     r = await pod.client.post(
         f"/api/v1/sessions/{sid}/answers",
-        json={"item_id": "dq-1", "value": words, "text": words, "mode": "typed", "client_ts": "dq", "skipped": skipped},
+        json={
+            "item_id": "dq-1",
+            "value": words,
+            "text": words,
+            "mode": "typed",
+            "client_ts": "dq",
+            "skipped": skipped,
+        },
     )
     assert r.status_code == 200, r.text
     return r.json()
@@ -37,7 +44,9 @@ async def _reply(pod: Any, sid: str, words: str | None, skipped: bool = False) -
 async def _content(pod: Any, tc: str) -> dict[str, Any]:
     await pod.settle()
     row = await pod.row(tc)
-    content = row["content_json"] if isinstance(row["content_json"], dict) else json.loads(row["content_json"])
+    content = (
+        row["content_json"] if isinstance(row["content_json"], dict) else json.loads(row["content_json"])
+    )
     return {"content": content, "html": row["html"], "red": row["red"]}
 
 

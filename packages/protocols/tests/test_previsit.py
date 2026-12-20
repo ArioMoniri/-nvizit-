@@ -389,7 +389,11 @@ def test_a_department_maps_schema_has_the_departments_part_and_its_rules() -> No
 
 QUESTIONS = [
     {"source": "side", "text": "bu ciddi mi", "at": "2026-12-20T09:00:00+00:00"},
-    {"source": "closing", "text": "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?", "at": "2026-12-20T09:05:00+00:00"},
+    {
+        "source": "closing",
+        "text": "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?",
+        "at": "2026-12-20T09:05:00+00:00",
+    },
 ]
 
 
@@ -409,7 +413,11 @@ def test_the_patients_questions_open_the_record_and_the_page() -> None:
     assert list(Draft202012Validator(schema).iter_errors(content["_onvizit"]["patient_questions"])) == []
     page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
     block = page.index('data-block="patient_questions"')
-    assert page.index("<main>") < block < (page.index('data-block="important"') if 'data-block="important"' in page else len(page))
+    assert (
+        page.index("<main>")
+        < block
+        < (page.index('data-block="important"') if 'data-block="important"' in page else len(page))
+    )
     assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
     assert "Ameliyat gerekir mi?<br>İlacımı bırakmalı mıyım?" in page
     assert '<li data-source="closing">' in page and '<li data-source="side">' in page

@@ -76,7 +76,9 @@ def text(svc: BoothService, loaded: Loaded, premise_item: str) -> tuple[str, str
     if premise_item == _HEADACHE:
         return "premise_confirm_headache", dialogue.LINES_TR["premise_confirm_headache"]
     label = str(svc.item_spec(loaded, premise_item).get("label_tr") or "")
-    return "premise_confirm", dialogue.LINES_TR["premise_confirm"].replace("{label}", _lower_first(label, "tr"))
+    return "premise_confirm", dialogue.LINES_TR["premise_confirm"].replace(
+        "{label}", _lower_first(label, "tr")
+    )
 
 
 async def ask(svc: BoothService, db: AsyncSession, loaded: Loaded, item_id: str, premise_item: str) -> None:
@@ -110,7 +112,13 @@ async def answer(
         db,
         loaded,
         "summary_edited",
-        {"item_id": premise_item, "value": "no", "via": "premise_check", "mode": mode, "client_ts": client_ts},
+        {
+            "item_id": premise_item,
+            "value": "no",
+            "via": "premise_check",
+            "mode": mode,
+            "client_ts": client_ts,
+        },
     )
     ANSWER_CORRECTIONS.inc()
     if premise_item in PAIN_GATES:

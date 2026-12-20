@@ -177,7 +177,9 @@ async def _confirm_check(app, client, sid: str, item: str) -> None:
     assert not [p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] == item]
 
 
-async def test_no_to_the_check_keeps_the_earlier_yes_and_asks_the_item(app_and_inference, staff_headers) -> None:
+async def test_no_to_the_check_keeps_the_earlier_yes_and_asks_the_item(
+    app_and_inference, staff_headers
+) -> None:
     app, _ = app_and_inference
     dept, story, picks = HEAD
     async with client_for(app) as client:

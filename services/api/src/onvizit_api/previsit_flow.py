@@ -465,6 +465,9 @@ class PrevisitFlow:
                 "icd": [icd.get("status"), (icd.get("council") or {}).get("run_id")] if icd else None,
                 "map": m.field_map.version,
                 "pack": m.pack.hash,
+                # Owner decision 106: a closing answer or a side question after a write writes again
+                # (left out when there are none, so the basis of every earlier row is unchanged).
+                **({"asked": asked} if (asked := _asked_seqs(loaded)) else {}),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
@@ -824,6 +827,11 @@ class _Failure(Exception):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(code)
+
+
+def _asked_seqs(loaded: Loaded) -> list[int]:
+    kinds = {side_replies.GIVEN, closing_question.ANSWERED}
+    return [e.seq for e in loaded.events if e.type in kinds]
 
 
 def _failure_code(exc: BaseException) -> str:
