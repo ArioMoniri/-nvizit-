@@ -100,6 +100,29 @@ def line(
     return decided, url if decided.clip else None
 
 
+def session_line(
+    svc: BoothService,
+    loaded: Loaded,
+    clip_sha256: Any,
+    language: str,
+    *,
+    intended: str = "viva",
+    model_phrased: bool = False,
+) -> tuple[Line, str | None]:
+    """:func:`line` with the voices pinned for this session: the one entry for lines outside the pack's
+    questions (side replies, the check of an earlier yes, the closing question)."""
+    return line(
+        svc, pin_of(svc, loaded), clip_sha256, language, intended=intended, model_phrased=model_phrased
+    )
+
+
+def utterance_audio(session_id: Any, clip_url: str | None) -> dict[str, Any]:
+    """The ``audio`` of an utterance: its resolved clip, else live speech by the session endpoint."""
+    if clip_url:
+        return {"kind": "clip", "url": clip_url}
+    return {"kind": "live", "url": f"/api/v1/sessions/{session_id}/tts"}
+
+
 def names(values: Mapping[str, Any]) -> dict[str, str]:
     """The characters' names as the booth shows them (Vida's and Vela's are settings)."""
     return {

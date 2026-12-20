@@ -100,3 +100,24 @@ async def test_session_speech_says_who_speaks_and_a_lost_cloud_voice_goes_to_vel
 def test_clip_keys_are_the_ones_the_booth_uses():
     text = "Ağrınız 3 gündür mü?"
     assert clip_sha256(normalise_clip_text(text, "tr"), "tr") == clip_sha256(normalise_clip_text(text))
+
+
+def test_dialogue_lines_take_their_speaker_from_the_single_rule(tmp_path):
+    """Side replies, the check of an earlier yes and the closing question (owner decisions 103-106) go
+    through voice_identity.session_line: a line written for Vela is hers whatever clip exists; the closing
+    question is Viva's with her own cloud clip, else Vela's."""
+    closing = clip_sha256(normalise_clip_text("Doktorunuza sormak istediğiniz bir soru var mı?", "tr"), "tr")
+    loaded = SimpleNamespace(events=[])
+    svc = _svc(tmp_path, {closing: VIVA})
+    for model_phrased in (False, True):
+        for clip in (None, closing):
+            said, _ = voice_identity.session_line(
+                svc, loaded, clip, "tr", intended="vela", model_phrased=model_phrased
+            )
+            assert said.speaker == "vela"
+    said, url = voice_identity.session_line(svc, loaded, closing, "tr")
+    assert said.speaker == "viva" and url == f"/api/v1/clips/{closing}.mp3"
+    said, url = voice_identity.session_line(svc, loaded, "d" * 64, "tr")
+    assert said.speaker == "vela" and url is None, "no clip of hers: Vela, live"
+    assert voice_identity.utterance_audio("s", None) == {"kind": "live", "url": "/api/v1/sessions/s/tts"}
+    assert voice_identity.utterance_audio("s", url or "/c.mp3") == {"kind": "clip", "url": "/c.mp3"}

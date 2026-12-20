@@ -380,6 +380,36 @@ class InferenceClient:
             "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
         )
 
+    async def side_reply(
+        self,
+        session_id: uuid.UUID,
+        *,
+        topic: str,
+        question: str,
+        said: str,
+        lines: list[str],
+        identifiers: list[str],
+        deadline_ms: int,
+    ) -> LaneResult:
+        """Owner decisions 98 and 99: the model may vary the signed side reply (``lines``) within its
+        intent, one short sentence that guides the patient to the doctor and never answers ``said``
+        (``reply``; null when none passed the lane's guard). The caller runs the guard again and falls
+        back to the signed line."""
+        ref = {"topic": topic, "said_sha256": hash_obj(said), "mode": "side_reply"}
+        body = {
+            "session_id": str(session_id),
+            "topic": topic,
+            "question": question[:600],
+            "said": said[:600],
+            "lines": lines[:6],
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary", "/internal/side-reply", body, deadline_ms + 200, ref, metric_lane="side_reply"
+        )
+
     async def context_flags(
         self,
         session_id: uuid.UUID,

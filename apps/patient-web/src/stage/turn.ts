@@ -6,8 +6,12 @@
  * (owner decisions 10, 22, 40, 53).
  */
 
-/** `signed`: pack or phrase text; `followup`: phrased live by the model, so it is asked off screen. */
-export type LineSource = "signed" | "followup";
+/**
+ * `signed`: pack or phrase text; `followup`: phrased live by the model, so it is asked off screen; `side`: the
+ * reply to a side question or the check of an earlier yes (owner decisions 98, 99, 103, 105): said by Vela, the
+ * off-screen voice (never Vida), voice only, while Viva listens; no hand-over, no return line.
+ */
+export type LineSource = "signed" | "followup" | "side";
 /**
  * Who says a line, as the api decided (owner decisions 103, 104): `viva` (the host, on screen), `vida` (her
  * colleague) or `vela` (off screen, the on-prem voice, never lip-synced). Absent: the host.
@@ -188,6 +192,11 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
     steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim(), settings.returnVideo) });
   }
   lines.forEach((line, i) => {
+    if (line.source === "side") {
+      // Owner decision 105: a side line is Vela's (its speaker comes from the api's single rule), voice only.
+      steps.push({ kind: "say", by: "vela", role: "line", line: { ...line, video: null } });
+      return;
+    }
     const by = voiceOf(line, settings);
     // Never a lip-synced video for a voice that is not the host's.
     const said = by === "host" ? line : { ...line, video: null };
@@ -229,8 +238,10 @@ export function phaseOf(st: TurnState): Phase {
     if (step.kind === "check") return "checking";
     if (step.kind === "lookaway") return "lookaway";
     if (step.kind === "lookback") return st.voiced || st.heard ? "hearing" : "lookback";
-    // An off-screen voice (the colleague's or Vela's): she listens, turned toward it, and takes notes.
-    return step.by === "host" ? "speaking" : "colleague";
+    // An off-screen voice (the colleague's or Vela's): she turns toward it and takes notes; while Vela
+    // answers a side question (no hand-over, no turn) she simply listens (owner decisions 103-105).
+    if (step.by === "host") return "speaking";
+    return step.by === "vela" && step.line.source === "side" ? "listening" : "colleague";
   }
   if (st.waiting) return "thinking";
   if (st.voiced || st.heard) return st.expects && !st.muted ? "hearing" : "idle";

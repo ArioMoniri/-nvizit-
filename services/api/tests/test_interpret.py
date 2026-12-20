@@ -138,6 +138,7 @@ async def test_cold_model_keeps_the_clarify_path(app_and_inference, staff_header
             "lexicon_version": None,
             "stt_unsure": False,
             "list_reply": None,
+            "side": None,  # owner decision 98: set for a side question or an off-topic remark only
         }
         # The deterministic reader still works with the model down.
         body = await interpret(client, sid, "onset", "dünden beri")

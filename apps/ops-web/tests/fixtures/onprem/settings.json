@@ -731,6 +731,39 @@
     },
     {
       "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "dialogue.side_reply.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0–20",
+      "default": 5,
+      "editable": true,
+      "key": "dialogue.side_reply.max_per_session",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "300–5000",
+      "default": 1500,
+      "editable": true,
+      "key": "dialogue.side_reply.deadline_ms",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
       "bounds": "one of `off`, `medicines_only`, `all`",
       "default": "all",
       "editable": true,
@@ -1267,6 +1300,19 @@
       "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,62}$",
       "type": "string"
     },
+    "dialogue.side_reply.deadline_ms": {
+      "maximum": 5000,
+      "minimum": 300,
+      "type": "integer"
+    },
+    "dialogue.side_reply.enabled": {
+      "type": "boolean"
+    },
+    "dialogue.side_reply.max_per_session": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+    },
     "followup.blocked_items": {
       "items": {
         "maxLength": 129,
@@ -1726,6 +1772,9 @@
     "database.name": "onvizit",
     "database.port": 5432,
     "database.user": "onvizit",
+    "dialogue.side_reply.deadline_ms": 1500,
+    "dialogue.side_reply.enabled": true,
+    "dialogue.side_reply.max_per_session": 5,
     "followup.blocked_items": [],
     "followup.deadline_ms": 2500,
     "followup.enabled": false,

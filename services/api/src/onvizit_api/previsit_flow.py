@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from onvizit_api import (
     acceptance_patients,
     audit,
+    closing_question,
     consent,
     eventstore,
     followups,
@@ -54,6 +55,7 @@ from onvizit_api import (
     previsit_output,
     previsit_store,
     settings_store,
+    side_replies,
     voice_identity,
 )
 from onvizit_api.anonymise import scrub_for_record
@@ -470,6 +472,9 @@ class PrevisitFlow:
                 "icd": [icd.get("status"), (icd.get("council") or {}).get("run_id")] if icd else None,
                 "map": m.field_map.version,
                 "pack": m.pack.hash,
+                # Owner decision 106: a closing answer or a side question after a write writes again
+                # (left out when there are none, so the basis of every earlier row is unchanged).
+                **({"asked": asked} if (asked := _asked_seqs(loaded)) else {}),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
@@ -497,6 +502,8 @@ class PrevisitFlow:
             approved_at=approved_at,
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
+            side_replies=await side_replies.records(svc, db, loaded),
+            patient_questions=await closing_question.records(svc, db, loaded),
             icd_suggestions=icd,
             identifiers=m.identifiers,
             selectors=m.selectors,
@@ -827,6 +834,16 @@ class _Failure(Exception):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(code)
+
+
+def _asked_seqs(loaded: Loaded) -> list[int]:
+    """The events that add a patient question to the record (a skipped closing question adds none)."""
+    return [
+        e.seq
+        for e in loaded.events
+        if (e.type == side_replies.GIVEN and e.payload.get("topic") != "off_topic")
+        or (e.type == closing_question.ANSWERED and e.payload.get("text_ref"))
+    ]
 
 
 def _failure_code(exc: BaseException) -> str:

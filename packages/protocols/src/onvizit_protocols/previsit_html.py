@@ -12,7 +12,8 @@ an empty field does not appear. Each carries its field id (``data-field``) and, 
 option value (``data-value``), so the page can be read back and compared with the JSON.
 
 The order is the doctor's (owner decision 89): the red banner (only when the row is red), the identity
-lines, the important items (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a
+lines, the patient's questions for the doctor (owner decision 106, only when asked), the important items
+(red-flag answers, blood thinner, allergies, medicines, pregnancy, what a
 child reported), the form's parts in the map's order (the general parts, then the department's own),
 the lists of what is owed or unconfirmed, the ICD suggestions with the WHO citation, and the story
 last. The look is the booth's (the stage's neutral page, one ink, one accent, white cards); it prints
@@ -169,6 +170,17 @@ def _important(extras: Mapping[str, Any]) -> str:
     return f'<section class="imp" data-block="important"><h2>Önemli</h2><ul>{"".join(items)}</ul></section>'
 
 
+def _patient_questions(extras: Mapping[str, Any]) -> str:
+    """Owner decision 106: "Hastanın doktora soruları", first in the page after the red banner; the
+    patient's own words, line breaks kept."""
+    items = [
+        f'<li data-source="{_e(q.get("source"))}">{_e(q.get("text")).replace(chr(10), "<br>")}</li>'
+        for q in extras.get("patient_questions") or []
+        if isinstance(q, Mapping) and str(q.get("text") or "").strip()
+    ]
+    return _list("patient_questions", "Hastanın doktora soruları", items)
+
+
 def _red(extras: Mapping[str, Any]) -> str:
     red = extras.get("red")
     if not (isinstance(red, Mapping) and red.get("value") is True):
@@ -320,7 +332,8 @@ def render(
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_red(extras)}"
         f"<header><h1>Ön vizit özeti</h1><dl>{identity}</dl></header>"
-        f"<main>{_important(extras)}{_parts(content, field_map)}{_blocks(extras, field_map)}{_icd(extras)}"
+        f"<main>{_patient_questions(extras)}{_important(extras)}{_parts(content, field_map)}"
+        f"{_blocks(extras, field_map)}{_icd(extras)}"
         f"{_story_block(content, field_map)}</main>"
         f"{_footer(content, extras)}</body></html>\n"
     )

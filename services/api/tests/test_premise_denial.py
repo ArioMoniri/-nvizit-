@@ -83,7 +83,13 @@ async def test_the_live_screenshot_is_a_correction_and_the_red_flag_is_asked_aga
         assert body["candidates"] == [] and body["abstain"] is None
         # The answered back pain opened this red flag: it is never passed over (P6), it is asked again
         # after the apology (the story already told the headache: nothing new is noted).
-        assert body["premise"] == {"skip": False, "noted": [], "restated": False, "site_label": None}
+        assert body["premise"] == {
+            "skip": False,
+            "noted": [],
+            "restated": False,
+            "site_label": None,
+            "confirm": False,
+        }
         r = await correct(client, sid, "bladder_bowel_change", "basim agriyo dedim belim degil")
         assert r.status_code == 200, r.text
         state = r.json()
@@ -105,7 +111,13 @@ async def test_an_ordinary_item_is_passed_over_as_not_applicable_and_the_other_c
         )
         body = await interpret(client, sid, "fever", "bel ağrım yok, başım ağrıyor")
         assert body["intent"] == "premise_denied" and body["candidates"] == []
-        assert body["premise"] == {"skip": True, "noted": [], "restated": False, "site_label": None}
+        assert body["premise"] == {
+            "skip": True,
+            "noted": [],
+            "restated": False,
+            "site_label": None,
+            "confirm": False,
+        }
         r = await correct(client, sid, "fever", "bel ağrım yok, başım ağrıyor")
         assert r.status_code == 200, r.text
         state = r.json()

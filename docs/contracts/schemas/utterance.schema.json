@@ -12,7 +12,8 @@
       "enum": [
         "signed",
         "followup",
-        "story"
+        "story",
+        "side"
       ]
     },
     "text": {

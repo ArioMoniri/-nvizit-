@@ -47,6 +47,8 @@ from onvizit_inference.lanes.rank_plan import PROMPT_LANE as RANK_PLAN_PROMPT
 from onvizit_inference.lanes.rank_plan import RankPlanRequest, rank_plan
 from onvizit_inference.lanes.red_check import JOB as RED_CHECK_PROMPT
 from onvizit_inference.lanes.red_check import RedCheckRequest, red_check
+from onvizit_inference.lanes.side_reply import JOB as SIDE_REPLY_PROMPT
+from onvizit_inference.lanes.side_reply import SideReplyRequest, side_reply
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
@@ -99,6 +101,7 @@ PROMPT_LANES = (
     CONTEXT_FLAGS_PROMPT,
     CONTEXT_QUESTIONS_PROMPT,
     FOLLOWUP_PROMPT,
+    SIDE_REPLY_PROMPT,
 )
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
@@ -602,6 +605,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/followup", dependencies=internal)
     async def followup_ep(req: FollowupRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await followup(svc.deps, req), background)
+
+    @app.post("/internal/side-reply", dependencies=internal)
+    async def side_reply_ep(req: SideReplyRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await side_reply(svc.deps, req), background)
 
     @app.post("/internal/context-questions", dependencies=internal)
     async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:

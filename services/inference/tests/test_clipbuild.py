@@ -473,3 +473,26 @@ async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):
     vida = viva | {"object_key": f"{other}.mp3", "speaker": "vida"}
     shared = await check({sha: viva, other: vida})
     assert any("viva and vida share voice" in p for p in shared)
+
+
+async def test_velas_lines_are_never_the_hosts_cloud_clips(tmp_path):
+    """Owner decisions 103-105: the side replies, the off-topic redirect and the check of an earlier yes are
+    written for Vela; the cloud build leaves them out, and a shipped clip of one as Viva's fails."""
+    from onvizit_protocols import dialogue
+
+    texts = clipbuild.collect_texts(FIXTURES / "packs", [clipbuild.UI_PHRASES])
+    vela = {dialogue.LINES_TR[p] for p in dialogue.VELA_PHRASES}
+    assert vela and not vela & set(texts)
+    assert dialogue.LINES_TR["side_return"] in texts, "the host's return line is still rendered"
+    localized = clipbuild.collect_localized(clipbuild.repo_root() / "content" / "packs", ["en"])
+    assert not any(":side_reply" in src or ":premise_confirm" in src for s in localized.values() for src in s)
+    line = dialogue.LINES_TR["side_reply_2"]
+    sha = clip_key(spoken_double(line))
+    entry = {"object_key": f"{sha}.mp3", "speaker": "viva", "provider": "cloud", "voice_id": "v",
+             "model_id": "m", "bytes": 3, "audio_sha256": "b" * 64}  # fmt: skip
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps({sha: entry}))
+    found = await verify_manifest.verify(
+        FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
+    )
+    assert f"{sha[:12]}: a line of Vela's has another speaker's clip" in found

@@ -12,7 +12,8 @@ Checks (P11/P12):
   5. every entry records its provenance (owner decision 103, ``onvizit_protocols.voices``): ``speaker``
      (viva, vida or vela) and ``provider`` (cloud or on_prem) with its voice; a cloud-voiced speaker
      (Viva, Vida) never has an on_prem clip and Vela never a cloud one; each cloud speaker has one voice
-     and no two speakers share one.
+     and no two speakers share one; a line of Vela's (``dialogue.VELA_PHRASES``) is never another
+     speaker's clip.
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
@@ -42,7 +43,7 @@ from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, object_key
 from onvizit_inference.voice.tts import Voice
-from onvizit_protocols import voices
+from onvizit_protocols import dialogue, voices
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -94,6 +95,7 @@ async def verify(
     stale: list[str] = []
     manifest = load_manifest(manifest_path)
     awaiting = awaiting_review(packs)
+    vela_texts = {dialogue.LINES_TR[p] for p in dialogue.VELA_PHRASES}
     for text, sources in collect_texts(packs, [UI_PHRASES, *phrase_files]).items():
         normalised = " ".join(spoken(text).split())
         if any(ch.isdigit() for ch in normalised):
@@ -120,6 +122,12 @@ async def verify(
             )
             if strict_settings and not (allow_missing or pending):
                 problems.append(stale[-1])
+    for text in sorted(vela_texts):
+        # Vela's lines (owner decisions 103-105) are never in the shipped manifest as another speaker's.
+        sha = clip_key(" ".join(spoken(text).split()))
+        entry = manifest.get(sha)
+        if isinstance(entry, dict) and voices.Provenance.of_entry(entry).speaker != voices.OFFSCREEN:
+            problems.append(f"{sha[:12]}: a line of Vela's has another speaker's clip")
     for sha, entry in manifest.items():
         if not SHA.match(sha):
             problems.append(f"manifest key is not a sha256: {sha!r}")
