@@ -2155,7 +2155,8 @@ One wording as the item detail returns it:
   "cap": {"limit": 5000, "used": 380, "remaining": 4620},
   "within_cap": true,
   "confirm_token": "example-confirm-token-000000000000000000000",
-  "expires_at": "2026-12-19T09:40:00Z"
+  "expires_at": "2026-12-19T09:40:00Z",
+  "credits": null
 }
 ```
 
