@@ -111,6 +111,7 @@ def build(
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
     side_replies: Sequence[Mapping[str, Any]] = (),
+    patient_questions: Sequence[Mapping[str, Any]] = (),
     icd_suggestions: Mapping[str, Any] | None = None,
     icd_version: str = "11",
     identifiers: Sequence[str] = (),
@@ -157,6 +158,7 @@ def build(
         used_previous_context=used_previous_context,
         followups=followups,
         side_replies=side_replies,
+        patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
         facts=[
             {

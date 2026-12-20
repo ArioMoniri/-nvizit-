@@ -163,6 +163,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from onvizit_api import answerer as answerer_view
 from onvizit_api import (
     audit,
+    closing_question,
     codehash,
     consent,
     eventstore,
@@ -170,6 +171,7 @@ from onvizit_api import (
     languages,
     list_capture,
     medlog,
+    premise_check,
     previsit_flow,
     research,
     side_replies,
@@ -2088,6 +2090,8 @@ class BoothService:
             "utterance": None,
         }
         await followups.overlay(self, db, loaded, out)
+        await premise_check.overlay(self, db, loaded, out)
+        closing_question.overlay(self, loaded, out)
         return out
 
     async def render_collected(
@@ -4373,6 +4377,17 @@ class BoothService:
                 return await self.render_state(db, loaded)
         if mode == "voice":
             await self.require_scope(db, session_id, consent.VOICE)
+        if closing_question.is_closing(item_id):
+            # Owner decision 106: the closing question; never a clinical answer, never red.
+            if not closing_question.due(self, loaded, get(loaded.state, "screen")):
+                raise conflict("question_mismatch", "Bu soru şu an sorulmuyor.")
+            await closing_question.answer(self, db, loaded, value, text, skipped)
+            return await self.render_state(db, loaded)
+        if premise_check.is_check(item_id) or premise_check.pending(loaded) is not None:
+            # Owner decision 105: Vela's check of an earlier yes comes before anything else.
+            before = triage_of(loaded.state), get(loaded.state, "screen")
+            await premise_check.answer(self, db, loaded, item_id, value, mode, client_ts)
+            return await self.finish(db, loaded, *before)
         if followups.is_followup(item_id) or followups.pending(loaded) is not None:
             # RB-41: the model-phrased follow-up on screen comes before the next signed question.
             before = triage_of(loaded.state), get(loaded.state, "screen")
@@ -5080,6 +5095,12 @@ class BoothService:
             raise invalid("premise_not_read", "Bu cevap bir düzeltme olarak okunamadı.")
         plan = await self.premise_plan(db, loaded, item_id, understood.premise)
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        if not plan.skip and premise_check.eligible(self, loaded, item_id, plan.premise_item):
+            # Owner decision 105: nothing is recorded from the words; Vela asks once whether the earlier
+            # yes still holds, and the item waits for that answer.
+            assert plan.premise_item is not None
+            await premise_check.ask(self, db, loaded, item_id, plan.premise_item)
+            return await self.finish(db, loaded, *before)
         await self.record_premise(db, loaded, item_id, plan, mode)
         payload: dict[str, Any] = {"item_id": item_id, "mode": mode, "client_ts": client_ts}
         if plan.skip:
@@ -5367,6 +5388,8 @@ class BoothService:
             premise = {
                 "skip": plan.skip,
                 "noted": [self.noted_text(loaded, i, v, language) for i, v in plan.noted],
+                # Owner decision 105: the denial contradicts the patient's own earlier yes: Vela asks once.
+                "confirm": not plan.skip and premise_check.eligible(self, loaded, item_id, plan.premise_item),
             }
             if self.s.settings.site_ask and understood.premise.denied is None:
                 # "dedim ya gotum agriyo diye basta" (doctor panel 5, D1-D9): a restatement, not a

@@ -56,7 +56,7 @@ _SIDE_PHRASES = {
     "wait": ("side_reply_wait",),
 }
 #: The Turkish wording of the booth's dialogue lines (owner decision 99: guide to the doctor, never
-#: answer). Mirrored in apps/patient-web/src/i18n (``dialogue``) with its translations; the pod's model
+#: answer), signed by the clinician role (owner decision 105; content/phrases, same ids). Mirrored in apps/patient-web/src/i18n (``dialogue``) with its translations; the pod's model
 #: sees the side lines as the wording it may vary; ``_onvizit.side_replies`` records the said line.
 LINES_TR = {
     "side_reply_1": (
@@ -74,6 +74,9 @@ LINES_TR = {
         "Geçmiş sağlık bilgileriniz, doktorunuzun size doğru ve güvenli bakabilmesi için önemlidir."
     ),
     "why_medicines": "Kullandığınız ilaçları bilmek, doktorunuzun size güvenle bakabilmesi için önemlidir.",
+    # Owner decision 105: asked once by Vela when a denial contradicts the patient's own earlier yes.
+    "premise_confirm": "Daha önce {label} olduğunu söylemiştiniz; şu an {label} yok mu?",
+    "premise_confirm_headache": "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?",
 }
 OFF_TOPIC_PHRASE = "off_topic_redirect"
 SIDE_RETURN_PHRASE = "side_return"

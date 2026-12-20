@@ -204,9 +204,9 @@ export function useConversation(
    * server reads them again, records what they tell (checked at the end) and passes the question over or
    * keeps it (a red flag it may not skip). A fresh client_ts: the per-item one stays for a real answer.
    */
-  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[]; restated?: boolean; site_label?: string | null }) => {
+  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[]; restated?: boolean; site_label?: string | null; confirm?: boolean }) => {
     if (!copy) return;
-    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy, restated: read.restated, siteLabel: read.site_label });
+    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy, restated: read.restated, siteLabel: read.site_label, confirm: read.confirm });
     const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: null, mode, client_ts: new Date().toISOString(), skipped: false, premise: true, text: text.trim().slice(0, 2000) }));
     if (!ok) dispatch({ type: "settled" });
   };

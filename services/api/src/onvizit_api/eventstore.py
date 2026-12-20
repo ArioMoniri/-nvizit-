@@ -72,6 +72,12 @@ API_ONLY_EVENTS = frozenset(
         # Owner decisions 98 and 99: the booth's reply to a side question or an off-topic remark (signed
         # line or the pod's checked variation of it); no answer, the engine never reads it.
         "side_reply_given",
+        # Owner decision 105: the one check when a denial contradicts the patient's own earlier yes, and
+        # its reply (a "yes" there is recorded as a ``summary_edited`` correction).
+        "premise_check_asked",
+        "premise_check_answered",
+        # Owner decision 106: the reply to the closing question (vault reference, or skipped).
+        "closing_question_answered",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

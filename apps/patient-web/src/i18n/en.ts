@@ -475,7 +475,7 @@ export const en: Dict = {
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
   },
-  /** Owner decisions 98 and 99: see tr.ts `dialogue`. Translation drafted by an AI; sign-off record pending. */
+  /** Owner decisions 98, 99, 105: see tr.ts `dialogue`. Translation drafted by an AI; signed 2026-12-20 (clinician role). */
   dialogue: {
     side_reply_1: "That is a good question; your doctor will explain it to you best, and I have noted it.",
     side_reply_2: "Your doctor will give you the best answer to this question; I have noted it.",

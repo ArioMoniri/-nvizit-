@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jsonschema import Draft202012Validator
 from previsit_synthetic import HEADER, SHA, VISIT, WRITTEN, Output, Page, maps, packs
 
 from onvizit_protocols import form_map, form_schema, previsit, previsit_html
@@ -382,3 +383,33 @@ def test_a_department_maps_schema_has_the_departments_part_and_its_rules() -> No
     assert not list(check.iter_errors(good))
     assert list(check.iter_errors(good | {"ornek_sft": "FEV1"}))
     assert list(check.iter_errors(good | {"baska_alan": ""}))
+
+
+# ---------------------------------------------------------------- the patient's questions (decision 106)
+
+QUESTIONS = [
+    {"source": "side", "text": "bu ciddi mi", "at": "2026-12-20T09:00:00+00:00"},
+    {"source": "closing", "text": "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?", "at": "2026-12-20T09:05:00+00:00"},
+]
+
+
+def test_the_patients_questions_open_the_record_and_the_page() -> None:
+    """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block and of the page, right
+    after the red banner and before the important items; omitted when there are none."""
+    out = run()
+    assert "patient_questions" not in out.content["_onvizit"]
+    page = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
+    assert 'data-block="patient_questions"' not in page
+    content = previsit.content(
+        out.build, pack=out.pack, language="tr", written_at=WRITTEN, patient_questions=QUESTIONS
+    )
+    assert next(iter(content["_onvizit"])) == "patient_questions"
+    assert content["_onvizit"]["patient_questions"] == QUESTIONS
+    schema = form_schema.EXTRAS_SCHEMA["properties"]["patient_questions"]
+    assert list(Draft202012Validator(schema).iter_errors(content["_onvizit"]["patient_questions"])) == []
+    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
+    block = page.index('data-block="patient_questions"')
+    assert page.index("<main>") < block < (page.index('data-block="important"') if 'data-block="important"' in page else len(page))
+    assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
+    assert "Ameliyat gerekir mi?<br>İlacımı bırakmalı mıyım?" in page
+    assert '<li data-source="closing">' in page and '<li data-source="side">' in page

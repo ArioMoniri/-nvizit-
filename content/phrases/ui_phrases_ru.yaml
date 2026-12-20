@@ -1,12 +1,13 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
 # 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md; red_core_bridge and confirm_*_ending:
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
-# pack revision 22) on the instruction of the
+# pack revision 22; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
+# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ru
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "9ffef2d765a3a9fb5b9e838f5fd729d53bba30cc44d948c99ae1628eb4c8b647"
+source_sha256: "16d529dea44ee330d8ff40f74459ff8a3b6deb45d53ad91979c49d2fd1669a28"
 phrases:
   - id: greeting
     text: "Здравствуйте, добро пожаловать."
@@ -91,3 +92,31 @@ phrases:
     text: "По Вашим словам, {label}: нет. Это верно?"
   - id: told_confirm_absent_opening
     text: "По Вашим словам"
+  - id: side_reply_1
+    text: "Это хороший вопрос; лучше всего Вам его объяснит Ваш врач, а вопрос записан."
+  - id: side_reply_2
+    text: "Лучший ответ на этот вопрос даст Ваш врач; вопрос записан."
+  - id: side_reply_3
+    text: "Я понимаю Ваш вопрос; врач обсудит его с Вами, а он уже записан."
+  - id: side_reply_wait
+    text: "О Вашей очереди Вам расскажут наши сотрудники; Ваш вопрос записан."
+  - id: side_return
+    text: "Теперь вернёмся к нашему вопросу."
+  - id: off_topic_redirect
+    text: "Мне приятно Вас слушать; теперь вернёмся к вопросам о Вашем здоровье."
+  - id: restate_ack
+    text: "Да, это записано; теперь я спрашиваю немного подробнее."
+  - id: why_safety
+    text: "Мы задаём этот вопрос, чтобы не упустить ничего важного."
+  - id: why_details
+    text: "Подробности Вашей жалобы помогают врачу лучше понять Ваше состояние."
+  - id: why_history
+    text: "Сведения о Вашем здоровье в прошлом важны, чтобы врач мог помочь Вам правильно и безопасно."
+  - id: why_medicines
+    text: "Знать, какие лекарства Вы принимаете, важно, чтобы врач мог безопасно Вам помочь."
+  - id: premise_confirm
+    text: "Раньше Вы сказали, что у Вас есть {label}; сейчас этого нет?"
+  - id: premise_confirm_headache
+    text: "Раньше Вы сказали, что у Вас болит голова; сейчас боли нет?"
+  - id: closing_question
+    text: "Есть ли у Вас вопрос, который Вы хотели бы задать врачу? Если есть, скажите, я запишу."

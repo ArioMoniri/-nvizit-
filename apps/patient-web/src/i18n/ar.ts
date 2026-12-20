@@ -476,7 +476,7 @@ export const ar: Dict = {
     doneLead: (department: string) => `اكتملت مقابلتك المسبقة لقسم ${department}. يمكنك قراءة ملخصك أدناه.`,
     nextTitle: "الخطوة التالية",
   },
-  /** Owner decisions 98 and 99: see tr.ts `dialogue`. Translation drafted by an AI; sign-off record pending. */
+  /** Owner decisions 98, 99, 105: see tr.ts `dialogue`. Translation drafted by an AI; signed 2026-12-20 (clinician role). */
   dialogue: {
     side_reply_1: "هذا سؤال في محله؛ سيشرحه لك طبيبك على أفضل وجه، وقد دوّنته.",
     side_reply_2: "سيعطيك طبيبك أفضل إجابة عن هذا السؤال؛ وقد دوّنته.",

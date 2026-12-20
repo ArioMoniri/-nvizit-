@@ -193,5 +193,18 @@ def test_the_patient_web_copy_mirrors_the_turkish_lines() -> None:
     block = tr[tr.index("  dialogue: {") : tr.index("  booth2: {")]
     found = dict(re.findall(r'^\s+(\w+): "([^"]+)",$', block, re.M))
     for phrase, text in d.LINES_TR.items():
+        if phrase.startswith("premise_confirm"):
+            continue  # put on screen by the api as the question's own text
         key = phrase.removeprefix("why_") if phrase.startswith("why_") else phrase
         assert found.get(key) == text, phrase
+
+
+def test_the_signed_phrase_record_holds_every_line() -> None:
+    """Owner decision 105: every dialogue line is signed in content/phrases with the same id and words."""
+    from onvizit_protocols.phrases import load_phrases
+
+    for language in ("tr", "en", "ar", "ru"):
+        found = {p.id: p for p in load_phrases(REPO / "content" / "phrases", language).phrases}
+        assert set(d.LINES_TR) <= set(found), language
+    turkish = {p.id: p.text for p in load_phrases(REPO / "content" / "phrases", "tr").phrases}
+    assert all(turkish[i] == t for i, t in d.LINES_TR.items())

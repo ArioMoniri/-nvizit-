@@ -196,6 +196,8 @@ export default function StageScreen({
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
       .map((m) => {
         const asks = !!m.question && m.text === state.question?.text_tr;
+        // Owner decision 105: the check of an earlier yes is Vela's question (voice only, never Vida).
+        if (asks && state.utterance?.source === "side") return { id: m.id, text: m.text, clip: null, question: true, source: "side", video: null };
         // Owner decisions 98, 99, 103: a side reply is Vela's, voice only (no lip-synced video, never Vida).
         if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", video: null };
         return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)) };

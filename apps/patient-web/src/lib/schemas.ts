@@ -314,6 +314,8 @@ export const Interpretation = z.object({
       /** ONVIZIT_SITE_ASK only: the words restate what was told ("dedim ya … başta"); the site's neutral label. */
       restated: z.boolean().catch(false).default(false),
       site_label: z.string().nullable().catch(null).default(null),
+      /** Owner decision 105: the denial contradicts the patient's own earlier yes: Vela's one check comes next. */
+      confirm: z.boolean().catch(false).default(false),
     })
     .nullable()
     .catch(null)
@@ -857,7 +859,8 @@ export type StoryView = z.infer<typeof StoryView>;
  */
 export const Utterance = z.object({
   id: z.string().optional(),
-  source: z.enum(["signed", "followup", "story"]).catch("signed"),
+  /** `side`: owner decisions 103-105, a line Vela says (off screen, never Vida): the check of an earlier yes. */
+  source: z.enum(["signed", "followup", "story", "side"]).catch("signed"),
   text: z.string().optional(),
   mascot: z.object({ state: z.string().optional(), video_url: z.string().nullable().optional() }).passthrough().nullable().optional().catch(null),
 });

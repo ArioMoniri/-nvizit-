@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import (
     audit,
+    closing_question,
     consent,
     eventstore,
     followups,
@@ -492,6 +493,7 @@ class PrevisitFlow:
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
             side_replies=await side_replies.records(svc, db, loaded),
+            patient_questions=await closing_question.records(svc, db, loaded),
             icd_suggestions=icd,
             identifiers=m.identifiers,
             selectors=m.selectors,

@@ -175,3 +175,67 @@ phrases:
     kind: confirm
     review: pending
     text_tr: "Anlattığınıza göre"
+  # Owner decisions 98, 99, 103-105 (signed 2026-12-20 by the clinician role, owner decision 105;
+  # content/phrases/SIGNOFF.md, docs/review/dialogue-lines-2026-12-20.md): the booth's replies to what is not
+  # an answer, said by Vela (off screen, never Vida). side_reply_* guide to the doctor or staff and never
+  # answer; why_* answer "why are you asking?" by section; premise_confirm (template: {label} is the item's
+  # signed label, first letter in lower case) asks once when a denial contradicts the patient's own earlier
+  # yes. Spoken on demand; the clip texts keep review: pending until their clips are rendered.
+  - id: side_reply_1
+    kind: acknowledgement
+    review: pending
+    text_tr: "Çok yerinde bir soru; bunu doktorunuz size en doğru şekilde anlatacak, ben notunu aldım."
+  - id: side_reply_2
+    kind: acknowledgement
+    review: pending
+    text_tr: "Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim."
+  - id: side_reply_3
+    kind: acknowledgement
+    review: pending
+    text_tr: "Sorunuzu anlıyorum, doktorunuz bunu sizinle konuşacak; ben not ettim."
+  - id: side_reply_wait
+    kind: acknowledgement
+    review: pending
+    text_tr: "Sıranızla ilgili bilgiyi görevli arkadaşlarımız verecek; ben sorunuzu not aldım."
+  - id: side_return
+    kind: transition
+    review: pending
+    text_tr: "Şimdi sorumuza dönelim."
+  - id: off_topic_redirect
+    kind: transition
+    review: pending
+    text_tr: "Sizi dinlemek güzel; şimdi sağlığınızla ilgili sorularımıza dönelim."
+  - id: restate_ack
+    kind: acknowledgement
+    review: pending
+    text_tr: "Evet, bunu not aldım; şimdi biraz daha ayrıntı soruyorum."
+  - id: why_safety
+    kind: clarify
+    review: pending
+    text_tr: "Bu soruyu, gözden kaçmaması gereken önemli bir durumu atlamamak için soruyoruz."
+  - id: why_details
+    kind: clarify
+    review: pending
+    text_tr: "Şikâyetinizin ayrıntıları, doktorunuzun durumunuzu daha iyi anlamasına yardım eder."
+  - id: why_history
+    kind: clarify
+    review: pending
+    text_tr: "Geçmiş sağlık bilgileriniz, doktorunuzun size doğru ve güvenli bakabilmesi için önemlidir."
+  - id: why_medicines
+    kind: clarify
+    review: pending
+    text_tr: "Kullandığınız ilaçları bilmek, doktorunuzun size güvenle bakabilmesi için önemlidir."
+  - id: premise_confirm
+    kind: confirm
+    template: true
+    text_tr: "Daha önce {label} olduğunu söylemiştiniz; şu an {label} yok mu?"
+  - id: premise_confirm_headache
+    kind: confirm
+    review: pending
+    text_tr: "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?"
+  # Owner decision 106 (signed 2026-12-20 by the clinician role; content/phrases/SIGNOFF.md): the closing question,
+  # pod only, before the story read-back; never read as a clinical answer, never red.
+  - id: closing_question
+    kind: transition
+    review: pending
+    text_tr: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."

@@ -172,7 +172,7 @@ export type ChatEvent =
   /** "Hayır" to a told-confirm question (pack revision 10, F7): the question itself is asked. */
   | { type: "confirmNo"; q: Question }
   /** The patient corrected the question's premise (api `premise_denied`): the apology, then the server decides. */
-  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null }
+  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null; confirm?: boolean }
   /** A tap on an option of the booth's "where" question with several answers. */
   | { type: "siteToggle"; key: string }
   /**
@@ -663,7 +663,10 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // site's neutral label (never the patient's words), then the same question again.
       const lines = e.restated
         ? [label ? e.copy.t.siteAsk.restateNoted.replace("{said}", lowerFirst(label, e.copy.lang)) : e.copy.t.siteAsk.restatePlain, e.copy.t.siteAsk.restateReturn]
-        : [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
+        : e.confirm
+          ? // Owner decision 105: the apology, then Vela's check of the earlier yes (the server's next question).
+            [p.correction_ack]
+          : [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
       const s = say(st, lines.join(" "));
       return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id, restated: !!e.restated } };
     }

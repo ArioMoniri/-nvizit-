@@ -480,7 +480,7 @@ export const ru: Dict = {
     doneLead: (department: string) => `Ваша предварительная беседа (${department}) завершена. Ниже Вы можете прочитать Вашу сводку.`,
     nextTitle: "Что дальше",
   },
-  /** Owner decisions 98 and 99: see tr.ts `dialogue`. Translation drafted by an AI; sign-off record pending. */
+  /** Owner decisions 98, 99, 105: see tr.ts `dialogue`. Translation drafted by an AI; signed 2026-12-20 (clinician role). */
   dialogue: {
     side_reply_1: "Это хороший вопрос; лучше всего Вам его объяснит Ваш врач, а вопрос записан.",
     side_reply_2: "Лучший ответ на этот вопрос даст Ваш врач; вопрос записан.",

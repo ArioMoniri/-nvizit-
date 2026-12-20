@@ -552,8 +552,8 @@ export const tr = {
     nextTitle: "Sıradaki adım",
   },
   /**
-   * Owner decisions 98 and 99 (2026-12-20): the booth's replies to what is not an answer. The wording was approved
-   * by the owner (clinician role, decision 99); the formal sign-off record is pending. Side
+   * Owner decisions 98, 99, 103-105 (2026-12-20): the booth's replies to what is not an answer, said by Vela.
+   * Signed by the clinician role (owner decision 105; content/phrases/SIGNOFF.md, same ids). Side
    * replies guide to the doctor (the queue: to the staff) and never answer; the Turkish texts are
    * `onvizit_protocols.dialogue.LINES_TR` (the pod's model varies them only within that intent).
    */

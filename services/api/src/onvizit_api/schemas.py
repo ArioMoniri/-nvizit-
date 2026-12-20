@@ -296,6 +296,9 @@ class InterpretPremise(BaseModel):
     # premise is denied; the booth acknowledges with the site's neutral label and asks the same question.
     restated: bool = False
     site_label: str | None = None
+    # Owner decision 105: the denial contradicts the patient's own earlier yes: posting it puts Vela's
+    # one check on screen ("Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?").
+    confirm: bool = False
 
 
 class InterpretSide(BaseModel):

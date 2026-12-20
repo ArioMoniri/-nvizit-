@@ -283,6 +283,7 @@ def content(
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
     side_replies: Sequence[Mapping[str, Any]] = (),
+    patient_questions: Sequence[Mapping[str, Any]] = (),
     icd_suggestions: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     facts: Iterable[Mapping[str, Any]] = (),
@@ -302,6 +303,9 @@ def content(
     rows = list(rows)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
+        # Owner decision 106: "Hastanın doktora soruları" first (the side questions asked during the
+        # interview and the answers to the closing question); present only when there are any.
+        **({"patient_questions": [dict(q) for q in patient_questions]} if patient_questions else {}),
         "red": {
             "value": bool(sources),
             "at": min((str(s["at"]) for s in sources), default=None),

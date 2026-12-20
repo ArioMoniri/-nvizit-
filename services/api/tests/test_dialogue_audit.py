@@ -42,9 +42,9 @@ CHEST = ("kardiyoloji", "göğsüm ağrıyor", {})
 #: ``restated``: the acknowledgement; ``answer:<label>``: read as an answer, checked as usual.
 CASES: list[tuple[tuple[str, str, dict[str, Any]], str, str, str]] = [
     # premise denial
-    # The patient answered "Başınız ağrıyor mu?" with "Evet" before: a confirmed answer is never overturned
-    # by loose words (engine.premise_skip_allowed), so the apology and the signed safety line come first.
-    (HEAD, "ha_duration", "başım ağrımıyor", "kept"),
+    # The patient answered "Başınız ağrıyor mu?" with "Evet" before (owner decision 105): Vela asks once
+    # to confirm; "Evet" there changes the earlier answer (audited), "Hayır" keeps it.
+    (HEAD, "ha_duration", "başım ağrımıyor", "confirm"),
     (HEAD, "ha_pressing_band", "başım ağrımıyor ki", "skip"),
     (HEAD0, "pain_frequency", "ağrım yok ki", "skip"),
     (BELLY, "pain_frequency", "karnım ağrımıyor ki", "skip"),
@@ -95,9 +95,14 @@ async def test_the_booth_answers_the_patient_and_moves_on(
         inference.calls.clear()
         body = await interpret(client, sid, item, reply)
         kind, _, detail = does.partition(":")
-        if kind in ("skip", "kept"):
+        if kind == "confirm":
+            assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
+            assert body["premise"]["confirm"] is True
+            await _confirm_check(app, client, sid, item)
+        elif kind in ("skip", "kept"):
             assert body["intent"] == "premise_denied" and body["candidates"] == []
             assert body["premise"]["skip"] is (kind == "skip")
+            assert not body["premise"].get("confirm")
             after = (await correct(client, sid, item, reply)).json()
             if kind == "skip":
                 # Never the same question again: the item is passed over as not applicable (never a "no").
@@ -142,4 +147,49 @@ async def test_the_booth_answers_the_patient_and_moves_on(
 def test_the_table_covers_every_kind_of_reply() -> None:
     kinds = [does.partition(":")[0] for *_, does in CASES]
     assert len(CASES) == 30
-    assert {"skip", "kept", "why", "side", "off", "restated", "answer"} <= set(kinds)
+    assert {"skip", "kept", "confirm", "why", "side", "off", "restated", "answer"} <= set(kinds)
+
+
+HEADACHE_CHECK = "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?"
+
+
+async def _check_on_screen(client, sid: str, item: str) -> dict[str, Any]:
+    state = (await correct(client, sid, item, "başım ağrımıyor")).json()
+    q = state["question"]
+    assert q["item_id"].startswith("pc-") and q["kind"] == "yes_no" and q["text_tr"] == HEADACHE_CHECK
+    assert state["utterance"]["speaker"] == "vela" and state["utterance"]["mascot"]["video_url"] is None
+    return q
+
+
+async def _confirm_check(app, client, sid: str, item: str) -> None:
+    """Owner decision 105: "Evet" (no pain now) replaces the earlier yes with an audited correction and the
+    headache's questions are left behind; the item is never recorded as a "no" (P9)."""
+    q = await _check_on_screen(client, sid, item)
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/answers",
+        json={"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "pc1"},
+    )
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert after["question"] is None or not after["question"]["item_id"].startswith(("pc-", "ha_"))
+    [edited] = [p for _, p in await events(app, sid, "summary_edited") if p["item_id"] == "headache_present"]
+    assert edited["value"] == "no" and edited["via"] == "premise_check"
+    assert not [p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] == item]
+
+
+async def test_no_to_the_check_keeps_the_earlier_yes_and_asks_the_item(app_and_inference, staff_headers) -> None:
+    app, _ = app_and_inference
+    dept, story, picks = HEAD
+    async with client_for(app) as client:
+        sid, _ = await to_item(client, staff_headers, dept, "ha_duration", story, picks)
+        q = await _check_on_screen(client, sid, "ha_duration")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": q["item_id"], "value": "no", "mode": "typed", "client_ts": "pc1"},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["question"]["item_id"] == "ha_duration"
+        assert not await events(app, sid, "summary_edited")
+        # Asked once: a second denial is the apology and the item again, never a second check.
+        state = (await correct(client, sid, "ha_duration", "başım ağrımıyor", ts="p2")).json()
+        assert state["question"]["item_id"] == "ha_duration"

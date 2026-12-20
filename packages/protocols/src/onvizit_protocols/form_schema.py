@@ -225,6 +225,22 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # Owner decision 106: the patient's questions for the doctor, first in the block; present only when
+        # the patient asked any (a side question during the interview, or the closing question's answer).
+        "patient_questions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["at", "source", "text"],
+                "additionalProperties": False,
+                "properties": {
+                    "source": {"enum": ["side", "closing"]},
+                    "text": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
         # Owner decisions 98, 99: present only when the patient asked a side question or went off topic.
         "side_replies": {
             "type": "array",
