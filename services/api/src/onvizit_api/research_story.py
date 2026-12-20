@@ -1,17 +1,17 @@
 """The pod's research read-aloud (RB-37, docs/contracts/onprem-v1.md section 4.3): the patient's own story,
-read aloud sentence by sentence on the story screen and kept, voice-transformed, beside its sentence.
+read aloud sentence by sentence on the story screen and kept, in the patient's own voice, beside its sentence.
 
 - The booth records each sentence as 16 kHz mono 16-bit WAV and holds the takes in memory. Only after the
   patient joins the research does it post them, with the withdrawal code it was just shown: research must
   be on (``research.enabled``) and the session's research consent current.
-- The raw take is never stored. The pod's own inference lane transforms the voice (inference
-  ``voice/local.py``; nothing leaves the pod) and only its answer is written.
+- The take is kept as recorded: the owner holds the pod's security and permissions, so no voice disguise
+  runs there (owner decision 96; :func:`onvizit_api.research.research_voice`). Nothing leaves the pod.
 - Files: ``research/YYYY/MM/DD/<research id>/chunks/NNN.wav`` and ``NNN.txt`` (the sentence, through the
   anonymiser with the row's identifiers). The date is the record's; the research id is random. No path or
   file names the session, the TC, the appointment or the code, and the pre-visit row's ``research_refs``
   stays empty: the withdrawal code is the only way back, as for the rest of the record (research.py).
 - The keys go into the record's row before the job runs, so a withdrawal before it ends removes what it
-  writes; a failed transform frees the sentence for another take.
+  writes; a failed store frees the sentence for another take.
 - Retention: :func:`retention_round` (the api's loop on the pod) deletes records older than
   ``research.retention_days`` with every file they name, then any dated folder older than that.
 """
@@ -142,10 +142,10 @@ async def _release(services: Any, job: ChunkJob) -> None:
 
 
 async def process_chunk(services: Any, job: ChunkJob) -> None:
-    """After the upload is answered: the voice transform on the pod, then the two files."""
+    """After the upload is answered: the take (:func:`research.research_voice`), then the two files."""
     wav_key, txt_key = job.keys
     try:
-        out, reason = await services.inference.anonymise_voice(job.audio, WAV, answer_type=WAV)
+        out, _, reason = await research.research_voice(services, job.audio, WAV, answer_type=WAV)
         if out is None:
             await _release(services, job)
             RESEARCH_STORY_CHUNKS.labels(outcome="omitted_audio").inc()
@@ -156,7 +156,7 @@ async def process_chunk(services: Any, job: ChunkJob) -> None:
         async with services.sessionmaker() as db, db.begin():
             row = await db.get(ResearchRecord, job.research_id, with_for_update=True)
             if row is None or consent.RESEARCH not in await consent.current_scopes(db, job.session_id):
-                for key in job.keys:  # withdrawn while the voice was transformed: nothing of it stays
+                for key in job.keys:  # withdrawn while the take was stored: nothing of it stays
                     await services.storage.delete(key)
                 if row is not None:
                     row.object_keys = [k for k in row.object_keys if k not in job.keys]

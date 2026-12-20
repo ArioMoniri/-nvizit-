@@ -427,7 +427,7 @@ it was just shown, then drops it; when they decline, the takes are dropped unsen
 takes of the old one.
 
 `POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
-`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the voice is transformed after the answer.
+`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the take is stored after the answer.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -440,13 +440,19 @@ takes of the old one.
 | `422` | `chunk_unknown` | The story has no sentence `n`. |
 | `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
 
-**The voice transform stays on the pod.** The api sends the take to the inference service's research voice lane
-(`/internal/voice/anonymise`), which in the on-prem profile is local (`ONVIZIT_VOICE_ANONYMISE_BACKEND=local`, the
-default there): a pitch and formant shift of `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (default −4), WAV in, WAV out, no
-outbound call. The raw take is never stored. A failed transform keeps nothing and frees the sentence.
+**The original voice is kept, on the pod.** No voice disguise runs on the pod: the owner holds its security and
+permissions (owner decision 96), so the api stores the take exactly as the booth recorded it and calls no voice
+lane; nothing leaves the pod. A take that cannot be stored keeps nothing and frees the sentence.
+
+**Intake speech in the record.** The raw speech the booth uploads during the interview
+(`/recordings/intake`, WebM or Ogg) is copied into the research record in that same format when the patient joins:
+`research/<research id>/audio/NNN.webm` (or `.ogg`), listed in `record.json` `audio`, with
+`anonymisation.voice = "original"`; the temporary intake copy is deleted in every case, as in the cloud. The
+read-aloud passage, if any, is kept the same way (`research/<research id>/passage/audio.webm`). The cloud keeps
+converting every voice through ElevenLabs and stores MP3 only.
 
 **Where it is kept.** On the pod's own store, in a folder dated by the record's day and named by its random
-research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the transformed voice) and `NNN.txt` (the
+research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the patient's own voice) and `NNN.txt` (the
 sentence, through the anonymiser with the row's identifiers). No path or file holds a session id, TC, name,
 appointment id, red value or code. The record's row (`research_records`) lists the files; the withdrawal code is
 the only way from a person to it (`POST /api/v1/research/withdraw` deletes every file).
@@ -457,8 +463,16 @@ name, then any dated folder older than that: when the api starts and every 6 hou
 **Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
 records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
 `offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
-`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
-(`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
+`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`).
+`POST /admin/v1/research/download` (owner decision 55) takes `{"research_ids": [...]}` (1–500) or
+`{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (both days inclusive), never both, and answers one
+`application/zip` (`Cache-Control: no-store`): every file of each selected record under
+`YYYY/MM/DD/<research id>/…` (chunk audio and sentence texts, `record.json`, intake audio, passage) and a
+`manifest.json` (`schema` `onvizit.research_batch.v1`; per record its id, date, language, `files` and any
+`missing`). `422 invalid_filter` for a bad selection, `422 too_many_records` past 500, `422 batch_too_large`
+past 2 GiB, `404 not_found` when nothing matches. Opening a record (`research.chunks_viewed`), playing a chunk
+(`research.chunk_played`) and each batch download (`research.batch_downloaded`, with the research ids, record
+count and bytes) are audited. Metric:
 `onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
 
 ## 5 Appointment lookup

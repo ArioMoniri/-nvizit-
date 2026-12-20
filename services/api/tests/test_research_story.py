@@ -1,8 +1,8 @@
 """RB-37: the pod's research read-aloud of the patient's own story, one chunk per sentence.
 
 The booth records each sentence as 16 kHz mono WAV, holds the takes until the patient joins the research,
-then posts them with the withdrawal code. The api has the voice transformed on the pod and keeps each chunk
-beside its sentence in a dated folder named by the random research id alone. Identities are generated at
+then posts them with the withdrawal code. The api keeps each take in the patient's own voice (owner decision
+96: no voice disguise on the pod, no call to any voice lane) beside its sentence in a dated folder named by the random research id alone. Identities are generated at
 run time; no identity number is written here.
 """
 
@@ -107,7 +107,9 @@ def _gen() -> IdentityGenerator:
     return IdentityGenerator(seed=3701)
 
 
-async def test_each_sentence_is_kept_transformed_beside_its_text_in_a_dated_folder(pod_factory, tmp_path):
+async def test_each_sentence_is_kept_in_the_own_voice_beside_its_text_in_a_dated_folder(
+    pod_factory, tmp_path
+):
     one = case(_gen(), "dahiliye", age=44, sex="F")
     pod = pod_factory(one)
     await research_on(pod)
@@ -121,15 +123,15 @@ async def test_each_sentence_is_kept_transformed_beside_its_text_in_a_dated_fold
     for s in sentences[:2]:
         r = await chunk(pod, sid, code, story["story_sha256"], s["n"])
         assert r.status_code == 202 and r.json() == {"accepted": True}, r.text
-    # The transform ran on the pod's own lane, with the booth's WAV.
-    assert [c for c, _ in pod.inference.voice_audio] == ["audio/wav", "audio/wav"]
+    # No voice lane was called: the pod keeps the take as the booth recorded it.
+    assert pod.inference.voice_audio == []
     folder = f"research/{day:%Y/%m/%d}/{rid}/chunks"
     chunks = [f"{folder}/{n:03d}.{ext}" for n in (1, 2) for ext in ("txt", "wav")]
     assert files(tmp_path) == sorted([*chunks, f"research/{rid}/record.json"])
     storage = pod.services.storage
     assert (await storage.get(f"{folder}/001.txt")).decode() == sentences[0]["text"]
     stored = await storage.get(f"{folder}/001.wav")
-    assert stored.startswith(b"RIFF") and stored != wav()  # the transformed voice, never the booth's take
+    assert stored == wav()  # the booth's own take
     # Nothing names the visit: no session id, no TC, no appointment, no code, in a path or a file.
     appointment = one.appointments[0].appointment_id
     for path in chunks:
@@ -184,18 +186,25 @@ async def test_chunks_are_refused_without_research_or_its_consent(pod_factory, t
     assert files(tmp_path) == []
 
 
-async def test_a_failed_transform_keeps_nothing_and_frees_the_sentence(pod_factory, tmp_path):
+async def test_a_failed_store_keeps_nothing_and_frees_the_sentence(pod_factory, tmp_path):
     one = case(_gen(), "dahiliye", age=39, sex="F")
     pod = pod_factory(one)
     await research_on(pod)
     sid, story = await to_research(pod, one.person.tc)
     code = await join(pod, sid)
     sha, n = story["story_sha256"], story["sentences"][0]["n"]
-    pod.inference.voice_status = 502
-    pod.inference.voice_code = "voice_anonymiser_failed"
+    storage = pod.services.storage
+    real_put = storage.put
+
+    async def broken(key: str, data: bytes, content_type: str) -> None:
+        if "/chunks/" in key:
+            raise OSError("disk")
+        await real_put(key, data, content_type)
+
+    storage.put = broken
     assert (await chunk(pod, sid, code, sha, n)).status_code == 202
     assert not [f for f in files(tmp_path) if "/chunks/" in f]
-    pod.inference.voice_status = 200
+    storage.put = real_put
     assert (await chunk(pod, sid, code, sha, n)).status_code == 202
     assert len([f for f in files(tmp_path) if "/chunks/" in f]) == 2
 
@@ -284,3 +293,106 @@ async def test_the_operator_lists_reads_and_plays_research_chunks(app_factory, t
     viewer, _ = await _session(app, clock, secret, "kayit-r")
     async with aclosing(viewer):
         assert (await viewer.get("/admin/v1/research")).status_code == 403
+
+
+async def test_the_intake_audio_is_kept_in_the_record_as_the_booth_sent_it(pod_factory, tmp_path):
+    """The raw intake speech is in the research record again on the pod: the booth's own WebM, no call."""
+    one = case(_gen(), "dahiliye", age=47, sex="M")
+    pod = pod_factory(one)
+    await research_on(pod)
+    found = await pod.lookup(one.person.tc)
+    sid = (await pod.session(found["lookup_id"])).json()["session_id"]
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/consent",
+        json={
+            "terms_version": "kvkk-2026-01",
+            "scopes": SCOPES,
+            "text_sha256": dict.fromkeys(SCOPES, TEXT_HASH),
+            "research_interest": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    speech = b"\x1a\x45\xdf\xa3 booth webm opus"
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/recordings/intake",
+        content=speech,
+        headers={"Content-Type": "audio/webm;codecs=opus"},
+    )
+    assert r.status_code == 201, r.text
+    state = await pod.drive(sid, await pod.narrate(sid))
+    story = (await pod.story(sid)).json()
+    assert (await pod.decide(sid, story["story_sha256"])).json()["screen"] == "research"
+    await join(pod, sid)
+    (row,) = await pod.fetch("SELECT * FROM research_records")
+    rid = row["research_id"]
+    storage = pod.services.storage
+    record = json.loads(await storage.get(f"research/{rid}/record.json"))
+    assert record["audio"] == [f"research/{rid}/audio/001.webm"]
+    assert record["anonymisation"]["voice"] == "original"
+    assert await storage.get(f"research/{rid}/audio/001.webm") == speech
+    assert pod.inference.voice_audio == []
+    assert not [f for f in files(tmp_path) if f.startswith("intake/")]
+    assert state is not None
+
+
+async def test_the_operator_downloads_selected_records_as_one_zip(app_factory, tmp_path, raw_dsn):
+    import zipfile
+
+    from tests.test_local_auth import ORIGIN, _rows
+
+    app, clock = _onprem_app(app_factory)
+    day = dt.date.today() - dt.timedelta(days=3)
+    first = await _record(app, day, 2)
+    second = await _record(app, day - dt.timedelta(days=1))
+    await _record(app, day - dt.timedelta(days=30))
+    c, h, _ = await _operator(app, clock)
+    async with aclosing(c):
+        r = await c.post("/admin/v1/research/download", json={"research_ids": [str(first)]}, headers=h)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"] == "application/zip" and r.headers["cache-control"] == "no-store"
+        zf = zipfile.ZipFile(io.BytesIO(r.content))
+        folder = f"{day:%Y/%m/%d}/{first}/chunks"
+        assert sorted(zf.namelist()) == sorted(
+            ["manifest.json", *(f"{folder}/{n:03d}.{e}" for n in (1, 2) for e in ("txt", "wav"))]
+        )
+        assert zf.read(f"{folder}/001.txt").decode() == "Bir cümle."
+        manifest = json.loads(zf.read("manifest.json"))
+        assert manifest["schema"] == "onvizit.research_batch.v1"
+        assert [m["research_id"] for m in manifest["records"]] == [str(first)]
+        # A date range takes every record of those days.
+        r = await c.post(
+            "/admin/v1/research/download",
+            json={"from": (day - dt.timedelta(days=1)).isoformat(), "to": day.isoformat()},
+            headers=h,
+        )
+        ids = [
+            m["research_id"]
+            for m in json.loads(zipfile.ZipFile(io.BytesIO(r.content)).read("manifest.json"))["records"]
+        ]
+        assert ids == [str(second), str(first)]
+        for bad in (
+            {},
+            {"research_ids": []},
+            {"research_ids": ["x"]},
+            {"from": "2026-02-01", "to": "2026-01-01"},
+            {"research_ids": [str(first)], "from": "2026-01-01"},
+        ):
+            assert (await c.post("/admin/v1/research/download", json=bad, headers=h)).status_code == 422, bad
+        r = await c.post("/admin/v1/research/download", json={"research_ids": [str(uuid.uuid4())]}, headers=h)
+        assert r.status_code == 404
+        one_time = (await _add(c, h, "kayit-z", "records_viewer")).json()["one_time_password"]
+    rows = await _rows(
+        raw_dsn, "SELECT action, details FROM audit_log WHERE action = 'research.batch_downloaded'"
+    )
+    assert len(rows) == 2
+    details = rows[0]["details"] if isinstance(rows[0]["details"], dict) else json.loads(rows[0]["details"])
+    assert details["research_ids"] == [str(first)] and details["records"] == 1
+    secret = await _first_login(app, clock, "kayit-z", one_time)
+    viewer, csrf = await _session(app, clock, secret, "kayit-z")
+    async with aclosing(viewer):
+        r = await viewer.post(
+            "/admin/v1/research/download",
+            json={"research_ids": [str(first)]},
+            headers={"Origin": ORIGIN, "X-CSRF": csrf},
+        )
+        assert r.status_code == 403

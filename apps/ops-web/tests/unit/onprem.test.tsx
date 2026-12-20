@@ -771,11 +771,39 @@ describe("PodResearchScreen", () => {
     search = "";
     renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST) });
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Araştırma kimliği", "Tarih", "Dil", "Cümle", "Silinme tarihi"]);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Toplu indirme", "Araştırma kimliği", "Tarih", "Dil", "Cümle", "Silinme tarihi"]);
     const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells).toEqual(["0193d2c4", "2026-12-18", "tr", "2", "2036-12-16"]);
+    expect(cells).toEqual(["", "0193d2c4", "2026-12-18", "tr", "2", "2036-12-16"]);
     expect(screen.getByRole("link", { name: "Aç 0193d2c4" }).getAttribute("href")).toBe(`/arastirma/?id=${RID}`);
     expect(screen.getByText(/Saklama süresi: 3650 gün/)).toBeTruthy();
+  });
+
+  it("downloads the ticked records, or a date range, as one zip", async () => {
+    search = "";
+    const zip = () => new Response("PK", { status: 200, headers: { "Content-Type": "application/zip" } });
+    const created: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (created.push(b), "blob:z");
+        static override revokeObjectURL = () => undefined;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const calls = renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST), "POST /research/download": () => zip() });
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const selected = screen.getByRole("button", { name: "Seçilenleri indir (0)" }) as HTMLButtonElement;
+    expect(selected.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "0193d2c4 kaydını seç" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seçilenleri indir (1)" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("Bitiş"), { target: { value: "2026-12-18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tarih aralığını indir" }));
+    await waitFor(() => expect(created).toHaveLength(2));
+    expect(calls.filter((c) => c.key === "POST /research/download").map((c) => c.body)).toEqual([{ research_ids: [RID] }, { from: "2026-12-01", to: "2026-12-18" }]);
+    expect(click).toHaveBeenCalledTimes(2);
+    click.mockRestore();
   });
 
   it("opens one record and fetches a chunk's audio only when asked", async () => {

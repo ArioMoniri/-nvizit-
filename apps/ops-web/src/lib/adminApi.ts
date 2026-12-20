@@ -175,9 +175,12 @@ export async function adminRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE",
   return body;
 }
 
-/** One `GET /admin/v1<path>` whose answer is a file (a research chunk's audio): resolves with its bytes. */
-async function adminBlob(path: string, signal?: AbortSignal): Promise<Blob> {
-  const r = await send("GET", path, { signal });
+/** One call to `/admin/v1<path>` whose answer is a file (a chunk's audio; with `body`, a POST such as the
+ * research batch zip): resolves with its bytes. */
+async function adminBlob(path: string, signal?: AbortSignal, body?: unknown): Promise<Blob> {
+  const method = body === undefined ? "GET" : "POST";
+  if (method === "POST" && !csrfToken) await adminApi.session();
+  const r = await send(method, path, { signal, body });
   if (r.status === 401) {
     const err = await toError(r);
     csrfToken = null;
@@ -284,6 +287,8 @@ export type PrevisitStatus = "empty" | "in_progress" | "filled";
 export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
 export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
 /** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
+/** `POST /research/download`: the records by id, or every record made between two days (both inclusive). */
+export type ResearchSelection = { research_ids: string[] } | { from: string; to: string };
 export type ResearchDetail = { research_id: string; created_at: string; language: string; delete_after: string | null; chunks: Array<{ n: number; text: string | null; audio: boolean }> };
 
 /** One row of `GET /previsit`: no content, identity only as the TC's last two digits and the initials. */
@@ -406,8 +411,10 @@ export const adminApi = {
   research: {
     list: (offset = 0, signal?: AbortSignal) => adminRequest<ResearchList>("GET", `/research${offset ? `?offset=${offset}` : ""}`, { signal }),
     open: (researchId: string, signal?: AbortSignal) => adminRequest<ResearchDetail>("GET", `/research/${id(researchId)}`, { signal }),
-    /** The voice-transformed audio of one chunk (16 kHz mono WAV). */
+    /** The audio of one chunk (16 kHz mono WAV, the patient's own voice on the pod). */
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
+    /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
+    download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
   },
 
   settings: {
