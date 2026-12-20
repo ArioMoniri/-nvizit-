@@ -45,6 +45,8 @@ from .understand import has_kin, yes_no_reply
 
 VERSION = "context-questions.v1"
 FRAMES_SCHEMA = "onvizit.context-question-frames/1"
+#: The signed frames file in content/phrases.
+FRAMES_FILE = "context_questions_tr.yaml"
 MEDICINE, MENTION, CONDITION = "medicine_still_used", "followup_on_mention", "past_condition_relation"
 KINDS = (MEDICINE, MENTION, CONDITION)
 MODES = ("off", "medicines_only", "all")
@@ -203,6 +205,11 @@ _QUESTION_KEYS: Mapping[str, tuple[str, ...]] = {
 }
 _RECORD_GROUPS = ("medicine", "condition", "mention", "relation", "open_medicines", "open_conditions")
 VOICES = ("doctor", "patient")
+
+
+def has_slots(text: str) -> bool:
+    """Whether a frame has a slot filled per session (``{name}``, ``{span}``): such a line is never a clip."""
+    return _PLACEHOLDER.search(text) is not None
 
 
 def _fill(template: str, values: Mapping[str, str]) -> str:

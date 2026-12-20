@@ -1,7 +1,9 @@
 """Clip build: pre-render every scripted Turkish text to an mp3 clip and record it in the manifest.
 
-Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts) plus the
-fixed booth phrases in content/phrases/ui_phrases_tr.yaml and any ``--phrases`` files. Each text is
+Sources: every ``text_tr`` string in content/packs/** (questions, options, help, RED scripts), the
+fixed booth phrases in content/phrases/ui_phrases_tr.yaml and any ``--phrases`` files, and the signed,
+active overlay lines (RB-22 opening and follow prompts, RB-47 parent and child wordings, RB-46 fixed
+context-question lines; ``onvizit_protocols.overlay_texts``). Each text is
 normalised with ``onvizit_protocols.to_spoken_tr`` and keyed by sha256 of the normalised text (P11, P12).
 ``--languages en,ar,ru`` adds the translations (content/packs/i18n/<lang>/ and
 content/phrases/ui_phrases_<lang>.yaml), normalised with ``to_spoken(text, lang)`` and keyed by
@@ -44,7 +46,9 @@ from typing import Any
 
 import httpx
 import yaml
+from onvizit_protocols import PackRegistry
 from onvizit_protocols.dialogue import VELA_PHRASES
+from onvizit_protocols.overlay_texts import signed_overlay_texts
 from onvizit_protocols.phrases import load_phrases, phrases_dir_for
 
 from onvizit_inference.config import Settings, load_settings
@@ -98,12 +102,17 @@ def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
 
 
 def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, list[str]]:
-    """text_tr → list of source locations."""
+    """text_tr → list of source locations: the packs, the phrase files and, with content/overlays beside
+    the packs, the signed and active overlay lines (``overlay:<file>.<key>``, see
+    ``onvizit_protocols.overlay_texts``) read through the engine's own loaders and sign-off gates."""
     out: dict[str, list[str]] = {}
     files = sorted([*packs_dir.rglob("*.yaml"), *packs_dir.rglob("*.yml")]) if packs_dir.is_dir() else []
     for path in [*files, *phrase_files]:
         for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
             _walk_text_tr(doc, path.name, out)
+    if (packs_dir.parent / "overlays").is_dir():
+        for text, sources in signed_overlay_texts(PackRegistry.load(packs_dir)).items():
+            out.setdefault(text, []).extend(sources)
     return out
 
 

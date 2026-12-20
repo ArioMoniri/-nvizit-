@@ -507,3 +507,123 @@ async def test_velas_lines_are_never_the_hosts_cloud_clips(tmp_path):
         FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
     )
     assert f"{sha[:12]}: a line of Vela's has another speaker's clip" in found
+
+
+def _content_copy(tmp_path: Path) -> Path:
+    """content/packs, content/overlays and content/phrases copied, so a test can unsign an overlay."""
+    import shutil
+
+    root = clipbuild.repo_root() / "content"
+    for name in ("packs", "overlays", "phrases"):
+        shutil.copytree(root / name, tmp_path / "content" / name)
+    return tmp_path / "content" / "packs"
+
+
+def test_the_signed_overlays_are_collected_as_vivas_clips():
+    """Owner decision 103: the RB-22 opening and follow prompts and the RB-47 parent and child wordings are
+    the host's signed lines, so the clip build renders them with the pack texts (else the booth says them
+    as Vela). They are read through the engine's own loaders and gates, keyed exactly as the engine keys
+    the opening question."""
+    from onvizit_protocols import PackRegistry, dialogue
+    from onvizit_protocols.open_prompts import FOLLOW_PROMPTS_FILE, OPEN_PROMPTS_FILE
+
+    root = clipbuild.repo_root()
+    packs = root / "content" / "packs"
+    texts = clipbuild.collect_texts(packs, [clipbuild.UI_PHRASES])
+    registry = PackRegistry.load(packs)
+    opening = registry.open_prompts.prompts
+    assert len(opening) == 25
+    spoken = clipbuild.resolve_spoken()
+    for code, text in opening.items():
+        assert f"overlay:open_prompts.{code}" in texts[text]
+        engine_key = registry.localized(code, "tr").clips["item:chief_complaint:text"].sha256
+        assert clip_key(" ".join(spoken(text).split())) == engine_key
+    assert OPEN_PROMPTS_FILE and FOLLOW_PROMPTS_FILE
+    follows = {f.prompt_tr for fs in registry.open_prompts.follow.values() for f in fs}
+    assert len(follows) == 2 and follows <= set(texts)
+    assert "overlay:open_prompts_follow.dahiliye.2" in texts[sorted(follows)[0]] + texts[sorted(follows)[1]]
+    assert "overlay:answerer.age_years.child" in texts["Kaç yaşındasın?"]
+    assert registry.answerer_wordings.parent and set(registry.answerer_wordings.parent.values()) <= set(texts)
+    vela = {dialogue.LINES_TR[p] for p in dialogue.VELA_PHRASES}
+    assert not vela & set(texts)
+
+
+def test_unsigned_overlays_are_never_collected(tmp_path):
+    """A draft, an edited signed file or a switched-off follow list gives no clip: the engine would not
+    say those words either."""
+    packs = _content_copy(tmp_path)
+    overlays = packs.parent / "overlays"
+    signed = clipbuild.collect_texts(packs, [])
+    assert any(s.startswith("overlay:") for sources in signed.values() for s in sources)
+    path = overlays / "open_prompts_tr.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("Sizi bugün", "Sizi bugun", 1), encoding="utf-8")
+    path = overlays / "open_prompts_follow_tr.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("enabled: true", "enabled: false"), encoding="utf-8"
+    )
+    path = overlays / "answerer_wording_tr.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('"Kaç yaşındasın?"', '"Sen kaç yaşındasın?"'),
+        encoding="utf-8",
+    )
+    texts = clipbuild.collect_texts(packs, [])
+    sources = [s for ss in texts.values() for s in ss if s.startswith("overlay:")]
+    assert not [s for s in sources if s.startswith(("overlay:open_prompts", "overlay:answerer.age_years"))]
+    assert "Sen kaç yaşındasın?" not in texts and "Kaç yaşındasın?" not in texts
+    # The other signed child wordings keep their sign-off (each entry is hashed on its own).
+    assert any(s.startswith("overlay:answerer.") for s in sources)
+
+
+def test_signed_context_question_frames_without_slots_are_collected(tmp_path):
+    """RB-46: only a signed frames file, and only its lines with no slot filled per session."""
+    packs = _content_copy(tmp_path)
+    draft = (
+        Path(__file__).resolve().parents[3]
+        / "packages/protocols/tests/fixtures/context_questions_tr.draft.yaml"
+    )
+    target = packs.parent / "phrases" / "context_questions_tr.yaml"
+    target.write_text(draft.read_text(encoding="utf-8"), encoding="utf-8")
+    assert not any(
+        s.startswith("overlay:context_questions")
+        for ss in clipbuild.collect_texts(packs, []).values()
+        for s in ss
+    )
+    target.write_text(
+        draft.read_text(encoding="utf-8").replace("status: draft", "status: signed"), encoding="utf-8"
+    )
+    texts = clipbuild.collect_texts(packs, [])
+    framed = {s: t for t, ss in texts.items() for s in ss if s.startswith("overlay:context_questions")}
+    assert set(framed) == {
+        "overlay:context_questions.relation",
+        "overlay:context_questions.open_medicines",
+        "overlay:context_questions.open_conditions",
+        "overlay:context_questions.why",
+    }
+    assert not any("{" in t for t in framed.values())
+
+
+async def test_verify_manifest_fails_on_a_signed_overlay_line_without_a_clip(tmp_path):
+    """A signed overlay line with no clip fails the gate like a pack line."""
+    packs = _content_copy(tmp_path)
+    texts = clipbuild.collect_texts(packs, [clipbuild.UI_PHRASES])
+    entry = {
+        "voice_id": "v",
+        "model_id": "m",
+        "speaker": "viva",
+        "provider": "cloud",
+        "bytes": 1,
+        "audio_sha256": "0" * 64,
+        "master": None,
+    }
+    manifest: dict[str, dict] = {}
+    for text, sources in texts.items():
+        if not all(s.startswith("overlay:") for s in sources):
+            sha = clip_key(" ".join(spoken_double(text).split()))
+            manifest[sha] = {**entry, "object_key": f"{sha}.mp3"}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    problems = await verify_manifest.verify(
+        packs, tmp_path / "manifest.json", [], spoken_double, voice_id="v", model_id="m"
+    )
+    missing = [p for p in problems if "no clip" in p]
+    assert missing and all(p.startswith("overlay:") for p in missing)
+    assert any(p.startswith("overlay:open_prompts.dahiliye") for p in missing)
