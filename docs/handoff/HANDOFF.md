@@ -6,12 +6,13 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- `claude/integration-4` (agent): merging `claude/auto-bundle`, `claude/media-quality`, `claude/last-features`
-  (RB-22 follow prompts signed and on, decision 111; RB-40 eval runner) onto main; renumbering the second 0018;
-  setting `ONVIZIT_MEDIA_BOOTH_LINES_DIR`; Higgsfield `sync_so` settings and probe (decision 112). Then one PR.
+- The integration-4 PR: `claude/auto-bundle` + `claude/media-quality` + `claude/last-features` (RB-22 follow
+  prompts signed and on, decision 111; RB-40 `onvizitctl eval`) + the booth-lines folder for stale lip-sync +
+  Higgsfield `sync_so` settings and probe (decision 112). Migrations 0018 (media quality) and 0019 (eval runs).
+  API tests load the follow prompts off except tests marked `follow_prompts_on`. All gates passed locally.
 
 **Remaining, in order**
-1. Merge the integration-4 PR; deploy main to the cloud pod.
+1. Merge the integration-4 PR (`scripts/ops/trymerge.sh <n>`); deploy main to the cloud pod.
 2. Voices (dry run first): the 25 opening prompts (3,830 characters), the two follow prompts (257), the paediatric
    wordings (2,145), the RB-46 frames.
 3. Simulator round 25 (pod mode); fix and repeat.
