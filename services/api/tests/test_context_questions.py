@@ -317,14 +317,14 @@ async def test_nothing_is_asked_while_red_or_before_the_departments_own_question
 async def test_the_colleague_asks_through_the_hand_over_device(sm, pod, raw_dsn):
     session_id = await planned(sm, pod, raw_dsn)
     q = (await nxt(sm, pod, session_id))["question"]
-    assert q["speaker"] == "colleague" and q["origin"] == "previous_context" and q["skippable"] is True
+    assert q["speaker"] == "vela" and q["origin"] == "previous_context" and q["skippable"] is True
     assert q["colleague"] == {"mode": "voice_only", "name": "Vida"}
     assert (
-        q["handover"]["text"] == "Meslektaşımın size bir sorusu var." and q["handover"]["speaker"] == "host"
+        q["handover"]["text"] == "Meslektaşımın size bir sorusu var." and q["handover"]["speaker"] == "viva"
     )
     assert q["return"]["text"] == "Teşekkürler, not aldım. Devam edelim."
     u = q["utterance"]
-    assert u["source"] == "followup" and u["speaker"] == "colleague" and u["origin"] == "previous_context"
+    assert u["source"] == "followup" and u["speaker"] == "vela" and u["origin"] == "previous_context"
     assert u["text"] == "ramipril kullanmaya devam ediyor musunuz?"
     assert u["audio"] == {"kind": "live", "url": f"/api/v1/sessions/{session_id}/tts"}
     assert u["mascot"] == {"state": "checking_notes", "video_url": None} and q["choices"] == [
@@ -336,8 +336,8 @@ async def test_the_colleague_asks_through_the_hand_over_device(sm, pod, raw_dsn)
     assert (await nxt(sm, pod, session_id))["question"]["id"] == "cq-1"
     await setting(sm, colleague__mode="off")
     q = (await nxt(sm, pod, session_id))["question"]
-    assert q["speaker"] == "host" and q["handover"] is None and q["return"] is None
-    assert q["utterance"]["speaker"] == "host"
+    assert q["speaker"] == "vela" and q["handover"] is None and q["return"] is None
+    assert q["utterance"]["speaker"] == "vela"
 
 
 async def test_the_count_ceiling_and_the_time_budget_end_the_questions(sm, pod, raw_dsn):
@@ -572,7 +572,7 @@ async def test_over_http_the_gate_follows_the_interview_and_the_colleague_asks_a
             state, answered = r.json(), answered + 1
         assert answered >= 3 and state["screen"] in ("question", "confirm", "summary")
         q = out["question"]
-        assert q["id"] == "cq-1" and q["speaker"] == "colleague" and q["utterance"]["source"] == "followup"
+        assert q["id"] == "cq-1" and q["speaker"] == "vela" and q["utterance"]["source"] == "followup"
         r = await client.post(f"{base}/cq-1", json={"action": "answer", "choice": "yes"})
         assert r.status_code == 200 and r.json()["state"] == "confirmed"
         assert (await client.post(f"{base}/cq-1", json={"action": "skip"})).status_code == 409

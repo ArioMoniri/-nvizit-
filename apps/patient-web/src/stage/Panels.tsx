@@ -186,10 +186,10 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
 }
 
 /**
- * The history: every answer in order, grouped by section; the question small (with the colleague's name
- * when he asked), the answer in the patient's words with a pencil. A tap reopens the question.
+ * The history: every answer in order, grouped by section; the question small (with the name of who asked it
+ * from off screen, the colleague or Vela), the answer in the patient's words with a pencil. A tap reopens it.
  */
-export function HistoryBody({ turns, colleague, busy, onEdit, onClose }: { turns: readonly HistoryTurn[]; colleague: string; busy: boolean; onEdit: (id: number) => void; onClose: () => void }) {
+export function HistoryBody({ turns, busy, onEdit, onClose }: { turns: readonly HistoryTurn[]; busy: boolean; onEdit: (id: number) => void; onClose: () => void }) {
   const { t } = useI18n();
   const h = t.stage.history;
   return (
@@ -203,7 +203,7 @@ export function HistoryBody({ turns, colleague, busy, onEdit, onClose }: { turns
           <div key={turn.id}>
             {head}
             <div className="sg-turn" data-turn={turn.itemId ?? undefined}>
-              <p className="sg-hq">{turn.byColleague && colleague ? h.asked(colleague, turn.question) : turn.question}</p>
+              <p className="sg-hq">{turn.askedBy ? h.asked(turn.askedBy, turn.question) : turn.question}</p>
               <button type="button" className={turn.corrected ? "sg-it is-new" : "sg-it"} style={{ "--i": n } as CSSProperties} disabled={!can} onClick={can ? () => onEdit(turn.id) : undefined}>
                 <span className="c">
                   {turn.corrected && turn.previous ? (

@@ -160,6 +160,8 @@ class InferenceDouble:
     voice_audio: list[tuple[str, bytes]] = field(default_factory=list)
     # POST /tts: every text the API sent for speech (the booth's "Dinle" read-back).
     tts_requests: list[dict[str, Any]] = field(default_factory=list)
+    # Owner decision 103: the speakers whose voice cannot be reached right now (``viva``: the cloud voice).
+    tts_down: set[str] = field(default_factory=set)
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
@@ -233,6 +235,8 @@ class InferenceDouble:
         if path == "/tts":
             self.headers.append(dict(request.headers))
             self.tts_requests.append(body)
+            if body.get("speaker", "viva") in self.tts_down:
+                return httpx.Response(503, json={"error": {"code": "voice_unavailable"}})
             sha = hashlib.sha256(body["text_tr"].encode()).hexdigest()
             return httpx.Response(200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"})
         if path == "/internal/gpu/activity":

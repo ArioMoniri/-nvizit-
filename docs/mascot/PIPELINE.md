@@ -59,6 +59,15 @@ Only fixed signed lines: pack questions, clarify templates, RED scripts and fixe
 questions phrased at run time, the patient story, anything from a session. A generator receives a silent
 speaking plate and an approved audio clip, never text.
 
+## Vela: the off-screen voice (owner decisions 103, 104)
+
+Only Viva's own cloud clips are lip-synced, and a video plays only with the clip it was made from (hash match).
+A line the API gives to Vela (`speaker: vela`: no clip of Viva's cloud voice, a model-phrased line, a clip
+rendered on the pod) is never animated: Viva goes to the listening / note-taking pose turned toward the
+off-screen voice (the `lookaway` / `hold` clips), the stage shows the caption chip "Vela soruyor" with the
+audio-wave icon, and the text bubble is attributed to Vela. Vida keeps her own handling (`colleague.mode`).
+Child mode is the same.
+
 ## Fallback ladder
 
 `fallback_ladder(has_video, has_audio, calm)` returns the rungs to try in order:

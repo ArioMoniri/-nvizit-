@@ -58,6 +58,8 @@ export const ar: Dict = {
       correction_still_ask: "ومع ذلك، أرجو أن تجيب عن هذا السؤال حفاظًا على سلامتك.",
       red_core_bridge: "إلى أن يصل الموظف سأطرح عليكم بضعة أسئلة قصيرة. إجاباتكم تساعد على تقديم المساعدة لكم بسرعة أكبر. يمكنكم التوقف إن لم ترغبوا في المتابعة.",
       red_core_bridge_proxy: "إلى أن يصل الموظف سأطرح عليكم بضعة أسئلة قصيرة عن المريض. إجاباتكم تساعد على تقديم المساعدة للمريض بسرعة أكبر. يمكنكم التوقف إن لم ترغبوا في المتابعة.",
+      // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
+      offscreen_asks: "{name} تسأل",
       confirm_absent_ending: "لا، هل هذا صحيح؟",
       confirm_present_ending: "نعم، هل هذا صحيح؟",
     },

@@ -87,6 +87,8 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
     voice = Voice.from_settings(settings)
     assert manifest[sha] == {
         "object_key": f"{sha}.mp3",
+        "speaker": "viva",
+        "provider": "cloud",
         "voice_id": "NNn9dv8zq2kUo7d3JSGG",
         "model_id": "eleven_v4",
         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
@@ -139,6 +141,8 @@ async def test_verify_manifest_stale_settings_warn_unless_strict(tmp_path, capsy
     sha = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))
     entry = {
         "object_key": f"{sha}.mp3",
+        "speaker": "viva",
+        "provider": "cloud",
         "voice_id": "NNn9dv8zq2kUo7d3JSGG",
         "model_id": "eleven_multilingual_v2",
         "bytes": 3,
@@ -189,6 +193,8 @@ def test_verify_manifest_cli_strict_settings(tmp_path):
         sha = clip_key(spoken_double(text))
         manifest[sha] = {
             "object_key": f"{sha}.mp3",
+            "speaker": "viva",
+            "provider": "cloud",
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
             "settings_sha": "0" * 16,
@@ -424,3 +430,46 @@ def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
     assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
     assert ("en", "How old is the patient?") in localized
+
+
+async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):
+    """Owner decision 103: a cloud-voiced character never has an on-prem clip, Vela never a cloud one,
+    each character has one voice and no two share one."""
+    sha = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))
+    viva = {
+        "object_key": f"{sha}.mp3",
+        "speaker": "viva",
+        "provider": "cloud",
+        "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+        "model_id": "eleven_v4",
+        "settings_sha": "f" * 16,
+        "bytes": 3,
+        "audio_sha256": "b" * 64,
+    }
+    other = "c" * 64
+    path = tmp_path / "m.json"
+
+    async def check(entries):
+        path.write_text(json.dumps(entries))
+        return await verify_manifest.verify(
+            FIXTURES / "packs",
+            path,
+            [],
+            spoken_double,
+            voice_id="NNn9dv8zq2kUo7d3JSGG",
+            model_id="eleven_v4",
+            allow_missing=True,
+        )
+
+    assert await check({sha: viva}) == []
+    vela = {"object_key": f"{other}.mp3", "speaker": "vela", "provider": "on_prem", "fingerprint": "n" * 16}
+    assert await check({sha: viva, other: vela | {"bytes": 3, "audio_sha256": "b" * 64}}) == []
+    as_on_prem = await check({sha: viva | {"provider": "on_prem"}})
+    assert any("viva_clip_not_cloud" in p for p in as_on_prem)
+    vela_cloud = await check({other: vela | {"provider": "cloud", "bytes": 3, "audio_sha256": "b" * 64}})
+    assert any("vela_clip_not_on_prem" in p for p in vela_cloud)
+    unknown = await check({sha: {k: v for k, v in viva.items() if k != "speaker"}})
+    assert any("unknown_speaker" in p for p in unknown)
+    vida = viva | {"object_key": f"{other}.mp3", "speaker": "vida"}
+    shared = await check({sha: viva, other: vida})
+    assert any("viva and vida share voice" in p for p in shared)

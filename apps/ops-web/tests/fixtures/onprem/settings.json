@@ -587,6 +587,17 @@
       "type": "boolean"
     },
     {
+      "applied_by": "booth",
+      "bounds": "1–40 chars, one line",
+      "default": "Vela",
+      "editable": true,
+      "key": "vela.name",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
       "applied_by": "api",
       "bounds": "one of `fake`, `http`",
       "default": "fake",
@@ -1658,6 +1669,12 @@
         "chat"
       ]
     },
+    "vela.name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "pattern": "^[^{}<>\\r\\n]*$",
+      "type": "string"
+    },
     "voice.barge_in": {
       "type": "boolean"
     },
@@ -1785,6 +1802,7 @@
     "tts.voice": "default",
     "tts.wire": "contract",
     "ui.mode": "stage",
+    "vela.name": "Vela",
     "voice.barge_in": true,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,

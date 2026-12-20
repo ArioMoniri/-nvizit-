@@ -175,10 +175,12 @@ from onvizit_api import (
     site_localise,
     staff_view,
     static_speech,
+    voice_identity,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
 from onvizit_api.anonymise import anonymise
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
+from onvizit_api.catalogue import shipped_clips
 from onvizit_api.chain import lock_chain
 from onvizit_api.container import Services
 from onvizit_api.engine_adapter import (
@@ -2051,7 +2053,8 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept) | child["question"]
+            "question": self.render_question(question, language, dept, voice_identity.pin_of(self, loaded))
+            | child["question"]
             if question
             else None,
             "red": red,
@@ -2121,9 +2124,18 @@ class BoothService:
         return collected
 
     def render_question(
-        self, q: dict[str, Any], language: str = "tr", department: str | None = None
+        self, q: dict[str, Any], language: str = "tr", department: str | None = None, pin: Any = None
     ) -> dict[str, Any]:
-        """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language."""
+        """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language.
+        ``speaker`` (owner decision 103): Viva with her own cloud clip, else Vela (``clip_url`` is then
+        Vela's clip made with her pinned voice, or null and the line is spoken live)."""
+        spoken, clip = voice_identity.line(
+            self,
+            pin or voice_identity.build_pin(self),
+            q.get("clip_sha256"),
+            language,
+            clip_url=q.get("clip_url"),
+        )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
         # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
         recall = recall_for(q.get("item_id"), department, language)
@@ -2141,8 +2153,9 @@ class BoothService:
             "allow_skip": bool(q.get("allow_skip", False)),
             "allow_unknown": bool(q.get("allow_unknown", True)),
             "tier": q.get("tier"),
-            "clip_url": q.get("clip_url") or self.clip_url_for(q.get("clip_sha256"), language),
+            "clip_url": clip,
             "clip_sha256": q.get("clip_sha256"),
+            "speaker": spoken.speaker,
             "group_id": q.get("group_id"),
             "min": q.get("min"),
             "max": q.get("max"),
@@ -2297,6 +2310,8 @@ class BoothService:
                 "identity_ref": str(identity_ref),
                 "staff_sub": staff_sub,
                 "department_booked": booked_department,
+                # Owner decision 103: each character's voice, fixed for the whole session.
+                voice_identity.PINNED: voice_identity.build_pin(self).payload(),
             },
         )
         loaded = Loaded(session_id, [event], self.replay([event]))
@@ -6157,13 +6172,34 @@ class BoothService:
             return static_speech.norm(text), language
         raise consent_required(consent.AI_CROSS_BORDER)
 
-    async def speak(self, text: str, language: str) -> dict[str, str]:
-        url = await self.s.inference.tts(text, language)
-        if url is None:
-            raise SafeError(
-                "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
-            )
-        return {"clip_url": url}
+    async def speak(
+        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str
+    ) -> dict[str, str]:
+        """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
+        the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
+        speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
+        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays."""
+        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        decided = pin.resolve("viva", None)
+        if self.s.settings.clips_manifest or self.s.catalogue is not None:
+            try:
+                sha = clip_sha256(normalise_clip_text(text, language), language)
+            except (ValueError, KeyError):
+                sha = None
+            if sha is not None and (
+                sha in shipped_clips(self.s.settings.clips_manifest)
+                or (self.s.catalogue is not None and sha in self.s.catalogue.voice_assets)
+            ):
+                decided, url = voice_identity.line(self, pin, sha, language, clip_url=clip_url(sha))
+                if url is not None:
+                    return {"clip_url": url, "speaker": decided.speaker}
+        for speaker in dict.fromkeys((decided.speaker, "vela")):
+            url = await self.s.inference.tts(text, language, speaker)
+            if url is not None:
+                return {"clip_url": url, "speaker": speaker}
+        raise SafeError(
+            "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
+        )
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None

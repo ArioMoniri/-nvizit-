@@ -74,8 +74,9 @@
     },
     "speaker": {
       "enum": [
-        "host",
-        "colleague"
+        "viva",
+        "vida",
+        "vela"
       ]
     },
     "origin": {

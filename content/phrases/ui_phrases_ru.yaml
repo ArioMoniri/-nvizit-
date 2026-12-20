@@ -1,12 +1,12 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
 # 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md; red_core_bridge and confirm_*_ending:
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
-# pack revision 22) on the instruction of the
+# pack revision 22; offscreen_asks: 2026-12-20, owner decision 103, by role clinician) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ru
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "9ffef2d765a3a9fb5b9e838f5fd729d53bba30cc44d948c99ae1628eb4c8b647"
+source_sha256: "106f332f49508584ba7b4c761d04fa2669a9c717968e4145443d89b870c156df"
 phrases:
   - id: greeting
     text: "Здравствуйте, добро пожаловать."
@@ -91,3 +91,5 @@ phrases:
     text: "По Вашим словам, {label}: нет. Это верно?"
   - id: told_confirm_absent_opening
     text: "По Вашим словам"
+  - id: offscreen_asks
+    text: "{name} спрашивает"

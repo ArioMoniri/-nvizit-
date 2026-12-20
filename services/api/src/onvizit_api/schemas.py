@@ -602,9 +602,11 @@ class SpeechBody(BaseModel):
 
 
 class SpeechClip(BaseModel):
-    """``POST /sessions/{id}/summary/tts``: where the booth fetches the spoken read-back."""
+    """``POST /sessions/{id}/summary/tts`` and ``/tts``: where the booth fetches the line, and who speaks
+    it (owner decisions 103, 104): ``viva`` (her own cloud voice) or ``vela`` (off screen, on-prem voice)."""
 
     clip_url: str
+    speaker: Literal["viva", "vida", "vela"] = "viva"
 
 
 class SessionCreated(BaseModel):

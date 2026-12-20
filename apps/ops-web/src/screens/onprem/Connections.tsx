@@ -405,7 +405,12 @@ export function AccessLinksScreen() {
 
 // --- media banner ------------------------------------------------------------------------------------------
 
-/** Shown on every page while any question line lacks a lip-synced video (owner decision 93). */
+/**
+ * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
+ * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
+ * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
+ * by Viva without lip-sync (owner decision 103).
+ */
 export function MediaBanner() {
   const [missing, setMissing] = useState<MissingVideos | null>(null);
   useEffect(() => {
@@ -415,14 +420,36 @@ export function MediaBanner() {
       .catch(() => undefined); // the banner is a reminder; the Sorular page shows the details
     return () => ctrl.abort();
   }, []);
-  if (!missing || missing.total === 0) return null;
+  const lines = missing ? (missing.lines ?? missing.total) : 0;
+  if (!missing || lines === 0) return null;
+  const voice = missing.voice;
+  const left = missing.balance?.voice_characters ?? null;
+  const credits = missing.balance?.video_credits ?? null;
+  const short = missing.affordable?.voice === false || missing.affordable?.video === false;
   return (
-    <div className="onp-warning" role="note" aria-label="Eksik videolar">
+    <div className="onp-warning" role="note" aria-label="Eksik ses ve videolar">
       <p>
-        Videolar eksik: {fmtNumber(missing.total)} satır (yaklaşık {fmtNumber(missing.credits, { digits: 2 })} kredi).{" "}
-        <a className="onp-link" href="/sorular/">
-          Sorular sayfasında “Kalanları tamamla”
-        </a>
+        Ses/video eksik: {fmtNumber(lines)} satır — kredi olduğunda tamamlayın.{" "}
+        {voice?.lines ? (
+          <>
+            ElevenLabs: {fmtNumber(voice.characters)} karakter{left !== null ? ` (kalan ${fmtNumber(left)} karakter)` : ""}.{" "}
+          </>
+        ) : null}
+        {missing.total ? (
+          <>
+            Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
+          </>
+        ) : null}
+        Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
+        {short ? (
+          <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
+            Kalanları tamamla
+          </span>
+        ) : (
+          <a className="onp-link" href="/sorular/">
+            Kalanları tamamla
+          </a>
+        )}
       </p>
     </div>
   );

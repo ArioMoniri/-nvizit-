@@ -585,13 +585,15 @@ class InferenceClient:
         INFERENCE_CALLS.labels(lane="voice_anonymise", outcome=f"http_{resp.status_code // 100}xx").inc()
         return None, reason
 
-    async def tts(self, text: str, language: str) -> str | None:
+    async def tts(self, text: str, language: str, speaker: str = "viva") -> str | None:
         """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
-        service is unavailable. Only the text and the language are sent, never the session id."""
+        service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
+        on-prem voice only), the speaker are sent, never the session id."""
+        body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
         try:
             resp = await self._client.post(
                 f"{self.base_url}/tts",
-                json={"text_tr": text, "language": language},
+                json=body,
                 headers=self._headers(),
                 timeout=self.lane_timeout_ms / 1000 * 4,
             )
@@ -607,6 +609,17 @@ class InferenceClient:
         return None
 
     # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
+    async def voice_subscription(self) -> dict[str, Any] | None:
+        """The cloud voice provider's character usage and limit (counts only); None when not known."""
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/voice/subscription", headers=self._headers(), timeout=5.0
+            )
+        except httpx.HTTPError:
+            return None
+        body = _json_or_none(resp)
+        return body if resp.status_code == 200 and isinstance(body, dict) else None
+
     async def media_providers(self) -> dict[str, Any] | None:
         """Which voice and video providers are connected, by presence only; None when unreachable."""
         try:

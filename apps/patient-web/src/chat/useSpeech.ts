@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
+import type { Speaker } from "@/lib/schemas";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { SpeechQueue, type SpeechItem } from "./speech";
@@ -19,6 +20,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
   const clips = useRef(new Map<string, Promise<string | null>>());
+  /** Who the api said speaks each text spoken live (owner decision 103): Viva, or Vela off screen. */
+  const [voices, setVoices] = useState<ReadonlyMap<string, Speaker>>(new Map());
   const langRef = useRef(lang);
   const enabledRef = useRef(enabled);
   const holdRef = useRef(hold);
@@ -41,7 +44,11 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     const hit = clips.current.get(text);
     if (hit) return hit;
     const p = api.tts(text, langRef.current, signal).then(
-      (r) => r.clip_url,
+      (r) => {
+        const who = r.speaker ?? "viva";
+        setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
+        return r.clip_url;
+      },
       () => {
         if (signal?.aborted) clips.current.delete(text);
         return null;
@@ -143,7 +150,10 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     return Math.min(1, a.currentTime / a.duration);
   }, []);
 
-  return { say, replay, stop, speaking, level, progress };
+  /** Who speaks a text spoken live, once the api has answered; undefined until then. */
+  const speakerOf = useCallback((text: string): Speaker | undefined => voices.get(text), [voices]);
+
+  return { say, replay, stop, speaking, level, progress, speakerOf };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };

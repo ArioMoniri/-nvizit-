@@ -12,11 +12,13 @@ already-rendered keys are skipped, the character total is printed first, ``--dry
 and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--max-chars``).
 
 Manifest (content/clips/manifest.json):
-``{sha256: {object_key, voice_id, model_id, voice_settings, settings_sha, bytes, audio_sha256}}``;
-object_key is relative to the store prefix. ``settings_sha`` is the voice fingerprint (voice, model,
-output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``): an entry with another
-fingerprint is stale and is re-rendered, so changed voice settings never reuse old audio. The key stays
-sha256(normalised text) (P11).
+``{sha256: {object_key, speaker, provider, voice_id, model_id, voice_settings, settings_sha, bytes,
+audio_sha256}}``; object_key is relative to the store prefix. ``speaker``/``provider`` are the clip's
+provenance (owner decision 103, ``onvizit_protocols.voices``): every text this build renders is a line of
+the host, so its clips are Viva's (``viva``) in her cloud voice (``cloud``). ``settings_sha`` is the voice
+fingerprint (voice, model, output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``):
+an entry with another fingerprint is stale and is re-rendered, so changed voice settings never reuse old
+audio. The key stays sha256(normalised text) (P11).
 
     python -m onvizit_inference.clipbuild --dry-run
     python -m onvizit_inference.clipbuild --yes
@@ -218,6 +220,9 @@ async def render(
         manifest[item.sha] = {
             # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
             "object_key": object_key("", item.sha),
+            # Owner decision 103: the build renders the host's lines in her cloud voice.
+            "speaker": "viva",
+            "provider": "cloud",
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
             "voice_settings": voice.request_settings,

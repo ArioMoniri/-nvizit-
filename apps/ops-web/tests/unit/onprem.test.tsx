@@ -1157,11 +1157,33 @@ describe("connections (RB-38)", () => {
     expect(screen.getByText("google-chrome --kiosk https://127.0.0.2:8443")).toBeTruthy();
   });
 
-  it("reminds on every page while videos are missing", async () => {
+  it("reminds on every page while videos are missing (an api without the voice count)", async () => {
     renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 12, credits_per_line: 18.48, credits: 221.76, departments: [{ department: "kardiyoloji", missing: 12 }] }) });
-    const note = await screen.findByRole("note", { name: "Eksik videolar" });
-    expect(note.textContent).toMatch(/Videolar eksik: 12 satır/);
-    expect(within(note).getByRole("link").getAttribute("href")).toBe("/sorular/");
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Ses\/video eksik: 12 satır — kredi olduğunda tamamlayın/);
+    expect(within(note).getByRole("link", { name: "Kalanları tamamla" }).getAttribute("href")).toBe("/sorular/");
+  });
+
+  it("counts missing voices with the quote and the balance, and greys the button out when the balance is short (owner decision 106)", async () => {
+    const missing = {
+      total: 12,
+      credits_per_line: 18.48,
+      credits: 221.76,
+      lines: 20,
+      voice: { lines: 9, characters: 640, booth_lines: 3 },
+      balance: { voice_characters: 100, video_credits: null },
+      affordable: { voice: false, video: null },
+      departments: [{ department: "kardiyoloji", missing: 12, voice_missing: 6 }],
+    };
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json(missing) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Ses\/video eksik: 20 satır — kredi olduğunda tamamlayın/);
+    expect(note.textContent).toMatch(/ElevenLabs: 640 karakter/);
+    expect(note.textContent).toMatch(/kalan 100 karakter/);
+    expect(note.textContent).toMatch(/lip-sync: 221,76 kredi/);
+    expect(note.textContent).toMatch(/Vela/);
+    expect(within(note).queryByRole("link", { name: "Kalanları tamamla" })).toBeNull();
+    expect(within(note).getByText("Kalanları tamamla").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("saves a prompt draft, activates it and rolls back to the shipped version", async () => {

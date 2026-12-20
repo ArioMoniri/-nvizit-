@@ -1,0 +1,192 @@
+"""Who speaks a line, and with which voice (owner decision 103).
+
+Three characters speak in the booth. Viva (the host, on screen) and Vida (her colleague) speak only clips
+made with their own cloud voices; Viva's lip-sync videos are made from her clips. Vela is a third
+character, off screen and never animated, voiced by the on-prem text-to-speech: every line that has no
+clip of the intended character's cloud voice is hers (the cloud voice provider is not connected or cannot
+be reached, a line the model phrased live, a new wording rendered on the pod). An on-prem voice never
+speaks as Viva or Vida.
+
+The voice of each character is pinned when a session starts (:class:`Pin`: provider and voice
+fingerprint). Within the session a character's voice never changes: a clip made with other voice settings
+is not that character's, and a line whose cloud voice is lost mid-session goes to Vela.
+
+Every stored clip records its provenance: ``speaker``, ``provider`` and the voice (``voice_id`` and
+``settings_sha`` in the clip manifest, ``provider`` and ``fingerprint`` on a catalogue asset). This module
+holds no I/O; the clip build, the manifest gate and the API use it alike.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+Speaker = Literal["viva", "vida", "vela"]
+Provider = Literal["cloud", "on_prem"]
+
+SPEAKERS: tuple[Speaker, ...] = ("viva", "vida", "vela")
+PROVIDERS: tuple[Provider, ...] = ("cloud", "on_prem")
+#: The characters with a cloud voice, and the one voiced on the pod.
+CLOUD_SPEAKERS: frozenset[str] = frozenset({"viva", "vida"})
+OFFSCREEN: Speaker = "vela"
+#: The default name of each character (Viva's and Vida's are the booth's settings; Vela's too).
+NAMES: Mapping[str, str] = {"viva": "Viva", "vida": "Vida", "vela": "Vela"}
+_ROLES: Mapping[str, Speaker] = {"host": "viva", "colleague": "vida"}
+
+
+def provider_of(speaker: str) -> Provider:
+    if speaker not in SPEAKERS:
+        raise ValueError(f"unknown speaker {speaker!r}")
+    return "cloud" if speaker in CLOUD_SPEAKERS else "on_prem"
+
+
+def speaker_for_role(role: str) -> Speaker:
+    """The character of a line role: the host's lines are Viva's, the colleague's are Vida's."""
+    try:
+        return _ROLES[role]
+    except KeyError:
+        raise ValueError(f"unknown role {role!r}") from None
+
+
+def _fingerprint(entry: Mapping[str, Any]) -> str:
+    return str(entry.get("settings_sha") or entry.get("fingerprint") or "")
+
+
+def entry_problems(entry: Mapping[str, Any]) -> list[str]:
+    """What is wrong with one clip's provenance (closed codes)."""
+    speaker, provider = entry.get("speaker"), entry.get("provider")
+    if speaker not in SPEAKERS:
+        return ["unknown_speaker"]
+    if provider not in PROVIDERS:
+        return ["unknown_provider"]
+    if provider != provider_of(str(speaker)):
+        return [f"{speaker}_clip_not_{provider_of(str(speaker))}"]
+    # A cloud clip names its voice id (its settings fingerprint may predate pinned settings); an on-prem
+    # clip names the fingerprint of the voice that made it.
+    if not (entry.get("voice_id") if provider == "cloud" else _fingerprint(entry)):
+        return ["no_voice_fingerprint"]
+    return []
+
+
+def manifest_problems(manifest: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Across a whole manifest: each cloud character has one voice, and no two characters share one."""
+    by_speaker: dict[str, set[str]] = {}
+    for entry in manifest.values():
+        if (
+            entry.get("provider") == "cloud"
+            and entry.get("speaker") in CLOUD_SPEAKERS
+            and entry.get("voice_id")
+        ):
+            by_speaker.setdefault(str(entry["speaker"]), set()).add(str(entry["voice_id"]))
+    problems = [f"{s} has {len(ids)} cloud voices" for s, ids in sorted(by_speaker.items()) if len(ids) > 1]
+    for first in SPEAKERS:
+        for second in SPEAKERS[SPEAKERS.index(first) + 1 :]:
+            for shared in sorted(by_speaker.get(first, set()) & by_speaker.get(second, set())):
+                problems.append(f"{first} and {second} share voice {shared}")
+    return problems
+
+
+@dataclass(frozen=True)
+class Provenance:
+    """Who a stored clip speaks as, the provider that made it and its voice fingerprint."""
+
+    speaker: Speaker
+    provider: Provider
+    fingerprint: str
+
+    @classmethod
+    def of_entry(cls, entry: Mapping[str, Any]) -> Provenance:
+        """A clip manifest entry. An entry from before provenance was recorded is a cloud clip of the
+        host's voice: every clip the build rendered until then was."""
+        speaker = entry.get("speaker") if entry.get("speaker") in SPEAKERS else "viva"
+        provider = entry.get("provider") if entry.get("provider") in PROVIDERS else provider_of(str(speaker))
+        return cls(speaker, provider, _fingerprint(entry))  # type: ignore[arg-type]
+
+    @classmethod
+    def of_asset(cls, provider: str, fingerprint: str) -> Provenance:
+        """A catalogue asset: a question wording, the host's line; rendered on the pod it is Vela's."""
+        if provider == "cloud":
+            return cls("viva", "cloud", fingerprint)
+        return cls("vela", "on_prem", fingerprint)
+
+
+@dataclass(frozen=True)
+class Voice:
+    provider: Provider
+    fingerprint: str
+    voice_id: str = ""
+
+
+@dataclass(frozen=True)
+class Line:
+    """Who says a line, and whether its stored clip may be played (else it is spoken live)."""
+
+    speaker: Speaker
+    clip: bool
+
+
+@dataclass(frozen=True)
+class Pin:
+    """Each character's voice for one session, fixed at its start. ``None``: no voice of that character
+    exists (her lines go to Vela). ``live``: who speaks the lines that have no clip: Viva where live
+    speech is her own cloud voice (the cloud profile), Vela on the pod."""
+
+    viva: Voice | None
+    vida: Voice | None
+    vela: Voice
+    live: Speaker
+
+    def voice(self, speaker: str) -> Voice | None:
+        return {"viva": self.viva, "vida": self.vida, "vela": self.vela}.get(speaker)
+
+    def owns(self, clip: Provenance) -> bool:
+        """The clip was made with its character's pinned voice."""
+        pinned = self.voice(clip.speaker)
+        return (
+            pinned is not None
+            and pinned.provider == clip.provider
+            and bool(clip.fingerprint)
+            and clip.fingerprint == pinned.fingerprint
+        )
+
+    def resolve(self, intended: str, clip: Provenance | None, *, model_phrased: bool = False) -> Line:
+        """The single rule. The intended character's own clip: hers. Otherwise Vela: with her clip when
+        it was made with her pinned voice, else live. A line with no clip at all is the live speaker's,
+        except a line the model phrased and a line of a character with no live voice, which are Vela's."""
+        if (
+            clip is not None
+            and clip.speaker == intended
+            and clip.speaker in CLOUD_SPEAKERS
+            and self.owns(clip)
+        ):
+            return Line(clip.speaker, True)
+        if clip is not None and clip.speaker == OFFSCREEN and self.owns(clip):
+            return Line(OFFSCREEN, True)
+        if clip is None and not model_phrased and intended == self.live:
+            return Line(self.live, False)
+        return Line(OFFSCREEN, False)
+
+    def payload(self) -> dict[str, Any]:
+        def one(v: Voice | None) -> dict[str, str] | None:
+            return (
+                None
+                if v is None
+                else {"provider": v.provider, "fingerprint": v.fingerprint, "voice_id": v.voice_id}
+            )
+
+        return {"viva": one(self.viva), "vida": one(self.vida), "vela": one(self.vela), "live": self.live}
+
+    @classmethod
+    def from_payload(cls, raw: Any) -> Pin | None:
+        def one(v: Any) -> Voice | None:
+            if not isinstance(v, Mapping) or v.get("provider") not in PROVIDERS:
+                return None
+            return Voice(v["provider"], str(v.get("fingerprint") or ""), str(v.get("voice_id") or ""))
+
+        if not isinstance(raw, Mapping) or raw.get("live") not in SPEAKERS:
+            return None
+        vela = one(raw.get("vela"))
+        if vela is None:
+            return None
+        return cls(one(raw.get("viva")), one(raw.get("vida")), vela, raw["live"])

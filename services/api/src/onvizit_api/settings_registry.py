@@ -602,6 +602,18 @@ _SPECS = (
         BOOTH,
         {"type": "boolean", "default": True},
     ),
+    # Owner decisions 103, 104: the off-screen character who says every line that has no clip of the host's
+    # cloud voice. Her voice is the on-prem text-to-speech of "Settings › Text to speech" (`tts.url`,
+    # `tts.voice`); the name is what the booth's caption shows ("Vela soruyor").
+    _spec(
+        "vela.name",
+        "string",
+        "1–40 chars, one line",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vela"},
+    ),
     _spec(
         "appointments.adapter",
         "enum",
@@ -1280,6 +1292,8 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
             "return_line": values["colleague.return_line"].replace(COLLEAGUE_PLACEHOLDER, name),
         },
         "voice": group("voice"),
+        # Owner decisions 103, 104: the off-screen character's name for the caption.
+        "vela": group("vela"),
         "mascot": group("mascot"),
         "pen_sound": group("pen_sound"),
         "ui": group("ui"),

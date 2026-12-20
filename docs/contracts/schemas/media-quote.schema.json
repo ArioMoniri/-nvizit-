@@ -14,7 +14,8 @@
     "within_cap",
     "confirm_token",
     "expires_at",
-    "credits"
+    "credits",
+    "vela_lines"
   ],
   "properties": {
     "kind": {
@@ -95,6 +96,29 @@
         "null"
       ],
       "minimum": 0
+    },
+    "vela_lines": {
+      "description": "Owner decisions 103, 104: the quoted lines that are Vela's while the cloud voice stays off (keys only, the first 50).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "keys"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keys": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          }
+        }
+      }
     }
   }
 }

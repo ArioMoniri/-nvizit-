@@ -6,6 +6,14 @@ import { z } from "./zod";
 /** A clip address from the api (`/api/v1/clips/…`), resolved under the runtime API base (static build). */
 const ClipUrl = z.string().transform(apiUrl);
 
+/**
+ * Who says a line (owner decisions 103, 104): Viva (the host, on screen) and Vida (her colleague) only in
+ * their own cloud voices; Vela, off screen and never animated, in the on-prem voice. Unknown values are Vela's:
+ * a voice the booth cannot place is never given to Viva's face.
+ */
+export const Speaker = z.enum(["viva", "vida", "vela"]).catch("vela");
+export type Speaker = z.infer<typeof Speaker>;
+
 export const Department = z.object({
   code: z.string(),
   /** Turkish name: staff screens and the fallback for patients. */
@@ -62,6 +70,8 @@ export const Question = z.object({
   clip_url: ClipUrl.nullable().optional().default(null),
   /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
   clip_sha256: z.string().nullable().optional(),
+  /** Who asks it (owner decisions 103, 104): `viva` with her own clip or live cloud voice, `vela` off screen. */
+  speaker: Speaker.optional(),
   /** Language of the patient texts (the session language). */
   language: z.string().optional(),
   group_id: z.string().nullable().optional().default(null),
@@ -764,7 +774,8 @@ export const SttMessage = z.object({
 });
 export type SttMessage = z.infer<typeof SttMessage>;
 
-export const TtsResponse = z.object({ clip_url: ClipUrl });
+/** A spoken line and who speaks it (owner decision 103); an answer without `speaker` is Viva's own voice. */
+export const TtsResponse = z.object({ clip_url: ClipUrl, speaker: Speaker.optional() });
 
 export const ApiErrorBody = z.object({
   error: z.object({
@@ -833,12 +844,14 @@ export const StoryView = z.object({
 export type StoryView = z.infer<typeof StoryView>;
 
 /**
- * The line the host speaks, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a
- * question the model phrased live: the colleague asks it. Absent on an api that does not send it.
+ * The line spoken now, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a question
+ * the model phrased live: Vela asks it, off screen (`speaker`, owner decisions 103, 104). Absent on an api
+ * that does not send it.
  */
 export const Utterance = z.object({
   id: z.string().optional(),
   source: z.enum(["signed", "followup", "story"]).catch("signed"),
+  speaker: Speaker.optional(),
   text: z.string().optional(),
   mascot: z.object({ state: z.string().optional(), video_url: z.string().nullable().optional() }).passthrough().nullable().optional().catch(null),
 });
