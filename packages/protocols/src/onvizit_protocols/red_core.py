@@ -24,6 +24,7 @@ from typing import Any
 
 __all__ = [
     "RED_CORE_AFTER_FOLLOW_UP_SLOTS",
+    "RED_CORE_CLOSING_BEYOND_MAX",
     "RED_CORE_CLOSING_ITEM",
     "RED_CORE_DEPARTMENT_SLOTS",
     "RED_CORE_END_REASONS",
@@ -114,15 +115,22 @@ _THINNER = "on_blood_thinner"
 #: drops it); an answered one is kept.
 RED_CORE_ONLY_ITEMS: frozenset[str] = frozenset({"red_core_anything_else"})
 #: Pack revision 20 (sign-off item 6): the open closing question, the core's last slot as approved: asked
-#: once after the other slots are done, inside :data:`RED_CORE_MAX_QUESTIONS` like every core question (a
-#: core that used its six questions on the slots does not ask it; a seventh question was not approved),
-#: never once the core ended early (:data:`RED_CORE_END_REASONS`). Kept out of ``slots``: the API names it in
+#: once after the other slots are done, never once the core ended early (:data:`RED_CORE_END_REASONS`).
+#: Pack revision 21 (owner decision 64, 2026-12-19): it is always asked last and may be a seventh question:
+#: the clinical slots stay at most :data:`RED_CORE_MAX_QUESTIONS` (six) and the closing question follows
+#: them, also when they used all six (``red_core_started.closing_beyond_max``, written by the API; a
+#: revision-20 log has none and keeps its closing question inside the six). Kept out of ``slots``: the
+#: API names it in
 #: ``red_core_started.closing_item`` (:func:`red_core_closing`), so replay never reads this file (P15) and
 #: an older log, which names none, replays as it was. The reply goes to staff word for word; no rule,
 #: trigger or staff line reads it.
 RED_CORE_CLOSING_ITEM = "red_core_anything_else"
-#: At most this many core questions are answered (told facts confirmed count too).
+#: At most this many core slot questions are answered (told facts confirmed count too). Pack revision 21:
+#: the open closing question is asked after them and is not counted here
+#: (:data:`RED_CORE_CLOSING_BEYOND_MAX`).
 RED_CORE_MAX_QUESTIONS = 6
+#: Pack revision 21 (owner decision 64): the closing question may be one question beyond the limit.
+RED_CORE_CLOSING_BEYOND_MAX = True
 #: Why the core ended before it was done: the patient tapped "stop and wait", a staff member took over
 #: (``/red/acknowledge``), or the API's time limit passed (an event the API writes; never wall clock here).
 RED_CORE_END_REASONS = ("patient_stop", "staff_arrived", "time_limit")

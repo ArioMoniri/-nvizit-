@@ -73,7 +73,8 @@ The file name must equal `pack_id`. Department packs list the common packs they 
   of the RED core. An item named in `onvizit_protocols.red_core.RED_CORE_ONLY_ITEMS` is never asked, planned,
   filled from the story or shown as "not asked" outside the RED core; no rule reads it. The RED core asks it
   once, as its last question (`red_core_started.closing_item`), and the reply is stored and shown to staff word
-  for word.
+  for word. Pack revision 21 (owner decision of 2026-12-19): it is always asked last and may be a seventh
+  question after six slot questions (`red_core_started.closing_beyond_max`).
 - **Derived items.** `derived_from: <item>` marks an item that is never asked: it is never active,
   eligible, planned or shown as "not asked", and is filled only from the values an answer to the source
   item states in the patient's own words (`onset_unit`/`onset_amount` from "6 gündür" on `onset`; the

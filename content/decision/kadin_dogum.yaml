@@ -16,10 +16,16 @@
 # `preg_fluid_leak` (all three read by the reply reader too). The movement cues are the negated or reduced
 # forms only ("kipirdami", "hareket etmi", "hareketleri azaldi"): the positive stems "bebegim hareket" and
 # "bebek kipirda" are removed, so a moving baby does not alert. No prior, likelihood or dedupe rule changed.
+# 0.1.4 (2026-12-19, pack revision 21, new sign-off items N1 and N4 of the review of revision 20): ten more
+# fluid-leak cues ("sularim geldi", "suyum bosaldi", "suyum patladi", "kesem patladi", "alttan su geliyo",
+# ...) on the `preg_fluid_leak` row; the movement row keeps its 19 cues and, in the story, needs the baby in
+# the cue's sentence (`story_subject`) and never reads its four verb cues in a first-person verb
+# (`third_person_cues`: "yerimden kıpırdamıyorum" is the patient's own movement). The reply reader reads
+# the movement cues as before (the question names the baby). No prior, likelihood or dedupe rule changed.
 department: kadin_dogum
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 20}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 21}
 sources:
   - "ACOG Practice Bulletin 200: Early Pregnancy Loss (2018)"
   - "NICE NG126 Ectopic pregnancy and miscarriage: diagnosis and initial management"
@@ -66,7 +72,17 @@ alerts:
     items: [pregnancy, preg_vaginal_bleeding]
   - cues: ["kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi", "hareketi yok", "hareketleri yok", "hareketi azaldi", "hareketleri azaldi", "hareketi azaliyo", "hareketleri azaliyo", "hareketini hissetmi", "hareketlerini hissetmi", "az kipirda", "az oynuyo", "az hareket ed"]
     items: [pregnancy, preg_reduced_movements]
-  - cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo"]
+    # Pack revision 21 (new sign-off item N4): in the story the cue's sentence must name the baby (a word
+    # that starts with "bebe": "bebek", "bebeğim", "bebeğin"), and the four verb cues, with or without
+    # "hic", are never said by a first-person verb ("kıpırdamıyorum", "hareket etmiyom", "oynamadım"): the
+    # patient's own movement. "hareketini hissetmi" stays as it is ("bebeğimin hareketini hissetmiyorum").
+    # Story only: a reply to the flag's own question is read with the cues above, baby word or not.
+    story_subject: ["bebe"]
+    third_person_cues: ["kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi"]
+  # Pack revision 21 (new sign-off item N1): the last ten cues ("sularım geldi", "suyum boşaldı", "suyum
+  # patladı", "kesem patladı", "alttan su geliyor", "suyum gelmeye başladı", "suyum hala geliyor", "suyum çok
+  # geldi"). Read by the reply reader too, like the four cues of revision 20.
+  - cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", "sularim geldi", "sularim geliyo", "suyum bosaldi", "suyum patladi", "kesem patladi", "alttan su geliyo", "alttan su geldi", "suyum gelmeye", "suyum hala geliyo", "suyum cok geldi"]
     items: [pregnancy, preg_fluid_leak]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]

@@ -3,6 +3,31 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 21 (new sign-off items N1, N2 and N4)
+
+New rows, no gold label changed. `story_alerts_tr.yaml`: one row for each of the 10 new fluid-leak cues of
+kadin_dogum (N1), each with `alerted: [preg_fluid_leak]`, and one for each of the 109 cues of the second reliever
+row of gogus_hastaliklari (N2), without `alerted` (`reliever_failing` is a RED-rule input, not a red flag). The
+movement rows keep their sentences: each names the baby, as the row now requires in the story (N4).
+`tests/test_story_alerts.py` reads each alert row with what it signs beside its cues (`alert_rows`). `answers_tr.yaml`:
+`s21-01`–`s21-03` (N1: "evet kesem patladı", "sularim geldi", "alttan su geliyo" are a checked yes on the fluid
+flag) and `s21-04` (N4: "hic kipirdamiyo" as a reply is still a checked yes; the story conditions do not reach the
+reply reader). `localise_tr.yaml`: `s21-01`–`s21-03` (N2: "burun spreyi işe yaramıyor" and "boğaz spreyi etki
+etmiyor" tell no failing reliever; an inhaler that fails, said beside one, still does) and `s21-04`–`s21-05` (N4:
+the baby named in another sentence keeps the told flag; the patient's own movement tells nothing). The localise
+runner (`onvizit_evals.data`) reads the story with the department table's deny words, as the API does
+(`narrative_fill.cue_facts_for_table`).
+
+Review of the build (same date; new rows, no gold label changed). `answers_tr.yaml`: `s21r-01`–`s21r-05` (the
+waters broken with another symptom denied, "suyum geldi sancım yok", "kesem patladı ağrım yok", "geldi ama sancım
+yok", and a wetness after a no are a checked yes on the fluid flag; "suyum gelmedi sancım yok" stays a checked
+no), `s21r-06`–`s21r-07` ("gıpırdamıyo", "tekmelemiyor" are a checked yes on the movement flag) and
+`s21r-08`–`s21r-13` (the reliever question: "yetmiyor", "hiç etki etmiyor", "ise yaramiyo", "eskisi gibi değil" are
+a checked yes, were a confident no; "spreyim yok" is a checked no, was a confident one; "hayır" stays a confident
+no). `localise_tr.yaml`: `s21r-01`–`s21r-03` (a pregnant patient's "çocuğum" and "çocuk karnımda" tell the
+movement flag; "hamileyim, oğlum parkta oynamıyor" does not) and `s21r-04` ("burun spreyleri işe yaramıyor" tells
+no failing reliever).
+
 ## 2026-12-19 — pack revision 20, the review of the build
 
 New rules-layer rows, no gold label changed. `answers_tr.yaml`: `s20-12`–`s20-18` (item 1: a reply that says the

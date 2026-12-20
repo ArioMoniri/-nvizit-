@@ -31,6 +31,7 @@ from onvizit_protocols.answer_support import (
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
+    alert_rows,
     capped_items,
     decide,
     dedupe_actions,
@@ -81,7 +82,7 @@ from onvizit_protocols.narrative_fill import (
     awake_clauses,
     complaint_from_narrative,
     covered_by_items,
-    cue_facts_from_narrative,
+    cue_facts_for_table,
     exposure_facts_from_narrative,
     is_medicine_item,
     itch_only_story,
@@ -102,6 +103,7 @@ from onvizit_protocols.normalise_tr import normalise_tr
 from onvizit_protocols.phrases import told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
+    RED_CORE_CLOSING_BEYOND_MAX,
     RED_CORE_LISTED,
     RED_CORE_MAX_QUESTIONS,
     RED_CORE_ONLY_ITEMS,
@@ -782,6 +784,8 @@ class BoothService:
                     "flag_slots": red_core_flag_slots(pack, plan),
                     # Pack revision 20 (sign-off item 6): the open closing question, asked last.
                     "closing_item": red_core_closing(pack),
+                    # Pack revision 21 (owner decision 64): always asked last, also as a seventh question.
+                    "closing_beyond_max": RED_CORE_CLOSING_BEYOND_MAX,
                     # Pack revision 20 (sign-off item 5): ortopedi's weight-bearing slot opens on a
                     # told injury too.
                     "told_open_slots": red_core_told_open(pack, plan),
@@ -2455,7 +2459,11 @@ class BoothService:
             # Only a cue the story affirms (sim review r18 M2: "bayılma falan da olmadı" is none), or one
             # whose finding is the negated verb itself ("bebek kıpırdamıyo").
             cues = alert_cues(entry[0], terms.item_id)
-            affirmed = bool(cues) and alert_fact_from_narrative(story, terms.item_id, cues, pediatric)
+            # Pack revision 21: each row with what it signs beside its cues (N2 deny, N4 subject).
+            rows = alert_rows(entry[0], terms.item_id)
+            affirmed = bool(cues) and alert_fact_from_narrative(
+                story, terms.item_id, cues, pediatric, rows=rows
+            )
             alert = bool(affirmed) or negated_symptom_said(terms, story)
         if entry is not None and not alert:
             # Pack revision 20 (review of the build): the story told it in the reader's own forms.
@@ -3088,6 +3096,23 @@ class BoothService:
             }
         ]
 
+    def _alert_row_inputs(self, dept: str, table: Any) -> frozenset[str]:
+        """Pack revision 21 (N2): the items of the table's alert rows that name no red flag and are read
+        by a RED rule of the department's pack (``decision_model.validate_table`` accepts such a row for
+        that reason alone). Never a gate item of a row that names a red flag (``pregnancy``)."""
+        try:
+            pack = self.s.registry.pack(dept)
+            items, reads = pack.items, red_rule_inputs(pack)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return frozenset()
+        return frozenset(
+            i
+            for alert in table.alerts
+            if not any(j in items and items[j].red_flag for j in alert.items)
+            for i in alert.items
+            if i in items and not items[i].red_flag and i in reads
+        )
+
     def _cue_fill(
         self,
         loaded: Loaded,
@@ -3107,22 +3132,30 @@ class BoothService:
         taken = {f.get("item_id") for f in facts}
         # Sim review r18 m5: a parent's story for their child ("oğlum için yazıyorum") reads as pediatric.
         pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(f"{before}\n{text}")
-        found = cue_facts_from_narrative(text, specs, pediatric, before)
+        entry = self.s.decision.get(dept)
+        # Pack revision 21 (N2): an item of an alert row with a deny list ("burun spreyi") is told only
+        # when the story tells it without the denied words.
+        found = cue_facts_for_table(entry[0] if entry is not None else None, text, specs, pediatric, before)
         # Pack revision 10 (round-8 F18): the universal bleeding red flag said in the words of the
         # department table's alert ("kanama durmuyor") is a told fact, so its question is asked first
         # (its precedence rows hold only while the story told no bleeding).
         # Sim review r9 M10: every red flag the story says in the words of the table's alerts ("dilim
         # dolaştı" while the weakness closed the story) is a told "yes" too: asked directly and first
         # (P6/P9), shown "told, not confirmed" on the summary, never "Sorulmadı"; never triage (P2).
-        entry = self.s.decision.get(dept)
         if entry is not None:
             named = {f[0] for f in found}
+            # Pack revision 21 (N2): the item of an alert row that names no red flag and is a RED-rule
+            # input (the reliever rows' ``reliever_failing``) is told from the row's cues too, so the
+            # forms only the signed row says ("spreyin etkisi azaldı") are asked first like the others.
+            row_inputs = self._alert_row_inputs(dept, entry[0])
             for c in specs:
                 item_id = c.get("item_id")
-                if not c.get("red_flag") or item_id in named or c.get("kind") != "yes_no":
+                flagged = c.get("red_flag") or item_id in row_inputs
+                if not flagged or item_id in named or c.get("kind") != "yes_no":
                     continue
                 cues = alert_cues(entry[0], item_id)
-                told = alert_fact_from_narrative(text, item_id, cues, pediatric) if cues else None
+                rows = alert_rows(entry[0], item_id)
+                told = alert_fact_from_narrative(text, item_id, cues, pediatric, rows=rows) if cues else None
                 if told is None and cues:
                     # Pack revision 20 (review of the build): the forms the signed cues do not say
                     # ("bebek hiç kıpırdamadı", "bebeğin hareketleri çok azaldı"), read by code.

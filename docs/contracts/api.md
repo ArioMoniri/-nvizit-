@@ -203,7 +203,11 @@ the core may ask, in ortopedi the signed head-injury flags after a confirmed hea
 logs; pack revision 20, absent in older logs: `closing_item`, the open closing question
 `red_core_anything_else`, asked once after the slots are done, as the core's last question and within
 `max_questions` like every core question (a core that used the limit on its slots does not ask it), never
-after `red_core_ended`, its reply stored word for word and shown under `handoff.core`; `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
+after `red_core_ended`, its reply stored word for word and shown under `handoff.core`; pack revision 21 (owner
+decision of 2026-12-19), absent in older logs: `closing_beyond_max: true`, with which the closing question is
+always the core's last question and may be one beyond `max_questions` (a seventh after six slot questions;
+the slot questions themselves stay within `max_questions`, and `red_core.asked` counts the closing question
+too, so it can read 7 beside `max_questions` 6); `told_open_slots`, ortopedi's weight-bearing slot `cannot_bear_weight`, asked after the
 head-injury slots once an injury is confirmed or told, or the item itself is told) and the screen becomes
 `red_core`: `question` is the next core item, `red` is
 already filled (script, staff text, handoff). The core asks, in this order and only when not yet answered,
@@ -212,7 +216,8 @@ skipped or waived: `age_years`, `sex`, `allergies`, `allergy_list`, `current_med
 only when their gate is met by confirmed answers. A "yes" to a list-opening question on `red_core` that names
 lexicon entries ("penisilin var kızım") records them as a pending told fact of the list item
 (`facts_extracted`, `origin: reply`), and that list slot is not asked (sim review r12 M8). A fact the patient
-already told is asked as a quick check (`question.told`, `confirm_tr`). At most `max_questions` answers; no
+already told is asked as a quick check (`question.told`, `confirm_tr`). At most `max_questions` slot answers,
+then the closing question (pack revision 21: also when the slots used them all); no
 other question and no further red-flag screening. Triage stays RED whatever the answers. The booth shows a
 calm banner ("Görevli geliyor, bu arada birkaç kısa soru") with a stop button. The core ends, and the screen
 becomes `red`, when its items are done or the cap is reached, when the patient stops

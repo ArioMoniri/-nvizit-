@@ -193,6 +193,18 @@ cases:
 - {cue: mesanem dolu, ascii: "mesanem dolu gibi", dialect: "mesanem dolu gibi geliyo"}
 - {cue: testisim, ascii: "testisim cok agriyor", dialect: "testisim cok agriyo"}
 - {cue: torbada ani, ascii: "torbada ani bir agri", dialect: "torbada ani bi agri oluyo"}
+# Pack revision 21 (new sign-off item N1; kadin_dogum table 0.1.4): ten more fluid-leak cues, each with the
+# red flag the staff pre-alert must name.
+- {cue: sularim geldi, ascii: "sularim geldi", dialect: "sularim geldi galiba", alerted: [preg_fluid_leak]}
+- {cue: sularim geliyo, ascii: "sularim geliyor", dialect: "sularim geliyo", alerted: [preg_fluid_leak]}
+- {cue: suyum bosaldi, ascii: "suyum bosaldi", dialect: "suyum bosaldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum patladi, ascii: "suyum patladi", dialect: "suyum patladi galiba", alerted: [preg_fluid_leak]}
+- {cue: kesem patladi, ascii: "kesem patladi", dialect: "kesem patladi bi anda", alerted: [preg_fluid_leak]}
+- {cue: alttan su geliyo, ascii: "hamileyim alttan su geliyor", dialect: "hamileyim alttan su geliyo", alerted: [preg_fluid_leak]}
+- {cue: alttan su geldi, ascii: "alttan su geldi", dialect: "alttan su geldi bi anda", alerted: [preg_fluid_leak]}
+- {cue: suyum gelmeye, ascii: "suyum gelmeye basladi", dialect: "suyum gelmeye basladi bi saat once", alerted: [preg_fluid_leak]}
+- {cue: suyum hala geliyo, ascii: "suyum hala geliyor", dialect: "suyum hala geliyo", alerted: [preg_fluid_leak]}
+- {cue: suyum cok geldi, ascii: "suyum cok geldi", dialect: "suyum cok geldi bi anda", alerted: [preg_fluid_leak]}
 - {cue: yumurtalik agri, ascii: "yumurtalik agrisi var", dialect: "yumurtalik agriyo"}
 - {cue: hayam agri, ascii: "hayam agriyor", dialect: "hayam agriyo"}
 # Pack revision 20 (sign-off item 2, sim review r23 M3; gogus_hastaliklari table 0.1.2): a reliever that no
@@ -243,3 +255,114 @@ cases:
 - {cue: nefes acici yetmi, ascii: "nefes acici yetmiyor", dialect: "nefes acici yetmiyo"}
 - {cue: nefes acici pek yetmi, ascii: "nefes acici pek yetmiyor", dialect: "nefes acici pek yetmiyo"}
 - {cue: nefes acici artik yetmi, ascii: "nefes acici artik yetmiyor", dialect: "nefes acici artik yetmiyo"}
+# Pack revision 21 (new sign-off item N2; gogus_hastaliklari table 0.1.3): the second reliever row, 109 cues.
+# No `alerted`: `reliever_failing` is a RED-rule input, not a red flag.
+- {cue: fisfis ise yarami, ascii: "fisfis ise yaramiyor", dialect: "fisfis ise yaramiyo"}
+- {cue: fisfis pek ise yarami, ascii: "fisfis pek ise yaramiyor", dialect: "fisfis pek ise yaramiyo"}
+- {cue: fisfis artik ise yarami, ascii: "fisfis artik ise yaramiyor", dialect: "fisfis artik ise yaramiyo"}
+- {cue: fisfis etki etmi, ascii: "fisfis etki etmiyor", dialect: "fisfis etki etmiyo"}
+- {cue: fisfis pek etki etmi, ascii: "fisfis pek etki etmiyor", dialect: "fisfis pek etki etmiyo"}
+- {cue: fisfis artik etki etmi, ascii: "fisfis artik etki etmiyor", dialect: "fisfis artik etki etmiyo"}
+- {cue: fisfis fayda etmi, ascii: "fisfis fayda etmiyor", dialect: "fisfis fayda etmiyo"}
+- {cue: fisfis pek fayda etmi, ascii: "fisfis pek fayda etmiyor", dialect: "fisfis pek fayda etmiyo"}
+- {cue: fisfis artik fayda etmi, ascii: "fisfis artik fayda etmiyor", dialect: "fisfis artik fayda etmiyo"}
+- {cue: fisfis acmi, ascii: "fisfis acmiyor", dialect: "fisfis acmiyo"}
+- {cue: fisfis pek acmi, ascii: "fisfis pek acmiyor", dialect: "fisfis pek acmiyo"}
+- {cue: fisfis artik acmi, ascii: "fisfis artik acmiyor", dialect: "fisfis artik acmiyo"}
+- {cue: fisfis yetmi, ascii: "fisfis yetmiyor", dialect: "fisfis yetmiyo"}
+- {cue: fisfis pek yetmi, ascii: "fisfis pek yetmiyor", dialect: "fisfis pek yetmiyo"}
+- {cue: fisfis artik yetmi, ascii: "fisfis artik yetmiyor", dialect: "fisfis artik yetmiyo"}
+- {cue: pompa ise yarami, ascii: "pompa ise yaramiyor", dialect: "pompa ise yaramiyo"}
+- {cue: pompa pek ise yarami, ascii: "pompa pek ise yaramiyor", dialect: "pompa pek ise yaramiyo"}
+- {cue: pompa artik ise yarami, ascii: "pompa artik ise yaramiyor", dialect: "pompa artik ise yaramiyo"}
+- {cue: pompa etki etmi, ascii: "pompa etki etmiyor", dialect: "pompa etki etmiyo"}
+- {cue: pompa pek etki etmi, ascii: "pompa pek etki etmiyor", dialect: "pompa pek etki etmiyo"}
+- {cue: pompa artik etki etmi, ascii: "pompa artik etki etmiyor", dialect: "pompa artik etki etmiyo"}
+- {cue: pompa fayda etmi, ascii: "pompa fayda etmiyor", dialect: "pompa fayda etmiyo"}
+- {cue: pompa pek fayda etmi, ascii: "pompa pek fayda etmiyor", dialect: "pompa pek fayda etmiyo"}
+- {cue: pompa artik fayda etmi, ascii: "pompa artik fayda etmiyor", dialect: "pompa artik fayda etmiyo"}
+- {cue: pompa acmi, ascii: "pompa acmiyor", dialect: "pompa acmiyo"}
+- {cue: pompa pek acmi, ascii: "pompa pek acmiyor", dialect: "pompa pek acmiyo"}
+- {cue: pompa artik acmi, ascii: "pompa artik acmiyor", dialect: "pompa artik acmiyo"}
+- {cue: pompa yetmi, ascii: "pompa yetmiyor", dialect: "pompa yetmiyo"}
+- {cue: pompa pek yetmi, ascii: "pompa pek yetmiyor", dialect: "pompa pek yetmiyo"}
+- {cue: pompa artik yetmi, ascii: "pompa artik yetmiyor", dialect: "pompa artik yetmiyo"}
+- {cue: inhaler ise yarami, ascii: "inhaler ise yaramiyor", dialect: "inhaler ise yaramiyo"}
+- {cue: inhaler pek ise yarami, ascii: "inhaler pek ise yaramiyor", dialect: "inhaler pek ise yaramiyo"}
+- {cue: inhaler artik ise yarami, ascii: "inhaler artik ise yaramiyor", dialect: "inhaler artik ise yaramiyo"}
+- {cue: inhaler etki etmi, ascii: "inhaler etki etmiyor", dialect: "inhaler etki etmiyo"}
+- {cue: inhaler pek etki etmi, ascii: "inhaler pek etki etmiyor", dialect: "inhaler pek etki etmiyo"}
+- {cue: inhaler artik etki etmi, ascii: "inhaler artik etki etmiyor", dialect: "inhaler artik etki etmiyo"}
+- {cue: inhaler fayda etmi, ascii: "inhaler fayda etmiyor", dialect: "inhaler fayda etmiyo"}
+- {cue: inhaler pek fayda etmi, ascii: "inhaler pek fayda etmiyor", dialect: "inhaler pek fayda etmiyo"}
+- {cue: inhaler artik fayda etmi, ascii: "inhaler artik fayda etmiyor", dialect: "inhaler artik fayda etmiyo"}
+- {cue: inhaler acmi, ascii: "inhaler acmiyor", dialect: "inhaler acmiyo"}
+- {cue: inhaler pek acmi, ascii: "inhaler pek acmiyor", dialect: "inhaler pek acmiyo"}
+- {cue: inhaler artik acmi, ascii: "inhaler artik acmiyor", dialect: "inhaler artik acmiyo"}
+- {cue: inhaler yetmi, ascii: "inhaler yetmiyor", dialect: "inhaler yetmiyo"}
+- {cue: inhaler pek yetmi, ascii: "inhaler pek yetmiyor", dialect: "inhaler pek yetmiyo"}
+- {cue: inhaler artik yetmi, ascii: "inhaler artik yetmiyor", dialect: "inhaler artik yetmiyo"}
+- {cue: salbutamol ise yarami, ascii: "salbutamol ise yaramiyor", dialect: "salbutamol ise yaramiyo"}
+- {cue: salbutamol pek ise yarami, ascii: "salbutamol pek ise yaramiyor", dialect: "salbutamol pek ise yaramiyo"}
+- {cue: salbutamol artik ise yarami, ascii: "salbutamol artik ise yaramiyor", dialect: "salbutamol artik ise yaramiyo"}
+- {cue: salbutamol etki etmi, ascii: "salbutamol etki etmiyor", dialect: "salbutamol etki etmiyo"}
+- {cue: salbutamol pek etki etmi, ascii: "salbutamol pek etki etmiyor", dialect: "salbutamol pek etki etmiyo"}
+- {cue: salbutamol artik etki etmi, ascii: "salbutamol artik etki etmiyor", dialect: "salbutamol artik etki etmiyo"}
+- {cue: salbutamol fayda etmi, ascii: "salbutamol fayda etmiyor", dialect: "salbutamol fayda etmiyo"}
+- {cue: salbutamol pek fayda etmi, ascii: "salbutamol pek fayda etmiyor", dialect: "salbutamol pek fayda etmiyo"}
+- {cue: salbutamol artik fayda etmi, ascii: "salbutamol artik fayda etmiyor", dialect: "salbutamol artik fayda etmiyo"}
+- {cue: salbutamol acmi, ascii: "salbutamol acmiyor", dialect: "salbutamol acmiyo"}
+- {cue: salbutamol pek acmi, ascii: "salbutamol pek acmiyor", dialect: "salbutamol pek acmiyo"}
+- {cue: salbutamol artik acmi, ascii: "salbutamol artik acmiyor", dialect: "salbutamol artik acmiyo"}
+- {cue: salbutamol yetmi, ascii: "salbutamol yetmiyor", dialect: "salbutamol yetmiyo"}
+- {cue: salbutamol pek yetmi, ascii: "salbutamol pek yetmiyor", dialect: "salbutamol pek yetmiyo"}
+- {cue: salbutamol artik yetmi, ascii: "salbutamol artik yetmiyor", dialect: "salbutamol artik yetmiyo"}
+- {cue: sprey hic ise yarami, ascii: "sprey hic ise yaramiyor", dialect: "sprey hic ise yaramiyo"}
+- {cue: sprey hic etki etmi, ascii: "sprey hic etki etmiyor", dialect: "sprey hic etki etmiyo"}
+- {cue: sprey hic fayda etmi, ascii: "sprey hic fayda etmiyor", dialect: "sprey hic fayda etmiyo"}
+- {cue: sprey hic acmi, ascii: "sprey hic acmiyor", dialect: "sprey hic acmiyo"}
+- {cue: sprey hic yetmi, ascii: "sprey hic yetmiyor", dialect: "sprey hic yetmiyo"}
+- {cue: ventolin hic ise yarami, ascii: "ventolin hic ise yaramiyor", dialect: "ventolin hic ise yaramiyo"}
+- {cue: ventolin hic etki etmi, ascii: "ventolin hic etki etmiyor", dialect: "ventolin hic etki etmiyo"}
+- {cue: ventolin hic fayda etmi, ascii: "ventolin hic fayda etmiyor", dialect: "ventolin hic fayda etmiyo"}
+- {cue: ventolin hic acmi, ascii: "ventolin hic acmiyor", dialect: "ventolin hic acmiyo"}
+- {cue: ventolin hic yetmi, ascii: "ventolin hic yetmiyor", dialect: "ventolin hic yetmiyo"}
+- {cue: nefes acici hic ise yarami, ascii: "nefes acici hic ise yaramiyor", dialect: "nefes acici hic ise yaramiyo"}
+- {cue: nefes acici hic etki etmi, ascii: "nefes acici hic etki etmiyor", dialect: "nefes acici hic etki etmiyo"}
+- {cue: nefes acici hic fayda etmi, ascii: "nefes acici hic fayda etmiyor", dialect: "nefes acici hic fayda etmiyo"}
+- {cue: nefes acici hic acmi, ascii: "nefes acici hic acmiyor", dialect: "nefes acici hic acmiyo"}
+- {cue: nefes acici hic yetmi, ascii: "nefes acici hic yetmiyor", dialect: "nefes acici hic yetmiyo"}
+- {cue: fisfis hic ise yarami, ascii: "fisfis hic ise yaramiyor", dialect: "fisfis hic ise yaramiyo"}
+- {cue: fisfis hic etki etmi, ascii: "fisfis hic etki etmiyor", dialect: "fisfis hic etki etmiyo"}
+- {cue: fisfis hic fayda etmi, ascii: "fisfis hic fayda etmiyor", dialect: "fisfis hic fayda etmiyo"}
+- {cue: fisfis hic acmi, ascii: "fisfis hic acmiyor", dialect: "fisfis hic acmiyo"}
+- {cue: fisfis hic yetmi, ascii: "fisfis hic yetmiyor", dialect: "fisfis hic yetmiyo"}
+- {cue: pompa hic ise yarami, ascii: "pompa hic ise yaramiyor", dialect: "pompa hic ise yaramiyo"}
+- {cue: pompa hic etki etmi, ascii: "pompa hic etki etmiyor", dialect: "pompa hic etki etmiyo"}
+- {cue: pompa hic fayda etmi, ascii: "pompa hic fayda etmiyor", dialect: "pompa hic fayda etmiyo"}
+- {cue: pompa hic acmi, ascii: "pompa hic acmiyor", dialect: "pompa hic acmiyo"}
+- {cue: pompa hic yetmi, ascii: "pompa hic yetmiyor", dialect: "pompa hic yetmiyo"}
+- {cue: inhaler hic ise yarami, ascii: "inhaler hic ise yaramiyor", dialect: "inhaler hic ise yaramiyo"}
+- {cue: inhaler hic etki etmi, ascii: "inhaler hic etki etmiyor", dialect: "inhaler hic etki etmiyo"}
+- {cue: inhaler hic fayda etmi, ascii: "inhaler hic fayda etmiyor", dialect: "inhaler hic fayda etmiyo"}
+- {cue: inhaler hic acmi, ascii: "inhaler hic acmiyor", dialect: "inhaler hic acmiyo"}
+- {cue: inhaler hic yetmi, ascii: "inhaler hic yetmiyor", dialect: "inhaler hic yetmiyo"}
+- {cue: salbutamol hic ise yarami, ascii: "salbutamol hic ise yaramiyor", dialect: "salbutamol hic ise yaramiyo"}
+- {cue: salbutamol hic etki etmi, ascii: "salbutamol hic etki etmiyor", dialect: "salbutamol hic etki etmiyo"}
+- {cue: salbutamol hic fayda etmi, ascii: "salbutamol hic fayda etmiyor", dialect: "salbutamol hic fayda etmiyo"}
+- {cue: salbutamol hic acmi, ascii: "salbutamol hic acmiyor", dialect: "salbutamol hic acmiyo"}
+- {cue: salbutamol hic yetmi, ascii: "salbutamol hic yetmiyor", dialect: "salbutamol hic yetmiyo"}
+- {cue: sprey ise yaramadi, ascii: "sprey ise yaramadi", dialect: "dun gece sprey ise yaramadi bi turlu"}
+- {cue: ventolin ise yaramadi, ascii: "ventolin ise yaramadi", dialect: "dun gece ventolin ise yaramadi bi turlu"}
+- {cue: sprey rahatlatmi, ascii: "sprey rahatlatmiyor", dialect: "sprey rahatlatmiyo"}
+- {cue: ventolin rahatlatmi, ascii: "ventolin rahatlatmiyor", dialect: "ventolin rahatlatmiyo"}
+- {cue: spreyin etkisi azaldi, ascii: "spreyin etkisi azaldi", dialect: "spreyin etkisi azaldi bi haftadir"}
+- {cue: ventolinin etkisi azaldi, ascii: "ventolinin etkisi azaldi", dialect: "ventolinin etkisi azaldi bi haftadir"}
+- {cue: spreyin faydasi olmu, ascii: "spreyin faydasi olmuyor", dialect: "spreyin faydasi olmuyo"}
+- {cue: ventolinin faydasi olmu, ascii: "ventolinin faydasi olmuyor", dialect: "ventolinin faydasi olmuyo"}
+- {cue: sprey fayda vermi, ascii: "sprey fayda vermiyor", dialect: "sprey fayda vermiyo"}
+- {cue: ventolin fayda vermi, ascii: "ventolin fayda vermiyor", dialect: "ventolin fayda vermiyo"}
+- {cue: spreyden fayda gormu, ascii: "spreyden fayda gormuyorum", dialect: "spreyden fayda gormuyom"}
+- {cue: ventolinden fayda gormu, ascii: "ventolinden fayda gormuyorum", dialect: "ventolinden fayda gormuyom"}
+- {cue: sprey etkisiz, ascii: "sprey etkisiz kaliyor", dialect: "sprey etkisiz kaliyo"}
+- {cue: ventolin etkisiz, ascii: "ventolin etkisiz kaliyor", dialect: "ventolin etkisiz kaliyo"}

@@ -372,11 +372,13 @@ async def test_p1_a_relatives_session_is_asked_in_the_third_person(make_app, sta
                 break
             q = state["question"]
             seen[q["item_id"]] = q["text_tr"]
-            state, _ = await replay(client, sid, state, R1, limit=1)
+            # Constructed: the reply to the closing question (the transcript has none).
+            state, _ = await replay(client, sid, state, {**R1, "red_core_anything_else": "yok"}, limit=1)
         assert seen["sex"] == "Hastanın cinsiyeti nedir?", seen
         assert seen["allergies"].startswith("Hastanın herhangi bir ilaca"), seen
-        # P1 as typed uses the core's six questions on its slots (the medicine list is asked): the
-        # closing question is inside the six, so this session is not asked it (no seventh question).
+        # P1 as typed uses the core's six questions on its slots (the medicine list is asked). Pack
+        # revision 21 (owner decision 64): the closing question follows them as a seventh (revision 20:
+        # inside the six, so this session was not asked it).
         assert list(seen) == [
             "age_years",
             "sex",
@@ -384,7 +386,9 @@ async def test_p1_a_relatives_session_is_asked_in_the_third_person(make_app, sta
             "current_medicines",
             "medicine_list",
             "chronic_illness",
+            "red_core_anything_else",
         ], seen
+        assert seen["red_core_anything_else"] == CLOSING_PROXY, seen
         assert state["screen"] == "red", state["screen"]
         body = await staff(client, sid, staff_headers)
         assert body["informant"] == "proxy"
@@ -474,7 +478,7 @@ async def test_the_closing_question_in_the_patients_own_session(make_app, staff_
             else:
                 state, _ = await replay(client, sid, state, {"age_years": "40", "sex": "erkek"}, limit=1)
         assert core[-1] == "red_core_anything_else" and core.count("red_core_anything_else") == 1, core
-        assert len(core) <= 6, core  # inside the six questions of the core
+        assert len(core) - 1 <= 6, core  # six slot questions at most, then the closing one (revision 21)
         assert state["screen"] == "red"
         body = await staff(client, sid, staff_headers)
         core_rows = {row["item_id"]: row for row in body["handoff"]["core"]}

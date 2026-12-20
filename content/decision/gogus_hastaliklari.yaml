@@ -11,10 +11,16 @@
 # "ac" or "yet", with or without "pek" / "artik") → `reliever_failing`. The row closes the story and asks
 # the signed question first; the item is a RED-rule input (`r_reliever_failing_severe`), not a red flag, so
 # the row alone sends no staff pre-alert. No prior, likelihood, other alert or dedupe rule changed.
+# 0.1.3 (2026-12-19, pack revision 21, new sign-off item N2 of the review of revision 20): a second reliever
+# row of 109 cues (the names "fisfis", "pompa", "inhaler", "salbutamol"; "hic" before the verb; the past "ise
+# yaramadi"; "rahatlatmi", "etkisi azaldi", "faydasi olmu", "fayda vermi", "fayda gormu", "etkisiz") →
+# `reliever_failing`, and on both reliever rows a `deny` list of the sprays that are no inhaler ("burun
+# spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"): a cue said with one of its words inside such a
+# phrase is not said. No prior, likelihood, other alert or dedupe rule changed.
 department: gogus_hastaliklari
-version: "0.1.2"
+version: "0.1.3"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 20}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 21}
 sources:
   - "GINA 2024 Global Strategy for Asthma Management and Prevention"
   - "GOLD 2025 Global Strategy for Prevention, Diagnosis and Management of COPD"
@@ -83,6 +89,41 @@ alerts:
       "nefes acici pek acmi", "nefes acici artik acmi", "nefes acici yetmi", "nefes acici pek yetmi", "nefes acici artik yetmi",
     ]
     items: [reliever_failing]
+    # Pack revision 21 (new sign-off item N2): sprays that are no inhaler. A cue of the row said with one of
+    # its words inside one of these phrases is not said ("burun spreyi işe yaramıyor"); the words around the
+    # phrase are read as before ("burun spreyi işe yaramıyor ama ventolin yetmiyor" still says the row).
+    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"]
+  # Pack revision 21 (new sign-off item N2): the forms the 45 cues above do not say. 109 cues: the names
+  # "fisfis", "pompa", "inhaler", "salbutamol" with the five signed verbs, with or without "pek" / "artik"
+  # (60); every name, the three above too, with "hic" before the verb (35); the past, and the verbs and nouns
+  # of the signed question's own words ("spreyin etkisi azaldi", "sprey rahatlatmi", "faydasi olmu", 14).
+  # `reliever_failing` as above: asked first, no staff alert (cloud flow) of its own. The same `deny` list.
+  - cues: [
+      "fisfis ise yarami", "fisfis pek ise yarami", "fisfis artik ise yarami", "fisfis etki etmi", "fisfis pek etki etmi",
+      "fisfis artik etki etmi", "fisfis fayda etmi", "fisfis pek fayda etmi", "fisfis artik fayda etmi", "fisfis acmi",
+      "fisfis pek acmi", "fisfis artik acmi", "fisfis yetmi", "fisfis pek yetmi", "fisfis artik yetmi",
+      "pompa ise yarami", "pompa pek ise yarami", "pompa artik ise yarami", "pompa etki etmi", "pompa pek etki etmi",
+      "pompa artik etki etmi", "pompa fayda etmi", "pompa pek fayda etmi", "pompa artik fayda etmi", "pompa acmi",
+      "pompa pek acmi", "pompa artik acmi", "pompa yetmi", "pompa pek yetmi", "pompa artik yetmi",
+      "inhaler ise yarami", "inhaler pek ise yarami", "inhaler artik ise yarami", "inhaler etki etmi", "inhaler pek etki etmi",
+      "inhaler artik etki etmi", "inhaler fayda etmi", "inhaler pek fayda etmi", "inhaler artik fayda etmi", "inhaler acmi",
+      "inhaler pek acmi", "inhaler artik acmi", "inhaler yetmi", "inhaler pek yetmi", "inhaler artik yetmi",
+      "salbutamol ise yarami", "salbutamol pek ise yarami", "salbutamol artik ise yarami", "salbutamol etki etmi", "salbutamol pek etki etmi",
+      "salbutamol artik etki etmi", "salbutamol fayda etmi", "salbutamol pek fayda etmi", "salbutamol artik fayda etmi", "salbutamol acmi",
+      "salbutamol pek acmi", "salbutamol artik acmi", "salbutamol yetmi", "salbutamol pek yetmi", "salbutamol artik yetmi",
+      "sprey hic ise yarami", "sprey hic etki etmi", "sprey hic fayda etmi", "sprey hic acmi", "sprey hic yetmi",
+      "ventolin hic ise yarami", "ventolin hic etki etmi", "ventolin hic fayda etmi", "ventolin hic acmi", "ventolin hic yetmi",
+      "nefes acici hic ise yarami", "nefes acici hic etki etmi", "nefes acici hic fayda etmi", "nefes acici hic acmi", "nefes acici hic yetmi",
+      "fisfis hic ise yarami", "fisfis hic etki etmi", "fisfis hic fayda etmi", "fisfis hic acmi", "fisfis hic yetmi",
+      "pompa hic ise yarami", "pompa hic etki etmi", "pompa hic fayda etmi", "pompa hic acmi", "pompa hic yetmi",
+      "inhaler hic ise yarami", "inhaler hic etki etmi", "inhaler hic fayda etmi", "inhaler hic acmi", "inhaler hic yetmi",
+      "salbutamol hic ise yarami", "salbutamol hic etki etmi", "salbutamol hic fayda etmi", "salbutamol hic acmi", "salbutamol hic yetmi",
+      "sprey ise yaramadi", "ventolin ise yaramadi", "sprey rahatlatmi", "ventolin rahatlatmi", "spreyin etkisi azaldi",
+      "ventolinin etkisi azaldi", "spreyin faydasi olmu", "ventolinin faydasi olmu", "sprey fayda vermi", "ventolin fayda vermi",
+      "spreyden fayda gormu", "ventolinden fayda gormu", "sprey etkisiz", "ventolin etkisiz",
+    ]
+    items: [reliever_failing]
+    deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi"]
 likelihoods:
   breathless_at_rest:
     p_yes: {pulmonary_embolism: 0.5, pneumonia_lrti: 0.25, copd: 0.2, asthma: 0.15, interstitial_lung: 0.2, default: 0.03}

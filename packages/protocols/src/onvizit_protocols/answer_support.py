@@ -37,6 +37,9 @@ __all__ = [
     "leads_with_yes",
     "lexicon_words",
     "count_follows",
+    "cue_affirmed_verb",
+    "cue_stands",
+    "denial_of_another",
     "posture_codes",
     "posture_sides",
     "posture_time_spans",
@@ -195,6 +198,58 @@ TR_AFFIRM_VERB = re.compile(
     r"(?:[aeiu]yo(?:r)?(?:um|m|uz|z|sun|lar|du|dum|di|dim|mus)?|[iu]y[iu](?:m)?|"
     r"(?:d|t)[iu](?:m|k|n|niz|lar)?|m[iu]s(?:tim|tum|ti|tu)?)$"
 )
+#: Pack revision 21 (review of the build, N1): words a "yok" or "değil" after them does not own: with one
+#: of these before it the no word still denies what was said before ("suyum geldi diye bir şey yok",
+#: "suyum geldi falan yok", "geldi gibi değil", "geldi şimdi yok").
+_DENIAL_GLUE = frozenset(
+    "sey seyi bisey birsey durum oyle boyle falan filan gibi diye hic hicbir bir bi pek da de o bu su ya ki "
+    "yani artik daha henuz simdi an suan bugun dun sonra once ama cok fazla".split()
+)
+
+
+def cue_affirmed_verb(words: Sequence[str], span: Iterable[int]) -> bool:
+    """Is the cue at ``span`` said as an affirmed finite verb ("suyum *geldi*", "sularım *geliyo*", "kesem
+    *patladı*")? Never a noun cue ("siyah dışkı") nor a cue that is a negated verb ("kıpırdamıyor")."""
+    return any(TR_AFFIRM_VERB.search(words[k]) and not tr_negative_verb(words[k]) for k in span)
+
+
+#: Pack revision 21 (review of the build, N1): "it is there" right after a noun cue ("kanama *var*",
+#: "kanama *oldu*").
+_THERE = frozenset("var vardi varmis oldu oluyor oluyo olmus olmustu".split())
+
+
+def cue_stands(words: Sequence[str], span: Iterable[int]) -> bool:
+    """Pack revision 21 (review of the build, N1, and the same check on the other two obstetric rows): is
+    the cue at ``span`` said as a statement of its own, so that a no word after it can deny another
+    word instead (:func:`denial_of_another`)? An affirmed verb ("suyum *geldi*"), a cue that is a negated
+    verb, which is the finding itself ("bebeğim *kıpırdamıyor*"), or a noun cue with "var" / "oldu" right
+    after it ("hamileyim kanama *var*")."""
+    span = list(span)
+    if not span:
+        return False
+    if cue_affirmed_verb(words, span) or any(tr_negative_verb(words[k]) for k in span):
+        return True
+    after = max(span) + 1
+    return after < len(words) and words[after] in _THERE
+
+
+def denial_of_another(words: Sequence[str], k: int, span: Iterable[int]) -> bool:
+    """Pack revision 21 (review of the build, N1): does the no word or negated verb at ``words[k]`` deny
+    the word right before it and not the cue at ``span``? "suyum geldi *sancım yok*", "kesem patladı
+    *ağrım yok*", "*kanamam yok* suyum geldi": the waters broke and there is no contraction yet. Only
+    when that word is no word of the cue, no verb, no number and none of the words a denial reaches back
+    over (``_DENIAL_GLUE``: "suyum geldi diye bir şey yok" still denies the leak). The caller checks that
+    the cue is an affirmed verb (:func:`cue_affirmed_verb`)."""
+    cue = set(span)
+    if k < 1 or k in cue or (k - 1) in cue:
+        return False
+    before = words[k - 1]
+    if len(before) < 3 or before in _DENIAL_GLUE or not before.isalpha():
+        return False
+    # A finite verb before it is no such word ("geldi sandım yok"); "kanamam" (the noun) is.
+    return not TR_AFFIRM_VERB.search(before)
+
+
 # Words that open a contrast after a "no": "yok, sadece merdivende sıkışıyor" (sim-review r3, C4).
 CONTRAST_WORDS = frozenset("sadece ama ancak yalniz yalnizca fakat lakin".split())
 
