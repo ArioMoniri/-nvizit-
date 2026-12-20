@@ -546,7 +546,6 @@ export const ru: Dict = {
       explain: (label: string, help: string | null) => `Я спрашиваю о следующем: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `Я не совсем понял. Я спрашиваю: ${label}; можно выбрать ниже или ответить своими словами.`,
       unclearPlain: "Я не совсем понял. Можно выбрать ниже или ответить своими словами.",
-      offerChoices: "Можно нажать один из вариантов ниже.",
       onsetContext: "О начале вашей жалобы:",
       acks: ["Понятно.", "Спасибо."],
       intents: {

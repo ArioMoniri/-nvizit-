@@ -37,7 +37,7 @@ describe("r25 U1: answer buttons after a second unread reply", () => {
     expect(once.ask && "offer" in once.ask && once.ask.offer).toBeFalsy();
     const twice = run([{ type: "wait" }, { type: "server", state: s, copy }], once);
     expect(twice.ask).toMatchObject({ kind: "question", offer: true });
-    expect(texts(twice).at(-1)).toBe(tr.booth2.guide.offerChoices);
+    expect(texts(twice).at(-1)).toBe(tr.booth2.guide.unclearPlain); // "Aşağıdan seçebilir …": the buttons below
   });
 
   it("a clarify for another question starts the count again", async () => {

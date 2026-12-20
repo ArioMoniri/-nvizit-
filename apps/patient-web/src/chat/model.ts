@@ -343,18 +343,15 @@ export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): Ch
       s = questionBubble(s, q, plain);
       break;
     case "unclear": {
-      // Sim review r25 U1: the second unread reply in a row offers the answer buttons instead.
+      // Sim review r25 U1: from the second unread reply in a row the answer buttons are offered (the line
+      // below already says "Aşağıdan seçebilir …"); the stage dock shows them even while typing.
       const n = st.unread?.item === q.item_id ? st.unread.n + 1 : 1;
-      if (n >= 2 && q.kind !== "free_text") {
-        s = say(s, gd.offerChoices);
-        return { ...s, waiting: false, held: null, unread: { item: q.item_id, n }, ask: { ...questionAsk(q, plain), offer: true } as Ask };
-      }
-      s = { ...s, unread: { item: q.item_id, n } };
       // "Biraz daha anlatır mısınız?" only where the patient's own words are the answer.
-      s = say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
+      s = say({ ...s, unread: { item: q.item_id, n } }, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
       // Sim review r4 (R4-M1): a new wording (the signed clarify text) is asked; the same question word
       // for word never is: it is still on screen, and the line above offers its choices or typing.
       if (!sameQuestion(st.asked, q)) s = questionBubble(s, q, plain);
+      if (n >= 2 && q.kind !== "free_text") return { ...s, waiting: false, held: null, ask: { ...questionAsk(q, plain), offer: true } as Ask };
       break;
     }
   }

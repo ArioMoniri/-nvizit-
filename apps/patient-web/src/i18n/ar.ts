@@ -542,7 +542,6 @@ export const ar: Dict = {
       explain: (label: string, help: string | null) => `أسأل عن: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `لم أفهم تمامًا. أسأل عن ${label}؛ يمكنك الاختيار من الأسفل أو الإجابة بكلماتك.`,
       unclearPlain: "لم أفهم تمامًا. يمكنك الاختيار من الأسفل أو الإجابة بكلماتك.",
-      offerChoices: "يمكنك اختيار أحد الخيارات أدناه.",
       onsetContext: "عن بداية شكواك:",
       acks: ["فهمت.", "شكرًا."],
       intents: {
