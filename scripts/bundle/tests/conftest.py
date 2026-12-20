@@ -284,3 +284,54 @@ def _me() -> str:
     import pwd
 
     return pwd.getpwuid(os.geteuid()).pw_name
+
+
+def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
+    """A media pack made by ``media_pack.sh`` from a small made-up clip manifest and video index.
+
+    The script runs in a copy of the repository layout (its own manifest and index, two clips, one video);
+    ``UV_PROJECT`` points its final check at this workspace. Returns the pack and its manifest's sha256.
+    """
+    import hashlib
+    import json
+
+    root = tmp / "media-repo"
+    (root / "scripts" / "bundle").mkdir(parents=True)
+    for name in ("media_pack.sh", "collect_clips.py", "collect_videos.py"):
+        shutil.copy2(BUNDLE / name, root / "scripts" / "bundle" / name)
+    store = tmp / "clip-store" / "clips"
+    store.mkdir(parents=True)
+    manifest: dict[str, dict[str, object]] = {}
+    for text in ("Merhaba.", "Teşekkürler."):
+        key = hashlib.sha256(text.encode()).hexdigest()
+        audio = f"audio of {text}".encode()
+        (store / f"{key}.mp3").write_bytes(audio)
+        manifest[key] = {"object_key": f"{key}.mp3", "speaker": "viva", "settings_sha": "0123456789abcdef",
+                         "bytes": len(audio), "audio_sha256": hashlib.sha256(audio).hexdigest()}  # fmt: skip
+    (root / "content" / "clips").mkdir(parents=True)
+    (root / "content" / "clips" / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    first = next(iter(manifest))
+    body = b"lip-synced video"
+    videos = tmp / "renders"
+    videos.mkdir()
+    (videos / f"{first}.mp4").write_bytes(body)
+    line = {"id": "phrase.greeting", "bytes": len(body), "video_sha256": hashlib.sha256(body).hexdigest(),
+            "duration_ms": 1200, "audio_sha256": manifest[first]["audio_sha256"]}  # fmt: skip
+    (root / "assets" / "mascot").mkdir(parents=True)
+    (root / "assets" / "mascot" / "line_videos.json").write_text(
+        json.dumps({"schema": 1, "lines": {first: line}})
+    )
+    export = tmp / "clip-export"
+    subprocess.run(  # noqa: S603
+        ["python3", str(BUNDLE / "collect_clips.py"), "export", "--clips", str(store.parent),  # noqa: S607
+         "--manifest", str(root / "content" / "clips" / "manifest.json"), "--out", str(export)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    argv = ["bash", str(root / "scripts" / "bundle" / "media_pack.sh"), "--clips", str(export),
+            "--out", str(tmp / "dist")] + (["--videos", str(videos)] if video else [])  # fmt: skip
+    done = subprocess.run(  # noqa: S603
+        argv, capture_output=True, text=True, check=False, env={**os.environ, "UV_PROJECT": str(REPO)}
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    sha = hashlib.sha256((root / "content" / "clips" / "manifest.json").read_bytes()).hexdigest()
+    return tmp / "dist" / f"onvizit-media-{sha[:12]}.tar", sha

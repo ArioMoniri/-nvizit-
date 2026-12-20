@@ -200,3 +200,38 @@ def test_shellcheck_is_clean() -> None:
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     assert done.returncode == 0, done.stdout
+
+
+def test_media_pack_holds_every_checked_file_and_refuses_a_changed_clip(tmp_path: Path) -> None:
+    import tarfile
+
+    from conftest import make_media_pack
+
+    pack, sha = make_media_pack(tmp_path)
+    assert pack.name == f"onvizit-media-{sha[:12]}.tar"
+    assert (pack.parent / f"{pack.name}.sha256").read_text().startswith(hashlib_sha(pack))
+    with tarfile.open(pack) as archive:
+        names = sorted(n.split("/", 1)[1] for n in archive.getnames() if "/" in n)
+        info = json.loads(archive.extractfile(f"{pack.stem}/MEDIA.json").read())
+    assert {"MEDIA.json", "SHA256SUMS", "clips-manifest.json", "line_videos.json",
+            "mascot/lines/index.json"} <= set(names)  # fmt: skip
+    assert (info["clip_manifest_sha256"], info["clips"], info["videos"]) == (sha, 2, 1)
+    # Made twice from the same files: the same bytes.
+    first = pack.read_bytes()
+    assert make_media_pack(tmp_path / "again")[0].read_bytes() == first
+
+    # A clip that changed after the export is refused, and no pack is written.
+    shutil.rmtree(tmp_path / "dist")
+    (next((tmp_path / "clip-export" / "clips").glob("*.mp3"))).write_bytes(b"changed")
+    done = subprocess.run(  # noqa: S603
+        ["bash", str(tmp_path / "media-repo" / "scripts" / "bundle" / "media_pack.sh"),  # noqa: S607
+         "--clips", str(tmp_path / "clip-export"), "--out", str(tmp_path / "dist")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode != 0 and not list((tmp_path / "dist").glob("*.tar"))
+
+
+def hashlib_sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()

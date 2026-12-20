@@ -9,6 +9,7 @@ dependency wheels. Run: ``uv run pytest -q -o addopts="" scripts/bundle/tests``
 from __future__ import annotations
 
 import fcntl
+import io
 import json
 import os
 import re
@@ -16,12 +17,13 @@ import select
 import shutil
 import socket
 import subprocess
+import tarfile
 import termios
 import time
 from pathlib import Path
 
 import pytest
-from conftest import BUNDLE, Bundles, Database, Pod, Runner, _me, _runner
+from conftest import BUNDLE, Bundles, Database, Pod, Runner, _me, _runner, make_media_pack
 
 pytestmark = pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="ONVIZIT_TEST_PG is not set")
 
@@ -245,6 +247,50 @@ def test_preflight_and_bundle_refusals(
     done = install(bundles.first, "--db-dsn", "postgresql://x:secret@127.0.0.1/x")
     assert done.returncode == 2 and "no password in it" in done.stderr
     assert not pod.prefix.exists()
+
+
+def test_media_pack_install_rerun_and_import_without_reinstall(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    """Voices and videos are not in git: a media pack adds them to an installed pod (install.sh --media,
+    onvizitctl media import), every hash checked, the same pack again changes nothing."""
+    pack, sha = make_media_pack(tmp_path / "media")
+    # The bundle under test, recorded as built from the made-up clip manifest of the pack.
+    tree = _copy(bundles.first, tmp_path / "onvizit-t1")
+    info = json.loads((tree / "BUNDLE.json").read_text())
+    (tree / "BUNDLE.json").write_text(json.dumps({**info, "clip_manifest_sha256": sha}, indent=1))
+    _resum(tree)
+
+    missing = install(tree, *_db_args(database), "--media", str(tmp_path / "none.tar"), manager="none")
+    assert missing.returncode == 2 and "not a readable file" in missing.stderr
+    assert not pod.prefix.exists()
+
+    done = install(tree, *_db_args(database), "--media", str(pack), manager="none")
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out[-4000:]
+    assert f"media: imported {sha[:12]} (2 clips, 1 videos)" in out and "no voice clips" not in out
+    assert "2 clips" in pod.ctl("media", "status").stdout
+    checked = pod.ctl("verify")
+    assert checked.returncode == 0 and "clips 2" in checked.stdout, checked.stdout
+    assert str(pod.prefix / "var" / "media" / "clips") in pod.ctl("env", "inference").stdout
+    assert str(pod.prefix / "var" / "media" / "mascot") in pod.ctl("env", "gateway-booth").stdout
+
+    again = install(tree, "--media", str(pack), manager="none")
+    assert again.returncode == 0 and "media: unchanged" in again.stdout, (again.stdout + again.stderr)[-4000:]
+
+    # Without the bundle: onvizitctl alone; a changed pack is refused and the media in place stays.
+    assert "media: unchanged" in pod.ctl("media", "import", str(pack)).stdout
+    bad = tmp_path / "bad.tar"
+    with tarfile.open(pack) as source, tarfile.open(bad, "w") as target:
+        for member in source.getmembers():
+            data = source.extractfile(member)
+            if member.name.endswith(".mp3"):
+                member.size = 7
+                data = io.BytesIO(b"changed")
+            target.addfile(member, data)
+    refused = pod.ctl("media", "import", str(bad))
+    assert refused.returncode == 1 and "refused" in refused.stderr
+    assert "2 clips" in pod.ctl("media", "status").stdout and pod.ctl("verify").returncode == 0
 
 
 def _pty_run(
