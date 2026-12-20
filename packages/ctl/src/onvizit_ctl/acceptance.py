@@ -9,8 +9,11 @@
 4. the pre-visit row of each interview is ``filled`` and passes the checks the admin panel runs
    (form JSON against its field map, page, red, story, ICD block, revision history).
 
-``--identities`` is a JSON file outside the bundle: ``{"<label>": {"tc": "<11 digits>"}}``, identities the
-appointment service (or its stand-in while commissioning) has an appointment for today. The numbers are
+The identities are the acceptance test patients the owner creates in the admin panel at move time (owner
+decision 99; each has an appointment on the day it is looked up), read from the database through the api's
+admin tool (``onvizit-admin acceptance identities``). ``--identities`` still takes a JSON file outside the
+bundle instead: ``{"<label>": {"tc": "<11 digits>"}}``, identities the appointment service (or its stand-in
+while commissioning) has an appointment for today. The numbers are
 never printed or written: the table shows the label only. What the interview answers is fixed and plain
 ("no", "I don't know", the first option), so it never depends on the department's wording.
 
@@ -263,8 +266,24 @@ def api_row_check(argv_for: Callable[[list[str]], list[str]], env: dict[str, str
     return check
 
 
+def db_identities(
+    argv_for: Callable[[list[str]], list[str]], env: dict[str, str]
+) -> dict[str, dict[str, Any]]:
+    """The admin panel's acceptance test patients (``onvizit-admin acceptance identities``). Raises
+    ValueError when the tool fails; its output is parsed, never printed."""
+    done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module and fixed arguments
+        argv_for(["acceptance", "identities"]), env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        raise ValueError("identities: the admin tool could not read the test patients")
+    return _checked(json.loads(done.stdout or "{}"))
+
+
 def load_identities(path: Path) -> dict[str, dict[str, Any]]:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    return _checked(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _checked(raw: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict) or not all(
         isinstance(v, dict) and str(v.get("tc", "")).isdigit() for v in raw.values()
     ):

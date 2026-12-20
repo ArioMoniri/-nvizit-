@@ -44,8 +44,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # (`palpitation_pattern`, `palpitation_dizzy`), which sit in the details section.
 # Regenerated for pack revision 17 (2026-12-15, item 2): leg swelling is always asked in cardiology (T1), so
 # it is answered ("Hayır") instead of "Sorulmadı", and the answer event numbers after it shift by two.
-GOLDEN_SUMMARY_SHA256 = "2e1a7d4608d0214c0bb5d9f6fbe44c706fe84eb9ac9f89aa6fa9e6df61600d55"
-GOLDEN_DOCUMENT_HASH = "e87976e434538f02583a3c9d7e55bb89c1700ff36e49da8162e73ff131558c6e"
+# Regenerated for pack revision 23 (2026-12-19, sign-off items H1 to H8): the family block is asked last (the
+# answers and summary rows after the department's questions are new).
+GOLDEN_SUMMARY_SHA256 = "4e9a2708f00f0c95a5afdb0149c29c455f5a66f1f1a829cd7799d81a7754f425"
+GOLDEN_DOCUMENT_HASH = "224e152782b621e6b8f4fef0410e14508ac0d9955f35c306e44d5508f20b6805"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

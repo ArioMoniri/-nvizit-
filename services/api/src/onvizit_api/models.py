@@ -429,6 +429,8 @@ class PrevisitRecord(Base):
     red: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     red_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     research_refs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    #: An acceptance test patient's row (migration 0017): never real data, statistics or research.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
@@ -765,3 +767,29 @@ class PromptVersion(Base):
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     activated_by: Mapped[str | None] = mapped_column(String(128))
+
+
+class AcceptancePatient(Base):
+    """A go-live test identity with one same-day appointment (migration 0017, owner decision 99)."""
+
+    __tablename__ = "acceptance_patient"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    label: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    tc: Mapped[str] = mapped_column(String(11), nullable=False, unique=True)
+    first_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    sex: Mapped[str | None] = mapped_column(String(1))
+    age_years: Mapped[int | None] = mapped_column(Integer)
+    department_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    department_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    doctor_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    appointment_time: Mapped[time | None] = mapped_column(Time)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)

@@ -392,6 +392,10 @@ def test_item_7_the_other_questions_keep_their_wording() -> None:
     assert "severity" in without and "onset" in without
     for item_id in without:
         q = ENGINE.question_for(events, item_id)
+        if item_id == "chief_complaint" and "dahiliye" in REG.open_prompts.prompts:
+            # RB-22 (owner decision 99): the signed open prompt is the opening wording.
+            assert q["text_tr"] == REG.open_prompts.prompts["dahiliye"]
+            continue
         assert q["clip_sha256"] == pack.clips[f"item:{item_id}:text"].sha256 or ":variant:" in str(
             [k for k, c in pack.clips.items() if c.sha256 == q["clip_sha256"]]
         ), item_id
@@ -592,7 +596,9 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     }
     # Pack revision 22 (sign-off item SC2): the new yes/no item ``low_urine`` is listed in the frame by the
     # revision-22 record (the revision-20 record is kept as written).
-    later = {("low_urine", "Çok az idrar yapma")}
+    # Pack revision 23 (sign-off items H3, H6): the two new yes/no items, listed by the revision-23 record.
+    later = {("low_urine", "Çok az idrar yapma"), ("children_any", "Çocuk sahibi")}
+    later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later

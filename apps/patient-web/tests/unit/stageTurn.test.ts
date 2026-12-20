@@ -191,3 +191,32 @@ describe("voice turn: always listening, barge-in", () => {
     expect(phaseOf(st)).toBe("idle");
   });
 });
+
+describe("voice turn: who speaks (owner decisions 103, 104)", () => {
+  const vela: Line = { ...followup, speaker: "vela", video: "/media/mascot/lines/x.mp4" };
+  it("Vela asks from off screen: the hand-over, the turn toward her voice, her line with no lip-sync, the turn back", () => {
+    const st = run([{ type: "lines", lines: [vela], settings }]);
+    expect(kinds(st)).toEqual(["host:handover", "lookaway", "vela:line", "lookback"]);
+    const said = st.steps[2]!;
+    expect(said.kind === "say" && said.line.video).toBeNull();
+    const at = turnReducer(turnReducer(st, { type: "stepDone", at: 0 }), { type: "stepDone", at: 1 });
+    expect(phaseOf(at)).toBe("colleague");
+  });
+  it("Vela asks even with the colleague switched off (no hand-over then); the host never voices her line", () => {
+    const st = run([{ type: "lines", lines: [vela], settings: { ...settings, colleagueMode: "off" } }]);
+    expect(kinds(st)).toEqual(["lookaway", "vela:line", "lookback"]);
+  });
+  it("a signed question the api gave to Vela is hers; Viva's own question stays Viva's", () => {
+    const st = run([{ type: "lines", lines: [lead, { ...signed, speaker: "vela" }], settings }]);
+    expect(kinds(st)).toEqual(["host:line", "host:handover", "lookaway", "vela:line", "lookback"]);
+    expect(kinds(run([{ type: "lines", lines: [{ ...signed, speaker: "viva" }], settings }]))).toEqual(["check", "host:line"]);
+  });
+  it("a line of Vela that asks nothing is said off screen with no hand-over", () => {
+    expect(kinds(run([{ type: "lines", lines: [{ ...lead, speaker: "vela" }], settings }]))).toEqual(["vela:line"]);
+  });
+  it("the host owes the return line after Vela asked", () => {
+    const st = through(run([{ type: "lines", lines: [vela], settings }]));
+    expect(st.owesReturn).toBe(true);
+    expect(kinds(run([{ type: "lines", lines: [signed], settings }], st))).toEqual(["host:return", "check", "host:line"]);
+  });
+});

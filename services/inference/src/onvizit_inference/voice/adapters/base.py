@@ -148,5 +148,11 @@ def pcm16_wav(pcm16: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
     return out.getvalue()
 
 
-def auth_headers(key: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {key}"} if key else {}
+def auth_headers(key: str, header: str = "Authorization") -> dict[str, str]:
+    """The key in ``header``: ``Authorization: Bearer <key>`` (a key that already names its scheme, such as
+    ``Basic …``, is sent as it is), any other header with the bare key. No key: no header."""
+    if not key:
+        return {}
+    if header.lower() == "authorization":
+        return {header: key if " " in key else f"Bearer {key}"}
+    return {header: key}

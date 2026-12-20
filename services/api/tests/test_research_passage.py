@@ -224,11 +224,11 @@ async def test_passage_finishing_after_withdrawal_keeps_nothing(
         sid = await signed(client, staff_headers)
         code = (await research(client, sid)).json()["withdrawal_code"]
 
-        async def withdraw_meanwhile(audio, content_type):
+        async def withdraw_meanwhile(audio, content_type, **kwargs):
             async with client_for(app) as other:
                 r = await other.post("/api/v1/research/withdraw", json={"withdrawal_code": code})
                 assert r.json() == {"withdrawn": True}
-            return await real(audio, content_type)
+            return await real(audio, content_type, **kwargs)
 
         inference.anonymise_voice = withdraw_meanwhile
         assert (await passage(client, sid, code)).status_code == 202

@@ -100,7 +100,7 @@ def _ask(engine: SessionEngine, dept: str, answers: dict[str, Any]) -> list[str]
 def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18, 19, 20, 21, 22)
+        f"**Signed (revision {n}).**" in text for n in (15, 16, 17, 18, 19, 20, 21, 22, 23)
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
@@ -144,7 +144,7 @@ def test_translations_of_revision_15_are_signed(repo: PackRegistry, lang: str) -
         raw = path.read_text(encoding="utf-8")
         # Pack revision 16 re-signed some of them (test_signoff_r16).
         assert re.search(
-            r"pack revision (1[5-9]|2[0-2]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+            r"pack revision (1[5-9]|2[0-3]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
         ), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] in (
@@ -317,7 +317,8 @@ def test_item_5_the_risk_screen_is_last_under_40_outside_three_departments(repo:
     items = {"high_cholesterol", "hypertension", "diabetes"}
     young = {"age_years": 35}
     assert items <= order_last_items(repo.pack("dahiliye"), young)
-    assert not order_last_items(repo.pack("dahiliye"), {"age_years": 40})
+    # Pack revision 23: the family block is last at every age (``ol_family_block``; test_signoff_r23).
+    assert not items & order_last_items(repo.pack("dahiliye"), {"age_years": 40})
     for dept in ("kardiyoloji", "endokrinoloji", "nefroloji"):
         assert not (items & order_last_items(repo.pack(dept), young)), dept
     row = _raw("common")["order_last"][0]

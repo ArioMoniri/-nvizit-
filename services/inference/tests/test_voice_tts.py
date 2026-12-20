@@ -26,7 +26,7 @@ def test_tts_normalises_synthesises_once_and_serves_clip(client, router):
     assert resp.status_code == 200
     sha = clip_key(spoken_double("Ağrınız 3 gündür mü sürüyor?"))
     fingerprint = Voice.from_settings(Settings()).fingerprint
-    assert resp.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3?v={fingerprint}"}
+    assert resp.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3?v={fingerprint}", "speaker": "viva"}
     req = route.calls[0].request
     body = json.loads(req.content)
     assert body == {

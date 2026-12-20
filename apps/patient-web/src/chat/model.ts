@@ -30,7 +30,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela" }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -103,6 +103,8 @@ export interface ChatState {
   seenFacts: string[];
   /** Topics whose "X hakkında birkaç şey daha soracağım." lead-in was already said (once per session). */
   aboutSaid?: string[];
+  /** Pack revision 23 (extra O-1): the family-block bridge was said (once per session). */
+  familyBridged?: boolean;
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -172,9 +174,16 @@ export type ChatEvent =
   /** "Hayır" to a told-confirm question (pack revision 10, F7): the question itself is asked. */
   | { type: "confirmNo"; q: Question }
   /** The patient corrected the question's premise (api `premise_denied`): the apology, then the server decides. */
-  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null }
+  | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null; confirm?: boolean }
   /** A tap on an option of the booth's "where" question with several answers. */
-  | { type: "siteToggle"; key: string };
+  | { type: "siteToggle"; key: string }
+  /**
+   * Owner decisions 98, 99, 103: a side question ("bu ciddi mi?") or an off-topic remark: Vela's reply (the
+   * signed line, or the pod's checked variation), never an answer, then the same question again.
+   */
+  | { type: "side"; q: Question; text: string; copy: Copy }
+  /** "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "Sizi tam anlayamadım"). */
+  | { type: "restated"; q: Question; copy: Copy };
 
 /** Screens shown as the conversation. */
 export const CHAT_SCREENS: ReadonlySet<Screen> = new Set(["department", "narrative", "confirm", "question", "red_core"]);
@@ -292,6 +301,21 @@ function subject(q: Question, copy: Copy): string | null {
 }
 
 /**
+ * Why the question is asked (owner decision 98): the item's signed reason, else the signed reason of its
+ * section (`why_section`), else the booth's general line. Never written by the booth.
+ */
+function whyText(q: Question, copy: Copy): string {
+  return q.why_tr?.trim() || (q.why_section ? copy.t.dialogue.why[q.why_section] : "") || copy.t.booth2.guide.why;
+}
+
+/** A reply that is not an answer, then the same question again (its chips stay as they were). */
+function sayThenAsk(st: ChatState, q: Question, lines: (string | (Partial<Extract<Msg, { from: "assistant" }>> & { text: string }))[]): ChatState {
+  const plain = !asksConfirm(st.ask ?? st.held, q) && !!toldConfirm(q);
+  const s = questionBubble(say(st, ...lines), q, plain);
+  return { ...s, waiting: false, held: null, ask: questionAsk(q, plain) };
+}
+
+/**
  * The guide: a short, fixed reply about the current question, then the question (or its chips) again.
  * Text is app i18n plus the question's signed fields; it never answers, advises or reasons.
  */
@@ -303,7 +327,7 @@ export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): Ch
   let s = st;
   switch (g) {
     case "why":
-      s = questionBubble(say(s, q.why_tr?.trim() || gd.why), q, plain);
+      s = questionBubble(say(s, whyText(q, copy)), q, plain);
       break;
     case "explain": {
       const help = q.help_tr?.trim() || null;
@@ -377,6 +401,19 @@ function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
   return labels.length ? say(s, { text: copy.t.booth2.replyNoted(labels.join(", ")), silent: true }) : s;
 }
 
+/** Pack revision 23 (sign-off items H1 to H8, P1 and P3): the family block's items, in every pack. */
+const FAMILY_BLOCK = new Set([
+  "siblings_sisters",
+  "siblings_brothers",
+  "children_any",
+  "children_daughters",
+  "children_sons",
+  "children_health",
+  "children_health_list",
+  "family_history",
+  "family_history_detail",
+]);
+
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
 function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy): ChatState {
   const gd = copy.t.booth2.guide;
@@ -385,6 +422,9 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   const told = q.told;
   // Pack revision 10 (F7): the told-confirm text is the check itself; no lead-in before it.
   if (toldConfirm(q)) return s;
+  // Pack revision 23 (extra O-1): the signed bridge, once, before the first question of the family block.
+  if (FAMILY_BLOCK.has(q.item_id) && !s.familyBridged && copy.p.family_bridge?.trim())
+    s = { ...say(s, copy.p.family_bridge.trim()), familyBridged: true };
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
   // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time
@@ -641,10 +681,17 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       // site's neutral label (never the patient's words), then the same question again.
       const lines = e.restated
         ? [label ? e.copy.t.siteAsk.restateNoted.replace("{said}", lowerFirst(label, e.copy.lang)) : e.copy.t.siteAsk.restatePlain, e.copy.t.siteAsk.restateReturn]
-        : [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
+        : e.confirm
+          ? // Owner decision 105: the apology, then Vela's check of the earlier yes (the server's next question).
+            [p.correction_ack]
+          : [p.correction_ack, ...(noted.length ? [p.correction_noted.replace("{said}", noted.join(", "))] : []), e.skip ? p.correction_skip : p.correction_still_ask];
       const s = say(st, lines.join(" "));
       return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id, restated: !!e.restated } };
     }
+    case "side":
+      return sayThenAsk(st, e.q, [{ text: e.text, by: "vela" }, e.copy.t.dialogue.side_return]);
+    case "restated":
+      return sayThenAsk(st, e.q, [e.copy.t.dialogue.restate_ack]);
     case "siteToggle": {
       const a = st.ask;
       if (a?.kind !== "site") return st;
@@ -657,8 +704,7 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     case "whyCheck": {
       // "yok. ne alakası var": the reason, then the answer read back (`readBack`: "Yani … yok, doğru mu?") instead
       // of the same question again (sim-review r2, R2-C3). Taken only on an explicit "Evet, doğru".
-      const { t } = e.copy;
-      const s = say(st, e.q.why_tr?.trim() || t.booth2.guide.why, readBack(e.q, e.candidate, e.copy));
+      const s = say(st, whyText(e.q, e.copy), readBack(e.q, e.candidate, e.copy));
       return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
     }
     case "toldCheck": {

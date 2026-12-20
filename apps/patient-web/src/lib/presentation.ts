@@ -18,6 +18,8 @@ const Voice = z.object({
   rate_step: z.number().positive().catch(0.1).default(0.1),
   barge_in: z.boolean().catch(true).default(true),
 });
+/** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
+const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
 const Mascot = z.object({ enabled: z.boolean().catch(true).default(true), clips_enabled: z.boolean().catch(true).default(true) });
 const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
@@ -30,6 +32,7 @@ export const Presentation = z.object({
   host: z.object({ intro_lines: z.array(z.string()).catch([]).default([]) }).catch({ intro_lines: [] }).default({ intro_lines: [] }),
   colleague: Colleague.catch(Colleague.parse({})).default(Colleague.parse({})),
   voice: Voice.catch(Voice.parse({})).default(Voice.parse({})),
+  vela: Vela.catch(Vela.parse({})).default(Vela.parse({})),
   mascot: Mascot.catch(Mascot.parse({})).default(Mascot.parse({})),
   pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),

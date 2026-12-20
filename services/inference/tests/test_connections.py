@@ -49,7 +49,8 @@ def test_probe_and_telemetry_routes(make_client, router):
     client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
     assert client.post("/internal/endpoint-probe/tts").status_code == 401
     tts = client.post("/internal/endpoint-probe/tts", headers=AUTH).json()
-    assert (tts["ok"], tts["code"]) == (False, "http_4xx")
+    assert (tts["ok"], tts["code"]) == (False, "unauthorized")
+    assert tts["detail"]["response"] == {"status": 401, "content_type": ""}
     hf = client.post("/internal/endpoint-probe/higgsfield", headers=AUTH).json()
     assert (hf["ok"], hf["code"]) == (False, "not_configured")
     assert client.post("/internal/endpoint-probe/nothing", headers=AUTH).status_code == 404
@@ -106,3 +107,88 @@ def test_runtime_settings_pass_over_a_bad_address():
 
     good, bad = parse({"tts.url": "ftp://x", "stt.url": "", "media.video.cloud_model": "a" * 200})
     assert good == {"stt.url": ""} and set(bad) == {"tts.url", "media.video.cloud_model"}
+
+
+def test_speech_shapes_from_the_panel_reach_every_adapter(make_client):
+    client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS, stt_adapter="http", stt_url="")
+    svc = client.app.state.services
+    svc.runtime.apply(
+        {
+            "stt.wire": "multipart",
+            "stt.file_field": "audio",
+            "stt.form_fields": {"task": "transcribe"},
+            "stt.text_path": "result.text",
+            "tts.wire": "template",
+            "tts.body_template": {"text": "{text}", "speed": 1.0},
+            "tts.response": "base64",
+            "tts.audio_path": "audio",
+            "tts.secondary_url": "http://10.0.0.9:9100/synthesize",
+            "tts.secondary_audio_path": "result.wav",
+        }
+    )
+    stt = svc.relay.adapter.shape
+    assert (stt.wire, stt.file_field, dict(stt.form_fields), stt.text_path) == (
+        "multipart",
+        "audio",
+        {"task": "transcribe"},
+        "result.text",
+    )
+    for adapter in (svc.live.adapter, svc.media.voice["on_prem"].adapter):
+        assert (adapter.shape.wire, adapter.shape.response, adapter.shape.audio_path) == (
+            "template",
+            "base64",
+            "audio",
+        )
+        url, secondary = adapter.endpoint("secondary")
+        assert url == "http://10.0.0.9:9100/synthesize" and secondary.audio_path == "result.wav"
+
+
+def test_the_speech_probes_answer_with_what_they_found(make_client, router):
+    stt_url, second = "http://127.0.0.1:8793/transcribe", "http://127.0.0.1:8794/synthesize"
+    router.post(stt_url).mock(return_value=httpx.Response(200, json={"segments": [{"text": ""}]}))
+    router.post(second).mock(
+        return_value=httpx.Response(200, content=b"not audio", headers={"content-type": "text/html"})
+    )
+    client = make_client(
+        deployment="onprem", tts_adapter="http", tts_url=TTS, stt_adapter="http", stt_url=stt_url
+    )
+    client.app.state.services.runtime.apply({"tts.secondary_url": second, "stt.wire": "multipart"})
+    stt = client.post("/internal/endpoint-probe/stt", headers=AUTH).json()
+    assert stt["ok"] and stt["detail"]["response"]["text_path"] == "segments[].text"
+    assert stt["detail"]["request"]["wire"] == "multipart" and stt["detail"]["configured"] is True
+    tts2 = client.post("/internal/endpoint-probe/tts_secondary", headers=AUTH).json()
+    assert (tts2["ok"], tts2["code"]) == (False, "not_audio")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    # All three share one loopback host; each call is still recorded under its own endpoint.
+    assert (rows["stt"]["calls_1h"], rows["tts_secondary"]["calls_1h"], rows["tts"]["calls_1h"]) == (1, 1, 0)
+
+
+def test_the_adapter_kind_changes_from_the_panel_with_no_restart(make_client):
+    client = make_client(deployment="onprem", tts_adapter="fake", stt_adapter="fake")
+    svc = client.app.state.services
+    assert svc.relay.adapter.name == "fake" and "on_prem" not in svc.media.voice
+    svc.runtime.apply(
+        {"stt.wire": "multipart", "tts.wire": "template", "tts.body_template": {"prompt": "{text}"}}
+    )
+    svc.runtime.apply(
+        {
+            "stt.wire": "multipart",
+            "tts.wire": "template",
+            "tts.body_template": {"prompt": "{text}"},
+            "stt.adapter": "http",
+            "stt.url": "http://127.0.0.1:9401/transcribe",
+            "tts.adapter": "http",
+            "tts.url": "http://127.0.0.1:9402/synthesize",
+        }
+    )
+    stt, tts = svc.relay.adapter, svc.live.adapter
+    assert (stt.name, stt._url, stt.shape.wire) == ("http", "http://127.0.0.1:9401/transcribe", "multipart")
+    assert (tts.name, tts._url, dict(tts.shape.body_template)) == (
+        "http",
+        "http://127.0.0.1:9402/synthesize",
+        {"prompt": "{text}"},
+    )
+    on_prem = svc.media.voice["on_prem"].adapter
+    assert on_prem._url == tts._url and on_prem.shape.wire == "template", "the clip renderer follows too"
+    svc.runtime.apply({"stt.adapter": "fake", "tts.adapter": "http"})
+    assert svc.relay.adapter.name == "fake" and svc.live.adapter is tts

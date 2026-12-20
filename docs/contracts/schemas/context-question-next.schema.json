@@ -14,7 +14,7 @@
         "choices": {"type": "array", "items": {"enum": ["yes", "no", "unknown"]}},
         "skippable": {"const": true},
         "state": {"enum": ["asked", "heard"]},
-        "speaker": {"enum": ["host", "colleague"]},
+        "speaker": {"enum": ["viva", "vida", "vela"]},
         "origin": {"const": "previous_context"},
         "colleague": {
           "type": "object",

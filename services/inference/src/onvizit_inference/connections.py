@@ -13,7 +13,7 @@ import io
 import logging
 import time
 import wave
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import httpx
@@ -27,7 +27,25 @@ log = logging.getLogger(__name__)
 
 #: ``model.api_style`` -> the provider name of a model lane.
 API_STYLES = {"responses": OPENAI_RESPONSES, "chat_completions": OPENAI_COMPATIBLE}
-TARGETS = ("model", "stt", "tts", "elevenlabs", "higgsfield", "mascot_generator")
+TARGETS = ("model", "stt", "tts", "tts_secondary", "elevenlabs", "higgsfield", "mascot_generator")
+#: ``stt.*`` / ``tts.*`` settings that shape a request or the reading of an answer (field of the shape).
+STT_SHAPE_KEYS = {
+    "stt.wire": "wire",
+    "stt.file_field": "file_field",
+    "stt.form_fields": "form_fields",
+    "stt.content_type": "content_type",
+    "stt.audio_format": "audio_format",
+    "stt.auth_header": "auth_header",
+    "stt.text_path": "text_path",
+}
+TTS_SHAPE_KEYS = {
+    "tts.wire": "wire",
+    "tts.body_template": "body_template",
+    "tts.response": "response",
+    "tts.audio_path": "audio_path",
+    "tts.file_root": "file_root",
+    "tts.auth_header": "auth_header",
+}
 CODES = frozenset(
     {
         "unreachable",
@@ -51,6 +69,7 @@ def endpoint_names(settings: Settings) -> dict[str, str]:
         (settings.llm_base_url, "model"),
         (settings.stt_url, "stt"),
         (settings.tts_url, "tts"),
+        (settings.tts_secondary_url, "tts_secondary"),
         (settings.elevenlabs_base_url, "elevenlabs"),
         (settings.elevenlabs_ws_url, "elevenlabs"),
         (settings.higgsfield_base_url, "higgsfield"),
@@ -77,9 +96,14 @@ class Endpoints:
         live: Any,
         media: Any,
         cloud_model: list[str],
+        make_adapter: Callable[[str, str], Any] | None = None,
+        make_voice: Callable[[], Any] | None = None,
     ) -> None:
         self.names, self.policy, self.registry = names, policy, registry
         self.relay, self.live, self.media, self.cloud_model = relay, live, media, cloud_model
+        #: ``(side, kind)`` -> a new ``stt`` or ``tts`` adapter (``stt.adapter`` / ``tts.adapter`` changed in
+        #: the panel); ``make_voice`` -> the on-prem voice provider of the media catalogue.
+        self.make_adapter, self.make_voice = make_adapter, make_voice
         self._applied: dict[str, Any] = {}
 
     def _admit(self, url: str, name: str) -> None:
@@ -93,6 +117,10 @@ class Endpoints:
         if not changed:
             return
         self._applied.update(changed)
+        for side in ("stt", "tts"):
+            if f"{side}.adapter" in changed and self._swap(side, changed[f"{side}.adapter"]):
+                # A new adapter starts blank: everything set for its side is handed to it again.
+                changed |= {k: v for k, v in self._applied.items() if k.startswith(side + ".")}
         if "media.video.cloud_model" in changed:
             self.cloud_model[0] = changed["media.video.cloud_model"]
         if {"model.base_url", "model.name", "model.api_style"} & set(changed):
@@ -105,11 +133,18 @@ class Endpoints:
                 model=changed.get("model.name"),
                 provider=None if style is None else API_STYLES[style],
             )
+        tts_parts = [getattr(self.live, "adapter", None), self._voice_on_prem()]
         targets = {
             "stt.url": ("stt", [getattr(self.relay, "adapter", None)]),
-            "tts.url": ("tts", [getattr(self.live, "adapter", None), self._voice_on_prem()]),
+            "tts.url": ("tts", tts_parts),
             "mascot.generator_url": ("mascot_generator", [self._video_on_prem()]),
         }
+        if "tts.secondary_url" in changed:
+            self._admit(changed["tts.secondary_url"], "tts_secondary")
+            for part in tts_parts:
+                if part is not None and hasattr(part, "set_secondary_url"):
+                    part.set_secondary_url(changed["tts.secondary_url"])
+        self._shapes(changed, [getattr(self.relay, "adapter", None)], tts_parts)
         for key, (name, parts) in targets.items():
             if key not in changed:
                 continue
@@ -118,6 +153,34 @@ class Endpoints:
                 if part is not None and hasattr(part, "set_url"):
                     part.set_url(changed[key])
         log.info("endpoints_applied", extra={"keys": sorted(changed)})
+
+    def _swap(self, side: str, kind: str) -> bool:
+        """Puts an adapter of ``kind`` in place for ``side``; False when it is in place already."""
+        holder = self.relay if side == "stt" else self.live
+        if self.make_adapter is None or getattr(getattr(holder, "adapter", None), "name", None) == kind:
+            return False
+        holder.adapter = self.make_adapter(side, kind)
+        if side == "tts" and kind == "http" and self.media is not None and self.make_voice is not None:
+            self.media.voice.setdefault("on_prem", self.make_voice())
+        log.info("speech_adapter_swapped", extra={"side": side, "kind": kind})
+        return True
+
+    def _shapes(self, changed: Mapping[str, Any], stt_parts: list[Any], tts_parts: list[Any]) -> None:
+        """The request and answer shape keys, handed to every adapter that has a shape. A combination the
+        shape refuses (it cannot happen past the settings' own checks) keeps the shape in use."""
+        for keys, parts in ((STT_SHAPE_KEYS, stt_parts), (TTS_SHAPE_KEYS, tts_parts)):
+            fields = {keys[k]: changed[k] for k in keys if k in changed}
+            for part in parts:
+                if fields and part is not None and hasattr(part, "set_shape"):
+                    try:
+                        part.set_shape(**fields)
+                    except ValueError:
+                        log.warning("speech_shape_refused", extra={"keys": sorted(fields)})
+        secondary = {k: changed.get(f"tts.secondary_{k}") for k in ("body_template", "audio_path")}
+        if any(v is not None for v in secondary.values()):
+            for part in tts_parts:
+                if part is not None and hasattr(part, "set_secondary_shape"):
+                    part.set_secondary_shape(**secondary)
 
     def _voice_on_prem(self) -> Any:
         provider = self.media.voice.get("on_prem") if self.media is not None else None
@@ -146,6 +209,18 @@ def _answer(ok: bool, code: str | None, started: float) -> dict[str, Any]:
     }
 
 
+def _detailed(report: dict[str, Any], started: float) -> dict[str, Any]:
+    """A speech adapter's probe report as the answer: the closed result and, under ``detail``, the request
+    and answer shapes it found (field names, kinds and paths; never a key, an address or patient content)."""
+    detail = {
+        k: report[k] for k in ("request", "configured", "response", "audio") if report.get(k) is not None
+    }
+    return _answer(report["ok"], report["code"], started) | {
+        "latency_ms": report["latency_ms"],
+        "detail": detail,
+    }
+
+
 async def probe(target: str, svc: Any) -> dict[str, Any] | None:
     """The probe of one endpoint; None for a name that is not a target."""
     started = time.monotonic()
@@ -164,23 +239,20 @@ async def probe(target: str, svc: Any) -> dict[str, Any] | None:
         return _answer(report.ok, code, started) | {"latency_ms": report.latency_ms}
     if target == "stt":
         adapter = svc.relay.adapter
-        if not getattr(adapter, "configured", False) or not hasattr(adapter, "transcribe"):
+        if not getattr(adapter, "configured", False) or not hasattr(adapter, "inspect"):
             return _answer(False, "not_configured", started)
-        from onvizit_inference.voice.adapters.base import AdapterError
-
-        try:
-            await adapter.transcribe(_silence_wav(), "tr")
-        except AdapterError as exc:
-            # Silence may come back with no words: the endpoint answered, which is what is probed.
-            if exc.code != "bad_response":
-                return _answer(False, "unauthorized" if exc.code == "http_401" else exc.code, started)
-        return _answer(True, None, started)
-    if target == "tts":
+        # One second of silence: the endpoint may answer with no words; that it answered is what is probed.
+        report = await adapter.inspect(_silence_wav(1000), "tr")
+        return _detailed(report, started)
+    if target in ("tts", "tts_secondary"):
         adapter = svc.live.adapter
         if adapter is None or not getattr(adapter, "configured", True):
             return _answer(False, "not_configured", started)
-        health = await adapter.health()
-        return _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
+        if not hasattr(adapter, "inspect"):
+            health = await adapter.health()
+            return _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
+        report = await adapter.inspect("primary" if target == "tts" else "secondary")
+        return _detailed(report, started)
     if target == "elevenlabs":
         from onvizit_inference.voice.account import AccountError
 

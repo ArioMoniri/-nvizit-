@@ -167,7 +167,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22))  # 22: the later list
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23))  # 22: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -253,8 +253,9 @@ def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegi
 
 def test_no_other_pack_changed(repo: PackRegistry) -> None:
     """The common pack and every other department pack keep their revision-20 version and hash. Pack
-    revision 22 changed common and ortopedi (test_signoff_r22); the last hashes in the table are its."""
-    assert _raw("common")["version"] == "0.1.12" and _raw("ortopedi")["version"] == "0.1.11"
+    revision 22 changed common and ortopedi (test_signoff_r22), pack revision 23 common again
+    (test_signoff_r23); the last hashes in the table are its."""
+    assert _raw("common")["version"] == "0.1.13" and _raw("ortopedi")["version"] == "0.1.11"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
     before = text[: text.index("## Pending re-signoff")]

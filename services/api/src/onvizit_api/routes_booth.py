@@ -433,7 +433,7 @@ async def post_summary_tts(session_id: uuid.UUID, request: Request) -> dict[str,
     await booth_guard(request, session_id)
     async with tx(request) as db:
         text, language = await booth(request).readback_speech(db, session_id)
-    return await booth(request).speak(text, language)
+        return await booth(request).speak(db, session_id, text, language)
 
 
 @router.post("/sessions/{session_id}/tts", response_model=SpeechClip)
@@ -444,7 +444,7 @@ async def post_session_tts(session_id: uuid.UUID, body: SpeechBody, request: Req
     await booth_guard(request, session_id)
     async with tx(request) as db:
         text, language = await booth(request).session_speech(db, session_id, body.text_tr)
-    return await booth(request).speak(text, language)
+        return await booth(request).speak(db, session_id, text, language)
 
 
 @router.post("/sessions/{session_id}/summary/edits")

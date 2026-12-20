@@ -12,11 +12,14 @@ already-rendered keys are skipped, the character total is printed first, ``--dry
 and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--max-chars``).
 
 Manifest (content/clips/manifest.json):
-``{sha256: {object_key, voice_id, model_id, voice_settings, settings_sha, bytes, audio_sha256}}``;
-object_key is relative to the store prefix. ``settings_sha`` is the voice fingerprint (voice, model,
-output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``): an entry with another
-fingerprint is stale and is re-rendered, so changed voice settings never reuse old audio. The key stays
-sha256(normalised text) (P11).
+``{sha256: {object_key, speaker, provider, voice_id, model_id, voice_settings, settings_sha, bytes,
+audio_sha256}}``; object_key is relative to the store prefix. ``speaker``/``provider`` are the clip's
+provenance (owner decision 103, ``onvizit_protocols.voices``): every text this build renders is a line of
+the host, so its clips are Viva's (``viva``) in her cloud voice (``cloud``); Vela's phrases
+(``dialogue.VELA_PHRASES``) are left out. ``settings_sha`` is the voice
+fingerprint (voice, model, output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``):
+an entry with another fingerprint is stale and is re-rendered, so changed voice settings never reuse old
+audio. The key stays sha256(normalised text) (P11).
 
     python -m onvizit_inference.clipbuild --dry-run
     python -m onvizit_inference.clipbuild --yes
@@ -36,6 +39,7 @@ from typing import Any
 
 import httpx
 import yaml
+from onvizit_protocols.dialogue import VELA_PHRASES
 from onvizit_protocols.phrases import load_phrases, phrases_dir_for
 
 from onvizit_inference.config import Settings, load_settings
@@ -72,6 +76,9 @@ def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
         if node.get("template") is True:
             # A template phrase (``{label}`` slots, e.g. told_confirm) is filled in per session and
             # spoken with on-demand TTS; it is never pre-rendered as a clip.
+            return
+        if node.get("id") in VELA_PHRASES and "text_tr" in node:
+            # Vela's lines (owner decisions 103-105) are never the host's cloud clips.
             return
         for key, value in node.items():
             here = f"{path}.{key}" if path else str(key)
@@ -120,7 +127,7 @@ def collect_localized(packs_dir: Path, languages: Iterable[str]) -> dict[TextKey
                 yaml.safe_load(path.read_text(encoding="utf-8")), f"{lang}/{path.name}", out, lang
             )
         for phrase in load_phrases(phrases_dir_for(packs_dir), lang).phrases:
-            if phrase.template:
+            if phrase.template or phrase.id in VELA_PHRASES:
                 continue
             out.setdefault((lang, phrase.text), []).append(f"ui_phrases_{lang}.yaml:{phrase.id}")
     return out
@@ -218,6 +225,9 @@ async def render(
         manifest[item.sha] = {
             # Relative to the store's prefix, so one manifest serves every bucket/prefix layout.
             "object_key": object_key("", item.sha),
+            # Owner decision 103: the build renders the host's lines in her cloud voice.
+            "speaker": "viva",
+            "provider": "cloud",
             "voice_id": voice.voice_id,
             "model_id": voice.model_id,
             "voice_settings": voice.request_settings,

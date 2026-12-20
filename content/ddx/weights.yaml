@@ -1,5 +1,5 @@
 # Signed weights of the deterministic DDx scorer (packages/protocols/src/onvizit_protocols/ddx.py), pack
-# revision 13 (content/packs/SIGNOFF.md). Signed on 2026-12-12 (revision 11) by the clinician and Vivax
+# revision 23 (content/packs/SIGNOFF.md; revision 23: the ectopic age exclusion over 60, extra O-3). Signed on 2026-12-12 (revision 11) by the clinician and Vivax
 # Teknoloji on the clinical owner's instruction (every prior, weight, source and can't-miss flag as proposed in
 # docs/proposals/ddx-depth.md section 3; rows with basis `expert` are the clinician's starting values).
 #
@@ -38,9 +38,9 @@
 #        expert      = from the guideline's description, no published LR;
 #        exclusion   = physiologically impossible differential (for example sex): large negative.
 model: ddx.v0
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-13", on_instruction_of: "clinical owner", revision: 13}
+signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19", on_instruction_of: "clinical owner", revision: 23}
 settings:
   cant_miss_boost: 3.0
   min_score: 0.01
@@ -735,8 +735,9 @@ complaint_sets:
         weights: {aaa: 1.5, mesenteric: 1.0, diverticulitis: 0.5, appendicitis: -0.3, biliary: 0.3, obstruction: 0.3}
         basis: expert
         source: "ESVS 2024 AAA; ESVS 2017 mesenteric; WSES 2020"
-      - id: abd_f_age_over_55
-        when: {item: age_years, gt: {value: 55, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
+      # Pack revision 23 (extra O-3, owner decision 85): over 60 (was over 55), the pregnancy question's new top.
+      - id: abd_f_age_over_60
+        when: {item: age_years, gt: {value: 60, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
         weights: {ectopic: -6.0}
         basis: exclusion
         source: "Reproductive age (same gate as the signed pregnancy trigger)"

@@ -79,12 +79,17 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
 
 ## Moving to the hospital's server (on-prem pod)
 
-The pod is one Linux x86-64 machine with PostgreSQL, no internet, no Docker. One file carries everything,
-voices and videos included. Details, options and troubleshooting: `docs/ops/install.md`.
+The pod is one Linux x86-64 machine, no internet, no Docker, no PostgreSQL needed: one file carries
+everything, voices, videos and a PostgreSQL 16 for a server without one included. Details, options and troubleshooting: `docs/ops/install.md`.
 
-1. **Voices** (build machine). The clip audio is not in git; it lives in the running clip store. Copy the store to
-   a folder (S3: `aws s3 sync s3://<clip bucket>/clips/ clip-store/clips/`), then export exactly what
+1. **Voices.** The clip audio is not in git. On the current server it is a plain folder inside the inference
+   container (`ONVIZIT_CLIP_FS_ROOT`, default `/var/lib/onvizit/clips`, the `clip-cache` volume); there is no
+   object store. On that server, pack the folder (`onvizit-inference-1`: compose project `onvizit`, service
+   `inference`; `docker ps` shows the name): `docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar`.
+   Copy `clip-store.tar` to the build machine the same way as the bundle in step 4
+   (`scp <operator>@<current server>:clip-store.tar .`), then unpack it and export exactly what
    `content/clips/manifest.json` lists, verified by hash:
+   `mkdir clip-store && tar -C clip-store -xf clip-store.tar` and
    `python3 scripts/bundle/collect_clips.py export --clips clip-store --manifest content/clips/manifest.json --out clip-export`
 2. **Videos** (build machine). The lip-synced line videos (`<text sha>.mp4`, silent) are not in git either; put
    the render folder next to the checkout. `assets/mascot/line_videos.json` lists each one by hash.
@@ -92,16 +97,26 @@ voices and videos included. Details, options and troubleshooting: `docs/ops/inst
    `dist/onvizit-<v>-linux-x86_64.run` and its `.sha256`.
 4. **Copy and check:** `scp dist/onvizit-<v>-* <operator>@<server>:/var/tmp/`, then on the server
    `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256`.
-5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin). It
+5. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run` (two questions: the database and the first admin;
+   on a server without PostgreSQL choose `3`, the bundled one, or run it with `--local-db -y`). It
    picks free ports and prints the two links, `https://<pod-ip>:<port>` for the booth and for the admin panel.
+   **Container without systemd:** after every container restart, the first step is to run
+   `/opt/onvizit/bin/onvizitctl boot` yourself (owner decision 109; with another `--prefix`:
+   `<prefix>/bin/onvizitctl boot`). Optionally, where `crontab` exists the installer adds
+   `@reboot /opt/onvizit/bin/onvizitctl boot` (it fires only if a cron daemon runs);
+   a `/etc/profile.d` login hook is the documented fallback for platforms that only run sshd
+   (`docs/ops/install.md`, *Container without systemd*). Backups: `sudo onvizitctl db backup`.
 6. **Sign in** to the admin panel with the one-time password it showed; set a new password and the
    authenticator code.
 7. **Keys and addresses:** *Ayarlar*: speech-to-text, text-to-speech, appointment service and model addresses
    and keys; ElevenLabs and Higgsfield keys.
 8. **Forms and ICD lists:** upload each department's examination form (the panel builds its field map and its
    voice and video clips) and the ICD-10 / ICD-11 lists and their mapping.
-9. **Accept:** `sudo onvizitctl acceptance --identities <file outside the bundle>` prints a pass/fail table
-   (health, both panels, one scripted interview per department through the booth, each written row checked).
+9. **Accept:** in the admin panel's *Test hastaları* page, add the three test patients (one per department,
+   T.C. numbers with a valid checksum; each gets an appointment on the day it is looked up). Then
+   `sudo onvizitctl acceptance` prints a pass/fail table (health, both panels, one scripted interview per test
+   patient through the booth, each written row checked). Their rows are marked `is_test` and kept out of the
+   real records, the counts and research. `--identities <file outside the bundle>` still works instead.
    Open the booth link on each kiosk in Chrome (`docs/ops/install.md`, *Kiosk browser*).
 
 Upgrades use the same file (`install.sh` keeps the previous release for `--rollback`).

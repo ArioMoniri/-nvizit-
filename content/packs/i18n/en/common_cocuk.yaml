@@ -1,11 +1,11 @@
-# Translation (en) of common_cocuk.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (en) of common_cocuk.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: 9c353a01df38d424e82d1b1635d8995ece60f339d3c27e3ad8f92d6e429a0ea4
+source_sha256: 0708556d5c8ca8cc85a3dcf62b332c34d09929c121a6f342ce87b26df75e8c39
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: Your child's main concern
   warning_signs: Important signs
@@ -18,6 +18,9 @@ modules:
   medicine_detail: About the medicines
   infant: Your baby
   fever_signs: Signs with the fever
+  chronic_detail: "Your child's long-term conditions"
+  surgery_detail: "Your child's past operations"
+  family_detail: "About illness in the family"
 items:
   chief_complaint:
     label: Main concern
@@ -111,5 +114,40 @@ items:
   child_non_fading_rash:
     label: Fever with a purple rash that does not fade
     text: Along with the fever, does your child have a purplish rash that does not fade when you press on it?
+  siblings_sisters:
+    label: "Number of sisters"
+    text: "How many sisters does your child have?"
+    help: "Count older sisters too. If there are none, you can say zero."
+  siblings_brothers:
+    label: "Number of brothers"
+    text: "How many brothers does your child have?"
+    help: "Count older brothers too. If there are none, you can say zero."
+  chronic_illness:
+    label: "Known long-term condition"
+    text: "Has a doctor ever told you that your child has a long-term health problem?"
+  chronic_illness_list:
+    label: "Long-term conditions"
+    text: "Could you tell us what these health problems are called? What you remember is enough."
+  previous_surgery:
+    label: "Past operations"
+    text: "Has your child had an operation before?"
+  surgery_list:
+    label: "Operations you had"
+    text: "Which operations did your child have? Just tell us the ones you remember."
+  family_history:
+    label: "Illness in the family"
+    text: "Does your child's mother, father, a brother or a sister have any of these? You can choose more than one."
+    why: "Some illnesses are more common in families, so we ask about this."
+    options:
+      diabetes: "Diabetes"
+      hypertension: "High blood pressure"
+      early_heart: "A heart attack, a stent or a bypass in the mother or father"
+      stroke: "Stroke"
+      cancer: "Cancer"
+      other: "Another illness"
+      none: "None"
+  family_history_detail:
+    label: "Illness in the family (details)"
+    text: "Which illness? You can also say who has it."
 red_scripts:
   s_red_child: A staff member has been informed. Someone will come to you straight away. Please stay with your child.

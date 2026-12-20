@@ -1,12 +1,14 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
 # 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md; red_core_bridge and confirm_*_ending:
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
-# pack revision 22) on the instruction of the
+# pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
+# by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
+# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: en
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "9ffef2d765a3a9fb5b9e838f5fd729d53bba30cc44d948c99ae1628eb4c8b647"
+source_sha256: "a40e04e5d52e8e6430bb735151ba0af11500d482e4b17ff804f8fb09e7aec398"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -91,3 +93,35 @@ phrases:
     text: "From what you told me, no {label}. Is that right?"
   - id: told_confirm_absent_opening
     text: "From what you told me"
+  - id: family_bridge
+    text: "Finally, I will ask you a few short questions about your family."
+  - id: offscreen_asks
+    text: "{name} is asking"
+  - id: side_reply_1
+    text: "That is a good question; your doctor will explain it to you best, and I have noted it."
+  - id: side_reply_2
+    text: "Your doctor will give you the best answer to this question; I have noted it."
+  - id: side_reply_3
+    text: "I understand your question; your doctor will talk it through with you, and I have noted it."
+  - id: side_reply_wait
+    text: "Our staff will tell you about your turn; I have noted your question."
+  - id: side_return
+    text: "Now let us go back to our question."
+  - id: off_topic_redirect
+    text: "It is nice to listen to you; now let us go back to the questions about your health."
+  - id: restate_ack
+    text: "Yes, I have noted that; now I am asking for a little more detail."
+  - id: why_safety
+    text: "We ask this so that we do not miss anything important."
+  - id: why_details
+    text: "The details of your complaint help your doctor understand your situation better."
+  - id: why_history
+    text: "Your past health information helps your doctor care for you correctly and safely."
+  - id: why_medicines
+    text: "Knowing the medicines you use helps your doctor care for you safely."
+  - id: premise_confirm
+    text: "Earlier you said you had {label}; is there no {label} now?"
+  - id: premise_confirm_headache
+    text: "Earlier you said you had a headache; is there no pain now?"
+  - id: closing_question
+    text: "Is there a question you would like to ask your doctor? If so, tell me and I will note it."

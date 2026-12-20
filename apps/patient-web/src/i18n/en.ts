@@ -57,6 +57,9 @@ export const en: Dict = {
       correction_still_ask: "Still, for your safety, please answer this question.",
       red_core_bridge: "Until the staff member arrives, I will ask you a few short questions. Your answers help you get help faster. You can stop if you do not want to continue.",
       red_core_bridge_proxy: "Until the staff member arrives, I will ask a few short questions about the patient. Your answers help the patient get help faster. You can stop if you do not want to continue.",
+      family_bridge: "Finally, I will ask you a few short questions about your family.",
+      // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
+      offscreen_asks: "{name} is asking",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },
@@ -474,6 +477,22 @@ export const en: Dict = {
     doneEyebrow: "You are all set",
     doneLead: (department: string) => `Your ${department} pre-visit talk is complete. You can read your summary below.`,
     nextTitle: "What happens next",
+  },
+  /** Owner decisions 98, 99, 105: see tr.ts `dialogue`. Translation drafted by an AI; signed 2026-12-20 (clinician role). */
+  dialogue: {
+    side_reply_1: "That is a good question; your doctor will explain it to you best, and I have noted it.",
+    side_reply_2: "Your doctor will give you the best answer to this question; I have noted it.",
+    side_reply_3: "I understand your question; your doctor will talk it through with you, and I have noted it.",
+    side_reply_wait: "Our staff will tell you about your turn; I have noted your question.",
+    side_return: "Now let us go back to our question.",
+    off_topic_redirect: "It is nice to listen to you; now let us go back to the questions about your health.",
+    restate_ack: "Yes, I have noted that; now I am asking for a little more detail.",
+    why: {
+      safety: "We ask this so that we do not miss anything important.",
+      details: "The details of your complaint help your doctor understand your situation better.",
+      history: "Your past health information helps your doctor care for you correctly and safely.",
+      medicines: "Knowing the medicines you use helps your doctor care for you safely.",
+    },
   },
   booth2: {
     nextTitle: "What happens next?",

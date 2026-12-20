@@ -34,6 +34,7 @@ JOBS = frozenset(
         "context_questions",
         "red_check",
         "followup",
+        "side_reply",
         "why",
         "summary",
         "note",

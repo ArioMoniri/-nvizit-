@@ -10,11 +10,13 @@ import { pageAt, pagesFor } from "@/onprem/nav";
 import { ConsoleOrPanel, LoginOrSignIn } from "@/onprem/Panel";
 import { PanelShell } from "@/onprem/session";
 import { PAGE_POLICY, pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
+import { describeDetail, detectedSettings } from "@/onprem/probeDetail";
 import { boundsText, groupByPage, inputKind, nullable, optionLabel, parseDraft, settingHelp, settingLabel, toDraft } from "@/onprem/settingsModel";
 import { returnTarget, SignIn } from "@/onprem/SignIn";
 import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
+import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -364,7 +366,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "test-hastalari", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -494,6 +496,82 @@ describe("settings model", () => {
     expect(parse("colleague.name", "x".repeat(41))).toMatchObject({ ok: false, problem: { key: "settings.invalid.maxLength" } });
     expect(toDraft("list", ["a", "b"])).toBe("a\nb");
     expect(toDraft("integer", null)).toBe("");
+  });
+
+  it("checks the hospital speech services' shape fields (decision 102)", () => {
+    const parse = (key: string, draft: string) => parseDraft(inputKind(item(key), limits(key)), draft, limits(key), nullable(item(key), limits(key)));
+    expect(inputKind(item("tts.body_template"), limits("tts.body_template"))).toBe("object");
+    expect(parse("tts.body_template", '{"text": "{text}", "speed": 1.1, "denoise": true}')).toEqual({ ok: true, value: { text: "{text}", speed: 1.1, denoise: true } });
+    expect(parse("tts.body_template", '{"text": ["{text}"]}')).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    expect(parse("stt.form_fields", '{"task": "transcribe"}')).toEqual({ ok: true, value: { task: "transcribe" } });
+    expect(parse("stt.form_fields", '{"beam": 5}')).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    expect(parse("stt.text_path", "segments[].text")).toEqual({ ok: true, value: "segments[].text" });
+    expect(parse("stt.text_path", "a..b")).toMatchObject({ ok: false, problem: { key: "settings.invalid.pattern" } });
+    expect(parse("tts.file_root", "relative/dir")).toMatchObject({ ok: false, problem: { key: "settings.invalid.pattern" } });
+    expect(parse("tts.secondary_url", "http://127.0.0.1:9000/synthesize")).toEqual({ ok: true, value: "http://127.0.0.1:9000/synthesize" });
+    expect(parse("stt.wire", "multipart")).toEqual({ ok: true, value: "multipart" });
+    expect(optionLabel("tr", "research.deid_mode", "off")).toBe("Kapalı");
+    expect(settingLabel("en", "tts.secondary_url")).toBe("Second speech synthesis address");
+  });
+});
+
+describe("what a speech probe found", () => {
+  const fmt = (n: number) => String(n);
+
+  it("describes the request and answer shape in one line", () => {
+    expect(
+      describeDetail(
+        { request: { wire: "multipart", file_field: "file", audio_format: "wav16k" }, configured: false, response: { status: 200, content_type: "application/json", keys: ["result", "result.text"], text_path: "result.text" } },
+        fmt,
+      ),
+    ).toBe("İstek: multipart (file), wav16k · Yanıt 200 application/json, metin: result.text");
+    expect(
+      describeDetail(
+        { request: { wire: "contract", fields: ["format", "text"] }, response: { status: 200, content_type: "application/json", kind: "base64", audio_path: "result.audio" }, audio: { format: "wav", duration_ms: 1000, output: "mp3" } },
+        fmt,
+      ),
+    ).toBe("İstek: contract {format, text} · Yanıt 200 application/json, base64: result.audio · Ses: wav, 1000 ms → mp3");
+    expect(describeDetail({ response: { status: 200, content_type: "application/json", keys: ["words_only"], text_path: null } }, fmt)).toBe(
+      "Yanıt 200 application/json, metin bulunamadı (alanlar: words_only)",
+    );
+  });
+
+  it("offers to keep only what was found", () => {
+    expect(detectedSettings("stt", { request: { wire: "multipart", file_field: "audio" }, configured: false, response: { text_path: "segments[].text" } })).toEqual({
+      "stt.wire": "multipart",
+      "stt.file_field": "audio",
+      "stt.text_path": "segments[].text",
+    });
+    expect(detectedSettings("stt", { request: { wire: "contract" }, configured: true, response: { text_path: "text" } })).toEqual({ "stt.text_path": "text" });
+    expect(detectedSettings("stt", { response: { text_path: null } })).toBeNull();
+    expect(detectedSettings("tts", { response: { kind: "base64", audio_path: "audio" } })).toEqual({ "tts.response": "base64", "tts.audio_path": "audio" });
+    expect(detectedSettings("tts_secondary", { response: { kind: "url", audio_path: "url" } })).toEqual({ "tts.secondary_audio_path": "url" });
+    expect(detectedSettings("deid", { request: { mode: "json" }, response: { text_path: "text" } })).toBeNull();
+  });
+
+  it("saves what the speech-to-text probe found with one press, version after version", async () => {
+    const detail = { request: { wire: "multipart", file_field: "file", audio_format: "wav16k" }, configured: false, response: { status: 200, content_type: "application/json", keys: ["text"], text_path: "text" } };
+    const calls = renderInShell(<SettingsScreen />, {}, {
+      "GET /settings": json({ ...SETTINGS, version: 7 }),
+      "GET /secrets": json({ items: [] }),
+      "POST /probe/stt": json({ target: "stt", ok: true, latency_ms: 40, code: null, checked_at: "2026-12-20T09:00:00Z", detail }),
+      "PUT /settings/stt.wire": json({ key: "stt.wire", value: "multipart", version: 8 }),
+      "PUT /settings/stt.file_field": json({ key: "stt.file_field", value: "file", version: 9 }),
+      "PUT /settings/stt.text_path": json({ key: "stt.text_path", value: "text", version: 10 }),
+    });
+    const probe = (await screen.findByRole("heading", { name: "Bağlantı testi" })).closest("section")!;
+    const stt = within(probe).getByText("Konuşmayı yazıya çevirme (STT)").closest("li")!;
+    fireEvent.click(within(stt).getByRole("button", { name: "Bağlantıyı dene" }));
+    expect(await within(stt).findByText("İstek: multipart (file), wav16k · Yanıt 200 application/json, metin: text")).toBeTruthy();
+    fireEvent.click(within(stt).getByRole("button", { name: "Bunu kullan: stt.wire, stt.file_field, stt.text_path" }));
+    await waitFor(() => expect(calls.filter((c) => c.key.startsWith("PUT /settings/")).length).toBe(3));
+    const puts = calls.filter((c) => c.key.startsWith("PUT /settings/"));
+    expect(puts.map((c) => [c.key, c.body, c.headers["If-Match"]])).toEqual([
+      ["PUT /settings/stt.wire", { value: "multipart" }, "7"],
+      ["PUT /settings/stt.file_field", { value: "file" }, "8"],
+      ["PUT /settings/stt.text_path", { value: "text" }, "9"],
+    ]);
+    expect(await within(stt).findByText("Kaydedildi: stt.wire, stt.file_field, stt.text_path")).toBeTruthy();
   });
 });
 
@@ -771,11 +849,39 @@ describe("PodResearchScreen", () => {
     search = "";
     renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST) });
     await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Araştırma kimliği", "Tarih", "Dil", "Cümle", "Silinme tarihi"]);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Toplu indirme", "Araştırma kimliği", "Tarih", "Dil", "Cümle", "Silinme tarihi"]);
     const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells).toEqual(["0193d2c4", "2026-12-18", "tr", "2", "2036-12-16"]);
+    expect(cells).toEqual(["", "0193d2c4", "2026-12-18", "tr", "2", "2036-12-16"]);
     expect(screen.getByRole("link", { name: "Aç 0193d2c4" }).getAttribute("href")).toBe(`/arastirma/?id=${RID}`);
     expect(screen.getByText(/Saklama süresi: 3650 gün/)).toBeTruthy();
+  });
+
+  it("downloads the ticked records, or a date range, as one zip", async () => {
+    search = "";
+    const zip = () => new Response("PK", { status: 200, headers: { "Content-Type": "application/zip" } });
+    const created: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (created.push(b), "blob:z");
+        static override revokeObjectURL = () => undefined;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const calls = renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST), "POST /research/download": () => zip() });
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const selected = screen.getByRole("button", { name: "Seçilenleri indir (0)" }) as HTMLButtonElement;
+    expect(selected.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "0193d2c4 kaydını seç" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seçilenleri indir (1)" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("Bitiş"), { target: { value: "2026-12-18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tarih aralığını indir" }));
+    await waitFor(() => expect(created).toHaveLength(2));
+    expect(calls.filter((c) => c.key === "POST /research/download").map((c) => c.body)).toEqual([{ research_ids: [RID] }, { from: "2026-12-01", to: "2026-12-18" }]);
+    expect(click).toHaveBeenCalledTimes(2);
+    click.mockRestore();
   });
 
   it("opens one record and fetches a chunk's audio only when asked", async () => {
@@ -798,6 +904,41 @@ describe("PodResearchScreen", () => {
     await waitFor(() => expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:x"));
     expect(calls.filter((c) => c.key.includes("/chunks/")).map((c) => c.key)).toEqual([`GET /research/${RID}/chunks/1`]);
     expect(created).toHaveLength(1);
+  });
+});
+
+describe("TestPatientsScreen", () => {
+  const P = { id: "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0c", label: "kabul-1", tc_masked: "*********46", first_name: "Test", last_name: "Hasta", sex: "F", age_years: 44, department_code: "dahiliye", department_name: "Dahiliye", doctor_name: "Test Hekim", appointment_time: "10:30", appointment_id: "TEST-kabul-1", updated_at: "2026-12-20T09:00:00Z" };
+  beforeEach(() => {
+    pathname = "/test-hastalari/";
+  });
+
+  it("is the admin role's page only and checks the T.C. number before sending it", async () => {
+    expect(pageAt("/test-hastalari/")?.id).toBe("test-hastalari");
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).not.toContain("test-hastalari");
+    expect(validTc("10000000146")).toBe(true);
+    expect(validTc("10000000147")).toBe(false);
+    expect(validTc("01234567890")).toBe(false);
+    const calls = renderInShell(<TestPatientsScreen />, {}, {
+      "GET /acceptance-patients": json({ items: [P], max: 50 }),
+      "POST /acceptance-patients": json(P, 201),
+      [`DELETE /acceptance-patients/${P.id}`]: new Response(null, { status: 204 }),
+    });
+    const cells = within(await screen.findByRole("row", { name: /kabul-1/ })).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(0, 4)).toEqual(["kabul-1", "*********46", "Dahiliye", "TEST-kabul-1 · 10:30"]);
+    const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    for (const [label, value] of [["Etiket", "kabul-2"], ["Ad", "Test"], ["Soyad", "Hasta"], ["Bölüm kodu", "kardiyoloji"], ["Bölüm adı", "Kardiyoloji"], ["Hekim", "Test Hekim"]] as const) fill(label, value);
+    fill("T.C. kimlik no", "10000000147");
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    expect(await screen.findByText(/geçerli değil/)).toBeTruthy();
+    expect(calls.some((c) => c.key === "POST /acceptance-patients")).toBe(false);
+    fill("T.C. kimlik no", "10000000146");
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /acceptance-patients")).toBe(true));
+    const sent = calls.find((c) => c.key === "POST /acceptance-patients")!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ label: "kabul-2", tc: "10000000146", department_code: "kardiyoloji", sex: null, age_years: null, appointment_time: null });
+    fireEvent.click(screen.getByRole("button", { name: "kabul-1 test hastasını sil" }));
+    await waitFor(() => expect(calls.some((c) => c.key === `DELETE /acceptance-patients/${P.id}`)).toBe(true));
   });
 });
 
@@ -1016,11 +1157,33 @@ describe("connections (RB-38)", () => {
     expect(screen.getByText("google-chrome --kiosk https://127.0.0.2:8443")).toBeTruthy();
   });
 
-  it("reminds on every page while videos are missing", async () => {
+  it("reminds on every page while videos are missing (an api without the voice count)", async () => {
     renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 12, credits_per_line: 18.48, credits: 221.76, departments: [{ department: "kardiyoloji", missing: 12 }] }) });
-    const note = await screen.findByRole("note", { name: "Eksik videolar" });
-    expect(note.textContent).toMatch(/Videolar eksik: 12 satır/);
-    expect(within(note).getByRole("link").getAttribute("href")).toBe("/sorular/");
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Ses\/video eksik: 12 satır — kredi olduğunda tamamlayın/);
+    expect(within(note).getByRole("link", { name: "Kalanları tamamla" }).getAttribute("href")).toBe("/sorular/");
+  });
+
+  it("counts missing voices with the quote and the balance, and greys the button out when the balance is short (owner decision 106)", async () => {
+    const missing = {
+      total: 12,
+      credits_per_line: 18.48,
+      credits: 221.76,
+      lines: 20,
+      voice: { lines: 9, characters: 640, booth_lines: 3 },
+      balance: { voice_characters: 100, video_credits: null },
+      affordable: { voice: false, video: null },
+      departments: [{ department: "kardiyoloji", missing: 12, voice_missing: 6 }],
+    };
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json(missing) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Ses\/video eksik: 20 satır — kredi olduğunda tamamlayın/);
+    expect(note.textContent).toMatch(/ElevenLabs: 640 karakter/);
+    expect(note.textContent).toMatch(/kalan 100 karakter/);
+    expect(note.textContent).toMatch(/lip-sync: 221,76 kredi/);
+    expect(note.textContent).toMatch(/Vela/);
+    expect(within(note).queryByRole("link", { name: "Kalanları tamamla" })).toBeNull();
+    expect(within(note).getByText("Kalanları tamamla").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("saves a prompt draft, activates it and rolls back to the shipped version", async () => {

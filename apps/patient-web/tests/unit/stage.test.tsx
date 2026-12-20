@@ -241,6 +241,40 @@ describe("the colleague", () => {
   }, 25_000);
 });
 
+describe("Vela, off screen (owner decisions 103, 104)", () => {
+  const vela = async () => ({ ...(await stateFixture("question_2")), utterance: { id: "fu-1", source: "followup", speaker: "vela", mascot: { state: "checking_notes", video_url: null } } });
+
+  it("asks with a caption chip and a wave, never an avatar, never Viva's lip-sync", async () => {
+    started();
+    mockApi(await vela());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/Meslektaşımın size bir sorusu var/);
+    await line(/miligram/);
+    const who = document.querySelector(".sg-who")!;
+    expect(who).toHaveTextContent("Vela soruyor");
+    expect(who).toHaveAttribute("data-speaker", "vela");
+    expect(who.querySelector(".sg-wave")).not.toBeNull();
+    expect(document.querySelector(".sg-col")).toBeNull();
+    expect(stage()).toHaveAttribute("data-by", "col");
+  }, 25_000);
+
+  it("is never shown, even with the colleague on video, and still asks with the colleague off", async () => {
+    started();
+    mockApi(await vela(), { ...STAGE, colleague: { ...STAGE.colleague, mode: "video" } });
+    const view = render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/miligram/);
+    expect(document.querySelector(".sg-col")).toBeNull();
+    expect(stage()).toHaveAttribute("data-stage", "call");
+    view.unmount();
+    started();
+    mockApi(await vela(), { ...STAGE, colleague: { ...STAGE.colleague, mode: "off" } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/miligram/);
+    expect(screen.queryByText(/Meslektaşımın/)).toBeNull();
+    expect(document.querySelector(".sg-who")).toHaveTextContent("Vela soruyor");
+  }, 40_000);
+});
+
 describe("settings applied", () => {
   it("the speaking rate defaults to 1.2 and follows voice.rate_default", () => {
     expect(SPEECH_RATE).toBe(1.2);
@@ -409,7 +443,7 @@ describe("journey, summary and history", () => {
     expect(screen.getByText(/→ Günde iki/).closest("button")).toBeDisabled();
   });
 
-  it("history: answers in order, the colleague's question named, a correction shown on the answer it corrected", async () => {
+  it("history: answers in order, the off-screen asker named, a correction shown on the answer it corrected", async () => {
     const q = { item_id: "a2", text_tr: "İlacın adını hatırlıyor musunuz?" } as never;
     const msgs: Msg[] = [
       { id: 1, from: "assistant", text: "Bugün sizi buraya ne getirdi?" },
@@ -420,31 +454,31 @@ describe("journey, summary and history", () => {
       { id: 6, from: "patient", text: "Evet, doğru", via: "chip", reply: true },
       { id: 7, from: "patient", text: "günde iki", via: "typed", noted: "Günde iki" },
     ];
-    const turns = historyOf(msgs, collected, new Map([[5, "Günde bir"]]), new Set(["a2"]));
-    expect(turns.map((t) => [t.id, t.question, t.answer, t.previous, t.editable, t.byColleague, t.section])).toEqual([
-      [2, "Bugün sizi buraya ne getirdi?", "Başım ağrıyor", null, false, false, null],
-      [5, "İlacın adını hatırlıyor musunuz?", "Günde iki", "Günde bir", true, true, "Şikâyetiniz"],
+    const turns = historyOf(msgs, collected, new Map([[5, "Günde bir"]]), new Map([["a2", "Vela"]]));
+    expect(turns.map((t) => [t.id, t.question, t.answer, t.previous, t.editable, t.askedBy, t.section])).toEqual([
+      [2, "Bugün sizi buraya ne getirdi?", "Başım ağrıyor", null, false, null, null],
+      [5, "İlacın adını hatırlıyor musunuz?", "Günde iki", "Günde bir", true, "Vela", "Şikâyetiniz"],
     ]);
     const edited: number[] = [];
     const view = render(
       <I18nProvider lang="tr">
-        <HistoryBody turns={turns} colleague="Vida" busy={false} onEdit={(id) => edited.push(id)} onClose={() => undefined} />
+        <HistoryBody turns={turns} busy={false} onEdit={(id) => edited.push(id)} onClose={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByText("Vida · İlacın adını hatırlıyor musunuz?")).toBeInTheDocument();
+    expect(screen.getByText("Vela · İlacın adını hatırlıyor musunuz?")).toBeInTheDocument();
     expect(screen.getByText("Günde bir", { selector: "s" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /İlacın adını.*düzelt/ }));
     expect(edited).toEqual([5]);
     expect(screen.getByText("Başım ağrıyor").closest("button")).toBeDisabled();
     view.rerender(
       <I18nProvider lang="tr">
-        <HistoryBody turns={turns} colleague="Vida" busy onEdit={(id) => edited.push(id)} onClose={() => undefined} />
+        <HistoryBody turns={turns} busy onEdit={(id) => edited.push(id)} onClose={() => undefined} />
       </I18nProvider>,
     );
     expect(screen.getByText(/→ Günde iki/).closest("button")).toBeDisabled();
     view.rerender(
       <I18nProvider lang="tr">
-        <HistoryBody turns={[]} colleague="Vida" busy={false} onEdit={() => undefined} onClose={() => undefined} />
+        <HistoryBody turns={[]} busy={false} onEdit={() => undefined} onClose={() => undefined} />
       </I18nProvider>,
     );
     expect(screen.getByText(tr.stage.history.empty)).toBeInTheDocument();

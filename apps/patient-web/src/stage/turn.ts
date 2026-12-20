@@ -6,8 +6,19 @@
  * (owner decisions 10, 22, 40, 53).
  */
 
-/** `signed`: pack or phrase text; `followup`: phrased live by the model, so the colleague asks it. */
-export type LineSource = "signed" | "followup";
+/**
+ * `signed`: pack or phrase text; `followup`: phrased live by the model, so it is asked off screen; `side`: the
+ * reply to a side question or the check of an earlier yes (owner decisions 98, 99, 103, 105): said by Vela, the
+ * off-screen voice (never Vida), voice only, while Viva listens; no hand-over, no return line.
+ */
+export type LineSource = "signed" | "followup" | "side";
+/**
+ * Who says a line, as the api decided (owner decisions 103, 104): `viva` (the host, on screen), `vida` (her
+ * colleague) or `vela` (off screen, the on-prem voice, never lip-synced). Absent: the host.
+ */
+export type LineSpeaker = "viva" | "vida" | "vela";
+/** Who a step is said by on the stage: the host on screen, the colleague, or Vela off screen. */
+export type Voice = "host" | "colleague" | "vela";
 export type ColleagueMode = "voice_only" | "video" | "off";
 
 /** One thing to say, as the conversation gives it. */
@@ -21,13 +32,14 @@ export interface Line {
   question?: boolean;
   /** A lip-synced video for exactly this line, when the server has one. */
   video?: string | null;
+  speaker?: LineSpeaker;
 }
 
 export type Step =
-  | { kind: "say"; by: "host" | "colleague"; role: "line" | "handover" | "return"; line: Line }
+  | { kind: "say"; by: Voice; role: "line" | "handover" | "return"; line: Line }
   /** She glances at her notes before she asks. */
   | { kind: "check" }
-  /** She turns toward the colleague's voice / back to the patient. */
+  /** She turns toward the off-screen voice (the colleague's or Vela's) / back to the patient. */
   | { kind: "lookaway" }
   | { kind: "lookback" };
 
@@ -154,7 +166,23 @@ export function isEcho(heard: string, speaking: string): boolean {
   return h.split(" ").every((w) => words.has(w));
 }
 
-/** The steps for a batch of lines: who says what, with the hand-over around a follow-up question. */
+/**
+ * Who says a line on the stage (owner decisions 103, 104): Vela whenever the api says so (whatever the
+ * colleague setting: the host never voices a line that is not hers); the colleague for her own lines and,
+ * from an api that names no speaker, for a follow-up while she is switched on; else the host.
+ */
+export function voiceOf(line: Line, settings: TurnSettings): Voice {
+  if (line.speaker === "vela") return "vela";
+  const colleague = line.speaker === "vida" || (line.speaker === undefined && line.source === "followup");
+  return colleague && settings.colleagueMode !== "off" ? "colleague" : "host";
+}
+
+/** A line asked from off screen: the host hands over, turns toward the voice, and back after it. */
+function asksOffscreen(line: Line, settings: TurnSettings): boolean {
+  return voiceOf(line, settings) !== "host" && (line.source === "followup" || !!line.question);
+}
+
+/** The steps for a batch of lines: who says what, with the hand-over around a question asked off screen. */
 export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn: boolean, own: number): { steps: Step[]; own: number } {
   const steps: Step[] = [];
   let next = own;
@@ -164,12 +192,23 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
     steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim(), settings.returnVideo) });
   }
   lines.forEach((line, i) => {
-    const followup = line.source === "followup";
-    if (followup && withColleague) {
-      if (settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim(), settings.handoverVideo) });
+    if (line.source === "side") {
+      // Owner decision 105: a side line is Vela's (its speaker comes from the api's single rule), voice only.
+      steps.push({ kind: "say", by: "vela", role: "line", line: { ...line, video: null } });
+      return;
+    }
+    const by = voiceOf(line, settings);
+    // Never a lip-synced video for a voice that is not the host's.
+    const said = by === "host" ? line : { ...line, video: null };
+    if (asksOffscreen(line, settings)) {
+      if (withColleague && settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim(), settings.handoverVideo) });
       steps.push({ kind: "lookaway" });
-      steps.push({ kind: "say", by: "colleague", role: "line", line });
+      steps.push({ kind: "say", by, role: "line", line: said });
       steps.push({ kind: "lookback" });
+      return;
+    }
+    if (by !== "host") {
+      steps.push({ kind: "say", by, role: "line", line: said });
       return;
     }
     // She looks at her notes before the question she asks herself (not before every lead-in).
@@ -199,7 +238,10 @@ export function phaseOf(st: TurnState): Phase {
     if (step.kind === "check") return "checking";
     if (step.kind === "lookaway") return "lookaway";
     if (step.kind === "lookback") return st.voiced || st.heard ? "hearing" : "lookback";
-    return step.by === "colleague" ? "colleague" : "speaking";
+    // An off-screen voice (the colleague's or Vela's): she turns toward it and takes notes; while Vela
+    // answers a side question (no hand-over, no turn) she simply listens (owner decisions 103-105).
+    if (step.by === "host") return "speaking";
+    return step.by === "vela" && step.line.source === "side" ? "listening" : "colleague";
   }
   if (st.waiting) return "thinking";
   if (st.voiced || st.heard) return st.expects && !st.muted ? "hearing" : "idle";
@@ -209,7 +251,7 @@ export function phaseOf(st: TurnState): Phase {
 /** The patient takes the floor: whatever was being said stops, the rest of the script is dropped. */
 function bargeIn(st: TurnState): TurnState {
   if (st.at >= st.steps.length) return st;
-  const asked = st.steps.some((s) => s.kind === "say" && s.by === "colleague");
+  const asked = st.steps.some((s) => s.kind === "say" && s.by !== "host" && s.role === "line");
   return { ...st, at: st.steps.length, interrupted: true, owesReturn: st.owesReturn || asked };
 }
 
@@ -223,7 +265,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
     case "lines": {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
-      const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => l.source === "followup");
+      const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
       return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, outbox: null };
     }
     case "stepDone":

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Build-machine helpers of ``build_bundle.sh``. Standard library only.
 
-    bundle_tools.py glibc     --wheels DIR [--runtime DIR]   oldest glibc every compiled part runs on
+    bundle_tools.py glibc     --wheels DIR [--runtime DIR ...]   oldest glibc every compiled part runs on
     bundle_tools.py reqs      --wheels DIR --out FILE        hashed requirements for an offline install
     bundle_tools.py scan      DIR                            forbidden-content scan of a staging tree
     bundle_tools.py sums      DIR                            SHA256SUMS of every file in DIR
-    bundle_tools.py info      DIR --version V --glibc X.Y --schema-head R --python P --clips N
+    bundle_tools.py info      DIR --version V --glibc X.Y --schema-head R --python P --clips N [--postgres V]
 
 The glibc minimum is read with the rules of ``onvizitctl preflight``
 (``packages/ctl/src/onvizit_ctl/libc.py``, loaded from the checkout: it needs only the standard library): a
 compiled wheel names its baseline in its platform tag (``manylinux_2_17_x86_64`` runs on glibc 2.17 or
 newer); a wheel with several tags runs on the oldest of them, and the bundle needs the newest of those
-per-wheel minimums. The relocatable Python runtime has no tag, so its shared objects are read for the
-newest ``GLIBC_2.x`` symbol version they ask for.
+per-wheel minimums. The relocatable Python runtime and the bundled PostgreSQL have no tag, so their
+shared objects and programs are read for the newest ``GLIBC_2.x`` symbol version they ask for.
 """
 
 from __future__ import annotations
@@ -42,6 +42,8 @@ _IPV4 = re.compile(rb"(?<![\d.])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?![\d.])")
 #: Parts of the tree whose text is ours (configuration, knowledge, installer); the address scan reads
 #: these. Wheels and the runtime are third-party binaries and are only checked for keys and names.
 _TEXT_ROOTS = ("knowledge/", "installer/", "config/", "install.sh", "BUNDLE.json", "BUNDLE.env")
+#: Third-party builds carried as they are: the Python runtime, the dependency wheels, PostgreSQL.
+_BINARY_ROOTS = ("runtime/", "wheels/", "postgres/")
 _TEXT_SUFFIXES = {".toml", ".json", ".yaml", ".yml", ".md", ".txt", ".tsv", ".csv", ".sh", ".py", ".env"}
 
 
@@ -171,7 +173,7 @@ def scan(root: Path) -> list[tuple[str, str]]:
         if not path.is_file() or path.is_symlink():
             continue
         rel = path.relative_to(root).as_posix()
-        if _ENV_NAME.search(rel) and not rel.startswith(("runtime/", "wheels/")):
+        if _ENV_NAME.search(rel) and not rel.startswith(_BINARY_ROOTS):
             findings.append((rel, "secret-file-name"))
         if _WEIGHTS.search(rel):
             findings.append((rel, "model-weights"))
@@ -189,7 +191,7 @@ def scan(root: Path) -> list[tuple[str, str]]:
                     if not public:
                         findings.append((f"{rel}!{member}", "secret-file-name"))
             continue
-        if rel.startswith("runtime/") or path.stat().st_size > 64 * 1024 * 1024:
+        if rel.startswith(_BINARY_ROOTS) or path.stat().st_size > 64 * 1024 * 1024:
             continue
         data = path.read_bytes()
         if _KEY.search(data):
@@ -207,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("glibc")
     p.add_argument("--wheels", type=Path, required=True)
-    p.add_argument("--runtime", type=Path)
+    p.add_argument("--runtime", type=Path, action="append", default=[])
     p = sub.add_parser("reqs")
     p.add_argument("--wheels", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -218,12 +220,14 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("--version", "--glibc", "--schema-head", "--python", "--clips", "--knowledge-hash"):
         p.add_argument(name, required=True)
     p.add_argument("--with-stubs", action="store_true")
+    p.add_argument("--postgres", default="none", help="version of the bundled PostgreSQL, or none")
     args = parser.parse_args(argv)
 
     if args.command == "glibc":
         need, unjudged = wheels_minimum(args.wheels)
-        if args.runtime is not None and (runtime := runtime_minimum(args.runtime)) is not None:
-            need = runtime if need is None else max(need, runtime)
+        for folder in args.runtime:
+            if (runtime := runtime_minimum(folder)) is not None:
+                need = runtime if need is None else max(need, runtime)
         for name in unjudged:
             sys.stderr.write(f"bundle_tools: compiled wheel names no glibc baseline: {name}\n")
         if unjudged:
@@ -252,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         "clips": int(args.clips),
         "knowledge_hash": args.knowledge_hash,
         "stand_ins": bool(args.with_stubs),
+        "postgres": args.postgres,
     }
     (args.dir / "BUNDLE.json").write_text(json.dumps(info, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     # The installer reads these before any Python is there: plain KEY=value lines, never sourced.

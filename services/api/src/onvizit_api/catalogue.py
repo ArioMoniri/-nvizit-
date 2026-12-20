@@ -27,6 +27,7 @@ from onvizit_protocols.expression import LineSource, expression_for
 from onvizit_protocols.i18n import LANGUAGES, LocalClip, localized_clip
 from onvizit_protocols.mascot_states import video_eligible
 from onvizit_protocols.overlay import Overlay, OverlayKey, editable_keys, parse_key, text_problem, text_sha256
+from onvizit_protocols.voices import Provenance
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -109,6 +110,8 @@ class Media:
             return {
                 "state": "ready",
                 "source": "regenerated",
+                # Owner decisions 103, 104: whose voice it is (an on-prem clip is Vela's, never Viva's).
+                "speaker": Provenance.of_asset(asset.provider, asset.fingerprint).speaker,
                 "provider": asset.provider,
                 "fingerprint": asset.fingerprint,
                 "bytes": asset.bytes,
@@ -118,10 +121,12 @@ class Media:
             }
         entry = self.shipped.get(active.sha256)
         if entry is not None:
+            known = Provenance.of_entry(entry)
             return {
                 "state": "ready",
                 "source": "shipped",
-                "provider": "cloud",
+                "speaker": known.speaker,
+                "provider": known.provider,
                 "fingerprint": entry.get("settings_sha"),
                 "bytes": entry.get("bytes"),
                 "duration_ms": None,
@@ -129,7 +134,13 @@ class Media:
                 "clip_sha256": active.sha256,
             }
         stale = active.sha256 != signed.sha256 and self.has_voice(signed.sha256)
-        return {"state": "stale" if stale else "missing", "clip_sha256": active.sha256}
+        # No clip of this wording: the booth has Vela say it live, in the on-prem voice.
+        return {"state": "stale" if stale else "missing", "speaker": "vela", "clip_sha256": active.sha256}
+
+    def is_vivas(self, active: LocalClip, signed: LocalClip) -> bool:
+        """The wording has a clip in the host's own cloud voice (else, with the cloud off, it is Vela's)."""
+        voice = self.voice_of(active, signed)
+        return voice["state"] == "ready" and voice["speaker"] == "viva"
 
     def video_of(self, active: LocalClip, source: LineSource) -> dict[str, Any]:
         """The lip-synced video of the active wording when one exists; else the generic plate the booth
@@ -191,6 +202,9 @@ class Catalogue:
         self.overlay_clips: frozenset[str] = frozenset()
         #: Clip keys of the voice clips rendered on this pod.
         self.rendered: frozenset[str] = frozenset()
+        #: Owner decision 103: clip key → (provider, voice fingerprint, rendered at) of each voice clip
+        #: rendered on this pod, so the booth knows whose voice it is (``onvizit_api.voice_identity``).
+        self.voice_assets: dict[str, tuple[str, str, Any]] = {}
 
     @property
     def enabled(self) -> bool:
@@ -213,8 +227,11 @@ class Catalogue:
         rows = [row for row in await latest_signoffs(db) if row.action == "approve"]
         self.registry.set_overlays([o for o in map(as_overlay, rows) if o is not None])
         self.overlay_clips = frozenset(r.clip_sha256 for r in rows if r.clip_sha256)
-        keys = select(MediaAsset.clip_sha256).where(MediaAsset.kind == VOICE)
-        self.rendered = frozenset((await db.execute(keys)).scalars())
+        rows = select(
+            MediaAsset.clip_sha256, MediaAsset.provider, MediaAsset.fingerprint, MediaAsset.rendered_at
+        ).where(MediaAsset.kind == VOICE)
+        self.voice_assets = {sha: (p, f, at) for sha, p, f, at in (await db.execute(rows)).all()}
+        self.rendered = frozenset(self.voice_assets)
 
     async def keep_fresh(
         self, interval_s: float = 15.0, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep

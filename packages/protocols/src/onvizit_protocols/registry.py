@@ -30,6 +30,15 @@ from .i18n import (
     localize,
     translation_problems,
 )
+from .open_prompts import (
+    EMPTY_OPEN_PROMPTS,
+    OPEN_PROMPTS_FILE,
+    ActiveOpenPrompts,
+    OpenPromptsError,
+    OpenPromptsFile,
+    active_open_prompts,
+    load_open_prompts,
+)
 from .overlay import Overlay, apply_overlays
 
 __all__ = ["FALLBACK_DEPARTMENT", "DepartmentInfo", "PackRegistry"]
@@ -75,12 +84,24 @@ class PackRegistry:
         #: RB-47: the parent and child wordings a session may use (approved overlay entries only).
         self.answerer_overlay: AnswererOverlay | None = None
         self.answerer_wordings: AnswererWordings = EMPTY_WORDINGS
+        #: RB-22: the approved open prompts and ask-direct list (``use_open_prompts``).
+        self.open_prompts: ActiveOpenPrompts = EMPTY_OPEN_PROMPTS
 
     def use_answerer_overlay(self, overlay: AnswererOverlay | None) -> None:
         """Take ``overlay`` (``content/overlays``): nothing of it reaches a session unless it is approved
         with a sign-off record, and then only the entries that still match the signed texts."""
         self.answerer_overlay = overlay
         self.answerer_wordings = active_wordings(overlay, self._packs.values())
+
+    def use_open_prompts(self, doc: OpenPromptsFile | None) -> None:
+        """Take the RB-22 file (``content/overlays``); None switches the open prompts and the ask-direct
+        list off. Nothing of it is used unless it is approved and signed (:func:`active_open_prompts`)."""
+        self.open_prompts = active_open_prompts(doc, self._packs.values())
+        self._localized = {}
+
+    def ask_direct(self, department: str) -> frozenset[str]:
+        """RB-22: items of ``department`` asked directly even when the story told them."""
+        return self.open_prompts.ask_direct.get(department, frozenset())
 
     @classmethod
     def load(cls, directory: Path) -> PackRegistry:
@@ -113,6 +134,10 @@ class PackRegistry:
         try:
             registry.use_answerer_overlay(load_overlay(directory.parent / "overlays" / OVERLAY_FILE))
         except OverlayError as exc:
+            raise PackCompileError(str(exc)) from exc
+        try:
+            registry.use_open_prompts(load_open_prompts(directory.parent / "overlays" / OPEN_PROMPTS_FILE))
+        except OpenPromptsError as exc:
             raise PackCompileError(str(exc)) from exc
         return registry
 
@@ -188,7 +213,9 @@ class PackRegistry:
         key = (department, lang)
         if key not in self._localized:
             signed = self.signed_localized(department, lang)
-            self._localized[key] = apply_overlays(self._packs[department], signed, self._overlays)
+            # RB-22 open prompts first: an approved admin-panel overlay of the same text wins.
+            overlays = (*self.open_prompts.overlays(), *self._overlays)
+            self._localized[key] = apply_overlays(self._packs[department], signed, overlays)
         return self._localized[key]
 
     def set_overlays(self, overlays: Iterable[Overlay]) -> None:

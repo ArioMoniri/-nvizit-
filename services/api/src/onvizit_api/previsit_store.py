@@ -447,6 +447,7 @@ async def create_or_bind(
     department_code: str | None = None,
     doctor: str | None = None,
     takeover: bool = False,
+    test: bool = False,
 ) -> Binding:
     """Bind ``session_id`` to the row of this person and appointment, creating the row when the owner's
     side has not. Of several sessions binding at once, one wins and the others get :class:`PrevisitBusy`.
@@ -488,6 +489,8 @@ async def create_or_bind(
         if not takeover and await _in_use(db, row):
             raise PrevisitBusy(row.id)
         row.session_id = session_id
+    if test:
+        row.is_test = True  # an acceptance test patient's row (migration 0017): never real data
     if row.status == "empty":
         row.status = "in_progress"
     if row.revision == 0:

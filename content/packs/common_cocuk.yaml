@@ -1,10 +1,12 @@
 # Core questions of the children's department, asked to the parent or companion about the child.
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): the onset option "Dün" (item 10).
+# Pack revision 23 (clinical owner approval of 2026-12-19, decisions 84 and 85, sign-off items P1 to P3; roles
+# only): the child's sisters and brothers, past history (long-term illness, surgery) and family history, last.
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.4"
+version: "0.1.5"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -19,6 +21,10 @@ modules:
   # Revision 9 (round-4 A3, A4): opened by child_fever yes or unknown; the title is the signed
   # enfeksiyon_hastaliklari module title.
   - {id: fever_signs, title_tr: "Ateşle birlikte olan belirtiler"}
+  # Pack revision 23 (sign-off items P2 and P3).
+  - {id: chronic_detail, title_tr: "Uzun süreli hastalıkları"}
+  - {id: surgery_detail, title_tr: "Geçirdiği ameliyatlar"}
+  - {id: family_detail, title_tr: "Ailede hastalık hakkında"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -215,6 +221,79 @@ items:
     section: warning_signs
     label_tr: "Ateşle solmayan morumsu döküntü"
     text_tr: "Ateşiyle birlikte çocuğunuzda, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
+  # Pack revision 23 (sign-off item P1, owner decision 84): the child's sisters and brothers.
+  - id: siblings_sisters
+    kind: number
+    tier: T1
+    section: history
+    label_tr: "Kız kardeş sayısı"
+    text_tr: "Çocuğunuzun kaç kız kardeşi var?"
+    help_tr: "Ablalarını da sayın. Yoksa sıfır diyebilirsiniz."
+    min: 0
+    max: 20
+  - id: siblings_brothers
+    kind: number
+    tier: T1
+    section: history
+    label_tr: "Erkek kardeş sayısı"
+    text_tr: "Çocuğunuzun kaç erkek kardeşi var?"
+    help_tr: "Ağabeylerini de sayın. Yoksa sıfır diyebilirsiniz."
+    min: 0
+    max: 20
+  # Pack revision 23 (sign-off item P2): past history, which this pack did not have.
+  - id: chronic_illness
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Bilinen uzun süreli hastalık"
+    text_tr: "Daha önce bir doktorun çocuğunuza söylediği, uzun süredir devam eden bir sağlık sorunu var mı?"
+  - id: chronic_illness_list
+    kind: free_text
+    tier: T1
+    module: chronic_detail
+    section: history
+    label_tr: "Uzun süreli hastalıklar"
+    text_tr: "Bu sağlık sorunlarının adını söyleyebilir misiniz? Hatırladığınız kadarı yeterli."
+    allow_skip: true
+  - id: previous_surgery
+    kind: yes_no
+    tier: T1
+    section: history
+    label_tr: "Geçirilmiş ameliyat"
+    text_tr: "Çocuğunuz daha önce ameliyat oldu mu?"
+  - id: surgery_list
+    kind: free_text
+    tier: T1
+    module: surgery_detail
+    section: history
+    label_tr: "Geçirilen ameliyatlar"
+    text_tr: "Hangi ameliyatları oldu? Hatırladığınız kadarını söylemeniz yeterli."
+    allow_skip: true
+  # Pack revision 23 (sign-off item P3): family history of the child's parents and siblings.
+  - id: family_history
+    kind: multi_choice
+    tier: T1
+    section: history
+    label_tr: "Ailede hastalık"
+    text_tr: "Çocuğunuzun anne, baba ya da kardeşlerinde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz."
+    options:
+      - {code: diabetes, text_tr: "Şeker hastalığı"}
+      - {code: hypertension, text_tr: "Yüksek tansiyon", aliases_tr: ["tansiyon", "tansiyonu var", "tansiyon hastası"]}
+      # A child's parent is almost always under 55/65, so the age limits of the adult option are left out.
+      - {code: early_heart, text_tr: "Annesinde ya da babasında kalp krizi, stent ya da bypass"}
+      - {code: stroke, text_tr: "İnme (felç)", aliases_tr: ["felç", "felç geçirdi", "inme geçirdi", "beyin kanaması", "beyin pıhtısı"]}
+      - {code: cancer, text_tr: "Kanser", aliases_tr: ["kanserdi", "kanserden", "tümör", "ur"]}
+      - {code: other, text_tr: "Başka bir hastalık"}
+      - {code: none, text_tr: "Hiçbiri"}
+  - id: family_history_detail
+    kind: free_text
+    tier: T1
+    module: family_detail
+    section: history
+    label_tr: "Ailedeki hastalık (ayrıntı)"
+    text_tr: "Hangi hastalık? Kimde olduğunu da söyleyebilirsiniz."
+    allow_skip: true
 triggers:
   - id: t_fever_signs
     when: {item: child_fever, in: ["yes", "unknown"]}
@@ -237,6 +316,12 @@ triggers:
   - id: t_medicine_detail
     when: {item: current_medicines, eq: "yes"}
     activate_modules: [medicine_detail]
+  # Pack revision 23 (sign-off items P2 and P3).
+  - {id: t_chronic_detail, when: {item: chronic_illness, eq: "yes"}, activate_modules: [chronic_detail]}
+  - {id: t_surgery_detail, when: {item: previous_surgery, eq: "yes"}, activate_modules: [surgery_detail]}
+  - id: t_family_detail
+    when: {any: [{item: family_history, contains: other}, {item: family_history, contains: cancer}]}
+    activate_modules: [family_detail]
 precedence:
   - {before: sex, after: pregnancy}
   - {before: age_years, after: pregnancy}
@@ -254,6 +339,18 @@ precedence:
   - {before: child_seizure, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_non_fading_rash, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 23 (sign-off items P1 to P3).
+  - {before: chronic_illness, after: chronic_illness_list}
+  - {before: previous_surgery, after: surgery_list}
+  - {before: siblings_sisters, after: siblings_brothers}
+  - {before: siblings_brothers, after: family_history}
+  - {before: family_history, after: family_history_detail}
+# Pack revision 23 (sign-off items P1 to P3): the history block after the child's red flags and complaint questions.
+order_last:
+  - id: ol_child_history_block
+    items: [chronic_illness, chronic_illness_list, previous_surgery, surgery_list, siblings_sisters,
+            siblings_brothers, family_history, family_history_detail]
+    when: {item: age_years, answered: true}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda çocuğunuzun kanayan ve kanaması durmayan bir yeri var mı?"

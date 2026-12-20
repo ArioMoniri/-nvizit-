@@ -767,6 +767,85 @@
             }
           }
         },
+        "patient_questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "source",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "enum": [
+                  "side",
+                  "closing"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "side_replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "item_id",
+              "question",
+              "reply",
+              "source",
+              "topic",
+              "validator"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {
+                "type": "string"
+              },
+              "topic": {
+                "enum": [
+                  "doctor",
+                  "medicine",
+                  "wait",
+                  "off_topic"
+                ]
+              },
+              "question": {
+                "type": "string"
+              },
+              "reply": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "enum": [
+                  "signed",
+                  "model"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "validator": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "unanswered": {
           "type": "array",
           "items": {

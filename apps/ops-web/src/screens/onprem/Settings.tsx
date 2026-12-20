@@ -38,6 +38,7 @@ export function SettingsScreen() {
   const session = useAdminSession();
   const canWrite = session.can(...SETTINGS_WRITERS);
   const [load, setLoad] = useState<Load>({ status: "loading" });
+  const version = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -45,7 +46,10 @@ export function SettingsScreen() {
     const ctrl = new AbortController();
     adminApi.settings
       .read(ctrl.signal)
-      .then((doc) => setLoad({ status: "ready", doc }))
+      .then((doc) => {
+        version.current = doc.version;
+        setLoad({ status: "ready", doc });
+      })
       .catch((e: unknown) => {
         if ((e as { name?: string }).name === "AbortError") return;
         if (isAdminApiError(e) && e.status === 401) return; // on the way to the sign-in page
@@ -63,7 +67,9 @@ export function SettingsScreen() {
     async (item: SettingItem, label: string, value: SettingValue): Promise<boolean> => {
       if (load.status !== "ready") return false;
       try {
-        const saved = await adminApi.settings.write(item.key, value, load.doc.version);
+        // The version of the last write, not of the render: "Bunu kullan" saves several keys in a row.
+        const saved = await adminApi.settings.write(item.key, value, version.current);
+        version.current = saved.version;
         setLoad((prev) => {
           if (prev.status !== "ready") return prev;
           const values = { ...prev.doc.values, [saved.key]: saved.value };
@@ -83,10 +89,23 @@ export function SettingsScreen() {
     [load, t, lang, reload],
   );
 
-  const version = load.status === "ready" ? load.doc.version : 0;
+  /** Saves the settings a connection test found, one after the other; false at the first that fails. */
+  const keepFound = useCallback(
+    async (values: Record<string, SettingValue>): Promise<boolean> => {
+      if (load.status !== "ready") return false;
+      for (const [key, value] of Object.entries(values)) {
+        const item = load.doc.items.find((i) => i.key === key);
+        if (!item || !(await save(item, settingLabel(lang, key), value))) return false;
+      }
+      return true;
+    },
+    [load, save, lang],
+  );
+
+  const shown = load.status === "ready" ? load.doc.version : 0;
   return (
     <>
-      <PageHeader className="ops-header" module="ops" meta={t("settings.meta", { version })} title={t("settings.title")} />
+      <PageHeader className="ops-header" module="ops" meta={t("settings.meta", { version: shown })} title={t("settings.title")} />
       <div className="onp-page">
         <p className="ops-lead">{t("settings.lead")}</p>
         <p className="onp-audit" role="note">
@@ -132,7 +151,7 @@ export function SettingsScreen() {
               </Card>
             ))}
             <SecretsCard canWrite={canWrite} />
-            <ProbeCard canWrite={canWrite} />
+            <ProbeCard canWrite={canWrite} onUse={keepFound} />
           </>
         ) : null}
       </div>

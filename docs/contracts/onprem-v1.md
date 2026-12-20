@@ -58,8 +58,9 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0014_question_catalogue` | `question_overlay_draft`, `question_overlay_signoff` (write-once), `media_quote`, `media_job`, `media_asset` (section 14) | RB-45 |
 | `0015_admin_runtime` | `runtime_secret` (section 9), `prompt_version` (section 9.2) | RB-38 |
 | `0016_department_forms` | `department_form_imports`, `department_form_versions`, `department_form_activations`, `department_form_routes` | owner decisions 89, 91 |
+| `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
 
-All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -160,6 +161,7 @@ CREATE TABLE previsit_record (
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
   research_refs             jsonb,
+  is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   written_on                date,
@@ -198,6 +200,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
+| `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
@@ -292,7 +295,7 @@ Read today's rows for one department:
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
        content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
 FROM previsit_record
-WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled'
+WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
 ```
 
@@ -427,7 +430,7 @@ it was just shown, then drops it; when they decline, the takes are dropped unsen
 takes of the old one.
 
 `POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
-`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the voice is transformed after the answer.
+`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the take is stored after the answer.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -440,13 +443,19 @@ takes of the old one.
 | `422` | `chunk_unknown` | The story has no sentence `n`. |
 | `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
 
-**The voice transform stays on the pod.** The api sends the take to the inference service's research voice lane
-(`/internal/voice/anonymise`), which in the on-prem profile is local (`ONVIZIT_VOICE_ANONYMISE_BACKEND=local`, the
-default there): a pitch and formant shift of `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (default −4), WAV in, WAV out, no
-outbound call. The raw take is never stored. A failed transform keeps nothing and frees the sentence.
+**The original voice is kept, on the pod.** No voice disguise runs on the pod: the owner holds its security and
+permissions (owner decision 96), so the api stores the take exactly as the booth recorded it and calls no voice
+lane; nothing leaves the pod. A take that cannot be stored keeps nothing and frees the sentence.
+
+**Intake speech in the record.** The raw speech the booth uploads during the interview
+(`/recordings/intake`, WebM or Ogg) is copied into the research record in that same format when the patient joins:
+`research/<research id>/audio/NNN.webm` (or `.ogg`), listed in `record.json` `audio`, with
+`anonymisation.voice = "original"`; the temporary intake copy is deleted in every case, as in the cloud. The
+read-aloud passage, if any, is kept the same way (`research/<research id>/passage/audio.webm`). The cloud keeps
+converting every voice through ElevenLabs and stores MP3 only.
 
 **Where it is kept.** On the pod's own store, in a folder dated by the record's day and named by its random
-research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the transformed voice) and `NNN.txt` (the
+research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the patient's own voice) and `NNN.txt` (the
 sentence, through the anonymiser with the row's identifiers). No path or file holds a session id, TC, name,
 appointment id, red value or code. The record's row (`research_records`) lists the files; the withdrawal code is
 the only way from a person to it (`POST /api/v1/research/withdraw` deletes every file).
@@ -457,9 +466,18 @@ name, then any dated folder older than that: when the api starts and every 6 hou
 **Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
 records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
 `offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
-`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
-(`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
-`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
+`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`).
+`POST /admin/v1/research/download` (owner decision 55) takes `{"research_ids": [...]}` (1–500) or
+`{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (both days inclusive), never both, and answers one
+`application/zip` (`Cache-Control: no-store`): every file of each selected record under
+`YYYY/MM/DD/<research id>/…` (chunk audio and sentence texts, `record.json`, intake audio, passage) and a
+`manifest.json` (`schema` `onvizit.research_batch.v1`; per record its id, date, language, `files` and any
+`missing`). `422 invalid_filter` for a bad selection, `422 too_many_records` past 500, `422 batch_too_large`
+past 2 GiB, `404 not_found` when nothing matches. Opening a record (`research.chunks_viewed`), playing a chunk
+(`research.chunk_played`) and each batch download (`research.batch_downloaded`, with the research ids, record
+count and bytes) are audited. Metric:
+`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `omitted_text`,
+`withdrawn`, `failed`).
 
 ## 5 Appointment lookup
 
@@ -686,6 +704,23 @@ with the tests and no setting selects it in a running service: `appointments.ada
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
 
+### 5.5 Acceptance test patients (owner decision 99)
+
+The admin panel's page "Test hastaları" (`/test-hastalari/`, `platform_operator` only) keeps the go-live test
+identities the owner creates at move time: `GET /admin/v1/acceptance-patients` lists them (the T.C. number as
+its last two digits, `tc_masked`), `POST` creates one (`label` `[a-z0-9-]`, up to 32; `tc`, which must pass the
+checksum; `first_name`, `last_name`, `department_code`, `department_name`, `doctor_name`; optional `sex` `F`/`M`,
+`age_years`, `appointment_time` `HH:MM`), `PUT /{id}` changes any of these and `DELETE /{id}` removes one. At
+most 50. `422 invalid_field` (with `ids.field`), `409 acceptance_patient_exists` for a label or number already
+kept. Every change is audited (`acceptance_patient.created|updated|deleted`, with the label and the field names,
+never the number); the number is never logged.
+
+The booth's lookup (section 5.3) answers such a number from this table, without calling the appointment
+service: one appointment on that day, id `TEST-<label>`, with `identifiers.extra.onvizit_test = true` (metric
+outcome `test`). The pre-visit row it leads to has `is_test = true`, and its session is never offered research.
+`onvizitctl acceptance` takes these identities from the database (`onvizit-admin acceptance identities`);
+`--identities FILE` still overrides them.
+
 ## 6 Model endpoint
 
 One endpoint on the pod, Responses style. The address and the model name are settings (`model.base_url`,
@@ -893,15 +928,17 @@ What the API sends the booth for each line the host speaks:
   "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
   "mascot": {"state": "checking_notes", "video_url": null},
   "interruptible": true,
-  "speaker": "colleague",
+  "speaker": "vela",
   "origin": "previous_context"
 }
 ```
 
 - `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3, or asked
   from the previous-visit context, section 13), `story` (the patient story).
-- `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
-  `previous_context` for a question of section 13, `settings` for a hand-over or return line.
+- `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.6): `viva`
+  (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
+  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
   (a paediatric visit, owner decision 75). Clips stay keyed by the hash of the spoken text, so a parent or child
@@ -914,6 +951,116 @@ What the API sends the booth for each line the host speaks:
   short fade, the mascot goes to `listening_notes`, and the interrupted line is not replayed unless asked. This
   holds for clips, live speech and video alike. Mascot videos carry no audio track; the only sound is the voice
   line.
+
+### 7.4 The hospital's own speech services
+
+A hospital's speech services each speak their own shape. The `http` adapters take every part of it from the
+admin panel (Settings › Speech to text, Settings › Text to speech), live, and find the common shapes by
+themselves; the probe shows what it found and offers to keep it. Defaults ship generic: the administrator
+enters the addresses.
+
+Speech to text (`stt.url`), one POST per utterance:
+
+| `stt.wire` | Request |
+| --- | --- |
+| `contract` | section 7.1: the audio as the body, `?language=tr` |
+| `multipart` | a form: the audio under `stt.file_field` (`file`), `language`, and `stt.form_fields` |
+| `raw` | the audio as the body with `stt.content_type` (empty: that of the format), `stt.form_fields` as query |
+
+The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
+converted with ffmpeg. The key (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
+the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
+`segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
+`transcript`, `transcription`, `result.text`, `result.transcript`, `data.text`, `output.text`,
+`segments[].text`, `result.segments[].text`, `chunks[].text`. A `text/plain` answer is the transcript.
+
+Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
+`audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
+of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
+`{voice}`, `{language}`, `{format}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`. The answer
+(`tts.response`; `auto` tries them in this order):
+
+| Kind | Recognised by | Read |
+| --- | --- | --- |
+| `audio` | an `audio/*` or octet-stream type, or WAV/MP3/OGG/FLAC magic bytes | the body |
+| `base64` | JSON `audio`, `audio_base64`, `wav`, `data`, `b64` (also under `result`, `data`, `output`); a `data:` URI too | decoded |
+| `url` | JSON `url`, `audio_url`, `file_url` | fetched only from the endpoint's own scheme, host and port |
+| `file` | JSON `path`, `file`, `audio_path`, `file_path`, `output_path` | read only under `tts.file_root`, links resolved first; empty folder: refused |
+
+`tts.audio_path` names the field exactly. Whatever arrives is returned as the format asked (`tts.format`; MP3
+for the clip store), converted with ffmpeg when it is not already. `tts.secondary_url` is a second endpoint
+tried when the first fails, with the same shape except `tts.secondary_body_template` (empty: the first's) and
+`tts.secondary_audio_path`; a clip it rendered has its own fingerprint, so it is never taken for the first
+endpoint's. Every call is recorded in the endpoint telemetry under `stt`, `tts` or `tts_secondary` even when the
+services share one loopback host. Answers larger than 50 MB are refused.
+
+**Probe.** `POST /admin/v1/probe/stt` sends one second of generated silence; when the endpoint refuses the
+configured shape with a `4xx` (not a refused key), it tries `multipart` with `file`, then with `audio`, then
+`raw`, then `contract`, and reports the first it took. `tts` and `tts_secondary` send "Merhaba". The answer
+adds `detail` (field names, kinds and paths; never a key, an address or content):
+
+<!-- example: probe-result.schema.json -->
+```json
+{
+  "target": "stt", "ok": true, "latency_ms": 640, "code": null, "checked_at": "2026-12-20T09:00:00+03:00",
+  "detail": {
+    "request": {"wire": "multipart", "audio_format": "wav16k", "file_field": "file"},
+    "configured": false,
+    "response": {"status": 200, "content_type": "application/json", "keys": ["text", "segments"], "text_path": "text"}
+  }
+}
+```
+
+For text to speech `detail` holds `request` (`wire`, `fields`), `response` (`status`, `content_type`, `kind`,
+`audio_path`, `keys`) and `audio` (`format` received, `bytes`, `duration_ms`, `output` format). The panel's
+"Bunu kullan" saves what was found (`stt.wire`, `stt.file_field`, `stt.text_path`; `tts.response`,
+`tts.audio_path`; `tts.secondary_audio_path`), each change one audited settings write.
+
+### 7.5 De-identification service (optional)
+
+`research.deid_mode` is `off` by default. With `json` the API posts each research text to `research.deid_url`
+as `{"text": …}` and reads the answer's `text`, `deidentified_text`, `deidentified`, `anonymized_text`,
+`anonymized`, `redacted_text`, `redacted`, `result.text`, `output.text` or `output`; with `text` it posts
+`text/plain` and keeps the body. It runs after the built-in anonymiser, on the read-aloud sentences (section
+4.3) and on the research record's texts. A failure never keeps a text as it was: the sentence is not stored
+(`omitted_text`), and a record keeps no texts and says `anonymisation.service = "failed"` (`"applied"` when it
+ran). `POST /admin/v1/probe/deid` sends "Merhaba" and reports `detail.request.mode` and
+`detail.response.text_path`; calls are recorded under the API's endpoint `deid`.
+
+### 7.6 Who speaks a line (owner decisions 103, 104)
+
+A character only ever speaks in her own voice. Viva (the host, on screen) and Vida (the colleague) speak only
+clips made with their own cloud voices, and Viva's lip-sync videos are played only with the Viva clip they were
+made from (hash match). Every other line is said by **Vela**, a third character: off screen, never animated,
+voiced by the on-prem text-to-speech (`tts.url`, `tts.voice`; her name is `vela.name`). An on-prem voice never
+speaks as Viva or Vida.
+
+- **Provenance.** Every clip records `speaker` (`viva`, `vida`, `vela`) and `provider` (`cloud`, `on_prem`)
+  with its voice: `content/clips/manifest.json` entries carry `speaker`, `provider`, `voice_id` and
+  `settings_sha`; a catalogue asset carries `provider` and `fingerprint` (a pod-rendered clip is Vela's, a
+  cloud-rendered one Viva's). `verify_manifest.py` fails when a cloud-voiced speaker has an `on_prem` clip or
+  Vela a `cloud` one, when a character has two cloud voices and when two characters share one.
+- **Pin.** `session_started.voices` fixes, for the whole session, each character's provider and voice
+  fingerprint and `live`: who says lines that have no clip (`viva` where live speech is her own cloud voice,
+  the cloud profile; `vela` on the pod). A clip made with another voice than the pinned one is not that
+  character's: the line is said live by Vela.
+- **Resolution** (`onvizit_protocols.voices.Pin.resolve`, the single rule): the intended character's own clip
+  → that character; else Vela, with her clip when it was made with her pinned voice, else live. Lines the
+  model phrased (follow-ups, side replies, previous-context questions) are always Vela's unless a cloud clip of
+  that exact text exists.
+- **Dialogue lines** (owner decisions 105, 106) use the same rule (`voice_identity.session_line`): the side
+  replies, the off-topic redirect and the check of an earlier yes are written for Vela (`source: side`,
+  `dialogue.VELA_PHRASES`; never rendered as the host's cloud clips, and `verify_manifest.py` fails on a
+  shipped clip of one as another speaker's); the closing question is Viva's with her own cloud clip, else
+  Vela's (`question.speaker`, and an utterance of its own when Vela says it).
+- **Where it shows.** `question.speaker`, `utterance.speaker` (section 7.3), and the session speech endpoint
+  (`POST /sessions/{id}/tts`, `/summary/tts`) answers `{clip_url, speaker}`: Viva's own clip of the exact
+  text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
+  mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
+  only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
+  off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
+  audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
 
 ## 8 Runtime settings
 
@@ -949,17 +1096,34 @@ and the database connection are needed before the table can be read.
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `stt.wire` | enum | one of `contract`, `multipart`, `raw` | `"contract"` | Settings › Speech to text | live |
+| `stt.file_field` | string | form field name, 1–64 chars; `multipart` only | `"file"` | Settings › Speech to text | live |
+| `stt.form_fields` | object | ≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters | `{}` | Settings › Speech to text | live |
+| `stt.content_type` | string | MIME type, ≤ 128 chars; `raw` only; empty = that of `stt.audio_format` | `""` | Settings › Speech to text | live |
+| `stt.audio_format` | enum | one of `wav16k`, `wav44k`, `flac`, `mp3`, `ogg` | `"wav16k"` | Settings › Speech to text | live |
+| `stt.auth_header` | string | HTTP header name, 1–64 chars; carries `stt.api_key` | `"Authorization"` | Settings › Speech to text | live |
+| `stt.text_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Speech to text | live |
 | `tts.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Text to speech | live |
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
+| `tts.wire` | enum | one of `contract`, `audio_speech`, `template` | `"contract"` | Settings › Text to speech | live |
+| `tts.body_template` | object | JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}` | `{"text": "{text}"}` | Settings › Text to speech | live |
+| `tts.response` | enum | one of `auto`, `audio`, `base64`, `url`, `file` | `"auto"` | Settings › Text to speech | live |
+| `tts.audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
+| `tts.file_root` | string | absolute folder, ≤ 512 chars; empty = a file path answer is refused | `""` | Settings › Text to speech | live |
+| `tts.auth_header` | string | HTTP header name, 1–64 chars; carries `tts.api_key` | `"Authorization"` | Settings › Text to speech | live |
+| `tts.secondary_url` | string | `http(s)` URL, loopback or private address; empty = no second endpoint | `""` | Settings › Text to speech | live |
+| `tts.secondary_body_template` | object | as `tts.body_template`, or empty = the same as the first endpoint | `{}` | Settings › Text to speech | live |
+| `tts.secondary_audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
 | `voice.rate_default` | number | 0.5–2.0, between `voice.rate_min` and `voice.rate_max` | `1.2` | Settings › Voice | live |
 | `voice.rate_min` | number | 0.5–2.0, not above `voice.rate_default` | `0.8` | Settings › Voice | live |
 | `voice.rate_max` | number | 0.5–2.0, not below `voice.rate_default` | `1.6` | Settings › Voice | live |
 | `voice.rate_step` | number | 0.05–0.25 | `0.1` | Settings › Voice | live |
 | `voice.barge_in` | boolean | true or false | `true` | Settings › Voice | live |
+| `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
@@ -972,6 +1136,9 @@ and the database connection are needed before the table can be read.
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
+| `dialogue.side_reply.enabled` | boolean | true or false | `true` | Settings › Features | live |
+| `dialogue.side_reply.max_per_session` | integer | 0–20 | `5` | Settings › Features | live |
+| `dialogue.side_reply.deadline_ms` | integer | 300–5000 | `1500` | Settings › Features | live |
 | `icd.enabled` | boolean | true or false; true only with the active tables loaded and a passed self-check (section 11.1) | `false` | Settings › Features | live |
 | `context.questions_mode` | enum | one of `off`, `medicines_only`, `all` | `"all"` | Settings › Features | live |
 | `context.disclosure` | enum | one of `named`, `open` | `"named"` | Settings › Features | live |
@@ -983,6 +1150,8 @@ and the database connection are needed before the table can be read.
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
+| `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
+| `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1067,7 +1236,8 @@ the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the 
 `celebrations.level` only to obey an `off`; the stage view uses the level child mode sends instead of the
 setting while one is sent (`presentation.celebration_level`).
 
-Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
+Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `tts.secondary_url`, `appointments.url`,
+`mascot.generator_url`, `research.deid_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
 mistake cannot send patient text off the pod.
 
@@ -1109,17 +1279,34 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
+  "stt.wire": "contract",
+  "stt.file_field": "file",
+  "stt.form_fields": {},
+  "stt.content_type": "",
+  "stt.audio_format": "wav16k",
+  "stt.auth_header": "Authorization",
+  "stt.text_path": "",
   "tts.adapter": "fake",
   "tts.url": "",
   "tts.voice": "default",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
+  "tts.wire": "contract",
+  "tts.body_template": {"text": "{text}"},
+  "tts.response": "auto",
+  "tts.audio_path": "",
+  "tts.file_root": "",
+  "tts.auth_header": "Authorization",
+  "tts.secondary_url": "",
+  "tts.secondary_body_template": {},
+  "tts.secondary_audio_path": "",
   "voice.rate_default": 1.2,
   "voice.rate_min": 0.8,
   "voice.rate_max": 1.6,
   "voice.rate_step": 0.1,
   "voice.barge_in": true,
+  "vela.name": "Vela",
   "appointments.adapter": "fake",
   "appointments.url": "",
   "appointments.timeout_ms": 5000,
@@ -1132,6 +1319,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,
+  "dialogue.side_reply.enabled": true,
+  "dialogue.side_reply.max_per_session": 5,
+  "dialogue.side_reply.deadline_ms": 1500,
   "context.questions_mode": "all",
   "context.disclosure": "named",
   "context.max_questions": 12,
@@ -1143,6 +1333,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "guard.judge_votes": 3,
   "research.enabled": false,
   "research.retention_days": 3650,
+  "research.deid_mode": "off",
+  "research.deid_url": "",
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -1231,10 +1423,11 @@ it is fixed in the release and listed in `infra/egress-allowlist.yaml`.
 
 ### 9.1 Connections
 
-`POST /admin/v1/probe/{target}` (section 6.3) also takes `elevenlabs`, `higgsfield` and `mascot_generator`.
+`POST /admin/v1/probe/{target}` (section 6.3) also takes `tts_secondary`, `deid` (sections 7.4, 7.5),
+`elevenlabs`, `higgsfield` and `mascot_generator`.
 `GET /admin/v1/telemetry/endpoints` answers `{inference_reachable, endpoints: [...]}`: one row per outbound endpoint
-of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`; inference: `model`, `stt`, `tts`,
-`elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
+of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`, `deid`; inference: `model`, `stt`,
+`tts`, `tts_secondary`, `elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
 (`up`/`down`/`unknown`), `last_success_at`, `last_error_at`, `last_error_code`, `p50_ms`, `p95_ms` (last hour),
 `calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
 A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
@@ -1398,6 +1591,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
 | `note` | How the complaint and story text were produced: `model`, `mixed` or `template`, with the prompt tag and run id. No model identifier. |
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
+| `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. |
+| `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
@@ -1873,7 +2068,8 @@ rows still reach the doctor's side only through the owner's own SQL.
       "icd_present": true,
       "tc_masked": "*********46",
       "initials": "A. Y.",
-      "erased": false
+      "erased": false,
+      "test": false
     }
   ],
   "total": 1,
@@ -1982,7 +2178,7 @@ the question to ask now, or none with a reason:
     "choices": ["yes", "no", "unknown"],
     "skippable": true,
     "state": "asked",
-    "speaker": "colleague",
+    "speaker": "vela",
     "origin": "previous_context",
     "colleague": {"mode": "voice_only", "name": "Vida"},
     "handover": {
@@ -1992,7 +2188,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "speaking", "video_url": null},
       "interruptible": true,
-      "speaker": "host",
+      "speaker": "viva",
       "origin": "settings"
     },
     "utterance": {
@@ -2002,7 +2198,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "checking_notes", "video_url": null},
       "interruptible": true,
-      "speaker": "colleague",
+      "speaker": "vela",
       "origin": "previous_context"
     },
     "return": {
@@ -2012,7 +2208,7 @@ the question to ask now, or none with a reason:
       "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
       "mascot": {"state": "speaking", "video_url": null},
       "interruptible": true,
-      "speaker": "host",
+      "speaker": "viva",
       "origin": "settings"
     }
   },
@@ -2021,8 +2217,10 @@ the question to ask now, or none with a reason:
 }
 ```
 
-- The host speaks `handover`, the colleague asks `utterance`, the patient answers, the host speaks `return`.
-  With `colleague.mode = off` the host asks herself: `speaker` is `host` and `handover` and `return` are null.
+- The host speaks `handover`, Vela (off screen, on-prem voice; owner decisions 103, 104) asks `utterance`, the
+  patient answers, the host speaks `return`. The model phrased the question, so it is never the host's or the
+  colleague's: `speaker` is `vela`. With `colleague.mode = off` there is no hand-over: `handover` and `return`
+  are null and Vela still asks.
   `audio.url` is the session's speech endpoint: the booth posts the line's text to it.
 - Order: never during the red handling (the RED core and its closing screen), never before an open red-flag
   question or an open core (T0, T1) question of the department, and only in the question phase or right after
@@ -2197,7 +2395,8 @@ One wording as the item detail returns it:
   "within_cap": true,
   "confirm_token": "example-confirm-token-000000000000000000000",
   "expires_at": "2026-12-19T09:40:00Z",
-  "credits": null
+  "credits": null,
+  "vela_lines": {"count": 0, "keys": []}
 }
 ```
 

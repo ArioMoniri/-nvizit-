@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Ref
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import { uploadIntake } from "@/lib/intake";
-import type { ConfirmedEntry, Department, Mode, Question, SttWord } from "@/lib/schemas";
+import type { ConfirmedEntry, Department, Interpretation, Mode, Question, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
 import type { ScreenProps } from "@/booth/types";
 import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, isPlainYes, toldConfirm, valueLabel, type Intent } from "./answer";
@@ -204,9 +204,9 @@ export function useConversation(
    * server reads them again, records what they tell (checked at the end) and passes the question over or
    * keeps it (a red flag it may not skip). A fresh client_ts: the per-item one stays for a real answer.
    */
-  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[]; restated?: boolean; site_label?: string | null }) => {
+  const premise = async (q: Question, text: string, mode: Mode, read: { skip: boolean; noted: string[]; restated?: boolean; site_label?: string | null; confirm?: boolean }) => {
     if (!copy) return;
-    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy, restated: read.restated, siteLabel: read.site_label });
+    dispatch({ type: "premise", q, noted: read.noted, skip: read.skip, copy, restated: read.restated, siteLabel: read.site_label, confirm: read.confirm });
     const ok = await act((a) => a.answer(sessionId, { item_id: q.item_id, value: null, mode, client_ts: new Date().toISOString(), skipped: false, premise: true, text: text.trim().slice(0, 2000) }));
     if (!ok) dispatch({ type: "settled" });
   };
@@ -221,6 +221,27 @@ export function useConversation(
   /** A tapped answer is the patient's own choice: taken at once (a receipt with "Düzelt" follows). */
   const pick = (q: Question, value: unknown, label: string) => {
     if (copy) void submit(q, value, label, "typed");
+  };
+
+  /**
+   * Owner decisions 98, 99: a side question ("bu ciddi mi?", "ilacımı içebilir miyim?"), an off-topic remark
+   * or a restated complaint is no answer: Vela's reply (the off-screen voice, never Vida) (the pod's checked variation, else the signed
+   * line) or the acknowledgement, then the same question. True when the reply was handled here.
+   */
+  const sideReply = (q: Question, r: Interpretation): boolean => {
+    if (!copy) return false;
+    if (r.intent === "restated") {
+      dispatch({ type: "settled" });
+      dispatch({ type: "restated", q, copy });
+      return true;
+    }
+    const side = r.side;
+    if (!side || (r.intent !== "side_question" && r.intent !== "off_topic")) return false;
+    const signed = (copy.t.dialogue as Record<string, unknown>)[side.phrase_id];
+    const line = (lang === "tr" && side.text?.trim()) || (typeof signed === "string" ? signed : copy.t.dialogue.side_reply_1);
+    dispatch({ type: "settled" });
+    dispatch({ type: "side", q, text: line, copy });
+    return true;
   };
 
   /** "Ne demek?", "Neden soruyorsunuz?": a request about the question, never an answer or a confirmation. */
@@ -297,6 +318,7 @@ export function useConversation(
         const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined, checkShown);
         heardUnsure = !!r.stt_unsure;
         if (r.intent === "premise_denied" && r.premise) return void premise(q, text, mode, r.premise);
+        if (sideReply(q, r)) return;
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });
@@ -354,6 +376,7 @@ export function useConversation(
       dispatch({ type: "wait" });
       try {
         const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
+        if (sideReply(q, r)) return;
         const intent = intentOf(text, t, lang, r.intent);
         if (intent) {
           dispatch({ type: "settled" });

@@ -108,7 +108,22 @@ CATEGORY: Mapping[str, str] = {
         "medicines",
     ),
     **dict.fromkeys(("allergies", "allergy_list"), "allergies"),
-    "family_history": "family",
+    # Pack revision 23 (sign-off items H1 to H8, P1, P3): siblings, children and the family detail are
+    # Soygeçmiş, with the family history.
+    **dict.fromkeys(
+        (
+            "family_history",
+            "family_history_detail",
+            "siblings_sisters",
+            "siblings_brothers",
+            "children_any",
+            "children_daughters",
+            "children_sons",
+            "children_health",
+            "children_health_list",
+        ),
+        "family",
+    ),
     **dict.fromkeys(("smoking", "smoking_years", "smoking_per_day", "exposure"), "social"),
     **dict.fromkeys(
         (

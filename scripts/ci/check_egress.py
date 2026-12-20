@@ -6,7 +6,9 @@ Scans source (services/*/src, packages/*/src, apps/*/src, apps/*/next.config.*) 
 
   - `internal` hosts (service names, localhost, *.internal ...) are always allowed;
   - `identifiers` hosts are allowed anywhere (never fetched);
-  - `egress` hosts are allowed only in the components listed for them.
+  - `egress` hosts are allowed only in the components listed for them;
+  - `build_time` hosts likewise, for the build-machine scripts under scripts/bundle (they are scanned too,
+    shell scripts included): the pod and the services never reach them.
 
 Anything else fails the build: add it to the allow-list with a purpose and data basis (reviewed),
 or move it to configuration (`configured`).
@@ -40,9 +42,10 @@ TEXT_SUFFIXES = {
     ".html",
     ".md",
 }
+BUILD_SUFFIXES = TEXT_SUFFIXES | {".sh"}
 EXCLUDE = re.compile(
     r"(^|/)(tests?|__tests__|node_modules|\.next|dist|build|coverage|__pycache__)(/|$)"
-    r"|\.(test|spec|stories)\.[jt]sx?$"
+    r"|\.(test|spec|stories)\.[cm]?[jt]sx?$"
 )
 
 
@@ -57,6 +60,9 @@ def source_files() -> list[Path]:
         for base in ROOT.glob(pattern):
             files += [p for p in base.rglob("*") if p.is_file() and p.suffix in TEXT_SUFFIXES]
     files += list(ROOT.glob("apps/*/next.config.*"))
+    files += [
+        p for p in (ROOT / "scripts" / "bundle").rglob("*") if p.is_file() and p.suffix in BUILD_SUFFIXES
+    ]
     return sorted(p for p in files if not EXCLUDE.search(p.relative_to(ROOT).as_posix()))
 
 
@@ -65,6 +71,8 @@ def main() -> int:
     internal = [str(h) for h in allow.get("internal", [])]
     identifiers = {i["host"] for i in allow.get("identifiers", [])}
     egress = {e["host"]: set(e["components"]) for e in allow.get("egress", [])}
+    for entry in allow.get("build_time", []):
+        egress.setdefault(entry["host"], set()).update(entry["components"])
 
     problems = []
     seen: dict[str, set[str]] = {}

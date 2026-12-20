@@ -234,8 +234,13 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     texts = {i: pack.items[i].text_tr for i in pack.item_order}
     assert an.stale_entries(draft, texts) == []
     assert set(draft.items) <= set(askable)
-    # The only question with no child form is asked about a baby, who never answers.
-    assert set(askable) - {i for i, e in draft.items.items() if e.child_tr} == {"infant_under_3_months"}
+    # The only question with no child form is asked about a baby, who never answers; pack revision 23's
+    # family and past history (P1 to P3) have no child form signed (O-6 was not approved): a child who
+    # answers hears the signed wording, which addresses the parent (the question order is the same, P16).
+    r23 = {"siblings_sisters", "siblings_brothers", "chronic_illness", "chronic_illness_list"}
+    r23 |= {"previous_surgery", "surgery_list", "family_history", "family_history_detail"}
+    no_child_form = set(askable) - {i for i, e in draft.items.items() if e.child_tr}
+    assert no_child_form == {"infant_under_3_months"} | r23
     for item_id in askable:
         signed_text = pack.items[item_id].text_tr
         entry = draft.items.get(item_id)

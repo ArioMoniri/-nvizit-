@@ -223,8 +223,12 @@ async def media_providers(request: Request, response: Response) -> dict[str, Any
 async def media_missing(request: Request, response: Response) -> dict[str, Any]:
     await admin_principal(request)
     catalogue = _catalogue(request)
+    runner = services(request).media
     async with tx(request) as db:
-        out = await media.missing_videos(db, catalogue)
+        values = (await settings_store.snapshot(db)).values
+        out = await media.missing_videos(
+            db, catalogue, runner.backend if runner is not None else None, values
+        )
     _no_store(response)
     return out
 

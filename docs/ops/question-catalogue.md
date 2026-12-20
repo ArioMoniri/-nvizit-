@@ -72,6 +72,21 @@ Caps for a paid provider, per day (Europe/Istanbul): `media.daily_cap.voice_char
 `media.daily_cap.video_items` (default 20 videos). `0` allows nothing. A job that failed as a whole takes
 nothing from the cap. The on-prem endpoints are not capped.
 
+**Who speaks it** (owner decisions 103, 104). Each wording's voice shows its speaker and provider: `Viva`
+(the host's cloud voice; shipped clips and cloud renders) or `Vela` (the third, off-screen character; every clip
+rendered on the pod by the on-prem endpoint, and every wording with no clip, which Vela says live). An on-prem
+clip is never played as Viva's and never gets a lip-sync video. Every quote, including "Kalanları tamamla",
+lists the lines that would be Vela's while the cloud voice stays off (`vela_lines`: the count and the first 50
+keys). Vela's name is `vela.name` (Settings › Voice); her voice is the on-prem text-to-speech (`tts.url`,
+`tts.voice`), pinned at each visit's start.
+
+**The banner** (owner decisions 93, 106). Every page shows "Ses/video eksik: N satır — kredi olduğunda
+tamamlayın" while a line meant for Viva lacks its cloud voice clip (question wordings, and the booth's own
+signed phrases and intro, hand-over and return lines) or its lip-sync video (`GET /catalogue/media/missing`:
+`lines`, `voice.lines` and `voice.characters` for ElevenLabs, `total` and `credits` for lip-sync, `balance`
+where the provider exposes one, `affordable`). "Kalanları tamamla" is greyed out while a known balance is below
+the quote. Until completed, such a line is said by Vela or by Viva without lip-sync (decision 103).
+
 A video needs the clip of the same text first and the silent speaking plate of the line's expression under the
 pod's mascot folder (`ONVIZIT_MEDIA_VIDEO_ROOT`, `mascot/<rev>/plate.speaking.<expression>.mp4`). A video whose
 length does not match the voice line, or that still carries sound of its own, is rejected.
@@ -92,7 +107,17 @@ shows only whether a key is set and a short fingerprint, never the key.
 API: upload the silent plate and the clip (converted to WAV), submit to the lip-sync model, poll, download, then
 drop the sound and hold the last frame 300 ms. The provider's public documentation does not name a lip-sync model
 yet: put the model path from the provider's console in `media.video.cloud_model`; while it is empty the cloud
-video provider stays off. One line costs about 18.48 credits; the quote dialog shows the total before anything
+video provider stays off.
+
+The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** lip-sync with
+`sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the approved
+clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its REST API.
+Owner decision 99 asks for the same model as the default. It stays off because the public REST reference (checked
+2026-12-20) documents only Genjutsu motion transfer and Soul V2: it gives no REST path for `sync_so`, and it does
+not say whether that model reads `sync_mode` or which names its video and audio inputs take (this adapter sends
+`video_url` and `audio_url`). Once the provider publishes the path, or it is read from the provider's console,
+write it into `media.video.cloud_model`. If the model needs `sync_mode: bounce` or other input names, the adapter
+must change first. One line costs about 18.48 credits; the quote dialog shows the total before anything
 is sent. The on-prem video endpoint speaks the small interface of `mascot/http_generator.py`.
 
 **Missing videos.** While any question line has no lip-synced video, every page shows "Videolar eksik: N satır".

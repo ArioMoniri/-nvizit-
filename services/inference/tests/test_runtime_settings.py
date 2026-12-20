@@ -272,3 +272,43 @@ def test_the_icd_keys_are_applied_to_the_lane_and_checked_against_their_bounds()
     assert lane.live == {"icd.enabled": True, "icd.seats": 5}
     apply_settings({}, gateway=gateway, relay=SimpleNamespace(), live=SimpleNamespace(), icd=lane)
     assert lane.live == {}
+
+
+def test_the_speech_shape_keys_are_checked_like_the_panel_checks_them():
+    good, bad = parse(
+        {
+            "stt.wire": "raw",
+            "stt.text_path": "segments[].text",
+            "stt.form_fields": {"task": "transcribe"},
+            "stt.auth_header": "X-Api-Key",
+            "tts.body_template": {"text": "{text}", "speed": 1.0, "denoise": True},
+            "tts.file_root": "/srv/speech-out",
+            "tts.secondary_url": "http://127.0.0.1:9000/synthesize",
+            # refused:
+            "stt.audio_format": "aiff",
+            "tts.audio_path": "a..b",
+            "stt.content_type": "not a type",
+            "tts.secondary_body_template": {"text": ["{text}"]},
+            "tts.auth_header": "Bad Header",
+        }
+    )
+    assert set(good) == {
+        "stt.wire",
+        "stt.text_path",
+        "stt.form_fields",
+        "stt.auth_header",
+        "tts.body_template",
+        "tts.file_root",
+        "tts.secondary_url",
+    }
+    assert sorted(bad) == sorted(
+        [
+            "stt.audio_format",
+            "tts.audio_path",
+            "stt.content_type",
+            "tts.secondary_body_template",
+            "tts.auth_header",
+        ]
+    )
+    assert parse({"stt.form_fields": {"n": 1}})[1] == ["stt.form_fields"], "extra form fields are strings"
+    assert parse({"tts.file_root": "relative/dir"})[1] == ["tts.file_root"]

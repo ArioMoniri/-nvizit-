@@ -60,6 +60,19 @@ def test_the_runtime_minimum_is_read_from_symbol_versions(tmp_path: Path) -> Non
     assert tools.runtime_minimum(tmp_path) == (2, 17)
 
 
+def test_every_carried_build_counts_for_the_glibc_minimum(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    wheels, runtime, postgres = (tmp_path / n for n in ("wheels", "runtime", "postgres"))
+    for folder, version in ((runtime, b"17"), (postgres, b"25")):
+        (folder / "bin").mkdir(parents=True)
+        (folder / "bin" / "x").write_bytes(b"\x7fELF\0GLIBC_2." + version + b"\0")
+    wheels.mkdir()
+    assert (
+        tools.main(["glibc", "--wheels", str(wheels), "--runtime", str(runtime), "--runtime", str(postgres)])
+        == 0
+    )
+    assert capsys.readouterr().out.strip() == "2.25"
+
+
 def test_requirements_pin_every_wheel_by_hash(tmp_path: Path) -> None:
     wheel = _wheel(tmp_path, "Some_Pkg-2.0.1-py3-none-any.whl")
     text = tools.requirements(tmp_path)
@@ -125,6 +138,11 @@ def test_info_is_written_as_json_and_plain_lines(tmp_path: Path) -> None:
     assert code == 0
     env = (tmp_path / "BUNDLE.env").read_text().splitlines()
     assert "MIN_GLIBC=2.28" in env and "VERSION=1.0" in env and "CLIPS=0" in env and "STAND_INS=false" in env
+    assert "POSTGRES=none" in env
+    tools.main(["info", str(tmp_path), "--version", "1.0", "--glibc", "2.28", "--schema-head", "0011",
+                "--python", "P", "--clips", "0", "--knowledge-hash", "ab",
+                "--postgres", "16.16"])  # fmt: skip
+    assert "POSTGRES=16.16" in (tmp_path / "BUNDLE.env").read_text().splitlines()
 
 
 def test_the_health_summary_names_what_is_left_for_the_panel() -> None:

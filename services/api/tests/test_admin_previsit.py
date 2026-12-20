@@ -19,6 +19,7 @@ from onvizit_devtools.identities import IdentityGenerator, SyntheticCase
 
 from onvizit_api import admin_previsit, eventstore
 from onvizit_api import previsit_store as store
+from onvizit_api.models import PrevisitRecord
 from tests.conftest import client_for
 from tests.test_admin_accounts import _add, _first_login, _operator
 from tests.test_local_auth import ORIGIN, Clock, _error, _onprem_app, _rows, _session
@@ -236,8 +237,9 @@ async def test_list_shows_columns_without_identity_or_content(pod, raw_dsn):
         first = items[str(red)]
         assert set(first) == {
             "id", "visit_date", "department", "department_code", "status", "red", "revision", "updated_at",
-            "story_approved", "icd_present", "tc_masked", "initials", "erased",
+            "story_approved", "icd_present", "tc_masked", "initials", "erased", "test",
         }  # fmt: skip
+        assert first["test"] is False
         assert (first["status"], first["red"], first["revision"], first["icd_present"]) == (
             "filled",
             True,
@@ -285,6 +287,17 @@ async def test_list_filters_and_pages(pod):
         assert await ids(department="yok-boyle-bolum") == []
         page = await v.get("/admin/v1/previsit", params={"limit": 2, "offset": 2})
         assert (page.json()["total"], len(page.json()["items"])) == (3, 1)
+        # Owner decision 99: an acceptance test patient's row is listed and counted only on its own.
+        async with app.state.services.sessionmaker() as db, db.begin():
+            row = await db.get(PrevisitRecord, old)
+            row.is_test = True
+        assert str(old) not in await ids() and await ids(test="true") == [str(old)]
+        r = await v.get("/admin/v1/previsit", params={"test": "true"})
+        assert r.json()["total"] == 1 and r.json()["items"][0]["test"] is True
+        row_codes = {d["code"] for d in (await v.get("/admin/v1/previsit")).json()["departments"]}
+        assert other.appointments[0].department_code not in row_codes
+        async with app.state.services.sessionmaker() as db, db.begin():
+            (await db.get(PrevisitRecord, old)).is_test = False
         bad_filters = (
             {"red": "evet"},
             {"status": "done"},
