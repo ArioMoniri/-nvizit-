@@ -1012,7 +1012,7 @@ cases:
   - {id: r24r-07, department: uroloji, item_id: fever_present, layer: rules, text: "derece koymadık",
      tags: [regression, not_measured], expected: {values: [unknown], confidence: needs_check}}
   - {id: r24r-08, department: dahiliye, item_id: fever_present, layer: rules, text: "ateşi yok, ölçtük",
-     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
+     tags: [regression, negation], expected: {values: ["no"], confidence: needs_check}}
   # --- pack revision 20 (sign-off items 1 and 8; rules only): the reply reader has the obstetric flags' own
   # cues (kadin_dogum table 0.1.3, owner choice A), and the verbal severity question reads its signed aliases.
   - {id: s20-01, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok iyi hareket ediyor",
@@ -1134,3 +1134,27 @@ cases:
      tags: [colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
   - {id: s22-12, department: dahiliye, item_id: fever_present, layer: rules, text: "hiç ölçmedim",
      tags: [], expected: {values: ["unknown"], confidence: needs_check}}
+  - {id: s23-01, department: dahiliye, item_id: siblings_sisters, layer: rules, text: "yok",
+     tags: [regression], expected: {values: [0], confidence: needs_check}}
+  - {id: s23-02, department: dahiliye, item_id: siblings_sisters, layer: rules, text: "iki ablam bir abim var",
+     tags: [ascii], expected: {values: [2], confidence: needs_check}}
+  - {id: s23-03, department: dahiliye, item_id: siblings_brothers, layer: rules, text: "iki ablam bir abim var",
+     tags: [ascii], expected: {values: [1], confidence: needs_check}}
+  - {id: s23-04, department: dahiliye, item_id: siblings_sisters, layer: rules, text: "ben tek çocuğum",
+     tags: [], expected: {values: [0], confidence: needs_check}}
+  - {id: s23-05, department: dahiliye, item_id: children_any, layer: rules, text: "çocuğum olmadı",
+     tags: [], expected: {values: ["no"], confidence: confident}}
+  - {id: s23-06, department: dahiliye, item_id: children_daughters, layer: rules, text: "kizim yok iki oglum var",
+     tags: [ascii, negation], expected: {values: [0], confidence: needs_check}}
+  - {id: s23-07, department: dahiliye, item_id: children_sons, layer: rules, text: "2 kız 1 erkek",
+     tags: [], expected: {values: [1], confidence: needs_check}}
+  - {id: s23-08, department: dahiliye, item_id: children_health, layer: rules, text: "kızım şeker hastası",
+     tags: [kin], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s23-09, department: dahiliye, item_id: family_history, layer: rules, text: "annemde seker babamda tansiyon var",
+     tags: [kin, ascii], expected: {values: [diabetes, hypertension], confidence: needs_check}}
+  - {id: s23-10, department: dahiliye, item_id: family_history, layer: rules, text: "babam felc gecirdi",
+     tags: [kin, ascii], expected: {values: [stroke], confidence: needs_check}}
+  - {id: s23-11, department: dahiliye, item_id: family_history, layer: rules, text: "babam şeker hastası",
+     tags: [kin, regression], expected: {values: [diabetes], confidence: needs_check}}
+  - {id: s23-12, department: dahiliye, item_id: pregnancy, layer: rules, text: "menopozdayım",
+     tags: [], expected: {values: ["no"], confidence: needs_check}}

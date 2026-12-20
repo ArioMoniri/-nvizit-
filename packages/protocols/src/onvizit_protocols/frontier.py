@@ -21,6 +21,7 @@ __all__ = [
     "DEFAULT_MAX_QUESTIONS_PLAIN",
     "DEFAULT_RANK_DEADLINE_MS",
     "Frontier",
+    "HISTORY_BLOCK",
     "FrontierInput",
     "active_modules",
     "apply_plan",
@@ -273,6 +274,23 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
     return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
 
 
+#: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and
+#: paediatric pack asks last (``ol_family_block``, ``ol_child_history_block``). Outside the question budget.
+HISTORY_BLOCK = frozenset(
+    {
+        "siblings_sisters",
+        "siblings_brothers",
+        "children_any",
+        "children_daughters",
+        "children_sons",
+        "children_health",
+        "children_health_list",
+        "family_history",
+        "family_history_detail",
+    }
+)
+
+
 def _ratio(done: int, total: int) -> float:
     return 1.0 if total == 0 else done / total
 
@@ -347,7 +365,13 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # question is offered only while the questions asked plus the required ones still open stay under
     # it (a complaint module open: the complaint budget). Red flags, RED-rule inputs and T0/T1 are never
     # cut (P6, P8, P10); the told-fact check is not a question.
-    open_required = sum(1 for i in active if never_cut(i) and i not in covered and i not in deferred)
+    # Pack revision 23: the family and history block is asked last and on top of the budget (the owner
+    # approved its length): it never takes the room of the department's optional questions.
+    open_required = sum(
+        1
+        for i in active
+        if never_cut(i) and i not in covered and i not in deferred and i not in HISTORY_BLOCK
+    )
     limit = question_budget(pack, complaint=bool(modules))
     t2_allowed = (
         not inp.finish_early

@@ -1,11 +1,11 @@
-# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: 9c353a01df38d424e82d1b1635d8995ece60f339d3c27e3ad8f92d6e429a0ea4
+source_sha256: 0708556d5c8ca8cc85a3dcf62b332c34d09929c121a6f342ce87b26df75e8c39
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: Жалоба ребёнка
   warning_signs: Важные признаки
@@ -18,6 +18,9 @@ modules:
   medicine_detail: О лекарствах
   infant: Ваш малыш
   fever_signs: Признаки вместе с температурой
+  chronic_detail: "Длительные заболевания ребёнка"
+  surgery_detail: "Перенесённые операции ребёнка"
+  family_detail: "О болезнях в семье"
 items:
   chief_complaint:
     label: Основная жалоба
@@ -111,5 +114,40 @@ items:
   child_non_fading_rash:
     label: Температура с багровой сыпью, которая не бледнеет
     text: Вместе с температурой есть ли у ребёнка багровая сыпь, которая не бледнеет при надавливании?
+  siblings_sisters:
+    label: "Число сестёр"
+    text: "Сколько сестёр у Вашего ребёнка?"
+    help: "Считайте и старших сестёр. Если сестёр нет, можно сказать «ноль»."
+  siblings_brothers:
+    label: "Число братьев"
+    text: "Сколько братьев у Вашего ребёнка?"
+    help: "Считайте и старших братьев. Если братьев нет, можно сказать «ноль»."
+  chronic_illness:
+    label: "Известное хроническое заболевание"
+    text: "Говорил ли Вам когда-нибудь врач, что у Вашего ребёнка есть длительная проблема со здоровьем?"
+  chronic_illness_list:
+    label: "Хронические заболевания"
+    text: "Не могли бы Вы назвать эти проблемы со здоровьем? Достаточно того, что Вы помните."
+  previous_surgery:
+    label: "Перенесённые операции"
+    text: "Делали ли Вашему ребёнку операцию раньше?"
+  surgery_list:
+    label: "Какие были операции"
+    text: "Какие операции ему делали? Достаточно назвать те, что Вы помните."
+  family_history:
+    label: "Болезни в семье"
+    text: "Есть ли что-то из этого у матери, отца, брата или сестры Вашего ребёнка? Можно выбрать несколько вариантов."
+    why: "Некоторые болезни чаще встречаются в семьях, поэтому мы спрашиваем об этом."
+    options:
+      diabetes: "Сахарный диабет"
+      hypertension: "Высокое давление"
+      early_heart: "Инфаркт, стент или шунтирование у матери или отца"
+      stroke: "Инсульт"
+      cancer: "Рак"
+      other: "Другая болезнь"
+      none: "Ничего из этого"
+  family_history_detail:
+    label: "Болезнь в семье (подробности)"
+    text: "Какое это заболевание? Можете также сказать, у кого."
 red_scripts:
   s_red_child: Сотруднику уже сообщили. К Вам сейчас же подойдут. Пожалуйста, оставайтесь рядом с ребёнком.

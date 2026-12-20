@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- Clinical sign-off revision 23 (owner decisions 84–86): sisters and brothers, for adults whether there are children, how many by sex and a child's ongoing health problem, the family history asked (with high blood pressure, stroke, cancer and a detail), the family block last and outside the question budget with a bridge line; the paediatric siblings, past and family history; the pregnancy question for women 18 to 60; the abdominal gynaecology module and the ectopic weight to 60. Record items only, no rule reads them; 1,418 new spoken characters await clips. Merged the round-24 reader fixes (S1, S2, S5, S8, R1, not-measured fever).
 - Pod research read-aloud (RB-37): with research on, the patient may read their story aloud sentence by sentence (16 kHz mono); takes are sent only after the research consent, the voice is transformed on the pod, kept in dated folders with no link to the visit, deleted after `research.retention_days`, and listed and played in the admin panel's "Araştırma" page.
 - Admin panel: write-only keys for every service, a live "test connection" probe per endpoint, and the "Bağlantılar" telemetry page for 14 endpoints.
 - Admin panel: "Erişim adresleri" (links per address plus the Chrome kiosk line) and "İstemler" (versioned prompts with rollback).

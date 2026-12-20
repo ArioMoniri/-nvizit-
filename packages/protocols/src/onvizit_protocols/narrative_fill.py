@@ -1599,8 +1599,9 @@ def _denied(words: list[str]) -> bool:
 
 _FEVER_ITEMS = frozenset({"fever_present", "child_fever", "fever"})
 #: Sim review r24 S3: a measuring verb negated ("ölçmedik", "ölçemedik", "bakmadık", "derece koymadık",
-#: "ölçtürmedim"): the fever was not measured, never denied. The thermometer's own ("ölçme…", "ölçeme…") denies
-#: nothing the clause tells in ``_denied`` either; "ölçtürmedim" there stays a denial (sim review r12 M1) (pack revision 22: "ateşi de var gibi, ölçmedik" is a told fever).
+#: "ölçtürmedim"): the fever was not measured, never denied. In ``_denied`` only the thermometer's own
+#: ("ölçme…", "ölçeme…") denies nothing the clause tells (pack revision 22: "ateşi de var gibi, ölçmedik"
+#: is a told fever); "ateş ölçtürmedim" there stays a denial (sim review r12 M1).
 NOT_MEASURED = re.compile(r"^(?:olc|bak|koy)(?:tur|tir|dur|dir)?(?:[ae]m[ae]|m[aeiu])(?:d|y|z|m)\w*$")
 
 
@@ -2014,8 +2015,15 @@ _BLOOD_KIN = re.compile(
 )
 _FAMILY_ILLNESS = {
     "diabetes": ("seker", "diyabet"),
-    "other": ("migren", "tansiyon", "kanser", "astim", "tiroid", "guatr", "felc", "inme", "epilep", "sara"),
+    # Pack revision 23 (sign-off item H7): high blood pressure, stroke and cancer have options of their own
+    # (they were "other"); a pack with no such option keeps reading them as "other" (``_FAMILY_OTHER``).
+    "hypertension": ("tansiyon",),
+    "stroke": ("felc", "inme"),
+    "cancer": ("kanser",),
+    "other": ("migren", "astim", "tiroid", "guatr", "epilep", "sara"),
 }
+_FAMILY_CODES = ("diabetes", "hypertension", "early_heart", "stroke", "cancer", "other")
+_FAMILY_OTHER = frozenset({"hypertension", "stroke", "cancer"})
 #: Sim review r19 M3: a relative's heart attack, stent or bypass ("babam da 60ında kalp krizi geçirdi").
 _FAMILY_HEART = (("kalp", "kriz"), ("enfarkt",), ("infarkt",), ("stent",), ("bypass",), ("baypas",))
 #: The signed ``early_heart`` option: before 55 for a man, before 65 for a woman (``common.yaml``).
@@ -2205,11 +2213,13 @@ def _detail_cues(
             if heart is not None:
                 found.append(heart)
             for code in found:
+                if code in _FAMILY_OTHER and code not in codes("family_history"):
+                    code = "other"
                 if code in codes("family_history"):
                     named += [code] if code not in named else []
                     span = (span[0], end) if span else (start, end)
         if named and span is not None:
-            put("family_history", [c for c in ("diabetes", "early_heart", "other") if c in named], *span)
+            put("family_history", [c for c in _FAMILY_CODES if c in named], *span)
 
     # A child's highest fever ("ateşi 39a kadar çıktı"), pediatrics only.
     if "child_fever_max" in wanted and pediatric:

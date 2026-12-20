@@ -3,6 +3,18 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 23 (sign-off items H1 to H9, P1 to P3)
+
+`answers_tr.yaml`: `s23-01`–`s23-12`, the replies to the new history items (sisters and brothers, children by sex, a
+child's health, the family history with high blood pressure and stroke, the pregnancy question to 60): "yok" to a
+count is 0, checked; "iki ablam bir abim var" 2 sisters and 1 brother; "ben tek çocuğum" 0; "kizim yok iki oglum
+var" 0 daughters; "annemde seker babamda tansiyon var" diabetes and high blood pressure; "babam şeker hastası"
+diabetes only; "menopozdayım" a checked no.
+
+`r24r-08` ("ateşi yok, ölçtük", dahiliye fever): `confident` → `needs_check`. The round-24 reader branch was written
+before revision 22, which made dahiliye's fever a red-flag guard whose "no" is always checked (SC2: its "yes" opens
+`low_urine`); merged onto revision 22, the "no" stays, checked.
+
 ## 2026-12-19 — pack revision 22, the independent review of the build
 
 `story_alerts_tr.yaml`: two rows for the review's reduced-urine cues "idrar da az" and "cis de az" (`alerted:

@@ -16,7 +16,7 @@ from eventlog import Log
 from onvizit_protocols import PackRegistry, SessionEngine, ddx
 from onvizit_protocols.body_sites import load_body_sites
 from onvizit_protocols.decision_model import decide, load_tables
-from onvizit_protocols.frontier import protected_items
+from onvizit_protocols.frontier import HISTORY_BLOCK, protected_items
 from onvizit_protocols.narrative_fill import cue_facts_from_narrative, onset_facts_from_narrative
 from onvizit_protocols.normalise_tr import normalise_tr
 
@@ -68,7 +68,7 @@ def test_signoff_records_revision_12(repo: PackRegistry) -> None:
         r"^\| 12 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
     assert re.search(
-        r"\*\*Signed \(revision (1[2-9]|2[0-2])\)\.\*\*", text
+        r"\*\*Signed \(revision (1[2-9]|2[0-3])\)\.\*\*", text
     )  # revisions 13 and 14 signed on top of it
     section = text[text.index(SECTION) :]
     section = section[: section.index("\n## ", 1)]
@@ -92,7 +92,7 @@ def test_translations_of_revision_12_are_signed(repo: PackRegistry, lang: str) -
         raw = path.read_text(encoding="utf-8")
         # Pack revisions 13 and 15 re-signed every translation whose Turkish pack they changed
         # (test_signoff_r13, test_signoff_r15).
-        assert re.search(r"pack revision (1[235-9]|2[0-2])", raw.splitlines()[0]), path
+        assert re.search(r"pack revision (1[235-9]|2[0-3])", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] in (
             ROLE,
@@ -154,7 +154,8 @@ def test_headache_ddx_set_is_written_for_beyin_cerrahisi_too(repo: PackRegistry)
     assert ddx.validate_model(model, repo.pack("beyin_cerrahisi"), ["headache"], strict=False) == []
     assert "headache" in {cs.id for cs in ddx.sets_for(model, "beyin_cerrahisi").sets}
     weights = yaml.safe_load(WEIGHTS.read_text(encoding="utf-8"))
-    assert weights["signoff"]["revision"] in (12, 13) and weights["signoff"]["at"] == "2026-12-13"
+    signed = (weights["signoff"]["revision"], weights["signoff"]["at"])
+    assert signed in ((13, "2026-12-13"), (23, "2026-12-19"))
 
 
 # --------------------------------------------------------------------------- the booth's lanes
@@ -254,7 +255,8 @@ def test_owner_case_p7_beyin_cerrahisi_asks_the_raised_pressure_questions(engine
     )
     assert state.screen == "summary"
     assert set(RAISED) <= set(asked), asked
-    assert state.questions_answered <= 25
+    # Pack revision 23: the family block is asked last, on top of the budget (``HISTORY_BLOCK``).
+    assert state.questions_answered - sum(1 for i in asked if i in HISTORY_BLOCK) <= 25
 
 
 @pytest.mark.parametrize("dept", ["kardiyoloji", "dermatoloji", "dahiliye"])

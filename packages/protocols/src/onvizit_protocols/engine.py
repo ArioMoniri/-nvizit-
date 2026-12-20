@@ -1549,6 +1549,16 @@ class SessionEngine:
         loc = self._localized(pack.department_code, acc.language)
         return {"about_item": match.item_id, "about_label": loc.labels[match.item_id]}
 
+    @staticmethod
+    def _waived(acc: _Acc) -> frozenset[str]:
+        """Items another answer covers (``item_covered``), and pack revision 23's guard (H6): no daughters
+        and no sons answered (0 and 0) never asks a child's health problem. Never who answers (RB-47, P16)."""
+        waived = set(acc.waived)
+        counts = [acc.answers.get(i, {}).get("value") for i in ("children_daughters", "children_sons")]
+        if all(isinstance(c, int | float) and not isinstance(c, bool) and c == 0 for c in counts):
+            waived.add("children_health")
+        return frozenset(waived)
+
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
         """The frontier. Pending facts plan it (``related``, ``urgent``, ``provisional``) only once the
         story is closed; ``preview`` plans from them already (the patient panel only, never asked
@@ -1567,7 +1577,7 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=frozenset(acc.waived),
+            waived=self._waived(acc),
             told=self._told_values(acc) if planned else {},
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
         )
@@ -1941,14 +1951,15 @@ class SessionEngine:
             if simple and (times == 1 or not clarify):
                 return f"item:{item_id}:simple", True
             return f"clarify:{item_id}", True
+        if acc.proxy and f"item:{item_id}:proxy" in pack.clips:
+            # Pack revision 20 (sign-off item 7): a relative types for the patient: the signed
+            # third-person wording of the same question ("Hastanın yaşı kaç?"). Pack revision 23: before
+            # a variant, which addresses the patient ("Anne ya da babanızda …"; none has a relative's form).
+            return f"item:{item_id}:proxy", False
         answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
         for n, variant in enumerate(pack.variants.get(item_id, ())):
             if evaluate_predicate(variant.when, answers):
                 return f"item:{item_id}:variant:{n}", False
-        if acc.proxy and f"item:{item_id}:proxy" in pack.clips:
-            # Pack revision 20 (sign-off item 7): a relative types for the patient: the signed
-            # third-person wording of the same question ("Hastanın yaşı kaç?").
-            return f"item:{item_id}:proxy", False
         return f"item:{item_id}:text", False
 
     def _confirm_text(

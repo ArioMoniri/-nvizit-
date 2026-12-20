@@ -1,12 +1,12 @@
 # Translation of ui_phrases_tr.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10 (told_confirm:
 # 2026-12-12, pack revision 10; correction_*: 2026-12-12, content/phrases/SIGNOFF.md; red_core_bridge and confirm_*_ending:
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
-# pack revision 22) on the instruction of the
+# pack revision 22; family_bridge: 2026-12-19, pack revision 23) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: en
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "9ffef2d765a3a9fb5b9e838f5fd729d53bba30cc44d948c99ae1628eb4c8b647"
+source_sha256: "af1afc42fc1940b8bc6a8bdc891db4f515313af4a679d3588b169d1e75bb565e"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -91,3 +91,5 @@ phrases:
     text: "From what you told me, no {label}. Is that right?"
   - id: told_confirm_absent_opening
     text: "From what you told me"
+  - id: family_bridge
+    text: "Finally, I will ask you a few short questions about your family."
