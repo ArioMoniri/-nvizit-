@@ -19,6 +19,29 @@ from onvizit_api.db import upgrade_head
 from tests.engine_double import ProtocolEngineDouble, RegistryDouble
 from tests.stubs import ISSUER_BASE, InferenceDouble, IssuerDouble, network
 
+try:
+    from onvizit_protocols import registry as _protocol_registry
+except ImportError:  # the API's own tests run without the protocols package too
+    _protocol_registry = None
+
+# RB-22 follow prompts (owner decision 111) ship signed and on: after a bare story the booth asks prompt 1,
+# then prompt 2 after the red flags. Almost every API test drives a story and expects the questions next;
+# they test other behaviour, so every PackRegistry.load here (module-level registries included) loads the
+# follow prompts off. Tests of the follow prompts take the shipped file with
+# ``@pytest.mark.follow_prompts_on`` (the fixture below restores the real loader for them).
+_REAL_LOAD_FOLLOW_PROMPTS = None
+if _protocol_registry is not None:
+    _REAL_LOAD_FOLLOW_PROMPTS = _protocol_registry.load_follow_prompts
+    _protocol_registry.load_follow_prompts = lambda _path: None
+
+
+@pytest.fixture(autouse=True)
+def _follow_prompts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``@pytest.mark.follow_prompts_on``: PackRegistry.load reads the shipped, signed follow prompts."""
+    if _protocol_registry is not None and request.node.get_closest_marker("follow_prompts_on"):
+        monkeypatch.setattr(_protocol_registry, "load_follow_prompts", _REAL_LOAD_FOLLOW_PROMPTS)
+
+
 ADMIN_DSN = os.environ.get("ONVIZIT_TEST_PG", "postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres")
 TEMPLATE = f"onvizit_tmpl_{os.getpid()}"
 KEK = base64.b64encode(b"k" * 32).decode()

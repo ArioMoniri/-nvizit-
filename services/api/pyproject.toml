@@ -56,7 +56,10 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-markers = ["integration: requires a real PostgreSQL 16"]
+markers = [
+    "integration: requires a real PostgreSQL 16",
+    "follow_prompts_on: PackRegistry.load reads the shipped RB-22 follow prompts (tests/conftest.py)",
+]
 
 [tool.coverage.run]
 source = ["onvizit_api"]
