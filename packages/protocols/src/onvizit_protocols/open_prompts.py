@@ -115,10 +115,20 @@ class DepartmentPrompt(_Strict):
 
 
 class FollowPrompt(_Strict):
-    """One follow prompt: asked while the story leaves one of ``covers`` untold."""
+    """One follow prompt: asked while the story leaves one of ``covers`` untold. ``after_red_flags``: it
+    waits until no red-flag question is due (owner decision 111: the background prompt comes after the
+    complaint's red flags); the story is then opened again for it. ``translations``: the signed wording in
+    the other booth languages (a session in a language it lacks gets no follow prompt)."""
 
     prompt_tr: Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
     covers: Annotated[tuple[Ident, ...], Field(min_length=1)]
+    after_red_flags: bool = False
+    translations: dict[
+        Literal["en", "ar", "ru"], Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    ] = Field(default_factory=dict)
+
+    def text(self, language: str) -> str | None:
+        return self.prompt_tr if language == "tr" else self.translations.get(language)  # type: ignore[call-overload]
 
     @field_validator("covers", mode="before")
     @classmethod
@@ -127,8 +137,9 @@ class FollowPrompt(_Strict):
 
     @model_validator(mode="after")
     def _well_formed(self) -> Self:
-        if text_problem(self.prompt_tr) is not None:
-            raise ValueError(f"prompt_tr: {text_problem(self.prompt_tr)}")
+        for lang, text in {"tr": self.prompt_tr, **self.translations}.items():
+            if text_problem(text) is not None:
+                raise ValueError(f"{lang}: {text_problem(text)}")
         if OPENING_ITEM in self.covers or len(set(self.covers)) != len(self.covers):
             raise ValueError("a follow prompt never covers chief_complaint and names no item twice")
         return self
@@ -212,7 +223,15 @@ def follow_sha256(doc: FollowPromptsFile) -> str:
     """Hash of the signed follow words: every prompt and its covers, default and per department (NFC)."""
 
     def words(follows: tuple[FollowPrompt, ...]) -> list[dict[str, Any]]:
-        return [{"prompt_tr": f.prompt_tr, "covers": list(f.covers)} for f in follows]
+        return [
+            {
+                "prompt_tr": f.prompt_tr,
+                "covers": list(f.covers),
+                "after_red_flags": f.after_red_flags,
+                "translations": dict(sorted(f.translations.items())),
+            }
+            for f in follows
+        ]
 
     body = {
         "default": words(doc.default),

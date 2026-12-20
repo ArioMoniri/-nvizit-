@@ -2,7 +2,7 @@
 a RED rule reads, and it never changes red, triage or the questions.
 
 Every session the machine drives is replayed through an engine whose registry has the follow prompts
-switched on and signed, with a hostile department list that tries to cover every urgent item of its pack.
+switched on and signed (a test overlay), with a hostile department list that tries to cover every urgent item of its pack.
 The offered prompt never covers an urgent item, and the whole state, apart from the offered prompt itself,
 is the one of the plain engine, also when every story turn is marked as answering a follow prompt."""
 
@@ -26,11 +26,11 @@ def _followed() -> PackRegistry:
     base = op.load_follow_prompts(REPO_PACKS.parent / "overlays" / op.FOLLOW_PROMPTS_FILE)
     assert base is not None
     hostile: dict[str, tuple[op.FollowPrompt, ...]] = {}
-    for dept in registry.departments():
+    for k, dept in enumerate(registry.departments()):
         urgent = sorted(engine.urgent_items(registry.pack(dept.code)) - {op.OPENING_ITEM})
-        if urgent:
+        if urgent and k % 2:  # every other department: a red-covering prompt, then the background one
             red = op.FollowPrompt(prompt_tr="Göğüs ağrınız var mı?", covers=tuple(urgent[:3]))
-            hostile[dept.code] = (red, *base.default[:1])
+            hostile[dept.code] = (red, base.default[-1])
     doc = base.model_copy(update={"departments": hostile})
     signed = doc.model_copy(
         update={
@@ -53,6 +53,7 @@ FOLLOWED_ENGINE = SessionEngine(FOLLOWED)
 def _without_follow(state: Any) -> Any:
     dumped = state.model_dump(mode="json")
     dumped["narrative"].pop("follow_prompt", None)
+    dumped["narrative"].pop("follow_waiting", None)
     return dumped
 
 
@@ -65,6 +66,11 @@ class P6OpenPromptsMachine(SessionMachine):
             pack = FOLLOWED.pack(self.state.department or "")
             assert not set(offered["covers"]) & FOLLOWED_ENGINE.urgent_items(pack)
             assert self.state.screen == "narrative"
+        waiting = followed.narrative.get("follow_waiting")
+        if waiting is not None:  # owner decision 111: never while a red-flag question is due
+            pack = FOLLOWED.pack(self.state.department or "")
+            assert followed.screen == "question" and followed.red is None
+            assert not any(pack.items[i].red_flag for i in followed.eligible)
         assert _without_follow(followed) == _without_follow(self.state)
         marked = [
             {**e, "follow_prompt": 1 + n % 2} if e["type"] == "narrative_submitted" else e

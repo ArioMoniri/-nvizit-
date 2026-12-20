@@ -1918,6 +1918,11 @@ class BoothService:
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
+        waiting = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_waiting")
+        if waiting is not None and loaded.outstanding_question() is None:
+            # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story opens again for
+            # the background follow prompt (the engine decides which and refuses a second time).
+            await self.append(db, loaded, "narrative_reopened", {"follow_prompt": int(waiting)})
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
         if flow2 is not None:
@@ -4892,7 +4897,9 @@ class BoothService:
             return
         if int(narrative.get("turns") or 0) >= int(narrative.get("max_turns") or 0):
             return
-        if any(e.type == "narrative_reopened" for e in loaded.events):
+        if any(
+            e.type == "narrative_reopened" and e.payload.get("follow_prompt") is None for e in loaded.events
+        ):
             return
         answers = to_plain(get(state, "answers")) or {}
         dept = department_code(state)

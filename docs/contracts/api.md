@@ -182,8 +182,10 @@ the same way). `max_turns` and `time_left_s` are the signed policy limits in for
 (then the full `time_cap_s`); `max_turns` is 1 and `time_left_s` null when no signed narrative policy is in
 force. `queued` counts the turns kept while the booth waits for the AI and not read by the model yet
 (the deterministic fills read them at once, R6-M1). `follow_prompt` (RB-22, null when none) is the next signed
-follow prompt of the open story, asked instead of "anything else?": prompts 1 and 2 go in order after the first
-turn, each only while the story so far leaves one of its signed `covers` items untold; the next turn is logged as
+follow prompt of the open story, asked instead of "anything else?", in the session language. Order (owner decision
+111): the story, prompt 1 while the story leaves one of its signed `covers` untold, then the red-flag questions,
+then prompt 2: once no red-flag question is due the API writes `narrative_reopened` with `follow_prompt` (the
+engine's `narrative.follow_waiting`) and the story opens again for it. The turn after a prompt is logged as
 answering it (`narrative_submitted.follow_prompt`). It never covers a red flag or an item a RED rule reads, and it
 is off until `content/overlays/open_prompts_follow_tr.yaml` is signed and `follow.enabled`; `closed_reason: "red_flag"` means a red-flag mention ended the narrative at once (see below).
 `progress.fraction` never decreases within a session (server clamps). Patient-facing keys (`text_tr`,

@@ -1,5 +1,6 @@
-"""RB-22 over the API: the signed follow prompts after the first story turn, in order, skipped when the
-story already told their covers, logged with the turn that answers them, and off until signed."""
+"""RB-22 over the API: the follow prompts in order (owner decision 111: the story, prompt 1, the complaint's
+red-flag questions, then prompt 2 in the story opened again), skipped when the story already told their
+covers, logged with the turn that answers them, and off until signed (the signed overlay here is a test one)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import pytest
 
 from tests.conftest import client_for, make_settings
 from tests.stubs import network
-from tests.test_narrative_first import at_narrative, fact, say
+from tests.test_narrative_first import at_narrative, fact, safe_value, say
 
 protocols = pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
@@ -68,7 +69,28 @@ async def shipped_app(db_url, tmp_path, issuer, inference):
     await net.aclose()
 
 
-async def test_a_one_word_story_gets_both_follow_prompts_in_order(followed_app, staff_headers, inference):
+async def _answer_until_story(client, sid: str, state: dict, registry) -> tuple[dict, list[str]]:
+    """Answer each question "no" or its first option until the story opens again (or the questions end)."""
+    asked: list[str] = []
+    while state["screen"] == "question":
+        assert len(asked) < 80
+        q = state["question"]
+        asked.append(q["item_id"])
+        body = {
+            "item_id": q["item_id"],
+            "value": safe_value(q),
+            "mode": "typed",
+            "client_ts": f"f{len(asked)}",
+        }
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        state = r.json()
+    return state, asked
+
+
+async def test_story_prompt_one_red_flags_then_prompt_two(followed_app, staff_headers, inference):
+    registry = followed_app.state.services.registry
+    pack = registry.pack("dahiliye")
     async with client_for(followed_app) as client:
         sid = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = [fact("chief_complaint", "Halsizlik")]
@@ -77,9 +99,15 @@ async def test_a_one_word_story_gets_both_follow_prompts_in_order(followed_app, 
         assert n["follow_prompt"]["text_tr"].startswith("Şikâyetiniz başladığından beri")
         inference.extract_facts = []
         n = (await say(client, sid, text="Bilmiyorum.")).json()["narrative"]
-        assert n["follow_prompt"]["n"] == 2  # the turn answered prompt 1: the engine moved on
-        n = (await say(client, sid, text="Bilmiyorum.")).json()["narrative"]
-        assert n["follow_prompt"] is None  # the normal flow ("anything else?", then the questions)
+        assert n["follow_prompt"] is None  # prompt 2 waits for the red flags
+        state = (await say(client, sid, done=True)).json()
+        state, asked = await _answer_until_story(client, sid, state, registry)
+        assert state["screen"] == "narrative" and state["narrative"]["follow_prompt"]["n"] == 2
+        red = [i for i in asked if pack.items[i].red_flag]
+        assert red  # the complaint's red-flag questions came before prompt 2
+        assert state["narrative"]["follow_prompt"]["text_tr"].startswith("Bilinen bir hastalığınız")
+        n = (await say(client, sid, text="Yok.")).json()["narrative"]
+        assert n["follow_prompt"] is None
 
 
 async def test_a_story_that_told_the_course_skips_prompt_one(followed_app, staff_headers, inference):
@@ -87,7 +115,7 @@ async def test_a_story_that_told_the_course_skips_prompt_one(followed_app, staff
         sid = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = [fact("chief_complaint", "Halsizlik"), fact("severity", 6)]
         state = (await say(client, sid, text="Üç gündür halsizim, çok kötü, ona altı veririm.")).json()
-        assert state["narrative"]["follow_prompt"]["n"] == 2
+        assert state["narrative"]["follow_prompt"] is None  # prompt 1 told; prompt 2 after the red flags
 
 
 async def test_the_shipped_draft_offers_no_follow_prompt(shipped_app, staff_headers, inference):

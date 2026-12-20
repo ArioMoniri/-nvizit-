@@ -510,6 +510,8 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     case "narrative":
       // A multi-turn narrative (newer api): the server stays here after a turn.
       if (prev === "narrative" && st.waiting) return narrativeMore(s, state, copy);
+      // RB-22 (owner decision 111): the story opened again after the red flags for the background prompt.
+      if (prev && prev !== "narrative" && state.narrative?.follow_prompt) return { ...say(s, { text: state.narrative.follow_prompt.text_tr }), ask: { kind: "narrative" } };
       // RB-47: a child is asked the opening question in the child's wording when the server sends one.
       if (state.presentation?.narrative_prompt_tr)
         return { ...say(s, { text: state.presentation.narrative_prompt_tr, ...(state.presentation.narrative_help_tr ? { sub: state.presentation.narrative_help_tr } : {}) }), ask: { kind: "narrative" } };

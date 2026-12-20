@@ -222,40 +222,85 @@ def test_the_shipped_follow_prompts_are_an_unsigned_draft_and_switched_off(shipp
     assert _follow(shipped, log) is None
     doc = _follow_doc()
     assert 1 <= len(doc.default) <= op.MAX_FOLLOW_PROMPTS
+    # Owner decision 111: prompt 1 in the story, prompt 2 (background) after the red flags; en, ar, ru.
+    assert [f.after_red_flags for f in doc.default] == [False, True]
     for f in doc.default:
-        assert len(f.prompt_tr) <= op.MAX_PROMPT_LENGTH and f.prompt_tr.count("?") == 1
+        assert set(f.translations) == {"en", "ar", "ru"}
+        for text in (f.prompt_tr, *f.translations.values()):
+            assert len(text) <= op.MAX_PROMPT_LENGTH and sum(text.count(m) for m in "?؟") == 1
 
 
-def test_all_three_prompts_are_asked_after_a_one_word_story(followed: PackRegistry):
+def _state(registry: PackRegistry, log: Log) -> Any:
+    return SessionEngine(registry).replay(log.events)
+
+
+def _answer_red_flags_no(registry: PackRegistry, log: Log) -> Any:
+    """Answer every red-flag question that is due "no", as the booth asks them first."""
+    engine = SessionEngine(registry)
+    for _ in range(60):
+        state = engine.replay(log.events)
+        pack = registry.pack(DEPT)
+        due = [i for i in state.eligible if pack.items[i].red_flag]
+        if state.screen != "question" or not due:
+            return state
+        log.add("question_presented", item_id=due[0], chosen_by="static")
+        log.add("answer_recorded", item_id=due[0], value="no", skipped=False)
+    raise AssertionError("red flags never ran out")
+
+
+def test_story_then_prompt_one_then_the_red_flags_then_prompt_two(followed: PackRegistry):
     log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
     first = _follow(followed, log)
     assert first["n"] == 1 and first["text_tr"] == _follow_doc().default[0].prompt_tr
     _turn(log, 2, [], follow=1)
-    assert _follow(followed, log)["n"] == 2
+    assert _follow(followed, log) is None  # prompt 2 waits for the red flags
+    log.add("narrative_finished", reason="patient_done")
+    state = _state(followed, log)
+    pack = followed.pack(DEPT)
+    assert state.screen == "question" and any(pack.items[i].red_flag for i in state.eligible)
+    assert state.narrative["follow_waiting"] is None  # a red-flag question is due
+    state = _answer_red_flags_no(followed, log)
+    assert state.narrative["follow_waiting"] == 2
+    log.add("narrative_reopened", follow_prompt=2)
+    state = _state(followed, log)
+    assert state.screen == "narrative" and state.narrative["follow_prompt"]["n"] == 2
     _turn(log, 3, [], follow=2)
-    assert _follow(followed, log) is None  # then the normal questions continue
+    state = _state(followed, log)
+    assert state.narrative["follow_prompt"] is None
+    log.add("narrative_finished", reason="patient_done")
+    assert _state(followed, log).narrative["follow_waiting"] is None  # once per prompt
+    log.add("narrative_reopened", follow_prompt=2)
+    assert _state(followed, log).screen == "question"  # refused a second time
 
 
 def test_a_prompt_whose_covers_the_story_told_is_skipped(followed: PackRegistry):
     told = [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today"), _fact("f3", "severity", 6)]
     log = _turn(_opening(), 1, told)
-    assert _follow(followed, log)["n"] == 2  # onset and course told: prompt 2 next
+    assert _follow(followed, log) is None  # prompt 1 told; prompt 2 waits for the red flags
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] == 2
     everything = [
         *told,
         _fact("f4", "chronic_illness", "no"),  # a told "no" is told
         _fact("f5", "previous_surgery", "yes"),
         _fact("f6", "current_medicines", "no"),
     ]
-    assert _follow(followed, _turn(_opening(), 1, everything)) is None
+    log = _turn(_opening(), 1, everything)
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] is None
 
 
 def test_prompts_go_in_order_and_never_back(followed: PackRegistry):
     log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı"), _fact("f2", "onset", "today")])
     _turn(log, 2, [], follow=2)
     assert _follow(followed, log) is None  # prompt 1 was passed over before: not asked after 2
+    log.add("narrative_finished", reason="patient_done")
+    assert _answer_red_flags_no(followed, log).narrative["follow_waiting"] is None
 
 
-def test_no_follow_prompt_before_the_first_turn_after_the_story_or_outside_turkish(followed: PackRegistry):
+def test_no_follow_prompt_before_the_first_turn_or_after_the_story_and_each_language_its_own(
+    followed: PackRegistry,
+):
     assert _follow(followed, _opening()) is None
     log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
     log.add("narrative_finished", reason="patient_done")
@@ -264,7 +309,8 @@ def test_no_follow_prompt_before_the_first_turn_after_the_story_or_outside_turki
     english.add("session_started", department_booked=DEPT, language="en")
     english.add("consent_given", scopes=["care"], terms_version="v1")
     english.add("department_set", code=DEPT)
-    assert _follow(followed, _turn(english, 1, [_fact("f1", op.OPENING_ITEM, "pain")])) is None
+    offered = _follow(followed, _turn(english, 1, [_fact("f1", op.OPENING_ITEM, "pain")]))
+    assert offered["text_tr"] == _follow_doc().default[0].translations["en"]
 
 
 @pytest.mark.parametrize(

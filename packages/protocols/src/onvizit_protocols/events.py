@@ -148,6 +148,9 @@ class NarrativeReopened(_Base):
 
     type: Literal["narrative_reopened"]
     item_id: StrictStr | None = None
+    #: RB-22 (owner decision 111): the story opens again for this follow prompt (one that waits until no
+    #: red-flag question is due; ``narrative.follow_waiting``), once per prompt, written by the API.
+    follow_prompt: StrictInt | None = Field(default=None, ge=1, le=2)
 
 
 class FactsExtracted(_Base):

@@ -253,6 +253,9 @@ class _Acc:
     narrative_reopened: bool = False
     #: RB-22: the follow prompts the story turns answered (``narrative_submitted.follow_prompt``).
     follow_asked: set[int] = field(default_factory=set)
+    #: Owner decision 111: the follow prompts the story was opened again for, and the one it is open for.
+    follow_reopened: set[int] = field(default_factory=set)
+    follow_open: int | None = None
     extraction_done: bool = False
     open_presentation: str | None = None
     facts: dict[str, _Fact] = field(default_factory=dict)
@@ -1334,6 +1337,9 @@ class SessionEngine:
         """Sim review r13 M6: the story closed by a told red flag opens again once that flag is answered
         "no", for the turns and the time it had left (the time spent on the questions does not count).
         Once per session; never after RED, once the end check began, or with no turn left."""
+        if e.follow_prompt is not None:
+            self._reopen_for_follow(acc, e)
+            return
         if (
             acc.narrative_closed != "red_flag"
             or acc.narrative_reopened
@@ -1349,6 +1355,33 @@ class SessionEngine:
             used = _active_s(acc, started, acc.narrative_closed_at)
             acc.narrative_started_at = e.at - timedelta(seconds=max(0.0, used))
         acc.narrative_reopened = True
+        acc.narrative_closed = None
+        acc.narrative_closed_at = None
+        acc.narrative_close_requested = False
+        acc.narrative_close_reason = None
+        acc.extraction_done = False
+
+    def _reopen_for_follow(self, acc: _Acc, e: ev.NarrativeReopened) -> None:
+        """Owner decision 111: the story opens again for a follow prompt that waited for the red flags;
+        once per prompt, never after RED, once the end check began or with no turn left."""
+        n = e.follow_prompt
+        if (
+            acc.narrative_closed is None
+            or acc.red is not None
+            or acc.final_check
+            or acc.closed
+            or acc.narrative_turns >= acc.narrative_max_turns
+            or n in acc.follow_reopened
+            or n in acc.follow_asked
+        ):
+            self._reject(acc, e, "narrative_not_reopenable")
+            return
+        started = acc.narrative_started_at
+        if started is not None and acc.narrative_closed_at is not None:
+            used = _active_s(acc, started, acc.narrative_closed_at)
+            acc.narrative_started_at = e.at - timedelta(seconds=max(0.0, used))
+        acc.follow_reopened.add(n)  # type: ignore[arg-type]
+        acc.follow_open = n
         acc.narrative_closed = None
         acc.narrative_closed_at = None
         acc.narrative_close_requested = False
@@ -2109,7 +2142,8 @@ class SessionEngine:
             candidates=list(frontier.candidates) if frontier and acc.red is None else [],
             precedence=self._precedence(acc, pack, frontier),
             deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
-            narrative=self._narrative(acc, pack),
+            narrative=self._narrative(acc, pack)
+            | {"follow_waiting": self._follow_waiting(acc, pack, frontier, screen)},
             active_items=list(frontier.active) if frontier else [],
             provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
@@ -2211,33 +2245,76 @@ class SessionEngine:
             "covered": covered,
         }
 
+    def _follows(self, acc: _Acc, pack: CompiledPack) -> tuple[Any, ...]:
+        follows = getattr(self.registry, "open_prompts", None)
+        return follows.follow.get(pack.department_code, ()) if follows is not None else ()
+
+    def _follow_told(self, acc: _Acc) -> set[str]:
+        return set(acc.answers) | {f.item_id for f in self._described(acc) if f.status not in _SETTLED}
+
     def _follow_prompt(self, acc: _Acc, pack: CompiledPack | None) -> dict[str, Any] | None:
-        """RB-22: the next signed follow prompt of the open story, or None. Only in Turkish, once every
-        turn is read, with a turn left; the prompts go in order (never back to one passed over) and one is
-        asked only while the story so far leaves one of its ``covers`` untold (told in the story or
-        answered; a told "no" counts as told). An entry that covers a red flag or an item a RED rule reads
+        """RB-22: the next signed follow prompt of the open story, or None. Once every turn is read, with a
+        turn left; the prompts go in order (never back to one passed over) and one is asked only while the
+        story so far leaves one of its ``covers`` untold (told in the story or answered; a told "no" counts
+        as told). A prompt that waits for the red flags (``after_red_flags``, owner decision 111) is asked
+        only in the story opened again for it. An entry that covers a red flag or an item a RED rule reads
         is never used: prompts only invite the story, red flags stay direct questions (P6)."""
         if (
             pack is None
             or acc.extraction_done
-            or acc.language != "tr"
             or acc.narrative_turns < 1
             or acc.narrative_turns < acc.narrative_submitted
             or acc.narrative_turns >= acc.narrative_max_turns
         ):
             return None
-        follows = getattr(self.registry, "open_prompts", None)
-        entries = follows.follow.get(pack.department_code, ()) if follows is not None else ()
-        if not entries:
-            return None
-        told = set(acc.answers) | {f.item_id for f in self._described(acc) if f.status not in _SETTLED}
-        urgent = self.urgent_items(pack)
+        entries = self._follows(acc, pack)
+        if acc.follow_open is not None:
+            if acc.follow_open in acc.follow_asked:
+                return None
+            return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
+        told, urgent = self._follow_told(acc), self.urgent_items(pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
             entry = entries[n - 1]
             if urgent & set(entry.covers):
                 continue
+            if entry.after_red_flags:
+                return None  # waits for the red flags (``follow_waiting``)
             if not set(entry.covers) <= told:
-                return {"n": n, "text_tr": entry.prompt_tr, "covers": list(entry.covers)}
+                return self._offered(acc, n, entry)
+        return None
+
+    @staticmethod
+    def _offered(acc: _Acc, n: int, entry: Any) -> dict[str, Any] | None:
+        text = entry.text(acc.language)
+        return None if text is None else {"n": n, "text_tr": text, "covers": list(entry.covers)}
+
+    def _follow_waiting(
+        self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None, screen: str
+    ) -> int | None:
+        """Owner decision 111: the follow prompt the API should open the story again for (``narrative_reopened``
+        with ``follow_prompt``), or None. Only in the question phase once no red-flag question is due, never
+        after RED or once the end check began, with a turn left; the next prompt in order that waits for
+        the red flags, is in the session language and still has a ``covers`` item untold."""
+        if (
+            pack is None
+            or frontier is None
+            or screen != "question"
+            or acc.red is not None
+            or acc.final_check
+            or acc.narrative_closed is None
+            or acc.narrative_turns >= acc.narrative_max_turns
+            or any(pack.items[i].red_flag for i in frontier.eligible if i in pack.items)
+        ):
+            return None
+        entries = self._follows(acc, pack)
+        told, urgent = self._follow_told(acc), self.urgent_items(pack)
+        start = max(acc.follow_asked | acc.follow_reopened, default=0) + 1
+        for n in range(start, len(entries) + 1):
+            entry = entries[n - 1]
+            if not entry.after_red_flags or urgent & set(entry.covers) or entry.text(acc.language) is None:
+                continue
+            if not set(entry.covers) <= told:
+                return n
         return None
 
     # ----------------------------------------------------------------- facade

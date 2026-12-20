@@ -1,8 +1,9 @@
 # RB-22: up to two follow prompts after each department's open prompt (onvizit_protocols.open_prompts).
 #
-# DRAFT, NOT SIGNED and switched off (`follow.enabled: false`). After the first story turn the booth asks
-# follow prompt 1, then 2, each only while the story so far leaves one of its `covers` items untold; then
-# the normal questions continue. A follow prompt never covers the opening item, a red flag or an item a RED
+# DRAFT, NOT SIGNED and switched off (`follow.enabled: false`). Order (owner decision 111): the story, then
+# prompt 1 (course and onset) while it leaves its `covers` untold, then the complaint's red-flag questions,
+# then prompt 2 (`after_red_flags`): the story opens again for it once no red-flag question is due and it
+# leaves its `covers` untold; then the normal questions continue. `translations`: en, ar, ru. A follow prompt never covers the opening item, a red flag or an item a RED
 # rule reads. `default` applies to every department whose open prompt is active; `departments` may give a
 # department its own list (an empty list: none). Nothing here is used until a clinician signs it: set
 # `approved: true`, a `signoff` (role, date, owner decision; never a person's name), `approved_sha256`
@@ -17,9 +18,18 @@ default:
   covers:
   - onset
   - severity
+  translations:
+    en: How has your complaint changed since it began? You can also tell me when it started and how severe it is.
+    ar: كيف تطورت شكواك منذ بدايتها؟ يمكنك أيضًا أن تخبرني متى بدأت ومدى شدتها.
+    ru: Как менялась ваша жалоба с момента её появления? Можете также рассказать, когда она началась и насколько она сильная.
 - prompt_tr: Bilinen bir hastalığınız, geçirdiğiniz bir ameliyat ya da düzenli kullandığınız bir ilaç var mı? Varsa kendi sözlerinizle anlatabilirsiniz.
   covers:
   - chronic_illness
   - previous_surgery
   - current_medicines
+  after_red_flags: true
+  translations:
+    en: Do you have a known illness, a past operation or a medicine you take regularly? If so, you can tell me in your own words.
+    ar: هل لديك مرض معروف أو عملية جراحية سابقة أو دواء تتناوله بانتظام؟ إن وجد، يمكنك أن تخبرني بكلماتك.
+    ru: Есть ли у вас известное заболевание, перенесённая операция или лекарство, которое вы принимаете регулярно? Если да, расскажите своими словами.
 departments: {}
