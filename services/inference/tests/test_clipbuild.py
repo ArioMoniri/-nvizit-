@@ -28,8 +28,10 @@ def args_for(tmp_path, *extra):
     )
 
 
-def settings_for(tmp_path) -> Settings:
-    return Settings(elevenlabs_api_key="proxy-injected", clip_fs_root=str(tmp_path / "store"))
+def settings_for(tmp_path, quality: str = "standard") -> Settings:
+    return Settings(
+        elevenlabs_api_key="proxy-injected", clip_fs_root=str(tmp_path / "store"), tts_quality=quality
+    )
 
 
 def test_collect_texts_walks_every_text_tr():
@@ -95,6 +97,15 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         "settings_sha": voice.fingerprint,
         "bytes": len(MP3),
         "audio_sha256": sha256_bytes(MP3),
+        # Standard quality: the provider's MP3 is both the master and the booth's copy.
+        "master": {
+            "object_key": f"{sha}.mp3",
+            "sha256": sha256_bytes(MP3),
+            "format": "mp3_44100_128",
+            "sample_rate": 44100,
+            "bitrate": 128000,
+            "bytes": len(MP3),
+        },
     }
     assert await store.fingerprint(sha) == voice.fingerprint
     assert "present:" in capsys.readouterr().out

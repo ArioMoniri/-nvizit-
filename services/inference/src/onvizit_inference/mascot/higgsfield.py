@@ -20,9 +20,10 @@ documentation gives for media inputs. A generator never gets text.
 
 The upload and the result live on hosts the provider names in its answers (storage and delivery); each one
 is admitted to the egress allow-list when the provider names it, over HTTPS only. The video that comes back
-carries the clip's sound; it is removed, and the last frame held 300 ms (the tail the checks expect),
-with ffmpeg, which the pod has for the clip build. Errors are closed codes; no body, key or address is
-logged or returned.
+carries the clip's sound; it is removed, the last frame held 300 ms (the tail the checks expect) and the
+picture scaled to the booth's width (720 px, never up), with ffmpeg, which the pod has for the clip build.
+The download itself is handed back untouched as the master (owner decision 110). Errors are closed
+codes; no body, key or address is logged or returned.
 """
 
 from __future__ import annotations
@@ -48,6 +49,8 @@ BASE_URL = "https://api.higgsfield.ai"
 #: Credits one lip-synced line costs (measured on the approved lines, owner decision 93).
 CREDITS_PER_LINE = 18.48
 TAIL_S = 0.3
+#: The booth plays line videos at this width (the playback copy; the master keeps the provider's size).
+PLAYBACK_WIDTH = 720
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _MODEL = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 _RUNNING = {"queued": "queued", "in_progress": "running"}
@@ -92,7 +95,7 @@ class Ffmpeg:
             src.write_bytes(mp4)
             await self._run(
                 "ffmpeg", "-v", "error", "-y", "-i", str(src), "-an",
-                "-vf", f"tpad=stop_mode=clone:stop_duration={TAIL_S}",
+                "-vf", f"scale='min({PLAYBACK_WIDTH},iw)':-2,tpad=stop_mode=clone:stop_duration={TAIL_S}",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst),
             )  # fmt: skip
             probe = await self._run(
@@ -252,7 +255,9 @@ class HiggsfieldLipSync:
             data, duration_ms = await self._tool.finish(got.content)
         except GeneratorError as exc:
             return MascotResult("failed", error_code=exc.code)
-        return MascotResult("done", video=data, duration_ms=duration_ms, audio_track=False)
+        return MascotResult(
+            "done", video=data, duration_ms=duration_ms, audio_track=False, original=got.content
+        )
 
     async def health(self) -> tuple[bool, str | None]:
         """A status read of a request id that does not exist: refused key → ``unauthorized``; any other

@@ -167,6 +167,20 @@
           }
         }
       }
+    },
+    "quality": {
+      "enum": [
+        "standard",
+        "high",
+        "studio",
+        "720",
+        "1080",
+        "original",
+        null
+      ]
+    },
+    "upgrade": {
+      "type": "boolean"
     }
   }
 }

@@ -67,6 +67,7 @@ from onvizit_inference.prompts import load_prompt
 from onvizit_inference.provider_keys import SecretSource
 from onvizit_inference.registry import LLM_LANES, LLM_PROVIDERS, MANAGED, ModelRegistry
 from onvizit_inference.runtime_settings import RuntimeSettings, apply_settings
+from onvizit_inference.voice import quality
 from onvizit_inference.voice.account import AccountError, ElevenLabsAccount
 from onvizit_inference.voice.adapters import ElevenLabsTtsAdapter, HttpTts, build_stt, build_tts
 from onvizit_inference.voice.anonymise import (
@@ -165,6 +166,9 @@ class MediaRenderRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Picks the silent plate a video is made from; a clip does not use it.
     expression: Literal["neutral", "warm", "concerned", "encouraging", "celebrating"] = "neutral"
+    # Owner decision 110: the master's quality (voice: standard, high, studio; video: 720, 1080,
+    # original); none: this service's start value.
+    quality: Literal["standard", "high", "studio", "720", "1080", "original"] | None = None
 
 
 class LiveSpeechRequest(BaseModel):
@@ -429,7 +433,11 @@ def build_media(
     and the model can change in the admin panel with no restart."""
     voice = {
         "cloud": VoiceProvider(
-            ElevenLabsTtsAdapter(elevenlabs, lambda: Voice.from_settings(settings)),
+            ElevenLabsTtsAdapter(
+                elevenlabs,
+                lambda: Voice.from_settings(settings),
+                lambda: quality.parse_formats(settings.tts_quality_formats),
+            ),
             connected=lambda: elevenlabs.has_key,
         )
     }
@@ -460,6 +468,8 @@ def build_media(
         video=video,
         video_root=settings.media_video_root,
         character_rev=settings.mascot_character_rev,
+        voice_quality=settings.tts_quality,
+        booth_lines=settings.media_booth_lines_dir,
     )
 
 
@@ -775,9 +785,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if req.language not in settings.booth_languages:
             return media_failed("language_unavailable")
         try:
+            voice_quality = req.quality in ("standard", "high", "studio")
+            if req.quality is not None and voice_quality != (req.kind == "voice"):
+                return media_failed("rejected")
             if req.kind == "voice":
-                return await catalogue_media().render_voice(req.provider, req.text, req.language)
-            return await catalogue_media().render_video(req.provider, req.text, req.language, req.expression)
+                return await catalogue_media().render_voice(req.provider, req.text, req.language, req.quality)
+            return await catalogue_media().render_video(
+                req.provider, req.text, req.language, req.expression, req.quality
+            )
         except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
             logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
             return media_failed("internal")

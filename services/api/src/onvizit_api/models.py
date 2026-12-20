@@ -700,6 +700,9 @@ class MediaQuote(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Owner decision 110: the quality quoted, and whether it re-renders existing media higher.
+    quality: Mapped[str | None] = mapped_column(String(16))
+    upgrade: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class MediaJob(Base):
@@ -723,6 +726,8 @@ class MediaJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    quality: Mapped[str | None] = mapped_column(String(16))
+    upgrade: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class MediaAsset(Base):
@@ -738,6 +743,12 @@ class MediaAsset(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("media_job.id"), nullable=False)
     rendered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Owner decision 110 (migration 0018): the quality it was made at, its master (``{object_key,
+    # sha256, format, ...}``) and the audio hash (voice: of the playback copy; video: of the clip it was
+    # lip-synced to). Null for rows from before.
+    quality: Mapped[str | None] = mapped_column(String(16))
+    master: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    audio_sha256: Mapped[str | None] = mapped_column(CHAR(64))
 
 
 class RuntimeSecret(Base):

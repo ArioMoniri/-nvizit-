@@ -119,6 +119,31 @@
           }
         }
       }
+    },
+    "quality": {
+      "description": "Owner decision 110: the quality the masters are made at (the panel's setting).",
+      "enum": [
+        "standard",
+        "high",
+        "studio",
+        "720",
+        "1080",
+        "original"
+      ]
+    },
+    "upgrade": {
+      "description": "A higher-quality regeneration of media made below that quality (same text and speaker).",
+      "type": "boolean"
+    },
+    "other_speaker": {
+      "description": "Lines left out of a voice upgrade because another provider voices their speaker.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "more": {
+      "description": "Every department at once takes 500 lines; how many are left for the next run.",
+      "type": "integer",
+      "minimum": 0
     }
   }
 }

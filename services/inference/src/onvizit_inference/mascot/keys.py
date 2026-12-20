@@ -90,6 +90,14 @@ def line_object_key(character_rev: str, key: str) -> str:
     return f"{PREFIX}{_rev(character_rev)}/lines/{key[:2]}/{key}.mp4"
 
 
+def master_object_key(character_rev: str, key: str, digest: str, ext: str = "mp4") -> str:
+    """Where a line video's master is kept (owner decision 110): the provider's original download, or a
+    copy scaled to the chosen quality. Content-addressed, outside ``lines/`` (the booth's copies)."""
+    _need(bool(SHA_RE.match(key)) and bool(SHA_RE.match(digest)), "video key")
+    _need(ext in ("mp4", "mov", "webm"), "master extension")
+    return f"{PREFIX}{_rev(character_rev)}/masters/{key[:2]}/{key}.{digest[:16]}.{ext}"
+
+
 def loop_object_key(character_rev: str, state: str, expression: str = "") -> str:
     _need(state in _LOOPS, "loop state")
     suffix = f".{_expression(expression)}" if expression else ""

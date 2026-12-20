@@ -5,7 +5,7 @@ import { ADMIN_BASE, adminApi, adminRequest, isAdminApiError } from "./adminApi"
 
 export type TextState = "signed" | "overlay";
 export type VoiceState = "ready" | "stale" | "missing";
-export type VideoState = "lip_sync" | "plate";
+export type VideoState = "lip_sync" | "redo" | "plate";
 export type Filter = "stale_media" | "drafts_pending" | "no_video";
 export type MediaKind = "voice" | "video";
 
@@ -43,8 +43,13 @@ export type Voice = {
   bytes?: number | null;
   duration_ms?: number | null;
   rendered_at?: string | null;
+  /** Owner decision 110: the quality its master was made at (null: before it was recorded) and the master. */
+  quality?: string | null;
+  master?: Master | null;
 };
-export type Video = { state: VideoState; clip_sha256: string; plate?: string; eligible?: boolean; provider?: string; duration_ms?: number | null; rendered_at?: string | null };
+/** A master kept next to the playback copy (owner decision 110); `object_key` and `sha256` name it. */
+export type Master = { object_key: string; sha256: string; format?: string | null; sample_rate?: number | null; bitrate?: number | null; bytes?: number | null };
+export type Video = { state: VideoState; clip_sha256: string; plate?: string; eligible?: boolean; provider?: string; duration_ms?: number | null; rendered_at?: string | null; quality?: string | null; master?: Master | null };
 export type Draft = { id: string; text: string; text_sha256: string; author_role: string; updated_at: string; stale: boolean };
 export type Signoff = { action: "approve" | "rollback"; approver_role: string; author_role: string | null; decided_at: string };
 export type TextEntry = {
@@ -87,6 +92,8 @@ export type MissingVideos = {
   voice?: { lines: number; characters: number; booth_lines: number };
   balance?: { voice_characters: number | null; video_credits: number | null };
   affordable?: { voice: boolean | null; video: boolean | null };
+  /** Owner decision 110: of `total`, lines whose lip-sync video was made from a clip since regenerated. */
+  video_redo?: number;
   departments: { department: string; missing: number; voice_missing?: number }[];
 };
 /** Who speaks a line (owner decisions 103, 104): Viva and Vida in their cloud voices, Vela off screen on the pod. */
@@ -94,7 +101,24 @@ export type Speaker = "viva" | "vida" | "vela";
 export const SPEAKER_TR: Record<Speaker, string> = { viva: "Viva", vida: "Vida", vela: "Vela" };
 /** The quoted lines that are Vela's while the cloud voice stays off (keys only, the first 50). */
 export type VelaLines = { count: number; keys: string[] };
-export type Quote = { kind: MediaKind; provider: string; paid: boolean; item_count: number; characters: number; credits: number | null; cap: Cap | null; within_cap: boolean; confirm_token: string | null; expires_at: string | null; vela_lines?: VelaLines };
+export type Quote = {
+  kind: MediaKind;
+  provider: string;
+  paid: boolean;
+  item_count: number;
+  characters: number;
+  credits: number | null;
+  cap: Cap | null;
+  within_cap: boolean;
+  confirm_token: string | null;
+  expires_at: string | null;
+  vela_lines?: VelaLines;
+  /** Owner decision 110: the master's quality, whether it re-renders media made lower, lines left out. */
+  quality?: string;
+  upgrade?: boolean;
+  other_speaker?: number;
+  more?: number;
+};
 export type JobItem = { department: string; language: string; key: string; clip_sha256: string; status: string; reason: string | null };
 export type Job = {
   id: string;
@@ -140,7 +164,16 @@ export const can = {
 export const LANGUAGE_TR: Record<string, string> = { tr: "Türkçe", en: "İngilizce", ar: "Arapça", ru: "Rusça" };
 export const FILTER_TR: Record<Filter | "all", string> = { all: "Tümü", drafts_pending: "Taslak bekleyen", stale_media: "Sesi eski", no_video: "Videosu yok" };
 export const VOICE_TR: Record<VoiceState, string> = { ready: "Ses hazır", stale: "Ses eski", missing: "Ses yok" };
-export const VIDEO_TR: Record<VideoState, string> = { lip_sync: "Dudak eşlemeli video", plate: "Genel görüntü" };
+export const VIDEO_TR: Record<VideoState, string> = { lip_sync: "Dudak eşlemeli video", redo: "Video yeniden gerekli", plate: "Genel görüntü" };
+export const QUALITY_TR: Record<string, string> = {
+  standard: "standart (MP3 128 kbit/s)",
+  high: "yüksek (MP3 192 kbit/s)",
+  studio: "stüdyo (44,1 kHz WAV)",
+  "720": "720 piksel",
+  "1080": "1080 piksel",
+  original: "sağlayıcının özgün dosyası",
+};
+export const UPGRADE_TR = "Daha yüksek kalitede yeniden üret";
 export const PROVIDER_TR: Record<string, string> = { cloud: "Bulut sağlayıcı", on_prem: "Kurum içi uç nokta", voice_only: "Yalnızca ses", off: "Kapalı", unavailable: "Bağlı sağlayıcı yok" };
 export const JOB_TR: Record<Job["status"], string> = { queued: "Sırada", running: "Çalışıyor", done: "Bitti", failed: "Başarısız" };
 const REASON_TR: Record<string, string> = {

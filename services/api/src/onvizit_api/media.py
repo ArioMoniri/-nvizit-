@@ -10,6 +10,14 @@ held to a spend cap a day. A regeneration is a background job; each item is rend
 that is active when the job reaches it, and only when that wording still has the hash that was quoted.
 A clip is keyed by the hash of its text, so media rendered for other wording is never played.
 
+Quality (owner decision 110): each render is asked for the quality set in the panel (``media.voice.quality``,
+``media.video.quality``); the speech service keeps the master at that quality next to the booth's playback
+copy and answers with the quality reached, the master's record and the audio hash. A *higher-quality
+regeneration* (``upgrade``) re-renders, for one line, a department or every department, the media that is
+below the chosen quality: the same text and the same speaker (a voice is re-rendered only by the provider
+whose character it is: Viva's cloud voice, Vela's on-prem one). A regenerated voice no longer matches the
+lip-sync video made from it: the video is then ``redo`` ("video yeniden gerekli") until made again.
+
 Quotes, jobs, assets and audit rows carry ids, hashes and counts: never wording, never a key.
 """
 
@@ -18,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 import secrets
 import uuid
 from collections.abc import Mapping, Sequence
@@ -31,6 +40,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.expression import expression_for
 from onvizit_protocols.overlay import parse_key
+from onvizit_protocols.voices import SPEAKERS, provider_of
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -84,6 +94,15 @@ LOCK = "media_jobs"
 TZ = ZoneInfo("Europe/Istanbul")
 CAP_KEYS = {VOICE: "media.daily_cap.voice_chars", VIDEO: "media.daily_cap.video_items"}
 PROVIDER_KEYS = {VOICE: "media.voice.provider", VIDEO: "media.video.provider"}
+QUALITY_KEYS = {VOICE: "media.voice.quality", VIDEO: "media.video.quality"}
+#: Qualities of each kind, lowest first (owner decision 110).
+QUALITIES = {VOICE: ("standard", "high", "studio"), VIDEO: ("720", "1080", "original")}
+
+
+def below(kind: str, have: str | None, wanted: str) -> bool:
+    """Media made at ``have`` (None: before qualities were recorded, i.e. the lowest) is below ``wanted``."""
+    ranks = QUALITIES[kind]
+    return ranks.index(have if have in ranks else ranks[0]) < ranks.index(wanted)
 
 
 @dataclass(frozen=True)
@@ -139,6 +158,11 @@ class Rendered:
     fingerprint: str = ""
     bytes: int = 0
     duration_ms: int | None = None
+    #: Owner decision 110: the quality reached, the master's record and the audio hash (voice: of the
+    #: playback copy; video: of the clip it was lip-synced to). Absent from an older speech service.
+    quality: str | None = None
+    master: dict[str, Any] | None = None
+    audio_sha256: str | None = None
 
     @classmethod
     def failed(cls, reason: str) -> Rendered:
@@ -149,7 +173,14 @@ class MediaBackend(Protocol):
     async def providers(self) -> ProviderStatus: ...
 
     async def render(
-        self, kind: str, provider: str, *, text: str, language: str, expression: str
+        self,
+        kind: str,
+        provider: str,
+        *,
+        text: str,
+        language: str,
+        expression: str,
+        quality: str | None = None,
     ) -> Rendered: ...
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None: ...
@@ -166,7 +197,27 @@ def parse_rendered(body: Any) -> Rendered:
         return Rendered.failed("bad_response")
     if duration is not None and (type(duration) is not int or duration <= 0):
         duration = None
-    return Rendered(True, None, fingerprint[:64], size, duration)
+    reached = body.get("quality")
+    reached = reached if any(reached in q for q in QUALITIES.values()) else None
+    audio = body.get("audio_sha256")
+    audio = audio if isinstance(audio, str) and _SHA.match(audio) else None
+    return Rendered(True, None, fingerprint[:64], size, duration, reached, _master(body.get("master")), audio)
+
+
+_SHA = re.compile(r"^[0-9a-f]{64}$")
+_MASTER_KEYS = ("format", "sample_rate", "bitrate", "bytes")
+
+
+def _master(found: Any) -> dict[str, Any] | None:
+    """A master record as the speech service gave it, kept to known fields: ``object_key`` and
+    ``sha256`` (what the media pack reads), format, sample rate or bitrate, size."""
+    if not isinstance(found, dict) or not _SHA.match(str(found.get("sha256", ""))):
+        return None
+    key = found.get("object_key")
+    if not isinstance(key, str) or not 0 < len(key) <= 256 or ".." in key:
+        return None
+    extra = {k: found.get(k) for k in _MASTER_KEYS if isinstance(found.get(k), (int, str, type(None)))}
+    return {"object_key": key, "sha256": found["sha256"], **extra}
 
 
 def parse_status(body: Any) -> ProviderStatus:
@@ -190,9 +241,16 @@ class InferenceMedia:
         return parse_status(await self.inference.media_providers())
 
     async def render(
-        self, kind: str, provider: str, *, text: str, language: str, expression: str
+        self,
+        kind: str,
+        provider: str,
+        *,
+        text: str,
+        language: str,
+        expression: str,
+        quality: str | None = None,
     ) -> Rendered:
-        body = await self.inference.media_render(kind, provider, text, language, expression)
+        body = await self.inference.media_render(kind, provider, text, language, expression, quality)
         return Rendered.failed("unreachable") if body is None else parse_rendered(body)
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
@@ -261,12 +319,15 @@ async def plan_items(
     keys: Sequence[str] | None,
     stale_only: bool,
     media: Any = None,
+    upgrade_to: str | None = None,
 ) -> list[dict[str, Any]]:
     """What a regeneration would render: one entry per distinct active wording, ids and hashes only.
 
     ``keys`` names wordings; without it every wording of the department is taken. ``stale_only`` keeps
     the wordings whose media no longer matches (voice: no clip for the active text; video: no lip-synced
-    video). An option label never gets a video."""
+    video, or one made from a clip since regenerated). ``upgrade_to`` keeps the wordings that have media
+    made below that quality (owner decision 110), each with the speaker of its clip. An option label
+    never gets a video."""
     texts = cat.texts(department, cat.check_language(language))
     pack = cat.pack(department)
     if keys is not None:
@@ -279,11 +340,19 @@ async def plan_items(
         signed, active = texts[key]
         parsed = parse_key(key)
         assert parsed is not None  # noqa: S101 - the key is an editable key
+        speaker = None
         if kind == VIDEO:
             state = media.video_of(active, line_source(pack.items[parsed.item_id], parsed))
             if not state.get("eligible", True) or (stale_only and state["state"] == "lip_sync"):
                 continue
-        elif stale_only and media.voice_of(active, signed)["state"] == "ready":
+        else:
+            state = media.voice_of(active, signed)
+            if stale_only and state["state"] == "ready":
+                continue
+            speaker = state.get("speaker")
+        if upgrade_to is not None and (
+            state["state"] not in ("ready", "lip_sync") or not below(kind, state.get("quality"), upgrade_to)
+        ):
             continue
         items.setdefault(
             active.sha256,
@@ -293,6 +362,7 @@ async def plan_items(
                 "key": key,
                 "clip_sha256": active.sha256,
                 "characters": len(active.spoken),
+                **({"speaker": speaker} if upgrade_to is not None and speaker else {}),
             },
         )
     return list(items.values())
@@ -332,12 +402,17 @@ async def missing_videos(
     covers that. Until completed a line is said by Vela, or by Viva without lip-sync (owner decision 103)."""
     media = await load_media(db, cat.manifest)
     rows, lines, characters = [], set(), 0
+    redo_total = 0
     for dep in cat.departments():
         videos = await plan_items(db, cat, VIDEO, dep, "tr", None, True, media)
         voices = await plan_items(db, cat, VOICE, dep, "tr", None, True, media)
         lines |= {(dep, i["key"]) for i in [*videos, *voices]}
         characters += sum(i["characters"] for i in voices)
-        rows.append({"department": dep, "missing": len(videos), "voice_missing": len(voices)})
+        redo = sum(1 for i in videos if i["clip_sha256"] in media.video)
+        redo_total += redo
+        rows.append(
+            {"department": dep, "missing": len(videos), "voice_missing": len(voices), "video_redo": redo}
+        )
     booth = []
     for text in booth_lines(cat, values or {}):
         try:
@@ -363,6 +438,9 @@ async def missing_videos(
         "credits_per_line": CREDITS_PER_VIDEO_LINE,
         "credits": credits,
         "lines": len(lines) + len(booth),
+        # Owner decision 110: of ``total``, lines whose lip-sync video was made from a clip since
+        # regenerated ("video yeniden gerekli"); the booth shows the listening pose for them.
+        "video_redo": redo_total,
         "voice": {"lines": voice_lines, "characters": voice_chars, "booth_lines": len(booth)},
         "balance": balance,
         "affordable": {
@@ -395,23 +473,48 @@ async def quote(
     actor: Principal,
     *,
     kind: str,
-    department: str,
+    department: str | None,
     language: str,
     keys: Sequence[str] | None,
     stale_only: bool,
+    upgrade: bool = False,
 ) -> dict[str, Any]:
     """What a regeneration would send and to whom, with a confirm token when it may run. No provider is
-    called. Over the cap the answer says so and carries no token."""
+    called. Over the cap the answer says so and carries no token.
+
+    ``upgrade`` (owner decision 110): re-render, at the quality set in the panel, the media of the scope
+    (``keys`` of one department, a whole department, or every department when ``department`` is None)
+    that was made below it. A voice keeps its speaker: a line is re-rendered only by its character's own
+    provider (``other_speaker`` counts the lines left out). Every department at once takes the first
+    500 lines; ``more`` says how many are left for the next run."""
     acting_role(actor, MEDIA_ROLES)
-    if keys is None and not stale_only:
+    if keys is None and not stale_only and not upgrade:
         raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
+    if department is None and (keys is not None or not upgrade):
+        raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
+    wanted = values[QUALITY_KEYS[kind]]
     media = await load_media(db, cat.manifest)
-    items = await plan_items(db, cat, kind, department, language, keys, stale_only, media)
+    items: list[dict[str, Any]] = []
+    for dep in cat.departments() if department is None else [department]:
+        items += await plan_items(
+            db, cat, kind, dep, language, keys, stale_only, media, wanted if upgrade else None
+        )
+    selection = select_provider(kind, values[PROVIDER_KEYS[kind]], await backend.providers())
+    other = 0
+    if upgrade and kind == VOICE and selection.provider is not None:
+        mine = [
+            i
+            for i in items
+            if i.get("speaker") in SPEAKERS and provider_of(i["speaker"]) == selection.provider
+        ]
+        other, items = len(items) - len(mine), mine
     if not items:
         raise SafeError("nothing_to_render", "Yenilenecek bir şey yok.", status_code=422)
+    more = 0
     if len(items) > MAX_ITEMS:
-        raise SafeError("too_many_items", "Tek seferde en çok 500 öğe yenilenir.", status_code=422)
-    selection = select_provider(kind, values[PROVIDER_KEYS[kind]], await backend.providers())
+        if department is not None:
+            raise SafeError("too_many_items", "Tek seferde en çok 500 öğe yenilenir.", status_code=422)
+        more, items = len(items) - MAX_ITEMS, items[:MAX_ITEMS]
     if selection.provider is None:
         raise unavailable(selection.mode)
     now = utcnow()
@@ -430,6 +533,10 @@ async def quote(
         "cap": cap,
         "within_cap": within,
         "vela_lines": vela_lines(cat, media, kind, selection.provider, items),
+        "quality": wanted,
+        "upgrade": upgrade,
+        "other_speaker": other,
+        "more": more,
         "confirm_token": None,
         "expires_at": None,
     }
@@ -449,6 +556,8 @@ async def quote(
             requested_by=actor.sub,
             created_at=now,
             expires_at=now + QUOTE_TTL,
+            quality=wanted,
+            upgrade=upgrade,
         )
     )
     await db.flush()
@@ -475,6 +584,8 @@ async def confirm(
     selection = select_provider(q.kind, values[PROVIDER_KEYS[q.kind]], await backend.providers())
     if selection.provider != q.provider:
         raise conflict("quote_outdated", "Sağlayıcı değişti. Yeniden fiyat alın.")
+    if q.quality is not None and values[QUALITY_KEYS[q.kind]] != q.quality:
+        raise conflict("quote_outdated", "Kalite ayarı değişti. Yeniden fiyat alın.")
     if q.paid:
         cap = await cap_view(db, values, q.kind, now)
         if cost(q.kind, q.characters, q.item_count) > cap["remaining"]:
@@ -494,6 +605,8 @@ async def confirm(
         requested_by=actor.sub,
         requested_role=role,
         created_at=now,
+        quality=q.quality,
+        upgrade=q.upgrade,
     )
     db.add(job)
     await db.flush()
@@ -512,6 +625,8 @@ async def confirm(
             "role": role,
             "item_count": job.item_count,
             "characters": job.characters,
+            "quality": job.quality,
+            "upgrade": job.upgrade,
             "items": [
                 {k: item[k] for k in ("department", "language", "key", "clip_sha256")} for item in q.items
             ],
@@ -533,6 +648,8 @@ def job_view(job: MediaJob) -> dict[str, Any]:
         "done_count": job.done_count,
         "failed_count": job.failed_count,
         "characters": job.characters,
+        "quality": job.quality,
+        "upgrade": job.upgrade,
         "requested_role": job.requested_role,
         "created_at": iso(job.created_at),
         "started_at": iso(job.started_at) if job.started_at else None,
@@ -625,7 +742,9 @@ class MediaRunner:
                 if job is not None and job.status != "done":
                     job.status, job.failure_reason, job.finished_at = "failed", "internal", utcnow()
 
-    async def _render(self, kind: str, provider: str, item: Mapping[str, Any]) -> Rendered:
+    async def _render(
+        self, kind: str, provider: str, item: Mapping[str, Any], quality: str | None = None
+    ) -> Rendered:
         """One item, from the wording that is active now. Media for wording that is no longer the active
         text would never be played, so it is not rendered."""
         try:
@@ -640,7 +759,12 @@ class MediaRunner:
         source = line_source(self.cat.pack(item["department"]).items[parsed.item_id], parsed)
         # The expression picks the silent plate a video is made from; a clip does not use it.
         return await self.backend.render(
-            kind, provider, text=pair[1].text, language=item["language"], expression=expression_for(source)
+            kind,
+            provider,
+            text=pair[1].text,
+            language=item["language"],
+            expression=expression_for(source),
+            quality=quality,
         )
 
     async def _run(self, job_id: uuid.UUID) -> None:
@@ -649,10 +773,10 @@ class MediaRunner:
             if job is None or job.status != "queued":
                 return
             job.status, job.started_at = "running", utcnow()
-            kind, provider = job.kind, job.provider
+            kind, provider, quality = job.kind, job.provider, job.quality
             items = [dict(item) for item in job.items]
         for index, item in enumerate(items):
-            result = await self._render(kind, provider, item)
+            result = await self._render(kind, provider, item, quality)
             items[index] = {**item, "status": "done" if result.ok else "failed", "reason": result.reason}
             async with self.sessionmaker() as db, db.begin():
                 row = await db.get(MediaJob, job_id)
@@ -685,6 +809,9 @@ async def _store_asset(db: AsyncSession, job: MediaJob, item: Mapping[str, Any],
         "duration_ms": result.duration_ms,
         "job_id": job.id,
         "rendered_at": utcnow(),
+        "quality": result.quality,
+        "master": result.master,
+        "audio_sha256": result.audio_sha256,
     }
     stmt = insert(MediaAsset).values(**values)
     await db.execute(

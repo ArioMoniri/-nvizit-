@@ -8,6 +8,10 @@ Clips rendered on demand by ``POST /tts`` are *session clips*: their text can co
 session (the "Dinle" read-back), so they are marked (S3 metadata ``clip-kind: session``, or a
 ``<sha>.session`` sidecar file), served uncached and deleted by ``purge_session_clips`` after the
 retention period. Pre-rendered static clips (clipbuild) carry no mark and are never purged.
+
+A clip's *master* (owner decision 110, ``voice/quality.py``) is kept next to it under
+``<prefix>masters/<sha>.<master sha256 prefix>.<ext>``: content-addressed, so writing a new master never
+touches the old one, which is removed only once the new pair has verified.
 """
 
 from __future__ import annotations
@@ -26,6 +30,15 @@ KIND_META = "clip-kind"
 SESSION_KIND = "session"
 STATIC_CACHE = "public, max-age=31536000, immutable"
 SESSION_CACHE = "private, no-store"
+
+
+_MASTER_RE = re.compile(r"^masters/[0-9a-f]{64}\.[0-9a-f]{16}\.(mp3|wav)$")
+
+
+def master_object_key(prefix: str, name: str) -> str:
+    if not _MASTER_RE.match(name):
+        raise ValueError("bad master name")
+    return f"{prefix}{name}"
 
 
 def object_key(prefix: str, sha: str) -> str:
@@ -61,6 +74,16 @@ class ClipStore(Protocol):
 
     async def fingerprint(self, sha: str) -> str | None:
         """Voice fingerprint of the stored clip; None when there is no clip or it has none."""
+        ...
+
+    async def put_master(self, name: str, data: bytes) -> str: ...
+
+    async def get_master(self, name: str) -> bytes | None: ...
+
+    async def delete_master(self, name: str) -> None: ...
+
+    async def list_masters(self, sha: str) -> list[str]:
+        """Names of the masters kept for clip ``sha``."""
         ...
 
 
@@ -135,6 +158,24 @@ class FsClipStore:
         if not folder.is_dir():
             return []
         return sorted(p.stem for p in folder.glob("*.mp3") if SHA_RE.match(p.stem) and p.is_file())
+
+    async def put_master(self, name: str, data: bytes) -> str:
+        path = self.root / master_object_key(self.prefix, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._write(path, data)
+        return master_object_key(self.prefix, name)
+
+    async def get_master(self, name: str) -> bytes | None:
+        path = self.root / master_object_key(self.prefix, name)
+        return path.read_bytes() if path.is_file() else None
+
+    async def delete_master(self, name: str) -> None:
+        (self.root / master_object_key(self.prefix, name)).unlink(missing_ok=True)
+
+    async def list_masters(self, sha: str) -> list[str]:
+        folder = self.root / self.prefix / "masters"
+        found = sorted(folder.glob(f"{sha}.*")) if SHA_RE.match(sha) and folder.is_dir() else []
+        return [f"masters/{p.name}" for p in found if _MASTER_RE.match(f"masters/{p.name}")]
 
     @staticmethod
     def _write(path: Path, data: bytes) -> None:
@@ -245,6 +286,46 @@ class S3ClipStore:
                 token = page.get("NextContinuationToken")
 
         return await asyncio.to_thread(_all)
+
+    async def put_master(self, name: str, data: bytes) -> str:
+        key = master_object_key(self.prefix, name)
+        mime = "audio/mpeg" if name.endswith(".mp3") else "audio/wav"
+        await asyncio.to_thread(
+            self.client.put_object,
+            Bucket=self.bucket,
+            Key=key,
+            Body=data,
+            ContentType=mime,
+            CacheControl=STATIC_CACHE,
+        )
+        return key
+
+    async def get_master(self, name: str) -> bytes | None:
+        key = master_object_key(self.prefix, name)
+
+        def _get() -> bytes | None:
+            try:
+                return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+            except self.client.exceptions.NoSuchKey:
+                return None
+
+        return await asyncio.to_thread(_get)
+
+    async def delete_master(self, name: str) -> None:
+        key = master_object_key(self.prefix, name)
+        await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+
+    async def list_masters(self, sha: str) -> list[str]:
+        if not SHA_RE.match(sha):
+            return []
+        start = f"{self.prefix}masters/{sha}."
+
+        def _list() -> list[str]:
+            page = self.client.list_objects_v2(Bucket=self.bucket, Prefix=start)
+            names = [str(o["Key"])[len(self.prefix) :] for o in page.get("Contents") or []]
+            return sorted(n for n in names if _MASTER_RE.match(n))
+
+        return await asyncio.to_thread(_list)
 
 
 async def purge_session_clips(store: ClipStore, retention_days: int, now: datetime | None = None) -> int:
