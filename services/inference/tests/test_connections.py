@@ -22,11 +22,16 @@ def test_addresses_from_the_panel_apply_and_are_admitted(make_client, router):
         "tts.url": NEW_TTS,
         "stt.url": "http://10.0.0.8:9001/stt",
         "media.video.cloud_model": "vendor/ls",
+        "media.video.cloud_video_input": "input_video",
+        "media.video.cloud_audio_input": "input_audio",
+        "media.video.cloud_sync_mode": "loop",
     }
     svc.runtime.apply(values)
     assert svc.live.adapter._url == NEW_TTS and svc.media.voice["on_prem"].adapter._url == NEW_TTS
     assert svc.relay.adapter.configured
-    assert svc.media.video["cloud"].generator.model == "vendor/ls"
+    cloud = svc.media.video["cloud"].generator
+    assert cloud.model == "vendor/ls"
+    assert cloud._inputs("v", "a") == {"input_video": "v", "input_audio": "a", "sync_mode": "loop"}
     assert {"10.0.0.7", "10.0.0.8"} <= svc.media.video["cloud"].generator._policy.hosts
 
 
@@ -105,8 +110,23 @@ async def test_keys_come_from_the_panel_and_fall_back_to_the_start_value(router)
 def test_runtime_settings_pass_over_a_bad_address():
     from onvizit_inference.runtime_settings import parse
 
-    good, bad = parse({"tts.url": "ftp://x", "stt.url": "", "media.video.cloud_model": "a" * 200})
-    assert good == {"stt.url": ""} and set(bad) == {"tts.url", "media.video.cloud_model"}
+    good, bad = parse(
+        {
+            "tts.url": "ftp://x",
+            "stt.url": "",
+            "media.video.cloud_model": "a" * 200,
+            "media.video.cloud_video_input": "Bad Name",
+            "media.video.cloud_sync_mode": "sideways",
+            "media.video.cloud_audio_input": "input_audio",
+        }
+    )
+    assert good == {"stt.url": "", "media.video.cloud_audio_input": "input_audio"}
+    assert set(bad) == {
+        "tts.url",
+        "media.video.cloud_model",
+        "media.video.cloud_video_input",
+        "media.video.cloud_sync_mode",
+    }
 
 
 def test_speech_shapes_from_the_panel_reach_every_adapter(make_client):

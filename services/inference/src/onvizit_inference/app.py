@@ -52,7 +52,7 @@ from onvizit_inference.lanes.side_reply import SideReplyRequest, side_reply
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.logsafe import filter_server_logs
-from onvizit_inference.mascot.higgsfield import HiggsfieldLipSync
+from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
 from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
@@ -341,8 +341,8 @@ def build_services(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
-    cloud_model = [settings.media_video_cloud_model]
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_model)
+    cloud_video = {**CLOUD_DEFAULTS, "media.video.cloud_model": settings.media_video_cloud_model}
+    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video)
 
     def speech_adapter(side: str, kind: str) -> Any:
         """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
@@ -360,7 +360,7 @@ def build_services(
         relay,
         live,
         media,
-        cloud_model,
+        cloud_video,
         make_adapter=speech_adapter,
         make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
     )
@@ -425,12 +425,12 @@ def build_media(
     elevenlabs: ElevenLabsTts,
     secrets: SecretSource,
     policy: EgressPolicy,
-    cloud_model: list[str],
+    cloud_video: dict[str, str],
 ) -> MediaService:
     """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
     the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
-    its key and lip-sync model are set, the on-prem generator while its address is set. Keys, addresses
-    and the model can change in the admin panel with no restart."""
+    its key and lip-sync model are set, the on-prem generator while its address is set. Keys, addresses,
+    the model and its inputs (``cloud_video``) can change in the admin panel with no restart."""
     voice = {
         "cloud": VoiceProvider(
             ElevenLabsTtsAdapter(
@@ -447,7 +447,7 @@ def build_media(
         http,
         policy,
         api_key=secrets.getter("higgsfield"),
-        model=lambda: cloud_model[0],
+        settings=cloud_video,
         base_url=settings.higgsfield_base_url,
     )
     generator = HttpVideoGenerator(

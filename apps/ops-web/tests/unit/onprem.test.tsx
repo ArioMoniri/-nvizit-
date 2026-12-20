@@ -1121,6 +1121,18 @@ describe("connections (RB-38)", () => {
     expect((await within(tts).findByRole("status")).textContent).toMatch(/anahtar reddedildi.*12 ms/);
   });
 
+  it("the cloud video probe says the lip-sync model path is unknown until it is set (decision 112)", async () => {
+    renderInShell(<SettingsScreen />, {}, {
+      "GET /settings": json(SETTINGS),
+      "GET /secrets": json(SECRETS),
+      "POST /probe/higgsfield": json({ target: "higgsfield", ok: false, latency_ms: 30, code: "model_unknown", checked_at: "2026-12-20T09:00:00Z" }),
+    });
+    const probe = (await screen.findByRole("heading", { name: "Bağlantı testi" })).closest("section")!;
+    const row = within(probe).getByText("Bulut video sağlayıcısı (Higgsfield)").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Bağlantıyı dene" }));
+    expect((await within(row).findByRole("status")).textContent).toMatch(/anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor/);
+  });
+
   it("an auditor sees which keys are set but has no field and no probe button", async () => {
     renderInShell(<SettingsScreen />, { roles: ["auditor"] }, { "GET /settings": json(SETTINGS), "GET /secrets": json(SECRETS) });
     const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" });

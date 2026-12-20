@@ -3,6 +3,7 @@ upload, submit, poll, download; closed error codes; no text and no key in anythi
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx
@@ -10,7 +11,7 @@ import pytest
 import respx
 from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.mascot.generator import MascotJob
-from onvizit_inference.mascot.higgsfield import CREDITS_PER_LINE, Ffmpeg, HiggsfieldLipSync
+from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, CREDITS_PER_LINE, Ffmpeg, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import GeneratorError
 
 BASE = "https://api.higgsfield.ai"
@@ -45,12 +46,12 @@ def policy() -> EgressPolicy:
 
 
 def adapter(policy: EgressPolicy, client: httpx.AsyncClient, **kw) -> HiggsfieldLipSync:
-    model = kw.get("model", MODEL)
+    settings = {**CLOUD_DEFAULTS, "media.video.cloud_model": kw.get("model", MODEL), **kw.get("settings", {})}
     return HiggsfieldLipSync(
         client,
         policy,
         api_key=kw.get("key", KEY),
-        model=lambda: model,
+        settings=settings,
         tool=kw.get("tool", Tool()),
         tool_available=lambda: True,
     )
@@ -110,7 +111,11 @@ async def test_a_line_is_uploaded_submitted_polled_and_downloaded(router, policy
     assert all("authorization" not in r.headers and r.headers["x-amz-tagging"] == "t" for r in put)
     assert put[1].read() == b"RIFFID3AUDIO" and tool.wav == [b"ID3AUDIO"]
     sent = submit.calls[0].request
-    assert sent.read() == f'{{"video_url":"{STORE}/public/0","audio_url":"{STORE}/public/1"}}'.encode()
+    assert json.loads(sent.read()) == {
+        "video_url": f"{STORE}/public/0",
+        "audio_url": f"{STORE}/public/1",
+        "sync_mode": "bounce",
+    }
     assert len(sent.headers["idempotency-key"]) == 64
     assert status.call_count == 2
     assert {"uploads.example-store.test", "cdn.example-cdn.test"} <= policy.hosts
@@ -163,6 +168,56 @@ async def test_health_reads_a_request_that_does_not_exist(router, policy):
         route.mock(return_value=httpx.Response(401))
         assert await gen.health() == (False, "unauthorized")
         assert await adapter(policy, client, key="").health() == (False, "not_configured")
+        # Owner decision 112: with no model path the probe checks the key and says the path is unknown.
+        route.mock(return_value=httpx.Response(404))
+        assert await adapter(policy, client, model="").health() == (False, "model_unknown")
+        route.mock(return_value=httpx.Response(403))
+        assert await adapter(policy, client, model="").health() == (False, "unauthorized")
+    assert all(c.request.method == "GET" for c in router.calls)  # nothing submitted, nothing spent
+
+
+async def test_the_model_its_input_names_and_sync_mode_follow_the_live_settings(router, policy, tmp_path):
+    """Owner decision 112: sync_so takes input_video / input_audio and a sync_mode; set in the panel."""
+    upload_routes(router)
+    submit = router.post(f"{BASE}/sync_so").mock(
+        return_value=httpx.Response(200, json={"status": "queued", "request_id": "req-9"})
+    )
+    live = {
+        **CLOUD_DEFAULTS,
+        "media.video.cloud_model": "vendor/other",
+        "media.video.cloud_sync_mode": "loop",
+    }
+    async with guarded_client(policy) as client:
+        gen = HiggsfieldLipSync(
+            client, policy, api_key=KEY, settings=live, tool=Tool(), tool_available=lambda: True
+        )
+        live |= {
+            "media.video.cloud_model": "sync_so",
+            "media.video.cloud_video_input": "input_video",
+            "media.video.cloud_audio_input": "input_audio",
+            "media.video.cloud_sync_mode": "remap",
+        }
+        assert await gen.submit(job(tmp_path)) == "req-9"
+        assert json.loads(submit.calls[0].request.read()) == {
+            "input_video": f"{STORE}/public/0",
+            "input_audio": f"{STORE}/public/1",
+            "sync_mode": "remap",
+        }
+
+
+async def test_bad_input_settings_fall_back_or_refuse(router, policy, tmp_path):
+    upload_routes(router)
+    submit = router.post(f"{BASE}/{MODEL}").mock(
+        return_value=httpx.Response(200, json={"status": "queued", "request_id": "req-3"})
+    )
+    odd = {"media.video.cloud_video_input": "Bad Name!", "media.video.cloud_sync_mode": "sideways"}
+    async with guarded_client(policy) as client:
+        await adapter(policy, client, settings=odd).submit(job(tmp_path))
+        same = {"media.video.cloud_video_input": "media", "media.video.cloud_audio_input": "media"}
+        with pytest.raises(GeneratorError):
+            await adapter(policy, client, settings=same).submit(job(tmp_path))
+    body = json.loads(submit.calls[0].request.read())
+    assert set(body) == {"video_url", "audio_url", "sync_mode"} and body["sync_mode"] == "bounce"
 
 
 @pytest.mark.skipif(not Ffmpeg.available(), reason="ffmpeg not installed")

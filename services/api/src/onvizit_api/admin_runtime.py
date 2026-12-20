@@ -56,6 +56,7 @@ CODES = frozenset(
         "quota",
         "unauthorized",
         "not_configured",
+        "model_unknown",  # the cloud video key works; its lip-sync model path is not set yet
     }
 )
 

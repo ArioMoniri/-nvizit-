@@ -1167,6 +1167,9 @@ and the database connection are needed before the table can be read.
 | `media.voice.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
 | `media.video.provider` | enum | one of `auto`, `cloud`, `on_prem`, `off` | `"auto"` | Settings › Questions and media | live |
 | `media.video.cloud_model` | string | ≤ 128 chars of `a-z 0-9 . _ / -`; empty = cloud video off | `""` | Settings › Questions and media | live |
+| `media.video.cloud_video_input` | string | 1–64 chars of `a-z 0-9 _`, a letter first; not the audio input's name | `"video_url"` | Settings › Questions and media | live |
+| `media.video.cloud_audio_input` | string | 1–64 chars of `a-z 0-9 _`, a letter first; not the video input's name | `"audio_url"` | Settings › Questions and media | live |
+| `media.video.cloud_sync_mode` | enum | one of `bounce`, `loop`, `cut_off`, `silence`, `remap` | `"bounce"` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
@@ -1356,6 +1359,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.voice.provider": "auto",
   "media.video.provider": "auto",
   "media.video.cloud_model": "",
+  "media.video.cloud_video_input": "video_url",
+  "media.video.cloud_audio_input": "audio_url",
+  "media.video.cloud_sync_mode": "bounce",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
   "media.voice.quality": "studio",

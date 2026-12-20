@@ -371,3 +371,18 @@ def test_deid_is_off_by_default_and_needs_an_address():
         _refused("research.deid_url", "", current={**current, "research.deid_mode": "json"})
         == "out_of_bounds"
     )
+
+
+def test_the_cloud_video_inputs_are_live_settings_with_two_different_names():
+    """Owner decision 112: the cloud lip-sync model's input names and sync mode are set in the panel."""
+    assert reg.validate("media.video.cloud_video_input", "input_video") == "input_video"
+    assert reg.validate("media.video.cloud_sync_mode", "remap") == "remap"
+    for key, value in (
+        ("media.video.cloud_video_input", "Input Video"),
+        ("media.video.cloud_audio_input", ""),
+        ("media.video.cloud_sync_mode", "sideways"),
+        ("media.video.cloud_audio_input", "video_url"),  # the video input's name: one input sent twice
+    ):
+        assert _refused(key, value) == "out_of_bounds", (key, value)
+    for key in ("media.video.cloud_video_input", "media.video.cloud_audio_input", "media.video.cloud_sync_mode"):
+        assert reg.REGISTRY[key].applied_by == reg.INFERENCE and reg.REGISTRY[key].takes_effect == reg.LIVE

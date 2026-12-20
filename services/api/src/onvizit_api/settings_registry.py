@@ -1005,6 +1005,35 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "maxLength": 128, "pattern": "^([a-z0-9][a-z0-9._/-]*)?$", "default": ""},
     ),
+    # Owner decision 112: the lip-syncs so far used the provider's `sync_so` with `input_video`,
+    # `input_audio` and `sync_mode: bounce`; its REST input names are not published, so they are settings.
+    _spec(
+        "media.video.cloud_video_input",
+        "string",
+        "1–64 chars of `a-z 0-9 _`, a letter first; not the audio input's name",
+        "Settings › Questions and media",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*$", "default": "video_url"},
+    ),
+    _spec(
+        "media.video.cloud_audio_input",
+        "string",
+        "1–64 chars of `a-z 0-9 _`, a letter first; not the video input's name",
+        "Settings › Questions and media",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*$", "default": "audio_url"},
+    ),
+    _spec(
+        "media.video.cloud_sync_mode",
+        "enum",
+        "one of `bounce`, `loop`, `cut_off`, `silence`, `remap`",
+        "Settings › Questions and media",
+        "live",
+        INFERENCE,
+        {"enum": ["bounce", "loop", "cut_off", "silence", "remap"], "default": "bounce"},
+    ),
     _spec(
         "media.daily_cap.voice_chars",
         "integer",
@@ -1249,6 +1278,8 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         broken.append("model.background_reserve")
     if v["icd.quorum"] > v["icd.seats"]:
         broken.append("icd.quorum")
+    if v["media.video.cloud_video_input"] == v["media.video.cloud_audio_input"]:
+        broken.append("media.video.cloud_inputs")
     if v["access.booth_port"] == v["access.admin_port"]:
         broken.append("access.ports")
     if v["child.min_age"] > v["child.playful_max_age"]:

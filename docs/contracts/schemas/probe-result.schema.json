@@ -40,7 +40,8 @@
         "language_unavailable",
         "quota",
         "unauthorized",
-        "not_configured"
+        "not_configured",
+        "model_unknown"
       ]
     },
     "checked_at": {

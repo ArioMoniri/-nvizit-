@@ -146,15 +146,18 @@ drop the sound and hold the last frame 300 ms. The provider's public documentati
 yet: put the model path from the provider's console in `media.video.cloud_model`; while it is empty the cloud
 video provider stays off.
 
-The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** lip-sync with
-`sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the approved
-clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its REST API.
-Owner decision 99 asks for the same model as the default. It stays off because the public REST reference (checked
-2026-12-20) documents only Genjutsu motion transfer and Soul V2: it gives no REST path for `sync_so`, and it does
-not say whether that model reads `sync_mode` or which names its video and audio inputs take (this adapter sends
-`video_url` and `audio_url`). Once the provider publishes the path, or it is read from the provider's console,
-write it into `media.video.cloud_model`. If the model needs `sync_mode: bounce` or other input names, the adapter
-must change first. One line costs about 18.48 credits; the quote dialog shows the total before anything
+The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** ("Sync Lipsync 3")
+with `sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the
+approved clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its
+REST API. The public REST reference (`api.higgsfield.ai`, `Authorization: Key <id>:<secret>`,
+`POST /<model path>`, `GET /requests/{id}/status`, result `video.url`) gives no path for `sync_so`. Owner decision
+112: every unknown is a live setting on Settings › Questions and media: the model path (`media.video.cloud_model`,
+empty), the two input names (`media.video.cloud_video_input` / `cloud_audio_input`, default `video_url` /
+`audio_url`; `sync_so` names them `input_video` / `input_audio` in the app) and `media.video.cloud_sync_mode`
+(`bounce`, `loop`, `cut_off`, `silence` or `remap`; default `bounce`, sent with every line). "Bağlantıyı dene"
+spends nothing: it reads the status of a request that does not exist, so a refused key shows "anahtar reddedildi"
+and, while the path is empty, an accepted key shows `model_unknown` ("anahtar geçerli; dudak eşleme modelinin yolu
+henüz bilinmiyor"). One line costs about 18.48 credits; the quote dialog shows the total before anything
 is sent. The on-prem video endpoint speaks the small interface of `mascot/http_generator.py`.
 
 **Missing videos.** While any question line has no lip-synced video, every page shows "Videolar eksik: N satır".
