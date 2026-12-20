@@ -541,6 +541,7 @@ export const en: Dict = {
       explain: (label: string, help: string | null) => `I am asking about: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `I didn't quite understand. I am asking about ${label}; you can choose below or answer in your own words.`,
       unclearPlain: "I didn't quite understand. You can choose below or answer in your own words.",
+      offerChoices: "You can tap one of the choices below.",
       onsetContext: "About when your complaint started:",
       acks: ["I see.", "Thank you."],
       intents: {

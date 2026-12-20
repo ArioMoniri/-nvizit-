@@ -628,6 +628,7 @@ export const tr = {
       explain: (label: string, help: string | null) => `Şunu soruyorum: ${label}.${help ? ` ${help}` : ""}`,
       unclear: (label: string) => `Sizi tam anlayamadım. ${label} hakkında soruyorum; aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.`,
       unclearPlain: "Sizi tam anlayamadım. Aşağıdan seçebilir ya da kendi sözlerinizle yazabilirsiniz.",
+      offerChoices: "Aşağıdaki seçeneklerden birine dokunabilirsiniz.",
       onsetContext: "Şikâyetinizin başlangıcı hakkında:",
       acks: ["Anladım.", "Teşekkürler."],
       intents: {

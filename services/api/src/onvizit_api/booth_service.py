@@ -5507,6 +5507,10 @@ class BoothService:
                 intent, topic = "off_topic", "off_topic"
             if topic is not None:
                 candidates, abstain, correction = [], None, None
+                if intent == "side_question":
+                    # Sim review r25 D4: "evet yanıyo, kanser mi bu yoksa?": the answer said beside the side
+                    # question is kept (checked) and the side line is said; never dropped.
+                    candidates = self._answer_beside(loaded, item_id, terms, text, red_flag)
         source = "rules" if intent or candidates or abstain or correction else "none"
         if question.get("told_list") and yes_no_reply(text) == "no" and not intent:
             source = "rules"  # the check was declined: nothing to read, no model call
@@ -5565,7 +5569,7 @@ class BoothService:
         # Sim review r13 M4: a multi-choice reading is one answer: every option read is kept (other kinds
         # show at most three alternatives).
         shown_max = len(candidates) if spec.get("kind") == "multi_choice" else 3
-        for c in candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT else []:
+        for c in candidates[:shown_max] if not intent or intent in ANSWER_WITH_INTENT | {"side_question"} else []:
             value = c.get("value")
             if out_of_range(spec, value):
                 continue  # owner report 2026-12: a number outside the item's bounds is never offered
@@ -5788,6 +5792,28 @@ class BoothService:
         if self.med_checks is not None:
             found = list_capture.mark_clarify(item_id, text, found)
         return found
+
+    def _answer_beside(
+        self, loaded: Loaded, item_id: str, terms: Any, text: str, red_flag: bool
+    ) -> list[dict[str, Any]]:
+        """Sim review r25 D4: the reading of the pieces of ``text`` that are no question, as checked
+        candidates; [] when nothing is left or it is no plain answer (an intent, an abstention)."""
+        rest = dialogue.answer_part(text)
+        if not rest or rest == text.strip():
+            return []
+        got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
+        if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
+            return []
+        return [
+            {
+                "value": c.value,
+                "quote": text.strip(),
+                "confirm_explicitly": red_flag,
+                "confidence": "needs_check",
+                "related": [],
+            }
+            for c in got.candidates
+        ]
 
     async def clarify(
         self,
