@@ -582,6 +582,62 @@ class IcdTableActivation(Base):
     activated_by: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
+class DepartmentFormImport(Base):
+    """One department-forms export uploaded in the admin panel (``forms_admin``): never the file."""
+
+    __tablename__ = "department_form_imports"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The general form's field key -> selector map (the same on every department's page).
+    general_selectors: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
+
+
+class DepartmentFormVersion(Base):
+    """One department's neutral field map and its filler's selector map. No patient data."""
+
+    __tablename__ = "department_form_versions"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    import_seq: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("department_form_imports.seq"), nullable=False
+    )
+    service_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    version: Mapped[str] = mapped_column(String(48), nullable=False, unique=True)
+    form_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    field_map: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    selectors: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class DepartmentFormActivation(Base):
+    """Write-once: which form version a service code uses (the last row per code; None: the general)."""
+
+    __tablename__ = "department_form_activations"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    service_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    version: Mapped[str | None] = mapped_column(
+        String(48), ForeignKey("department_form_versions.version"), nullable=True
+    )
+    reason: Mapped[str] = mapped_column(String(16), nullable=False)  # activate | rollback | deactivate
+    activated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    activated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class DepartmentFormRoute(Base):
+    """A service code and the question pack its patients are interviewed with (editable)."""
+
+    __tablename__ = "department_form_routes"
+    service_code: Mapped[str] = mapped_column(String(8), primary_key=True)
+    service_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    department: Mapped[str] = mapped_column(String(48), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
 class QuestionOverlayDraft(Base):
     """A wording typed in the admin panel for one text of one department in one language. Never shown or
     spoken to a patient; it becomes active only through a ``question_overlay_signoff`` approval."""

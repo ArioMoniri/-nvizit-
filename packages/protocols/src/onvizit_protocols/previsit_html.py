@@ -10,6 +10,13 @@ department, doctor, appointment time). The TC number is never given to it.
 Every value shown is a value of the JSON: a filled field appears once, with its label, under its part;
 an empty field does not appear. Each carries its field id (``data-field``) and, for a choice, the
 option value (``data-value``), so the page can be read back and compared with the JSON.
+
+The order is the doctor's (owner decision 89): the red banner (only when the row is red), the identity
+lines, the important items (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a
+child reported), the form's parts in the map's order (the general parts, then the department's own),
+the lists of what is owed or unconfirmed, the ICD suggestions with the WHO citation, and the story
+last. The look is the booth's (the stage's neutral page, one ink, one accent, white cards); it prints
+on one column. Red or not red is the only mark: there is no colour code and no level.
 """
 
 from __future__ import annotations
@@ -39,21 +46,47 @@ HEADER = (
 _LANGUAGES = {"en": "İngilizce", "ar": "Arapça", "ru": "Rusça"}
 _UNANSWERED = {"skipped": "Atlandı", "not_asked": "Sorulmadı"}
 _NOTE_MODES = {"model": "model", "mixed": "model ve şablon", "template": "şablon"}
+#: The booth's stage tokens (apps/patient-web/src/app/stage.css): neutral page, one ink at three
+#: strengths, one accent, the "no"/red tone; white cards with the stage's rounded corners.
 _CSS = (
-    "body{font-family:sans-serif;font-size:11pt;line-height:1.4;color:#111;margin:1.5em;max-width:60em}"
-    "h1{font-size:15pt;margin:0 0 .4em}h2{font-size:12pt;margin:1.2em 0 .3em;border-bottom:1px solid #999}"
-    "dl{margin:0}dl div{display:flex;gap:.8em;padding:.15em 0;break-inside:avoid}"
-    "dt{flex:0 0 16em;font-weight:bold}dd{margin:0;flex:1}p{margin:.2em 0}"
-    "ul{margin:.2em 0;padding-left:1.2em}"
-    ".red{border:3px solid #b00020;padding:.5em .8em;margin-bottom:1em}"
-    ".red h2{color:#b00020;border:0;margin:0}"
-    "header dl div{display:inline-flex;margin-right:1.5em}header dt{flex:none}"
-    "footer{margin-top:1.5em;font-size:9pt;color:#444}"
-    ".icd{border:1px dashed #666;padding:.4em .8em}.icd h2{border:0}"
-    ".icd li{margin:.4em 0;break-inside:avoid}.icd .pair{display:flex;gap:1.5em;flex-wrap:wrap}"
-    ".icd .pair span{flex:1 1 18em}.icd .mark,.icd .cite{font-size:9pt;color:#444}"
-    "@media print{body{margin:0;max-width:none}section{break-inside:avoid-page}}"
+    ":root{--page:#f5f5f3;--card:#fff;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.8);--ink-3:rgba(29,29,31,.66);"
+    "--accent:#1a66e0;--red:#c22a4a;--red-bg:#fce4e6;--line:rgba(60,60,67,.14);--r:18px}"
+    "*{box-sizing:border-box}"
+    "body{margin:0;padding:24px;background:var(--page);color:var(--ink);font:15px/1.45 Inter,"
+    '"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}'
+    "body>*{max-width:60rem;margin-left:auto;margin-right:auto}"
+    "header,main>section,footer{background:var(--card);border-radius:var(--r);padding:16px 20px;"
+    "margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}"
+    "h1{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0 0 8px}"
+    "h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3);"
+    "margin:0 0 8px}"
+    "dl{margin:0}dl div{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line);"
+    "break-inside:avoid}dl div:first-child{border-top:0}"
+    "dt{flex:0 0 15rem;color:var(--ink-2)}dd{margin:0;flex:1;font-weight:500}p{margin:2px 0}"
+    "ul{margin:0;padding-left:1.1em}li{margin:2px 0}"
+    "header dl{display:flex;flex-wrap:wrap;gap:4px 24px}header dl div{border:0;padding:0;gap:6px}"
+    "header dt{flex:none;color:var(--ink-3)}"
+    ".red{background:var(--red-bg);border:2px solid var(--red);border-radius:var(--r);padding:14px 20px;"
+    "margin-bottom:12px}.red h2{color:var(--red);font-size:16px;letter-spacing:.06em;margin:0 0 4px}"
+    ".imp{border-left:4px solid var(--accent)}.imp li{list-style:none;margin:0;padding:4px 0}"
+    ".imp ul{padding:0}.imp .k-red_flag strong{color:var(--red)}"
+    ".imp strong{font-weight:600}.imp .kind{color:var(--ink-3);font-size:13px;margin-right:6px}"
+    ".icd li{margin:8px 0;break-inside:avoid}.icd .pair{display:flex;gap:20px;flex-wrap:wrap}"
+    ".icd .pair span{flex:1 1 18rem}.mark,.cite{font-size:12px;color:var(--ink-3)}"
+    "footer{font-size:12px;color:var(--ink-3)}"
+    "@media print{body{background:#fff;padding:0;font-size:10.5pt}"
+    "header,main>section,footer{box-shadow:none;border:1px solid var(--line);padding:8px 12px}"
+    "section{break-inside:avoid-page}}"
 )
+#: The important items' kinds (``previsit.IMPORTANT_KINDS``) as the doctor reads them.
+_IMPORTANT = {
+    "red_flag": "Kırmızı bayrak",
+    "blood_thinner": "Kan sulandırıcı",
+    "allergy": "Alerji",
+    "medicine": "İlaç",
+    "pregnancy": "Gebelik",
+    "child_reported": "Çocuğun kendi yanıtı",
+}
 
 
 def _e(value: Any) -> str:
@@ -84,22 +117,56 @@ def _value(field: Field, value: Any) -> str:
     return f'<span dir="auto">{_e(value)}</span>'
 
 
+def _is_story(field: Field) -> bool:
+    return field.source is not None and field.source.rule == "story"
+
+
+def _row(field: Field, value: Any) -> str:
+    return f'<div data-field="{_e(field.id)}"><dt>{_e(field.label)}</dt><dd>{_value(field, value)}</dd></div>'
+
+
 def _parts(content: Mapping[str, Any], field_map: FieldMap) -> str:
     out = []
     for part in field_map.parts:
         block = content.get(part.id)
         block = block if isinstance(block, Mapping) else {}
         rows = "".join(
-            f'<div data-field="{_e(field.id)}"><dt>{_e(field.label)}</dt>'
-            f"<dd>{_value(field, block[field.id])}</dd></div>"
+            _row(field, block[field.id])
             for field in part.fields
-            if block.get(field.id)
+            if block.get(field.id) and not _is_story(field)
         )
         if rows:
             out.append(
                 f'<section data-part="{_e(part.id)}"><h2>{_e(part.label)}</h2><dl>{rows}</dl></section>'
             )
     return "".join(out)
+
+
+def _story_block(content: Mapping[str, Any], field_map: FieldMap) -> str:
+    """The story field, last on the page (its sub-headings: Şikâyet, Özgeçmiş, Soygeçmiş, ...)."""
+    for part in field_map.parts:
+        block = content.get(part.id)
+        for field in part.fields:
+            if _is_story(field) and isinstance(block, Mapping) and block.get(field.id):
+                return (
+                    f'<section data-block="story"><h2>{_e(field.label)}</h2>'
+                    f"<dl>{_row(field, block[field.id])}</dl></section>"
+                )
+    return ""
+
+
+def _important(extras: Mapping[str, Any]) -> str:
+    entries = [e for e in extras.get("important") or [] if isinstance(e, Mapping)]
+    items = [
+        f'<li data-item="{_e(e.get("item_id"))}" class="k-{_e(e.get("kind"))}">'
+        f'<span class="kind">{_e(_IMPORTANT.get(str(e.get("kind")), ""))}</span>'
+        f'<strong>{_e(e.get("label_tr"))}</strong>: <span dir="auto">{_e(e.get("value_tr"))}</span></li>'
+        for e in entries
+        if e.get("kind") in _IMPORTANT
+    ]
+    if not items:
+        return ""
+    return f'<section class="imp" data-block="important"><h2>Önemli</h2><ul>{"".join(items)}</ul></section>'
 
 
 def _red(extras: Mapping[str, Any]) -> str:
@@ -253,6 +320,7 @@ def render(
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_red(extras)}"
         f"<header><h1>Ön vizit özeti</h1><dl>{identity}</dl></header>"
-        f"<main>{_parts(content, field_map)}{_blocks(extras, field_map)}{_icd(extras)}</main>"
+        f"<main>{_important(extras)}{_parts(content, field_map)}{_blocks(extras, field_map)}{_icd(extras)}"
+        f"{_story_block(content, field_map)}</main>"
         f"{_footer(content, extras)}</body></html>\n"
     )

@@ -51,6 +51,7 @@ from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
 from onvizit_api.routes_context import router as context_router
 from onvizit_api.routes_documents import router as documents_router
+from onvizit_api.routes_forms import router as admin_forms_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.routes_pod import router as pod_router
@@ -334,6 +335,7 @@ def create_app(
         app.include_router(admin_runtime_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
+        app.include_router(admin_forms_router)
         app.include_router(catalogue_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])

@@ -1,0 +1,108 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TABS } from "@/components/Shell";
+import { resetAdminApi } from "@/lib/adminApi";
+import { mediaLine, versionLine, type FormsPage, type MediaPlan } from "@/lib/forms";
+import { RefreshProvider } from "@/lib/useOps";
+import { FormsScreen } from "@/screens/Forms";
+import { envelope } from "./fixtures";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/formlar",
+}));
+
+const VERSION = {
+  version: "form-33-1",
+  created_at: "2099-01-10T09:00:00Z",
+  created_by: "op",
+  form_sha256: "a".repeat(64),
+  summary: { fields: 24, own_fields: 7, history_fields: 2, diagnosis: "list" as const, skipped: {} },
+};
+const PAGE: FormsPage = {
+  services: [
+    { service_code: "33", service_name: "Kardiyoloji", department: "kardiyoloji", active: "form-33-1", versions: [VERSION] },
+    { service_code: "35", service_name: "Üroloji", department: "genel", active: null, versions: [{ ...VERSION, version: "form-35-1" }] },
+  ],
+  packs: [
+    { code: "genel", name: "Genel" },
+    { code: "kardiyoloji", name: "Kardiyoloji" },
+    { code: "uroloji", name: "Üroloji" },
+  ],
+  last_import: { at: "2099-01-10T09:00:00Z", by: "op", summary: { departments: 2, fields: 48 } },
+};
+const PLAN: MediaPlan = {
+  department: "uroloji",
+  kind: "voice",
+  state: "needs_confirm",
+  quote: { provider: "cloud", paid: true, item_count: 12, characters: 640, confirm_token: "t".repeat(32) },
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+type Call = { method: string; path: string; body: unknown };
+let calls: Call[] = [];
+
+beforeEach(() => {
+  resetAdminApi();
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, "https://ops.test");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path: url.pathname, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      if (url.pathname === "/admin/v1/auth/session") return json({ csrf_token: "csrf-deneme" });
+      if (url.pathname === "/admin/v1/forms") return json(PAGE);
+      if (url.pathname === "/admin/v1/forms/35/activate") return json({ service_code: "35", active: "form-35-1", previous: null, changed: true, media: [PLAN] });
+      if (url.pathname.startsWith("/bff/ops/")) return json(envelope("events"));
+      return json({});
+    }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const renderScreen = () =>
+  render(
+    <RefreshProvider>
+      <FormsScreen />
+    </RefreshProvider>,
+  );
+
+describe("Bölüm formları", () => {
+  it("is a configuration tab of the panel", () => {
+    expect(TABS.find((t) => t.id === "formlar")).toEqual({ id: "formlar", label: "Bölüm formları", href: "/formlar" });
+  });
+
+  it("lists each service code with its pack and form, and says what a version holds", async () => {
+    renderScreen();
+    const table = await screen.findByRole("table", { name: "Hizmet kodları" });
+    const cardio = within(table).getByRole("row", { name: /Kardiyoloji/ });
+    expect(within(cardio).getByText("form-33-1")).toBeInTheDocument();
+    expect(cardio).toHaveTextContent("24 alan (7 bölüme özel, 2 öykü alanı); tanı listesi (ICD-10 + ICD-11 öneri)");
+    expect(within(cardio).getByRole("button", { name: "Geri al" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NaN|undefined|null/);
+  });
+
+  it("activates a version, then shows the clips it needs and confirms a paid one only on click", async () => {
+    renderScreen();
+    const table = await screen.findByRole("table", { name: "Hizmet kodları" });
+    fireEvent.click(within(table).getByRole("button", { name: "form-35-1 etkinleştir" }));
+    const card = (await screen.findByRole("heading", { level: 3, name: "Yeni formların sesleri ve videoları" })).closest("section")!;
+    expect(card).toHaveTextContent("Ses (uroloji): fiyat alındı; üretim için onayınız gerekiyor — 12 satır, 640 karakter");
+    expect(calls.some((c) => c.path === "/admin/v1/catalogue/media/regenerate")).toBe(false);
+    fireEvent.click(within(card).getByRole("button", { name: "Onayla ve üret" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/admin/v1/catalogue/media/regenerate")?.body).toEqual({ confirm_token: "t".repeat(32) }));
+  });
+
+  it("changes a service code's pack from its row", async () => {
+    renderScreen();
+    fireEvent.change(await screen.findByRole("combobox", { name: "35 soru seti" }), { target: { value: "uroloji" } });
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ method: "PUT", path: "/admin/v1/forms/35/route", body: { department: "uroloji" } }));
+  });
+
+  it("words versions and plans in counts only", () => {
+    expect(versionLine({ ...VERSION, summary: { ...VERSION.summary, history_fields: 0, diagnosis: "popup" } })).toBe("24 alan (7 bölüme özel); genel tanı bloğu");
+    expect(mediaLine({ department: "genel", kind: "video", state: "provider_unavailable" })).toBe("Video (genel): bağlı sağlayıcı yok");
+  });
+});

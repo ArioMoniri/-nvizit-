@@ -15,6 +15,18 @@ What to do when the owner hands over the examination form of one department. The
 - A map holds only part ids and labels, field ids and labels, field kinds, option values and labels, a maximum
   length, the booth item that feeds a field and the fill rule. Nothing else from a form is ever committed.
 
+## On the pod: through the admin panel
+
+The owner's department-forms export (schema 1.2) needs no command: upload it on the panel's "Bölüm formları"
+page. Every department becomes a versioned map in the database (the general rules kept, the department's fields
+`fill: never` but for structured history fields), with the filler's map (CSS paths); tick "activate" or activate a
+version per row, roll back, and change which question pack a service code is interviewed with. Its ICD catalogue,
+and the hospital's ICD-10 export, are uploaded on the "ICD tabloları" page (json). The file itself is never kept.
+Contract: `docs/contracts/onprem-v1.md`, section 10.5.
+
+`scripts/form_to_field_map.py <export> --service <code> --department <pack> ...` writes the same map as a draft
+file, for a department whose map is to be signed into `content/forms/`.
+
 ## The raw form never enters the repository
 
 The file the owner hands over names the system it came from. Keep it outside the checkout, for example in a

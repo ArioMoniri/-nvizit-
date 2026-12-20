@@ -374,8 +374,10 @@ async def previsit_list(request: Request, response: Response) -> dict[str, Any]:
 async def previsit_open(record_id: str, request: Request, response: Response) -> dict[str, Any]:
     who = await admin_principal(request, *admin_previsit.VIEWERS)
     flow = services(request).previsit
-    field_map = (lambda version: flow.maps().by_version(version)) if flow is not None else (lambda _v: None)
+    field_map = flow.forms.by_version if flow is not None else (lambda _v: None)
     async with tx(request) as db:
+        if flow is not None:
+            await flow.forms.refresh(db)  # a row written with an imported department form names it
         result = await admin_previsit.open_row(db, who, record_id, field_map)
     response.headers["Cache-Control"] = "no-store"
     return result

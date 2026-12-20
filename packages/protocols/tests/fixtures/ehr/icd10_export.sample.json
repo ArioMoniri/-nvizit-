@@ -1,0 +1,44 @@
+{
+ "schemaVersion": "1.4-icd10-only",
+ "origin": "https://his.example.invalid",
+ "exportedAt": "2099-01-01T00:00:00.000Z",
+ "completedQueries": 1,
+ "expandedTopCodes": 1,
+ "counts": {
+  "total": 4
+ },
+ "icd10": {
+  "R07": {
+   "code": "R07",
+   "name": "Uydurma boğaz ve göğüs ağrısı",
+   "topCode": "R00-R09",
+   "side": "N",
+   "notifiable": "0",
+   "source": "kw:x"
+  },
+  "R07.4": {
+   "code": "R07.4",
+   "name": "Uydurma göğüs ağrısı",
+   "topCode": "R07",
+   "side": "N",
+   "notifiable": "0",
+   "source": "kw:x"
+  },
+  "M17.9": {
+   "code": "M17.9",
+   "name": "Uydurma diz artrozu",
+   "topCode": "M17",
+   "side": "Y",
+   "notifiable": "0",
+   "source": "kw:x"
+  },
+  "A00": {
+   "code": "A00",
+   "name": "Uydurma bildirimli hastalık",
+   "topCode": "A00-A09",
+   "side": "N",
+   "notifiable": "1",
+   "source": "kw:x"
+  }
+ }
+}

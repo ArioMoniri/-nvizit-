@@ -48,6 +48,7 @@ from onvizit_api import (
     consent,
     eventstore,
     followups,
+    forms_admin,
     languages,
     previsit_output,
     previsit_store,
@@ -158,6 +159,8 @@ class _Materials:
     texts: dict[str, dict[str, Any]]
     settings: dict[str, Any]
     ai_allowed: bool
+    #: The filler's map of the department's form (empty when no form was imported).
+    selectors: Mapping[str, Any]
 
 
 class PrevisitFlow:
@@ -165,6 +168,8 @@ class PrevisitFlow:
         self.s = services
         self.enabled = services.settings.deployment == "onprem"
         self._maps: FormMapRegistry | None = None
+        #: The department forms imported in the admin panel, beside the signed file maps.
+        self.forms = forms_admin.Forms(self.maps)
         self._tasks: set[asyncio.Task[Any]] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
@@ -233,7 +238,7 @@ class PrevisitFlow:
         appointment_id = str(choice["appointment_id"])
         department = doc.get("department") or {}
         requested = str(department.get("code") or department.get("name") or "")
-        pack_code = self._resolve(department)
+        pack_code = await self._resolve(db, department)
         if pack_code is None:
             raise _refused("department_unavailable", "Bu bölüm için ön görüşme yapılamıyor.", 422)
 
@@ -304,11 +309,17 @@ class PrevisitFlow:
         state = await svc.render_state(db, loaded, projection.progress_fraction)
         return session_id, projection.resume_until, state, False
 
-    def _resolve(self, department: Mapping[str, Any]) -> str | None:
+    async def _resolve(self, db: AsyncSession, department: Mapping[str, Any]) -> str | None:
+        """The pack of the appointment's department: the panel's route of its service code, else the
+        registry's reading of its code or name (the general pack for an unknown one)."""
         resolve = getattr(self.s.registry, "resolve", None)
         if resolve is None:
             return None
         known = {d["code"] for d in _departments(self.s.registry)}
+        code = department.get("code")
+        routed = await forms_admin.route_of(db, code) if isinstance(code, str) and code else None
+        if routed is not None and (routed in known or not known):
+            return routed
         for wanted in (department.get("code"), department.get("name")):
             if isinstance(wanted, str) and wanted:
                 found = resolve(wanted)
@@ -481,6 +492,7 @@ class PrevisitFlow:
             followups=await followups.records(svc, db, loaded),
             icd_suggestions=icd,
             identifiers=m.identifiers,
+            selectors=m.selectors,
         )
         texts = m.texts
         try:
@@ -533,10 +545,12 @@ class PrevisitFlow:
         department = department_code(state)
         assert department is not None
         pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+        service_code = str(loaded.events[0].payload.get("requested_department") or "")
         try:
-            field_map = self.maps().select(department)
+            choice = await self.forms.choose(db, service_code, department)
         except (FieldMapError, OSError) as exc:
             raise _Failure("form_map_unavailable") from exc
+        field_map = choice.field_map
         language = svc.language_of(loaded)
         localized = self.s.registry.localized(department, language) if language != "tr" else None  # type: ignore[attr-defined]
         identifiers = _identifiers(row)
@@ -567,7 +581,17 @@ class PrevisitFlow:
             judge_votes=int(values.get("guard.judge_votes") or 0),
         )
         return _Materials(
-            row, pack, field_map, language, answers, sheets, identifiers, texts, values, allowed
+            row,
+            pack,
+            field_map,
+            language,
+            answers,
+            sheets,
+            identifiers,
+            texts,
+            values,
+            allowed,
+            choice.selectors,
         )
 
     # ── ICD suggestions ─────────────────────────────────────────────────────────────────────────────

@@ -247,15 +247,17 @@ def test_a_form_that_cannot_become_a_neutral_map_writes_nothing(
 def test_the_result_is_refused_when_a_raw_form_marker_survives(tmp_path: Path, monkeypatch: Any) -> None:
     base = form_map.load(BASE)
     data = {"version": "v-1", "status": "draft", "extends": base.version, "departments": ["x"], "parts": []}
-    assert TOOL.render(data, base).startswith("# DRAFT department extension")
+    assert TOOL.render(data, base).startswith("# DRAFT department map")
     monkeypatch.setattr(
         TOOL, "_guard", lambda name: type("G", (), {"scan_text": staticmethod(lambda t: ["m"])})
     )
     with pytest.raises(TOOL.ConversionError, match="marker of the raw form"):
         TOOL.render(data, base)
-    with pytest.raises(TOOL.ConversionError, match="not a department extension"):
+    with pytest.raises(TOOL.ConversionError, match="names no department"):
         TOOL.render(
-            {k: v for k, v in data.items() if k != "extends"} | yaml.safe_load(BASE.read_text("utf-8")), base
+            {k: v for k, v in data.items() if k not in ("extends", "departments")}
+            | yaml.safe_load(BASE.read_text("utf-8")),
+            base,
         )
 
 
@@ -285,3 +287,30 @@ def test_the_report_says_which_map_a_department_uses_and_what_it_cannot_reach(ca
     assert tool.main([*fixtures, "--drafts", "--schema", "gogus_hastaliklari"]) == 0
     schema = json.loads(capsys.readouterr().out)
     assert "ornekGogusFormu" in schema["properties"]
+
+
+def test_the_owners_department_forms_export_converts_one_service_to_a_whole_draft_map(tmp_path: Path) -> None:
+    export = ROOT / "packages" / "protocols" / "tests" / "fixtures" / "ehr" / "departments_export.sample.json"
+    outside = tmp_path / "export.json"
+    shutil.copy(export, outside)
+    target = tmp_path / "kardiyoloji.yaml"
+    base = ROOT / "content" / "forms" / "muayene.yaml"
+    argv = [
+        str(outside),
+        "--service",
+        "33",
+        "--department",
+        "kardiyoloji",
+        "--version",
+        "muayene-kardiyoloji-1",
+    ]
+    assert TOOL.main([*argv, "--base", str(base), "--out", str(target)]) == 0
+    found = form_maps.read(target.read_text(encoding="utf-8"))
+    assert (
+        isinstance(found, form_map.FieldMap)
+        and found.status == "draft"
+        and found.departments == ["kardiyoloji"]
+    )
+    assert found.diagnosis.kind == "list" and "ornekSoygecmis" in {f.id for f in found.fields()}
+    assert "his.example.invalid" not in target.read_text(encoding="utf-8")
+    assert TOOL.main([*argv[:2], "99", *argv[3:], "--base", str(base), "--out", str(target)]) == 2

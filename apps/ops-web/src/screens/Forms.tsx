@@ -1,0 +1,263 @@
+"use client";
+import { Button, Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { DataCard, OpsErrorBox } from "@/components/DataCard";
+import { Screen } from "@/components/Screen";
+import { adminApi, isAdminApiError } from "@/lib/adminApi";
+import { formsSentence, mediaLine, versionLine, type FormService, type FormsPage, type ImportResult, type MediaPlan } from "@/lib/forms";
+import { metaLine } from "@/lib/meta";
+import { RefreshContext, type OpsError, type OpsState } from "@/lib/useOps";
+
+type Note = { ok: boolean; text: string; detail?: string };
+const failed = (e: unknown): Note =>
+  isAdminApiError(e) ? { ok: false, text: e.serverMessage ?? "İşlem tamamlanamadı.", detail: e.detail ?? undefined } : { ok: false, text: "İşlem tamamlanamadı." };
+
+function opsError(e: unknown): OpsError {
+  if (isAdminApiError(e) && e.status === 0) return { code: "network", message: "Bağlantı kurulamadı.", retryable: true, source: "api", reason: "unreachable" };
+  if (isAdminApiError(e)) return { code: e.code, message: e.serverMessage ?? "Beklenmeyen bir hata oluştu.", retryable: e.retryable, source: "api" };
+  return { code: "internal", message: "Beklenmeyen bir hata oluştu.", retryable: true, source: "api" };
+}
+
+function useFormsPage() {
+  const refreshToken = useContext(RefreshContext).token;
+  const [state, setState] = useState<OpsState<FormsPage>>({ status: "loading" });
+  const [nonce, setNonce] = useState(0);
+  const hasData = useRef(false);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    if (!hasData.current) setState({ status: "loading" });
+    adminApi
+      .get<FormsPage>("/forms", ctrl.signal)
+      .then((data) => {
+        hasData.current = true;
+        setState({ status: "ready", data: { source: "api", updated_at: new Date().toISOString(), data } });
+      })
+      .catch((e: unknown) => {
+        if ((e as { name?: string }).name === "AbortError") return;
+        hasData.current = false;
+        setState({ status: "error", error: opsError(e) });
+      });
+    return () => ctrl.abort();
+  }, [nonce, refreshToken]);
+  return { ...state, reload } as OpsState<FormsPage> & { reload: () => void };
+}
+
+function Message({ note }: { note: Note | null }) {
+  if (!note) return null;
+  return (
+    <div role="status">
+      <p className={note.ok ? "ops-ok" : "ops-bad"}>{note.text}</p>
+      {note.detail ? (
+        <p className="ops-sub">
+          Ayrıntı: <code>{note.detail}</code>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Department examination forms (on-prem admin): upload the department-forms export, see each service code
+ * with its question pack and form version, activate or roll back, change the pack, and confirm the clips a
+ * newly active form still needs. No label or value of a form is logged; the source system's address is
+ * dropped on import.
+ */
+export function FormsScreen() {
+  const page = useFormsPage();
+  const d = page.status === "ready" ? page.data.data : null;
+  const [media, setMedia] = useState<MediaPlan[]>([]);
+  const onPremOnly = page.status === "error" && (page.error.code === "not_found" || page.error.code === "http_404");
+  return (
+    <Screen
+      title="Bölüm formları"
+      meta={metaLine(page.status === "ready" ? page.data.updated_at : null, "Muayene formları", d ? `${fmtNumber(d.services.length)} hizmet kodu` : null)}
+      source={page.status === "ready" ? page.data : null}
+      focal={
+        page.status === "error"
+          ? { state: "error", error: onPremOnly ? <p>Bölüm formları yalnızca kurum içi kurulumun yönetim panelinden yönetilir.</p> : <OpsErrorBox error={page.error} onRetry={page.reload} /> }
+          : d
+            ? {
+                state: "ready",
+                label: "Etkin formlar",
+                icon: "platform",
+                sentence: formsSentence(d),
+                kpis: [
+                  { label: "Hizmet kodu", value: fmtNumber(d.services.length), context: "dışa aktarımdan" },
+                  { label: "Etkin form", value: fmtNumber(d.services.filter((s) => s.active).length), context: "kendi formuyla" },
+                  { label: "Son yükleme", value: d.last_import ? fmtDateTime(d.last_import.at) : "—", context: d.last_import ? `${fmtNumber(d.last_import.summary.departments)} bölüm` : "yok" },
+                ],
+              }
+            : { state: "loading" }
+      }
+    >
+      {onPremOnly ? null : (
+        <>
+          {d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
+          {media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
+          <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
+            {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
+          </DataCard>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function ImportCard({ onDone }: { onDone: (plans: MediaPlan[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note | null>(null);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await adminApi.upload<ImportResult>("/forms/import", fields);
+      setNote({
+        ok: true,
+        text: `${fmtNumber(r.departments)} bölüm okundu: ${fmtNumber(r.created.length)} yeni sürüm, ${fmtNumber(r.unchanged)} değişmedi, ${fmtNumber(r.activated.length)} etkinleştirildi.`,
+      });
+      onDone(r.media);
+    } catch (err) {
+      setNote(failed(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card as="section" aria-labelledby="form-yukle" className="ops-card glass-thick">
+      <CardHeader label={<span role="heading" aria-level={3} id="form-yukle">Form dosyası yükle</span>} icon="inbox" tone="accent" meta="Bölüm formları dışa aktarımı (json); kaynak sistemin adresi alınmaz" />
+      <form className="ops-form" onSubmit={submit} autoComplete="off" aria-labelledby="form-yukle">
+        <label>
+          Dosya
+          <input name="file" type="file" accept=".json" required />
+        </label>
+        <label className="ops-check">
+          <input name="activate" type="checkbox" value="true" defaultChecked />
+          Yeni sürümleri hemen etkinleştir (eksik ses ve videolar planlanır)
+        </label>
+        <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+          Yükle
+        </Button>
+      </form>
+      <Message note={note} />
+    </Card>
+  );
+}
+
+function MediaCard({ plans, onDone }: { plans: MediaPlan[]; onDone: (rest: MediaPlan[]) => void }) {
+  const [note, setNote] = useState<Note | null>(null);
+  const confirm = async (m: MediaPlan) => {
+    try {
+      await adminApi.post("/catalogue/media/regenerate", { confirm_token: m.quote?.confirm_token });
+      setNote({ ok: true, text: "Üretim başlatıldı." });
+      onDone(plans.filter((p) => p !== m));
+    } catch (err) {
+      setNote(failed(err));
+    }
+  };
+  return (
+    <Card as="section" aria-labelledby="form-medya" className="ops-card glass-thick">
+      <CardHeader label={<span role="heading" aria-level={3} id="form-medya">Yeni formların sesleri ve videoları</span>} icon="info" tone="neutral" meta="Ücretli sağlayıcıda hiçbir şey onayınız olmadan üretilmez" />
+      <ul>
+        {plans.map((m) => (
+          <li key={`${m.department}:${m.kind}`}>
+            {mediaLine(m)}{" "}
+            {m.state === "needs_confirm" && m.quote?.confirm_token ? (
+              <Button variant="secondary" onClick={() => confirm(m)}>
+                Onayla ve üret
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <Message note={note} />
+    </Card>
+  );
+}
+
+function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => void; onMedia: (plans: MediaPlan[]) => void }) {
+  const [note, setNote] = useState<Note | null>(null);
+  const run = async (work: () => Promise<Note>) => {
+    setNote(null);
+    try {
+      setNote(await work());
+      onDone();
+    } catch (e) {
+      setNote(failed(e));
+    }
+  };
+  const activate = (s: FormService, version: string) =>
+    run(async () => {
+      const r = await adminApi.post<{ media: MediaPlan[] }>(`/forms/${encodeURIComponent(s.service_code)}/activate`, { version });
+      onMedia(r.media);
+      return { ok: true, text: `${s.service_code}: ${version} etkin.` };
+    });
+  const rollback = (s: FormService) =>
+    run(async () => {
+      const r = await adminApi.post<{ active: string | null }>(`/forms/${encodeURIComponent(s.service_code)}/rollback`);
+      return { ok: true, text: `${s.service_code}: ${r.active ?? "genel muayene formu"} etkin.` };
+    });
+  const route = (s: FormService, department: string) =>
+    run(async () => {
+      await adminApi.put(`/forms/${encodeURIComponent(s.service_code)}/route`, { department });
+      return { ok: true, text: `${s.service_code} artık ${department} soru setiyle görüşülür.` };
+    });
+  return (
+    <>
+      <div className="ops-table-scroll" role="region" aria-label="Hizmet kodları tablosu" tabIndex={0}>
+        <table className="ops-table" aria-label="Hizmet kodları">
+          <thead>
+            <tr>
+              <th scope="col">Kod</th>
+              <th scope="col">Hizmet</th>
+              <th scope="col">Soru seti</th>
+              <th scope="col">Form</th>
+              <th scope="col">İşlem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {page.services.map((s) => {
+              const newest = s.versions[s.versions.length - 1];
+              const active = s.versions.find((v) => v.version === s.active);
+              return (
+                <tr key={s.service_code}>
+                  <td>{s.service_code}</td>
+                  <td>{s.service_name}</td>
+                  <td>
+                    <select aria-label={`${s.service_code} soru seti`} value={s.department ?? ""} onChange={(e) => route(s, e.currentTarget.value)}>
+                      {page.packs.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <StatusBadge status={s.active ? "ok" : "neutral"} label={s.active ?? "Genel form"} size="sm" />
+                    {active ? <span className="ops-sub"> {versionLine(active)}</span> : null}
+                  </td>
+                  <td className="ops-actions">
+                    {newest && newest.version !== s.active ? (
+                      <Button variant="primary" onClick={() => activate(s, newest.version)}>
+                        {newest.version} etkinleştir
+                      </Button>
+                    ) : null}
+                    {s.active ? (
+                      <Button variant="secondary" onClick={() => rollback(s)}>
+                        Geri al
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Message note={note} />
+    </>
+  );
+}
