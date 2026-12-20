@@ -1,0 +1,49 @@
+# The installer gate, shared by ci.yml (every pull request) and bundle.yml (before a bundle is published).
+# scripts/bundle/tests builds two small bundles (real wheels and Python runtime; a one-page web stand-in,
+# no clips), then runs install.sh against a throw-away prefix with a fake systemctl and this PostgreSQL,
+# and makes a media pack and imports it. The systemd scenario is the root installation, so the suite runs
+# under sudo. The compiled PostgreSQL is cached by its pin (scripts/bundle/postgres.toml).
+name: installer
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  installer:
+    name: installer (bundle build, install, re-run, upgrade, rollback, media, uninstall)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: onvizit_test
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ONVIZIT_TEST_PG: postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres
+      ONVIZIT_POSTGRES_CACHE: ${{ github.workspace }}/.cache/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
+      - uses: actions/cache@v4
+        with:
+          path: .cache/postgres
+          key: bundle-postgres-${{ hashFiles('scripts/bundle/postgres.toml') }}
+      - name: shellcheck
+        run: >-
+          shellcheck --severity=style scripts/bundle/install.sh scripts/bundle/build_bundle.sh
+          scripts/bundle/selfextract.sh scripts/bundle/media_pack.sh
+      - name: installer tests (as root)
+        run: >-
+          sudo --preserve-env=ONVIZIT_TEST_PG,ONVIZIT_POSTGRES_CACHE env "PATH=$PATH"
+          uv run --no-sync pytest -q -o addopts="" scripts/bundle/tests
