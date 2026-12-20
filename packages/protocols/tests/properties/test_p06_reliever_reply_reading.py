@@ -49,7 +49,8 @@ def _terms():
 
 
 def test_p06_the_reliever_cues_are_under_test() -> None:
-    assert len(CUES) == 154 and all(c.startswith(tuple(n.split()[0] for n in NAMES)) for c in CUES)
+    # Pack revision 22 (item P5 of the review of revision 21): 20 more cues on the second row (was 154).
+    assert len(CUES) == 174 and all(c.startswith(tuple(n.split()[0] for n in NAMES)) for c in CUES)
 
 
 @settings(max_examples=400, deadline=None)

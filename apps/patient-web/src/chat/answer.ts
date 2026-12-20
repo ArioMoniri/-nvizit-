@@ -160,6 +160,12 @@ export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | nu
   return hit === "yes" || hit === "no" ? hit : null;
 }
 
+/** The session language's plain yes word alone ("evet", "yes", "да", "نعم"): the first of `t.voice.yes`. */
+export function isPlainYes(text: string, t: Dict, lang: Lang): boolean {
+  const said = fold(text, lang);
+  return !!said && said === fold(t.voice.yes[0] ?? "", lang);
+}
+
 /** Lower case, punctuation off and Turkish letters folded ("Başım" → "basim"); shared with voiceMatch (#31). */
 export const fold = (text: string, lang: Lang): string => foldText(text, lang);
 

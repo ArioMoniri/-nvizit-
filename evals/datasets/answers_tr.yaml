@@ -177,8 +177,9 @@ cases:
      tags: [regression, ascii, intermittent], expected: {values: [9, 8, 2], confidence: needs_check}}
   # --- live simulation round 3, 2026-12-11 (sim-review r3: C1, C3, C4, M7, M8): every quoted reply
   # C1: "mafi" is a no; the item's own word never makes a reply a yes ("ateş mafi" was read as yes).
+  # Pack revision 22 (sign-off item SC2): dahiliye's fever guards the red flag `low_urine` now: a no is checked.
   - {id: r3-01, item_id: fever_present, text: "ateş mafi", layer: rules, tags: [regression, dialect, negation],
-     expected: {values: ["no"], confidence: confident}}
+     expected: {values: ["no"], confidence: needs_check}}
   - {id: r3-02, item_id: fever_present, text: "ne ateşi? ateş yok dedim, mafi yani yok", layer: rules,
      tags: [regression, dialect, negation, said_before], expected: {values: ["no"], confidence: needs_check}}
   - {id: r3-03, item_id: blood_vomit_stool, text: "kan mafi", layer: rules, tags: [regression, dialect, negation],
@@ -1088,3 +1089,28 @@ cases:
      tags: [regression, negation], expected: {values: ["no"], confidence: needs_check}}
   - {id: s21r-13, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "hayır",
      tags: [negation], expected: {values: ["no"], confidence: confident}}
+  # Pack revision 22 (sign-off items SC2, SC4, SC5, SC9; sim review r24 S3): readings of the build.
+  - {id: s22-01, department: uroloji, item_id: uro_low_urine, layer: rules, text: "hiç yapmadı sabahtan beri",
+     tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s22-02, department: uroloji, item_id: uro_low_urine, layer: rules, text: "normal yapıyo",
+     tags: [regression, colloquial], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s22-03, department: dahiliye, item_id: low_urine, layer: rules, text: "çok az geliyor",
+     tags: [red_flag], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s22-04, department: dahiliye, item_id: low_urine, layer: rules, text: "su içmiyorum o yüzden az",
+     tags: [red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s22-05, department: gogus_hastaliklari, item_id: breathless_at_rest, layer: rules, text: "cumle kuramiyorum",
+     tags: [regression, red_flag, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s22-06, department: uroloji, item_id: alcohol_use, layer: rules, text: "her gun icmem",
+     tags: [regression, ascii], expected: {values: ["ara_sira"], confidence: confident}}
+  - {id: s22-07, department: uroloji, item_id: alcohol_use, layer: rules, text: "normalde icmem",
+     tags: [ascii], expected: {values: ["hic"], confidence: needs_check}}
+  - {id: s22-08, department: uroloji, item_id: pain_frequency, layer: rules, text: "hep ayni degil, gelip gidiyo",
+     tags: [negation, ascii, colloquial], expected: {values: ["aralikli"], confidence: needs_check}}
+  - {id: s22-09, department: uroloji, item_id: pain_frequency, layer: rules, text: "hep ayni",
+     tags: [ascii], expected: {values: ["surekli"], confidence: needs_check}}
+  - {id: s22-10, department: kardiyoloji, item_id: heart_history, layer: rules, text: "bobrek yetmezligi",
+     tags: [ascii], expected: {values: ["other_chronic"], confidence: confident}}
+  - {id: s22-11, department: dahiliye, item_id: fever_present, layer: rules, text: "var gibi sicak sicak ama olcmedik",
+     tags: [colloquial, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s22-12, department: dahiliye, item_id: fever_present, layer: rules, text: "hiç ölçmedim",
+     tags: [], expected: {values: ["unknown"], confidence: needs_check}}

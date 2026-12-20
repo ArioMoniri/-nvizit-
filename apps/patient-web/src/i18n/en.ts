@@ -56,6 +56,7 @@ export const en: Dict = {
       correction_skip: "I will skip this question.",
       correction_still_ask: "Still, for your safety, please answer this question.",
       red_core_bridge: "Until the staff member arrives, I will ask you a few short questions. Your answers help you get help faster. You can stop if you do not want to continue.",
+      red_core_bridge_proxy: "Until the staff member arrives, I will ask a few short questions about the patient. Your answers help the patient get help faster. You can stop if you do not want to continue.",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },

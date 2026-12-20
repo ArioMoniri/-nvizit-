@@ -22,10 +22,14 @@
 # the cue's sentence (`story_subject`) and never reads its four verb cues in a first-person verb
 # (`third_person_cues`: "yerimden kıpırdamıyorum" is the patient's own movement). The reply reader reads
 # the movement cues as before (the question names the baby). No prior, likelihood or dedupe rule changed.
+# 0.1.5 (2026-12-19, pack revision 22, items P1, P2, P3 and P7 of the review of revision 21): more subject
+# words of the movement row ("bebis", "yavru", "ikiz", "cocu", "haftali", "torun"), 30 more fluid-leak cues
+# and the guard `not_after: ["safra", "burn", "agz", "goz"]` on the fluid row. No prior, likelihood or
+# dedupe rule changed.
 department: kadin_dogum
-version: "0.1.4"
+version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 21}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
 sources:
   - "ACOG Practice Bulletin 200: Early Pregnancy Loss (2018)"
   - "NICE NG126 Ectopic pregnancy and miscarriage: diagnosis and initial management"
@@ -77,13 +81,23 @@ alerts:
     # "hic", are never said by a first-person verb ("kıpırdamıyorum", "hareket etmiyom", "oynamadım"): the
     # patient's own movement. "hareketini hissetmi" stays as it is ("bebeğimin hareketini hissetmiyorum").
     # Story only: a reply to the flag's own question is read with the cues above, baby word or not.
-    story_subject: ["bebe"]
+    # Pack revision 22 (items P1 and P7 of the review of revision 21): more words for the unborn baby ("bebiş",
+    # "yavrum", "ikizlerden biri", "çocuğum"), a gestation in weeks ("34 haftalığım") and, for a relative's
+    # report, the grandchild ("torunum").
+    story_subject: ["bebe", "bebis", "yavru", "ikiz", "cocu", "haftali", "torun"]
     third_person_cues: ["kipirdami", "hic kipirdami", "oynami", "hic oynami", "hareket etmi", "hic hareket etmi", "tekme atmi", "hic tekme atmi"]
   # Pack revision 21 (new sign-off item N1): the last ten cues ("sularım geldi", "suyum boşaldı", "suyum
   # patladı", "kesem patladı", "alttan su geliyor", "suyum gelmeye başladı", "suyum hala geliyor", "suyum çok
   # geldi"). Read by the reply reader too, like the four cues of revision 20.
-  - cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", "sularim geldi", "sularim geliyo", "suyum bosaldi", "suyum patladi", "kesem patladi", "alttan su geliyo", "alttan su geldi", "suyum gelmeye", "suyum hala geliyo", "suyum cok geldi"]
+  # Pack revision 22 (item P2 of the review of revision 21): the leaks no cue said ("su kesem açıldı", "kese
+  # patladı", "sular geldi", "uyandım suyum gelmiş", "altımdan su geliyor", "suyum damla damla geliyor",
+  # "suyum yeşil geldi", "amniyon sıvım geliyor", "su gibi akıntım var", a relative's "suyu geldi").
+  # Item P3: a cue right after "safra" is the gallbladder ("safra kesem patladı"), never the waters; with P2's
+  # relative's form "suyu geldi", a cue right after "burnumun", "ağzımın" or "gözümün" is a runny nose, a watering
+  # mouth or watering eyes.
+  - cues: ["suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", "sularim geldi", "sularim geliyo", "suyum bosaldi", "suyum patladi", "kesem patladi", "alttan su geliyo", "alttan su geldi", "suyum gelmeye", "suyum hala geliyo", "suyum cok geldi", "su kesem acildi", "su kesem patladi", "su kesesi acildi", "su kesesi patladi", "kesem acildi", "kese patladi", "kesesi patladi", "kesesi acildi", "sular geldi", "sularim bosaldi", "sularim akti", "suyum gelmis", "altimdan su geliyo", "altimdan su geldi", "asagidan su geliyo", "asagidan su geldi", "suyum damla damla", "suyum azar azar", "suyum yesil", "suyum kanli", "suyum erken geldi", "suyum bi anda", "suyum bir anda", "suyum da geldi", "amniyon sivi", "su gibi akinti", "asagi su akti", "suyu geldi", "suyu geliyo", "sulari geldi"]
     items: [pregnancy, preg_fluid_leak]
+    not_after: ["safra", "burn", "agz", "goz"]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
   # Pack revision 17 (sign-off item 5, sim review r20 C1): clots are bleeding. Story only (`reader: false`):

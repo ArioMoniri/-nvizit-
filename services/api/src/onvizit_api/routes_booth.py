@@ -338,7 +338,12 @@ async def interpret_answer(
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).interpret(
-            db, session_id, item_id, body.text, [w.model_dump() for w in body.stt_words]
+            db,
+            session_id,
+            item_id,
+            body.text,
+            [w.model_dump() for w in body.stt_words],
+            check_shown=body.check_shown,
         )
 
 

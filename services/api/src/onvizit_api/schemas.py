@@ -72,6 +72,10 @@ class InterpretBody(Strict):
     # The final transcript's words with their probability, when the reply was spoken: a list name
     # or a number heard with low confidence is checked with the patient (never logged).
     stt_words: list[SttWord] = Field(default_factory=list, max_length=400)
+    # Review of pack revision 22 (SC8): the booth showed the question as the check of a told "no"
+    # (``question.confirm_tr``: "Anlattığınıza göre ateş yok, doğru mu?"). Only then is a yes the told "no";
+    # otherwise (the plain question after "Hayır", an older booth) the reply answers the question itself.
+    check_shown: bool = False
 
 
 EntryUnit = Literal["mg", "mcg", "g", "ml", "unit", "tablet", "capsule", "drop", "puff"]
@@ -560,6 +564,9 @@ class SessionState(BaseModel):
     # RB-41 (pod): the spoken line of a model-phrased follow-up on screen (onprem-v1 section 7.3);
     # null otherwise.
     utterance: dict[str, Any] | None = None
+    # Pack revision 22 (sign-off item SC7): ``proxy`` when a relative types for the patient (revision 20
+    # item 7, ``narrative_submitted.informant``); the booth then says the relative's RED-core bridge.
+    informant: Literal["patient", "proxy"] = "patient"
 
 
 class EditResult(BaseModel):

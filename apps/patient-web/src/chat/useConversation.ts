@@ -6,7 +6,7 @@ import { uploadIntake } from "@/lib/intake";
 import type { ConfirmedEntry, Department, Mode, Question, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
 import type { ScreenProps } from "@/booth/types";
-import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, toldConfirm, valueLabel, type Intent } from "./answer";
+import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, isPlainYes, toldConfirm, valueLabel, type Intent } from "./answer";
 import { asksConfirm, chatReducer, deptName, factDecisions, factsReady, initialChat, type Ask, type Candidate, type Copy, type FactsCheck, type Phrases } from "./model";
 import type { Outgoing } from "./Composer";
 import { applyToText, displayName, toConfirmed, type EntryDraft } from "./entries";
@@ -262,7 +262,9 @@ export function useConversation(
    * needs_check one alike; the patient checks everything once, on the summary at the end. Only a red
    * flag read from loose words is asked again with its options (never taken unchecked, never a loop).
    */
-  const interpret = async (q: Question, text: string, mode: Mode, words?: SttWord[]) => {
+  // `checkShown`: the reply is to the check of a told "no" ("Anlattığınıza göre ateş yok, doğru mu?"); the
+  // server reads it (a yes word there is the told "no"), never the local exact-word catch.
+  const interpret = async (q: Question, text: string, mode: Mode, words?: SttWord[], checkShown = false) => {
     if (!copy) return;
     const local = intentOf(text, t, lang);
     // "yok. ne alakası var" may carry an answer: the api reads it (R2-C3); every other intent is local.
@@ -271,7 +273,7 @@ export function useConversation(
     if (q.kind === "free_text") return freeText(q, text, mode, words);
     // A number heard with low confidence is never taken locally: the api reads it and it is checked.
     const unsureHeard = mode === "voice" && !!words?.some((w) => (w.p ?? 1) < LOW_STT);
-    const sure = unsureHeard ? null : confidentLocal(q, text, t, lang);
+    const sure = unsureHeard || checkShown ? null : confidentLocal(q, text, t, lang);
     if (sure) return void submit(q, sure.value, sure.label, mode, false, text);
     if (q.kind === "number" || isZeroToTen(q)) {
       const n = readNumber(isZeroToTen(q) ? { ...q, min: 0, max: 10 } : q, text, lang);
@@ -292,7 +294,7 @@ export function useConversation(
     } else {
       dispatch({ type: "wait" });
       try {
-        const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined);
+        const r = await api.interpret(sessionId, q.item_id, text, mode === "voice" ? words : undefined, checkShown);
         heardUnsure = !!r.stt_unsure;
         if (r.intent === "premise_denied" && r.premise) return void premise(q, text, mode, r.premise);
         const intent = intentOf(text, t, lang, r.intent);
@@ -499,9 +501,13 @@ export function useConversation(
         // Pack revision 10 (F7): a told-confirm question. "Evet" takes the told value, "Hayır" asks the
         // question itself; any other words are read as the answer to the question.
         const check = asksConfirm(a, a.q) && !intent ? toldConfirm(a.q) : null;
-        if (check && local === "yes") return void submit(a.q, check.value, check.label, mode, false, m.text);
+        // Review of pack revision 22 (SC8): the check of a told "no" is decided locally only by the plain
+        // yes word ("evet"); dialect and other yes words ("he", "var", "aynen öyle") go to the server.
+        const absent = !!check && a.q.kind === "yes_no" && check.value === "no";
+        const plainYes = !absent || isPlainYes(m.text, t, lang);
+        if (check && local === "yes" && plainYes) return void submit(a.q, check.value, check.label, mode, false, m.text);
         if (check && local === "no") return dispatch({ type: "confirmNo", q: a.q });
-        void interpret(a.q, m.text, mode, m.words);
+        void interpret(a.q, m.text, mode, m.words, absent);
         return;
       }
     }

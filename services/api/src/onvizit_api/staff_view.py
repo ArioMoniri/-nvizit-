@@ -24,7 +24,7 @@ from onvizit_protocols.narrative_fill import (
     is_medicine_item,
 )
 from onvizit_protocols.red_detail import red_detail
-from onvizit_protocols.staff_lines import staff_lines_tr
+from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
 from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, told_from_pending
 from onvizit_protocols.triage import matched_items
@@ -543,6 +543,7 @@ def staff_notes(
     rules_fired: Any,
     level: str | None,
     bleeding_names: list[str] | None = None,
+    told: Mapping[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """Static staff lines of pack revisions 9 and 10, from confirmed answers, the rules that fired and
     the level only (never triage): F19 the staff prompt of a fired RED rule, A13 the staff note of a
@@ -578,7 +579,9 @@ def staff_notes(
         names = ", ".join(dict.fromkeys(bleeding_names))
         out.append({"code": "bleeding_risk", "text_tr": f"{BLEEDING_RISK_TR}: {names}"})
     # Pack revision 18 (sign-off item 4, sim review r21 C12): the pack's signed "Doktor dikkatine" lines.
-    out += [{"code": "staff_line", "text_tr": t} for t in staff_lines_tr(pack, answers)]
+    out += [
+        {"code": "staff_line", "text_tr": t} for t in staff_lines_tr(pack, answers, told, red=level == "RED")
+    ]
     return out
 
 
@@ -1080,7 +1083,10 @@ async def handoff(
     pack_fn = getattr(svc.s.registry, "pack", None)
     pack = pack_fn(dept) if dept and callable(pack_fn) else None
     rules_fired = triage.get("rules_fired") or (summary.get("triage") or {}).get("rules_fired") or ()
-    notes = staff_notes(pack, answers, rules_fired, level, bleeding) if pack is not None else []
+    # Pack revision 22 (sign-off item SC6): in a RED session a ``told_in_red`` line may read the told,
+    # unconfirmed values (never one in conflict, a "no" or an "unknown").
+    told_values = told_for_lines(to_plain(get(state, "pending_confirmations")) or [])
+    notes = staff_notes(pack, answers, rules_fired, level, bleeding, told_values) if pack is not None else []
     notes += await medicine_prompts(svc, db, stored, told, answers, label)
 
     def missing(item_id: str) -> dict[str, Any] | None:

@@ -67,7 +67,8 @@ async def test_n4_the_unborn_baby_called_a_child_closes_the_story_and_alerts(
     [
         "hamileyim, oğlum parkta oynamıyor",  # constructed: a born child, where he is
         "hamileyim, çocuğum hasta diye yerimden kıpırdamıyorum",  # constructed: the patient's own movement
-        "çocuk parkta oynamıyo, ben de yorgunum",
+        # Pack revision 22 (P1): "çocuk parkta oynamıyo, ben de yorgunum" closes the story again ("cocu"),
+        # still with no staff alert (test_signoff_r22_api).
         "oğlum parkta oynamıyor",  # the reviewers' born child: no pregnancy said
         "oğlum hiç hareket etmiyor, hep tablette",  # constructed: no pregnancy said
     ],

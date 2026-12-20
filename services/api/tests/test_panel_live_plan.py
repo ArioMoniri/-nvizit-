@@ -91,15 +91,18 @@ async def test_panel_follows_each_story_turn_and_answer(real_app, staff_headers,
         items = items_of(state)
         assert items["fever_present"]["status"] == "to_check"
         upcoming = with_status(state, "upcoming")
-        assert {"fever_max", "fever_days"} <= upcoming
+        # Pack revision 22 (sign-off item SC2): dahiliye's fever is a RED-rule input now (`r_low_urine`), so a
+        # told fever is urgent: it previews no module (was: the fever questions joined the plan at once).
+        assert not {"fever_max", "fever_days"} & upcoming
         assert "fever_present" not in upcoming and "fever_present" in before
         assert state["collected"]["progress"]["done"] == 0  # told is "to check", never "done"
 
         # The story closes: the questions start from the plan the panel already showed.
         state = await say(client, sid, "başka yok", done=True)
         assert state["screen"] == "question"
-        assert {"fever_max", "fever_days"} <= with_status(state, "upcoming") | with_status(state, "asking")
         q = state["question"]
+        # Pack revision 22 (sign-off item SC2): the told fever is no provisional fact, so its module's
+        # questions join the plan once the fever is confirmed (was: before the story closed).
         assert with_status(state, "asking") == {q["item_id"]}
 
         # Each answer: the item is done and leaves "still to ask"; the next question is asking.

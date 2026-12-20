@@ -253,7 +253,7 @@ def test_revision_8_is_recorded() -> None:
         assert built in row, built
     assert "D2 not adopted (unsafe)" in row
     assert "keep as today" in row
-    assert re.search(r"\*\*Signed \(revision (8|9|1\d|2[01])\)\.\*\*", signoff)
+    assert re.search(r"\*\*Signed \(revision (8|9|1\d|2[0-2])\)\.\*\*", signoff)
     # Roles only: no person is named for revision 8.
     assert "ArioMoniri" not in row
 
@@ -284,6 +284,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 19  # pack revision 19 (2026-12-18): alert and stone cues, covers; test_signoff_r19
         if path.stem in {"kadin_dogum", "gogus_hastaliklari"}:
             want = 21  # pack revisions 20, 21 (2026-12-19): obstetric and reliever rows; test_signoff_r21
+        if path.stem in {"dahiliye", "gogus_hastaliklari", "kadin_dogum", "uroloji"}:
+            want = 22  # pack revision 22 (2026-12-19): SC2-SC4 and P1-P5 rows; test_signoff_r22
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

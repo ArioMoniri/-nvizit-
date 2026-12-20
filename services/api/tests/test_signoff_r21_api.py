@@ -219,19 +219,15 @@ async def test_n3_a_severe_pain_that_is_no_flank_pain_gets_no_colic_line(make_ap
         ]
 
 
-async def test_n3_known_limit_a_flank_the_site_reader_reads_as_other_gets_no_line(
-    make_app, staff_headers, inference
-):
-    """A limit named in the record for the owner: "sol yanım çok ağrıyor" is read by the body-site reader
-    as "Diğer", not as the left flank, so with the flank premise this colic patient gets no colic line
-    (revision 20 showed it). The patient is still YELLOW by the rule, which was not narrowed."""
+async def test_n3_the_limit_fixed_in_revision_22_a_sided_yan_is_the_flank(make_app, staff_headers, inference):
+    """Revision 21 named a limit for the owner: "sol yanım çok ağrıyor" was read as "Diğer", so this colic
+    patient got no colic line. Pack revision 22 (item P6, option (i)): a sided "yan" is the flank, so the
+    line shows again (as in revision 20). The patient is YELLOW by the rule, which was not narrowed."""
     async with client_for(make_app()) as client:
         body = await _colic(client, staff_headers, "sol yanım çok ağrıyor, kustum")
         assert body["triage"]["level"] == "YELLOW", body["triage"]
         assert "y_uncontrolled_colic" in body["triage"]["rules_fired"], body["triage"]
-        assert COLIC_LINE not in [p["text_tr"] for p in body["handoff"]["prompts"]], body["handoff"][
-            "prompts"
-        ]
+        assert COLIC_LINE in [p["text_tr"] for p in body["handoff"]["prompts"]], body["handoff"]["prompts"]
 
 
 # --------------------------------------------------------------------------- N4: the movement row
@@ -243,7 +239,8 @@ async def test_n3_known_limit_a_flank_the_site_reader_reads_as_other_gets_no_lin
         "kasıklarım ağrıyor yerimden kıpırdamıyorum",  # the review's sentence
         "kasiklarim agriyo yerimden kipirdamiyom",
         "belim tutuldu, iki gündür hiç hareket etmiyorum",
-        "çocuk parkta oynamıyo, ben de yorgunum",
+        # Pack revision 22 (P1): "çocuk parkta oynamıyo, ben de yorgunum" closes the story again ("cocu"),
+        # still with no staff alert (test_signoff_r22_api).
     ],
 )
 async def test_n4_the_patients_own_movement_alerts_nobody(make_app, staff_headers, inference, story):
@@ -331,13 +328,15 @@ async def test_rc_round_23_p1_is_asked_the_closing_question_as_the_seventh(
                 break
             seen.append(state["question"]["item_id"])
             state, _ = await replay(client, sid, state, R1, limit=1)
+        # Pack revision 22 (sign-off item SC2): the signed fever question after age and sex (the draft's
+        # named cost: the long-term illness falls out); the closing question is still the seventh.
         assert seen == [
             "age_years",
             "sex",
+            "fever_present",
             "allergies",
             "current_medicines",
             "medicine_list",
-            "chronic_illness",
         ], seen
         assert state["screen"] == "red_core", state["screen"]
         q = state["question"]

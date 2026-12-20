@@ -248,8 +248,9 @@ def _upcoming(collected: dict[str, Any] | None) -> set[str]:
 @pytest.mark.parametrize(
     ("dept", "facts", "opened"),
     [
-        # A fever told in the story brings the fever module's questions into the panel at once.
-        ("dahiliye", [_fact("f1", "fever_present", "yes")], {"fever_max", "fever_days"}),
+        # Pack revision 22 (sign-off item SC2): in dahiliye the fever is now read by a RED rule
+        # (``r_low_urine``), so a told fever is urgent and previews nothing
+        # (``test_a_told_fever_in_dahiliye_previews_no_module``); the pain row below keeps the preview.
         # A headache story (with pain) brings the pain module's questions in.
         (
             "noroloji",
@@ -347,12 +348,25 @@ def test_an_answer_that_opens_a_module_marks_its_rows_added_for_one_state(engine
 
 
 def test_a_story_fact_marks_the_rows_it_opens_added(engine: SessionEngine) -> None:
-    log = _open_story("dahiliye", [])
+    # Pack revision 22 (sign-off item SC2): a told fever in dahiliye is urgent (a RED-rule input now),
+    # so the told pain of noroloji shows the marked rows.
+    log = _open_story("noroloji", [])
     log.add("narrative_submitted", text_ref="t2", source="typed")
-    log.add("facts_extracted", text_ref="t2", source="typed", facts=[_fact("f1", "fever_present", "yes")])
+    log.add("facts_extracted", text_ref="t2", source="typed", facts=[_fact("f1", "pain_present", "yes")])
     items = _items(engine.collected(engine.replay(log.events)))  # type: ignore[arg-type]
-    assert items["fever_present"]["status"] == "to_check"
-    assert items["fever_max"]["added"] is True and items["fever_max"]["added_by_label"] == "Ateş"
+    assert items["pain_present"]["status"] == "to_check"
+    assert items["pain_sites"]["added"] is True and items["pain_sites"]["added_by_label"]
+
+
+def test_a_told_fever_in_dahiliye_previews_no_module(engine: SessionEngine) -> None:
+    """Pack revision 22 (sign-off item SC2): ``r_low_urine`` reads the fever, so a told fever is urgent: put
+    to the patient as its own check, never a provisional fact that previews its module."""
+    log = _open_story(
+        "dahiliye",
+        [_fact("f0", "chief_complaint", "synthetic complaint"), _fact("f1", "fever_present", "yes")],
+    )
+    state = engine.replay(log.events)
+    assert not {"fever_max", "fever_days"} & set(state.panel_upcoming or [])
 
 
 def test_a_correction_strikes_the_old_value_and_the_rows_it_made_unneeded(engine: SessionEngine) -> None:

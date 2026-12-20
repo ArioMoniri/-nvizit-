@@ -1005,7 +1005,7 @@ def _read_items(p: Any) -> set[str]:
     return out
 
 
-def _guards_red_flag(pack: Any, item_id: str) -> bool:
+def guards_red_flag(pack: Any, item_id: str) -> bool:
     """Pack revision 10 (F1): an item a RED rule reads whose "yes" opens a red-flag question
     (``cp_breathless`` opens ``cp_breathless_rest``). A misread "no" would close that red-flag path, so
     its answer is read as carefully as a red flag's (mixed or episodic replies abstain)."""
@@ -1026,7 +1026,7 @@ def _guards_red_flag(pack: Any, item_id: str) -> bool:
 def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTerms:
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
-    careful = bool(getattr(item, "red_flag", False)) or _guards_red_flag(pack, item_id)
+    careful = bool(getattr(item, "red_flag", False)) or guards_red_flag(pack, item_id)
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
     options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}

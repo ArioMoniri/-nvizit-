@@ -54,6 +54,8 @@ __all__ = [
 #: noun that only ends like one ("lösemisi", "aritmisi"). Pack revision 21 (N2): the same after a stem in
 #: "mu" ("olmu", "gormu": "olmuş", "görmüştüm").
 _MIS_PAST = re.compile(r"^s(?:$|[tlsky]|[iu][mnz]$)")
+#: Review of revision 22 (SC2): what follows "az" in a denied or past-perfect "azalmak".
+_AZAL_NOT = re.compile(r"al(?:ma|mi[yi]|maz|misti|diydi)")
 
 #: Pack revision 21 (N4): a first-person verb ending (folded): "kıpırdamıyorum", "kıpırdamadım", "hareket
 #: etmiyom", "oynamıyoruz", "kıpırdamadık". Never a third person ("kıpırdamıyor", "oynamaz", "etmedi").
@@ -68,6 +70,12 @@ def stem_said(word: str, stem: str) -> bool:
     "mu" ("olmu", "gormu": signed for "olmuyor", "görmüyorum") by "olmuştu", "görmüştüm"."""
     if not word.startswith(stem):
         return False
+    if stem == "az" and _AZAL_NOT.match(word[2:]):
+        # Review of revision 22 (SC2): "az" ("idrarım az") is not said by the decrease denied or in the past
+        # perfect: "azalmadı", "azalmıyor", "azalmamış", "azalmıştı", "azaldıydı".
+        return False
+    if stem.endswith("azaldi") and word[len(stem) :].startswith("ydi"):
+        return False  # review of revision 22 (SC2): "azaldıydı" is the past perfect
     if len(stem) >= 6 and stem.endswith(("meye", "maya")) and word != stem:
         # Pack revision 21 (review of the build, N1): a stem that is the infinitive in the dative ("gelmeye":
         # signed for "suyum gelmeye başladı") is a whole word. What goes on after it is a negative that only
@@ -841,9 +849,30 @@ def _normalise_word(original: str, previous_key: str, next_key: str, final: bool
     return restored if restored is not None else word
 
 
-def normalise_tr(text: str) -> str:
+#: Pack revision 22 (item P6 of the review of revision 21, option (i)): the dialect words the round-3 table
+#: respells as another organ ("bogrum", "bagrim" → "göğsüm"). For matching they keep that reading (the
+#: chest screens); the quote a person reads (``respell_organs=False``) is never respelled to another
+#: organ: the patient may have meant the flank ("böğrüm").
+_ORGAN_RESPELLED = frozenset(
+    {
+        "bogrum",
+        "bogrumda",
+        "bogrumdan",
+        "bogrumu",
+        "bogrumun",
+        "bagrim",
+        "bagrimda",
+        "bagrimdan",
+        "bagrimi",
+        "bagrimin",
+    }
+)
+
+
+def normalise_tr(text: str, *, respell_organs: bool = True) -> str:
     """The standard written form of a Turkish patient reply; ``text`` unchanged when unsure (stretched
-    letters aside: "evettt" is "evet", ``collapse_repeats``)."""
+    letters aside: "evettt" is "evet", ``collapse_repeats``). ``respell_organs=False`` (pack revision 22,
+    P6): the words of :data:`_ORGAN_RESPELLED` are kept as typed (display, read-back, the staff quote)."""
     text = collapse_repeats(text)
     words = list(_WORD.finditer(text))
     if not words:
@@ -861,6 +890,10 @@ def normalise_tr(text: str) -> str:
         pos = m.end()
         glued = text[m.start() - 1 : m.start()] + text[m.end() : m.end() + 1]
         if any(c.isdigit() or c in "'’" for c in glued):
+            out.append(original)
+            previous_out = original
+            continue
+        if not respell_organs and keys[i] in _ORGAN_RESPELLED:
             out.append(original)
             previous_out = original
             continue

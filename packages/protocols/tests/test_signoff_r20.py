@@ -180,7 +180,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21))  # 21: the new sign-off items
+    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22))  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and"
@@ -221,7 +221,8 @@ def test_changed_packs_carry_their_revision_20_version(name: str, version: str) 
 
 @pytest.mark.parametrize(("name", "version"), sorted(COMMENT_ONLY.items()))
 def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
-    assert _raw(name)["version"] == version
+    # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22).
+    assert _raw(name)["version"] == ("0.1.9" if name == "dahiliye" else version)
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -229,7 +230,7 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
 def test_changed_decision_tables_are_signed_in_revision_20(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if data["signoff"]["revision"] == 21:  # signed again (test_signoff_r21)
+    if data["signoff"]["revision"] in (21, 22):  # signed again (test_signoff_r21, r22)
         assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
         return
     assert data["version"] == version and data["status"] == "signed"
@@ -252,14 +253,17 @@ def test_translations_of_revision_20_are_signed(repo: PackRegistry, lang: str) -
     for name in VERSIONS:
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         raw = path.read_text(encoding="utf-8")
-        # Pack revision 21 signed uroloji again (test_signoff_r21).
-        assert re.search(r"pack revision 2[01] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
+        # Pack revisions 21 and 22 signed some again (test_signoff_r21, r22).
+        assert re.search(r"pack revision 2[0-2] and signed off by Vivax Teknoloji", raw.splitlines()[0]), path
         doc = yaml.safe_load(raw)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path
     for name in COMMENT_ONLY:  # not translated again: the Turkish pack did not change
         raw = (REPO_PACKS / "i18n" / lang / f"{name}.yaml").read_text(encoding="utf-8")
-        assert "pack revision 19 and signed off by Vivax Teknoloji" in raw.splitlines()[0], name
+        # Pack revision 22 signed dahiliye again (test_signoff_r22).
+        assert re.search(r"pack revision (19|22) and signed off by Vivax Teknoloji", raw.splitlines()[0]), (
+            name
+        )
     status = repo.language_status(lang)
     assert status.complete and status.reviewed, status.problems
     found = {p.id: p.text for p in load_phrases(PHRASES, lang).phrases}
@@ -289,7 +293,8 @@ def test_new_numbers_are_signed_by_role() -> None:
         for m in _signed_numbers(_raw(name))
         if m["signoff"].get("at") == "2026-12-19"
     ]
-    assert [name for name, _ in marks] == ["uroloji", "uroloji"]
+    # Pack revision 22 (sign-off item SC3) adds three: the severity of 8 of the protected nausea row.
+    assert [name for name, _ in marks] == ["uroloji"] * 5
     assert all(m == {"value": 8, "signoff": NUMBER_SIGNOFF} for _, m in marks)
 
 
@@ -325,8 +330,15 @@ def test_item_1_the_three_rows_name_their_own_red_flag(repo: PackRegistry, table
     assert bleeding.items == ("pregnancy", "preg_vaginal_bleeding")
     assert rows[tuple(MOVEMENT_CUES)].items == ("pregnancy", "preg_reduced_movements")
     # Pack revision 21 (N1): ten more fluid cues on the same row.
-    fluid = rows[("suyum geldi", "suyum akti", "suyum geliyo", "suyum akiyo", *FLUID_CUES_R21)]
-    assert fluid.items == ("pregnancy", "preg_fluid_leak")
+    # Pack revision 22 (P2): more fluid cues after these (test_signoff_r22).
+    fluid = next(a for a in table.alerts if a.items == ("pregnancy", "preg_fluid_leak"))
+    assert [" ".join(c) for c in fluid.cues][:14] == [
+        "suyum geldi",
+        "suyum akti",
+        "suyum geliyo",
+        "suyum akiyo",
+        *FLUID_CUES_R21,
+    ]
     # The two rows the item leaves as they were.
     assert rows[("cok kan kaybed", "kanama durmuyor", "durmayan kanama")].items == ("severe_bleeding",)
     assert rows[("pihti", "pihti geliyor")].items == ("preg_vaginal_bleeding",)
@@ -428,7 +440,8 @@ def test_item_1_option_a_all_three_rows_are_read_by_the_reply_reader(tables: dic
     assert {" ".join(c) for c in alert_cues(table, "preg_reduced_movements", reader=True)} == set(
         MOVEMENT_CUES
     )
-    assert {" ".join(c) for c in alert_cues(table, "preg_fluid_leak", reader=True)} == {
+    # Pack revision 22 (P2): the new fluid cues are read too (test_signoff_r22).
+    assert {" ".join(c) for c in alert_cues(table, "preg_fluid_leak", reader=True)} >= {
         "suyum geldi",
         "suyum akti",
         "suyum geliyo",
@@ -452,7 +465,10 @@ def test_item_1_the_known_cost_is_one_question_not_a_staff_alert(
 ) -> None:
     # Revision 20: the verb stems carry no "bebek" word, so a child at the park matched the cue (the story
     # closed and the question was asked first) though nobody was alerted. Pack revision 21 (N4): the cue
-    # needs the baby in its sentence, so the story no longer closes on it either.
+    # needs the baby in its sentence, so the story no longer closed on it either. Pack revision 22 (P1):
+    # "cocu"
+    # is a subject word again; the independent review of revision 22: only with the pregnancy stated and
+    # never beside a born child's place ("parkta"), so the story does not close on it and nobody is alerted.
     story = "cocugum parkta oynamiyo"
     assert "preg_reduced_movements" not in match_alerts(tables["kadin_dogum"], story)
     assert _staff_alerted(repo, tables, "kadin_dogum", story) == set()
@@ -480,7 +496,7 @@ def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> 
         for middle in ("", "pek ", "artik ")
     }
     assert {" ".join(c) for c in row.cues} == want and len(row.cues) == 45
-    assert len(table.alerts) == 5  # the three signed rows, this one and the revision-21 row
+    assert len(table.alerts) == 6  # the three signed rows, this one, the revision-21 and the revision-22 row
     assert validate_table(table, repo.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: asked first, no staff alert of its own.
     pack = repo.pack("gogus_hastaliklari")
@@ -709,7 +725,8 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     # The 18th is item 6's; no other item gained one.
     have = {i.id for i in repo.pack("dahiliye").items.values() if i.text_proxy_tr}
     common = {item_id for name, item_id, _ in PROXY if name in ("common", "dahiliye")}
-    assert have == common | {"red_core_anything_else"}
+    # Pack revision 22 (sign-off item SC2): the new reduced-urine item has the relative's wording too.
+    assert have == common | {"red_core_anything_else", "low_urine"}
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert "not yet shown" not in raw, name

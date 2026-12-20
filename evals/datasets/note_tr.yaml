@@ -101,8 +101,9 @@ cases:
     expect:
       mode: mixed
       yakinma_origin: template
+      # Pack revision 22 (sign-off item SC2): dahiliye's fever is a RED-rule input now (`r_low_urine`), so a
+      # model sentence citing it is dropped and the template's "Ateş olduğunu belirtiyor." stands.
       kept:
-        - "Hasta karın ağrısı ve ateş tarif ediyor."
         - "Ağrısı gelip gidiyor."
         - "Bulantı, ishal ve halsizlik eşlik ediyor."
         - "Astımı olduğunu belirtiyor."
@@ -111,6 +112,7 @@ cases:
         - "Şu konularda bilmediğini söylüyor: gebelik olasılığı."
         - "Şu konularda bilmediğini söylüyor: alerji."
       dropped:
+        - "Hasta karın ağrısı ve ateş tarif ediyor."
         - "Ateşi 39 dereceye çıkmış."
   - id: note-dah-02
     story: sb-dah-01

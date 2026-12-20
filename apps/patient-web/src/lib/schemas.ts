@@ -675,6 +675,8 @@ export const SessionState = z.object({
   parent_check: ParentCheck.nullable().optional().catch(null),
   /** The spoken line's source and mascot hints (on-prem, newer api); absent otherwise. */
   utterance: z.lazy(() => Utterance).nullable().optional().catch(null),
+  /** Pack revision 22 (sign-off item SC7): `proxy` when a relative types for the patient; absent on an older api. */
+  informant: z.enum(["patient", "proxy"]).optional().catch(undefined),
   /** Only on the `POST /confirmations` reply (absent on an older api, which refused the batch with 422). */
   edit_results: z.array(EditResult).optional().catch(undefined),
 });

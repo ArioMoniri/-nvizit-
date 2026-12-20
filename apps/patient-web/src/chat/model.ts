@@ -491,7 +491,9 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         // RED core: staff are already on the way (the banner stays up); said once, never any cheering.
         // Pack revision 20 (sign-off item 11): then the signed bridging sentence, once, before the first
         // core question: why the questions go on, and that stopping is allowed.
-        if (prev !== "red_core") s = say(s, t.redCore.banner, ...(p.red_core_bridge?.trim() ? [p.red_core_bridge.trim()] : []));
+        // Pack revision 22 (sign-off item SC7): in a relative's session the bridge speaks of the patient.
+        const bridge = (state.informant === "proxy" ? p.red_core_bridge_proxy : p.red_core_bridge)?.trim();
+        if (prev !== "red_core") s = say(s, t.redCore.banner, ...(bridge ? [bridge] : []));
       } else if (corrected) {
         // No cheer or acknowledgement right after the apology.
       } else if (prev && prev !== "question") {
