@@ -24,7 +24,6 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
    the medical-officer reviews on 183 and 199; the Higgsfield `sync_so` API path.
 
 **Waiting on the owner**
-- Who restarts services after the hospital container restarts (so `onvizitctl boot` runs at start).
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
 
 **Done today** (2026-12-20): #220 merged (final wave); the inference image fix deployed to the cloud pod
@@ -87,8 +86,7 @@ glibc 2.35, root, 128 cores, 1 TB RAM, 571 GB free, ffmpeg 4.4, an H200 MIG slic
 8443/8444 free, outbound 443 open, no PostgreSQL. Local services already run there: a Turkish medical Whisper
 (STT), two TTS services, two LLMs, a de-identification service. Önvizit uses them through the admin panel; the
 model lane uses the owner's Qwen endpoint already in settings. Never write the server's address, ports, paths,
-model names or any person's name into the repo. Open question to the owner: who restarts services after the
-container restarts (so `onvizitctl boot` runs at start).
+model names or any person's name into the repo. After a container restart the owner runs `/opt/onvizit/bin/onvizitctl boot` himself (decision 109).
 
 ## How to
 
