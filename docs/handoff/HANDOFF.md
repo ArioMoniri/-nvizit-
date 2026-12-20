@@ -8,13 +8,12 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 **In progress**
 - `claude/integration-3`: an agent is merging `fix-inference-obs`, `remaining`, `bundle-postgres`, `pod-adapters`,
   `voice-identity` and `signoff-r23` from main, one at a time with a push after each, then running every gate.
-- `claude/dialogue`: the agent is adding decision 105 (sign the 11 lines; yes-then-no confirm) and decision 106
-  (the patient's questions section at the top of the JSON and HTML; Viva's closing question; translations). It
-  merges into `integration-3` last.
+- `claude/dialogue` finished (a4a7e8a: signed lines, yes-then-no confirm, patient-questions section, Viva's closing
+  question); the integration agent merges it last.
 - PR #222 (this handoff): CI running. PR #221 merged (main 9ce8f63; the cloud pod already runs the same code).
 
 **Remaining, in order**
-1. Merge `claude/dialogue` into `integration-3`, open one PR, merge when green.
+1. When `integration-3` (with `claude/dialogue`) is green, open one PR and merge it.
 2. One ElevenLabs batch, dry run first: revision 23 (1,418 characters), the 25 opening prompts, the dialogue and
    closing lines, the paediatric wordings (2,145), the RB-46 frames. Quote the total if above what was approved.
 3. Deploy main to the cloud pod; simulator round 25 (pod mode); fix and repeat.
@@ -54,7 +53,7 @@ booth, acceptance, installer, research recording).
 | `claude/remaining` | research keeps the original voice (decision 96), research batch download, RB-22 opening prompts signed and on, "Test hastaları" admin page (migration 0017), README step 1 | done, gates green |
 | `claude/bundle-postgres` | PostgreSQL 16 built from source into the bundle, `--local-db`, `onvizitctl db backup/restore`, `onvizitctl boot`, cron `@reboot` hook | done, gates green |
 | `claude/pod-adapters` | configurable STT/TTS HTTP adapters, probe with "Bunu kullan", secondary TTS, optional de-identification, 19 live settings | done, gates green |
-| `claude/dialogue` | dynamic replies: premise denial, why-asked for every item, side questions answered with a doctor-guidance line (no medical advice), off-topic redirect, pod model lane with guard; 11 signed lines (decision 105); yes-then-no confirm; decision 106 patient-questions section and Viva's closing question | in progress when written |
+| `claude/dialogue` (done) | dynamic replies: premise denial, why-asked for every item, side questions answered with a doctor-guidance line (no medical advice), off-topic redirect, pod model lane with guard; 11 signed lines (decision 105); yes-then-no confirm; decision 106 patient-questions section and Viva's closing question | done, gates green |
 | `claude/voice-identity` | speaker on every clip (viva / vida / vela), Vela fallback, session-pinned voices, missing voice/video banner with credit check (decision 106) | in progress when written |
 | `claude/signoff-r23` | revision 23 (history, family, siblings, children, pregnancy 18–60) plus the round-24 reader fixes | in progress when written |
 
