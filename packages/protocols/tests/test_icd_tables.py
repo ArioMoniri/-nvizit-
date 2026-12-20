@@ -273,3 +273,11 @@ def test_the_shipped_fixture_is_marked_synthetic_and_names_no_licensed_edition()
     assert manifest["synthetic"] is True
     for key in ("icd10", "icd11"):
         assert "SENTETIK" in manifest["tables"][key]["edition"].upper()
+
+
+def test_a_typed_icd10_code_that_is_no_code_maps_to_no_condition():
+    from onvizit_protocols import icd10
+
+    assert icd10.condition_of("not a code") is None and icd10.valid_code("not a code") is False
+    assert icd10.condition_of("e11.9") == icd10.condition_of("E11") is not None
+    assert icd10.valid_code("Z99") and icd10.condition_of("Z99") is None  # a code no condition is listed for

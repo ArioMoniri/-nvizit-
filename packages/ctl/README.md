@@ -1,9 +1,11 @@
 # onvizitctl (RB-12)
 
 One command-line tool for the pod: Linux x86-64, PostgreSQL already there, no Docker, no internet.
-It needs no service manager; where the operator has systemd it can hand the processes to it instead.
+It needs neither root nor a service manager. The pod is under the owner's control and has both (owner
+decision 67), so where systemd is there the processes can be handed to it instead; nothing depends on it.
 
 ```sh
+onvizitctl preflight                                       # the machine itself; needs no file of ours
 export ONVIZIT_CONFIG_FILE=/opt/onvizit/etc/onvizit.toml   # or --config, or run from the prefix
 onvizitctl config check
 onvizitctl keys init                                       # key files and internal tokens, made here
@@ -24,6 +26,33 @@ onvizitctl health
 
 A secret is never a command-line argument. `secrets set` and `keys export` read from a prompt or a file,
 and no command prints a secret: `onvizitctl env <process>` shows `<set>` in its place.
+
+## The machine: `preflight`
+
+The pod's C library is not known before the move, so it is detected on the pod and never assumed.
+`onvizitctl preflight [--json]` is the first installer step and reads no file of ours:
+
+- **C library.** glibc tells its version to the running process; musl prints it when its loader is
+  started. What is needed is read from the wheels installed beside this tool: each compiled wheel records
+  the platform it was built for (`manylinux_2_28_x86_64` runs on glibc 2.28 or newer, `musllinux_1_2_x86_64`
+  on musl 1.2 or newer). A wheel with several such tags runs on the oldest of them; the installation needs
+  the newest of those per-wheel minimums. Older than that, or the other C library: exit 1 and one line
+  that says what the machine has, what the wheels need and what to do. When no installed wheel states a
+  minimum, the version is printed and nothing is judged.
+- **Root and service manager.** Printed for the record. Neither is needed.
+
+The same C-library check is in the health report (`libc`), with the family, the version, the minimum and
+the number of compiled wheels.
+
+## Database
+
+The operator provides an empty database and a login for it. `onvizitctl migrate` creates every table,
+trigger and index in it, so that login owns them (owner decision 67). It needs to be neither a superuser
+nor allowed to create roles. After the migrations `migrate` checks the ownership and exits 1 when a
+pre-visit table belongs to another login, because erasing one person
+(`onvizit-admin previsit erase`, `docs/contracts/previsit-sql.md` section 7) switches a trigger off for the
+length of one transaction, and only the table's owner may do that. The health report repeats the check
+as `database.owner`.
 
 ## Processes
 
@@ -94,13 +123,15 @@ handed over yet. It is switched to `production` by editing the file once the rea
 | `secrets` | yes | the secrets file can be read and is owner-only |
 | `process.<name>` | yes | `GET /readyz` answers 200 |
 | `database` | yes | reachable; migrated; the revision is the one in `BUNDLE.json` when that file is there |
+| `database.owner` | yes | the login owns the pre-visit tables (failure if not; a warning when it owns those but not every table beside them; skipped before the migrations) |
+| `libc` | yes | the C library is the one the installed wheels were built for and not older than they need (a warning when it cannot be detected) |
 | `keys` | yes | both key files are regular files, owned by this user, mode 0400 or 0600 |
 | `knowledge` | yes | `onvizitctl verify` |
 | `endpoint.model`, `.stt`, `.tts`, `.appointments` | yes | see the table above |
 | `tls` | advisory | the certificate is valid for more than 14 days |
 | `disk` | advisory | more than 10 % free under the storage folder |
 
-A report holds names, codes, ports and counts. It never holds an address, a path, a secret or anything a
+A report holds names, codes, ports, counts and the C library's version. It never holds an address, a path, a secret or anything a
 patient said; a probe is a `GET` with no body.
 
 ## Knowledge check
@@ -119,7 +150,7 @@ missing clip. Findings are a code and a relative path.
 | Code | Meaning |
 | --- | --- |
 | 0 | fine |
-| 1 | a check failed (`health`, `verify`, `selfcheck`, `keys check`) |
+| 1 | a check failed (`preflight`, `health`, `verify`, `selfcheck`, `keys check`, the ownership check of `migrate`) |
 | 2 | a setting or the command line is wrong; the line names the key |
 | 3 | nothing is running, or a supervisor already is |
 

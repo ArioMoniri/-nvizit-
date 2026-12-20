@@ -1,0 +1,23 @@
+{
+  "publisher": "World Health Organization",
+  "work": "ICD-11 for Mortality and Morbidity Statistics (MMS), Turkish titles",
+  "release": "Version:2026 Jan 17 - 05:30 UTC",
+  "url": "https://icdcdn.who.int/static/releasefiles/2026-01/SimpleTabulation-ICD-11-MMS-tr.zip",
+  "source_file": "SimpleTabulation-ICD-11-MMS-tr.zip",
+  "source_sha256": "c96fba63ea3fb36de63e151ce375b3081870485137c046a75c01f7eae0348168",
+  "source_sha256_reviewed": true,
+  "fetched": "2026-12-19",
+  "licence": "CC BY-ND 3.0 IGO (https://icd.who.int/en/docs/icd11-license.pdf)",
+  "list": {
+    "file": "icd11.list.tsv",
+    "sha256": "ffafb7f37653448f4c61dbcd8fee5e96f78e5504acbd0af1d4678bf87b95a731"
+  },
+  "counts": {
+    "categories": 35664,
+    "not_stem": 17289,
+    "not_a_code": 0,
+    "no_turkish": 0,
+    "same_as_english": 53,
+    "kept": 18375
+  }
+}

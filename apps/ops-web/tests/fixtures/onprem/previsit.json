@@ -1,0 +1,237 @@
+{
+  "_comment": "Made-up pre-visit rows for the admin panel tests (tests/unit/onprem.test.tsx, tests/static/onprem.spec.ts). No real person, TC number or appointment.",
+  "list": {
+    "items": [
+      {
+        "id": "0b7e4a51-3c1d-4f6e-9a2b-1d2c3e4f5a61",
+        "visit_date": "2026-12-19",
+        "department": "Kardiyoloji",
+        "department_code": "KARD",
+        "status": "filled",
+        "red": true,
+        "revision": 2,
+        "updated_at": "2026-12-19T07:25:00+00:00",
+        "story_approved": true,
+        "icd_present": true,
+        "tc_masked": "*********47",
+        "initials": "D. K.",
+        "erased": false
+      },
+      {
+        "id": "5c9d2e71-8a4b-4c3d-b1e2-7f8a9b0c1d22",
+        "visit_date": "2026-12-19",
+        "department": "Dahiliye",
+        "department_code": "DAH",
+        "status": "in_progress",
+        "red": false,
+        "revision": 0,
+        "updated_at": "2026-12-19T07:05:00+00:00",
+        "story_approved": false,
+        "icd_present": false,
+        "tc_masked": "*********08",
+        "initials": "Ö. Y.",
+        "erased": false
+      },
+      {
+        "id": "9e1f3a24-6b5c-4d7e-8f90-a1b2c3d4e5f3",
+        "visit_date": "2026-12-18",
+        "department": null,
+        "department_code": null,
+        "status": "empty",
+        "red": false,
+        "revision": 0,
+        "updated_at": "2026-12-18T10:00:00+00:00",
+        "story_approved": false,
+        "icd_present": false,
+        "tc_masked": "",
+        "initials": "",
+        "erased": true
+      }
+    ],
+    "total": 3,
+    "limit": 25,
+    "offset": 0,
+    "departments": [
+      {
+        "code": "DAH",
+        "name": "Dahiliye"
+      },
+      {
+        "code": "KARD",
+        "name": "Kardiyoloji"
+      }
+    ],
+    "statuses": [
+      "empty",
+      "in_progress",
+      "filled"
+    ]
+  },
+  "details": {
+    "0b7e4a51-3c1d-4f6e-9a2b-1d2c3e4f5a61": {
+      "id": "0b7e4a51-3c1d-4f6e-9a2b-1d2c3e4f5a61",
+      "visit_date": "2026-12-19",
+      "department": "Kardiyoloji",
+      "department_code": "KARD",
+      "status": "filled",
+      "red": true,
+      "revision": 2,
+      "updated_at": "2026-12-19T07:25:00+00:00",
+      "story_approved": true,
+      "icd_present": true,
+      "tc_masked": "*********47",
+      "initials": "D. K.",
+      "erased": false,
+      "appointment_time": "10:30",
+      "created_at": "2026-12-19T07:00:00+00:00",
+      "written_at": "2026-12-19T07:20:00+00:00",
+      "content_json": {
+        "schema": "onvizit.previsit/1",
+        "form_map_version": "muayene-1",
+        "frmnewcomplaint": {
+          "complaintdefination": "Deneme yakınma metni: iki gündür süren göğüs ağrısı."
+        },
+        "ExaminationNoteForm": {
+          "633_LS": "1"
+        },
+        "other": {},
+        "diagnosisPopup_TaniEkle": {
+          "rows": []
+        },
+        "_onvizit": {
+          "red": {
+            "value": true,
+            "at": "2026-12-19T07:12:00+00:00",
+            "sources": [
+              {
+                "kind": "rule",
+                "rule_id": "rf_chest_pain",
+                "at": "2026-12-19T07:12:00+00:00"
+              }
+            ]
+          },
+          "icd_suggestions": {
+            "status": "ok",
+            "kind": "suggestion",
+            "items": [
+              {
+                "icd10": {
+                  "code": "R07.4",
+                  "title": "Deneme başlığı: göğüs ağrısı"
+                },
+                "icd11": {
+                  "code": "MD30",
+                  "title": "Deneme başlığı: göğüs ağrısı"
+                }
+              }
+            ]
+          },
+          "unfilled_required": [],
+          "followups": [],
+          "respondent": "self",
+          "approval": {},
+          "used_previous_context": false,
+          "written_at": "2026-12-19T07:20:00+00:00"
+        }
+      },
+      "html": "<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\"><title>Ön vizit</title><style>body{font-family:sans-serif;margin:24px;color:#123}h1{font-size:20px;color:#5a2d82}</style></head><body><h1>Ön vizit formu</h1><p>Deneme yakınma metni: iki gündür süren göğüs ağrısı.</p><p id=\"betik\">Betik çalışmadı.</p><script>document.getElementById(\"betik\").textContent=\"BETIK CALISTI\"</script></body></html>",
+      "patient_story": "Deneme hikâyesi: iki gündür göğsümde baskı gibi bir ağrı var, merdiven çıkınca artıyor.",
+      "patient_story_approved_at": "2026-12-19T07:24:00+00:00",
+      "red_detail": {
+        "value": true,
+        "at": "2026-12-19T07:12:00+00:00",
+        "rule_ids": [
+          "rf_chest_pain"
+        ]
+      },
+      "icd": {
+        "status": "ok",
+        "kind": "suggestion",
+        "items": [
+          {
+            "icd10": {
+              "code": "R07.4",
+              "title": "Deneme başlığı: göğüs ağrısı"
+            },
+            "icd11": {
+              "code": "MD30",
+              "title": "Deneme başlığı: göğüs ağrısı"
+            }
+          }
+        ]
+      },
+      "structure": {
+        "complete": true,
+        "missing": [],
+        "unknown": []
+      },
+      "revisions": [
+        {
+          "revision": 2,
+          "change_kind": "part",
+          "changed_parts": [
+            "frmnewcomplaint"
+          ],
+          "written_at": "2026-12-19T07:24:00+00:00",
+          "red": true,
+          "content_sha256": "1350297e76fb0ddbe938a6011b2026f726d00f1eae681aedee74b807d62337df"
+        },
+        {
+          "revision": 1,
+          "change_kind": "initial",
+          "changed_parts": [
+            "ExaminationNoteForm",
+            "frmnewcomplaint"
+          ],
+          "written_at": "2026-12-19T07:20:00+00:00",
+          "red": true,
+          "content_sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+        }
+      ]
+    },
+    "5c9d2e71-8a4b-4c3d-b1e2-7f8a9b0c1d22": {
+      "id": "5c9d2e71-8a4b-4c3d-b1e2-7f8a9b0c1d22",
+      "visit_date": "2026-12-19",
+      "department": "Dahiliye",
+      "department_code": "DAH",
+      "status": "in_progress",
+      "red": false,
+      "revision": 0,
+      "updated_at": "2026-12-19T07:05:00+00:00",
+      "story_approved": false,
+      "icd_present": false,
+      "tc_masked": "*********08",
+      "initials": "Ö. Y.",
+      "erased": false,
+      "appointment_time": null,
+      "created_at": "2026-12-19T07:05:00+00:00",
+      "written_at": null,
+      "content_json": null,
+      "html": null,
+      "patient_story": null,
+      "patient_story_approved_at": null,
+      "red_detail": {
+        "value": false,
+        "at": null,
+        "rule_ids": []
+      },
+      "icd": null,
+      "structure": null,
+      "revisions": []
+    }
+  },
+  "identities": {
+    "0b7e4a51-3c1d-4f6e-9a2b-1d2c3e4f5a61": {
+      "id": "0b7e4a51-3c1d-4f6e-9a2b-1d2c3e4f5a61",
+      "tc": "10000000147",
+      "first_name": "Deneme",
+      "last_name": "Kişi"
+    },
+    "5c9d2e71-8a4b-4c3d-b1e2-7f8a9b0c1d22": {
+      "id": "5c9d2e71-8a4b-4c3d-b1e2-7f8a9b0c1d22",
+      "tc": "10000000208",
+      "first_name": "Örnek",
+      "last_name": "Yazı"
+    }
+  }
+}

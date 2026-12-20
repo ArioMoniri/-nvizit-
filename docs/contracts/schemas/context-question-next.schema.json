@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onvizit.invalid/contracts/onprem-v1/context-question-next.schema.json",
+  "title": "The previous-visit context question to ask now, or none",
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": ["object", "null"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["medicine_still_used", "followup_on_mention", "past_condition_relation"]},
+        "step": {"enum": ["status", "relation"]},
+        "answer_type": {"enum": ["yes_no", "short_text"]},
+        "choices": {"type": "array", "items": {"enum": ["yes", "no", "unknown"]}},
+        "skippable": {"const": true},
+        "state": {"enum": ["asked", "heard"]},
+        "speaker": {"enum": ["host", "colleague"]},
+        "origin": {"const": "previous_context"},
+        "colleague": {
+          "type": "object",
+          "properties": {"mode": {"enum": ["video", "voice_only", "off"]}, "name": {"type": "string"}},
+          "required": ["mode", "name"],
+          "additionalProperties": false
+        },
+        "handover": {"oneOf": [{"type": "null"}, {"$ref": "utterance.schema.json"}]},
+        "utterance": {"$ref": "utterance.schema.json"},
+        "return": {"oneOf": [{"type": "null"}, {"$ref": "utterance.schema.json"}]}
+      },
+      "required": [
+        "answer_type", "choices", "colleague", "handover", "id", "kind", "origin", "return", "skippable",
+        "speaker", "state", "step", "utterance"
+      ],
+      "additionalProperties": false
+    },
+    "reason": {
+      "enum": [
+        null, "off", "none_planned", "done", "language", "red", "red_core", "not_interviewing",
+        "red_flag_open", "core_open", "count_budget", "time_budget"
+      ]
+    },
+    "remaining": {"type": "integer", "minimum": 0}
+  },
+  "required": ["question", "reason", "remaining"],
+  "additionalProperties": false
+}

@@ -9,7 +9,10 @@ The owner decisions of 2026-12-19 are applied throughout:
 - Red is one boolean column. No triage levels, no staff alert, no patient notice; the interview is never cut short.
 - The on-prem model writes the doctor note, the patient story and ICD suggestions, and may phrase follow-up
   questions.
-- The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet.
+- The pod is Linux x86-64 with PostgreSQL already installed. No Docker, no internet. It is a GPU pod under the
+  owner's control: root and a service manager are there, and nothing here needs either. The database is handed
+  over empty; our migrations create every object, so the login the pod runs as owns the tables. The C library is
+  not known in advance: `onvizitctl preflight` detects it and compares it with what the installed wheels need.
 - The pre-visit row has plain readable columns. The owner's service reads it with SQL. Protection is database
   roles and disk encryption on the pod, not per-record sealing.
 - Onboarding asks for the TC number only.
@@ -36,6 +39,8 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 9 | Secrets | RB-07, RB-11 |
 | 10 | Form JSON keyed by field ids | RB-26, RB-29 |
 | 11 | ICD suggestion block | RB-28, RB-29 |
+| 12 | Admin sign-in, accounts and the read-only records page | RB-10, RB-38 |
+| 13 | Previous-visit context questions asked by the colleague | RB-46 |
 
 ## 1 Migration chain
 
@@ -43,8 +48,10 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | --- | --- | --- |
 | `0008_previsit` | `previsit_record`, `previsit_revision`, `lookup_ticket`, the red latch and append-only triggers | RB-17 |
 | `0009_onprem_runtime` | `runtime_settings`, `runtime_secret`, local admin accounts and sessions, booth devices, new `usage_event` columns | RB-10, RB-11, RB-15 |
+| `0012_icd_tables` | `icd_table_versions`, `icd_table_files`, `icd_table_activations` (section 11.1) | owner decision 65 |
+| `0013_context_questions` | `context_question`: the questions planned from a row's previous-visit context and their answers (section 13) | RB-46 |
 
-Both are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -373,8 +380,11 @@ Written by the owner's side. Every key is optional; the smallest useful document
 
 How the booth uses it: known conditions, medicines and allergies become items to confirm instead of asking from
 scratch; listed vulnerabilities move their signed questions to the front; `free_text` is read by the on-prem
-model only to find which signed topics to bring forward. The context never supplies wording, never sets red by
-itself, is never quoted in a follow-up question, and is never the basis of an ICD suggestion.
+model to find which signed topics to bring forward. By owner decision 73 the booth also asks patient-specific
+questions from the context (section 13): whether a medicine named there is still used, a follow-up on something
+noted there, whether an earlier health problem is still there. Such a question names only a span that is found
+verbatim in the context, inside a fixed frame. Apart from that the context never supplies wording, never sets
+red by itself, is never shown on the screen as text, and is never the basis of an ICD suggestion.
 
 ### 4.3 `research_refs`
 
@@ -621,7 +631,7 @@ name. Request and response bodies are never logged.
 | --- | --- | --- | --- | --- |
 | interactive | extraction, interpretation, planner, context flags | `model.timeout_ms.interactive` | `model.retries.interactive` | connect error, `429`, `502`, `503` |
 | interactive | follow-up question | `followup.deadline_ms` for the whole lane | 0 | never; a late proposal is dropped |
-| background | doctor note, patient story, judge, ICD seats and verify | `model.timeout_ms.background` | `model.retries.background` | the above, plus one retry on timeout |
+| background | doctor note, patient story, judge, ICD seats and verify, context questions | `model.timeout_ms.background` | `model.retries.background` | the above, plus one retry on timeout |
 
 Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to 2 s.
 
@@ -762,8 +772,24 @@ What the API sends the booth for each line the host speaks:
 }
 ```
 
-- `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3), `story`
-  (the patient story).
+<!-- example: utterance.schema.json -->
+```json
+{
+  "id": "cq-1",
+  "source": "followup",
+  "text": "ramipril kullanmaya devam ediyor musunuz?",
+  "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+  "mascot": {"state": "checking_notes", "video_url": null},
+  "interruptible": true,
+  "speaker": "colleague",
+  "origin": "previous_context"
+}
+```
+
+- `source`: `signed` (a signed pack or phrase text), `followup` (phrased by the model, section 10.3, or asked
+  from the previous-visit context, section 13), `story` (the patient story).
+- `speaker` (optional; absent means the host): `colleague` for a line the colleague speaks. `origin` (optional):
+  `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `mascot.state`: `idle`, `speaking`, `listening_notes`, `checking_notes`. A `followup` or `story` line never
   has a lip-synced video; the booth plays the generic loop for the state.
@@ -829,13 +855,17 @@ and the database connection are needed before the table can be read.
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
-| `icd.enabled` | boolean | true or false; true only with tables present and a passed self-check | `false` | Settings › Features | live |
+| `icd.enabled` | boolean | true or false; true only with the active tables loaded and a passed self-check (section 11.1) | `false` | Settings › Features | live |
+| `context.questions_mode` | enum | one of `off`, `medicines_only`, `all` | `"all"` | Settings › Features | live |
+| `context.disclosure` | enum | one of `named`, `open` | `"named"` | Settings › Features | live |
+| `context.max_questions` | integer | 0–30; a safety ceiling, not a target | `12` | Settings › Features | live |
+| `context.time_budget_s` | integer | 15–900 | `180` | Settings › Features | live |
 | `icd.seats` | integer | 3–9 | `3` | Settings › Features | live |
 | `icd.quorum` | integer | 2–9, not above `icd.seats` | `2` | Settings › Features | live |
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
-| `research.retention_days` | integer or null | 1–3650, or null = not decided | `null` | Settings › Features | live |
+| `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -853,6 +883,12 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
+Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
+default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
+panel can shorten the period; 3650 is also the upper bound. A record older than the period is deleted with its
+files. `research.enabled` stays `false`: the period does not switch capture on, and the legal basis for research
+recordings is the hospital's to state. The cloud profile is unchanged: no period until one is set.
+
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
 colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
@@ -862,6 +898,13 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}}`. A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
+
+Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
+kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
+and other mentions); `context.disclosure` says whether the item is named (`named`) or asked openly without
+naming it (`open`); `context.max_questions` is a safety ceiling on how many are asked in one visit and
+`context.time_budget_s` how long they may take together. There is no fixed number: as many as the context
+warrants are asked inside these two bounds, every medicine before anything else.
 
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
@@ -928,13 +971,17 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,
+  "context.questions_mode": "all",
+  "context.disclosure": "named",
+  "context.max_questions": 12,
+  "context.time_budget_s": 180,
   "icd.enabled": false,
   "icd.seats": 3,
   "icd.quorum": 2,
   "icd.max_suggestions": 3,
   "guard.judge_votes": 3,
   "research.enabled": false,
-  "research.retention_days": null,
+  "research.retention_days": 3650,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -956,11 +1003,15 @@ Admin API:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}]}` |
+| `GET /admin/v1/settings` | none | `{version, values, changed, items: [{key, type, bounds, default, page, takes_effect, applied_by, editable, last_probe}], limits: {<key>: {…}}}` |
 | `PUT /admin/v1/settings/{key}` | `{value, force?}` with `If-Match: <version>` | `{key, value, version}`; `404 unknown_key`, `409 version_conflict`, `409 restart_apply_unavailable`, `422 out_of_bounds`, `422 probe_failed`, `428 version_required` |
 | `GET /internal/settings` | none (internal token of the inference service or the metrics service) | `{version, values, changed}` |
 | `POST /admin/v1/probe/{target}` | none | probe result (section 6.3) |
 | `GET /admin/v1/access` | none | access links (section 2) |
+
+`limits` repeats the bounds of every key in the form an input can use: the key's entry of
+`schemas/runtime-settings.schema.json` without its default (`minimum`, `maximum`, `enum`, `maxLength`,
+`pattern`, `items`). The panel builds its fields from `items` and `limits` and names no key itself.
 
 `version` is one number for the whole table: the number of the last change. `changed` lists the keys set from
 the panel; every other key is at its default. `applied_by` names the process that acts on a key (`api`,
@@ -1127,6 +1178,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated. |
+| `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |
 | `respondent` | Who answered (the patient or someone with them). |
 | `approval` | Whether the patient approved the story, when, and the story hash. |
 | `used_previous_context` | Whether `previous_context` was present at session start. |
@@ -1291,7 +1343,11 @@ and never in the patient story, a log line, a metric label or a trace.
   "items": [
     {
       "icd10": {"code": "R07.4", "title": "Göğüs ağrısı, tanımlanmamış"},
-      "icd11": {"code": "MD30.Z", "title": "Göğüs ağrısı, tanımlanmamış"},
+      "icd11": {
+        "code": "MD30.Z",
+        "title": "Göğüs ağrısı, tanımlanmamış",
+        "uri": "http://id.who.int/icd/release/11/mms/1069360837"
+      },
       "mapped": true,
       "group": "symptom",
       "level": "leaf",
@@ -1315,8 +1371,16 @@ and never in the patient story, a log line, a metric label or a trace.
   (`icd.enabled` is false). For the last two `items` is empty and `tables` and `council` may be absent. There is
   no template fallback: no suggestion is the safe default.
 - `kind` is always `suggestion`. The page marks every item "Öneri: hekim onayı gerekir".
+- `tables`: the edition of each code system the active tables hold. `icd11` is always there; `icd10` is
+  absent until an ICD-10 list has been imported (section 11.1), and every item then carries an ICD-11 code
+  only, with `mapped: false`.
 - `items`: at most `icd.max_suggestions` per code system. An item pairs an ICD-10 and an ICD-11 code when the
   shipped map links them (`mapped: true`); otherwise it carries one code and the other is null.
+- `icd11.uri` is the WHO URI of the code. The WHO licence (CC BY-ND 3.0 IGO, section 1.2.3) asks for code,
+  title and URI together wherever an ICD-11 code is stored or sent, so an ICD-11 code without a URI is never
+  stored. Where ICD-11 content is shown, the page carries the citation "International Classification of
+  Diseases, Eleventh Revision (ICD-11), World Health Organization (WHO) 2019, https://icd.who.int/browse11.
+  Licensed under CC BY-ND 3.0 IGO." and a link to the licence; no WHO emblem.
 - `group`: `symptom` (sign and symptom codes for this visit) or `stated_condition` (a condition the patient
   said they have). A stated past condition is never offered as this visit's diagnosis.
 - `level`: `leaf`, or `category` when only the less specific code reached quorum.
@@ -1333,7 +1397,316 @@ To accept a suggestion the doctor's side adds a form row with the ICD-10 code, t
 given, and appends `"<code>, "` to `hdnPatientDiagnosisCode`. The form refuses a row without an ICD-10 code, so
 an item whose `icd10` is null cannot become a row until the doctor picks a counterpart.
 
-## 12 Changing this document
+### 11.1 Code tables: import, versions, activation
+
+The tables the suggestions are checked against are imported from the admin panel (page "ICD tabloları";
+operator guide: `docs/ops/icd-import.md`). A table set has three parts: the ICD-10 list, the ICD-11 list and
+the ICD-10 to ICD-11 map. An upload replaces one part of an existing version and gives a new version, which is
+not in use until it is activated. The built-in version (`builtin`) is the WHO ICD-11 list with Turkish titles
+that travels with the bundle: ICD-11 only, in use on a fresh install, never deleted.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/icd` | none | `{active, active_manifest_sha256, versions: [...], enabled, settings_version, inference: {reachable, in_sync, can_enable, status}, limits, supplier_roles, encodings, columns, who: {citation, licence_url, map_url, map_sha256}}` |
+| `POST /admin/v1/icd/icd10` | multipart: `file`, `columns`, `edition`, `encoding?`, `base?`, `publisher`, `release`, `licence`, `supplied_by` | `201` the new version; `413 file_too_large`, `422 icd_source_refused` (with `reason`), `422 icd_form_invalid`, `404 icd_version_not_found`, `409 icd_too_many_versions` |
+| `POST /admin/v1/icd/icd11` | multipart as above; `columns` and `edition` only for a list that is not a WHO release | the same |
+| `POST /admin/v1/icd/map` | multipart as above, without `edition`; `columns` only for a list that is not WHO's `mapping.zip` | the same |
+| `POST /admin/v1/icd/map/fetch` | `{base?}` | `201` the new version; `502 icd_fetch_failed` (WHO not reachable), `422 icd_source_refused` (another sha256) |
+| `POST /admin/v1/icd/versions/{id}/activate` | none | `{active, previous, enabled_switched_off}`; `404 icd_version_not_found` |
+| `POST /admin/v1/icd/rollback` | none | the same; `409 icd_nothing_to_roll_back` |
+| `DELETE /admin/v1/icd/versions/{id}` | none | `204`; `409 icd_version_active`, `409 icd_builtin_version` |
+| `POST /admin/v1/icd/self-check` | none | `{self_check: {state, code}, inference}`; `502 inference_unreachable` |
+| `GET /internal/icd/active` | none (internal token of the inference service or the metrics service) | `{version_id, manifest_sha256, files: [{name, sha256, bytes}]}`; `version_id` null when there is no table set |
+| `GET /internal/icd/files/{version_id}/{name}` | none (internal token of the inference service) | the file; `404` |
+
+- Reading needs a signed-in admin; every change needs the role `platform_operator`, the panel's origin and the
+  session's CSRF header, and is one audit row (`icd.import`, `icd.activate`, `icd.rollback`, `icd.delete`,
+  `icd.self_check`) with counts, hashes and the source statement. No code title and no file content is logged.
+- A version: `{id, builtin, state: "active" | "ready", created_at, created_by, base, changed: "icd10" | "icd11" |
+  "map", manifest_sha256, synthetic, editions, rows, map: {pairs, links, icd10_codes, icd10_codes_with_a_link,
+  coverage, icd10_not_in_list, icd11_not_in_list} | null, needs_side, parts}`. `parts.<kind>` carries the
+  edition, the source statement (`publisher`, `release`, `licence`, `supplied_by`), the import counts and the
+  sha256 of the uploaded file. `supplied_by` is a role from `supplier_roles`, never a person.
+- `columns` maps our names to the column names of the uploaded file, as a JSON object: `code`, `title_tr`,
+  `title_en` for ICD-10; also `uri` and `chapter` for a plain ICD-11 list; `icd10`, `icd11` for a plain map.
+- Limits: 64 MiB per file, 400,000 rows per list, 20 versions. Accepted: xlsx, csv, tsv, txt, and a zip that
+  holds one of them. Refused: any other type, a workbook with macros or a document type declaration, an
+  encrypted zip or one that unpacks out of proportion, a title that begins like a formula. A formula cell reads
+  as empty; nothing is evaluated. The upload's own file name is never used.
+- An ICD-11 code without a WHO URI is refused at import, and tables that are not test data do not load without
+  a URI for every ICD-11 code.
+- `base` names the version the other parts are taken from: the newest version when left out.
+- Activating another version switches `icd.enabled` off (`enabled_switched_off: true`), because the self-check
+  belongs to one set of tables. `PUT /admin/v1/settings/icd.enabled` with `true` is refused with
+  `409 icd_not_ready` unless the inference service has the active tables loaded (`in_sync`) and their
+  self-check has passed.
+- The inference service asks `GET /internal/icd/active` every 15 s and before it answers a status or
+  self-check call, fetches a version it does not hold, checks the sha256 of every file and of the manifest,
+  loads the tables and only then uses them; no restart. A fetch that fails a check is thrown away and the
+  tables in use stay. A service started with a table directory of its own (`ONVIZIT_ICD_TABLES_DIR`) keeps
+  that directory and does not fetch. It applies `icd.enabled`, `icd.seats`, `icd.quorum` and
+  `icd.max_suggestions` from the settings pull.
+
+## 12 Admin sign-in and accounts
+
+There are two panels only, the booth and the admin panel, and no identity server: the admin panel signs in
+against local accounts in PostgreSQL (`admin_users`, `admin_sessions`, migration `0009`). The routes exist only
+in the on-prem profile. The panel's static export asks `GET /admin/v1/auth/info` once per page; a well-formed
+answer means "sign in here with the form", anything else leaves the console's identity-server flow as it is.
+
+Sign-in and the signed-in account:
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings}` |
+| `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
+| `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
+| `POST /admin/v1/auth/first-login/complete` | `{new_password, code}` | `{status: "ok", csrf_token}` and a new cookie; `422 weak_password`, `409 first_login_not_begun` |
+| `GET /admin/v1/auth/session` | none | `{sub, username, roles, status, csrf_token, idle_expires_at, expires_at, idle_timeout_s, expires_in_s, two_person_approval, scheme, warnings}` |
+| `POST /admin/v1/auth/logout` | none | `204`, cookie cleared |
+| `POST /admin/v1/auth/password` | `{current_password, code, new_password}` | `{status, csrf_token}` and a new cookie, every other session of the account ended; `403 reauth_failed`, `422 weak_password` |
+| `POST /admin/v1/auth/totp/begin` | `{current_password, code}` | `{totp_secret, otpauth_uri}`; the old secret stays in force |
+| `POST /admin/v1/auth/totp/complete` | `{code}` (from the new secret) | `{status, csrf_token}` and a new cookie; `409 code_change_not_begun`, `403 reauth_failed` |
+
+Rules:
+
+- `status` is `ok`, or `password_change_required` for a session opened with a one-time password; that session
+  can do nothing but the two first-login steps.
+- A wrong password, a wrong or used code, an unknown, closed or locked account all get `401 invalid_credentials`.
+  Five failures of one source address for one username hold that pair back for 15 minutes; ten failures in a
+  row lock the account for 15 minutes. A wrong password or code on `/auth/password` or `/auth/totp/*` counts
+  the same way and is `403 reauth_failed`, not `401`, because the session is still good.
+- The cookie is `__Host-onvizit_admin; Secure; HttpOnly; SameSite=Strict; Path=/` over HTTPS. Over plain HTTP,
+  which is allowed on a trusted network only, it is `onvizit_admin` with the same attributes but no `Secure`
+  and no `__Host-` prefix (a browser drops a `__Host-` cookie that is not `Secure`), and `warnings` carries
+  `plain_http`, which the panel shows on every page, the sign-in page included. No token is ever returned for
+  the page to keep: `csrf_token` is derived from the cookie and is useless without it.
+- Every request that is not a `GET` needs `Origin` equal to the address the panel was opened on (the gateway
+  states it in `X-Forwarded-Host`) and, with a session, `X-CSRF: <csrf_token>`: `403 origin_mismatch`,
+  `403 csrf_failed`.
+- A session ends after `idle_timeout_s` without a request and after `expires_in_s` in any case. The panel
+  leaves for the sign-in page at that moment by itself and never polls to stay signed in.
+
+Accounts (`platform_operator` changes, `auditor` reads, every other role gets `403 forbidden`):
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/accounts` | none | `{accounts: [{id, username, roles, status, code_enrolled, locked_until, one_time_password_expires_at, last_login_at, created_at, open_sessions}], pending, roles, two_person_approval}` |
+| `POST /admin/v1/accounts` | `{username, roles}` | `201 {status: "applied", account, one_time_password, one_time_password_expires_at}`; `422 invalid_username`, `422 invalid_role`, `409 username_taken` |
+| `POST /admin/v1/accounts/{id}/reset` | none | as above with `200`: new one-time password, code secret dropped, sessions ended |
+| `POST /admin/v1/accounts/{id}/lock` | none | `{status, account}`: the account is closed and its sessions end |
+| `POST /admin/v1/accounts/{id}/unlock` | none | `{status, account}`: reopened, and a lock from failed sign-ins cleared |
+| `PUT /admin/v1/accounts/{id}/roles` | `{roles}` | `{status, account}`; holds for open sessions at once |
+| `POST /admin/v1/accounts/{id}/sessions/revoke` | none | `{revoked}`; for the caller's own account (any role) the session in use is kept |
+| `POST /admin/v1/accounts/approvals/{action_id}/approve` | none | the result of the change, with `action` |
+| `POST /admin/v1/accounts/approvals/{action_id}/reject` | none | `{status: "rejected", action}` |
+
+- Account `status` is `active`, `first_login`, `first_login_expired`, `locked` (failed sign-ins) or `closed`.
+- The very first account is made on the pod by `onvizit-admin create-first-admin`; there is no open web form.
+- A one-time password is returned once, to the admin whose request applied the change, and is stored hashed.
+- Nobody closes or changes the roles of their own account (`409 self_action_refused`), and the last open
+  `platform_operator` account cannot be closed or lose the role (`409 last_operator`).
+- Two-person approval (`ONVIZIT_TWO_PERSON_APPROVAL`, off by default on the pod): add, reset, close, reopen
+  and role changes answer `202 {status: "pending_approval", action}` and are applied when a different account
+  with a different authenticator approves within 60 minutes (`403 four_eyes_same_user`,
+  `403 four_eyes_same_authenticator`); the rules above are checked again at that moment. Ending sessions is
+  never held back.
+- Every change is one row of the admin audit stream with the acting account's id and the target's id; no
+  username, password, code or secret is logged or audited.
+
+Pre-visit rows, read-only (decision 82: check what was written to the database). `platform_operator` and
+`records_viewer` read; every other role gets `403 forbidden`. There is no route that changes, removes,
+exports or downloads a row.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /admin/v1/previsit` | query: `from`, `to` (visit date, `YYYY-MM-DD`), `department` (code), `red` (`true`/`false`), `status` (`empty`, `in_progress`, `filled`), `limit` (1-100, default 25), `offset` | `{items: [{id, visit_date, department, department_code, status, red, revision, updated_at, story_approved, icd_present, tc_masked, initials, erased}], total, limit, offset, departments: [{code, name}], statuses}`, newest visit first; `422 invalid_filter` |
+| `GET /admin/v1/previsit/{id}` | none | the list fields and `appointment_time, created_at, written_at, content_json, html, patient_story, patient_story_approved_at, red_detail: {value, at, rule_ids}, icd, structure: {complete, missing, unknown}, revisions: [{revision, change_kind, changed_parts, written_at, red, content_sha256}]` (the latest revision; the revision list without content); `404 record_not_found` |
+| `POST /admin/v1/previsit/{id}/reveal` | none | `{id, tc, first_name, last_name}` of that row only; `410 record_erased`, `429 too_many_reveals` with `Retry-After` |
+
+- The list and the opened row carry the TC number as `*` and its last two digits (`tc_masked`) and the name as
+  initials; an erased row (`erased: true`) carries neither. The full TC and name come only from `reveal`,
+  ten times per account in ten minutes (counted in the API's memory).
+- `content_json` is returned as stored and is read defensively: a block that is missing (for example
+  `_onvizit.icd_suggestions` from a booth that does not write it yet) is `null` or absent, never an error.
+  `icd` is `_onvizit.icd_suggestions`; `icd_present` is true when it has items or the form's diagnosis rows
+  are filled. `red_detail.rule_ids` are the `rule_id`s of `_onvizit.red.sources`. `structure` names the
+  required top-level parts and `_onvizit` blocks of `previsit-content.schema.json` that are missing, and
+  unexpected top-level keys; it is not a full schema validation and carries no value.
+- Every list, open and reveal is one admin audit row (`previsit.listed`, `previsit.opened`,
+  `previsit.identity_revealed`) with the account's id and roles, the row id and, for a list, the filters
+  and the count; never content, TC or name. Nothing of a row is logged or counted in a metric (metrics
+  carry the route template only). Every answer has `Cache-Control: no-store`.
+- The panel shows the stored HTML in an `iframe` with `sandbox=""` and `srcdoc`, with its own
+  Content-Security-Policy (`default-src 'none'; style-src 'unsafe-inline'; img-src data:`) as the first
+  element of its head. The panel's page policy also applies to that frame, so the page's own `<style>` block
+  is not applied there; its text and structure are shown as stored, and the source is shown beside it.
+
+Operator steps: `docs/ops/admin-sign-in.md`.
+
+## 13 Previous-visit context questions
+
+Owner decision 73: when the row carries a previous-visit context, the booth asks patient-specific questions
+from it and writes the answers back. With no context (`NULL`, `{}`, or nothing askable in it) nothing of this
+section happens: no model call, no row, no change to the interview or to `content_json`.
+
+### 13.1 What is asked
+
+| Kind | Asked about | Wording |
+| --- | --- | --- |
+| `medicine_still_used` | A medicine the signed lexicon reads by its exact name in the context | Always the fixed frame with the name as written. No model. |
+| `past_condition_relation` | A condition the signed lexicon reads in the context | The fixed frame with the words as written, or a model wording that passed the gate. When the patient says it is still there, one more question asks how it relates to today's complaint; the answer is kept in the patient's own words only. |
+| `followup_on_mention` | Something else noted in the context, pointed at by the model | The same. |
+
+The text all offsets refer to is the context flattened in a fixed order: `known.medicines`, `known.conditions`,
+each `visits[].note`, `free_text`, one entry per line. Allergies and vulnerability codes are not asked from here.
+
+The lane (`POST /internal/context-questions` on the inference service) is a background call: nobody waits for
+it. The model sees the context with the lookup identifiers removed, today's department, the opening complaint
+and the signed topic labels. It answers with a kind, a verbatim quote and optionally a wording. The medicine
+path and the condition path need no model and still work when the model is off, late or down.
+
+The deterministic gate runs in the lane and again in the API on the context as stored. A question passes only
+when all of this holds:
+
+- its span is found verbatim in the context, on word boundaries, inside one sentence, at most 80 characters and
+  8 words, and holds no removed identifier;
+- the sentence of the span is Turkish, speaks of the patient and not of a relative, carries no instruction to
+  a reader or a system ("şunu sor", "talimat", "yoksay" and the like), no advice or urgency word and no
+  second-person form; for a medicine or a condition it also does not deny, stop or replace what it names and
+  is not about an allergy or a side effect;
+- a medicine question is exactly the fixed frame, on a span that is exactly a lexicon medicine name; a medicine
+  never appears in a question of another kind;
+- a model wording is one question of at most 200 characters that holds the span verbatim and otherwise only
+  words of the fixed frames and the signed word list: so no advice, no diagnosis word, no number and no other
+  entity than the span can be in it. It must also pass the grounding check of the note and story lanes. A
+  wording that fails is replaced by the fixed frame; a span that fails is dropped;
+- what the patient already told today is not asked again.
+
+The session language must be Turkish; in any other language nothing is asked. The fixed frames, the "why" line,
+the word list and the record lines are new clinical wording (owner decision 80 signed only the lines that
+existed on 2026-12-19). They are drafted in `packages/protocols/tests/fixtures/context_questions_tr.draft.yaml`
+and listed in `docs/review/context-questions-phrases-draft-2026-12-19.md`, pending clinician sign-off. The
+signed copy goes to `content/phrases/context_questions_tr.yaml` with `status: signed`. A draft is used only by a
+`test` or `dev` install, never where patients are: a `staging` or `production` install with no signed file asks
+no context question at all.
+
+### 13.2 When and how it is asked
+
+`POST /api/v1/sessions/{id}/context-questions/prepare` (202, no body) is called by the booth once the opening
+complaint is known; planning runs in the background. `GET /api/v1/sessions/{id}/context-questions/next` returns
+the question to ask now, or none with a reason:
+
+<!-- example: context-question-next.schema.json -->
+```json
+{
+  "question": {
+    "id": "cq-1",
+    "kind": "medicine_still_used",
+    "step": "status",
+    "answer_type": "yes_no",
+    "choices": ["yes", "no", "unknown"],
+    "skippable": true,
+    "state": "asked",
+    "speaker": "colleague",
+    "origin": "previous_context",
+    "colleague": {"mode": "voice_only", "name": "Vida"},
+    "handover": {
+      "id": "cq-handover",
+      "source": "signed",
+      "text": "Meslektaşımın size bir sorusu var.",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "speaking", "video_url": null},
+      "interruptible": true,
+      "speaker": "host",
+      "origin": "settings"
+    },
+    "utterance": {
+      "id": "cq-1",
+      "source": "followup",
+      "text": "ramipril kullanmaya devam ediyor musunuz?",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "checking_notes", "video_url": null},
+      "interruptible": true,
+      "speaker": "colleague",
+      "origin": "previous_context"
+    },
+    "return": {
+      "id": "cq-return",
+      "source": "signed",
+      "text": "Teşekkürler, not aldım. Devam edelim.",
+      "audio": {"kind": "live", "url": "/api/v1/sessions/0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d/tts"},
+      "mascot": {"state": "speaking", "video_url": null},
+      "interruptible": true,
+      "speaker": "host",
+      "origin": "settings"
+    }
+  },
+  "reason": null,
+  "remaining": 2
+}
+```
+
+- The host speaks `handover`, the colleague asks `utterance`, the patient answers, the host speaks `return`.
+  With `colleague.mode = off` the host asks herself: `speaker` is `host` and `handover` and `return` are null.
+  `audio.url` is the session's speech endpoint: the booth posts the line's text to it.
+- Order: never during the red handling (the RED core and its closing screen), never before an open red-flag
+  question or an open core (T0, T1) question of the department, and only in the question phase or right after
+  its last question, before the patient approves the summary. By owner decision 1 a red finding only latches
+  the red column, so a red session that goes on with the interview gets these questions after its own. `reason` then says why (`red`, `red_core`, `red_flag_open`,
+  `core_open`, `not_interviewing`); the booth asks again after the next answer.
+- Every medicine question comes first, in the order of the context; the rest follows by how closely it matches
+  today's department and complaint. `count_budget` and `time_budget` end the questions; what was not asked is
+  recorded as not asked.
+- A question that is on screen is returned again unchanged.
+
+`POST /api/v1/sessions/{id}/context-questions/{question_id}` with `{"action": ...}`:
+
+| `action` | Body | Effect |
+| --- | --- | --- |
+| `answer` | `choice`: `yes`, `no` or `unknown` | A tap is the patient's own confirmation: the answer is confirmed. |
+| `answer` | `text`: typed or spoken words | The words are read into a closed status and kept verbatim; the response carries `needs_confirmation: true` and the reading to show back. Nothing counts yet. |
+| `confirm` / `reject` | none | Confirms the reading shown back, or discards it and returns to the question. |
+| `skip` | none | The patient may skip any of these questions. |
+| `why` | none | "Why are you asking me this?" (also recognised in `text`): the response carries the fixed `why` line, and the question stays. A second "why" records the question as declined. |
+
+Errors: `404 context_question_not_found`, `409 context_question_state` (the question is not on screen, or the
+context changed under it).
+
+### 13.3 What is written
+
+Only confirmed answers. `_onvizit.context_followups`:
+
+| Key | Meaning |
+| --- | --- |
+| `medicines` | One entry per medicine read in the context: `still_used`, `stopped`, `changed` (the patient's words in `said`), `unknown`, or `not_asked`. |
+| `conditions` | Confirmed only: `ongoing`, `resolved`, `unknown` or `said`, with `relation_said`, the patient's own words about today's complaint. Never an inference. |
+| `mentions` | Confirmed only: `change_reported`, `no_change`, `unknown` or `said`. |
+| `open` | The answers to the open questions of `context.disclosure = open`. |
+| `audit` | Per question: the span by offsets and hash, the hash of the question text, how it was worded, where it ended. No text. |
+| `mode`, `disclosure`, `context_sha256`, `version` | The settings in force, the hash of the flattened context and the validator version. |
+
+The confirmed answers are also added to the fact sheet of the note and story lanes as facts of the
+template-only class `previous_context`, each with its fixed record line, so the doctor's note and the patient
+story state them through the existing grounding path and a model never words them. The form has no field for
+them; they read under "İlaçlar" and "Özgeçmiş" in `9900_TC`. They never set or clear red.
+
+`context_question` holds the questions and answers of a session on the pod (migration `0013_context_questions`)
+and is deleted with its row by the erasure procedure. Audit rows (`context.questions_planned`,
+`context.question_asked`, `context.question_answered`), metrics and logs carry offsets, hashes, codes and
+counts only.
+
+### 13.4 Privacy
+
+A question that names a medicine or a condition tells whoever is in the booth that the hospital's record holds
+it. Identity at the screen is the TC number only (owner decision 9). The owner's decision 74 settles this for
+the hospital: the booth door is locked and a member of staff verifies who enters, so naming record items in the
+booth is accepted and the defaults are `context.questions_mode = all` and `context.disclosure = named`. The
+two settings stay: a site without that control at the door sets `context.disclosure = open` (the questions name
+nothing: "Daha önce kullandığınız ilaçlarda değişiklik oldu mu?") or `context.questions_mode = off`. The context
+text itself is never shown on the screen, in any mode.
+
+## 14 Changing this document
 
 - A shape changes here first, with its schema and example in the same change; the code follows.
 - Every JSON example carries the comment line naming its schema, and every schema has at least one example.

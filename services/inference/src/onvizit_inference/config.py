@@ -141,6 +141,9 @@ class Settings:
     # ICD suggestion lane (lanes/icd.py). Defaults of the live settings icd.* that the caller sends
     # with each request; the table directory holds MANIFEST.json and the tables (knowledge/codes).
     icd_tables_dir: str = ""
+    # On-prem with no table directory named: where the version activated in the admin panel is kept
+    # after it was fetched from services/api (a fresh temporary directory when empty).
+    icd_cache_dir: str = ""
     icd_enabled: bool = False
     icd_seats: int = 3
     icd_quorum: int = 2
@@ -337,6 +340,7 @@ def load_settings() -> Settings:
         llm_usage_rows=_env_bool("ONVIZIT_LLM_USAGE_ROWS", onprem),
         ranker_enabled=_env_bool("ONVIZIT_RANKER_ENABLED", not onprem),
         icd_tables_dir=_env("ONVIZIT_ICD_TABLES_DIR"),
+        icd_cache_dir=_env("ONVIZIT_ICD_CACHE_DIR"),
         icd_enabled=_env_bool("ONVIZIT_ICD_ENABLED", False),
         icd_seats=int(_env_bounded("ONVIZIT_ICD_SEATS", 3, 3, 9)),
         icd_quorum=int(_env_bounded("ONVIZIT_ICD_QUORUM", 2, 2, 9)),

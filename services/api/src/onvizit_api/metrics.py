@@ -124,6 +124,11 @@ OPENBAO_TOKEN_TTL = Gauge(
 )
 
 # Appointment lookups by outcome (a closed set of codes; never an identity number or a kiosk).
+CONTEXT_QUESTIONS = Counter(
+    "onvizit_api_context_questions",
+    "Previous-visit context questions by outcome and kind",
+    ["outcome", "kind"],
+)
 APPOINTMENT_LOOKUPS = Counter(
     "onvizit_api_appointment_lookups", "Booth appointment lookups by outcome", ["outcome"]
 )

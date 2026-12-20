@@ -24,10 +24,13 @@ from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.icd_sync import IcdSync
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
 from onvizit_inference.lanes.context_flags import JOB as CONTEXT_FLAGS_PROMPT
 from onvizit_inference.lanes.context_flags import ContextFlagsRequest, context_flags
+from onvizit_inference.lanes.context_questions import JOB as CONTEXT_QUESTIONS_PROMPT
+from onvizit_inference.lanes.context_questions import ContextQuestionsRequest, context_questions
 from onvizit_inference.lanes.extract import ExtractRequest, extract
 from onvizit_inference.lanes.icd import IcdRequest, IcdRuntime, icd, self_check
 from onvizit_inference.lanes.interpret import InterpretRequest, interpret
@@ -78,7 +81,13 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 log = logging.getLogger("onvizit.inference")
 
 # Prompt families that must load for the service to be ready (and are listed by /version).
-PROMPT_LANES = (*LLM_LANES, RANK_PLAN_PROMPT, RED_CHECK_PROMPT, CONTEXT_FLAGS_PROMPT)
+PROMPT_LANES = (
+    *LLM_LANES,
+    RANK_PLAN_PROMPT,
+    RED_CHECK_PROMPT,
+    CONTEXT_FLAGS_PROMPT,
+    CONTEXT_QUESTIONS_PROMPT,
+)
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
 GPU_WARM_CALLERS = frozenset({"api", "booth_bff", "metrics"})
@@ -159,6 +168,8 @@ class Services:
     account: ElevenLabsAccount | None = None
     # The admin panel's settings, pulled and applied with no restart (on-prem profile only).
     runtime: RuntimeSettings | None = None
+    #: Fetches the tables activated in the admin panel; None where a table directory is configured.
+    icd_sync: IcdSync | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -265,14 +276,18 @@ def build_services(
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
-    runtime = None
+    icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
+    runtime = icd_sync = None
     if settings.deployment == "onprem":
         runtime = RuntimeSettings(
             settings,
             http,
-            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live),
+            lambda values: apply_settings(values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime),
             interval_s=settings.runtime_settings_interval_s,
         )
+        if not settings.icd_tables_dir:
+            # No directory named at start: the tables are the version activated in the admin panel.
+            icd_sync = IcdSync(settings, http, icd_runtime, interval_s=settings.runtime_settings_interval_s)
     return Services(
         metrics,
         deps,
@@ -285,10 +300,11 @@ def build_services(
         voice_changer,
         live,
         [http.aclose],
-        icd=IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic),
+        icd=icd_runtime,
         ops=ops,
         account=ElevenLabsAccount(http, settings.elevenlabs_base_url, el_key),
         runtime=runtime,
+        icd_sync=icd_sync,
     )
 
 
@@ -334,6 +350,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             tasks.append(asyncio.create_task(svc.ops.run()))
         if run_gpu_loop and svc.runtime is not None:
             tasks.append(asyncio.create_task(svc.runtime.run()))
+        if run_gpu_loop and svc.icd_sync is not None:
+            tasks.append(asyncio.create_task(svc.icd_sync.run()))
         await purge_clips()
         tasks.append(asyncio.create_task(purge_loop()))
         tasks.append(asyncio.create_task(live_speech_sweep()))
@@ -429,6 +447,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def context_flags_ep(req: ContextFlagsRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await context_flags(svc.deps, req), background)
 
+    @app.post("/internal/context-questions", dependencies=internal)
+    async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await context_questions(svc.deps, req), background)
+
     @app.post("/internal/summarise", dependencies=internal)
     async def summarise_ep(req: SummariseRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await summarise(svc.deps, req), background)
@@ -449,10 +471,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # May icd.enabled be switched on? Table state, editions, row counts, the last self-check.
     @app.get("/internal/icd/status", dependencies=callers(STATUS_CALLERS))
     async def icd_status() -> dict[str, Any]:
-        return svc.icd.status()
+        if svc.icd_sync is not None:
+            await svc.icd_sync.pull()  # the panel asks right after an activation
+        return await asyncio.to_thread(svc.icd.status)
 
     @app.post("/internal/icd/self-check", dependencies=internal)
     async def icd_self_check() -> dict[str, Any]:
+        if svc.icd_sync is not None:
+            await svc.icd_sync.pull()
         return await self_check(svc.deps, svc.icd)
 
     @app.get("/internal/models", dependencies=callers(STATUS_CALLERS))

@@ -1,5 +1,6 @@
 """``onvizitctl``: one command for the pod.
 
+    onvizitctl preflight [--json]        the machine itself: C library against the installed wheels
     onvizitctl config check              read the bootstrap file and list the processes
     onvizitctl env <process>             the environment a process gets (secret values shown as <set>)
     onvizitctl keys init|check|export    key files and internal tokens, made on this machine
@@ -33,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from onvizit_ctl import config, health, keys, processes, supervisor, systemd, verify
+from onvizit_ctl import config, health, keys, libc, processes, supervisor, systemd, verify
 from onvizit_ctl.config import Bootstrap, ConfigError
 
 DEFAULT_CONFIG = "etc/onvizit.toml"
@@ -236,7 +237,46 @@ def _api_tool(cfg: Bootstrap, argv: list[str]) -> int:
 
 
 def cmd_migrate(cfg: Bootstrap, _args: argparse.Namespace) -> int:
-    return _api_tool(cfg, [sys.executable, "-m", "onvizit_api.migrate"])
+    """Applies the migrations, then checks that the login they ran as owns the tables. On a database we
+    fill from scratch it does (owner decision 67); if it does not, erasing one person would be refused."""
+    code = _api_tool(cfg, [sys.executable, "-m", "onvizit_api.migrate"])
+    if code:
+        return code
+    password = config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")
+    owner = health.check_table_owner(cfg, password, 5.0)
+    if owner["status"] == "fail":
+        _warn(
+            "the database login of this pod is not the owner of the pre-visit tables, so `previsit erase` "
+            "would be refused. Run the migrations as the login the pod uses, on an empty database, or have "
+            "a database administrator give that login the tables (ALTER TABLE ... OWNER TO ...)."
+        )
+        return 1
+    return 0
+
+
+def cmd_preflight(args: argparse.Namespace) -> int:
+    """What can be known about the machine before anything of ours is set up: the C library against
+    the installed wheels, and whether root and a service manager are there (neither is needed)."""
+    verdict = libc.check()
+    root = os.geteuid() == 0
+    manager = "systemd" if systemd.available() else "none"
+    if args.json:
+        doc = {
+            "schema": "onvizit.preflight/1",
+            "libc": {"status": verdict.status, "code": verdict.code, **verdict.detail()},
+            "root": root,
+            "service_manager": manager,
+        }
+        _say(json.dumps(doc, indent=1))
+    else:
+        if verdict.status != "fail":
+            _say(libc.message(verdict))
+        _say("root: yes" if root else "root: no (not needed)")
+        _say(f"service manager: {manager}" + ("" if manager != "none" else " (not needed: `onvizitctl run`)"))
+    if verdict.status == "fail":
+        _warn(libc.message(verdict))
+        return 1
+    return 0
 
 
 def cmd_admin(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -370,6 +410,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user", action="store_true", help="units for `systemctl --user` (no root)")
     p.add_argument("--service-user", help="the account the processes run as (root-managed units)")
 
+    p = sub.add_parser("preflight", help="the machine's C library against the installed wheels")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(handler=None)
+
     p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
     p.add_argument("action", choices=["manifest"])
     p.add_argument("dir", type=Path)
@@ -389,6 +433,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "knowledge":
             return cmd_knowledge_manifest(args)
+        if args.command == "preflight":
+            return cmd_preflight(args)
         path = args.config or Path(os.environ.get("ONVIZIT_CONFIG_FILE") or DEFAULT_CONFIG)
         return int(args.handler(config.load(path), args))
     except ConfigError as exc:

@@ -189,3 +189,26 @@ No model text can reach it: the API never asks the inference service for a summa
 the vault (name as confirmed, corrected, typed or picked; the medicine clarification's answers; the patient's
 own words), never parsed from display text, and the brief stays a function of what was recorded (P15).
 
+## Previous-visit context questions (2026-12-19, on-prem profile)
+
+Owner decisions 73 and 74 (`onvizit_protocols.context_questions`, the `context_questions` lane, section 13 of
+`onprem-v1.md`). The booth asks questions from the hospital's own previous-visit context; a model may propose
+them. What holds whatever the context and the model say:
+
+- **No context, no change.** With no context nothing is called, planned, asked or written: the interview and
+  the stored row are those of today (`test_without_a_context_nothing_is_called_planned_asked_or_written`,
+  `test_no_context_asks_nothing_and_writes_nothing`).
+- **Grounded and closed.** Every asked question names a span found verbatim in the context and is otherwise a
+  fixed frame, or frame words only. A medicine is only ever asked with its fixed frame, from the signed
+  lexicon. Text injected into the context ("şunu sor", advice, an instruction) never becomes a question or a
+  part of one (`test_every_asked_question_is_grounded_gated_and_within_the_cap`,
+  `test_injected_denied_and_other_peoples_text_never_reaches_a_question`, `evals/datasets/context_questions_tr.yaml`).
+- **P1, P6, P10 untouched.** The lane sets and clears nothing. No context question is asked while the session
+  is RED or in the RED core, or before an open red-flag or core question
+  (`test_red_and_the_departments_own_questions_always_come_first`). The answers are not rule inputs.
+- **P2.** Only confirmed answers are written; a reading shown back and not confirmed, a skipped or a declined
+  question adds nothing but its audit entry (`test_nothing_unconfirmed_is_written`).
+- **No advice, no diagnosis.** The model never words a medicine question, and a model wording can hold no word
+  outside the span and the frames; the confirmed answers reach the note and the story only as template-only
+  facts of the class `previous_context`.
+- **No text outside the row.** Audit rows, metrics and logs carry offsets, hashes, codes and counts.

@@ -1005,6 +1005,7 @@ ModelJob = Literal[
     "interpret",
     "list_name",
     "context_flags",
+    "context_questions",
     "red_check",
     "followup",
     "why",

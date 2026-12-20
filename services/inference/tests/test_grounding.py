@@ -477,3 +477,25 @@ def test_the_reviewers_text_is_not_kept_as_model_sentences() -> None:
     assert out.rejected.get("polarity") == 1
     texts = [s["text"] for s in out.sentences]
     assert "Ateş: Evet." in texts and "Ailede kalp hastalığı: Evet." in texts
+
+
+def test_the_closed_word_lists_are_the_ones_the_clinician_role_approved() -> None:
+    """Approved on 2026-12-19 (docs/review/onprem-signoff-2026-12-19.md): the who-and-when label words, the
+    suffixes that change what a word means, and "tek" ~ "bir". A change here is a new approval: update
+    the record and this digest together."""
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from onvizit_inference.lanes import grounding
+
+    lists = {
+        "derived_suffixes": grounding._DERIVED.pattern,
+        "same_word": {word: list(same) for word, same in grounding._SAME_WORD.items()},
+        "who_when": list(grounding._WHO_WHEN),
+    }
+    text = json.dumps(lists, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    assert digest == "8e8533f2959cb5e6505add7d23aa3efa7d2f81a7fed4fe86aad8a529cd5a5df4"
+    record = Path(__file__).resolve().parents[3] / "docs" / "review" / "onprem-signoff-2026-12-19.md"
+    assert digest in record.read_text(encoding="utf-8")

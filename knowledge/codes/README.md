@@ -1,56 +1,70 @@
 # ICD-10 and ICD-11 code tables (`knowledge/codes`)
 
-The suggestion lane (`services/inference`, `POST /internal/icd`) only ever stores a code that is in these
-tables, under the title the table gives. The directory is read by
+The suggestion lane (`services/inference`, `POST /internal/icd`) only ever stores a code that is in its
+tables, under the title the table gives. A table directory is read by
 `onvizit_protocols.icd_tables.load`, which refuses a file whose sha256 differs from `MANIFEST.json`.
 
-## What is here now: a synthetic fixture, not a licensed edition
+## What is here
 
-`icd10.tsv`, `icd11.tsv` and `map_10_11.tsv` hold a few dozen rows written for the tests and the eval set
-(`evals/datasets/icd_tr.yaml`). `MANIFEST.json` marks them `"synthetic": true`. The codes and titles are
-illustrative and are **not** checked against any edition. A service refuses to make suggestions from tables
-marked synthetic (`ONVIZIT_ICD_ALLOW_SYNTHETIC=true` lifts that for development only), and
-`GET /internal/icd/status` never reports `can_enable: true` for them, so they cannot reach a doctor.
+| Path | What it is |
+| --- | --- |
+| `who-icd11-mms-2026-01/` | The WHO ICD-11 list with Turkish titles (18,375 stem codes, each with its URI), its source record, notice and licence copy. **The built-in table set of the product**: on a fresh install the suggestion lane runs on it alone (ICD-11 only). |
+| `side/` | This project's list of ICD-10 categories that ask for a side; tier A is applied to an imported ICD-10 list under the review named in `side/NOTICE.md`. |
+| `icd10.tsv`, `icd11.tsv`, `map_10_11.tsv`, `icd11_uri.tsv`, `MANIFEST.json` | A synthetic fixture of a few dozen rows for the tests and the eval set (`evals/datasets/icd_tr.yaml`), marked `"synthetic": true`. Its codes, titles and URIs are made up and are **not** checked against any edition. A service refuses to make suggestions from tables marked synthetic (`ONVIZIT_ICD_ALLOW_SYNTHETIC=true` lifts that for development only), and its status never reports `can_enable: true` for them. |
+| `MANIFEST.template.json` | Every field of a built directory's manifest. |
+| `SOURCES.md` | Which file comes from where and under which terms. |
 
-## What the owner must supply
+Never committed here: an ICD-10 list with Turkish titles and the WHO ICD-10 to ICD-11 map. Their licences do
+not allow it (`SOURCES.md`); each installation imports its own.
 
-1. **The ICD-10 list the hospital system accepts**: the edition its diagnosis field validates against, with
-   Turkish titles. One row per code, categories (`R07`) and subcategories (`R07.4`) alike.
-2. **The ICD-11 list** (MMS linearisation, one named release) with stem codes, and Turkish titles where an
-   official translation exists (English titles are used where there is none).
-3. **The ICD-10 to ICD-11 map** of the same two editions, if the publisher has one. Without it every
-   suggestion carries one code and `mapped: false`.
-4. **Which codes need a side** (Sağ / Sol / Bilateral) in the examination form, as a `needs_side` column
-   or a separate list of codes. Without it no code asks for a side.
-5. **The right to ship these files in the bundle**: a written statement of the licence, and the text for the
-   manifest's `source` field (who supplied the lists, when, under which licence).
-6. **The medical officer's approval of the editions**, recorded with the bundle.
+## How the tables reach the service
 
-The lists may be CSV or TSV with a header; any column names (they are mapped on the command line).
+**From the admin panel** (the way an installation works; operator guide `docs/ops/icd-import.md`, API in
+`docs/contracts/onprem-v1.md` section 11.1). A platform operator uploads the ICD-10 list, the ICD-11 list or
+the map, each with a source statement (publisher, release, licence or permission, and the unit that supplied
+it), or has the WHO map fetched with its pinned sha256. Each upload is checked and converted by
+`onvizit_protocols.icd_import` and becomes a new version, which is not in use until it is activated. The
+versions are kept in PostgreSQL; the inference service fetches the active one and loads it with no restart.
+Until an ICD-10 list is imported, every suggestion carries one ICD-11 code and `mapped: false`.
 
-## Building the tables
+**From the command line** (development, evals, a look at what a source gives). The same importer:
+`scripts/fetch_icd_sources.py tables` builds a directory from published source files (see `SOURCES.md`), and
+from lists that are already one row per code:
 
 ```
 uv run python scripts/build_icd_tables.py \
     --icd10 <icd10 list> --columns10 code=<their code column>,title_tr=<their title column> \
     --icd11 <icd11 list> --columns11 code=<...>,title_en=<...> \
-    --map <map list> \
+    --map <map list> --attach <icd11_uri.tsv: code and WHO URI of every ICD-11 code> \
     --edition10 "<edition>" --edition11 "<release>" --source "<who, when, licence>" \
     --out <table directory>
 uv run python scripts/build_icd_tables.py --check <table directory>
 ```
 
-The script derives what a list leaves out (parent, leaf, chapter), writes the three tables and the manifest,
-and loads the result as the service will. It prints counts and hashes, never a title. The licensed tables are
-not committed to this repository unless the licence allows it: they travel in the bundle, and the service is
-pointed at them with `ONVIZIT_ICD_TABLES_DIR`. Tables put in place while the service runs are picked up
-without a restart.
+A service started with `ONVIZIT_ICD_TABLES_DIR` uses that directory and does not fetch from the panel.
+Both scripts print counts and hashes, never a title.
+
+## What the owner supplies
+
+1. **The ICD-10 list the hospital system accepts**: the edition its diagnosis field validates against, with
+   Turkish titles. One row per code, categories (`R07`) and subcategories (`R07.4`) alike. Any column names.
+2. **The right to use it**: the licence or the written permission, entered in the source statement of the
+   upload.
+3. Optional: **another ICD-11 release** than the built-in one, and **a map** other than WHO's.
+
+Approved by the owner on 2026-12-19 in the clinician and pharmacist roles
+(`docs/review/icd-signoff-2026-12-19.md`): the two ICD editions, the four instruction files of the lane, the
+fixed scope rule, the expected codes of the eval set and the draft side list.
 
 ## Format
 
-`MANIFEST.json`: `format` (1), `synthetic`, and per file its name, sha256 and row count; for the two code
-tables also `edition`, `source` and `symptom_chapters` (the sign and symptom chapters: `18` of ICD-10, `21`
-of ICD-11).
+`MANIFEST.json`: `format` (1), `synthetic`, and per file its name, sha256 and row count; for the code tables
+also `edition`, `source` and `symptom_chapters` (the sign and symptom chapters: `18` of ICD-10, `21` of
+ICD-11). `tables.icd11` is always there; `tables.icd10` and `tables.map_10_11` are optional (a map needs the
+ICD-10 table). `attachments` pins files that travel with the tables: `icd11_uri.tsv` (code and WHO URI of
+every ICD-11 code; tables that are not test data do not load without it), the notice and the licence copy,
+and, in a directory written by the importer, `map_pairs.tsv` (every link of the map source) and `PARTS.json`
+(what each part came from), from which a part can be replaced and the directory built again.
 
 `icd10.tsv`, `icd11.tsv` (UTF-8, tab-separated, one header line):
 
@@ -63,16 +77,18 @@ of ICD-11).
 | `chapter` | chapter number; decides whether a code is a sign or symptom code |
 | `needs_side` | `1` when the examination form wants a side with the code |
 
-`map_10_11.tsv`: `icd10`, `icd11`; one link per row.
+`map_10_11.tsv`: `icd10`, `icd11`; one link per row. `icd11_uri.tsv`: `code`, `uri`.
 
 ## Switching the lane on
 
-1. Build the tables and set `ONVIZIT_ICD_TABLES_DIR`.
-2. `POST /internal/icd/self-check` runs one council on a made-up case against the tables and the model.
-3. `GET /internal/icd/status` shows the table state, editions, row counts and the self-check; `can_enable`
-   is true only with licensed tables and a passed self-check.
-4. Run the eval set against the pod's model (`onvizit_evals.icd.run_live`); every stored code must be in the
-   tables and no forbidden code may be stored. The expected codes of `evals/datasets/icd_tr.yaml` are the
-   fixture's and have to be reviewed against the licensed edition first.
-5. Only then set `icd.enabled`. The scope (sign and symptom codes plus conditions the patient stated) is
-   fixed in code; widening it is a signed revision, not a setting.
+1. The active version is the one wanted (admin panel › ICD tabloları).
+2. Run the self-check from the page: one council on a made-up case against the active tables and the model.
+3. When it has passed, switch the suggestions on from the same page. The server refuses the switch unless the
+   inference service has the active tables loaded and their self-check passed, and switches it off again
+   when another version is activated.
+4. Before the suggestions are shown to doctors, run the eval set against the pod's model
+   (`onvizit_evals.icd.run_live`): every stored code must be in the tables and no forbidden code may be stored.
+
+The scope (sign and symptom codes plus conditions the patient stated) is fixed in code; widening it is a
+signed revision, not a setting. Every ICD-11 code is stored and sent with its title and its WHO URI, and the
+WHO citation and licence link are shown where ICD-11 content is shown.

@@ -13,6 +13,10 @@ egress:
     components: [services/inference]
     purpose: Managed GPU lifecycle (launch/terminate) for the self-hosted LLM.
     data: Instance metadata only.
+  - host: icdcdn.who.int
+    components: [packages/protocols]
+    purpose: Download of the WHO ICD-11 release files (Turkish list, ICD-10 to ICD-11 map) with a pinned sha256, only when an administrator asks for it from the panel or the command line (on-prem).
+    data: None sent. Public classification files received.
 
 # Endpoints configured at deploy time, never hard-coded (the checker rejects literal hosts for them).
 configured:
@@ -64,3 +68,9 @@ identifiers:
     reason: JSON Schema dialect identifier ($schema) in generated schemas; never fetched.
   - host: onvizit.invalid
     reason: Reserved-TLD identifier ($id) of the generated pre-visit content schema; never fetched.
+  - host: id.who.int
+    reason: WHO ICD-11 entity URIs stored with each code (licence condition); never fetched.
+  - host: icd.who.int
+    reason: WHO ICD-11 citation and licence link shown with ICD-11 content; never fetched by the services.
+  - host: schemas.openxmlformats.org
+    reason: Spreadsheet XML namespace used when reading an uploaded workbook; never fetched.

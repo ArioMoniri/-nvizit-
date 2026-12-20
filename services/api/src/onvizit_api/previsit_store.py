@@ -42,7 +42,14 @@ from onvizit_api import audit
 from onvizit_api import tc as tc_number
 from onvizit_api.canonical import canonical_json, iso, sha256_hex, utcnow
 from onvizit_api.chain import ChainReport, lock_chain
-from onvizit_api.models import Event, LookupTicket, PrevisitRecord, PrevisitRevision, ResearchRecord
+from onvizit_api.models import (
+    ContextQuestion,
+    Event,
+    LookupTicket,
+    PrevisitRecord,
+    PrevisitRevision,
+    ResearchRecord,
+)
 from onvizit_api.storage import SIDECAR_SUFFIX, ObjectStorage
 from onvizit_api.tc import InvalidTc
 
@@ -814,6 +821,8 @@ async def _erase_rows(
                     )
                 )
             ).rowcount
+            # The context questions of the row hold words of the context and the patient's answers.
+            await db.execute(delete(ContextQuestion).where(ContextQuestion.previsit_id == row.id))
             row.tc = ERASED_TC
             row.appointment_id = f"{ERASED_PREFIX}{row.id}"
             row.identifiers = {}

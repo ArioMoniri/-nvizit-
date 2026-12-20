@@ -71,6 +71,18 @@
     },
     "interruptible": {
       "type": "boolean"
+    },
+    "speaker": {
+      "enum": [
+        "host",
+        "colleague"
+      ]
+    },
+    "origin": {
+      "enum": [
+        "previous_context",
+        "settings"
+      ]
     }
   },
   "required": [

@@ -76,6 +76,9 @@ lower-case letters, digits, dot, dash and underscore, 3 to 64 characters.
 `--database-url`). It only writes to the database. A password or token is printed once on standard output and
 is stored only as a hash, so run it in a terminal that is not being recorded.
 
+The steps as the operator sees them in the panel (first sign-in, adding an admin, recovery) are in
+`docs/ops/admin-sign-in.md`; the routes are in `docs/contracts/onprem-v1.md`, section 12.
+
 ### 1. First admin (installer, once)
 
 ```sh
@@ -99,6 +102,9 @@ If the steps are left half-way nothing is changed; start again with the same one
 onvizit-admin create-admin --username denetci-1 --role auditor   # roles: platform_operator (default), auditor
 onvizit-admin reset-admin --username yonetici-1                  # new one-time password, code secret dropped
 ```
+
+The same can be done in the panel by a platform operator (Hesaplar: add, reset, close, reopen, roles, end
+sessions); the command line is for when nobody can sign in.
 
 `reset-admin` ends every open session of the account and clears a lock. Each command writes one row to the
 admin audit stream (actor realm `local-cli`, the account's id, no username).
@@ -137,3 +143,11 @@ onvizit-admin device-revoke --id <device id>
 Enrol the kiosk by posting the token once to `POST /api/v1/booth/device/enrol` from the kiosk browser (it
 keeps it as a cookie), then switch the setting on. An unenrolled browser then gets `401 device_not_enrolled`
 on every booth route.
+
+## ICD code tables
+
+A fresh install runs the ICD suggestion lane on the built-in WHO ICD-11 list alone, with the suggestions
+off. Importing the hospital's ICD-10 list, another ICD-11 release and the ICD-10 to ICD-11 map, activating a
+version, rolling back and switching the suggestions on are all done from the admin panel, page "ICD
+tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
+restarted. The versions are in PostgreSQL, so the database backup carries them.
