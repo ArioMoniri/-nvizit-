@@ -170,7 +170,11 @@ class HiggsfieldLipSync:
         if names[0] == names[1]:
             raise GeneratorError("unreachable")  # the panel refuses this; never send one input twice
         mode = self._setting("media.video.cloud_sync_mode")
-        return {names[0]: video_url, names[1]: audio_url, "sync_mode": mode if mode in SYNC_MODES else "bounce"}
+        return {
+            names[0]: video_url,
+            names[1]: audio_url,
+            "sync_mode": mode if mode in SYNC_MODES else "bounce",
+        }
 
     @property
     def has_key(self) -> bool:
@@ -288,7 +292,7 @@ class HiggsfieldLipSync:
         )
 
     async def health(self) -> tuple[bool, str | None]:
-        """"Bağlantıyı dene": a status read of a request id that does not exist. Refused key →
+        """ "Bağlantıyı dene": a status read of a request id that does not exist. Refused key →
         ``unauthorized``; any other answer → reached with an accepted key, then ``model_unknown`` while the
         model path is not set. Nothing is submitted, generated or spent."""
         if not self.has_key:

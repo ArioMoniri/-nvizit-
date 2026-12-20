@@ -384,5 +384,9 @@ def test_the_cloud_video_inputs_are_live_settings_with_two_different_names():
         ("media.video.cloud_audio_input", "video_url"),  # the video input's name: one input sent twice
     ):
         assert _refused(key, value) == "out_of_bounds", (key, value)
-    for key in ("media.video.cloud_video_input", "media.video.cloud_audio_input", "media.video.cloud_sync_mode"):
+    for key in (
+        "media.video.cloud_video_input",
+        "media.video.cloud_audio_input",
+        "media.video.cloud_sync_mode",
+    ):
         assert reg.REGISTRY[key].applied_by == reg.INFERENCE and reg.REGISTRY[key].takes_effect == reg.LIVE
