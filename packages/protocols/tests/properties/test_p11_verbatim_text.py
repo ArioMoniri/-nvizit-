@@ -9,13 +9,29 @@ from properties.machine import REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
 
+def _lower_first_tr(label: str) -> str:
+    """The signed label as the absent check puts it mid-sentence: its first letter in Turkish lower case."""
+    first = {"I": "ı", "İ": "i"}.get(label[:1], label[:1].lower())
+    return first + label[1:]
+
+
 class P11Machine(SessionMachine):
     @invariant()
     def shown_text_is_pack_text(self) -> None:
         q = self.state.question
         if q is not None:
             item = self.p.items[q["item_id"]]
-            expected = self.p.clarify[item.id] if q["clarified"] else item.text_tr
+            if q["clarified"]:
+                # Pack revision 15 (sign-off item 15): after "Anlamadım" the signed plain-language wording
+                # comes first when the item has one, then the clarify template; nothing else.
+                rephrasings = [t for t in (item.text_simple_tr, self.p.clarify.get(item.id)) if t]
+                assert q["text_tr"] in rephrasings
+                expected = q["text_tr"]
+            elif self.state.informant == "proxy" and item.text_proxy_tr is not None:
+                # Pack revision 20 (sign-off item 7): a relative types; the signed third-person wording.
+                expected = item.text_proxy_tr
+            else:
+                expected = item.text_tr
             assert q["text_tr"] == expected
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(expected))
             assert q["help_tr"] == item.help_tr
@@ -26,9 +42,18 @@ class P11Machine(SessionMachine):
             told = q.get("told")
             if q.get("confirm_tr") is not None:
                 assert told is not None and not q["clarified"]
-                assert (
-                    q["confirm_tr"] == f"Anlattığınıza göre: {item.label_tr}: {told['value_tr']}. Doğru mu?"
-                )
+                if item.kind == "yes_no" and told["value"] == "no":
+                    # Pack revision 22 (sign-off item SC8): a told "no" on an item that is no red flag.
+                    assert not item.red_flag
+                    assert (
+                        q["confirm_tr"]
+                        == f"Anlattığınıza göre {_lower_first_tr(item.label_tr)} yok, doğru mu?"
+                    )
+                else:
+                    assert (
+                        q["confirm_tr"]
+                        == f"Anlattığınıza göre: {item.label_tr}: {told['value_tr']}. Doğru mu?"
+                    )
         red = self.state.red
         if red is not None:
             assert red["text_tr"] == self.p.red_scripts[red["script_id"]]
