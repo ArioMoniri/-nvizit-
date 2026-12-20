@@ -351,6 +351,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **ICD suggestions that never reached the pre-visit row.** The suggestions job was started when the
+  checkpoint's savepoint was released, not when the request committed: SQLAlchemy fires `after_commit` for a
+  released savepoint too. On a busy server the job could read the session's log before the commit, find the
+  interview unfinished and drop the suggestions, so the row kept the "unavailable" ICD block. The job now
+  starts only on the outermost commit (and a savepoint rollback no longer counts as the transaction's end).
+
 - **The square around the round voice control (RB-31).** Round booth controls (microphone, record confirm and
   cancel, "+", number stepper, newest-message button, the orb's stop button) draw their keyboard focus ring as
   a `box-shadow`, which follows the radius on every engine; an `outline` is a rectangle on older WebKit and
