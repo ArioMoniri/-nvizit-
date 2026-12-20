@@ -3,7 +3,8 @@
  * The connection pages of the on-prem admin panel (RB-38):
  * - `SecretsCard` and `ProbeCard` on the Settings page: write-only keys (`/admin/v1/secrets`) and the
  *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
- * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`);
+ * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`)
+ *   and `ModelEvalCard` ("Model değerlendirmesi"): the last `onvizitctl eval` run of each lane (`/admin/v1/eval-runs`);
  * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
  * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
@@ -355,8 +356,90 @@ export function ConnectionsScreen() {
             </div>
           </Card>
         ) : null}
+        <ModelEvalCard />
       </div>
     </>
+  );
+}
+
+// --- model evaluation (RB-40) --------------------------------------------------------------------------------
+
+type EvalMetric = { metric: string; value: number | null; op: "min" | "max"; bound: number; passed: boolean };
+type EvalRun = {
+  lane: string;
+  passed: boolean;
+  ran_at: string;
+  metrics: EvalMetric[];
+  telemetry: { cases?: number; errors?: number; latency_p95_ms?: number; duration_ms?: number };
+};
+type EvalRuns = { lanes: string[]; runs: EvalRun[] };
+
+const LANE_TR: Record<string, string> = { extraction: "Bilgi çıkarma", interpret: "Cevap yorumlama", side_reply: "Yan soru cevabı", followup: "Ek soru" };
+const num = (v: number | null | undefined) => (v === null || v === undefined ? "—" : fmtNumber(v, { digits: 2 }));
+const count = (v: number | undefined) => (v === undefined ? "—" : fmtNumber(v));
+const bound = (m: EvalMetric) => `${m.op === "min" ? "≥" : "≤"} ${num(m.bound)}`;
+
+/** Read-only: the last `onvizitctl eval --lane` run of each model lane against `evals/thresholds.yaml`. */
+export function ModelEvalCard() {
+  const [load, reload] = useAdmin<EvalRuns>("/eval-runs");
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="model-eval-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="model-eval-h">
+          Model değerlendirmesi
+        </h2>
+        <Button variant="quiet" onClick={reload}>
+          Yenile
+        </Button>
+      </div>
+      <p className="ops-lead">Her model görevinin değerlendirme setiyle son çalıştırması ve eşikleri. Eşiğin altında kalan görev kapalı kalır; kabin imzalı şablon ve sorularla devam eder. Sunucuda `onvizitctl eval --lane all` ile çalıştırılır.</p>
+      {load.status === "loading" ? <Skeleton variant="card" label="Değerlendirme yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+      {load.status === "ready" && load.data.runs.length === 0 ? <p>Henüz çalıştırılmadı.</p> : null}
+      {load.status === "ready" && load.data.runs.length > 0 ? (
+        <div className="ops-table-wrap">
+          <table className="ops-table">
+            <caption className="ops-sr">Model değerlendirmesi</caption>
+            <thead>
+              <tr>
+                <th scope="col">Görev</th>
+                <th scope="col">Sonuç</th>
+                <th scope="col">Ölçüler (değer / eşik)</th>
+                <th scope="col">Örnek / hata</th>
+                <th scope="col">p95</th>
+                <th scope="col">Süre</th>
+                <th scope="col">Çalıştırma</th>
+              </tr>
+            </thead>
+            <tbody>
+              {load.data.runs.map((r) => (
+                <tr key={r.lane}>
+                  <th scope="row">{LANE_TR[r.lane] ?? r.lane}</th>
+                  <td>
+                    <StatusBadge status={r.passed ? "ok" : "alarm"} label={r.passed ? "Geçti" : "Eşik altında"} size="sm" />
+                  </td>
+                  <td>
+                    <ul className="onp-calls" aria-label={`${LANE_TR[r.lane] ?? r.lane}: ölçüler`}>
+                      {r.metrics.map((m) => (
+                        <li key={m.metric}>
+                          {m.passed ? "✓" : "✗"} {m.metric}: {num(m.value)} ({bound(m)})
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                  <td>
+                    {count(r.telemetry.cases)} / {count(r.telemetry.errors)}
+                  </td>
+                  <td>{ms(r.telemetry.latency_p95_ms ?? null)}</td>
+                  <td>{ms(r.telemetry.duration_ms ?? null)}</td>
+                  <td>{fmtDateTime(r.ran_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
