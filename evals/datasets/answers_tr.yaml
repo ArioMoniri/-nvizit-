@@ -993,6 +993,26 @@ cases:
   - {id: r23r-21, department: ortopedi, item_id: fall_head_strike, layer: rules,
      text: "yok dusmedim ama duvara tosladim", tags: [regression, red_flag, premise, ascii],
      expected: {abstain: episodic}}
+  # --- sim review r24 (rules only): "bacaklarım şiş" (the adjective) is a checked yes; a "said before" reply is
+  # read from the words after the said-word when they name the item (R1); "ölçmedik" (not measured) to a fever
+  # question is never a "no" (S3).
+  - {id: r24r-01, department: kardiyoloji, item_id: leg_swelling, layer: rules, text: "bacaklarim sis iste",
+     tags: [regression, adjective, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r24r-02, department: kardiyoloji, item_id: leg_swelling, layer: rules,
+     text: "onu dedim ya basta. bacaklarim sis iste", tags: [regression, said_before, ascii],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r24r-03, department: kardiyoloji, item_id: leg_swelling, layer: rules, text: "bacaklarım şiş değil",
+     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
+  - {id: r24r-04, department: kardiyoloji, item_id: leg_swelling, layer: rules, text: "onu dedim ya basta",
+     tags: [regression, said_before, ascii], expected: {abstain: said_before}}
+  - {id: r24r-05, department: dahiliye, item_id: fever_present, layer: rules, text: "atesi de var gibi olcmedik",
+     tags: [regression, not_measured, ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: r24r-06, department: dahiliye, item_id: fever_present, layer: rules, text: "ölçmedik",
+     tags: [regression, not_measured], expected: {values: [unknown], confidence: needs_check}}
+  - {id: r24r-07, department: uroloji, item_id: fever_present, layer: rules, text: "derece koymadık",
+     tags: [regression, not_measured], expected: {values: [unknown], confidence: needs_check}}
+  - {id: r24r-08, department: dahiliye, item_id: fever_present, layer: rules, text: "ateşi yok, ölçtük",
+     tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
   # --- pack revision 20 (sign-off items 1 and 8; rules only): the reply reader has the obstetric flags' own
   # cues (kadin_dogum table 0.1.3, owner choice A), and the verbal severity question reads its signed aliases.
   - {id: s20-01, department: kadin_dogum, item_id: preg_reduced_movements, layer: rules, text: "yok iyi hareket ediyor",

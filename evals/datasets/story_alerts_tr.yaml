@@ -479,3 +479,19 @@ cases:
 - {cue: suyu geldi, ascii: "esim hamile, suyu geldi", dialect: "esim hamile, suyu geldi bi anda", alerted: [preg_fluid_leak]}
 - {cue: suyu geliyo, ascii: "gelinim hamile, suyu geliyor", dialect: "gelinim hamile, suyu geliyo", alerted: [preg_fluid_leak]}
 - {cue: sulari geldi, ascii: "kizim hamile, sulari geldi", dialect: "kizim hamile, sulari geldi bi anda", alerted: [preg_fluid_leak]}
+# Sim review r24 (S1, S2): a red-flag cue said with a fear tail after it ("… çok korkuyorum") or a vocative to
+# the listener at the clause's edge ("kızım", "oğlum") still tells the flag (`tells`); a fear of what may come
+# tells nothing (`tells: false`). Pinned by evals/tests/test_story_alerts.py.
+told_with:
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim 34 haftalık. sabahtan beri bebek kıpırdamıyo çok korkuyorum", tells: true}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim 34 haftalik. sabahtan beri bebek kipirdamiyo cok korkuyorum", tells: true}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim. bebek kıpırdamıyo diye korkuyorum", tells: true}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim. bebek kıpırdamıyo çok endişeliyim", tells: true}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim. bebek kıpırdamıyo panik oldum", tells: true}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim. bebek kıpırdamazsa diye korkuyorum", tells: false}
+- {department: kadin_dogum, item: preg_reduced_movements, text: "hamileyim. bebeğim çok hareketli ama düşük olmasından korkuyorum", tells: false}
+- {department: gogus_hastaliklari, item: breathless_at_rest, text: "nefes alamiyorum kizim", tells: true}
+- {department: gastroenteroloji, item: blood_vomit_stool, text: "kizim kakam kapkara cikiyo", tells: true}
+- {department: uroloji, item: urinary_retention, text: "idrar yapamiyorum kizim", tells: true}
+- {department: noroloji, item: sudden_speech_difficulty, text: "dilim dolasti kizim", tells: true}
+- {department: gogus_hastaliklari, item: breathless_at_rest, text: "kizim nefes alamiyo", tells: false}

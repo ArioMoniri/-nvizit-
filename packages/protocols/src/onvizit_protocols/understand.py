@@ -5343,7 +5343,9 @@ def understand(
             found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
             return replace(got, candidates=found)
         item = plain
-    return _r23(item, text, _understand_whole(item, text, answered, lexicon))
+    return _r24(
+        item, text, _r23(item, text, _understand_whole(item, text, answered, lexicon)), answered, lexicon
+    )
 
 
 def _understand_whole(
@@ -6116,6 +6118,130 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     if found == list(got.candidates) and abstain == got.abstain and not conflict:
         return got
     return replace(got, candidates=tuple(found), abstain=abstain, story_conflict=conflict)
+
+
+# --------------------------------------------------------------------------- sim review r24
+
+#: Sim review r24 R1: the swollen adjective ("bacaklarım şiş", "şişik", "şişmiş"), a nominal predicate.
+_SWOLLEN = frozenset({"sis", "sisik", "sismis", "siskin"})
+#: Words that may stand beside it in a plain answer ("evet şiş işte", "onu dedim ya başta").
+_SWOLLEN_PARTICLES = frozenset(
+    "evet he iste ya cok biraz baya bayagi epey hep de da tabi tabii valla ikisi ikiside iki oyle hala "
+    "simdi onu bunu basta zaten demin".split()
+)
+_SWOLLEN_DENY = frozenset({"degil", "degiller", "yok", "hayir", "hayr", "yoo", "mi", "mu", "misin", "musun"})
+#: Sim review r24 S3 (fever told with "not measured"): a measuring verb negated ("ölçmedik", "derece
+#: koymadık", "termometreyle bakmadık"): the fever was not measured, never denied. One pattern with the
+#: story reader (``narrative_fill.NOT_MEASURED``).
+_NOT_MEASURED = re.compile(r"^(?:olc|bak|koy)(?:tur|tir|dur|dir)?(?:[ae]m[ae]|m[aeiu])(?:d|y|z|m)\w*$")
+_PLAIN_NO = frozenset({"yok", "hayir", "hayr", "yoo", "yo", "degil", "no"})
+#: Sim review r24 S3: a measuring verb told ("ölçtük", "baktım", "ölçtürdük"): how the "no" beside it was
+#: known ("ateşi yok, ölçtük"), never other content.
+_MEASURED = re.compile(r"^(?:olc|bak)(?:tur|tir|dur|dir)?(?:t[iu]|d[iu])(?:k|m|n|n[iu]z)?$")
+
+
+def _swelling_pairs(item: ItemTerms) -> tuple[tuple[str, ...], ...]:
+    """The item's two-word swelling cues (``item_vocab.ITEM_SYNONYMS``: a limb with "şiş"), or ()."""
+    return tuple(e for e in ITEM_SYNONYMS.get(item.item_id, ()) if len(e) > 1 and "sis" in e)
+
+
+def _swollen_said(item: ItemTerms, text: str) -> bool:
+    """Sim review r24 R1: a clause of ``text`` says the item's swelling as an adjective ("bacaklarım şiş",
+    "şiş işte"): the adjective with the item's own limb words or plain particles only, never denied,
+    asked or someone else's."""
+    pairs = _swelling_pairs(item)
+    if item.kind != "yes_no" or not pairs:
+        return False
+    limbs = tuple(dict.fromkeys(stem for e in pairs for stem in e if stem != "sis"))
+    for clause in re.split(r"[.,;:!?\n]+", text):
+        words = [w for w in tokens(clause) if w != "?"]
+        if not any(w in _SWOLLEN for w in words) or has_kin(words):
+            continue
+        if any(w in _SWOLLEN_DENY or (tr_negative_verb(w) and w not in _SWOLLEN) for w in words):
+            continue
+        if all(w in _SWOLLEN or w in _SWOLLEN_PARTICLES or w.startswith(limbs) for w in words):
+            return True
+    return False
+
+
+_CIRCUMSTANCE_END = ("ken", "inca", "ince", "unca", "unce", "de", "da", "te", "ta")
+
+
+def _circumstance(text: str) -> bool:
+    """Sim review r24 R1: a word that tells when or where ("merdivende", "yürürken", "kalkınca")."""
+    return any(
+        len(w) > 3 and w not in _SWOLLEN_PARTICLES and w.endswith(_CIRCUMSTANCE_END)
+        for w in tokens(text)
+        if w != "?"
+    )
+
+
+def _fever_item(item: ItemTerms) -> bool:
+    """A yes/no item about a fever (its label names "ateş"; never the antipyretic given)."""
+    if item.kind != "yes_no":
+        return False
+    words = [w for label in item.labels for w in tokens(label)]
+    return any(w.startswith("ates") for w in words) and not any(w.startswith("dusur") for w in words)
+
+
+def _r24(
+    item: ItemTerms, text: str, got: Understanding, answered: Sequence[ItemTerms] = (), lexicon: Any = None
+) -> Understanding:
+    """The round-24 rules over the reading ``got`` of the earlier rounds (``test_r24_reader_replies``):
+
+    - R1: "bacaklarım şiş" (the adjective) to the leg-swelling question is a checked yes where nothing
+      was read; a "said before" reply ("onu dedim ya başta. bacaklarım şiş işte") is read from the words
+      left once the said-words are set aside, checked, when they answer (never a red flag's or a time
+      window's "no") and name the item; else it stays ``said_before`` (asked again with the signed
+      clarify text).
+    - S3: to a fever question, "ölçmedik" (not measured) is never a "no": alone it is a checked unknown;
+      beside a plain no ("ateşim yok ölçmedim ama") the no is checked; a told measuring verb beside a
+      no ("ateşi yok, ölçtük") is how it was known, a checked no."""
+    if got.intent is not None or got.corrects_item is not None or got.premise is not None:
+        return got
+    if got.abstain == "said_before" and not got.candidates:
+        rest = strip_said_words(text)
+        # As r10 M7: only words that name the item answer it ("merdivende oluyo dedim ya" stays), and
+        # never with a circumstance ("merdivende ağrıyor dedim ya": when, not whether; asked again).
+        named = _respelled_item_term(item, rest) or _swollen_said(item, rest)
+        if fold(rest) != fold(text) and named and not _circumstance(rest):
+            second = understand(item, rest, answered, lexicon)
+            if second.intent is None and second.corrects_item is None and second.premise is None:
+                window = time_window_question(item.question)
+                found = tuple(
+                    replace(u, quote=text.strip(), confidence="needs_check")
+                    for u in second.candidates
+                    if not (u.value == "no" and (item.red_flag or window))
+                )
+                if found and all(u.value != "unknown" for u in found):
+                    return Understanding(candidates=found, duration=second.duration or got.duration)
+        return got
+    if not got.candidates and got.abstain is None and _swollen_said(item, text):
+        return replace(got, candidates=(Understood("yes", text.strip(), "needs_check"),))
+    words = [w for w in tokens(text) if w != "?"]
+    if (
+        _fever_item(item)
+        and not got.candidates
+        and got.abstain == "episodic"
+        and any(map(_MEASURED.match, words))
+    ):
+        # "ateşi yok, ölçtük": the no is read without the measuring verb, checked.
+        second = understand(item, " ".join(w for w in words if not _MEASURED.match(w)), answered, lexicon)
+        if [u.value for u in second.candidates] == ["no"]:
+            return Understanding(
+                candidates=tuple(replace(u, confidence="needs_check") for u in second.candidates)
+            )
+    if _fever_item(item) and any(_NOT_MEASURED.match(w) for w in words):
+        values = [u.value for u in got.candidates]
+        if "no" in values:
+            plain = any(w in _PLAIN_NO or (tr_negative_verb(w) and not _NOT_MEASURED.match(w)) for w in words)
+            if plain:
+                found = tuple(replace(u, confidence="needs_check") for u in got.candidates)
+            else:
+                kept = [u for u in got.candidates if u.value != "no"]
+                found = tuple(kept) or (Understood("unknown", text.strip(), "needs_check"),)
+            return replace(got, candidates=found)
+    return got
 
 
 def _mirror_heads(item: ItemTerms) -> dict[str, tuple[str, ...]]:
