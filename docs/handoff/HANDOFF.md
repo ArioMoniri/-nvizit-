@@ -28,6 +28,10 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 - Voice clips (ElevenLabs, about 700): the cloud pod's clip store only. Export them into a media pack
   (`claude/auto-bundle`, README step 1) and keep that pack safe before the cloud pod is ever retired.
 
+- #223's API job died at about 3 h (runner shutdown: one process runs out of memory). An agent is splitting the API
+  job into parallel shards plus a coverage-combine job (`coverage_gates.sh api --shard K/N`, `--combine`); this
+  also cuts CI time.
+
 **Remaining, in order**
 1. Merge #223; deploy main to the cloud pod (`scripts/ops/pod-deploy.ssm.json`).
    Then combine `claude/auto-bundle`, `claude/last-features` (RB-22 follow prompts signed, decision 111; RB-40 eval
