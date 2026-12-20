@@ -66,7 +66,8 @@ def test_the_shipped_file_is_signed_by_role_and_active_for_every_adult_departmen
     codes = {d.code for d in shipped.departments()}
     # Pediatri keeps its signed parent and child openings (RB-47).
     assert set(active.prompts) == codes - {"pediatri"}
-    assert active.version == doc.approved_sha256
+    # Owner decision 111: the signed follow prompts are on, so their hash is part of the version.
+    assert active.version == f"{doc.approved_sha256}+{op.follow_sha256(_follow_doc())}"
     for code, prompt in active.prompts.items():
         assert len(prompt) <= op.MAX_PROMPT_LENGTH and prompt.count("?") == 1
         assert active.covers[code][0] == op.OPENING_ITEM
@@ -214,13 +215,16 @@ def _follow(registry: PackRegistry, log: Log) -> Any:
     return SessionEngine(registry).replay(log.events).narrative["follow_prompt"]
 
 
-def test_the_shipped_follow_prompts_are_an_unsigned_draft_and_switched_off(shipped: PackRegistry):
+def test_the_shipped_follow_prompts_are_signed_by_role_and_switched_on(shipped: PackRegistry):
+    """Owner decision 111 (2026-12-20): both follow prompts signed by role clinician, no name, and on."""
     raw = yaml.safe_load(FOLLOW_SHIPPED.read_text(encoding="utf-8"))
-    assert raw["approved"] is False and raw["follow"] == {"enabled": False} and "signoff" not in raw
-    assert shipped.open_prompts.follow == {}
-    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
-    assert _follow(shipped, log) is None
+    assert raw["approved"] is True and raw["follow"] == {"enabled": True}
+    assert raw["signoff"] == {"role": "clinician", "at": "2026-12-20", "decision": 111}
     doc = _follow_doc()
+    assert raw["approved_sha256"] == op.follow_sha256(doc)
+    assert shipped.open_prompts.follow != {}
+    log = _turn(_opening(), 1, [_fact("f1", op.OPENING_ITEM, "ağrı")])
+    assert _follow(shipped, log) is not None
     assert 1 <= len(doc.default) <= op.MAX_FOLLOW_PROMPTS
     # Owner decision 111: prompt 1 in the story, prompt 2 (background) after the red flags; en, ar, ru.
     assert [f.after_red_flags for f in doc.default] == [False, True]
@@ -317,7 +321,7 @@ def test_no_follow_prompt_before_the_first_turn_or_after_the_story_and_each_lang
     "follow",
     [
         _follow_signed(_follow_doc(), enabled=False),
-        _follow_doc(),
+        _follow_doc(approved=False, signoff=None, approved_sha256=None),
         _follow_signed(_follow_doc()).model_copy(update={"approved_sha256": "0" * 64}),
     ],
     ids=["switched-off", "unsigned", "words-changed"],

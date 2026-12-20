@@ -119,9 +119,13 @@ async def test_a_story_that_told_the_course_skips_prompt_one(followed_app, staff
         assert state["narrative"]["follow_prompt"] is None  # prompt 1 told; prompt 2 after the red flags
 
 
-async def test_the_shipped_draft_offers_no_follow_prompt(shipped_app, staff_headers, inference):
+async def test_the_shipped_signed_prompts_ask_prompt_1_when_the_story_leaves_it_untold(
+    shipped_app, staff_headers, inference
+):
+    """Owner decision 111: the shipped follow prompts are signed and on; prompt 1 follows a bare story."""
     async with client_for(shipped_app) as client:
         sid = await at_narrative(client, staff_headers, dept="dahiliye")
         inference.extract_facts = [fact("chief_complaint", "Halsizlik")]
         n = (await say(client, sid, text="Halsizlik.")).json()["narrative"]
-        assert n["open"] and n["follow_prompt"] is None
+        assert n["open"] and n["follow_prompt"] is not None
+        assert n["follow_prompt"]["text_tr"].startswith("Şikâyetiniz başladığından beri")

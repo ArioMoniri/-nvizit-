@@ -1,6 +1,6 @@
 # RB-22: up to two follow prompts after each department's open prompt (onvizit_protocols.open_prompts).
 #
-# DRAFT, NOT SIGNED and switched off (`follow.enabled: false`). Order (owner decision 111): the story, then
+# Signed by role clinician (owner decision 111, 2026-12-20) and switched on. Order (owner decision 111): the story, then
 # prompt 1 (course and onset) while it leaves its `covers` untold, then the complaint's red-flag questions,
 # then prompt 2 (`after_red_flags`): the story opens again for it once no red-flag question is due and it
 # leaves its `covers` untold; then the normal questions continue. `translations`: en, ar, ru. A follow prompt never covers the opening item, a red flag or an item a RED
@@ -11,8 +11,13 @@
 overlay_version: 1
 language: tr
 follow:
-  enabled: false
-approved: false
+  enabled: true
+approved: true
+signoff:
+  role: clinician
+  at: '2026-12-20'
+  decision: 111
+approved_sha256: 7c5d8fb0652c8d128f2272677419512fdbb2b0e4dfb7e584386eb96dbd6debf9
 default:
 - prompt_tr: Şikâyetiniz başladığından beri nasıl seyretti? Ne zaman başladığını ve ne kadar şiddetli olduğunu da anlatabilirsiniz.
   covers:
