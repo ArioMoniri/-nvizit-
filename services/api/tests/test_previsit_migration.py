@@ -215,6 +215,8 @@ def test_the_row_has_plain_readable_columns(raw_dsn):
         "red": "bool",
         "red_at": "timestamptz",
         "research_refs": "jsonb",
+        # Migration 0017 (owner decision 99): an acceptance test patient's row.
+        "is_test": "bool",
         "created_at": "timestamptz",
         "updated_at": "timestamptz",
         "written_on": "date",

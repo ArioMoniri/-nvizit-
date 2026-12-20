@@ -160,6 +160,7 @@ CREATE TABLE previsit_record (
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
   research_refs             jsonb,
+  is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   written_on                date,
@@ -198,6 +199,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
+| `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
@@ -292,7 +294,7 @@ Read today's rows for one department:
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
        content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
 FROM previsit_record
-WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled'
+WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
 ```
 
@@ -699,6 +701,23 @@ server; `not_configured`) and `appointments_last`, the outcome of the latest cal
 with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
+
+### 5.5 Acceptance test patients (owner decision 99)
+
+The admin panel's page "Test hastaları" (`/test-hastalari/`, `platform_operator` only) keeps the go-live test
+identities the owner creates at move time: `GET /admin/v1/acceptance-patients` lists them (the T.C. number as
+its last two digits, `tc_masked`), `POST` creates one (`label` `[a-z0-9-]`, up to 32; `tc`, which must pass the
+checksum; `first_name`, `last_name`, `department_code`, `department_name`, `doctor_name`; optional `sex` `F`/`M`,
+`age_years`, `appointment_time` `HH:MM`), `PUT /{id}` changes any of these and `DELETE /{id}` removes one. At
+most 50. `422 invalid_field` (with `ids.field`), `409 acceptance_patient_exists` for a label or number already
+kept. Every change is audited (`acceptance_patient.created|updated|deleted`, with the label and the field names,
+never the number); the number is never logged.
+
+The booth's lookup (section 5.3) answers such a number from this table, without calling the appointment
+service: one appointment on that day, id `TEST-<label>`, with `identifiers.extra.onvizit_test = true` (metric
+outcome `test`). The pre-visit row it leads to has `is_test = true`, and its session is never offered research.
+`onvizitctl acceptance` takes these identities from the database (`onvizit-admin acceptance identities`);
+`--identities FILE` still overrides them.
 
 ## 6 Model endpoint
 

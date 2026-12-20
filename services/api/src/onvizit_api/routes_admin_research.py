@@ -15,7 +15,7 @@ import io
 import json
 import uuid
 import zipfile
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Request, Response
 from onvizit_obs import SafeError
@@ -183,7 +183,7 @@ def _zip_path(row: ResearchRecord, key: str) -> str:
 
 
 @router.post("/download")
-async def research_download(request: Request, body: dict[str, Any] = Body(...)) -> Response:
+async def research_download(request: Request, body: Annotated[dict[str, Any], Body()]) -> Response:
     """One zip of the selected records' dated folders (audio, sentence texts, record files) and a
     ``manifest.json``; ``platform_operator`` only, audited with the research ids it carried."""
     who = await admin_principal(request, *READERS)

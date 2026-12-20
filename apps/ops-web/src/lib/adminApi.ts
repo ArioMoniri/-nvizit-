@@ -287,6 +287,24 @@ export type PrevisitStatus = "empty" | "in_progress" | "filled";
 export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
 export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
 /** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
+/** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
+export type TestPatient = {
+  id: string;
+  label: string;
+  tc_masked: string;
+  first_name: string;
+  last_name: string;
+  sex: "F" | "M" | null;
+  age_years: number | null;
+  department_code: string;
+  department_name: string;
+  doctor_name: string;
+  appointment_time: string | null;
+  appointment_id: string;
+  updated_at: string;
+};
+export type TestPatientInput = Partial<Omit<TestPatient, "id" | "tc_masked" | "appointment_id" | "updated_at">> & { tc?: string };
+
 /** `POST /research/download`: the records by id, or every record made between two days (both inclusive). */
 export type ResearchSelection = { research_ids: string[] } | { from: string; to: string };
 export type ResearchDetail = { research_id: string; created_at: string; language: string; delete_after: string | null; chunks: Array<{ n: number; text: string | null; audio: boolean }> };
@@ -415,6 +433,14 @@ export const adminApi = {
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
     /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
     download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
+  },
+
+  /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */
+  testPatients: {
+    list: (signal?: AbortSignal) => adminRequest<{ items: TestPatient[]; max: number }>("GET", "/acceptance-patients", { signal }),
+    create: (body: TestPatientInput) => adminRequest<TestPatient>("POST", "/acceptance-patients", { body }),
+    update: (patientId: string, body: TestPatientInput) => adminRequest<TestPatient>("PUT", `/acceptance-patients/${id(patientId)}`, { body }),
+    remove: (patientId: string) => adminRequest<void>("DELETE", `/acceptance-patients/${id(patientId)}`),
   },
 
   settings: {

@@ -200,6 +200,7 @@ def _summary(row: PrevisitRecord) -> dict[str, Any]:
         "tc_masked": "" if erased else mask_tc(row.tc),
         "initials": "" if erased else initials(row),
         "erased": erased,
+        "test": bool(row.is_test),
     }
 
 
@@ -240,7 +241,10 @@ async def list_rows(
     status: str | None = None,
     limit: int = PAGE_DEFAULT,
     offset: int = 0,
+    test: bool = False,
 ) -> dict[str, Any]:
+    """The rows matching the filters. Acceptance test patients' rows (``is_test``, owner decision 99) are
+    never mixed with real ones: listed and counted only with ``test``."""
     first, last = _day(date_from), _day(date_to)
     one_day = _day(day)
     if one_day is not None:
@@ -251,7 +255,7 @@ async def list_rows(
         raise bad_filter()
     if not 1 <= limit <= PAGE_MAX or not 0 <= offset <= 1_000_000:
         raise bad_filter()
-    where = []
+    where = [PrevisitRecord.is_test.is_(test)]
     if first:
         where.append(PrevisitRecord.visit_date >= first)
     if last:
@@ -275,7 +279,7 @@ async def list_rows(
     items = [_summary(r) for r in rows]
     known = await db.execute(
         select(PrevisitRecord.department_code, func.min(PrevisitRecord.department))
-        .where(PrevisitRecord.department_code.is_not(None))
+        .where(PrevisitRecord.department_code.is_not(None), PrevisitRecord.is_test.is_(test))
         .group_by(PrevisitRecord.department_code)
         .order_by(PrevisitRecord.department_code)
     )
@@ -285,6 +289,7 @@ async def list_rows(
         "department": department[:64] if department else None,
         "red": red,
         "status": status or None,
+        "test": test,
     }
     await _audit(db, who, "previsit.listed", "list", filters=filters, offset=offset, shown=len(items))
     return {

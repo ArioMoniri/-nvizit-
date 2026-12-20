@@ -6,6 +6,10 @@
 installer or an operator with shell access. It writes to the database only; a one-time password or a
 device token is printed once on standard output and is never logged or stored in the clear.
 
+``onvizit-admin acceptance identities``: the acceptance test patients of the admin panel (owner decision 99)
+as
+``{"<label>": {"tc": "..."}}`` on standard output, for ``onvizitctl acceptance`` only; never logged.
+
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
@@ -193,6 +197,17 @@ async def _previsit_check(engine: Any, session_id: uuid.UUID) -> tuple[int, list
     return (0 if ok else 1), [json.dumps({"status": row.status, "checks": found}, sort_keys=True)]
 
 
+async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]:
+    from onvizit_api import acceptance_patients
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db:
+            return await acceptance_patients.identities(db)
+    finally:
+        await engine.dispose()
+
+
 def admin_main(argv: list[str] | None = None) -> int:
     from onvizit_api import local_auth
     from onvizit_api.config import get_settings
@@ -228,10 +243,16 @@ def admin_main(argv: list[str] | None = None) -> int:
         "check", parents=[common], help="the admin panel's checks of the row one session wrote (JSON)"
     )
     p.add_argument("--session-id", required=True, type=uuid.UUID)
+    acceptance = sub.add_parser("acceptance", help="acceptance test patients (onvizitctl acceptance)")
+    asub = acceptance.add_subparsers(dest="acceptance_command", required=True)
+    asub.add_parser("identities", parents=[common], help="the test identities as JSON on standard output")
     args = parser.parse_args(argv)
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")
     url = args.database_url or get_settings().database_url
+    if args.command == "acceptance":
+        sys.stdout.write(json.dumps(asyncio.run(_acceptance_identities(url)), sort_keys=True) + "\n")
+        return 0
     if args.command == "previsit":
         code, lines = asyncio.run(_previsit(args, url))
         (sys.stderr if code == 2 else sys.stdout).write("\n".join(lines) + "\n")

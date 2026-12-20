@@ -416,9 +416,14 @@ class SessionEngine:
 
     def urgent_items(self, pack: CompiledPack) -> frozenset[str]:
         """Items a mention never defers: they are asked directly, first. Red flags (P6, P9), items a
-        RED rule reads (P10: pediatri's fever and age under 3 months) and items whose trigger opens
-        a red-flag question (so that question is not held back until the end check)."""
-        cached = self._urgent_cache.get(pack.hash)
+        RED rule reads (P10: pediatri's fever and age under 3 months), items whose trigger opens
+        a red-flag question (so that question is not held back until the end check) and the approved
+        RB-22 ask-direct list (``content/overlays/open_prompts_tr.yaml``)."""
+        direct = getattr(self.registry, "ask_direct", None)
+        # RB-22: the approved ask-direct list (pregnancy, allergies, a blood thinner) joins them.
+        extra = direct(pack.department_code) if callable(direct) else frozenset()
+        cache_key = f"{pack.hash}:{','.join(sorted(extra))}"
+        cached = self._urgent_cache.get(cache_key)
         if cached is not None:
             return cached
         urgent = {i for i, item in pack.items.items() if item.red_flag}
@@ -430,8 +435,8 @@ class SessionEngine:
             }
             if any(pack.items[i].red_flag for i in opened):
                 urgent |= _predicate_items(trigger.when)
-        result = frozenset(i for i in urgent if i in pack.items)
-        self._urgent_cache[pack.hash] = result
+        result = frozenset(i for i in urgent | extra if i in pack.items)
+        self._urgent_cache[cache_key] = result
         return result
 
     # ----------------------------------------------------------------- validation helpers

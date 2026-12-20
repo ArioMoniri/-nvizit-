@@ -13,7 +13,7 @@
     onvizitctl health [--json]           exit 0 unless a required check fails
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
-    onvizitctl acceptance --identities F the go-live check: health, both panels, a scripted interview per
+    onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
@@ -258,13 +258,17 @@ def cmd_selfcheck(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
     """RB-40: the pod's go-live check as one pass/fail table (see :mod:`onvizit_ctl.acceptance`)."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
     try:
-        identities = acceptance.load_identities(args.identities) if args.identities else {}
+        if args.identities:
+            identities = acceptance.load_identities(args.identities)
+        else:  # the admin panel's acceptance test patients (owner decision 99)
+            identities = acceptance.db_identities(argv_for, env)
     except (OSError, ValueError) as exc:
         _warn(f"acceptance: {exc}")
         return 2
-    env = _process_env(cfg, "api", config.read_secrets(cfg))
-    check = acceptance.api_row_check(lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a], env)
+    check = acceptance.api_row_check(argv_for, env)
     return acceptance.main_output(acceptance.run(cfg, identities, check))
 
 
@@ -444,7 +448,11 @@ def build_parser() -> argparse.ArgumentParser:
     add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
     add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
     p = add("acceptance", cmd_acceptance, "the go-live check: a pass/fail table")
-    p.add_argument("--identities", type=Path, help='JSON outside the bundle: {"<label>": {"tc": "..."}}')
+    p.add_argument(
+        "--identities",
+        type=Path,
+        help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
+    )
     add("migrate", cmd_migrate, "apply the database migrations")
 
     p = add("admin", cmd_admin, "local admin accounts")

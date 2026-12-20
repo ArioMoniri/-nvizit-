@@ -100,8 +100,11 @@ voices and videos included. Details, options and troubleshooting: `docs/ops/inst
    and keys; ElevenLabs and Higgsfield keys.
 8. **Forms and ICD lists:** upload each department's examination form (the panel builds its field map and its
    voice and video clips) and the ICD-10 / ICD-11 lists and their mapping.
-9. **Accept:** `sudo onvizitctl acceptance --identities <file outside the bundle>` prints a pass/fail table
-   (health, both panels, one scripted interview per department through the booth, each written row checked).
+9. **Accept:** in the admin panel's *Test hastaları* page, add the three test patients (one per department,
+   T.C. numbers with a valid checksum; each gets an appointment on the day it is looked up). Then
+   `sudo onvizitctl acceptance` prints a pass/fail table (health, both panels, one scripted interview per test
+   patient through the booth, each written row checked). Their rows are marked `is_test` and kept out of the
+   real records, the counts and research. `--identities <file outside the bundle>` still works instead.
    Open the booth link on each kiosk in Chrome (`docs/ops/install.md`, *Kiosk browser*).
 
 Upgrades use the same file (`install.sh` keeps the previous release for `--rollback`).

@@ -5,7 +5,8 @@ protocol number, date only. The withdrawal code (domain-separated keyed hash, :m
 is the only way back to it.
 In the cloud, raw intake audio never enters ``research/``; only voice-converted audio from
 services/inference does. The pod keeps the patient's original voice (owner decision 96: the owner holds the
-security and permissions there), in the booth's own format, and never calls a voice lane (:func:`research_voice`).
+security and permissions there), in the booth's own format, and never calls a voice lane
+(:func:`research_voice`).
 
 The row is created with the research answer (no objects yet) and filled by the background job, so the
 read-aloud passage, which the booth records after the answer, always finds its record by the code.

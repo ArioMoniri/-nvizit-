@@ -1,9 +1,10 @@
 """RB-37: the pod's research read-aloud of the patient's own story, one chunk per sentence.
 
 The booth records each sentence as 16 kHz mono WAV, holds the takes until the patient joins the research,
-then posts them with the withdrawal code. The api keeps each take in the patient's own voice (owner decision
-96: no voice disguise on the pod, no call to any voice lane) beside its sentence in a dated folder named by the random research id alone. Identities are generated at
-run time; no identity number is written here.
+then posts them with the withdrawal code. The api keeps each take in the patient's own voice (owner
+decision 96: no voice disguise on the pod, no call to any voice lane) beside its sentence in a dated folder
+named by the random research id alone. Identities are generated at run time; no identity number is written
+here.
 """
 
 from __future__ import annotations

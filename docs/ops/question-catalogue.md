@@ -92,7 +92,17 @@ shows only whether a key is set and a short fingerprint, never the key.
 API: upload the silent plate and the clip (converted to WAV), submit to the lip-sync model, poll, download, then
 drop the sound and hold the last frame 300 ms. The provider's public documentation does not name a lip-sync model
 yet: put the model path from the provider's console in `media.video.cloud_model`; while it is empty the cloud
-video provider stays off. One line costs about 18.48 credits; the quote dialog shows the total before anything
+video provider stays off.
+
+The lip-synced lines made so far (owner decisions 93 and 94) used Higgsfield's **`sync_so`** lip-sync with
+`sync_mode: bounce`, one silent speaking plate as `input_video` (the same plate for every line) and the approved
+clip as `input_audio`; it takes no text prompt. They were made through the provider's app tools, not its REST API.
+Owner decision 99 asks for the same model as the default. It stays off because the public REST reference (checked
+2026-12-20) documents only Genjutsu motion transfer and Soul V2: it gives no REST path for `sync_so`, and it does
+not say whether that model reads `sync_mode` or which names its video and audio inputs take (this adapter sends
+`video_url` and `audio_url`). Once the provider publishes the path, or it is read from the provider's console,
+write it into `media.video.cloud_model`. If the model needs `sync_mode: bounce` or other input names, the adapter
+must change first. One line costs about 18.48 credits; the quote dialog shows the total before anything
 is sent. The on-prem video endpoint speaks the small interface of `mascot/http_generator.py`.
 
 **Missing videos.** While any question line has no lip-synced video, every page shows "Videolar eksik: N satır".

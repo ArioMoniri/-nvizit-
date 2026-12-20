@@ -15,6 +15,7 @@ import { returnTarget, SignIn } from "@/onprem/SignIn";
 import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
+import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -364,7 +365,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "test-hastalari", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -826,6 +827,41 @@ describe("PodResearchScreen", () => {
     await waitFor(() => expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:x"));
     expect(calls.filter((c) => c.key.includes("/chunks/")).map((c) => c.key)).toEqual([`GET /research/${RID}/chunks/1`]);
     expect(created).toHaveLength(1);
+  });
+});
+
+describe("TestPatientsScreen", () => {
+  const P = { id: "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0c", label: "kabul-1", tc_masked: "*********46", first_name: "Test", last_name: "Hasta", sex: "F", age_years: 44, department_code: "dahiliye", department_name: "Dahiliye", doctor_name: "Test Hekim", appointment_time: "10:30", appointment_id: "TEST-kabul-1", updated_at: "2026-12-20T09:00:00Z" };
+  beforeEach(() => {
+    pathname = "/test-hastalari/";
+  });
+
+  it("is the admin role's page only and checks the T.C. number before sending it", async () => {
+    expect(pageAt("/test-hastalari/")?.id).toBe("test-hastalari");
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).not.toContain("test-hastalari");
+    expect(validTc("10000000146")).toBe(true);
+    expect(validTc("10000000147")).toBe(false);
+    expect(validTc("01234567890")).toBe(false);
+    const calls = renderInShell(<TestPatientsScreen />, {}, {
+      "GET /acceptance-patients": json({ items: [P], max: 50 }),
+      "POST /acceptance-patients": json(P, 201),
+      [`DELETE /acceptance-patients/${P.id}`]: new Response(null, { status: 204 }),
+    });
+    const cells = within(await screen.findByRole("row", { name: /kabul-1/ })).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(0, 4)).toEqual(["kabul-1", "*********46", "Dahiliye", "TEST-kabul-1 · 10:30"]);
+    const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    for (const [label, value] of [["Etiket", "kabul-2"], ["Ad", "Test"], ["Soyad", "Hasta"], ["Bölüm kodu", "kardiyoloji"], ["Bölüm adı", "Kardiyoloji"], ["Hekim", "Test Hekim"]] as const) fill(label, value);
+    fill("T.C. kimlik no", "10000000147");
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    expect(await screen.findByText(/geçerli değil/)).toBeTruthy();
+    expect(calls.some((c) => c.key === "POST /acceptance-patients")).toBe(false);
+    fill("T.C. kimlik no", "10000000146");
+    fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /acceptance-patients")).toBe(true));
+    const sent = calls.find((c) => c.key === "POST /acceptance-patients")!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ label: "kabul-2", tc: "10000000146", department_code: "kardiyoloji", sex: null, age_years: null, appointment_time: null });
+    fireEvent.click(screen.getByRole("button", { name: "kabul-1 test hastasını sil" }));
+    await waitFor(() => expect(calls.some((c) => c.key === `DELETE /acceptance-patients/${P.id}`)).toBe(true));
   });
 });
 
