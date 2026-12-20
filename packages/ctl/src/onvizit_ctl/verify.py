@@ -165,9 +165,9 @@ def _read_manifest(root: Path) -> tuple[dict[str, Any], dict[str, tuple[str, int
     return doc, listed
 
 
-def _check_clips(root: Path, clips_dir: Path, result: Result) -> None:
+def _check_clips(manifest_path: Path, clips_dir: Path, result: Result) -> None:
     try:
-        manifest = json.loads((root / CLIP_MANIFEST).read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         entries = sorted((str(e["object_key"]), e.get("audio_sha256")) for e in manifest.values())
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         result.findings.append(Finding("clip_manifest_invalid", CLIP_MANIFEST))
@@ -208,9 +208,12 @@ def knowledge(
     *,
     phase: str = "production",
     prompts_dir: Path | None = None,
+    clip_manifest: Path | None = None,
 ) -> Result:
-    """Checks ``root`` against its index. ``clips_dir`` adds clip coverage; ``prompts_dir`` adds the
-    comparison of the prompt index with the prompt files the installed code will use."""
+    """Checks ``root`` against its index. ``clips_dir`` adds clip coverage, against ``clip_manifest``
+    when given (an imported media pack, already checked against the release), else the knowledge
+    directory's own; ``prompts_dir`` adds the comparison of the prompt index with the prompt files the
+    installed code will use."""
     result = Result()
     root = root.resolve()  # `knowledge/current` is a link to the folder named after the hash
     if not (root / MANIFEST).is_file():
@@ -250,8 +253,10 @@ def knowledge(
             result.findings.append(Finding("category_missing", category, severity))
 
     result.counts["clips"] = 0
-    if clips_dir is not None and CLIP_MANIFEST in listed and (root / CLIP_MANIFEST).is_file():
-        _check_clips(root, clips_dir, result)
+    if clips_dir is not None and clip_manifest is not None:
+        _check_clips(clip_manifest, clips_dir, result)
+    elif clips_dir is not None and CLIP_MANIFEST in listed and (root / CLIP_MANIFEST).is_file():
+        _check_clips(root / CLIP_MANIFEST, clips_dir, result)
     if prompts_dir is not None and PROMPT_INDEX in listed and (root / PROMPT_INDEX).is_file():
         _check_prompts(root, prompts_dir, result)
     return result

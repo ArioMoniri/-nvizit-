@@ -224,7 +224,9 @@ from onvizit_api.db import alembic_config
 print(ScriptDirectory.from_config(alembic_config("postgresql://build@127.0.0.1/none")).get_current_head())
 ')
 info_args=(--version "$version" --glibc "$min_glibc" --schema-head "$schema_head" --python "$python_label"
-  --clips "$clip_count" --knowledge-hash "$knowledge_hash" --postgres "$postgres_version")
+  --clips "$clip_count" --knowledge-hash "$knowledge_hash" --postgres "$postgres_version"
+  --clip-manifest-sha256 "$(sha256sum content/clips/manifest.json | cut -d' ' -f1)"
+  --line-videos-sha256 "$(sha256sum assets/mascot/line_videos.json | cut -d' ' -f1)")
 [[ $with_stubs -eq 1 ]] && info_args+=(--with-stubs)
 python3 scripts/bundle/bundle_tools.py info "$tree" "${info_args[@]}"
 

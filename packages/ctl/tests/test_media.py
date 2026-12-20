@@ -1,0 +1,136 @@
+"""Media packs: voices and line videos added to an installed pod, every hash checked, idempotent."""
+
+from __future__ import annotations
+
+import io
+import json
+import tarfile
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from conftest import SECRETS, sha
+
+from onvizit_ctl import cli, config, media
+
+CLIPS = {"a" * 64: b"clip-one-audio", "b" * 64: b"clip-two-audio"}
+
+
+def manifest_bytes(clips: dict[str, bytes]) -> bytes:
+    doc = {k: {"object_key": f"{k}.mp3", "bytes": len(v), "audio_sha256": sha(v)} for k, v in clips.items()}
+    return json.dumps(doc, sort_keys=True).encode()
+
+
+def make_pack(
+    clips: dict[str, bytes] = CLIPS, *, video: bytes | None = None, video_audio: str = "", tamper: str = ""
+) -> bytes:
+    manifest = manifest_bytes(clips)
+    files = {"clips-manifest.json": manifest, **{f"clips/{k}.mp3": v for k, v in clips.items()}}
+    videos = 0
+    index_sha = ""
+    if video is not None:
+        key = next(iter(clips))
+        index = {
+            "schema": 1,
+            "lines": {key: {"video_sha256": sha(video), "audio_sha256": video_audio or sha(clips[key])}},
+        }
+        files["line_videos.json"] = json.dumps(index).encode()
+        files[f"mascot/lines/{key}.mp4"] = video
+        files["mascot/lines/index.json"] = b'{"schema": 1}'
+        index_sha, videos = sha(files["line_videos.json"]), 1
+    info = {"schema": 1, "clip_manifest_sha256": sha(manifest), "line_videos_sha256": index_sha}
+    files["MEDIA.json"] = json.dumps({**info, "clips": len(clips), "videos": videos}).encode()
+    files["SHA256SUMS"] = "".join(f"{sha(v)}  {k}\n" for k, v in sorted(files.items())).encode()
+    if tamper:
+        files[tamper] = b"changed"
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as archive:
+        for name, body in files.items():
+            member = tarfile.TarInfo(f"onvizit-media-{sha(manifest)[:12]}/{name}")
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+    return out.getvalue()
+
+
+@pytest.fixture
+def pod(tree: Callable[..., Path]) -> config.Bootstrap:
+    cfg = config.load(tree())
+    release = cfg.prefix / "current"
+    release.mkdir(parents=True)
+    (release / "BUNDLE.json").write_text(json.dumps({"clip_manifest_sha256": sha(manifest_bytes(CLIPS))}))
+    return cfg
+
+
+def test_import_switches_the_clips_and_the_same_pack_again_changes_nothing(pod: config.Bootstrap) -> None:
+    assert media.active(pod) is None and media.clip_paths(pod)[0] == pod.clips
+    changed, now = media.import_pack(pod, io.BytesIO(make_pack(video=b"mp4-bytes")))
+    assert changed and (now.clips, now.videos) == (2, 1)
+    assert media.clip_paths(pod) == (pod.media / "clips", pod.media / "clips-manifest.json")
+    api = config.render_env(pod, "api", SECRETS)
+    inference = config.render_env(pod, "inference", SECRETS)
+    booth = config.render_env(pod, "gateway-booth", SECRETS)
+    assert api["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
+    assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.media / "clips")
+    assert booth["ONVIZIT_GATEWAY_MASCOT_DIR"] == str(pod.media / "mascot")
+    assert cli._verify(pod).counts["clips"] == 2
+    assert media.import_pack(pod, io.BytesIO(make_pack(video=b"mp4-bytes")))[0] is False
+
+
+def test_a_damaged_folder_in_place_is_replaced_by_the_same_pack(pod: config.Bootstrap) -> None:
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    (pod.media / "clips" / f"{'a' * 64}.mp3").write_bytes(b"x")
+    assert media.import_pack(pod, io.BytesIO(make_pack()))[0] is True
+    media.check(pod.media)
+
+
+@pytest.mark.parametrize(
+    ("pack", "message"),
+    [
+        (lambda: make_pack(tamper=f"clips/{'a' * 64}.mp3"), "differ from SHA256SUMS"),
+        (lambda: make_pack({"c" * 64: b"other"}), "the installed release needs"),
+        (lambda: b"not a tar archive", "tar archive"),
+    ],
+)
+def test_a_refused_pack_changes_nothing(
+    pod: config.Bootstrap, pack: Callable[[], bytes], message: str
+) -> None:
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    before = (pod.media / "SHA256SUMS").read_bytes()
+    with pytest.raises(media.MediaError, match=message):
+        media.import_pack(pod, io.BytesIO(pack()))
+    assert (pod.media / "SHA256SUMS").read_bytes() == before
+    assert not (pod.media.parent / ".media-import").exists()
+
+
+def test_a_video_for_another_voice_is_refused(pod: config.Bootstrap) -> None:
+    # The video was lip-synced to an earlier rendering of its line: never played with this voice.
+    with pytest.raises(media.MediaError, match="another voice"):
+        media.import_pack(pod, io.BytesIO(make_pack(video=b"mp4", video_audio="e" * 64)))
+    assert media.active(pod) is None
+
+
+def test_after_an_upgrade_to_another_manifest_the_release_clips_are_used(pod: config.Bootstrap) -> None:
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    (pod.prefix / "current" / "BUNDLE.json").write_text(json.dumps({"clip_manifest_sha256": "d" * 64}))
+    assert media.active(pod) is None
+    assert media.clip_paths(pod)[0] == pod.clips
+    assert "ONVIZIT_GATEWAY_MASCOT_DIR" not in config.render_env(pod, "gateway-booth", SECRETS)
+
+
+def test_a_release_that_names_no_manifest_refuses(pod: config.Bootstrap) -> None:
+    (pod.prefix / "current" / "BUNDLE.json").write_text("{}")
+    with pytest.raises(media.MediaError, match="upgrade"):
+        media.import_pack(pod, io.BytesIO(make_pack()))
+
+
+def test_cli_import_and_status(
+    pod: config.Bootstrap, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pack = tmp_path / "onvizit-media.tar"
+    pack.write_bytes(make_pack())
+    args = ["--config", str(pod.path), "media"]
+    assert cli.main([*args, "status"]) == 0 and "none" in capsys.readouterr().out
+    assert cli.main([*args, "import", str(pack)]) == 0 and "imported" in capsys.readouterr().out
+    assert cli.main([*args, "import", str(pack)]) == 0 and "unchanged" in capsys.readouterr().out
+    assert cli.main([*args, "status"]) == 0 and "2 clips" in capsys.readouterr().out
+    assert cli.main([*args, "import", str(tmp_path / "missing.tar")]) == 1

@@ -6,6 +6,7 @@ Run: uv run pytest -q -o addopts="" scripts/bundle/tests/test_bundle_tools.py
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -141,8 +142,9 @@ def test_info_is_written_as_json_and_plain_lines(tmp_path: Path) -> None:
     assert "POSTGRES=none" in env
     tools.main(["info", str(tmp_path), "--version", "1.0", "--glibc", "2.28", "--schema-head", "0011",
                 "--python", "P", "--clips", "0", "--knowledge-hash", "ab",
-                "--postgres", "16.16"])  # fmt: skip
+                "--postgres", "16.16", "--clip-manifest-sha256", "c" * 64])  # fmt: skip
     assert "POSTGRES=16.16" in (tmp_path / "BUNDLE.env").read_text().splitlines()
+    assert json.loads((tmp_path / "BUNDLE.json").read_text())["clip_manifest_sha256"] == "c" * 64
 
 
 def test_the_health_summary_names_what_is_left_for_the_panel() -> None:
