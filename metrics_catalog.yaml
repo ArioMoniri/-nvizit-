@@ -370,7 +370,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_research_story_chunks_total
     type: counter
-    help: "Story sentences read aloud for research on the pod (RB-37): stored (voice transformed on the pod), omitted_audio (the transform failed; nothing kept), withdrawn (consent gone before it was stored), failed."
+    help: "Story sentences read aloud for research on the pod (RB-37): stored (voice transformed on the pod), omitted_audio (the transform failed; nothing kept), omitted_text (the de-identification service failed; nothing kept), withdrawn (consent gone before it was stored), failed."
     labels: [outcome]
     emitted_by: [api]
   - name: onvizit_api_auth_failures_total

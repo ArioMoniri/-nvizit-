@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, codehash, consent
+from onvizit_api import audit, codehash, consent, deid
 from onvizit_api.anonymise import ANONYMISER_VERSION, anonymise_report
 from onvizit_api.canonical import utcnow
 from onvizit_api.codehash import CodeHasher
@@ -218,7 +218,30 @@ async def build_record(
     # Which redactions ran (counts per rule, never the matched text); ``voice`` is set once the audio
     # is converted (research.store).
     out["anonymisation"] = {"version": ANONYMISER_VERSION, "text_redactions": dict(sorted(hits.items()))}
+    if booth.s.live is not None and deid.enabled(values := await booth.s.live.get()):
+        await _deidentify_record(booth.s.http, values, out)
     return out
+
+
+async def _deidentify_record(http: Any, values: dict[str, Any], out: dict[str, Any]) -> None:
+    """Every text of the record through the hospital's de-identification service (``research.deid_*``).
+    One failure leaves every text of the record out: none is kept as it was."""
+    transcript = out["transcript"]
+    summary_key = "summary_text_tr" if "summary_text_tr" in out else "summary_text"
+    try:
+        narrative = [await deid.deidentify(http, values, t) for t in transcript["narrative"]]
+        free = transcript["free_text_answers"]
+        answers = {k: await deid.deidentify(http, values, t) for k, t in free.items()}
+        summary = await deid.deidentify(http, values, out[summary_key])
+    except deid.DeidError as exc:
+        logger.warning("research_record_deid_failed code=%s", exc.code)
+        out["transcript"] = {"narrative": [], "free_text_answers": {}}
+        out[summary_key] = ""
+        out["anonymisation"]["service"] = "failed"
+        return
+    out["transcript"] = {"narrative": narrative, "free_text_answers": answers}
+    out[summary_key] = summary
+    out["anonymisation"]["service"] = "applied"
 
 
 async def _convert_audio(

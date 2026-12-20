@@ -68,6 +68,7 @@ def build_tts(
             wire=settings.tts_wire,
             voice=settings.tts_voice,
             fmt=settings.tts_format,
+            secondary_url=settings.tts_secondary_url,
         )
     if settings.tts_adapter == "fake":
         return SilentTts()

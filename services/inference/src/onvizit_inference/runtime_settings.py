@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -44,10 +45,21 @@ class Key:
     url: bool = False
     min_len: int = 1
     max_len: int = 64
+    #: A string must also match this pattern.
+    pattern: str = ""
+    #: A JSON object of ≤ 16 entries: string values only (``strings``) or strings, numbers and booleans.
+    obj: bool = False
+    strings: bool = False
 
     def fits(self, value: Any) -> bool:
         if self.flag:
             return type(value) is bool
+        if self.obj:
+            return (
+                isinstance(value, dict)
+                and len(value) <= 16
+                and all(isinstance(k, str) and self._scalar(v) for k, v in value.items())
+            )
         if self.url:
             return (
                 isinstance(value, str)
@@ -58,7 +70,24 @@ class Key:
             return isinstance(value, str) and value in self.options
         if self.low is not None and self.high is not None:
             return type(value) is int and self.low <= value <= self.high
-        return isinstance(value, str) and self.min_len <= len(value) <= self.max_len
+        return (
+            isinstance(value, str)
+            and self.min_len <= len(value) <= self.max_len
+            and (not self.pattern or re.fullmatch(self.pattern, value) is not None)
+        )
+
+    def _scalar(self, value: Any) -> bool:
+        if self.strings:
+            return isinstance(value, str) and len(value) <= 256
+        return isinstance(value, str | int | float) and (not isinstance(value, str) or len(value) <= 256)
+
+
+_HEADER = r"[A-Za-z0-9-]{1,64}"
+_MIME = r"|[a-z]+/[A-Za-z0-9.+-]+"
+#: Paths match ``voice/adapters/shapes.PATH_PATTERN``; a folder is absolute.
+_PATH = r"|[A-Za-z0-9_]+(\[\])?(\.[A-Za-z0-9_]+(\[\])?)*"
+_FOLDER = r"|/[^\r\n\x00]*"
+_FIELD = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -80,8 +109,26 @@ KEYS: dict[str, Key] = {
     "model.base_url": Key(url=True),
     "model.name": Key(max_len=128),
     "model.api_style": Key(options=("responses", "chat_completions")),
+    "stt.adapter": Key(options=("fake", "http")),
+    "tts.adapter": Key(options=("fake", "http")),
     "stt.url": Key(url=True),
     "tts.url": Key(url=True),
+    "tts.secondary_url": Key(url=True),
+    "stt.wire": Key(options=("contract", "multipart", "raw")),
+    "stt.file_field": Key(pattern=_FIELD),
+    "stt.form_fields": Key(obj=True, strings=True),
+    "stt.content_type": Key(min_len=0, max_len=128, pattern=_MIME),
+    "stt.audio_format": Key(options=("wav16k", "wav44k", "flac", "mp3", "ogg")),
+    "stt.auth_header": Key(pattern=_HEADER),
+    "stt.text_path": Key(min_len=0, max_len=128, pattern=_PATH),
+    "tts.wire": Key(options=("contract", "audio_speech", "template")),
+    "tts.body_template": Key(obj=True),
+    "tts.response": Key(options=("auto", "audio", "base64", "url", "file")),
+    "tts.audio_path": Key(min_len=0, max_len=128, pattern=_PATH),
+    "tts.file_root": Key(min_len=0, max_len=512, pattern=_FOLDER),
+    "tts.auth_header": Key(pattern=_HEADER),
+    "tts.secondary_body_template": Key(obj=True),
+    "tts.secondary_audio_path": Key(min_len=0, max_len=128, pattern=_PATH),
     "mascot.generator_url": Key(url=True),
     "media.video.cloud_model": Key(min_len=0, max_len=128),
     "icd.enabled": Key(flag=True),
@@ -92,13 +139,32 @@ KEYS: dict[str, Key] = {
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
 #: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
 ENDPOINT_KEYS = (
+    "stt.adapter",
+    "tts.adapter",
     "model.base_url",
     "model.name",
     "model.api_style",
     "stt.url",
     "tts.url",
+    "tts.secondary_url",
     "mascot.generator_url",
     "media.video.cloud_model",
+    # Request and answer shapes of the speech endpoints (voice/adapters/http_stt.py, http_tts.py).
+    "stt.wire",
+    "stt.file_field",
+    "stt.form_fields",
+    "stt.content_type",
+    "stt.audio_format",
+    "stt.auth_header",
+    "stt.text_path",
+    "tts.wire",
+    "tts.body_template",
+    "tts.response",
+    "tts.audio_path",
+    "tts.file_root",
+    "tts.auth_header",
+    "tts.secondary_body_template",
+    "tts.secondary_audio_path",
 )
 
 

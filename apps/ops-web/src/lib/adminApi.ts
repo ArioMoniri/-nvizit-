@@ -246,7 +246,7 @@ export type AccountChange =
   | { status: "pending_approval"; action: PendingAccountAction }
   | { status: "expired" | "rejected"; action: PendingAccountAction };
 
-export type SettingValue = string | number | boolean | null | string[] | Record<string, string>;
+export type SettingValue = string | number | boolean | null | string[] | Record<string, string | number | boolean>;
 export type SettingLimits = {
   type?: string | string[];
   enum?: Array<string | number>;
@@ -259,6 +259,8 @@ export type SettingLimits = {
   maxItems?: number;
   maxProperties?: number;
   items?: { minLength?: number; maxLength?: number; pattern?: string };
+  /** The values of an object setting: their JSON types (text when not given) and longest text. */
+  additionalProperties?: { type?: string | string[]; maxLength?: number };
 };
 export type SettingItem = {
   key: string;

@@ -101,6 +101,19 @@ _INTRO_LINES = (
     "şaşırmayın. Hazırsanız başlayalım mı?",
 )
 
+#: Patterns of the speech endpoints' shape settings (the speech service checks the same ones).
+_FIELD = "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
+_HEADER = "^[A-Za-z0-9-]{1,64}$"
+_MIME = "^(|[a-z]+/[A-Za-z0-9.+-]+)$"
+_PATH = "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$"
+_FOLDER = "^(|/[^\\r\\n\\x00]*)$"
+_TEMPLATE: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": {"type": ["string", "number", "boolean"], "maxLength": 256},
+    "maxProperties": 16,
+}
+TEXT_MARK = "{text}"
+
 _SPECS = (
     _spec(
         "access.public_host",
@@ -342,6 +355,74 @@ _SPECS = (
         {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
     ),
     _spec(
+        "stt.wire",
+        "enum",
+        "one of `contract`, `multipart`, `raw`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"enum": ["contract", "multipart", "raw"], "default": "contract"},
+    ),
+    _spec(
+        "stt.file_field",
+        "string",
+        "form field name, 1–64 chars; `multipart` only",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _FIELD, "default": "file"},
+    ),
+    _spec(
+        "stt.form_fields",
+        "object",
+        "≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"type": "string", "maxLength": 256},
+            "maxProperties": 16,
+            "default": {},
+        },
+    ),
+    _spec(
+        "stt.content_type",
+        "string",
+        "MIME type, ≤ 128 chars; `raw` only; empty = that of `stt.audio_format`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _MIME, "default": ""},
+    ),
+    _spec(
+        "stt.audio_format",
+        "enum",
+        "one of `wav16k`, `wav44k`, `flac`, `mp3`, `ogg`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"enum": ["wav16k", "wav44k", "flac", "mp3", "ogg"], "default": "wav16k"},
+    ),
+    _spec(
+        "stt.auth_header",
+        "string",
+        "HTTP header name, 1–64 chars; carries `stt.api_key`",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
+    ),
+    _spec(
+        "stt.text_path",
+        "string",
+        "dotted path, ≤ 128 chars; empty = found among the common keys",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _PATH, "default": ""},
+    ),
+    _spec(
         "tts.adapter",
         "enum",
         "one of `fake`, `http`",
@@ -394,6 +475,87 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "integer", "minimum": 300, "maximum": 10000, "default": 2500},
+    ),
+    _spec(
+        "tts.wire",
+        "enum",
+        "one of `contract`, `audio_speech`, `template`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"enum": ["contract", "audio_speech", "template"], "default": "contract"},
+    ),
+    _spec(
+        "tts.body_template",
+        "object",
+        "JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _TEMPLATE | {"default": {"text": "{text}"}},
+    ),
+    _spec(
+        "tts.response",
+        "enum",
+        "one of `auto`, `audio`, `base64`, `url`, `file`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"enum": ["auto", "audio", "base64", "url", "file"], "default": "auto"},
+    ),
+    _spec(
+        "tts.audio_path",
+        "string",
+        "dotted path, ≤ 128 chars; empty = found among the common keys",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _PATH, "default": ""},
+    ),
+    _spec(
+        "tts.file_root",
+        "string",
+        "absolute folder, ≤ 512 chars; empty = a file path answer is refused",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 512, "pattern": _FOLDER, "default": ""},
+    ),
+    _spec(
+        "tts.auth_header",
+        "string",
+        "HTTP header name, 1–64 chars; carries `tts.api_key`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
+    ),
+    _spec(
+        "tts.secondary_url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = no second endpoint",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "tts.secondary_body_template",
+        "object",
+        "as `tts.body_template`, or empty = the same as the first endpoint",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _TEMPLATE | {"default": {}},
+    ),
+    _spec(
+        "tts.secondary_audio_path",
+        "string",
+        "dotted path, ≤ 128 chars; empty = found among the common keys",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _PATH, "default": ""},
     ),
     _spec(
         "voice.rate_default",
@@ -650,6 +812,24 @@ _SPECS = (
         {"type": ["integer", "null"], "minimum": 1, "maximum": 3650, "default": 3650},
     ),
     _spec(
+        "research.deid_mode",
+        "enum",
+        "one of `off`, `json`, `text`; not `off` only with `research.deid_url` set",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["off", "json", "text"], "default": "off"},
+    ),
+    _spec(
+        "research.deid_url",
+        "string",
+        "`http(s)` URL, loopback or private address; empty = not set",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
         "mascot.enabled",
         "boolean",
         "true or false",
@@ -888,7 +1068,17 @@ _SPECS = (
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
-URL_KEYS = frozenset({"model.base_url", "stt.url", "tts.url", "appointments.url", "mascot.generator_url"})
+URL_KEYS = frozenset(
+    {
+        "model.base_url",
+        "stt.url",
+        "tts.url",
+        "tts.secondary_url",
+        "appointments.url",
+        "mascot.generator_url",
+        "research.deid_url",
+    }
+)
 #: Keys a restart applies. They are mirrored into the bootstrap file, so the table alone cannot change them.
 RESTART_KEYS = frozenset(k for k, s in REGISTRY.items() if s.takes_effect != LIVE)
 #: What the booth screen may read (no address, no limit, nothing about the model).
@@ -1006,6 +1196,15 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         broken.append("child.min_age")
     if v["research.enabled"] and v["research.retention_days"] is None:
         broken.append("research.retention_days")
+    if v["research.deid_mode"] != "off" and not v["research.deid_url"]:
+        broken.append("research.deid_mode")
+    # A body template must say where the line goes; the second endpoint's may be empty (= the first's).
+    for key in ("tts.body_template", "tts.secondary_body_template"):
+        template = v[key]
+        if (template or key == "tts.body_template") and not any(
+            isinstance(x, str) and TEXT_MARK in x for x in template.values()
+        ):
+            broken.append(key)
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
         if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):
