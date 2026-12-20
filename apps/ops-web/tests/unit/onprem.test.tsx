@@ -10,6 +10,7 @@ import { pageAt, pagesFor } from "@/onprem/nav";
 import { ConsoleOrPanel, LoginOrSignIn } from "@/onprem/Panel";
 import { PanelShell } from "@/onprem/session";
 import { PAGE_POLICY, pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
+import { describeDetail, detectedSettings } from "@/onprem/probeDetail";
 import { boundsText, groupByPage, inputKind, nullable, optionLabel, parseDraft, settingHelp, settingLabel, toDraft } from "@/onprem/settingsModel";
 import { returnTarget, SignIn } from "@/onprem/SignIn";
 import { AccountsScreen } from "@/screens/onprem/Accounts";
@@ -494,6 +495,82 @@ describe("settings model", () => {
     expect(parse("colleague.name", "x".repeat(41))).toMatchObject({ ok: false, problem: { key: "settings.invalid.maxLength" } });
     expect(toDraft("list", ["a", "b"])).toBe("a\nb");
     expect(toDraft("integer", null)).toBe("");
+  });
+
+  it("checks the hospital speech services' shape fields (decision 102)", () => {
+    const parse = (key: string, draft: string) => parseDraft(inputKind(item(key), limits(key)), draft, limits(key), nullable(item(key), limits(key)));
+    expect(inputKind(item("tts.body_template"), limits("tts.body_template"))).toBe("object");
+    expect(parse("tts.body_template", '{"text": "{text}", "speed": 1.1, "denoise": true}')).toEqual({ ok: true, value: { text: "{text}", speed: 1.1, denoise: true } });
+    expect(parse("tts.body_template", '{"text": ["{text}"]}')).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    expect(parse("stt.form_fields", '{"task": "transcribe"}')).toEqual({ ok: true, value: { task: "transcribe" } });
+    expect(parse("stt.form_fields", '{"beam": 5}')).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    expect(parse("stt.text_path", "segments[].text")).toEqual({ ok: true, value: "segments[].text" });
+    expect(parse("stt.text_path", "a..b")).toMatchObject({ ok: false, problem: { key: "settings.invalid.pattern" } });
+    expect(parse("tts.file_root", "relative/dir")).toMatchObject({ ok: false, problem: { key: "settings.invalid.pattern" } });
+    expect(parse("tts.secondary_url", "http://127.0.0.1:9000/synthesize")).toEqual({ ok: true, value: "http://127.0.0.1:9000/synthesize" });
+    expect(parse("stt.wire", "multipart")).toEqual({ ok: true, value: "multipart" });
+    expect(optionLabel("tr", "research.deid_mode", "off")).toBe("Kapalı");
+    expect(settingLabel("en", "tts.secondary_url")).toBe("Second speech synthesis address");
+  });
+});
+
+describe("what a speech probe found", () => {
+  const fmt = (n: number) => String(n);
+
+  it("describes the request and answer shape in one line", () => {
+    expect(
+      describeDetail(
+        { request: { wire: "multipart", file_field: "file", audio_format: "wav16k" }, configured: false, response: { status: 200, content_type: "application/json", keys: ["result", "result.text"], text_path: "result.text" } },
+        fmt,
+      ),
+    ).toBe("İstek: multipart (file), wav16k · Yanıt 200 application/json, metin: result.text");
+    expect(
+      describeDetail(
+        { request: { wire: "contract", fields: ["format", "text"] }, response: { status: 200, content_type: "application/json", kind: "base64", audio_path: "result.audio" }, audio: { format: "wav", duration_ms: 1000, output: "mp3" } },
+        fmt,
+      ),
+    ).toBe("İstek: contract {format, text} · Yanıt 200 application/json, base64: result.audio · Ses: wav, 1000 ms → mp3");
+    expect(describeDetail({ response: { status: 200, content_type: "application/json", keys: ["words_only"], text_path: null } }, fmt)).toBe(
+      "Yanıt 200 application/json, metin bulunamadı (alanlar: words_only)",
+    );
+  });
+
+  it("offers to keep only what was found", () => {
+    expect(detectedSettings("stt", { request: { wire: "multipart", file_field: "audio" }, configured: false, response: { text_path: "segments[].text" } })).toEqual({
+      "stt.wire": "multipart",
+      "stt.file_field": "audio",
+      "stt.text_path": "segments[].text",
+    });
+    expect(detectedSettings("stt", { request: { wire: "contract" }, configured: true, response: { text_path: "text" } })).toEqual({ "stt.text_path": "text" });
+    expect(detectedSettings("stt", { response: { text_path: null } })).toBeNull();
+    expect(detectedSettings("tts", { response: { kind: "base64", audio_path: "audio" } })).toEqual({ "tts.response": "base64", "tts.audio_path": "audio" });
+    expect(detectedSettings("tts_secondary", { response: { kind: "url", audio_path: "url" } })).toEqual({ "tts.secondary_audio_path": "url" });
+    expect(detectedSettings("deid", { request: { mode: "json" }, response: { text_path: "text" } })).toBeNull();
+  });
+
+  it("saves what the speech-to-text probe found with one press, version after version", async () => {
+    const detail = { request: { wire: "multipart", file_field: "file", audio_format: "wav16k" }, configured: false, response: { status: 200, content_type: "application/json", keys: ["text"], text_path: "text" } };
+    const calls = renderInShell(<SettingsScreen />, {}, {
+      "GET /settings": json({ ...SETTINGS, version: 7 }),
+      "GET /secrets": json({ items: [] }),
+      "POST /probe/stt": json({ target: "stt", ok: true, latency_ms: 40, code: null, checked_at: "2026-12-20T09:00:00Z", detail }),
+      "PUT /settings/stt.wire": json({ key: "stt.wire", value: "multipart", version: 8 }),
+      "PUT /settings/stt.file_field": json({ key: "stt.file_field", value: "file", version: 9 }),
+      "PUT /settings/stt.text_path": json({ key: "stt.text_path", value: "text", version: 10 }),
+    });
+    const probe = (await screen.findByRole("heading", { name: "Bağlantı testi" })).closest("section")!;
+    const stt = within(probe).getByText("Konuşmayı yazıya çevirme (STT)").closest("li")!;
+    fireEvent.click(within(stt).getByRole("button", { name: "Bağlantıyı dene" }));
+    expect(await within(stt).findByText("İstek: multipart (file), wav16k · Yanıt 200 application/json, metin: text")).toBeTruthy();
+    fireEvent.click(within(stt).getByRole("button", { name: "Bunu kullan: stt.wire, stt.file_field, stt.text_path" }));
+    await waitFor(() => expect(calls.filter((c) => c.key.startsWith("PUT /settings/")).length).toBe(3));
+    const puts = calls.filter((c) => c.key.startsWith("PUT /settings/"));
+    expect(puts.map((c) => [c.key, c.body, c.headers["If-Match"]])).toEqual([
+      ["PUT /settings/stt.wire", { value: "multipart" }, "7"],
+      ["PUT /settings/stt.file_field", { value: "file" }, "8"],
+      ["PUT /settings/stt.text_path", { value: "text" }, "9"],
+    ]);
+    expect(await within(stt).findByText("Kaydedildi: stt.wire, stt.file_field, stt.text_path")).toBeTruthy();
   });
 });
 

@@ -71,7 +71,7 @@ async def test_http_tts_names_an_unavailable_language_and_reports_health():
 def test_unknown_wire_or_mode_fails_at_start():
     with pytest.raises(ValueError, match="wire or mode"):
         HttpStt(httpx.AsyncClient(), "http://127.0.0.1:1/x", wire="soap")
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="wire"):
         HttpTts(httpx.AsyncClient(), "http://127.0.0.1:1/x", wire="soap")
 
 

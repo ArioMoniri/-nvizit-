@@ -459,7 +459,8 @@ records with chunks, newest first (`research_id`, `created_at`, `language`, `chu
 `offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
 `GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
 (`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
-`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
+`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `omitted_text`, `withdrawn`,
+`failed`).
 
 ## 5 Appointment lookup
 
@@ -915,6 +916,80 @@ What the API sends the booth for each line the host speaks:
   holds for clips, live speech and video alike. Mascot videos carry no audio track; the only sound is the voice
   line.
 
+### 7.4 The hospital's own speech services
+
+A hospital's speech services each speak their own shape. The `http` adapters take every part of it from the
+admin panel (Settings › Speech to text, Settings › Text to speech), live, and find the common shapes by
+themselves; the probe shows what it found and offers to keep it. Defaults ship generic: the administrator
+enters the addresses.
+
+Speech to text (`stt.url`), one POST per utterance:
+
+| `stt.wire` | Request |
+| --- | --- |
+| `contract` | section 7.1: the audio as the body, `?language=tr` |
+| `multipart` | a form: the audio under `stt.file_field` (`file`), `language`, and `stt.form_fields` |
+| `raw` | the audio as the body with `stt.content_type` (empty: that of the format), `stt.form_fields` as query |
+
+The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
+converted with ffmpeg. The key (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
+the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
+`segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
+`transcript`, `transcription`, `result.text`, `result.transcript`, `data.text`, `output.text`,
+`segments[].text`, `result.segments[].text`, `chunks[].text`. A `text/plain` answer is the transcript.
+
+Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
+`audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
+of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
+`{voice}`, `{language}`, `{format}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`. The answer
+(`tts.response`; `auto` tries them in this order):
+
+| Kind | Recognised by | Read |
+| --- | --- | --- |
+| `audio` | an `audio/*` or octet-stream type, or WAV/MP3/OGG/FLAC magic bytes | the body |
+| `base64` | JSON `audio`, `audio_base64`, `wav`, `data`, `b64` (also under `result`, `data`, `output`); a `data:` URI too | decoded |
+| `url` | JSON `url`, `audio_url`, `file_url` | fetched only from the endpoint's own scheme, host and port |
+| `file` | JSON `path`, `file`, `audio_path`, `file_path`, `output_path` | read only under `tts.file_root`, links resolved first; empty folder: refused |
+
+`tts.audio_path` names the field exactly. Whatever arrives is returned as the format asked (`tts.format`; MP3
+for the clip store), converted with ffmpeg when it is not already. `tts.secondary_url` is a second endpoint
+tried when the first fails, with the same shape except `tts.secondary_body_template` (empty: the first's) and
+`tts.secondary_audio_path`; a clip it rendered has its own fingerprint, so it is never taken for the first
+endpoint's. Every call is recorded in the endpoint telemetry under `stt`, `tts` or `tts_secondary` even when the
+services share one loopback host. Answers larger than 50 MB are refused.
+
+**Probe.** `POST /admin/v1/probe/stt` sends one second of generated silence; when the endpoint refuses the
+configured shape with a `4xx` (not a refused key), it tries `multipart` with `file`, then with `audio`, then
+`raw`, then `contract`, and reports the first it took. `tts` and `tts_secondary` send "Merhaba". The answer
+adds `detail` (field names, kinds and paths; never a key, an address or content):
+
+```json
+{
+  "target": "stt", "ok": true, "latency_ms": 640, "code": null, "checked_at": "2026-12-20T09:00:00+03:00",
+  "detail": {
+    "request": {"wire": "multipart", "audio_format": "wav16k", "file_field": "file"},
+    "configured": false,
+    "response": {"status": 200, "content_type": "application/json", "keys": ["text", "segments"], "text_path": "text"}
+  }
+}
+```
+
+For text to speech `detail` holds `request` (`wire`, `fields`), `response` (`status`, `content_type`, `kind`,
+`audio_path`, `keys`) and `audio` (`format` received, `bytes`, `duration_ms`, `output` format). The panel's
+"Bunu kullan" saves what was found (`stt.wire`, `stt.file_field`, `stt.text_path`; `tts.response`,
+`tts.audio_path`; `tts.secondary_audio_path`), each change one audited settings write.
+
+### 7.5 De-identification service (optional)
+
+`research.deid_mode` is `off` by default. With `json` the API posts each research text to `research.deid_url`
+as `{"text": …}` and reads the answer's `text`, `deidentified_text`, `deidentified`, `anonymized_text`,
+`anonymized`, `redacted_text`, `redacted`, `result.text`, `output.text` or `output`; with `text` it posts
+`text/plain` and keeps the body. It runs after the built-in anonymiser, on the read-aloud sentences (section
+4.3) and on the research record's texts. A failure never keeps a text as it was: the sentence is not stored
+(`omitted_text`), and a record keeps no texts and says `anonymisation.service = "failed"` (`"applied"` when it
+ran). `POST /admin/v1/probe/deid` sends "Merhaba" and reports `detail.request.mode` and
+`detail.response.text_path`; calls are recorded under the API's endpoint `deid`.
+
 ## 8 Runtime settings
 
 Every value below lives in `runtime_settings`, is edited from the admin panel and takes effect with no redeploy.
@@ -949,12 +1024,28 @@ and the database connection are needed before the table can be read.
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `stt.wire` | enum | one of `contract`, `multipart`, `raw` | `"contract"` | Settings › Speech to text | live |
+| `stt.file_field` | string | form field name, 1–64 chars; `multipart` only | `"file"` | Settings › Speech to text | live |
+| `stt.form_fields` | object | ≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters | `{}` | Settings › Speech to text | live |
+| `stt.content_type` | string | MIME type, ≤ 128 chars; `raw` only; empty = that of `stt.audio_format` | `""` | Settings › Speech to text | live |
+| `stt.audio_format` | enum | one of `wav16k`, `wav44k`, `flac`, `mp3`, `ogg` | `"wav16k"` | Settings › Speech to text | live |
+| `stt.auth_header` | string | HTTP header name, 1–64 chars; carries `stt.api_key` | `"Authorization"` | Settings › Speech to text | live |
+| `stt.text_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Speech to text | live |
 | `tts.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Text to speech | live |
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
+| `tts.wire` | enum | one of `contract`, `audio_speech`, `template` | `"contract"` | Settings › Text to speech | live |
+| `tts.body_template` | object | JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}` | `{"text": "{text}"}` | Settings › Text to speech | live |
+| `tts.response` | enum | one of `auto`, `audio`, `base64`, `url`, `file` | `"auto"` | Settings › Text to speech | live |
+| `tts.audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
+| `tts.file_root` | string | absolute folder, ≤ 512 chars; empty = a file path answer is refused | `""` | Settings › Text to speech | live |
+| `tts.auth_header` | string | HTTP header name, 1–64 chars; carries `tts.api_key` | `"Authorization"` | Settings › Text to speech | live |
+| `tts.secondary_url` | string | `http(s)` URL, loopback or private address; empty = no second endpoint | `""` | Settings › Text to speech | live |
+| `tts.secondary_body_template` | object | as `tts.body_template`, or empty = the same as the first endpoint | `{}` | Settings › Text to speech | live |
+| `tts.secondary_audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
 | `voice.rate_default` | number | 0.5–2.0, between `voice.rate_min` and `voice.rate_max` | `1.2` | Settings › Voice | live |
 | `voice.rate_min` | number | 0.5–2.0, not above `voice.rate_default` | `0.8` | Settings › Voice | live |
 | `voice.rate_max` | number | 0.5–2.0, not below `voice.rate_default` | `1.6` | Settings › Voice | live |
@@ -983,6 +1074,8 @@ and the database connection are needed before the table can be read.
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
+| `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
+| `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1067,7 +1160,8 @@ the child cheer clip, teen `subtle`, `off` after a red-flag fact); it reads the 
 `celebrations.level` only to obey an `off`; the stage view uses the level child mode sends instead of the
 setting while one is sent (`presentation.celebration_level`).
 
-Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `appointments.url`, `mascot.generator_url`) may be
+Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `tts.secondary_url`, `appointments.url`,
+`mascot.generator_url`, `research.deid_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
 mistake cannot send patient text off the pod.
 
@@ -1109,12 +1203,28 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
+  "stt.wire": "contract",
+  "stt.file_field": "file",
+  "stt.form_fields": {},
+  "stt.content_type": "",
+  "stt.audio_format": "wav16k",
+  "stt.auth_header": "Authorization",
+  "stt.text_path": "",
   "tts.adapter": "fake",
   "tts.url": "",
   "tts.voice": "default",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
+  "tts.wire": "contract",
+  "tts.body_template": {"text": "{text}"},
+  "tts.response": "auto",
+  "tts.audio_path": "",
+  "tts.file_root": "",
+  "tts.auth_header": "Authorization",
+  "tts.secondary_url": "",
+  "tts.secondary_body_template": {},
+  "tts.secondary_audio_path": "",
   "voice.rate_default": 1.2,
   "voice.rate_min": 0.8,
   "voice.rate_max": 1.6,
@@ -1143,6 +1253,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "guard.judge_votes": 3,
   "research.enabled": false,
   "research.retention_days": 3650,
+  "research.deid_mode": "off",
+  "research.deid_url": "",
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -1231,10 +1343,11 @@ it is fixed in the release and listed in `infra/egress-allowlist.yaml`.
 
 ### 9.1 Connections
 
-`POST /admin/v1/probe/{target}` (section 6.3) also takes `elevenlabs`, `higgsfield` and `mascot_generator`.
+`POST /admin/v1/probe/{target}` (section 6.3) also takes `tts_secondary`, `deid` (sections 7.4, 7.5),
+`elevenlabs`, `higgsfield` and `mascot_generator`.
 `GET /admin/v1/telemetry/endpoints` answers `{inference_reachable, endpoints: [...]}`: one row per outbound endpoint
-of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`; inference: `model`, `stt`, `tts`,
-`elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
+of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`, `deid`; inference: `model`, `stt`,
+`tts`, `tts_secondary`, `elevenlabs`, `higgsfield`, `mascot_generator`, `object_store`, `lambda`, `openbao`) with `state`
 (`up`/`down`/`unknown`), `last_success_at`, `last_error_at`, `last_error_code`, `p50_ms`, `p95_ms` (last hour),
 `calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
 A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The

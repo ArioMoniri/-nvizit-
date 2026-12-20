@@ -9,7 +9,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
 import boto3
@@ -108,6 +108,7 @@ TELEMETRY_ENDPOINTS = (
     "model",
     "stt",
     "tts",
+    "tts_secondary",
     "elevenlabs",
     "higgsfield",
     "mascot_generator",
@@ -333,7 +334,27 @@ def build_services(
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
     cloud_model = [settings.media_video_cloud_model]
     media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_model)
-    endpoints = Endpoints(names, policy, registry, relay, live, media, cloud_model)
+
+    def speech_adapter(side: str, kind: str) -> Any:
+        """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
+        hand it its address and shape."""
+        if side == "stt":
+            blank = replace(settings, stt_adapter=kind, stt_url="")
+            return build_stt(blank, http, policy, el_key, stt_connector, key=secrets.getter("stt"))
+        blank = replace(settings, tts_adapter=kind, tts_url="", tts_secondary_url="")
+        return build_tts(blank, http, elevenlabs_tts, key=secrets.getter("tts"))
+
+    endpoints = Endpoints(
+        names,
+        policy,
+        registry,
+        relay,
+        live,
+        media,
+        cloud_model,
+        make_adapter=speech_adapter,
+        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
+    )
     runtime = icd_sync = None
     if onprem:
         runtime = RuntimeSettings(
@@ -371,6 +392,22 @@ def build_services(
     )
 
 
+def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSource) -> VoiceProvider:
+    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``)."""
+    adapter = HttpTts(
+        http,
+        settings.tts_url,
+        # A clip is rendered once and kept: it may take longer than a live line.
+        timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
+        api_key=secrets.getter("tts"),
+        wire=settings.tts_wire,
+        voice=settings.tts_voice,
+        fmt="mp3",
+        secondary_url=settings.tts_secondary_url,
+    )
+    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured)
+
+
 def build_media(
     settings: Settings,
     http: httpx.AsyncClient,
@@ -392,17 +429,7 @@ def build_media(
         )
     }
     if settings.tts_adapter == "http":
-        on_prem = HttpTts(
-            http,
-            settings.tts_url,
-            # A clip is rendered once and kept: it may take longer than a live line.
-            timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
-            api_key=secrets.getter("tts"),
-            wire=settings.tts_wire,
-            voice=settings.tts_voice,
-            fmt="mp3",
-        )
-        voice["on_prem"] = VoiceProvider(on_prem, settings.tts_voice, connected=lambda: on_prem.configured)
+        voice["on_prem"] = on_prem_voice(settings, http, secrets)
     cloud = HiggsfieldLipSync(
         http,
         policy,

@@ -305,3 +305,66 @@ def test_panel_fixture_is_the_document_the_api_returns():
     fixture = Path(__file__).resolve().parents[3] / "apps/ops-web/tests/fixtures/onprem/settings.json"
     want = {"version": 0, "values": reg.defaults(), "changed": [], **registry_document()}
     assert json.loads(fixture.read_text(encoding="utf-8")) == json.loads(json.dumps(want))
+
+
+# --- the hospital's own speech services (decision 102) -------------------------------------------------
+
+
+def test_speech_shape_settings_are_checked():
+    for key, good, bad in (
+        ("stt.wire", ["contract", "multipart", "raw"], ["soap", ""]),
+        ("stt.file_field", ["file", "audio", "upload_file"], ["", "two words", "1st"]),
+        (
+            "stt.form_fields",
+            [{}, {"task": "transcribe"}],
+            [{"n": 1}, ["task"], {f"k{i}": "v" for i in range(17)}],
+        ),
+        ("stt.content_type", ["", "audio/wav", "application/octet-stream"], ["wav", "audio wav"]),
+        ("stt.audio_format", ["wav16k", "flac", "ogg"], ["aiff"]),
+        ("stt.auth_header", ["Authorization", "X-Api-Key"], ["", "X Api", "a:b"]),
+        (
+            "stt.text_path",
+            ["", "text", "result.text", "segments[].text", "outputs.0.text"],
+            ["a..b", ".text", "a b"],
+        ),
+        ("tts.response", ["auto", "audio", "base64", "url", "file"], ["json"]),
+        ("tts.audio_path", ["", "audio", "result.wav"], ["$.audio"]),
+        ("tts.file_root", ["", "/srv/speech-out"], ["relative/dir", "/a\nb"]),
+        ("tts.wire", ["contract", "audio_speech", "template"], ["custom"]),
+    ):
+        for value in good:
+            assert reg.validate(key, value) == value, (key, value)
+        for value in bad:
+            assert _refused(key, value) == "out_of_bounds", (key, value)
+        assert reg.REGISTRY[key].applied_by == reg.INFERENCE and reg.REGISTRY[key].takes_effect == reg.LIVE
+
+
+def test_a_body_template_says_where_the_line_goes():
+    good = {"text": "{text}", "speaker": "{voice}", "speed": 1.1, "denoise": True}
+    assert reg.validate("tts.body_template", good) == good
+    assert _refused("tts.body_template", {"speed": 1.0}) == "out_of_bounds", (
+        "no {text}: the line is never sent"
+    )
+    assert _refused("tts.body_template", {}) == "out_of_bounds"
+    assert _refused("tts.body_template", {"text": "{text}", "nested": {"a": 1}}) == "out_of_bounds"
+    assert reg.validate("tts.secondary_body_template", {}) == {}, "empty: the first endpoint's template"
+    assert _refused("tts.secondary_body_template", {"voice": "b"}) == "out_of_bounds"
+
+
+def test_the_second_speech_endpoint_and_the_deid_service_stay_on_the_pod():
+    for key in ("tts.secondary_url", "research.deid_url"):
+        assert key in reg.URL_KEYS
+        assert reg.validate(key, "http://127.0.0.1:9000/x") == "http://127.0.0.1:9000/x"
+        assert _refused(key, "https://deid.example.com/api") == "out_of_bounds"
+        assert reg.audit_value(key, "http://10.0.0.4:9000/x") == "10.0.0.4:9000"
+
+
+def test_deid_is_off_by_default_and_needs_an_address():
+    assert reg.defaults()["research.deid_mode"] == "off" and reg.defaults()["research.deid_url"] == ""
+    assert _refused("research.deid_mode", "json") == "out_of_bounds"
+    current = {"research.deid_url": "http://127.0.0.1:9100/deidentify"}
+    assert reg.validate("research.deid_mode", "text", current=current) == "text"
+    assert (
+        _refused("research.deid_url", "", current={**current, "research.deid_mode": "json"})
+        == "out_of_bounds"
+    )

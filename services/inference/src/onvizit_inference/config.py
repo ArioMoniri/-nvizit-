@@ -179,13 +179,14 @@ class Settings:
     stt_adapter: str = "elevenlabs"  # [stt.adapter]
     stt_url: str = ""  # [stt.url] full endpoint address; empty = not set
     stt_mode: str = "buffered"  # [stt.mode] buffered | streaming
-    stt_wire: str = "contract"  # contract | multipart (voice/adapters/http_stt.py)
+    stt_wire: str = "contract"  # [stt.wire] contract | multipart | raw (voice/adapters/http_stt.py)
     stt_timeout_ms: int = 8000  # [stt.timeout_ms]
     stt_silence_commit_ms: int = 700  # [stt.silence_commit_ms]
     stt_api_key: str = ""  # [stt.api_key] only when the endpoint needs one
     tts_adapter: str = "elevenlabs"  # [tts.adapter]
     tts_url: str = ""  # [tts.url] full endpoint address; empty = not set
-    tts_wire: str = "contract"  # contract | audio_speech (voice/adapters/http_tts.py)
+    tts_wire: str = "contract"  # [tts.wire] contract | audio_speech | template (voice/adapters/http_tts.py)
+    tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
@@ -381,13 +382,14 @@ def load_settings() -> Settings:
         stt_adapter=_env_choice("ONVIZIT_STT_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
         stt_url=_env("ONVIZIT_STT_URL"),
         stt_mode=_env_choice("ONVIZIT_STT_MODE", "buffered", ("buffered", "streaming")),
-        stt_wire=_env_choice("ONVIZIT_STT_WIRE", "contract", ("contract", "multipart")),
+        stt_wire=_env_choice("ONVIZIT_STT_WIRE", "contract", ("contract", "multipart", "raw")),
         stt_timeout_ms=int(_env_bounded("ONVIZIT_STT_TIMEOUT_MS", 8000, 500, 30000)),
         stt_silence_commit_ms=int(_env_bounded("ONVIZIT_STT_SILENCE_COMMIT_MS", 700, 300, 2000)),
         stt_api_key=_env("ONVIZIT_STT_API_KEY"),
         tts_adapter=_env_choice("ONVIZIT_TTS_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
         tts_url=_env("ONVIZIT_TTS_URL"),
-        tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech")),
+        tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech", "template")),
+        tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),

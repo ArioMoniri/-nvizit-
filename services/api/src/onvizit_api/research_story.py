@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from onvizit_obs import SafeError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, research
+from onvizit_api import audit, consent, deid, research
 from onvizit_api.anonymise import anonymise_report
 from onvizit_api.booth_service import conflict, consent_required, invalid
 from onvizit_api.canonical import utcnow
@@ -141,10 +141,27 @@ async def _release(services: Any, job: ChunkJob) -> None:
             row.object_keys = [k for k in row.object_keys if k not in job.keys]
 
 
+async def _deidentified(services: Any, text: str) -> str | None:
+    """The sentence through the hospital's de-identification service when one is set (``research.deid_*``);
+    None when the service failed, so the sentence is not kept as it was."""
+    if services.live is None:
+        return text
+    try:
+        return await deid.deidentify(services.http, await services.live.get(), text)
+    except deid.DeidError as exc:
+        logger.warning("research_story_deid_failed code=%s", exc.code)
+        return None
+
+
 async def process_chunk(services: Any, job: ChunkJob) -> None:
     """After the upload is answered: the voice transform on the pod, then the two files."""
     wav_key, txt_key = job.keys
     try:
+        text = await _deidentified(services, job.text)
+        if text is None:
+            await _release(services, job)
+            RESEARCH_STORY_CHUNKS.labels(outcome="omitted_text").inc()
+            return
         out, reason = await services.inference.anonymise_voice(job.audio, WAV, answer_type=WAV)
         if out is None:
             await _release(services, job)
@@ -152,7 +169,7 @@ async def process_chunk(services: Any, job: ChunkJob) -> None:
             logger.warning("research_story_chunk_omitted reason=%s", reason)
             return
         await services.storage.put(wav_key, out, WAV)
-        await services.storage.put(txt_key, job.text.encode(), "text/plain; charset=utf-8")
+        await services.storage.put(txt_key, text.encode(), "text/plain; charset=utf-8")
         async with services.sessionmaker() as db, db.begin():
             row = await db.get(ResearchRecord, job.research_id, with_for_update=True)
             if row is None or consent.RESEARCH not in await consent.current_scopes(db, job.session_id):

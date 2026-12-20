@@ -170,6 +170,41 @@ endpoint on the GPU, with its MIG instance assigned there); its weights stay in 
 and are loaded by it. Önvizit only calls its address, which is entered in the admin panel (*Ayarlar →
 Model*). Until then the health report lists the model as `not configured`.
 
+## Connecting the hospital's local services
+
+Önvizit loads no model of its own on the pod: it calls the speech and model services the hospital already
+runs, usually on loopback. Ask the hospital which address and port each service listens on; everything below
+is entered in the admin panel (*Ayarlar*) and applies within 15 seconds, with no restart. `<port>` stands for
+the service's own port.
+
+1. **Model** (*Ayarlar → Model*): the OpenAI-style endpoint chosen for Önvizit, `http://127.0.0.1:<port>`, its
+   API style and model name; its key, if any, under *Anahtarlar*.
+2. **Speech to text** (*Ayarlar → Konuşmadan metne*): adapter `http`, address
+   `http://127.0.0.1:<port>/transcribe`. Press *Bağlantıyı dene* under *Bağlantı testi*: it sends one second
+   of silence, tries the common request shapes when the first is refused, and shows what the service took and
+   where its answer keeps the text (for example `İstek: multipart (file), wav16k · Yanıt 200 application/json,
+   metin: text`). *Bunu kullan* saves it. If the service wants something else, set it by hand: *İstek biçimi*
+   (form, raw body or contract), *Dosya alanı adı*, *Ek alanlar* (JSON, e.g. `{"task": "transcribe"}`),
+   *Gönderilen ses biçimi* (converted with ffmpeg), *Metin alanı yolu* (e.g. `result.text`,
+   `segments[].text`).
+3. **Text to speech** (*Ayarlar → Metinden konuşmaya*): adapter `http`, address
+   `http://127.0.0.1:<port>/synthesize`. A service that takes `{"text": …}` needs *İstek gövdesi* =
+   *Şablon* with *Gövde şablonu* `{"text": "{text}"}` (add a voice or speed field the service knows). Press
+   *Bağlantıyı dene*: it says "Merhaba" and shows how the audio came back (audio file, base64, address or file
+   path), its format and length. *Bunu kullan* saves the kind and the field. A service that answers with a file
+   path needs *İzin verilen ses klasörü* set to the folder it writes in; nothing outside it is read. A second
+   service may be entered as *İkinci seslendirme adresi*; it is used when the first fails, and tested with its
+   own *Bağlantıyı dene*. Clips are kept as MP3: ffmpeg converts other formats (it is on the server already
+   when `ffmpeg -version` answers).
+4. **De-identification** (optional, *Ayarlar → Özellikler*): when the hospital runs one, set
+   *Kimliksizleştirme adresi* and *Kimliksizleştirme hizmeti* (`JSON` or `Düz metin`), then test it. While it
+   is on, a research text the service fails on is not kept.
+
+Keys for any of them go under *Anahtarlar*; *Anahtar başlığı* says which header carries one. The
+*Bağlantılar* page then shows each service's calls, latency and errors (`stt`, `tts`, `tts_secondary`,
+`deid`). Use only services the hospital assigned to Önvizit; never point Önvizit at a service set aside for
+something else.
+
 ## What the bundle holds
 
 | Part | Notes |

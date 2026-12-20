@@ -11,7 +11,8 @@
 import { Button, Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { adminRequest, isAdminApiError } from "@/lib/adminApi";
+import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
+import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
 import type { MissingVideos } from "@/lib/catalogue";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
@@ -135,7 +136,7 @@ export function SecretsCard({ canWrite }: { canWrite: boolean }) {
 
 // --- probes ------------------------------------------------------------------------------------------------
 
-type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string };
+type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string; detail?: ProbeDetail };
 
 export const ENDPOINT_TR: Record<string, string> = {
   appointments: "Randevu hizmeti",
@@ -146,6 +147,8 @@ export const ENDPOINT_TR: Record<string, string> = {
   model: "Model uç noktası",
   stt: "Konuşmayı yazıya çevirme (STT)",
   tts: "Yazıyı konuşmaya çevirme (TTS)",
+  tts_secondary: "İkinci seslendirme sunucusu (TTS)",
+  deid: "Kimliksizleştirme hizmeti",
   elevenlabs: "Bulut ses sağlayıcısı (ElevenLabs)",
   higgsfield: "Bulut video sağlayıcısı (Higgsfield)",
   mascot_generator: "Kurum içi video üretici",
@@ -168,16 +171,27 @@ export const PROBE_CODE_TR: Record<string, string> = {
   not_configured: "ayarlanmadı",
 };
 
-const PROBE_TARGETS = ["model", "stt", "tts", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
 
-export function ProbeCard({ canWrite }: { canWrite: boolean }) {
+/**
+ * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
+ * administrator presses "Bunu kullan"; it answers whether every one was saved.
+ */
+export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (values: Record<string, SettingValue>) => Promise<boolean> }) {
   const [results, setResults] = useState<Record<string, ProbeResult | string>>({});
   const [running, setRunning] = useState<string | null>(null);
+  const [kept, setKept] = useState<Record<string, boolean>>({});
+  const keepIt = async (target: string, values: Record<string, SettingValue>) => {
+    if (!onUse) return;
+    const ok = await onUse(values);
+    setKept((x) => ({ ...x, [target]: ok }));
+  };
   const run = async (target: string) => {
     setRunning(target);
     try {
       const r = await adminRequest<ProbeResult>("POST", `/probe/${target}`);
       setResults((x) => ({ ...x, [target]: r }));
+      setKept((x) => ({ ...x, [target]: false }));
     } catch (e) {
       setResults((x) => ({ ...x, [target]: failText(e) }));
     } finally {
@@ -193,6 +207,8 @@ export function ProbeCard({ canWrite }: { canWrite: boolean }) {
       <ul className="onp-fields">
         {PROBE_TARGETS.map((target) => {
           const r = results[target];
+          const found = r && typeof r !== "string" && r.detail ? r.detail : undefined;
+          const keep = found ? detectedSettings(target, found) : null;
           return (
             <li key={target} className="onp-field ops-actions">
               <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
@@ -207,6 +223,16 @@ export function ProbeCard({ canWrite }: { canWrite: boolean }) {
                   <StatusBadge status={r.ok ? "ok" : "alarm"} label={r.ok ? "Çalışıyor" : PROBE_CODE_TR[r.code ?? ""] ?? "Hata"} size="sm" />
                   {r.latency_ms !== null ? ` ${fmtNumber(r.latency_ms)} ms` : ""}
                 </span>
+              ) : null}
+              {found ? <span className="onp-hint">{describeDetail(found, (n) => fmtNumber(n))}</span> : null}
+              {keep && canWrite && onUse ? (
+                kept[target] ? (
+                  <span role="status">Kaydedildi: {Object.keys(keep).join(", ")}</span>
+                ) : (
+                  <Button variant="quiet" onClick={() => void keepIt(target, keep)} aria-label={`Bunu kullan: ${Object.keys(keep).join(", ")}`}>
+                    Bunu kullan
+                  </Button>
+                )
               ) : null}
             </li>
           );
