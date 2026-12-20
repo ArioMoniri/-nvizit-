@@ -101,6 +101,11 @@ RESEARCH_RECORDS = Counter(
 RESEARCH_PASSAGES = Counter(
     "onvizit_api_research_passages", "Read-aloud passage recordings for research by outcome", ["outcome"]
 )
+RESEARCH_STORY_CHUNKS = Counter(
+    "onvizit_api_research_story_chunks",
+    "Story sentences read aloud for research on the pod by outcome",
+    ["outcome"],
+)
 AUTH_FAILURES = Counter("onvizit_api_auth_failures", "Rejected credentials", ["realm", "reason"])
 # Keycloak admin API reads (WebAuthn credential lookup, access review) that failed: a configuration or
 # reachability problem (reason http_<status> | token_http_<status> | unreachable | bad_response), kept

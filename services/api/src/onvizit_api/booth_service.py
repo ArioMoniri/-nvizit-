@@ -6442,7 +6442,11 @@ class BoothService:
         if not (await self._research())[0]:
             raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
         loaded = await self.load_open(db, session_id)
-        if not loaded.signed:
+        # The pod has no signature: there the patient's decision on the story ends the questions (RB-37).
+        story_decided = previsit_flow.flow_of(loaded) == previsit_flow.FLOW and any(
+            e.type == "story_decided" for e in loaded.events
+        )
+        if not (loaded.signed or story_decided):
             raise conflict("not_signed")
         if any(e.type == "research_consented" for e in loaded.events):
             raise conflict("research_already_answered")

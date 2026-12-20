@@ -260,6 +260,16 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** The patient's decision on the story they heard; `409 story_changed` when it changed since. */
     storyDecision: (id: string, decision: "approved" | "not_approved", story_sha256: string) =>
       request(fetcher, `${s(id)}/story/decision`, SessionState, post({ decision, story_sha256 })),
+    /** One story sentence the patient read aloud for research on the pod (16 kHz mono WAV), sent after
+     *  they joined with the withdrawal code (RB-37). */
+    researchStoryChunk: (id: string, wav: Blob, b: { withdrawal_code: string; story_sha256: string; n: number }) => {
+      const fd = new FormData();
+      fd.append("audio", wav, `${String(b.n).padStart(3, "0")}.wav`);
+      fd.append("withdrawal_code", b.withdrawal_code);
+      fd.append("story_sha256", b.story_sha256);
+      fd.append("n", String(b.n));
+      return request(fetcher, `${s(id)}/research/story-chunks`, ResearchPassageResponse, { method: "POST", body: fd });
+    },
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>
       request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),

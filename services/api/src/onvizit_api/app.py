@@ -19,7 +19,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n
+from onvizit_api import __version__, errors_i18n, research_story
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -45,6 +45,7 @@ from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
 from onvizit_api.routes_admin import router as admin_router
+from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_booth import router as booth_router
@@ -283,6 +284,8 @@ def create_app(
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
         if previsit.enabled and settings.previsit_retry_interval_s > 0:
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
+        if previsit.enabled:
+            background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
@@ -333,6 +336,7 @@ def create_app(
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
         app.include_router(admin_runtime_router)
+        app.include_router(admin_research_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_forms_router)

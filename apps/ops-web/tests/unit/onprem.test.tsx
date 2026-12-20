@@ -14,6 +14,7 @@ import { boundsText, groupByPage, inputKind, nullable, optionLabel, parseDraft, 
 import { returnTarget, SignIn } from "@/onprem/SignIn";
 import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
+import { PodResearchScreen } from "@/screens/onprem/Research";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -363,7 +364,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -745,6 +746,54 @@ describe("records model", () => {
     expect(pageSrcdoc("<!DOCTYPE html><p>y</p>")).toBe(`<!DOCTYPE html><head>${meta}</head><p>y</p>`);
     expect(PAGE_POLICY).toContain("default-src 'none'");
     expect(PAGE_POLICY).not.toMatch(/script-src|unsafe-eval/);
+  });
+});
+
+describe("PodResearchScreen", () => {
+  const RID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0b";
+  const LIST = { items: [{ research_id: RID, created_at: "2026-12-18", language: "tr", chunks: 2, delete_after: "2036-12-16" }], total: 1, offset: 0, limit: 50, retention_days: 3650 };
+  const DETAIL = { research_id: RID, created_at: "2026-12-18", language: "tr", delete_after: "2036-12-16", chunks: [{ n: 1, text: "Üç gündür başım ağrıyor.", audio: true }, { n: 2, text: null, audio: false }] };
+  beforeEach(() => {
+    pathname = "/arastirma/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/arastirma/")?.id).toBe("arastirma");
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).not.toContain("arastirma");
+    expect(pagesFor(["auditor"]).map((p) => p.id)).not.toContain("arastirma");
+  });
+
+  it("lists records by research id and date, with the retention period", async () => {
+    search = "";
+    renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST) });
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Araştırma kimliği", "Tarih", "Dil", "Cümle", "Silinme tarihi"]);
+    const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["0193d2c4", "2026-12-18", "tr", "2", "2036-12-16"]);
+    expect(screen.getByRole("link", { name: "Aç 0193d2c4" }).getAttribute("href")).toBe(`/arastirma/?id=${RID}`);
+    expect(screen.getByText(/Saklama süresi: 3650 gün/)).toBeTruthy();
+  });
+
+  it("opens one record and fetches a chunk's audio only when asked", async () => {
+    search = `id=${RID}`;
+    const wav = new Response("RIFF", { status: 200, headers: { "Content-Type": "audio/wav" } });
+    const created: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (created.push(b), "blob:x");
+        static override revokeObjectURL = () => undefined;
+      },
+    );
+    const calls = renderInShell(<PodResearchScreen />, {}, { [`GET /research/${RID}`]: json(DETAIL), [`GET /research/${RID}/chunks/1`]: wav });
+    expect(await screen.findByText("Üç gündür başım ağrıyor.")).toBeTruthy();
+    expect(screen.getByText("Metin okunamadı.")).toBeTruthy();
+    expect(screen.getByText("Ses yok.")).toBeTruthy();
+    expect(calls.some((c) => c.key.includes("/chunks/"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Dinle" }));
+    await waitFor(() => expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:x"));
+    expect(calls.filter((c) => c.key.includes("/chunks/")).map((c) => c.key)).toEqual([`GET /research/${RID}/chunks/1`]);
+    expect(created).toHaveLength(1);
   });
 });
 

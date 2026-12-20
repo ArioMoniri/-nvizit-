@@ -197,7 +197,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
-| `research_refs` | booth | Where the research read-aloud files are (section 4.3). NULL without research consent. |
+| `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
@@ -400,7 +400,11 @@ noted there, whether an earlier health problem is still there. Such a question n
 verbatim in the context, inside a fixed frame. Apart from that the context never supplies wording, never sets
 red by itself, is never shown on the screen as text, and is never the basis of an ICD suggestion.
 
-### 4.3 `research_refs`
+### 4.3 `research_refs` and the research read-aloud
+
+The pod keeps research read-aloud recordings with no link to the visit (RB-37), so the booth leaves
+`research_refs` NULL in every row it writes. The shape below stays reserved for the column; nothing on the pod
+fills it, and the erasure procedure only acts on a value it finds there.
 
 <!-- example: research-refs.schema.json -->
 ```json
@@ -415,10 +419,47 @@ red by itself, is never shown on the screen as text, and is never the basis of a
 }
 ```
 
-The files under `folder` are `chunks/NNN.wav` with the matching text beside each chunk. No file name and no file
-holds a TC, name, appointment id, red value or code. This column is the only link from a person to a recording;
-it exists so a deletion request can be honoured. While it exists the recordings are pseudonymised, not
-anonymous.
+**What is recorded.** Only while `research.enabled` is on (section 8) and the patient ticked the research line
+on the consent screen, the story screen (section 10.6) offers to read the story aloud, one sentence a take. The
+booth records 16 kHz mono 16-bit PCM WAV and holds the takes in the page's memory. The research consent comes
+after the story (screen `research`): when the patient joins, the booth sends each take with the withdrawal code
+it was just shown, then drops it; when they decline, the takes are dropped unsent. A corrected story drops the
+takes of the old one.
+
+`POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
+`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the voice is transformed after the answer.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `404` | `research_disabled` | `research.enabled` is off. |
+| `404` | `withdrawal_code_unknown` | The code is not this session's research consent. |
+| `403` | `consent_required` | The research consent was withdrawn. |
+| `415` | `unsupported_media_type` | Not `audio/wav`. |
+| `422` | `invalid_audio` | Not 16 kHz mono 16-bit PCM, empty, or larger than the audio limit. |
+| `409` | `story_changed` | `story_sha256` is no longer the story. |
+| `422` | `chunk_unknown` | The story has no sentence `n`. |
+| `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
+
+**The voice transform stays on the pod.** The api sends the take to the inference service's research voice lane
+(`/internal/voice/anonymise`), which in the on-prem profile is local (`ONVIZIT_VOICE_ANONYMISE_BACKEND=local`, the
+default there): a pitch and formant shift of `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (default −4), WAV in, WAV out, no
+outbound call. The raw take is never stored. A failed transform keeps nothing and frees the sentence.
+
+**Where it is kept.** On the pod's own store, in a folder dated by the record's day and named by its random
+research id: `research/YYYY/MM/DD/<research id>/chunks/NNN.wav` (the transformed voice) and `NNN.txt` (the
+sentence, through the anonymiser with the row's identifiers). No path or file holds a session id, TC, name,
+appointment id, red value or code. The record's row (`research_records`) lists the files; the withdrawal code is
+the only way from a person to it (`POST /api/v1/research/withdraw` deletes every file).
+
+**Retention.** The api deletes records older than `research.retention_days` (default 3650) with every file they
+name, then any dated folder older than that: when the api starts and every 6 hours after.
+
+**Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
+records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
+`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
+`GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`). Opening a record
+(`research.chunks_viewed`) and playing a chunk (`research.chunk_played`) are audited. Metric:
+`onvizit_api_research_story_chunks_total{outcome}` (`stored`, `omitted_audio`, `withdrawn`, `failed`).
 
 ## 5 Appointment lookup
 
@@ -636,7 +677,7 @@ started by staff is flow 1 and is unchanged):
 
 - no department screen, no RED screen, no RED core questions, no summary approval, no signature;
 - after the questions and the end check the screen is `story` (section 10.6), then `research` when the patient
-  asked for it, then `done`;
+  asked for it, then `done`; the research answer is taken once the story is decided (there is no signature);
 - the state never carries a red value, a level or a rule.
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in

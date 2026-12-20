@@ -2212,3 +2212,26 @@ html:has(.stg) {
   border: 1px solid rgba(29, 29, 31, 0.2);
   resize: none;
 }
+
+/* The pod's research read-aloud on the story screen (RB-37): quiet, below the story, never in the dock. */
+.sg-readaloud {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.4rem;
+  text-align: start;
+  font-size: 1rem;
+  color: rgba(29, 29, 31, 0.72);
+}
+.sg-readaloud h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #1d1d1f;
+}
+.sg-readaloud p {
+  margin: 0;
+}
+.sg-readaloud__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

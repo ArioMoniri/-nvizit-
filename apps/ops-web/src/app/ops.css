@@ -646,3 +646,18 @@ html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
 .onp-calls { margin: 6px 0 0; padding-left: 18px; font: 500 12px/1.5 var(--font-mono, ui-monospace, monospace); }
 .onp-code { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--c-surface); border: 1px solid var(--c-hairline-strong); white-space: pre-wrap; word-break: break-all; font: 500 13px/1.5 var(--font-mono, ui-monospace, monospace); }
 .onp-prompt { width: 100%; min-height: 240px; font: 500 13px/1.5 var(--font-mono, ui-monospace, monospace); }
+
+/* The pod's research recordings (RB-37): one sentence a row with its player. */
+.onp-research {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+.onp-research li {
+  display: grid;
+  gap: 0.4rem;
+}
+.onp-research p {
+  margin: 0;
+}

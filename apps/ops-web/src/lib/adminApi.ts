@@ -175,6 +175,20 @@ export async function adminRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE",
   return body;
 }
 
+/** One `GET /admin/v1<path>` whose answer is a file (a research chunk's audio): resolves with its bytes. */
+async function adminBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const r = await send("GET", path, { signal });
+  if (r.status === 401) {
+    const err = await toError(r);
+    csrfToken = null;
+    signedOut("expired");
+    throw err;
+  }
+  if (!r.ok) throw await toError(r);
+  lastActivity = Date.now();
+  return r.blob();
+}
+
 // --- shapes of the API (docs/contracts/onprem-v1.md, docs/RUNBOOK-onprem.md) ---------------------------
 
 export type Warning = { code: string; message_tr: string };
@@ -266,6 +280,12 @@ export type SettingsDoc = {
 export type SettingSaved = { key: string; value: SettingValue; version: number };
 
 export type PrevisitStatus = "empty" | "in_progress" | "filled";
+/** One record of `GET /research`: its random id and date only, never a visit. */
+export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
+export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
+/** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
+export type ResearchDetail = { research_id: string; created_at: string; language: string; delete_after: string | null; chunks: Array<{ n: number; text: string | null; audio: boolean }> };
+
 /** One row of `GET /previsit`: no content, identity only as the TC's last two digits and the initials. */
 export type PrevisitSummary = {
   id: string;
@@ -380,6 +400,14 @@ export const adminApi = {
     open: (recordId: string, signal?: AbortSignal) => adminRequest<PrevisitDetail>("GET", `/previsit/${id(recordId)}`, { signal }),
     /** Full TC and name of this one row; limited per account (`429 too_many_reveals`). */
     reveal: (recordId: string) => adminRequest<PrevisitIdentity>("POST", `/previsit/${id(recordId)}/reveal`, { body: {} }),
+  },
+
+  /** The research read-aloud records (`platform_operator` only); opening one and playing a chunk are audited by the API. */
+  research: {
+    list: (offset = 0, signal?: AbortSignal) => adminRequest<ResearchList>("GET", `/research${offset ? `?offset=${offset}` : ""}`, { signal }),
+    open: (researchId: string, signal?: AbortSignal) => adminRequest<ResearchDetail>("GET", `/research/${id(researchId)}`, { signal }),
+    /** The voice-transformed audio of one chunk (16 kHz mono WAV). */
+    audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
   },
 
   settings: {

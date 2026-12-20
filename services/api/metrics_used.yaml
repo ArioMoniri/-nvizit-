@@ -225,6 +225,11 @@ metrics:
     help: "Read-aloud passage recordings for research by outcome"
     labels: [outcome]
     service: api
+  - name: onvizit_api_research_story_chunks_total
+    type: counter
+    help: "Story sentences read aloud for research on the pod by outcome"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_sessions_started_total
     type: counter
     help: "Booth sessions started"

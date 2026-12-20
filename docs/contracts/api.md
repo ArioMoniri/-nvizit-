@@ -1546,6 +1546,10 @@ pack revision 11). No applicable plan, or no
     `415 unsupported_media_type`, `413 payload_too_large`, `422 empty_audio`, `503 voice_anonymiser_unavailable`
     (no ElevenLabs key), `502 voice_anonymiser_failed` (upstream error/timeout). MEDLOG lane `voice_anonymise`
     with model id and byte sizes only (`input_ref`/`output_ref` = `bytes:<n>`); audio is never logged or kept.
+    With `ONVIZIT_VOICE_ANONYMISE_BACKEND=local` (the on-prem default, RB-37) the lane makes no outbound call: it
+    takes `audio/wav` only (16 kHz mono 16-bit PCM) and answers `200` `audio/wav` of the same length, every frequency
+    moved by `ONVIZIT_VOICE_ANONYMISE_SEMITONES` (−12..12, default −4); any other type is `415`, a WAV it cannot
+    read `502 voice_anonymiser_failed`; MEDLOG model id `local_transform`.
 - `GET /internal/models` (served by api to caller `inference`, `X-Internal-Token`) → `[ { "lane", "provider", "endpoint", "model", "timeout_ms", "enabled" } ]`.
 - `POST /internal/medlog` (served by api to caller `inference`, `Authorization: Bearer <inference token>` or `X-Internal-Token`) `{ run_id, lane, stage?, outcome?, model_id, model_version, input_ref, output_ref, schema_valid, latency_ms, session_id }`
   — with `stage`, one lifecycle stage; without it (the inference MedlogWriter's per-call record) `outcome`

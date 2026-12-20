@@ -19,6 +19,8 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "ayarlar", href: "/ayarlar/", label: "nav.settings", icon: "api-ayarlari", roles: [] },
   { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hasta-yuku", roles: ["platform_operator", "auditor"] },
   { id: "kayitlar", href: "/kayitlar/", label: "nav.records", icon: "icerik", roles: ["platform_operator", "records_viewer", "auditor"] },
+  // Research read-aloud recordings (RB-37): the admin role alone reads research (the API decides).
+  { id: "arastirma", href: "/arastirma/", label: "nav.research", icon: "arastirma", roles: ["platform_operator"] },
   // Question catalogue (decision 72): every signed-in admin may read it; editing, approving and media
   // regeneration are offered by role on the page (the API decides).
   { id: "sorular", href: "/sorular/", label: "nav.questions", icon: "sorular", roles: [] },

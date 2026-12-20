@@ -1,5 +1,6 @@
-"""Booth endpoints of the pod only (docs/contracts/onprem-v1.md, sections 5.4 and 10.6): a session
-started from a lookup ticket, and the read-back and approval of the patient story.
+"""Booth endpoints of the pod only (docs/contracts/onprem-v1.md, sections 4.3, 5.4 and 10.6): a session
+started from a lookup ticket, the read-back and approval of the patient story, and the story read aloud
+for research.
 
 This router is mounted in the on-prem profile and nowhere else, in front of the booth router. There
 ``POST /booth/sessions`` with a ``lookup_id`` starts a session from a lookup ticket; any other body is
@@ -12,10 +13,11 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Body, File, Form, Request, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
+from onvizit_api import research_story
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
 from onvizit_api.deps import booth_guard, issue_cookie, kiosk_id, services, set_booth_cookie, tx
@@ -101,3 +103,34 @@ async def post_story_decision(
             svc, db, session_id, body.decision, body.story_sha256
         )
         return await svc.finish(db, loaded, triage_before, screen_before)
+
+
+@router.post("/sessions/{session_id}/research/story-chunks", status_code=status.HTTP_202_ACCEPTED)
+async def post_story_chunk(
+    session_id: uuid.UUID,
+    request: Request,
+    background: BackgroundTasks,
+    audio: Annotated[UploadFile, File()],
+    withdrawal_code: Annotated[str, Form(min_length=4, max_length=32)],
+    story_sha256: Annotated[str, Form(pattern=r"^[0-9a-f]{64}$")],
+    n: Annotated[int, Form(ge=1, le=research_story.MAX_CHUNKS)],
+) -> dict[str, bool]:
+    """One sentence of the story the patient read aloud (16 kHz mono WAV), after they joined the research
+    (section 4.3). The voice is transformed on the pod after the answer; the take itself is never stored."""
+    await booth_guard(request, session_id)
+    svc = BoothService(services(request))
+    data = await audio.read(svc.s.settings.max_audio_bytes + 1)
+    async with tx(request) as db:
+        job = await research_story.accept_chunk(
+            _flow(request),
+            svc,
+            db,
+            session_id,
+            withdrawal_code,
+            story_sha256,
+            n,
+            data,
+            audio.content_type or "",
+        )
+    background.add_task(research_story.process_chunk, svc.s, job)
+    return {"accepted": True}
