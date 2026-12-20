@@ -6,24 +6,21 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- The integration-4 PR: `claude/auto-bundle` + `claude/media-quality` + `claude/last-features` (RB-22 follow
-  prompts signed and on, decision 111; RB-40 `onvizitctl eval`) + the booth-lines folder for stale lip-sync +
-  Higgsfield `sync_so` settings and probe (decision 112). Migrations 0018 (media quality) and 0019 (eval runs).
-  API tests load the follow prompts off except tests marked `follow_prompts_on`. All gates passed locally.
+- Simulator round 25 against the cloud pod (main c772f8d, healthy) in pod mode.
+- `bundle.yml` building the first install file from main (artifact `.run` + `.sha256`).
 
 **Remaining, in order**
-1. Merge the integration-4 PR (`scripts/ops/trymerge.sh <n>`); deploy main to the cloud pod.
-2. Voices (dry run first): the 25 opening prompts (3,830 characters), the two follow prompts (257), the paediatric
-   wordings (2,145), the RB-46 frames.
-3. Simulator round 25 (pod mode); fix and repeat.
-4. Build the install file (CI does it on every main push) and the media pack; send the owner the exact hospital
-   install steps.
-5. Close the remaining delivered roadmap issues (`issue-audit.md`).
-6. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
+1. Fix what round 25 finds; repeat.
+2. Make the media pack from the cloud pod (voices, studio masters for the 69 new lines, the lip-sync videos from
+   `media/store`) and keep it safe; the cloud pod holds the only copy of the voices.
+3. Tag a release (`v1.0.0`) so `bundle.yml` publishes the install file; send the owner the exact hospital-server
+   install steps (README "Moving to the hospital's server").
+4. Close the remaining delivered roadmap issues (`issue-audit.md`).
+5. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
 
-**Done 2026-12-20:** #220, #221, #222 (this handoff) and #223 merged; the cloud pod runs main 731bf86 (healthy); API CI split into 6
-shards (under an hour instead of about 3); issues 163, 183, 194 and 199 closed (decision 112); media stored on
-the orphan branch `media/store`.
+**Done 2026-12-20:** #220–#224 merged; the cloud pod runs main c772f8d (healthy); API CI in 6 shards; 37 + 69
+new voices (1,909 + 6,027 characters, decision 113) with studio masters for the 69; issues 163, 183, 194, 199
+closed; videos stored on `media/store`.
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
