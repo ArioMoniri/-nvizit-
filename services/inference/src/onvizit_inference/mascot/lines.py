@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from onvizit_protocols.dialogue import VELA_PHRASES
 from onvizit_protocols.expression import LineSource, combine_expressions, expression_for
 from onvizit_protocols.mascot_states import video_eligible
 
@@ -43,6 +44,8 @@ def _walk(node: Any, ctx: LineSource, out: dict[str, Line]) -> None:
     if isinstance(node, dict):
         if node.get("template") is True:
             return  # filled in per session, never pre-rendered
+        if node.get("id") in VELA_PHRASES and "text_tr" in node:
+            return  # Vela's lines (owner decisions 103-105): off screen, never lip-synced
         for key, value in node.items():
             # ``text_proxy_tr``: the relative's wording of a question (pack revision 20, sign-off item
             # 7), spoken like the question itself (as the audio build collects it).
