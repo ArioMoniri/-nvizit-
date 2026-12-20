@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from onvizit_evals.decision import Harness, load_cases, load_scripts, oracle_value, report
+from onvizit_protocols.frontier import HISTORY_BLOCK
 from onvizit_protocols.narrative_fill import ONSET_ITEM
 
 OWNER = "kardiyo_owner_story"
@@ -48,8 +49,10 @@ def test_owner_story_asks_the_exertional_chest_pain_follow_ups(result: dict) -> 
     # Pack revision 12: a told check is not a new question against the budget, so the screens are at most
     # 25 plus the told checks.
     assert owner["after"] <= owner["before"]
-    assert owner["before"] - len(owner["before_checked"]) <= 25
-    assert owner["after"] - len(owner["after_checked"]) <= 25
+    # Pack revision 23: the family block is asked last in both orders, on top of the budget.
+    block = sum(1 for i in asked if i in HISTORY_BLOCK)
+    assert owner["before"] - len(owner["before_checked"]) - block <= 25
+    assert owner["after"] - len(owner["after_checked"]) - block <= 25
     assert {"cp_character", "cp_radiation"} & set(asked)
 
 

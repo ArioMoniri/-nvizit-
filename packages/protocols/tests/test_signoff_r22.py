@@ -152,7 +152,7 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 22).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (22, 23))  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -218,13 +218,15 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     repo: PackRegistry, name: str, version: str
 ) -> None:
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    assert yaml.safe_load(raw)["version"] == version
+    # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23).
+    assert yaml.safe_load(raw)["version"] == ("0.1.13" if name == "common" else version)
     assert "Pack revision 22" in raw
     section = _section()
     for lang in ("en", "ar", "ru"):
         path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
         text = path.read_text(encoding="utf-8")
-        assert "pack revision 22 and signed off by Vivax Teknoloji" in text.splitlines()[0], path
+        signed_in = "23" if name == "common" else "22"
+        assert f"pack revision {signed_in} and signed off by Vivax Teknoloji" in text.splitlines()[0], path
         doc = yaml.safe_load(text)
         assert doc["draft"] is False and doc["signoff"] == ROLE, path
         assert f"`i18n/{lang}/{name}.yaml`" in section, path

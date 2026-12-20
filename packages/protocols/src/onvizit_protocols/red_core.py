@@ -237,11 +237,15 @@ def red_core_plan(
     slots = [(s, False) for s in common[:split]] + [(s, True) for s in own]
     slots += [(s, False) for s in common[split:]]
     out: list[list[str]] = []
+    # Pack revision 23 (sign-off item P2): a child's long-term illness is never a RED-core slot (the adult
+    # core asks it; the paediatric pack had none before, and the history is asked last, outside the core).
+    child = getattr(pack.items.get("age_years"), "max", None) is not None and pack.items["age_years"].max < 18
     for slot, flags_ok in slots:
         kept = [
             i
             for i in slot
             if i in pack.items
+            and not (child and i in ("chronic_illness", "chronic_illness_list"))
             and i not in RED_CORE_ONLY_ITEMS
             and (flags_ok or not pack.items[i].red_flag)
             and pack.items[i].derived_from is None

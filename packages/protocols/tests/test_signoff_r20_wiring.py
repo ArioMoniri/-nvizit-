@@ -596,7 +596,9 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     }
     # Pack revision 22 (sign-off item SC2): the new yes/no item ``low_urine`` is listed in the frame by the
     # revision-22 record (the revision-20 record is kept as written).
-    later = {("low_urine", "Çok az idrar yapma")}
+    # Pack revision 23 (sign-off items H3, H6): the two new yes/no items, listed by the revision-23 record.
+    later = {("low_urine", "Çok az idrar yapma"), ("children_any", "Çocuk sahibi")}
+    later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later

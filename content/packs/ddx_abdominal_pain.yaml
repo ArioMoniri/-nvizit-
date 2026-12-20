@@ -13,7 +13,7 @@
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.5"
+version: "0.1.6"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -184,7 +184,8 @@ triggers:
         - {item: abdominal_pain, eq: "yes"}
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
         - {item: age_years, gte: {value: 12, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
-        - {item: age_years, lte: {value: 55, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-12"}}}
+        # Pack revision 23 (extra O-2, owner decision 85): to 60 (was 55), with the pregnancy question (H9).
+        - {item: age_years, lte: {value: 60, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
     activate_modules: [abd_ddx_gyn]
   # Pack revision 16 (sign-off item 8): the migration question when the pain started today, or a few days
   # ago with no stated count of four days or more (an unknown onset is asked too).

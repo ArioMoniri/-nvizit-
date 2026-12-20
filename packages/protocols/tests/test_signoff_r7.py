@@ -225,6 +225,10 @@ def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
             want |= REVISION_15_WHY & set(pack.items)  # pack revision 15 (sign-off item 7)
         if "self_harm_thoughts" in pack.items and d.code != "pediatri":
             want.add("self_harm_thoughts")
+        # Pack revision 23 (sign-off items H1, H2, H6, P3): the siblings, a child's health and the child's
+        # family history carry the signed why-line.
+        adult_why = {"siblings_sisters", "siblings_brothers", "children_health"}
+        want |= {"family_history"} if d.code == "pediatri" else adult_why
         assert carried == want, d.code
 
 

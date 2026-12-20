@@ -607,6 +607,12 @@ def _scale_scores(said: set[int], words: Sequence[str]) -> set[int]:
     return said
 
 
+#: Pack revision 23 (sign-off item H7): items whose aliases of several words are said as a phrase only;
+#: their words alone ("hastası" of "tansiyon hastası", "geçirdi" of "felç geçirdi", "kanaması" of "beyin
+#: kanaması") never name the option ("babam şeker hastası", "kalp krizi geçirdi", "mide kanaması").
+PHRASE_ALIAS_ITEMS = frozenset({"family_history"})
+
+
 def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
     """Token lists that point at ``code``: the words of its texts not shared with sibling options,
     plus listed synonyms."""
@@ -619,8 +625,12 @@ def _option_terms(item: ItemTerms, code: str) -> list[list[str]]:
     # says nothing about which option: never an option's own term.
     asked = set(_content(item.question))
     terms = []
-    for text in item.options.get(code, ()):
+    phrase_only = item.item_id in PHRASE_ALIAS_ITEMS
+    for n, text in enumerate(item.options.get(code, ())):
         toks = _content(text)
+        if phrase_only and n and len(toks) > 1:
+            terms.append(toks)  # pack revision 23: a several-word alias is said as a phrase
+            continue
         own = [t for t in toks if t not in others and t not in asked]
         # A generic symptom word ("ağrıyor" of "Zonklayarak ağrıyor") never points at one option alone:
         # "ağrım var" is not throbbing (live bug 2026-12-12, ``body_sites``).

@@ -3,6 +3,18 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-19 — pack revision 23 (sign-off items H1 to H9, P1 to P3)
+
+`answers_tr.yaml`: `s23-01`–`s23-12`, the replies to the new history items (sisters and brothers, children by sex, a
+child's health, the family history with high blood pressure and stroke, the pregnancy question to 60): "yok" to a
+count is 0, checked; "iki ablam bir abim var" 2 sisters and 1 brother; "ben tek çocuğum" 0; "kizim yok iki oglum
+var" 0 daughters; "annemde seker babamda tansiyon var" diabetes and high blood pressure; "babam şeker hastası"
+diabetes only; "menopozdayım" a checked no.
+
+`r24r-08` ("ateşi yok, ölçtük", dahiliye fever): `confident` → `needs_check`. The round-24 reader branch was written
+before revision 22, which made dahiliye's fever a red-flag guard whose "no" is always checked (SC2: its "yes" opens
+`low_urine`); merged onto revision 22, the "no" stays, checked.
+
 ## 2026-12-19 — pack revision 22, the independent review of the build
 
 `story_alerts_tr.yaml`: two rows for the review's reduced-urine cues "idrar da az" and "cis de az" (`alerted:
@@ -111,6 +123,14 @@ answers of the three `story_brief.yaml` cases and two small visits, each with an
 planted errors (or none: the model is down); the assembled text must state every confirmed fact, keep no planted
 sentence and hold no sentence that fails a grounding check. `tests/test_model_text.py` pins them and reports the
 template share.
+## 2026-12-19 — sim review r24, story reader and reply reader
+
+New rules-layer cases from the round-24 transcripts (`answers_tr.yaml`, no gold label changed): `r24r-01`–`r24r-04`
+(R1: "bacaklarım şiş" is a checked yes; "onu dedim ya başta. bacaklarım şiş işte" is read from the words after the
+said-word; "şiş değil" stays a no; a said-word alone stays `said_before`), `r24r-05`–`r24r-08` (S3: "ölçmedik" to a
+fever question is never a "no"; "ateşi yok, ölçtük" stays one). `story_alerts_tr.yaml` gains a `told_with` list
+(S1, S2): a red-flag cue with a fear tail ("… çok korkuyorum") or a vocative ("kızım") still tells the flag; a fear
+of what may come does not.
 ## 2026-12-19 — sim review r23, reply reader and normaliser
 
 New rules-layer cases from the round-23 transcripts (`answers_tr.yaml`, no gold label changed): `r23r-01`–`r23r-05`

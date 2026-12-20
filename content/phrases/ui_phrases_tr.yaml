@@ -175,6 +175,12 @@ phrases:
     kind: confirm
     review: pending
     text_tr: "Anlattığınıza göre"
+  # Pack revision 23 (extra O-1, owner decision 85): said once before the first question of the family block
+  # (sisters, brothers, children, family history), so the change of topic is explained.
+  - id: family_bridge
+    kind: transition
+    review: pending
+    text_tr: "Son olarak ailenizle ilgili birkaç kısa soru soracağım."
   # Owner decisions 103, 104 (2026-12-20, signed by role clinician): the caption chip shown while Vela, the
   # off-screen character with the on-prem voice, says a line. {name}: the `vela.name` setting. Shown, never
   # spoken, so never pre-rendered (a template).

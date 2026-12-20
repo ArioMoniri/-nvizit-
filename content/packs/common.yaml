@@ -21,10 +21,13 @@
 # Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
 # of the review of revision 21; roles only): the reader aliases of "içmem" with their
 # companions on `alcohol_use` and "hep aynı şekilde" / "hep aynı şiddette" on the constant pain pattern (SC9).
+# Pack revision 23 (clinical owner approval of 2026-12-19, decisions 84 and 85, sign-off items H1 to H9; roles
+# only): sisters and brothers, the children block for adults, the family history asked with three more options and
+# its detail, the family block last; the pregnancy question for women from 18 to 60 (was 12 to 55).
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.12"
+version: "0.1.13"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -57,6 +60,12 @@ modules:
   - {id: allergy_more, title_tr: "Başka alerjiler"}
   # Pack revision 20 (sign-off item 8, sim review r23 M9): opened by severity = unknown.
   - {id: severity_verbal, title_tr: "Şikâyetin şiddeti"}
+  # Pack revision 23 (sign-off items H3 to H6, owner decision 84): the children block for adults.
+  - {id: children_core, title_tr: "Çocuklarınız"}
+  - {id: children_detail, title_tr: "Çocuklarınız hakkında"}
+  - {id: children_health_detail, title_tr: "Çocuklarınızın sağlığı"}
+  # Pack revision 23 (sign-off item H8).
+  - {id: family_detail, title_tr: "Ailede hastalık hakkında"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -455,22 +464,136 @@ items:
     text_tr: "Hangi ameliyatları oldunuz? Hatırladığınız kadarını söylemeniz yeterli."
     allow_skip: true
     cost_s: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}
+  # Pack revision 23 (sign-off items H1 and H2, owner decision 84): siblings, every age. Record only: no rule
+  # reads them. Story: Soygeçmiş.
+  - id: siblings_sisters
+    kind: number
+    tier: T1
+    section: history
+    label_tr: "Kız kardeş sayısı"
+    text_tr: "Kaç kız kardeşiniz var?"
+    text_proxy_tr: "Hastanın kaç kız kardeşi var?"
+    help_tr: "Ablalarınızı da sayın. Kız kardeşiniz yoksa sıfır diyebilirsiniz."
+    why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden ailenizi de soruyoruz."
+    min: 0
+    max: 20
+  - id: siblings_brothers
+    kind: number
+    tier: T1
+    section: history
+    label_tr: "Erkek kardeş sayısı"
+    text_tr: "Kaç erkek kardeşiniz var?"
+    text_proxy_tr: "Hastanın kaç erkek kardeşi var?"
+    help_tr: "Ağabeylerinizi de sayın. Erkek kardeşiniz yoksa sıfır diyebilirsiniz."
+    why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden ailenizi de soruyoruz."
+    min: 0
+    max: 20
+  # Pack revision 23 (sign-off item H3, owner decision 84): adults only (`t_children_core`); first whether there
+  # are children.
+  - id: children_any
+    kind: yes_no
+    tier: T1
+    module: children_core
+    section: history
+    label_tr: "Çocuk sahibi"
+    text_tr: "Çocuğunuz var mı?"
+    text_proxy_tr: "Hastanın çocuğu var mı?"
+  # Pack revision 23 (sign-off items H4 and H5): how many, by sex (two counts; the engine has no repeating item).
+  - id: children_daughters
+    kind: number
+    tier: T1
+    module: children_detail
+    section: history
+    label_tr: "Kız çocuk sayısı"
+    text_tr: "Kaç kız çocuğunuz var?"
+    text_proxy_tr: "Hastanın kaç kız çocuğu var?"
+    help_tr: "Kız çocuğunuz yoksa sıfır diyebilirsiniz."
+    min: 0
+    max: 15
+  - id: children_sons
+    kind: number
+    tier: T1
+    module: children_detail
+    section: history
+    label_tr: "Erkek çocuk sayısı"
+    text_tr: "Kaç erkek çocuğunuz var?"
+    text_proxy_tr: "Hastanın kaç erkek çocuğu var?"
+    help_tr: "Erkek çocuğunuz yoksa sıfır diyebilirsiniz."
+    min: 0
+    max: 15
+  # Pack revision 23 (sign-off item H6): one question for all children and one short free-text answer, never a
+  # question per child.
+  - id: children_health
+    kind: yes_no
+    tier: T1
+    module: children_detail
+    section: history
+    label_tr: "Çocuklarda süregen sağlık sorunu"
+    text_tr: "Çocuklarınızdan birinin sürekli bir sağlık sorunu var mı?"
+    text_proxy_tr: "Hastanın çocuklarından birinin sürekli bir sağlık sorunu var mı?"
+    # One child: the singular wording (same meaning, same answers).
+    text_variants:
+      - when:
+          any:
+            - all:
+                - {item: children_daughters, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+                - {item: children_daughters, lte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+                - {item: children_sons, lte: {value: 0, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+            - all:
+                - {item: children_sons, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+                - {item: children_sons, lte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+                - {item: children_daughters, lte: {value: 0, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+        text_tr: "Çocuğunuzun sürekli bir sağlık sorunu var mı?"
+    why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz."
+  - id: children_health_list
+    kind: free_text
+    tier: T1
+    module: children_health_detail
+    section: history
+    label_tr: "Çocuklardaki sağlık sorunları"
+    text_tr: "Hangi sağlık sorunu var? Hangi çocuğunuzda olduğunu da söyleyebilirsiniz."
+    text_proxy_tr: "Hangi sağlık sorunu var? Hastanın hangi çocuğunda olduğunu da söyleyebilirsiniz."
+    allow_skip: true
   # Revision 9 (round-4 B11, B10, B5): one family-history question for adults; record only.
+  # Pack revision 23 (sign-off item H7, owner decision 84): asked (was doctor_completes since revision 11, T2);
+  # three more options. weights.yaml (kardiyoloji ACS) still reads early_heart only.
   - id: family_history
     kind: multi_choice
-    # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
-    tier: T2
-    doctor_completes: true
+    tier: T1
     section: history
     label_tr: "Ailede hastalık"
     text_tr: "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    text_proxy_tr: "Hastanın anne, baba ya da kardeşlerinde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    # No brothers and no sisters: the wording leaves the siblings out.
+    text_variants:
+      - when:
+          all:
+            - {item: siblings_sisters, lte: {value: 0, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+            - {item: siblings_brothers, lte: {value: 0, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+        text_tr: "Anne ya da babanızda bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
     # Revision 10 (round-8 F12): drafted by Vivax Teknoloji (clinician review welcome).
     why_tr: "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz."
     options:
       - {code: diabetes, text_tr: "Şeker hastalığı"}
+      # Pack revision 23 (sign-off item H7).
+      - {code: hypertension, text_tr: "Yüksek tansiyon", aliases_tr: ["tansiyon", "tansiyonu var", "tansiyon hastası"]}
       - {code: early_heart, text_tr: "Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce)"}
+      # Pack revision 23 (sign-off item H7).
+      - {code: stroke, text_tr: "İnme (felç)", aliases_tr: ["felç", "felç geçirdi", "inme geçirdi", "beyin kanaması", "beyin pıhtısı"]}
+      # Pack revision 23 (sign-off item H7).
+      - {code: cancer, text_tr: "Kanser", aliases_tr: ["kanserdi", "kanserden", "tümör", "ur"]}
       - {code: other, text_tr: "Başka bir hastalık"}
       - {code: none, text_tr: "Hiçbiri"}
+  # Pack revision 23 (sign-off item H8): what the other illness or the cancer was, and in whom.
+  - id: family_history_detail
+    kind: free_text
+    tier: T1
+    module: family_detail
+    section: history
+    label_tr: "Ailedeki hastalık (ayrıntı)"
+    text_tr: "Hangi hastalık? Ailenizde kimde olduğunu da söyleyebilirsiniz."
+    text_proxy_tr: "Hangi hastalık? Hastanın ailesinde kimde olduğunu da söyleyebilirsiniz."
+    allow_skip: true
   - id: fall_risk
     kind: multi_choice
     # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
@@ -794,8 +917,9 @@ triggers:
         - {item: sex, in: [kadin, belirtmek_istemiyorum]}
         - any:
             - all:
-                - {item: age_years, gte: {value: 12, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
-                - {item: age_years, lte: {value: 55, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
+                # Pack revision 23 (sign-off item H9, owner decisions 84 and 85): from 18 to 60 (was 12 to 55).
+                - {item: age_years, gte: {value: 18, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+                - {item: age_years, lte: {value: 60, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
             - {item: age_years, eq: "unknown"}
     activate_modules: [pregnancy]
   - id: t_allergy_detail
@@ -892,6 +1016,24 @@ triggers:
   - id: t_severity_verbal
     when: {item: severity, eq: "unknown"}
     activate_modules: [severity_verbal]
+  # Pack revision 23 (sign-off items H3 to H8, owner decision 84): children from 18 (an age missing from the
+  # appointment does not ask them); counts and health after a "yes"; the list after a "yes"; the family detail
+  # for another illness or a cancer.
+  - id: t_children_core
+    when: {item: age_years, gte: {value: 18, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+    activate_modules: [children_core]
+  - id: t_children_detail
+    when: {item: children_any, eq: "yes"}
+    activate_modules: [children_detail]
+  - id: t_children_health_detail
+    when: {item: children_health, eq: "yes"}
+    activate_modules: [children_health_detail]
+  - id: t_family_detail
+    when:
+      any:
+        - {item: family_history, contains: other}
+        - {item: family_history, contains: cancer}
+    activate_modules: [family_detail]
 precedence:
   # Pack revision 17 (sign-off item 17, sim review r19 m9): a pregnancy told in the story is asked before
   # sex and age (the signed rows hold only while no pregnancy is told or answered "yes").
@@ -923,6 +1065,16 @@ precedence:
   # Pack revision 15.
   - {before: allergy_list, after: allergy_more}
   - {before: severity, after: severity_worst}
+  # Pack revision 23 (sign-off items H1 to H8): the family block in this order.
+  - {before: siblings_sisters, after: siblings_brothers}
+  - {before: siblings_brothers, after: children_any}
+  - {before: children_any, after: children_daughters}
+  - {before: children_daughters, after: children_sons}
+  - {before: children_sons, after: children_health}
+  - {before: children_health, after: children_health_list}
+  - {before: siblings_brothers, after: family_history}
+  - {before: children_health, after: family_history}
+  - {before: family_history, after: family_history_detail}
 # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): a woman from 40 is asked whether
 # her periods have stopped whatever the budget (the menstrual module itself opens only for a woman who
 # is not pregnant, `t_ddx_menstrual`). Confirmed answers only (P2).
@@ -945,6 +1097,12 @@ order_last:
     items: [high_cholesterol, hypertension, diabetes]
     when: {item: age_years, lt: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
     except_departments: [kardiyoloji, endokrinoloji, nefroloji]
+  # Pack revision 23 (sign-off items H1 to H8): the family block after every other question of the department
+  # (an answered age is "always" on the pod, where age comes from the appointment).
+  - id: ol_family_block
+    items: [siblings_sisters, siblings_brothers, children_any, children_daughters, children_sons, children_health,
+            children_health_list, family_history, family_history_detail]
+    when: {item: age_years, answered: true}
 clarify_templates:
   - item_id: severe_bleeding
     text_tr: "Şu anda kanayan ve kanaması durmayan bir yeriniz var mı?"

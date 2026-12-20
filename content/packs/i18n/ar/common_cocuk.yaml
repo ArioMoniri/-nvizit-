@@ -1,11 +1,11 @@
-# Translation (ar) of common_cocuk.yaml, drafted by an AI for pack revision 17 and signed off by Vivax Teknoloji on
-# 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Translation (ar) of common_cocuk.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
+# 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 translation_version: 1
 pack_id: common_cocuk
 language: ar
-source_sha256: 9c353a01df38d424e82d1b1635d8995ece60f339d3c27e3ad8f92d6e429a0ea4
+source_sha256: 0708556d5c8ca8cc85a3dcf62b332c34d09929c121a6f342ce87b26df75e8c39
 draft: false
-signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
+signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
   complaint: شكوى طفلكم
   warning_signs: علامات مهمة
@@ -18,6 +18,9 @@ modules:
   medicine_detail: عن الأدوية
   infant: طفلكم الرضيع
   fever_signs: علامات مرافقة للحمّى
+  chronic_detail: "الأمراض طويلة الأمد لدى طفلكم"
+  surgery_detail: "العمليات السابقة لطفلكم"
+  family_detail: "عن الأمراض في العائلة"
 items:
   chief_complaint:
     label: الشكوى الرئيسية
@@ -111,5 +114,40 @@ items:
   child_non_fading_rash:
     label: حمّى مع طفح أرجواني لا يختفي
     text: مع الحمّى، هل لدى طفلكم طفح أرجواني لا يختفي عند الضغط عليه؟
+  siblings_sisters:
+    label: "عدد الأخوات"
+    text: "كم أختًا لدى طفلكم؟"
+    help: "احسبوا الأخوات الأكبر سنًا أيضًا. إن لم يكن له أخوات يمكنكم قول صفر."
+  siblings_brothers:
+    label: "عدد الإخوة"
+    text: "كم أخًا لدى طفلكم؟"
+    help: "احسبوا الإخوة الأكبر سنًا أيضًا. إن لم يكن له إخوة يمكنكم قول صفر."
+  chronic_illness:
+    label: "حالة صحية مزمنة معروفة"
+    text: "هل أخبركم طبيب من قبل أن لدى طفلكم مشكلة صحية طويلة الأمد؟"
+  chronic_illness_list:
+    label: "الحالات الصحية المزمنة"
+    text: "هل يمكنكم ذكر أسماء هذه المشكلات الصحية؟ يكفي ما تتذكرونه."
+  previous_surgery:
+    label: "عمليات جراحية سابقة"
+    text: "هل خضع طفلكم لعملية جراحية من قبل؟"
+  surgery_list:
+    label: "العمليات التي أُجريت لكم"
+    text: "ما العمليات التي خضع لها؟ يكفي أن تذكروا ما تتذكرونه."
+  family_history:
+    label: "أمراض في العائلة"
+    text: "هل لدى والدة طفلكم أو والده أو إخوته أو أخواته أيٌّ من هذه؟ يمكنكم اختيار أكثر من واحد."
+    why: "بعض الأمراض أكثر شيوعًا في العائلات، لذلك نسأل عن هذا."
+    options:
+      diabetes: "السكري"
+      hypertension: "ارتفاع ضغط الدم"
+      early_heart: "نوبة قلبية أو دعامة أو عملية مجازة لدى الأم أو الأب"
+      stroke: "سكتة دماغية"
+      cancer: "سرطان"
+      other: "مرض آخر"
+      none: "لا شيء منها"
+  family_history_detail:
+    label: "مرض في العائلة (تفاصيل)"
+    text: "ما هو المرض؟ يمكنكم أيضًا ذكر من المصاب به."
 red_scripts:
   s_red_child: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى البقاء بجانب طفلكم.

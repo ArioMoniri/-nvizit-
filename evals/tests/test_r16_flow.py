@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 from onvizit_evals.decision import Harness, Script
 from onvizit_protocols import decision_model as dm
+from onvizit_protocols.frontier import HISTORY_BLOCK
 
 #: Anonymised, rewritten P1 story (dialect kept: "bogrum", "geliyi", "geciyi").
 P1_STORY = (
@@ -80,8 +81,9 @@ def test_m7_p1_asks_radiation_and_duration_within_budget(
     # (no longer held back by it) may pick a non-cardiac discriminator before the cardiac picture is
     # settled; once the mass is at the stop confidence none is asked (the M7 cap).
     assert not [i for i, at_stop in picks if at_stop and i in NON_CARDIAC], picks
-    # within the signed complaint budget (told checks are not new questions)
-    assert len(run.asked) <= 25
+    # within the signed complaint budget (told checks are not new questions); pack revision 23: the family
+    # block is asked last, on top of the budget (``HISTORY_BLOCK``)
+    assert len([i for i in run.asked if i not in HISTORY_BLOCK]) <= 25
 
 
 def test_m7_without_rest_relief_nothing_changes_for_the_descriptors(harness: Harness) -> None:

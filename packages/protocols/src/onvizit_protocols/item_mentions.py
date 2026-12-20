@@ -75,11 +75,44 @@ def told_own(item: ItemTerms, text: str, others: Sequence[ItemTerms] = ()) -> bo
     if not told_positive(item, text):
         return False
     words = tokens(text)
-    return any(
+    if any(
         _vocab.term_word(item.item_id, item.labels, w)
         and not any(_vocab.term_word(o.item_id, o.labels, w) for o in others)
         for w in words
-    )
+    ):
+        return True
+    return _pair_named(item, words, others)
+
+
+#: One limb named ("tek bacağım", "sağ bacağım"): not the item of both legs (sim review r24 R1).
+_ONE_SIDE = frozenset({"tek", "sag", "sol"})
+
+
+def _pair_named(item: ItemTerms, words: Sequence[str], others: Sequence[ItemTerms]) -> bool:
+    """Sim review r24 R1: a two-word cue of the item (``item_vocab.ITEM_SYNONYMS``: "bacaklarım şişti",
+    a limb with "şiş") names it, though each word alone is shared with another item ("Tek bacakta yeni
+    şişlik"), unless another item's terms fit the words better or one limb is named ("tek bacağım
+    şişti"), or the words are someone else's."""
+    from .understand import has_kin  # local: understand imports this module
+
+    pairs = [e for e in _vocab.ITEM_SYNONYMS.get(item.item_id, ()) if len(e) > 1]
+    if (
+        has_kin(words)
+        or any(w in _ONE_SIDE for w in words)
+        or not any(all(any(w.startswith(stem) for w in words) for stem in e) for e in pairs)
+    ):
+        return False
+    own = _vocab.term_score(item.item_id, item.labels, words)
+    for o in others:
+        if _vocab.term_score(o.item_id, o.labels, words) > own:
+            return False
+        # a word only the other item's terms have ("tek": "Tek bacakta yeni şişlik")
+        if any(
+            _vocab.term_word(o.item_id, o.labels, w) and not _vocab.term_word(item.item_id, item.labels, w)
+            for w in words
+        ):
+            return False
+    return True
 
 
 #: Option codes that mean "I do not know" (``content/packs``: ``blood_group`` has ``bilmiyorum``).

@@ -72,6 +72,8 @@ export const tr = {
       red_core_bridge: "Görevli gelene kadar size birkaç kısa soru soracağım. Cevaplarınız size daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
       /** Pack revision 22 (sign-off item SC7): the bridge in a relative's session. */
       red_core_bridge_proxy: "Görevli gelene kadar hasta hakkında birkaç kısa soru soracağım. Cevaplarınız hastaya daha hızlı yardım edilmesini sağlar. İstemezseniz durabilirsiniz.",
+      /** Pack revision 23 (extra O-1): said once before the first question of the family block. */
+      family_bridge: "Son olarak ailenizle ilgili birkaç kısa soru soracağım.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} soruyor",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */

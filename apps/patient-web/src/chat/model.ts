@@ -103,6 +103,8 @@ export interface ChatState {
   seenFacts: string[];
   /** Topics whose "X hakkında birkaç şey daha soracağım." lead-in was already said (once per session). */
   aboutSaid?: string[];
+  /** Pack revision 23 (extra O-1): the family-block bridge was said (once per session). */
+  familyBridged?: boolean;
   /** Shown transcript, oldest first. */
   msgs: Msg[];
   /** Assistant bubbles still being "typed"; revealed one by one. */
@@ -377,6 +379,19 @@ function replyNoted(st: ChatState, state: SessionState, copy: Copy): ChatState {
   return labels.length ? say(s, { text: copy.t.booth2.replyNoted(labels.join(", ")), silent: true }) : s;
 }
 
+/** Pack revision 23 (sign-off items H1 to H8, P1 and P3): the family block's items, in every pack. */
+const FAMILY_BLOCK = new Set([
+  "siblings_sisters",
+  "siblings_brothers",
+  "children_any",
+  "children_daughters",
+  "children_sons",
+  "children_health",
+  "children_health_list",
+  "family_history",
+  "family_history_detail",
+]);
+
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
 function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy): ChatState {
   const gd = copy.t.booth2.guide;
@@ -385,6 +400,9 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   const told = q.told;
   // Pack revision 10 (F7): the told-confirm text is the check itself; no lead-in before it.
   if (toldConfirm(q)) return s;
+  // Pack revision 23 (extra O-1): the signed bridge, once, before the first question of the family block.
+  if (FAMILY_BLOCK.has(q.item_id) && !s.familyBridged && copy.p.family_bridge?.trim())
+    s = { ...say(s, copy.p.family_bridge.trim()), familyBridged: true };
   // Sim r3 M6: an item the patient already told but that is still asked directly (a red flag) is a check.
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
   // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time

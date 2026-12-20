@@ -321,7 +321,8 @@ def test_f12_why_texts(repo: PackRegistry) -> None:
     for d in repo.departments():
         pack = repo.pack(d.code)
         for item_id, text in WHY.items():
-            if item_id in pack.items:
+            # Pack revision 23 (sign-off item P2): the child's surgery question has no why-line (as drafted).
+            if item_id in pack.items and not (d.code == "pediatri" and item_id == "previous_surgery"):
                 assert pack.items[item_id].why_tr == text, (d.code, item_id)
     child = repo.pack("pediatri").items["severe_bleeding"]
     assert child.why_tr == "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
@@ -488,7 +489,7 @@ def test_translations_of_the_changed_packs_are_signed_for_revision_10(repo: Pack
         # Pack revisions 11, 12, 13 and 15 re-signed every translation whose Turkish pack they changed
         # (test_signoff_r11, test_signoff_r12, test_signoff_r13, test_signoff_r15).
         assert re.search(
-            r"pack revision (1[0-35-9]|2[0-2]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
+            r"pack revision (1[0-35-9]|2[0-3]) and signed off by Vivax Teknoloji", raw.splitlines()[0]
         ), path
         assert doc["draft"] is False
         assert doc["signoff"]["by"] == "Vivax Teknoloji"

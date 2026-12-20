@@ -631,8 +631,9 @@ def template_only_reason(fact: GroundFact) -> str | None:
         return "allergy"
     if fact.id.startswith("pregnan") or _PREGNANCY.search(low):
         return "pregnancy"
-    # Whose disease it is must not move: a family history is never model-worded.
-    if fact.id.startswith("family") or _FAMILY.search(fold(fact.label_tr)):
+    # Whose disease it is must not move: a family history is never model-worded, nor (pack revision 23)
+    # the siblings and children counts and a child's health problem.
+    if fact.id.startswith(("family", "siblings_", "children_")) or _FAMILY.search(fold(fact.label_tr)):
         return "family_history"
     if _number_runs(fact.value_tr):
         return "number"

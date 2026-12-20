@@ -88,6 +88,7 @@ from typing import Any, Literal
 
 from .answer_support import (
     CONTRAST_WORDS,
+    PHRASE_ALIAS_ITEMS,
     TR_AFFIRM_VERB,
     ItemTerms,
     count_follows,
@@ -2960,8 +2961,11 @@ def _head_noun_match(c: _Ctx) -> list[Understood]:
     ("tansiyon yok"); always checked. "başka yok" ends the list and is not "none"."""
     owners: dict[str, set[str]] = {}
     asked = _question_words(c.item)
+    phrase_only = c.item.item_id in PHRASE_ALIAS_ITEMS  # pack revision 23
     for code, texts in c.item.options.items():
-        for t in texts:
+        for n, t in enumerate(texts):
+            if phrase_only and n and len(tokens(t)) > 1:
+                continue
             for w in tokens(t):
                 if len(w) >= 4 and w not in _GENERIC_OPTION_WORDS and w != "?" and w not in asked:
                     owners.setdefault(w, set()).add(code)
@@ -5343,7 +5347,159 @@ def understand(
             found = tuple(replace(u, quote=text.strip(), confidence="needs_check") for u in got.candidates)
             return replace(got, candidates=found)
         item = plain
-    return _r23(item, text, _understand_whole(item, text, answered, lexicon))
+    got = _r23(item, text, _understand_whole(item, text, answered, lexicon))
+    return _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
+
+
+#: Pack revision 23 (sign-off items H1, H2, H4, H5, P1): the sibling and children counts.
+_COUNT_ITEMS = frozenset({"siblings_sisters", "siblings_brothers", "children_daughters", "children_sons"})
+_SIBLING_ITEMS = frozenset({"siblings_sisters", "siblings_brothers"})
+_GIRL = re.compile(r"^(?:kiz\w*|abla\w*)$")
+_BOY = re.compile(r"^(?:erkek\w*|abi\w*|agabey\w*|ogl\w*)$")
+#: The words naming this count's sex, and the other sex's ("kızım yok, iki oğlum var" to the daughters).
+_COUNT_SEX = {
+    "siblings_sisters": (_GIRL, _BOY),
+    "children_daughters": (_GIRL, _BOY),
+    "siblings_brothers": (_BOY, _GIRL),
+    "children_sons": (_BOY, _GIRL),
+}
+#: "yok", "hiç", "hiç yok", "kız kardeşim yok", "erkek çocuğum yok": none (folded words that may stand
+#: beside the no word; a number or another word keeps the reading as it was).
+_COUNT_NONE_WORDS = frozenset({"yok", "hic", "yoktur", "hicbir", "hicbiri"})
+_COUNT_NOUNS = re.compile(
+    r"^(?:kiz|erkek|kardes\w*|abla\w*|abi\w*|agabey\w*|cocug\w*|cocuk\w*|evlad\w*|da|de|ki)$"
+)
+#: "3 kardeşiz" (we are three, the patient included), "kardeşler": no sister or brother count.
+_SIBLINGS_WE = re.compile(r"^kardes(?:iz|ler\w*|leriz)$")
+#: "tek çocuğum", "tek çocuk", "tek evlat" said of oneself to a sibling question: none.
+_ONLY_CHILD = re.compile(r"^(?:cocug\w*|cocuk\w*|evlad\w*|evlat\w*)$")
+#: "vefat etti", "öldü", "kaybettik": a child who died is never counted nor a "yes" (kept as said).
+_DIED = re.compile(r"^(?:vefat\w*|oldu|olmus\w*|kaybett\w*|kaybet\w*|rahmetli\w*)$")
+_CHILD_WORD = re.compile(r"^(?:kiz(?:im|imin|imda|imin)\w*|ogl(?:um|umun|umda)\w*|cocug(?:um|umun|umda)\w*)$")
+#: Illness words that, beside a child word, tell a child's health problem ("kızım şeker hastası").
+_ILLNESS_STEMS = (
+    "seker",
+    "diyabet",
+    "astim",
+    "epilep",
+    "sara",
+    "hasta",
+    "kalp",
+    "bobrek",
+    "tiroid",
+    "otizm",
+    "alerji",
+    "kanser",
+    "romatizma",
+    "migren",
+    "felc",
+    "engel",
+)
+
+
+def _no_pregnancy_now(words: Sequence[str]) -> bool:
+    """Pack revision 23 (sign-off item H9, women to 60): "menopozdayım", "adetten kesildim çoktan", "rahmim
+    alındı" (the periods have stopped, the womb was removed) tell no pregnancy now; never with a negation."""
+    if _negations(words) and not any(w.startswith("menopoz") for w in words):
+        return False
+    stopped = any(w.startswith("adet") for w in words) and any(w.startswith("kesil") for w in words)
+    womb = any(w in ("rahmim", "rahim", "rahmimi") for w in words) and any(w.startswith("al") for w in words)
+    return any(w.startswith("menopoz") for w in words) or stopped or womb
+
+
+def _history_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Pack revision 23 (sign-off items H1 to H6 and P1, the draft's reply tables): the new history items.
+
+    - A count ("Kaç kız kardeşiniz var?"): "yok", "hiç", "hiç yok", "kız kardeşim yok" are 0, checked;
+      "3 kardeşiz" (we are three, self included) is never a count (no reading, asked again); to a sibling
+      count, "tek çocuğum" (an only child) is 0, checked; "kızım yok, iki oğlum var" is 0 daughters, and to
+      the daughters' count "iki oğlum var" (only the other sex named) is no reading.
+    - "Çocuğunuz var mı?": a child who died ("bir çocuğum vardı vefat etti") is never a "yes" nor a count:
+      no reading (``past_event``), the words kept as said.
+    - "… sürekli bir sağlık sorunu var mı?": a child word with an illness word ("kızım şeker hastası",
+      "oğlumda epilepsi var") and no negation is a checked yes.
+    - The pregnancy question (asked to 60 now): "menopozdayım", "adetten kesildim", "rahmim alındı" are a
+      checked no."""
+    if got.intent is not None or got.corrects_item is not None:
+        return got
+    iid = item.item_id
+    words = [w for w in tokens(text) if w not in ("?", ",", ".")]
+    if iid in _COUNT_ITEMS:
+        if any(_SIBLINGS_WE.match(w) for w in words):
+            return Understanding()
+        own, other = _COUNT_SEX[iid]
+        mine = [k for k, w in enumerate(words) if own.match(w)]
+        if any(k + 1 < len(words) and words[k + 1] in _COUNT_NONE_WORDS for k in mine):
+            return Understanding(candidates=(Understood(0, text.strip(), "needs_check"),))
+        if got.candidates and not mine and any(other.match(w) for w in words):
+            return Understanding()  # "iki oğlum var" to the daughters' count: not this count
+        said = {
+            {**_UNITS_W, "bi": 1}.get(words[k - 1], int(words[k - 1]) if words[k - 1].isdigit() else None)
+            for k in mine
+            if k
+        } - {None}
+        if len(got.candidates) > 1 and len(said) == 1:
+            # "2 kız 1 erkek", "iki ablam bir abim var": the number right before this count's own word.
+            return Understanding(candidates=(Understood(said.pop(), text.strip(), "needs_check"),))
+        if got.candidates:
+            return got
+        if iid in _SIBLING_ITEMS and "tek" in words and any(_ONLY_CHILD.match(w) for w in words):
+            return Understanding(candidates=(Understood(0, text.strip(), "needs_check"),))
+        if _COUNT_NONE_WORDS.intersection(words) and all(
+            w in _COUNT_NONE_WORDS or _COUNT_NOUNS.match(w) for w in words
+        ):
+            return Understanding(candidates=(Understood(0, text.strip(), "needs_check"),))
+        return got
+    if iid == "pregnancy" and not got.candidates and got.abstain is None and _no_pregnancy_now(words):
+        return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    if iid == "children_any" and any(_DIED.match(w) for w in words):
+        return Understanding(abstain="past_event")
+    if (
+        iid == "children_health"
+        and not got.candidates
+        and got.abstain is None
+        and any(_CHILD_WORD.match(w) for w in words)
+        and any(w.startswith(_ILLNESS_STEMS) for w in words)
+        and not _negations(words, item.labels)
+    ):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    return got
+
+
+def _family_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Pack revision 23 (sign-off item H7, the draft's reply table): a reply to the family-history question.
+
+    - "bende tansiyon var" (the patient's own illness, no relative named) is no family history: no reading
+      (``other_person``), asked again.
+    - Several relatives, each with an illness ("annemde şeker babamda tansiyon var"): the words from one
+      relative word to the next are read on their own (an option said in full in one part no longer hides
+      the illness of another, "şeker"). Each is checked."""
+    if item.item_id != "family_history" or item.kind != "multi_choice" or got.intent is not None:
+        return got
+    words = [w for w in tokens(text) if w != "?"]
+    named = [u for u in got.candidates if u.value not in ("none", "unknown")]
+    if named and not has_kin(words) and (_SELF_WORDS | {"ben"}).intersection(words):
+        return Understanding(abstain="other_person")
+    starts = [k for k in range(len(words)) if kin_at(words, k)]
+    if not named or len(starts) < 2:
+        return got
+    from .answer_support import interpret_answer  # local: the keyword reader, as in _option_after_unknown
+
+    have = {u.value for u in got.candidates}
+    more: list[object] = []
+    for a, b in zip(starts, [*starts[1:], len(words)], strict=True):
+        part = words[a:b]
+        said = " ".join(part)
+        ctx = _Ctx(item, said, part)
+        if _negations(part, item.labels):
+            continue  # "annemde şeker yok": that part names nothing
+        own = _option_match(ctx) or _head_noun_match(ctx) or interpret_answer(item, said)
+        more += [u.value for u in own if u.value not in have and u.value not in more]
+    more = [v for v in more if v not in ("none", "unknown")]
+    if not more:
+        return got
+    codes = [code for code in item.options if code in have or code in more]
+    return replace(got, candidates=tuple(Understood(code, text.strip(), "needs_check") for code in codes))
 
 
 def _understand_whole(
@@ -6116,6 +6272,130 @@ def _r23(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     if found == list(got.candidates) and abstain == got.abstain and not conflict:
         return got
     return replace(got, candidates=tuple(found), abstain=abstain, story_conflict=conflict)
+
+
+# --------------------------------------------------------------------------- sim review r24
+
+#: Sim review r24 R1: the swollen adjective ("bacaklarım şiş", "şişik", "şişmiş"), a nominal predicate.
+_SWOLLEN = frozenset({"sis", "sisik", "sismis", "siskin"})
+#: Words that may stand beside it in a plain answer ("evet şiş işte", "onu dedim ya başta").
+_SWOLLEN_PARTICLES = frozenset(
+    "evet he iste ya cok biraz baya bayagi epey hep de da tabi tabii valla ikisi ikiside iki oyle hala "
+    "simdi onu bunu basta zaten demin".split()
+)
+_SWOLLEN_DENY = frozenset({"degil", "degiller", "yok", "hayir", "hayr", "yoo", "mi", "mu", "misin", "musun"})
+#: Sim review r24 S3 (fever told with "not measured"): a measuring verb negated ("ölçmedik", "derece
+#: koymadık", "termometreyle bakmadık"): the fever was not measured, never denied. One pattern with the
+#: story reader (``narrative_fill.NOT_MEASURED``).
+_NOT_MEASURED = re.compile(r"^(?:olc|bak|koy)(?:tur|tir|dur|dir)?(?:[ae]m[ae]|m[aeiu])(?:d|y|z|m)\w*$")
+_PLAIN_NO = frozenset({"yok", "hayir", "hayr", "yoo", "yo", "degil", "no"})
+#: Sim review r24 S3: a measuring verb told ("ölçtük", "baktım", "ölçtürdük"): how the "no" beside it was
+#: known ("ateşi yok, ölçtük"), never other content.
+_MEASURED = re.compile(r"^(?:olc|bak)(?:tur|tir|dur|dir)?(?:t[iu]|d[iu])(?:k|m|n|n[iu]z)?$")
+
+
+def _swelling_pairs(item: ItemTerms) -> tuple[tuple[str, ...], ...]:
+    """The item's two-word swelling cues (``item_vocab.ITEM_SYNONYMS``: a limb with "şiş"), or ()."""
+    return tuple(e for e in ITEM_SYNONYMS.get(item.item_id, ()) if len(e) > 1 and "sis" in e)
+
+
+def _swollen_said(item: ItemTerms, text: str) -> bool:
+    """Sim review r24 R1: a clause of ``text`` says the item's swelling as an adjective ("bacaklarım şiş",
+    "şiş işte"): the adjective with the item's own limb words or plain particles only, never denied,
+    asked or someone else's."""
+    pairs = _swelling_pairs(item)
+    if item.kind != "yes_no" or not pairs:
+        return False
+    limbs = tuple(dict.fromkeys(stem for e in pairs for stem in e if stem != "sis"))
+    for clause in re.split(r"[.,;:!?\n]+", text):
+        words = [w for w in tokens(clause) if w != "?"]
+        if not any(w in _SWOLLEN for w in words) or has_kin(words):
+            continue
+        if any(w in _SWOLLEN_DENY or (tr_negative_verb(w) and w not in _SWOLLEN) for w in words):
+            continue
+        if all(w in _SWOLLEN or w in _SWOLLEN_PARTICLES or w.startswith(limbs) for w in words):
+            return True
+    return False
+
+
+_CIRCUMSTANCE_END = ("ken", "inca", "ince", "unca", "unce", "de", "da", "te", "ta")
+
+
+def _circumstance(text: str) -> bool:
+    """Sim review r24 R1: a word that tells when or where ("merdivende", "yürürken", "kalkınca")."""
+    return any(
+        len(w) > 3 and w not in _SWOLLEN_PARTICLES and w.endswith(_CIRCUMSTANCE_END)
+        for w in tokens(text)
+        if w != "?"
+    )
+
+
+def _fever_item(item: ItemTerms) -> bool:
+    """A yes/no item about a fever (its label names "ateş"; never the antipyretic given)."""
+    if item.kind != "yes_no":
+        return False
+    words = [w for label in item.labels for w in tokens(label)]
+    return any(w.startswith("ates") for w in words) and not any(w.startswith("dusur") for w in words)
+
+
+def _r24(
+    item: ItemTerms, text: str, got: Understanding, answered: Sequence[ItemTerms] = (), lexicon: Any = None
+) -> Understanding:
+    """The round-24 rules over the reading ``got`` of the earlier rounds (``test_r24_reader_replies``):
+
+    - R1: "bacaklarım şiş" (the adjective) to the leg-swelling question is a checked yes where nothing
+      was read; a "said before" reply ("onu dedim ya başta. bacaklarım şiş işte") is read from the words
+      left once the said-words are set aside, checked, when they answer (never a red flag's or a time
+      window's "no") and name the item; else it stays ``said_before`` (asked again with the signed
+      clarify text).
+    - S3: to a fever question, "ölçmedik" (not measured) is never a "no": alone it is a checked unknown;
+      beside a plain no ("ateşim yok ölçmedim ama") the no is checked; a told measuring verb beside a
+      no ("ateşi yok, ölçtük") is how it was known, a checked no."""
+    if got.intent is not None or got.corrects_item is not None or got.premise is not None:
+        return got
+    if got.abstain == "said_before" and not got.candidates:
+        rest = strip_said_words(text)
+        # As r10 M7: only words that name the item answer it ("merdivende oluyo dedim ya" stays), and
+        # never with a circumstance ("merdivende ağrıyor dedim ya": when, not whether; asked again).
+        named = _respelled_item_term(item, rest) or _swollen_said(item, rest)
+        if fold(rest) != fold(text) and named and not _circumstance(rest):
+            second = understand(item, rest, answered, lexicon)
+            if second.intent is None and second.corrects_item is None and second.premise is None:
+                window = time_window_question(item.question)
+                found = tuple(
+                    replace(u, quote=text.strip(), confidence="needs_check")
+                    for u in second.candidates
+                    if not (u.value == "no" and (item.red_flag or window))
+                )
+                if found and all(u.value != "unknown" for u in found):
+                    return Understanding(candidates=found, duration=second.duration or got.duration)
+        return got
+    if not got.candidates and got.abstain is None and _swollen_said(item, text):
+        return replace(got, candidates=(Understood("yes", text.strip(), "needs_check"),))
+    words = [w for w in tokens(text) if w != "?"]
+    if (
+        _fever_item(item)
+        and not got.candidates
+        and got.abstain == "episodic"
+        and any(map(_MEASURED.match, words))
+    ):
+        # "ateşi yok, ölçtük": the no is read without the measuring verb, checked.
+        second = understand(item, " ".join(w for w in words if not _MEASURED.match(w)), answered, lexicon)
+        if [u.value for u in second.candidates] == ["no"]:
+            return Understanding(
+                candidates=tuple(replace(u, confidence="needs_check") for u in second.candidates)
+            )
+    if _fever_item(item) and any(_NOT_MEASURED.match(w) for w in words):
+        values = [u.value for u in got.candidates]
+        if "no" in values:
+            plain = any(w in _PLAIN_NO or (tr_negative_verb(w) and not _NOT_MEASURED.match(w)) for w in words)
+            if plain:
+                found = tuple(replace(u, confidence="needs_check") for u in got.candidates)
+            else:
+                kept = [u for u in got.candidates if u.value != "no"]
+                found = tuple(kept) or (Understood("unknown", text.strip(), "needs_check"),)
+            return replace(got, candidates=found)
+    return got
 
 
 def _mirror_heads(item: ItemTerms) -> dict[str, tuple[str, ...]]:
