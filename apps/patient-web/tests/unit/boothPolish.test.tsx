@@ -6,6 +6,7 @@ import { NoteNotch, notchKeyframes } from "@/stage/Notch";
 import { BAR_WEIGHTS, SpeakerCard, meterBars } from "@/stage/Voice";
 import { TAP_GAPS, TAP_SHARE, noteSound } from "@/stage/tablet";
 import { frame, initialMascot, mascotReducer } from "@/stage/mascot";
+import { heardVoice, type Line } from "@/stage/turn";
 
 const app = resolve(__dirname, "../../src/app");
 const pub = resolve(__dirname, "../../public");
@@ -74,9 +75,17 @@ describe("RB-53 the note notch", () => {
     expect([...offsets].sort((a, b) => a - b)).toEqual(offsets);
   });
 
-  it("keeps the chip's contract: mode, words, decorative; the fuller form only for a milestone", () => {
+  it("a section's moment holds open to the end (no settle back); still centred at the top", () => {
+    const k = notchKeyframes(48, 300, true);
+    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "300px" });
+    expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
+    for (const f of k) expect(String(f.transform)).toMatch(/^translate\(-50%, /);
+  });
+
+  it("keeps the chip's contract; a section's moment is the same notch (one confirmation), never a second line", () => {
     const note = { id: 2, title: "Not alındı", label: "Alerji", mode: "fly" as const, ms: 1500 };
-    const { container, rerender } = render(<NoteNotch note={note} milestone={false} />);
+    const moment = { n: 1, text: "Şikâyetiniz tamam", rewarded: true, ripple: true, ms: 2600 };
+    const { container, rerender } = render(<NoteNotch note={note} moment={null} />);
     const n = container.querySelector(".sg-notch")!;
     expect(n).toHaveClass("sg-chip");
     expect(n).toHaveAttribute("data-note", "fly");
@@ -84,13 +93,19 @@ describe("RB-53 the note notch", () => {
     expect(n).toHaveTextContent("Not alındı");
     expect(n).toHaveTextContent("Alerji");
     expect(n).not.toHaveAttribute("data-tier");
-    rerender(<NoteNotch note={note} milestone />);
+    expect(n.querySelector(".sg-won")).toBeNull();
+    // The milestone: the notch's fuller form carries the section's line and the green disc.
+    rerender(<NoteNotch note={note} moment={moment} />);
     expect(container.querySelector(".sg-notch")).toHaveAttribute("data-tier", "milestone");
-    // In place (no motion, or after a red flag) there is never a milestone form, and a pass shows a dash.
-    rerender(<NoteNotch note={{ ...note, mode: "stay" }} milestone />);
-    expect(container.querySelector(".sg-notch")).not.toHaveAttribute("data-tier");
+    expect(container.querySelectorAll(".sg-won")).toHaveLength(1);
+    expect(container.querySelector(".sg-notch .sg-won")).toHaveTextContent("Şikâyetiniz tamam");
+    expect(container.querySelector(".sg-notch .sg-won svg .dc")).not.toBeNull();
+    // In place (no motion, or after a red flag): the section is only named, in ink, never green.
+    rerender(<NoteNotch note={{ ...note, mode: "stay" }} moment={{ ...moment, rewarded: false }} />);
+    expect(container.querySelector(".sg-notch")).toHaveAttribute("data-tier", "section");
     expect(container.querySelector(".sg-notch")).toHaveClass("is-on");
-    rerender(<NoteNotch note={{ ...note, id: 4, title: "Boş bırakıldı", label: "", mode: "skip" }} milestone={false} />);
+    expect(container.querySelector(".sg-won svg")).toBeNull();
+    rerender(<NoteNotch note={{ ...note, id: 4, title: "Boş bırakıldı", label: "", mode: "skip" }} moment={null} />);
     expect(container.querySelector(".sg-notch .dash")).not.toBeNull();
     expect(container.querySelector(".sg-notch svg")).toBeNull();
   });
@@ -115,6 +130,17 @@ describe("RB-54 Vida's tablet", () => {
 });
 
 describe("RB-55 who is speaking", () => {
+  it("Vida is heard only through her own cached clip; her line without one, and a host line the api gave Vela, are Vela's", () => {
+    const q: Line = { id: 1, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
+    expect(heardVoice("colleague", "/api/v1/clips/vida-1.mp3")).toBe("colleague");
+    expect(heardVoice("colleague", q.clip)).toBe("vela");
+    expect(heardVoice("colleague", null, "vida")).toBe("vela");
+    expect(heardVoice("host", q.clip)).toBe("host");
+    expect(heardVoice("host", null, "vela")).toBe("vela");
+    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3", "vela")).toBe("host");
+    expect(heardVoice("vela", "/api/v1/clips/x.mp3")).toBe("vela");
+  });
+
   it("the meter follows the level: flat in silence, taller when louder, never in lockstep", () => {
     expect(meterBars(0, 500).every((h) => h === 0)).toBe(true);
     const soft = meterBars(0.3, 500);
@@ -134,7 +160,7 @@ describe("RB-55 who is speaking", () => {
     expect(vida.querySelector("img, video, svg")).toBeNull();
     const vela = render(<SpeakerCard speaker="vela" name="Vela soruyor" live={false} level={() => 0} />).container.querySelector(".sg-who")!;
     expect(vela).toHaveTextContent("Vela soruyor");
-    expect(vela.querySelector(".rings")).not.toBeNull();
+    expect(vela.querySelector(".vox")).not.toBeNull();
     expect(vela.querySelector(".sg-wave.is-live")).toBeNull();
     expect(vela.querySelector("img, video, svg")).toBeNull();
   });

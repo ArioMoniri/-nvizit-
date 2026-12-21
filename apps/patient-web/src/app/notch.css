@@ -10,9 +10,8 @@
   left: 50%;
   top: 0.75rem;
   z-index: 8;
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: 0.6rem;
   height: var(--nh);
   min-width: var(--nh);
   max-width: calc(100vw - 1rem);
@@ -46,6 +45,15 @@
 .stg .sg-chip.sg-notch.is-on {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+/* the answer and the section's moment share one cell: one takes the other's place */
+.sg-notch .nh,
+.sg-notch .sg-won {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
 }
 .sg-notch .nk {
   flex: none;
@@ -154,4 +162,44 @@
     transition: opacity 120ms linear;
     transform: translate(-50%, 0);
   }
+}
+
+/* the section's moment inside the notch (it replaces the separate line under the journey): the stage's own
+   disc, check and single ripple, at notch size; the words in white */
+.stg .sg-notch .sg-won {
+  margin: 0;
+  font: 650 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0;
+  color: #fff;
+}
+.stg .sg-notch .sg-won svg {
+  width: calc(var(--nh) - 0.6rem);
+  height: calc(var(--nh) - 0.6rem);
+}
+.stg .sg-notch .sg-won span {
+  flex: none;
+  white-space: nowrap;
+  animation: none;
+}
+.stg .sg-notch .sg-won .dc {
+  fill: #30c35e;
+}
+/* without motion (or quiet): the section's line alone, by the fade; the answer's words step aside */
+.sg-notch[data-tier] .nh {
+  opacity: 0;
+}
+.stg .sg-notch .sg-won[data-quiet] {
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 600;
+}
+
+/* an acknowledgement line the notch already shows: spoken and announced, not printed twice */
+.stg .sg-line[data-ack] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
 }

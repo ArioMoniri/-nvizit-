@@ -34,7 +34,7 @@ import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
@@ -213,7 +213,7 @@ export default function StageScreen({
     const asked = state.question?.item_id;
     const offscreen = lines.find((l) => l.question && voiceOf(l, settings) !== "host");
     if (asked && offscreen) {
-      const name = voiceOf(offscreen, settings) === "vela" ? presentation.vela.name : presentation.colleague.name;
+      const name = heardVoice(voiceOf(offscreen, settings), offscreen.clip) === "vela" ? presentation.vela.name : presentation.colleague.name;
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
   }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
@@ -357,7 +357,8 @@ export default function StageScreen({
   // ── her body follows the turn ──
   // Owner decisions 103, 104: a line planned as hers that the api had Vela speak (no clip of her own voice)
   // is Vela's: Viva listens and takes notes, turned toward the voice, and never lip-syncs it.
-  const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : x.by === "host" && !x.line.clip && speech.speakerOf(x.line.text) === "vela" ? "vela" : x.by);
+  // Vida only through her own cached clips: her line without one is Vela's (RB-55).
+  const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : heardVoice(x.by, x.line.clip, speech.speakerOf(x.line.text)));
   const phased = phaseOf(turn);
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
@@ -367,7 +368,7 @@ export default function StageScreen({
   const shownBy = voiceAt(shown);
   const video = settings.colleagueMode === "video";
   // The colleague is seen on video; Vela never is.
-  const vidaTurn = turn.steps.some((x) => x.kind === "say" && x.by === "colleague");
+  const vidaTurn = turn.steps.some((x) => voiceAt(x) === "colleague");
   const velaTurn = shownBy === "vela" || voiceAt(step) === "vela";
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
   const lip = step?.kind === "say" && voiceAt(step) === "host" ? (step.line.video ?? null) : null;
@@ -903,6 +904,9 @@ export default function StageScreen({
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
+  // A brief acknowledgement ("Anladım.", "Teşekkürler.") says what the notch already shows: it is still
+  // spoken (and read to a screen reader) but not printed a second time on the screen.
+  const ackLine = !!line && !line.question && (t.booth2.guide.acks as readonly string[]).includes(line.text.trim());
   // Lead-in lines of the same turn stay above the question (her explanation, said first).
   const lead = useMemo(() => {
     if (!shown?.line.question) return [];
@@ -962,18 +966,7 @@ export default function StageScreen({
           ) : null}
 
           <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
-            {shownMoment ? (
-              <p className="sg-won" data-quiet={!rewarded || undefined} data-ripple={shownMoment.reward.ripple ? undefined : "off"}>
-                {!rewarded ? null : (
-                  <svg viewBox="0 0 48 48" aria-hidden="true">
-                    <circle className="hl" cx="24" cy="24" r="22" />
-                    <circle className="dc" cx="24" cy="24" r="20" />
-                    <path className="ck" d="m15 24.6 6 6 12.2-12.8" pathLength={1} />
-                  </svg>
-                )}
-                <span>{s.sectionDone(shownMoment.title)}</span>
-              </p>
-            ) : null}
+            {/* The section's moment is the notch's fuller form (stage/Notch.tsx): one confirmation, never a second line here. */}
             {holding ? (
               <div className="sg-say__turn">
                 <p className="sg-pre">{t.chatx.hold.body}</p>
@@ -989,7 +982,7 @@ export default function StageScreen({
                     {l.text}
                   </p>
                 )) : null}
-                <h1 className="sg-line" data-line={shown?.role}>
+                <h1 className="sg-line" data-line={shown?.role} data-ack={ackLine || undefined}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
               </div>
@@ -1098,7 +1091,7 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteNotch note={note} milestone={rewarded} />
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>

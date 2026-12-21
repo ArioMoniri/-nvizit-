@@ -18,7 +18,7 @@ export function meterBars(level: number, t: number): number[] {
  * Who is speaking when it is not Viva (RB-55; owner decisions 103, 104): a speaker card above the caption
  * with the name and a live voice meter driven by the audio that is playing (its analysed level; where the
  * browser cannot analyse it, a gentle generic wave while the voice plays). Vida is drawn with her tablet,
- * Vela as an off-screen voice (rings, no face): never an avatar, never a picture of a person. Viva, who
+ * Vela as an off-screen voice (a source and sound arcs, no face): never an avatar, never a picture of a person. Viva, who
  * is seen, has no card. The words themselves stay the large caption below.
  */
 export function SpeakerCard({ speaker, name, live, level }: { speaker: "vida" | "vela"; name: string; live: boolean; level: () => number }) {
@@ -54,7 +54,22 @@ export function SpeakerCard({ speaker, name, live, level }: { speaker: "vida" | 
   return (
     <p ref={el} className="sg-who sg-voice" data-colleague data-speaker={speaker} data-live={live || undefined}>
       <span className="av" aria-hidden="true">
-        {speaker === "vida" ? <span className="tab" /> : <span className="rings"><i /><i /><i /></span>}
+        {speaker === "vida" ? (
+          // Her tablet: a slate with a lit screen of note lines and its stylus.
+          <span className="tab">
+            <i />
+            <i />
+            <i />
+            <b className="pen" />
+          </span>
+        ) : (
+          // A voice with no face: a source and its sound arcs.
+          <span className="vox">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
       </span>
       <span className="nm">{name}</span>
       <span className={live ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
