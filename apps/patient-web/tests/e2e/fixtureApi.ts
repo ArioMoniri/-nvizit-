@@ -76,6 +76,8 @@ export interface Scenario {
   presentation?: Json;
   /** The question at this state was phrased live (`utterance.source: followup`): the colleague asks it. */
   followupAt?: StateName;
+  /** RB-58/59: the place question (body map) at question_1, from tests/fixtures/localise.json, until answered. */
+  localise?: "head" | "body" | "abdomen";
 }
 
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
@@ -280,6 +282,8 @@ export class FixtureApi {
   /** The scripted state in the session language, the way the multi-language api serves it. */
   /** Narrative turns taken so far (multi-turn scenario). */
   narrativeTurn = 0;
+  /** RB-58/59: the place question was answered (POST localise). */
+  localised = false;
   /** `GET state` polls answered so far (the warming scenario counts them). */
   statePolls = 0;
   /** Narrative texts the server queued while the model was warming. */
@@ -319,6 +323,10 @@ export class FixtureApi {
       };
     if (this.scenario.collected) s.collected = collectedFor(this.current, s);
     this.childState(s);
+    if (this.current === "question_1" && this.scenario.localise && !this.localised) {
+      s.localise = load<Record<string, Json>>("localise.json")[`${this.scenario.localise}_${this.language === "ar" ? "ar" : "tr"}`];
+      s.question = null;
+    }
     if (this.scenario.followupAt === this.current) s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
@@ -431,6 +439,11 @@ export class FixtureApi {
       if (!CORRECTABLE.has(screen)) return this.json(route, { error: { code: "invalid_screen", message_tr: "Bu adım şu an yapılamaz.", retryable: false } }, 409);
       if (!this.answered.has(item)) return this.json(route, { error: { code: "not_answered", message_tr: "Bu soru henüz yanıtlanmadı.", retryable: false } }, 409);
       if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red_core";
+      return this.json(route, this.state());
+    }
+    if (method === "POST" && sub === "localise") {
+      if (!this.scenario.localise || this.localised) return this.json(route, { error: { code: "localise_not_open", message_tr: "Bu adım şu an yapılamaz.", retryable: false } }, 409);
+      this.localised = true;
       return this.json(route, this.state());
     }
     if (method === "POST" && sub === "staff-call") {

@@ -166,8 +166,9 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
         row["content_json"] if isinstance(row["content_json"], dict) else json.loads(row["content_json"])
     )
     text = json.dumps(content, ensure_ascii=False)
-    assert "Ağrının yeri: sağ şakakta, tek taraflı." in text
-    assert "(sağ şakakta, tek taraflı)" in text
+    assert "Ağrı lokalizasyonu: sağ temporal bölge, tek taraflı." in text
+    assert "(sağ temporal bölge, tek taraflı)" in text
+    assert "Sağ şakak" not in text  # the patient's plain words stay on the booth (decision 122)
 
 
 async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> None:

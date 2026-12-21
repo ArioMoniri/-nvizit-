@@ -230,23 +230,40 @@ def test_fills_only_open_items_of_the_pack(doc) -> None:
     }
 
 
-def test_the_record_text(doc) -> None:
+def test_the_record_text_is_anatomical(doc) -> None:
+    """Owner decision 122: the doctor's record in anatomical terms, the patient's labels plain."""
     head = {"codes": ["bas_sakak_sag"], "laterality": "one", "source": "map"}
-    assert place_tr(doc, "head", head) == "sağ şakakta, tek taraflı"
+    assert place_tr(doc, "head", head) == "sağ temporal bölge, tek taraflı"
     note = Note(
         places={"head": head, "abdomen": {"codes": ["karin_gobek", "karin_alt_sag"], "source": "words"}}
     )
     assert record_lines(doc, note) == [
-        ("head", "Ağrının yeri: sağ şakakta, tek taraflı."),
-        ("abdomen", "Ağrının yeri: göbeğin çevresinde ve karnın sağ alt tarafında."),
+        ("head", "Ağrı lokalizasyonu: sağ temporal bölge, tek taraflı."),
+        ("abdomen", "Ağrı lokalizasyonu: umbilikal bölge ve sağ iliak bölge (sağ alt kadran)."),
     ]
-    assert (
-        complaint_suffix(doc, note)
-        == " (sağ şakakta, tek taraflı; göbeğin çevresinde ve karnın sağ alt tarafında)"
+    assert complaint_suffix(doc, note) == (
+        " (sağ temporal bölge, tek taraflı; umbilikal bölge ve sağ iliak bölge (sağ alt kadran))"
     )
     assert complaint_suffix(doc, Note()) == ""
     unsure = Note(places={"head": {"codes": [], "source": "not_sure"}})
-    assert record_lines(doc, unsure) == [("head", "Ağrının yeri: hasta yerini tam gösteremedi.")]
+    assert record_lines(doc, unsure) == [("head", "Ağrı lokalizasyonu: hasta yeri tam gösteremedi.")]
+    both = {"codes": ["bas_yan_sag", "bas_yan_sol"], "laterality": "both", "source": "map"}
+    assert place_tr(doc, "head", both) == "sağ parietal bölge ve sol parietal bölge, bilateral"
+
+
+def test_the_nine_abdominal_regions_and_the_head_regions_are_anatomical(doc) -> None:
+    anat = {r.code: r.anat_tr for r in doc.regions}
+    nine = ["karin_ust_sag", "karin_mide_ustu", "karin_ust_sol", "karin_yan_sag", "karin_gobek",
+            "karin_yan_sol", "karin_alt_sag", "karin_kasik_ortasi", "karin_alt_sol"]  # fmt: skip
+    assert [anat[c].split(" (")[0] for c in nine] == [
+        "Sağ hipokondriyak bölge", "Epigastrik bölge", "Sol hipokondriyak bölge", "Sağ lomber bölge",
+        "Umbilikal bölge", "Sol lomber bölge", "Sağ iliak bölge", "Hipogastrik", "Sol iliak bölge",
+    ]  # fmt: skip
+    assert anat["bas_alin"] == "Frontal bölge" and anat["bas_ense"] == "Oksipital bölge"
+    assert anat["bas_tepe"] == "Verteks" and anat["goz_sag"] == "Sağ periorbital bölge"
+    # The patient's words stay plain.
+    assert doc.region("karin_gobek").label["tr"] == "Göbeğin çevresi"
+    assert doc.region("bas_sakak_sag").label["tr"] == "Sağ şakak"
 
 
 def test_read_back_names_in_every_language(doc) -> None:

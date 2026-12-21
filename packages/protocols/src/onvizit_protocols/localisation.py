@@ -16,8 +16,9 @@ This module is pure (no I/O but the file, no clock, no model) and reads only the
   without its side) or a ``check`` of a place the story told completely (told facts are checked, never
   asked cold again).
 - :func:`fills`: the pack items an answer fills as told facts (only items the pack has and that are open).
-- :func:`place_tr`, :func:`record_lines`, :func:`complaint_suffix`: the record text ("sağ şakakta, tek
-  taraflı") for Öykü and Yakınma.
+- :func:`place_tr`, :func:`record_lines`, :func:`complaint_suffix`: the record text for Öykü and Yakınma in
+  the doctor's anatomical terms ("sağ temporal bölge, tek taraflı"); the patient only ever sees and hears
+  the plain names (``label``: "Sağ şakak"), owner decision 122.
 
 Region and zone codes only: nothing here logs or stores the patient's words.
 """
@@ -120,8 +121,10 @@ class Region(_Strict):
     code: str
     view: Literal["front", "back", "head", "abdomen", "arm", "leg", "hand", "foot"]
     side: Literal["sag", "sol", "orta"]
+    #: The patient's plain name, per language (booth labels, Viva/Vela lines, read-backs).
     label: Texts
-    at_tr: Annotated[str, Field(min_length=1, max_length=80)]
+    #: The doctor's anatomical Turkish name (the record: JSON, Öykü, Yakınma, the pre-visit card; decision 122).
+    anat_tr: Annotated[str, Field(min_length=1, max_length=80)]
     #: Complaint kind → pack item → value (a list for a multi-choice item).
     fills: dict[Literal["pain", "skin", "eye", "ear"], dict[str, str | list[str]]] = Field(
         default_factory=dict
@@ -247,6 +250,9 @@ _UI_KEYS = (
     "confirm",
     "not_sure",
     "none_yet",
+    "side_right",
+    "side_left",
+    "side_both",
     "map_label",
 )
 
@@ -654,22 +660,25 @@ def fills(
     return out
 
 
+def _lower_first(text: str) -> str:
+    return ({"I": "ı", "İ": "i"}.get(text[0], text[0].lower()) + text[1:]) if text else text
+
+
 def place_tr(doc: LocalisationFile, area_id: str, place: Mapping[str, Any]) -> str:
-    """The Turkish record phrase: "sağ şakakta, tek taraflı"; "göbeğin çevresinde ve sağ alt karında"."""
+    """The doctor's record phrase in anatomical terms (owner decision 122): "sağ temporal bölge, tek
+    taraflı"; "umbilikal bölge ve sağ iliak bölge (sağ alt kadran)"."""
     area = doc.area(area_id)
     codes = [str(c) for c in place.get("codes") or []]
     if place.get("source") == "not_sure" and not codes:
         return doc.record.not_sure
-    words = [doc.region(c).at_tr for c in codes]
+    words = [_lower_first(doc.region(c).anat_tr) for c in codes]
     phrase = " ve ".join(words) if len(words) <= 2 else ", ".join(words[:-1]) + " ve " + words[-1]
     lat = place.get("laterality")
     if area.laterality_text:
         if lat == "both":
             phrase = ", ".join(filter(None, [phrase, doc.record.bilateral]))
         elif lat == "one":
-            phrase = ", ".join(
-                filter(None, [phrase, doc.record.unilateral if codes else doc.record.side_unknown])
-            )
+            phrase = ", ".join(filter(None, [phrase, doc.record.unilateral if codes else doc.record.side_unknown]))
     return phrase
 
 
@@ -680,8 +689,8 @@ def place_label(doc: LocalisationFile, codes: Sequence[str], language: str) -> s
 
 
 def record_lines(doc: LocalisationFile, note: Note) -> list[tuple[str, str]]:
-    """``(area, sentence)`` for Öykü, one per answered area, in file order ("Ağrının yeri: sağ şakakta,
-    tek taraflı.")."""
+    """``(area, sentence)`` for Öykü, one per answered area, in file order ("Ağrı lokalizasyonu: sağ
+    temporal bölge, tek taraflı.")."""
     out = []
     for area in doc.areas:
         place = note.places.get(area.id)
@@ -694,7 +703,7 @@ def record_lines(doc: LocalisationFile, note: Note) -> list[tuple[str, str]]:
 
 
 def complaint_suffix(doc: LocalisationFile, note: Note) -> str:
-    """What Yakınma gains: the places in brackets, "(sağ şakakta, tek taraflı)"; empty when none."""
+    """What Yakınma gains: the places in brackets, "(sağ temporal bölge, tek taraflı)"; empty when none."""
     phrases = [
         place_tr(doc, a.id, note.places[a.id])
         for a in doc.areas

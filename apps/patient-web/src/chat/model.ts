@@ -2,7 +2,7 @@ import type { Dict, Lang } from "@/i18n";
 import { encouragement, type Encouragement } from "@/lib/journey";
 import { toggleMulti } from "@/lib/voiceMatch";
 import { departmentName } from "@/lib/localize";
-import type { Department, ExtractedFact, ListEntry, ListReply, Mode, Question, Screen, SessionState, SiteAsk } from "@/lib/schemas";
+import type { Department, ExtractedFact, ListEntry, ListReply, Localise, Mode, Question, Screen, SessionState, SiteAsk } from "@/lib/schemas";
 import { toldConfirm } from "./answer";
 import { replyName, type EntryDraft } from "./entries";
 import { READBACK_OLD_FORM } from "./readback";
@@ -82,7 +82,9 @@ export type Ask =
   /** A yes/no reply that named list entries ("metoklioprit"): "Metoklopramid mi?" with "Evet, bu" / "Hayır, düzelteyim". */
   | { kind: "listReply"; q: Question; said: string; reply: ListReply; mode: Mode; fixing: boolean }
   /** The booth's own "where" question (ONVIZIT_SITE_ASK, draft texts): option keys, the ones picked so far. */
-  | { kind: "site"; site: SiteAsk; picked: string[] };
+  | { kind: "site"; site: SiteAsk; picked: string[] }
+  /** RB-58/59/60: the place question (body map or tiles, signed server texts) and the regions picked so far. */
+  | { kind: "place"; place: Localise; picked: string[] };
 
 /** Entries the patient confirmed on a yes/no question's card, waiting for their list step (shown there, not asked again). */
 export interface Carry {
@@ -180,6 +182,7 @@ export type ChatEvent =
   | { type: "premise"; q: Question; noted: string[]; skip: boolean; copy: Copy; restated?: boolean; siteLabel?: string | null; confirm?: boolean }
   /** A tap on an option of the booth's "where" question with several answers. */
   | { type: "siteToggle"; key: string }
+  | { type: "placeToggle"; code: string }
   /**
    * Owner decisions 98, 99, 103: a side question ("bu ciddi mi?") or an off-topic remark: Vela's reply (the
    * signed line, or the pod's checked variation), never an answer, then the same question again.
@@ -196,7 +199,7 @@ export const ASKING_SCREENS: ReadonlySet<Screen> = new Set(["question", "red_cor
 
 /** Same key, same turn: a repeated state (e.g. after POST /mode) adds nothing. */
 export function stateKey(s: SessionState): string {
-  return [s.screen, s.question?.item_id ?? "", s.pending_confirmations.map((f) => f.fact_id).join(","), s.site_ask?.ask ?? ""].join("|");
+  return [s.screen, s.question?.item_id ?? "", s.pending_confirmations.map((f) => f.fact_id).join(","), s.site_ask?.ask ?? "", s.localise ? `${s.localise.kind}:${s.localise.area ?? s.localise.question_id ?? ""}` : ""].join("|");
 }
 
 /** Facts worth asking about: only those with evidence in what the patient said. */
@@ -535,6 +538,14 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     }
     case "question":
     case "red_core": {
+      if (state.localise && state.screen === "question") {
+        // RB-58/59/60: the place of the pain (or a question it opened) before the next question. Its words are
+        // the signed server texts; no cached clip yet, so the off-screen voice says them (decision 103).
+        const lz = state.localise;
+        if (prev && prev !== "question") s = say(s, p.transition_questions);
+        const line = { text: lz.text, by: "vela" as const, ...(lz.help ? { sub: lz.help } : {}) };
+        return { ...say(s, line), ask: { kind: "place", place: lz, picked: [...lz.preset] } };
+      }
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
@@ -714,6 +725,13 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "restated":
       return sayThenAsk(st, e.q, [e.copy.t.dialogue.restate_ack]);
+    case "placeToggle": {
+      const a = st.ask;
+      if (a?.kind !== "place") return st;
+      const single = a.place.kind === "side" ? false : !a.place.multiple;
+      const picked = a.picked.includes(e.code) ? a.picked.filter((k) => k !== e.code) : single ? [e.code] : [...a.picked, e.code];
+      return { ...st, ask: { ...a, picked } };
+    }
     case "siteToggle": {
       const a = st.ask;
       if (a?.kind !== "site") return st;

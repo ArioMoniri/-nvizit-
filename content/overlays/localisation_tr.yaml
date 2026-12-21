@@ -11,9 +11,10 @@
 #   patient and a parent alike) before the department's other questions, never before a due red flag
 #   (owner decision 111 order kept). `zones` and `sides` are the reading words of a spoken or typed answer
 #   (folded, each word a prefix of a token). `default_zone`: a side said alone ("sağ tarafta").
-# - `regions`: the body-map regions (RB-59) with their names in tr/en/ar/ru, the Turkish phrase for the
-#   record (`at_tr`) and `fills`: per complaint kind, the pack items and values the answer gives as told
-#   facts (checked at the end, P2), used only where the department's pack has the item and it is still
+# - `regions` (owner decision 122: one anatomical region model, two vocabularies): the body-map regions
+#   (RB-59) with the patient's plain names in tr/en/ar/ru (`label`: booth, Viva/Vela, read-backs), the
+#   doctor's anatomical Turkish name (`anat_tr`: JSON, Öykü, Yakınma, the pre-visit card), and `fills`:
+#   per complaint kind, the pack items and values the answer gives as told facts (checked at the end, P2), used only where the department's pack has the item and it is still
 #   open; the form map then writes them wherever the department's examination form has the field.
 #   Every answer is also written as text in Öykü and Yakınma (`record`).
 # - `ui`: the body map's patient-facing words and Viva's lines around it.
@@ -23,8 +24,8 @@ localisation: {enabled: false}
 approved: false
 signoff: null
 approved_sha256: null
-record: {pain: 'Ağrının yeri: {place}.', skin: 'Deri şikâyetinin yeri: {place}.', eye: 'Şikâyetin olduğu göz: {place}.', ear: 'Şikâyetin olduğu kulak: {place}.', unilateral: tek taraflı, bilateral: iki
-    taraflı, side_unknown: 'tek taraflı, tarafı belirtilmedi', not_sure: hasta yerini tam gösteremedi}
+record: {pain: 'Ağrı lokalizasyonu: {place}.', skin: 'Deri lezyonu lokalizasyonu: {place}.', eye: 'Etkilenen göz: {place}.', ear: 'Etkilenen kulak: {place}.', unilateral: tek taraflı, bilateral: bilateral,
+  side_unknown: 'tek taraflı, taraf belirtilmedi', not_sure: hasta yeri tam gösteremedi}
 symptom_words:
   pain:
   - [agri]
@@ -90,6 +91,9 @@ ui:
   confirm: {tr: 'Tamam, burası', en: 'Done, it is here', ar: تم، هنا, ru: 'Готово, здесь'}
   not_sure: {tr: Tam yerini bilmiyorum, en: I am not sure where exactly, ar: لست متأكدًا من المكان بالضبط, ru: Не знаю точно где}
   none_yet: {tr: Henüz bir yer seçmediniz., en: You have not chosen a place yet., ar: لم تختر مكانًا بعد., ru: Вы ещё не выбрали место.}
+  side_right: {tr: Sağ tarafta, en: On the right, ar: في الجهة اليمنى, ru: Справа}
+  side_left: {tr: Sol tarafta, en: On the left, ar: في الجهة اليسرى, ru: Слева}
+  side_both: {tr: İki tarafta da, en: On both sides, ar: في الجهتين, ru: С обеих сторон}
   map_label: {tr: Vücut resmi, en: Body picture, ar: صورة الجسم, ru: Рисунок тела}
 areas:
 - id: head
@@ -645,7 +649,7 @@ regions:
   view: head
   side: sag
   label: {tr: Sağ şakak, en: Right temple, ar: الصدغ الأيمن, ru: Правый висок}
-  at_tr: sağ şakakta
+  anat_tr: Sağ temporal bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -653,7 +657,7 @@ regions:
   view: head
   side: sol
   label: {tr: Sol şakak, en: Left temple, ar: الصدغ الأيسر, ru: Левый висок}
-  at_tr: sol şakakta
+  anat_tr: Sol temporal bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -661,7 +665,7 @@ regions:
   view: head
   side: sag
   label: {tr: Başın sağ yanı, en: Right side of the head, ar: الجانب الأيمن من الرأس, ru: Правая сторона головы}
-  at_tr: başın sağ yanında
+  anat_tr: Sağ parietal bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -669,7 +673,7 @@ regions:
   view: head
   side: sol
   label: {tr: Başın sol yanı, en: Left side of the head, ar: الجانب الأيسر من الرأس, ru: Левая сторона головы}
-  at_tr: başın sol yanında
+  anat_tr: Sol parietal bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -677,7 +681,7 @@ regions:
   view: head
   side: sag
   label: {tr: Sağ göz ve çevresi, en: Right eye and around it, ar: العين اليمنى وما حولها, ru: Правый глаз и вокруг него}
-  at_tr: sağ gözde ve çevresinde
+  anat_tr: Sağ periorbital bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -685,7 +689,7 @@ regions:
   view: head
   side: sol
   label: {tr: Sol göz ve çevresi, en: Left eye and around it, ar: العين اليسرى وما حولها, ru: Левый глаз и вокруг него}
-  at_tr: sol gözde ve çevresinde
+  anat_tr: Sol periorbital bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -693,19 +697,19 @@ regions:
   view: head
   side: sag
   label: {tr: Sağ kulak, en: Right ear, ar: الأذن اليمنى, ru: Правое ухо}
-  at_tr: sağ kulakta
+  anat_tr: Sağ kulak (aurikuler bölge)
   fills: {}
 - code: kulak_sol
   view: head
   side: sol
   label: {tr: Sol kulak, en: Left ear, ar: الأذن اليسرى, ru: Левое ухо}
-  at_tr: sol kulakta
+  anat_tr: Sol kulak (aurikuler bölge)
   fills: {}
 - code: yanak_sag
   view: head
   side: sag
   label: {tr: Sağ yanak, en: Right cheek, ar: الخد الأيمن, ru: Правая щека}
-  at_tr: sağ yanakta
+  anat_tr: Sağ maksiller bölge (yanak)
   fills:
     skin:
       skin_sites: [yuz]
@@ -713,7 +717,7 @@ regions:
   view: head
   side: sol
   label: {tr: Sol yanak, en: Left cheek, ar: الخد الأيسر, ru: Левая щека}
-  at_tr: sol yanakta
+  anat_tr: Sol maksiller bölge (yanak)
   fills:
     skin:
       skin_sites: [yuz]
@@ -721,7 +725,7 @@ regions:
   view: head
   side: sag
   label: {tr: Çenenin sağı, en: Right jaw, ar: الفك الأيمن, ru: Правая сторона челюсти}
-  at_tr: çenenin sağında
+  anat_tr: Sağ mandibular bölge
   fills:
     skin:
       skin_sites: [yuz]
@@ -729,7 +733,7 @@ regions:
   view: head
   side: sol
   label: {tr: Çenenin solu, en: Left jaw, ar: الفك الأيسر, ru: Левая сторона челюсти}
-  at_tr: çenenin solunda
+  anat_tr: Sol mandibular bölge
   fills:
     skin:
       skin_sites: [yuz]
@@ -737,7 +741,7 @@ regions:
   view: front
   side: sag
   label: {tr: Boynun sağ yanı, en: Right side of the neck, ar: الجانب الأيمن من الرقبة, ru: Правая сторона шеи}
-  at_tr: boynun sağ yanında
+  anat_tr: Boyun sağ lateral bölge
   fills:
     pain:
       pain_sites: [boyun]
@@ -748,7 +752,7 @@ regions:
   view: front
   side: sol
   label: {tr: Boynun sol yanı, en: Left side of the neck, ar: الجانب الأيسر من الرقبة, ru: Левая сторона шеи}
-  at_tr: boynun sol yanında
+  anat_tr: Boyun sol lateral bölge
   fills:
     pain:
       pain_sites: [boyun]
@@ -759,7 +763,7 @@ regions:
   view: front
   side: sag
   label: {tr: Göğsün sağı, en: Right side of the chest, ar: الجانب الأيمن من الصدر, ru: Правая сторона груди}
-  at_tr: göğsün sağ tarafında
+  anat_tr: Sağ hemitoraks (göğüs sağ lateral)
   fills:
     pain:
       pain_sites: [gogus]
@@ -769,7 +773,7 @@ regions:
   view: front
   side: sol
   label: {tr: Göğsün solu, en: Left side of the chest, ar: الجانب الأيسر من الصدر, ru: Левая сторона груди}
-  at_tr: göğsün sol tarafında
+  anat_tr: Sol hemitoraks (göğüs sol lateral)
   fills:
     pain:
       pain_sites: [gogus]
@@ -779,7 +783,7 @@ regions:
   view: back
   side: sag
   label: {tr: Sırtın sağı (kürek kemiği), en: Right upper back (shoulder blade), ar: الجانب الأيمن من أعلى الظهر, ru: Правая сторона верхней части спины}
-  at_tr: sırtın sağ tarafında
+  anat_tr: Sağ skapular bölge
   fills:
     pain:
       pain_sites: [sirt]
@@ -790,7 +794,7 @@ regions:
   view: back
   side: sol
   label: {tr: Sırtın solu (kürek kemiği), en: Left upper back (shoulder blade), ar: الجانب الأيسر من أعلى الظهر, ru: Левая сторона верхней части спины}
-  at_tr: sırtın sol tarafında
+  anat_tr: Sol skapular bölge
   fills:
     pain:
       pain_sites: [sirt]
@@ -801,7 +805,7 @@ regions:
   view: back
   side: sag
   label: {tr: Belin sağı, en: Right lower back, ar: الجانب الأيمن من أسفل الظهر, ru: Правая сторона поясницы}
-  at_tr: belin sağ tarafında
+  anat_tr: Lomber bölge, sağ paravertebral
   fills:
     pain:
       pain_sites: [bel]
@@ -812,7 +816,7 @@ regions:
   view: back
   side: sol
   label: {tr: Belin solu, en: Left lower back, ar: الجانب الأيسر من أسفل الظهر, ru: Левая сторона поясницы}
-  at_tr: belin sol tarafında
+  anat_tr: Lomber bölge, sol paravertebral
   fills:
     pain:
       pain_sites: [bel]
@@ -823,7 +827,7 @@ regions:
   view: back
   side: sag
   label: {tr: Sağ yan (böğür), en: Right flank, ar: الخاصرة اليمنى, ru: Правый бок}
-  at_tr: sağ yanda (böğürde)
+  anat_tr: Sağ flank bölgesi
   fills:
     pain:
       pain_sites: [sag_yan]
@@ -834,7 +838,7 @@ regions:
   view: back
   side: sol
   label: {tr: Sol yan (böğür), en: Left flank, ar: الخاصرة اليسرى, ru: Левый бок}
-  at_tr: sol yanda (böğürde)
+  anat_tr: Sol flank bölgesi
   fills:
     pain:
       pain_sites: [sol_yan]
@@ -845,7 +849,7 @@ regions:
   view: abdomen
   side: sag
   label: {tr: Sağ üst karın (kaburgaların altı), en: Right upper abdomen, ar: أعلى البطن من اليمين, ru: Правая верхняя часть живота}
-  at_tr: karnın sağ üst tarafında
+  anat_tr: Sağ hipokondriyak bölge (sağ üst kadran)
   fills:
     pain:
       pain_sites: [karin]
@@ -856,7 +860,7 @@ regions:
   view: abdomen
   side: sol
   label: {tr: Sol üst karın (kaburgaların altı), en: Left upper abdomen, ar: أعلى البطن من اليسار, ru: Левая верхняя часть живота}
-  at_tr: karnın sol üst tarafında
+  anat_tr: Sol hipokondriyak bölge (sol üst kadran)
   fills:
     pain:
       pain_sites: [karin]
@@ -867,7 +871,7 @@ regions:
   view: abdomen
   side: sag
   label: {tr: Karnın sağ yanı, en: Right side of the abdomen, ar: الجانب الأيمن من البطن, ru: Правая боковая часть живота}
-  at_tr: karnın sağ yanında
+  anat_tr: Sağ lomber bölge (karın)
   fills:
     pain:
       pain_sites: [karin]
@@ -878,7 +882,7 @@ regions:
   view: abdomen
   side: sol
   label: {tr: Karnın sol yanı, en: Left side of the abdomen, ar: الجانب الأيسر من البطن, ru: Левая боковая часть живота}
-  at_tr: karnın sol yanında
+  anat_tr: Sol lomber bölge (karın)
   fills:
     pain:
       pain_sites: [karin]
@@ -889,7 +893,7 @@ regions:
   view: abdomen
   side: sag
   label: {tr: Sağ alt karın, en: Right lower abdomen, ar: أسفل البطن من اليمين, ru: Правая нижняя часть живота}
-  at_tr: karnın sağ alt tarafında
+  anat_tr: Sağ iliak bölge (sağ alt kadran)
   fills:
     pain:
       pain_sites: [karin]
@@ -900,7 +904,7 @@ regions:
   view: abdomen
   side: sol
   label: {tr: Sol alt karın, en: Left lower abdomen, ar: أسفل البطن من اليسار, ru: Левая нижняя часть живота}
-  at_tr: karnın sol alt tarafında
+  anat_tr: Sol iliak bölge (sol alt kadran)
   fills:
     pain:
       pain_sites: [karin]
@@ -911,7 +915,7 @@ regions:
   view: abdomen
   side: sag
   label: {tr: Sağ kasık, en: Right groin, ar: الأربية اليمنى, ru: Правый пах}
-  at_tr: sağ kasıkta
+  anat_tr: Sağ inguinal bölge
   fills:
     pain:
       pain_sites: [kasik_sag]
@@ -921,7 +925,7 @@ regions:
   view: abdomen
   side: sol
   label: {tr: Sol kasık, en: Left groin, ar: الأربية اليسرى, ru: Левый пах}
-  at_tr: sol kasıkta
+  anat_tr: Sol inguinal bölge
   fills:
     pain:
       pain_sites: [kasik_sol]
@@ -931,7 +935,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ omuz, en: Right shoulder, ar: الكتف الأيمن, ru: Правое плечо}
-  at_tr: sağ omuzda
+  anat_tr: Sağ omuz
   fills:
     pain:
       pain_sites: [sag_omuz]
@@ -942,7 +946,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol omuz, en: Left shoulder, ar: الكتف الأيسر, ru: Левое плечо}
-  at_tr: sol omuzda
+  anat_tr: Sol omuz
   fills:
     pain:
       pain_sites: [sol_omuz]
@@ -953,7 +957,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ üst kol, en: Right upper arm, ar: العضد الأيمن, ru: Правая верхняя часть руки}
-  at_tr: sağ üst kolda
+  anat_tr: Sağ brakiyal bölge (üst kol)
   fills:
     pain:
       pain_sites: [sag_kol]
@@ -963,7 +967,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol üst kol, en: Left upper arm, ar: العضد الأيسر, ru: Левая верхняя часть руки}
-  at_tr: sol üst kolda
+  anat_tr: Sol brakiyal bölge (üst kol)
   fills:
     pain:
       pain_sites: [sol_kol]
@@ -973,7 +977,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ dirsek, en: Right elbow, ar: المرفق الأيمن, ru: Правый локоть}
-  at_tr: sağ dirsekte
+  anat_tr: Sağ dirsek (kubital bölge)
   fills:
     pain:
       pain_sites: [sag_kol]
@@ -984,7 +988,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol dirsek, en: Left elbow, ar: المرفق الأيسر, ru: Левый локоть}
-  at_tr: sol dirsekte
+  anat_tr: Sol dirsek (kubital bölge)
   fills:
     pain:
       pain_sites: [sol_kol]
@@ -995,7 +999,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ ön kol, en: Right forearm, ar: الساعد الأيمن, ru: Правое предплечье}
-  at_tr: sağ ön kolda
+  anat_tr: Sağ antebrakiyal bölge (ön kol)
   fills:
     pain:
       pain_sites: [sag_kol]
@@ -1005,7 +1009,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol ön kol, en: Left forearm, ar: الساعد الأيسر, ru: Левое предплечье}
-  at_tr: sol ön kolda
+  anat_tr: Sol antebrakiyal bölge (ön kol)
   fills:
     pain:
       pain_sites: [sol_kol]
@@ -1015,7 +1019,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ el bileği, en: Right wrist, ar: الرسغ الأيمن, ru: Правое запястье}
-  at_tr: sağ el bileğinde
+  anat_tr: Sağ el bileği (karpal bölge)
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1026,7 +1030,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol el bileği, en: Left wrist, ar: الرسغ الأيسر, ru: Левое запястье}
-  at_tr: sol el bileğinde
+  anat_tr: Sol el bileği (karpal bölge)
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1037,7 +1041,7 @@ regions:
   view: arm
   side: sag
   label: {tr: Sağ el, en: Right hand, ar: اليد اليمنى, ru: Правая кисть}
-  at_tr: sağ elde
+  anat_tr: Sağ el
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1048,7 +1052,7 @@ regions:
   view: arm
   side: sol
   label: {tr: Sol el, en: Left hand, ar: اليد اليسرى, ru: Левая кисть}
-  at_tr: sol elde
+  anat_tr: Sol el
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1059,7 +1063,7 @@ regions:
   view: hand
   side: sag
   label: {tr: Sağ avuç içi, en: Right palm, ar: راحة اليد اليمنى, ru: Правая ладонь}
-  at_tr: sağ avuç içinde
+  anat_tr: Sağ el palmar yüzü
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1070,7 +1074,7 @@ regions:
   view: hand
   side: sol
   label: {tr: Sol avuç içi, en: Left palm, ar: راحة اليد اليسرى, ru: Левая ладонь}
-  at_tr: sol avuç içinde
+  anat_tr: Sol el palmar yüzü
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1081,7 +1085,7 @@ regions:
   view: hand
   side: sag
   label: {tr: Sağ elin üstü, en: Right back of the hand, ar: ظهر اليد اليمنى, ru: Тыльная сторона правой кисти}
-  at_tr: sağ elin üstünde
+  anat_tr: Sağ el dorsumu
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1092,7 +1096,7 @@ regions:
   view: hand
   side: sol
   label: {tr: Sol elin üstü, en: Left back of the hand, ar: ظهر اليد اليسرى, ru: Тыльная сторона левой кисти}
-  at_tr: sol elin üstünde
+  anat_tr: Sol el dorsumu
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1103,7 +1107,7 @@ regions:
   view: hand
   side: sag
   label: {tr: Sağ başparmak, en: Right thumb, ar: إبهام اليد اليمنى, ru: Большой палец правой руки}
-  at_tr: sağ başparmakta
+  anat_tr: Sağ el 1. parmak
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1114,7 +1118,7 @@ regions:
   view: hand
   side: sol
   label: {tr: Sol başparmak, en: Left thumb, ar: إبهام اليد اليسرى, ru: Большой палец левой руки}
-  at_tr: sol başparmakta
+  anat_tr: Sol el 1. parmak
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1125,7 +1129,7 @@ regions:
   view: hand
   side: sag
   label: {tr: Sağ elin parmakları, en: Right fingers, ar: أصابع اليد اليمنى, ru: Пальцы правой руки}
-  at_tr: sağ elin parmaklarında
+  anat_tr: Sağ el parmakları
   fills:
     pain:
       pain_sites: [sag_el]
@@ -1136,7 +1140,7 @@ regions:
   view: hand
   side: sol
   label: {tr: Sol elin parmakları, en: Left fingers, ar: أصابع اليد اليسرى, ru: Пальцы левой руки}
-  at_tr: sol elin parmaklarında
+  anat_tr: Sol el parmakları
   fills:
     pain:
       pain_sites: [sol_el]
@@ -1147,7 +1151,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ kalça, en: Right hip, ar: الورك الأيمن, ru: Правый тазобедренный сустав}
-  at_tr: sağ kalçada
+  anat_tr: Sağ kalça (koksofemoral bölge)
   fills:
     pain:
       pain_sites: [sag_kalca]
@@ -1158,7 +1162,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol kalça, en: Left hip, ar: الورك الأيسر, ru: Левый тазобедренный сустав}
-  at_tr: sol kalçada
+  anat_tr: Sol kalça (koksofemoral bölge)
   fills:
     pain:
       pain_sites: [sol_kalca]
@@ -1169,7 +1173,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ uyluk, en: Right thigh, ar: الفخذ الأيمن, ru: Правое бедро}
-  at_tr: sağ uylukta
+  anat_tr: Sağ uyluk (femoral bölge)
   fills:
     pain:
       pain_sites: [sag_bacak]
@@ -1179,7 +1183,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol uyluk, en: Left thigh, ar: الفخذ الأيسر, ru: Левое бедро}
-  at_tr: sol uylukta
+  anat_tr: Sol uyluk (femoral bölge)
   fills:
     pain:
       pain_sites: [sol_bacak]
@@ -1189,7 +1193,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ diz, en: Right knee, ar: الركبة اليمنى, ru: Правое колено}
-  at_tr: sağ dizde
+  anat_tr: Sağ diz
   fills:
     pain:
       pain_sites: [sag_diz]
@@ -1200,7 +1204,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol diz, en: Left knee, ar: الركبة اليسرى, ru: Левое колено}
-  at_tr: sol dizde
+  anat_tr: Sol diz
   fills:
     pain:
       pain_sites: [sol_diz]
@@ -1211,7 +1215,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ baldır ve kaval kemiği, en: Right lower leg (calf and shin), ar: أسفل الساق اليمنى, ru: Правая голень}
-  at_tr: sağ bacağın alt kısmında
+  anat_tr: Sağ kruris (bacak alt kısmı)
   fills:
     pain:
       pain_sites: [sag_bacak]
@@ -1221,7 +1225,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol baldır ve kaval kemiği, en: Left lower leg (calf and shin), ar: أسفل الساق اليسرى, ru: Левая голень}
-  at_tr: sol bacağın alt kısmında
+  anat_tr: Sol kruris (bacak alt kısmı)
   fills:
     pain:
       pain_sites: [sol_bacak]
@@ -1231,7 +1235,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ ayak bileği, en: Right ankle, ar: الكاحل الأيمن, ru: Правая лодыжка}
-  at_tr: sağ ayak bileğinde
+  anat_tr: Sağ ayak bileği
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1242,7 +1246,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol ayak bileği, en: Left ankle, ar: الكاحل الأيسر, ru: Левая лодыжка}
-  at_tr: sol ayak bileğinde
+  anat_tr: Sol ayak bileği
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1253,7 +1257,7 @@ regions:
   view: leg
   side: sag
   label: {tr: Sağ ayak, en: Right foot, ar: القدم اليمنى, ru: Правая стопа}
-  at_tr: sağ ayakta
+  anat_tr: Sağ ayak
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1264,7 +1268,7 @@ regions:
   view: leg
   side: sol
   label: {tr: Sol ayak, en: Left foot, ar: القدم اليسرى, ru: Левая стопа}
-  at_tr: sol ayakta
+  anat_tr: Sol ayak
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1275,7 +1279,7 @@ regions:
   view: foot
   side: sag
   label: {tr: Sağ ayağın üstü, en: Right top of the foot, ar: ظهر القدم اليمنى, ru: Тыльная сторона правой стопы}
-  at_tr: sağ ayağın üstünde
+  anat_tr: Sağ ayak dorsumu
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1286,7 +1290,7 @@ regions:
   view: foot
   side: sol
   label: {tr: Sol ayağın üstü, en: Left top of the foot, ar: ظهر القدم اليسرى, ru: Тыльная сторона левой стопы}
-  at_tr: sol ayağın üstünde
+  anat_tr: Sol ayak dorsumu
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1297,7 +1301,7 @@ regions:
   view: foot
   side: sag
   label: {tr: Sağ ayak parmakları, en: Right toes, ar: أصابع القدم اليمنى, ru: Пальцы правой стопы}
-  at_tr: sağ ayak parmaklarında
+  anat_tr: Sağ ayak parmakları
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1308,7 +1312,7 @@ regions:
   view: foot
   side: sol
   label: {tr: Sol ayak parmakları, en: Left toes, ar: أصابع القدم اليسرى, ru: Пальцы левой стопы}
-  at_tr: sol ayak parmaklarında
+  anat_tr: Sol ayak parmakları
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1319,7 +1323,7 @@ regions:
   view: foot
   side: sag
   label: {tr: Sağ ayak tabanı, en: Right sole, ar: باطن القدم اليمنى, ru: Подошва правой стопы}
-  at_tr: sağ ayak tabanında
+  anat_tr: Sağ ayak plantar yüzü
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1330,7 +1334,7 @@ regions:
   view: foot
   side: sol
   label: {tr: Sol ayak tabanı, en: Left sole, ar: باطن القدم اليسرى, ru: Подошва левой стопы}
-  at_tr: sol ayak tabanında
+  anat_tr: Sol ayak plantar yüzü
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1341,7 +1345,7 @@ regions:
   view: foot
   side: sag
   label: {tr: Sağ topuk, en: Right heel, ar: كعب القدم اليمنى, ru: Правая пятка}
-  at_tr: sağ topukta
+  anat_tr: Sağ topuk (kalkaneal bölge)
   fills:
     pain:
       pain_sites: [sag_ayak]
@@ -1352,7 +1356,7 @@ regions:
   view: foot
   side: sol
   label: {tr: Sol topuk, en: Left heel, ar: كعب القدم اليسرى, ru: Левая пятка}
-  at_tr: sol topukta
+  anat_tr: Sol topuk (kalkaneal bölge)
   fills:
     pain:
       pain_sites: [sol_ayak]
@@ -1363,7 +1367,7 @@ regions:
   view: head
   side: orta
   label: {tr: Alın, en: Forehead, ar: الجبهة, ru: Лоб}
-  at_tr: alında
+  anat_tr: Frontal bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -1373,7 +1377,7 @@ regions:
   view: head
   side: orta
   label: {tr: Başın tepesi, en: Top of the head, ar: أعلى الرأس, ru: Макушка}
-  at_tr: başın tepesinde
+  anat_tr: Verteks
   fills:
     pain:
       pain_sites: [bas]
@@ -1383,7 +1387,7 @@ regions:
   view: head
   side: orta
   label: {tr: Başın arkası, en: Back of the head, ar: مؤخرة الرأس, ru: Затылок}
-  at_tr: başın arkasında
+  anat_tr: Oksipital bölge
   fills:
     pain:
       pain_sites: [bas]
@@ -1393,7 +1397,7 @@ regions:
   view: head
   side: orta
   label: {tr: Bütün baş, en: The whole head, ar: الرأس كله, ru: Вся голова}
-  at_tr: bütün başta
+  anat_tr: Holokraniyal (tüm baş)
   fills:
     pain:
       pain_sites: [bas]
@@ -1403,7 +1407,7 @@ regions:
   view: head
   side: orta
   label: {tr: Burun, en: Nose, ar: الأنف, ru: Нос}
-  at_tr: burunda
+  anat_tr: Nazal bölge
   fills:
     skin:
       skin_sites: [yuz]
@@ -1411,7 +1415,7 @@ regions:
   view: head
   side: orta
   label: {tr: Ağız ve dişler, en: Mouth and teeth, ar: الفم والأسنان, ru: Рот и зубы}
-  at_tr: ağızda ve dişlerde
+  anat_tr: Oral bölge (ağız ve dişler)
   fills:
     skin:
       skin_sites: [yuz]
@@ -1419,7 +1423,7 @@ regions:
   view: front
   side: orta
   label: {tr: Boynun önü, en: Front of the neck, ar: مقدمة الرقبة, ru: Передняя часть шеи}
-  at_tr: boynun önünde
+  anat_tr: Anterior servikal bölge
   fills:
     pain:
       pain_sites: [boyun]
@@ -1430,7 +1434,7 @@ regions:
   view: back
   side: orta
   label: {tr: Boynun arkası (ense), en: Back of the neck, ar: مؤخرة الرقبة, ru: Задняя часть шеи}
-  at_tr: boynun arkasında
+  anat_tr: Posterior servikal bölge (ense)
   fills:
     pain:
       pain_sites: [boyun]
@@ -1441,7 +1445,7 @@ regions:
   view: front
   side: orta
   label: {tr: Göğsün ortası, en: Centre of the chest, ar: وسط الصدر, ru: Центр груди}
-  at_tr: göğsün ortasında
+  anat_tr: Retrosternal bölge
   fills:
     pain:
       pain_sites: [gogus]
@@ -1451,7 +1455,7 @@ regions:
   view: back
   side: orta
   label: {tr: Sırtın ortası, en: Middle of the upper back, ar: وسط أعلى الظهر, ru: Середина верхней части спины}
-  at_tr: sırtın ortasında
+  anat_tr: İnterskapular bölge
   fills:
     pain:
       pain_sites: [sirt]
@@ -1462,7 +1466,7 @@ regions:
   view: back
   side: orta
   label: {tr: Belin ortası, en: Middle of the lower back, ar: وسط أسفل الظهر, ru: Середина поясницы}
-  at_tr: belin ortasında
+  anat_tr: Lomber bölge, orta hat
   fills:
     pain:
       pain_sites: [bel]
@@ -1473,7 +1477,7 @@ regions:
   view: abdomen
   side: orta
   label: {tr: Mide çukuru (göbeğin üstü), en: Upper middle abdomen (pit of the stomach), ar: أعلى وسط البطن (فم المعدة), ru: Верхняя средняя часть живота (под ложечкой)}
-  at_tr: mide çukurunda
+  anat_tr: Epigastrik bölge
   fills:
     pain:
       pain_sites: [karin]
@@ -1484,7 +1488,7 @@ regions:
   view: abdomen
   side: orta
   label: {tr: Göbeğin çevresi, en: Around the belly button, ar: حول السرة, ru: Вокруг пупка}
-  at_tr: göbeğin çevresinde
+  anat_tr: Umbilikal bölge
   fills:
     pain:
       pain_sites: [karin]
@@ -1495,7 +1499,7 @@ regions:
   view: abdomen
   side: orta
   label: {tr: 'Göbeğin altı, kasığın ortası', en: Lower middle abdomen (above the pubic bone), ar: أسفل وسط البطن (فوق العانة), ru: Нижняя средняя часть живота (над лобком)}
-  at_tr: göbeğin altında, kasığın ortasında
+  anat_tr: Hipogastrik (suprapubik) bölge
   fills:
     pain:
       pain_sites: [alt_karin]
@@ -1506,7 +1510,7 @@ regions:
   view: abdomen
   side: orta
   label: {tr: Bütün karın, en: The whole abdomen, ar: البطن كله, ru: Весь живот}
-  at_tr: bütün karında
+  anat_tr: Karın, yaygın
   fills:
     pain:
       pain_sites: [karin]
@@ -1517,7 +1521,7 @@ regions:
   view: front
   side: orta
   label: {tr: Cinsel bölge, en: Genital area, ar: المنطقة التناسلية, ru: Область половых органов}
-  at_tr: cinsel bölgede
+  anat_tr: Genital bölge
   fills:
     skin:
       skin_sites: [cinsel_bolge]
@@ -1525,7 +1529,7 @@ regions:
   view: front
   side: orta
   label: {tr: Bütün vücut, en: The whole body, ar: الجسم كله, ru: Всё тело}
-  at_tr: bütün vücutta
+  anat_tr: Tüm vücut, yaygın
   fills:
     pain:
       pain_sites: [tum_vucut]
