@@ -1158,6 +1158,7 @@ and the database connection are needed before the table can be read.
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `traces.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `traces.retention_days` | integer | 1–3650 | `90` | Settings › Features | live |
+| `reports.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1214,7 +1215,7 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
@@ -1352,6 +1353,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.deid_url": "",
   "traces.enabled": true,
   "traces.retention_days": 90,
+  "reports.enabled": false,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -2623,7 +2625,8 @@ trace_id}]}`; a model call's route is `model:<lane>`.
 `speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
 language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
 section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
-(pod only), next to the history and microphone buttons; it never pauses the interview.
+(pod only), next to the history and microphone buttons, shown only with `reports.enabled` (default `false`: its
+patient texts in tr/en/ar/ru wait for sign-off); it never pauses the interview.
 
 `GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
 `language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and

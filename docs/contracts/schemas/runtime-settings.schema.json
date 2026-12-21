@@ -550,6 +550,10 @@
       "maximum": 3650,
       "default": 90
     },
+    "reports.enabled": {
+      "type": "boolean",
+      "default": false
+    },
     "mascot.enabled": {
       "type": "boolean",
       "default": true

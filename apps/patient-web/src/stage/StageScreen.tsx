@@ -12,6 +12,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { StaffCall } from "@/components/StaffCall";
+import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -26,6 +27,7 @@ import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
+import { ReportLine } from "./ReportLine";
 import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody, type Note } from "./Panels";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
@@ -123,6 +125,14 @@ export default function StageScreen({
   const [typed, setTyped] = useState("");
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
+  const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    bindLineTiming(sessionId);
+    return () => bindLineTiming(null);
+  }, [sessionId]);
+  const questionId = state.question?.item_id ?? null;
+  useEffect(() => setLineItem(questionId), [questionId]);
   const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
@@ -134,7 +144,7 @@ export default function StageScreen({
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
   const stt = useStt(sessionId, { record: convo.recordIntake });
-  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null;
+  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null && !reporting;
   const { start: sttStart, stop: sttStop, reset: sttReset, status: sttStatus } = stt;
   useEffect(() => {
     if (micWanted && sttStatus === "idle") void sttStart();
@@ -1049,6 +1059,13 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          {presentation.reports.enabled ? (
+            <Glass lens={lens} className="sg-hist sg-flag">
+              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
+                <Ico name="flag" />
+              </button>
+            </Glass>
+          ) : null}
           </div>
 
           <div ref={heardRef}>
@@ -1135,6 +1152,7 @@ export default function StageScreen({
             </div>
           ) : null}
           {children}
+          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">

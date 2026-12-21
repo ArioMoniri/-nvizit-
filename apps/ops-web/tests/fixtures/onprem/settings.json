@@ -930,6 +930,17 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "reports.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false",
       "default": true,
       "editable": true,
       "key": "mascot.enabled",
@@ -1625,6 +1636,9 @@
         "null"
       ]
     },
+    "reports.enabled": {
+      "type": "boolean"
+    },
     "research.deid_mode": {
       "enum": [
         "off",
@@ -1940,6 +1954,7 @@
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,
     "previsit.retention_days": null,
+    "reports.enabled": false,
     "research.deid_mode": "off",
     "research.deid_url": "",
     "research.enabled": false,

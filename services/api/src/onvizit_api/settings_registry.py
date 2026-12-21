@@ -887,6 +887,16 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90},
     ),
+    # RB-57: the booth's "report a problem" control; off until its patient texts are signed.
+    _spec(
+        "reports.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": False},
+    ),
     _spec(
         "mascot.enabled",
         "boolean",
@@ -1397,4 +1407,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "celebrations": group("celebrations"),
         # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
         "research": {"enabled": bool(values["research.enabled"])},
+        # RB-57: whether the stage view shows the "report a problem" control.
+        "reports": group("reports"),
     }
