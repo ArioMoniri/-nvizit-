@@ -6,21 +6,24 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- Simulator round 25 against the cloud pod (main c772f8d, healthy) in pod mode.
-- `bundle.yml` building the first install file from main (artifact `.run` + `.sha256`).
+- `claude/r25-fixes` (agent): round-25 findings — U1 (unsafe: paediatric "A, or B" dehydration question unread;
+  answer buttons after a second unread reply), D1 "aslında" blocks premise denial, D2 sprain read as no injury,
+  D3 onset from the symptom's clause, D4 an answer said with a side question is kept, D5 dialect story phrases,
+  and why the RB-22 follow prompts were never offered. Review: `sim-review-r25.md`.
 
 **Remaining, in order**
-1. Fix what round 25 finds; repeat.
-2. Make the media pack from the cloud pod (voices, studio masters for the 69 new lines, the lip-sync videos from
-   `media/store`) and keep it safe; the cloud pod holds the only copy of the voices.
-3. Tag a release (`v1.0.0`) so `bundle.yml` publishes the install file; send the owner the exact hospital-server
-   install steps (README "Moving to the hospital's server").
+1. Merge `claude/r25-fixes` (PR), deploy, simulator round 26; repeat until no unsafe finding.
+2. Make the media pack from the cloud pod (voices, the 69 studio masters, the videos from `media/store`) and keep it
+   safe; the cloud pod holds the only copy of the voices.
+3. Tag `v1.0.0` so `bundle.yml` publishes the install file (the build on main c772f8d already passes its smoke
+   install; artifact `onvizit-2026.12.20-gc772f8df1e`, 90 MB); send the owner the exact hospital-server install
+   steps (README).
 4. Close the remaining delivered roadmap issues (`issue-audit.md`).
-5. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
+5. Lip-sync videos for new Viva lines: only on the owner's request.
 
-**Done 2026-12-20:** #220–#224 merged; the cloud pod runs main c772f8d (healthy); API CI in 6 shards; 37 + 69
-new voices (1,909 + 6,027 characters, decision 113) with studio masters for the 69; issues 163, 183, 194, 199
-closed; videos stored on `media/store`.
+**Done 2026-12-20/21:** #220–#225 merged; the cloud pod runs main c772f8d (healthy); API CI in 6 shards;
+106 new voices (1,909 + 6,027 characters) with studio masters for the 69 newest; the first automatic install-file
+build passed; simulator round 25 (1 unsafe, fixes in progress); issues 163, 183, 194, 199 closed.
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.
