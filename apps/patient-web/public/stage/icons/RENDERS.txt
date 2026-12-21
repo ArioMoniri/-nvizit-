@@ -1,13 +1,16 @@
-Option-tile renders (the owner's chosen look, round 2: stylised 3D between realism and clay, as the
-Monogram app and the taco reference). Generated for this project; not stock, no licence terms beyond the
-project's own. Fluent Emoji files in this folder (LICENSE.txt) are a temporary fallback.
+Option-tile renders: stylised 3D between realism and clay, as the owner's references (the Monogram app's
+icons and the taco). Generated for this project; not stock, no licence terms beyond the project's own.
+Objects follow icon-concepts-verified.md (scratchpad review of 2026-12-21).
 
 Model: Higgsfield "auto", use_case product -> Nano Banana 3 (Google). 1:1, 1k (1024 px), PNG with a
 transparent background from the model; 1 image per object, no retouching. Generated 2026-12-21.
-Style reference: one image_references sheet of the owner's reference icons (no people, no brand marks).
+Style reference: every prompt attaches one image_references sheet of the owner's reference icons (no people,
+no brand marks). Objects of a series (the sick bag, the toilet roll, the ashtray, the glasses of wine, the
+restroom plaques, the reading glasses) attach the first of the series as a second reference, so the series
+shows one object in changed states.
 Post-processing: alpha trimmed, centred on a square with 4% margin, resized to 256 px (Lanczos), WebP
-(quality 72-84, the first under 11.5 KB; gloves 70 with alpha 60). Cost: 0.5 credits each, 3 credits (round 1, photo-real, replaced:
-3 credits).
+(quality 84 to 68, the first under 15.5 KB). Cost: 0.5 credits each. Sample rounds 3 + 3 credits; full set
+77 renders + 2 regenerations (toilet-roll, glasses-aura) = 39.5 credits.
 
 Shared style suffix (after each object line):
   stylized 3D product icon in exactly the visual style of the reference sheet (match its look only, do not
@@ -18,10 +21,84 @@ Shared style suffix (after each object line):
   modern Apple-style app icon look, not photorealistic, no text, no letters, no labels, no logos, no hands,
   no outlines, no cartoon face, no emoji
 
-File             Job id                                Object line
-tablets.webp     5504acce-ab7e-4cff-bbfa-85718d49264f  Two plain white round tablets, one with a score line, side by side
-capsules.webp    9042f82d-8d42-4c53-abc6-b94955f59010  A small blister card of six two-tone capsules, soft white and pale blue halves, plain silver backing with no print
-sick-bag.webp    8df55ff4-22ac-4949-ad9f-9b0d1987014b  A plain white paper sick bag standing upright, top folded over once, no print
-toilet-roll.webp 1e7ba738-b70a-434c-b397-7b3d1ff0e3a9  A white toilet paper roll with a short tail of paper unrolled in a soft curve
-prunes.webp      4badc54d-9506-47a1-9d73-c6759ef5e8ee  A small round white bowl holding a few dried prunes shown as smooth stylised dark plum-purple oval shapes
-gloves.webp      a306cc7c-b6bc-4b73-abf6-ea87bfff4d65  A pair of empty pale cream latex examination gloves lying flat, one over the other
+File                     Job id                                Object line
+gloves.webp              a306cc7c-b6bc-4b73-abf6-ea87bfff4d65  A pair of empty pale cream latex examination gloves lying flat, one over the other
+capsules.webp            9042f82d-8d42-4c53-abc6-b94955f59010  A small blister card of six two-tone capsules, soft white and pale blue halves, plain silver backing with no print
+tablets.webp             5504acce-ab7e-4cff-bbfa-85718d49264f  Two plain white round tablets, one with a score line, side by side
+medicine.webp            318e4175-7a86-4f06-ab85-8ee03867a6e2  A plain white cardboard medicine box, top flap open, a silver foil blister strip of white tablets sliding out, no print
+insulin-pen.webp         c9defa4b-29cc-4894-bb71-c0358db26192  A modern insulin injection pen, matte grey-blue body with a clear cartridge window and a white cap, no markings
+syringe.webp             caeb5c25-87fb-4db2-87f4-9a6910a968b6  A clean single-use plastic medical syringe with a capped needle, clear barrel with faint grey graduations, no numbers
+salad.webp               85030a84-ade6-4934-a7d6-0318ecd0fe88  A simple white ceramic bowl of fresh green leaf salad with a few cherry tomatoes
+plate.webp               4c5fd8d8-37f6-40d3-bba7-c73aa17ca8a2  An empty round white ceramic dinner plate with a stainless steel fork and knife laid beside it
+peanuts.webp             cf40b673-ec04-4f46-993f-88cfe9b9aef2  A small pile of three whole peanuts in their natural beige shells, one cracked open showing the nuts
+egg.webp                 0581c91a-f41a-4587-bacc-8140d0c82d83  A single fresh light-brown hen's egg standing slightly tilted
+milk.webp                bb826884-add0-4149-a485-b63933fb276b  A small clear glass bottle of fresh white milk with a plain white cap
+shrimp.webp              5c8995ab-0430-4e74-9420-52f7da4bd46b  A single cooked pink-orange shrimp, curled
+fish.webp                755daea1-d83a-45c2-acbd-d59f3d1e510f  A whole fresh silver sea bream lying on its side
+blossom.webp             1607454f-4259-4436-a6c4-6ad95299259f  A small sprig of white and pale pink blossom with yellow pollen stamens and two green leaves, with a small puff of yellow pollen dust drifting off
+pet-bowl.webp            3bf6af2d-c749-4894-b67b-710b50f5db1b  A stainless steel pet food bowl filled with dry brown kibble
+cat.webp                 51da5a37-9762-432c-b599-5d6022c7d891  A soft red cat collar with a small brass bell lying beside a soft tuft of grey cat fur
+dog.webp                 bb21ffe1-f3cf-4a73-b942-a5b5b14025fb  A white pressed dog chew bone
+bee.webp                 244237cb-c7f4-4831-9ce6-638b4b59db0e  A stylised plump honeybee, soft amber and dark brown stripes, small translucent wings
+mosquito.webp            426943a2-0fc3-4187-a7c9-0ecd5bcbface  A stylised slender mosquito seen from the side, soft grey body, long thin legs, translucent wings
+ring.webp                7505a78b-c97b-4c52-bb91-8d60afc40d59  A plain polished silver metal ring standing upright
+lotion.webp              14c78cc9-45f8-42ba-ba85-255ce81b3081  A white cosmetic cream jar with its lid off beside a plain white lotion tube and a closed lipstick, no print
+detergent.webp           fe7f1680-81e2-44cf-9edf-bea0c22dd036  A plain white plastic laundry detergent bottle with a pale blue cap and handle, blank, with a little white foam and two soap bubbles on the cap
+softener.webp            7e5463b0-3767-4bc3-9619-5e07e1da785a  A pastel lilac fabric-softener bottle, blank, resting on a fluffy folded white towel
+plaster.webp             80a38c3c-1765-45cf-be66-3aca3eb70b22  A single beige fabric adhesive plaster strip with a white pad, slightly curved
+herb.webp                f7844f24-528f-44dd-91a0-41dfc186d802  A fresh green leafy plant sprig with a few leaves
+chem-flask.webp          05bd85c3-b2a2-47f0-8e46-e5019111f82c  A glass Erlenmeyer flask half filled with bright green liquid, a soft wisp of vapour rising
+duster.webp              a175bd52-a791-4e5d-ada8-cbba88550f54  A soft grey feather duster with a natural wooden handle
+thermometer.webp         38756d95-dd19-48ac-8976-87c1534e0f7d  A white digital clinical thermometer with a blank grey display, lying diagonally, its tip glowing soft warm red
+sick-bag.webp            71efe3a1-0f66-4f78-8bcc-ab9a000d7ae9  A white plastic sick bag with a blue plastic ring at its mouth, folded flat with the ring pinched shut, a soft pale-green wavy swirl curling above it, no print
+sick-bag-open.webp       0a5e5a91-a092-4545-a62a-4ab9c8ec80ad  Exactly the same white plastic sick bag with the blue plastic ring as in the second reference image, but now opened wide: the blue ring pulled round and open, the bag puffed upright, empty and clean, no swirl, no print. [2nd ref: 71efe3a1 (sick-bag)]
+toilet-roll.webp         87f09a64-46ce-4e4e-8452-8dead0a0a90e  The same white toilet paper roll as in the second reference image, but no padlock and almost used up: only a thin layer of white paper left around the cardboard core, and a long white ribbon of toilet paper unrolling off it in a loose flowing loop across the surface. [2nd ref: 93c45d4a (toilet-roll-lock)]
+toilet-roll-lock.webp    93c45d4a-f524-4438-8bbc-ebe0e0623bdb  Exactly the same kind of white toilet roll as in the second reference image, but full, fresh and tightly wound, untouched, no loose paper, with a small brass padlock locked through its cardboard core. [2nd ref: a37a0d78 (first toilet-roll)]
+top.webp                 30efc585-7f3a-4e59-b54d-1b42db61c2c0  A natural wooden spinning top, slightly tilted, with two soft curved motion swirls around it
+droplets.webp            6c78d2db-1b0d-485e-96cb-768aedfbc831  Three clear glossy water droplets of different sizes
+heart.webp               99e84ac5-1dc5-423e-80c8-a24eb9fd546e  A matte medical teaching model of a human heart, muted deep red and soft blue vessels, not graphic
+lungs.webp               e5c1c4be-8493-42b3-b297-2f4aa8a8f138  A matte medical teaching model of human lungs, soft muted pink, not graphic
+ice-bag.webp             8dde3ff7-e6aa-46cd-aaf9-e85129701e95  A traditional round fabric ice bag with a metal screw cap, soft blue-and-white checked cloth
+battery.webp             1ad2f49b-0704-48c2-a06d-4a4bbaa394f6  A rounded battery lying on its side with one short glowing red bar and the rest empty, no symbols
+pillow.webp              bf19c633-9244-4ade-8650-4f10cf377098  A soft white pillow with a small round twin-bell alarm clock beside it, a plain clock face without numerals
+bulb.webp                76b06dad-c4f4-49c8-9ef9-eeacd125ca54  A clear glass light bulb glowing warmly, softly lit filament
+glasses.webp             3c31f12d-13f2-427b-8624-7567fab1bbc1  A pair of thin dark-framed reading glasses, folded open, both lenses softly fogged and blurred
+glasses-aura.webp        654516c7-20f0-424e-bb0d-0a31065e67a8  The same pair of dark-framed reading glasses as in the second reference image, with clear lenses, and a bold bright zigzag of glowing white-gold light, like a small lightning streak, shimmering clearly across both lenses. [2nd ref: 3c31f12d (glasses)]
+germs.webp               5c4cf72f-be32-4886-846f-220d10e757e8  A small cluster of three soft round green germ blobs with short rounded spikes, no face
+microphone.webp          bfaf1d3b-f984-45da-95f8-36e46de038ca  A small matte grey studio microphone on a short stand
+moon-light.webp          0a5ac9b8-45d1-4a07-904b-f09cd1a7f021  A small frosted white crescent-moon night light, softly glowing
+match.webp               9a25e423-c820-4641-95de-4c56e8ba3f54  A single wooden matchstick with a small bright flame, standing upright
+vise.webp                8e0a2206-c12e-4a70-a4e2-f40b2b6a3846  A small cast-iron bench vise, its jaws tightened on a soft red rubber ball that bulges
+brain.webp               ad09d9e5-839a-4548-9d82-d66b3850c712  A matte medical teaching model of a human brain, soft muted pink-grey, not graphic
+cig-lit.webp             114298a3-cf6c-4407-8fa7-15759164608f  A lit white cigarette resting on a small clear glass ashtray, a big soft curl of grey smoke rising from it
+cig-out.webp             89c26925-95ed-4eff-9080-3505495fb220  Exactly the same round clear glass ashtray as in the second reference image, now holding one crushed, stubbed-out cigarette butt, no smoke at all. [2nd ref: 114298a3 (cig-lit)]
+ashtray.webp             6c2f6554-a9ab-45e2-a004-5c8111ca322a  Exactly the same round clear glass ashtray as in the second reference image, but completely empty and spotless. [2nd ref: 114298a3 (cig-lit)]
+glass-1.webp             1b8e96ac-0acb-40f4-a4b1-6fff222de64b  One short stemless glass, half full of red wine
+glass-3.webp             36e63f85-1735-4133-88af-be23a7898acb  Three of exactly the same short stemless wine glass as in the second reference image, standing side by side, all three full of red wine. [2nd ref: 1b8e96ac (glass-1)]
+glass-7.webp             e138e9ea-9e0f-4f6a-9136-f08243742317  Seven of exactly the same short stemless wine glass as in the second reference image, all full of red wine, four at the back and three in front, on a small round light-grey tray. [2nd ref: 1b8e96ac (glass-1)]
+glass-empty.webp         815220c0-ff4a-4708-8b52-7ab30126ce2b  Exactly the same short stemless wine glass as in the second reference image, but empty and clean, standing upside down on its rim. [2nd ref: 1b8e96ac (glass-1)]
+rubbing-alcohol.webp     0626a27b-0397-4ed5-9f27-d0ac60009df5  A plain plastic bottle of pale violet rubbing alcohol with a white flip cap, a small cotton ball beside it, blank
+stand-marks.webp         e3a2bcd9-fe8b-4c9c-b3c3-8e7bfb58de39  Two dark grey shoe-print floor markers side by side on a round light-grey mat, like queue markers, no text
+bed.webp                 746c116f-9841-4d55-af37-46f4d8ea6bc6  A simple single bed with a white duvet and one pillow, light wood frame
+sofa.webp                884da59f-c148-47c2-b727-767ab44c93ca  A small soft cushioned two-seat sofa in warm light-grey fabric
+stairs.webp              144b9717-84c7-41a2-bae1-80d1d4e78069  A short free-standing flight of four light oak stairs
+sneakers.webp            e89b7f81-83c7-4f9a-8e61-922ca5c4dbe2  A pair of white canvas sneakers, one placed a step ahead of the other
+chair.webp               f945801b-bdb4-494e-bbdc-9c93aee354da  A simple light oak dining chair, three-quarter view
+box.webp                 e53024c9-f15f-41f1-a4ee-441a4eb0fbf7  A closed brown cardboard moving box with hand-hole cut-outs
+shirt.webp               ee4bea05-50aa-4789-8ed5-cd101397942a  A plain light-blue button shirt on a wooden clothes hanger
+car.webp                 775feb6d-7e04-4e17-a484-2a47bd656d41  A small modern compact car in muted silver-grey, three-quarter front view, no badges, no plate
+cane.webp                30929322-3d84-4fde-930c-b0fbfa149d63  A plain dark wooden walking cane with a curved handle, standing slightly tilted
+pad.webp                 8f3475af-4b1d-4b93-87d5-6531be3a3bfe  A single plain white wrapped sanitary pad, no print
+pregnancy-test.webp      e878a8dc-dc06-4d87-a985-cd8002c32bed  A plain white home pregnancy test stick with an empty result window, no lines, no text
+stethoscope.webp         5cb33428-e5ff-4f41-8aed-ac60263031ce  A medical stethoscope coiled loosely, graphite tubing and a polished steel chest piece
+pill-dial.webp           b5e15b5a-3659-429a-bf3e-0bc4e44b0d98  A round plain pastel contraceptive pill dial pack with small white tablets, no print
+iud.webp                 40e2c826-435f-4372-ad2e-c2f1385ddf33  A small T-shaped copper intrauterine device, clean, on its own
+condom.webp              13a712a3-8f52-4647-892e-5a407dd3377b  A single sealed square silver foil packet with crimped edges, with the round ring shape pressed through the foil, plain, no print
+scale.webp               40227555-e2a0-446b-a353-8e42afcdca34  A flat white glass bathroom scale with a blank display
+water.webp               9cc52dc7-7c8f-4b76-b828-caa7cf90391f  A clear tumbler of fresh water
+bp-monitor.webp          2cd76d67-88bd-4b1c-8907-d722f52a9e6e  A grey arm cuff blood-pressure monitor with a white unit and a blank display
+glucose-meter.webp       96ee4a05-0939-492e-9efa-d8636ffae4ca  A small white blood-glucose meter with a blank display and one test strip, no numbers
+kidney.webp              a3581628-2786-4ab6-a886-184907ea66d6  A matte medical teaching model of a pair of human kidneys, muted red, not graphic
+liver.webp               3f9b1f43-8a47-477f-b908-33ba21dcb225  A matte medical teaching model of a human liver, darker muted brown, not graphic
+sign-woman.webp          f89b46ac-3b93-4d79-b16f-ad6e82b72a74  A brushed-steel square restroom door sign plaque with the standard women's pictogram engraved in muted red, no text
+sign-man.webp            0a6392c3-de05-4a2d-967f-6d21022f57fa  Exactly the same brushed-steel square restroom door sign plaque as in the second reference image, but with the standard men's pictogram engraved in muted blue. [2nd ref: f89b46ac (sign-woman)]

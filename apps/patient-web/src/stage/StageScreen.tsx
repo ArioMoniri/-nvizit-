@@ -714,7 +714,7 @@ export default function StageScreen({
         node: (
           <>
             {/* With nothing beside it, the keyboard key joins the quiet row instead of a row of its own. */}
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} animate={presentation.stage.icon_animations} />
+            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} animate={presentation.stage.icon_animations} item={q.item_id} />
             {lone ? null : (
               <div className="sg-row">
                 {kbKey(options.length + exclusive.length)}

@@ -5,48 +5,67 @@ import { act, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/context";
 import { Options } from "@/stage/Dock";
-import { ICON_ANIMATION_MS, OPTION_ICON_FILES, iconSrc, optionAnimation, optionIcon } from "@/stage/optionIcons";
+import { MOTIONS, motionFor } from "@/stage/iconMotion";
+import { OPTION_ICON_FILES, iconSrc, optionIcon } from "@/stage/optionIcons";
 
 const PUBLIC = join(__dirname, "../../public");
 
 describe("option icons (bundled object pictures, mapped by signed code)", () => {
-  it("every icon the map names is bundled, small, with the licence beside it", () => {
+  it("every icon the map names is bundled, small, and listed with how it was made", () => {
+    const notes = readFileSync(join(PUBLIC, "stage/icons/RENDERS.txt"), "utf8");
     for (const name of OPTION_ICON_FILES) {
       const file = join(PUBLIC, iconSrc(name));
       expect(existsSync(file), name).toBe(true);
-      expect(statSync(file).size, name).toBeLessThan(12_000);
+      expect(statSync(file).size, name).toBeLessThan(16_000);
+      expect(notes, name).toContain(`${name}.webp`);
     }
-    expect(readFileSync(join(PUBLIC, "stage/icons/LICENSE.txt"), "utf8")).toMatch(/MIT License/);
+    // no third-party picture is left (the Fluent fallback and its licence are gone)
+    expect(existsSync(join(PUBLIC, "stage/icons/LICENSE.txt"))).toBe(false);
+    expect(OPTION_ICON_FILES.length).toBeGreaterThanOrEqual(75);
   });
 
-  it("the realistic renders replace the faces and the shared toilet: diarrhoea and constipation are told apart", () => {
-    expect(optionIcon("penicillin")).toBe("capsules");
-    expect(optionIcon("ishal")).toBe("toilet-roll");
-    expect(optionIcon("constipation")).toBe("prunes");
-    expect(optionIcon("diarrhoea")).not.toBe(optionIcon("constipation"));
-    expect(optionIcon("latex")).toBe("gloves");
-    const notes = readFileSync(join(PUBLIC, "stage/icons/RENDERS.txt"), "utf8");
-    for (const name of ["tablets", "capsules", "sick-bag", "toilet-roll", "prunes", "gloves"]) expect(notes, name).toContain(`${name}.webp`);
+  it("pairs are one object in two states, told apart at a glance (icon-concepts-verified.md)", () => {
+    expect([optionIcon("nausea"), optionIcon("kusma")]).toEqual(["sick-bag", "sick-bag-open"]);
+    expect([optionIcon("ishal"), optionIcon("constipation")]).toEqual(["toilet-roll", "toilet-roll-lock"]);
+    expect([optionIcon("standing"), optionIcon("walking"), optionIcon("sitting"), optionIcon("yatinca_artar")]).toEqual(["stand-marks", "sneakers", "chair", "bed"]);
+    expect([optionIcon("insulin"), optionIcon("diger_igne")]).toEqual(["insulin-pen", "syringe"]);
+    expect([optionIcon("penicillin"), optionIcon("painkillers"), optionIcon("drug")]).toEqual(["capsules", "tablets", "medicine"]);
+    expect([optionIcon("bee_venom"), optionIcon("insect_sting")]).toEqual(["bee", "mosquito"]);
+    expect([optionIcon("kadin"), optionIcon("erkek")]).toEqual(["sign-woman", "sign-man"]);
   });
 
-  it("only honest pictures: body sites, amounts, times and conditions with no fair object keep the bead", () => {
+  it("series hold only in their question: drinking days in glasses, smoking by its smoke; `hic` means something else in ortopedi", () => {
+    expect(["hic", "ara_sira", "haftada_birkac", "her_gun"].map((c) => optionIcon(c, "alcohol_use"))).toEqual(["glass-empty", "glass-1", "glass-3", "glass-7"]);
+    expect(["current", "former", "never"].map((c) => optionIcon(c, "smoking"))).toEqual(["cig-lit", "cig-out", "ashtray"]);
+    expect(optionIcon("hic", "bearing_weight")).toBeNull();
+    expect(optionIcon("never")).toBeNull();
+  });
+
+  it("allergen-list codes find their icons (allergens_tr.yaml)", () => {
+    const lexicon = readFileSync(join(__dirname, "../../../../content/lexicon/allergens_tr.yaml"), "utf8");
+    for (const [code, icon] of [["bee_venom", "bee"], ["insect_sting", "mosquito"], ["house_dust", "duster"], ["laundry_detergent", "detergent"], ["fabric_softener", "softener"], ["animal_dander", "pet-bowl"], ["alcohol", "rubbing-alcohol"], ["smoke", "cig-lit"], ["penicillin", "capsules"]] as const) {
+      expect(lexicon, code).toContain(`code: ${code},`);
+      expect(optionIcon(code), code).toBe(icon);
+    }
+  });
+
+  it("only honest pictures: body sites, amounts, times and pain qualities with no fair object keep the bead", () => {
     expect(optionIcon("hap")).toBe("tablets");
-    expect(optionIcon("yanici")).toBe("fire");
-    expect(optionIcon("nausea")).toBe("sick-bag");
-    for (const code of ["bas", "gogus", "sag_kol", "back", "az", "cok", "gun", "surekli", "diabetes", "hypertension", "kunt", "batici", "stabbing", "a_rh_pozitif", "zz"]) expect(optionIcon(code), code).toBeNull();
+    expect(optionIcon("yanici")).toBe("match");
+    for (const code of ["bas", "gogus", "sag_kol", "back", "az", "cok", "gun", "surekli", "kunt", "batici", "stabbing", "a_rh_pozitif", "zz", "tree_nuts", "hazelnut"]) expect(optionIcon(code), code).toBeNull();
   });
 
   it("a set with pictures: the picture is decorative (the label is the name); the others get the bead, never a flat glyph; selection keeps the mark", () => {
     render(
       <I18nProvider lang="tr">
-        <Options label="İlaç" picked={["hap"]} options={[{ code: "hap", label: "Hap" }, { code: "spiral", label: "Spiral" }, { code: "diger", label: "Diğer" }, { code: "yok", label: "Yok" }]} onPick={() => undefined} />
+        <Options label="İlaç" picked={["hap"]} options={[{ code: "hap", label: "Hap" }, { code: "duzensiz", label: "Düzensiz" }, { code: "diger", label: "Diğer" }, { code: "yok", label: "Yok" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
     const pill = screen.getByRole("button", { name: "Hap" });
     expect(pill.querySelector("img")).toHaveAttribute("alt", "");
     expect(pill).toHaveAttribute("aria-pressed", "true");
     expect(pill.querySelector('[data-mark="onvizit"]')).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Spiral" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
+    expect(screen.getByRole("button", { name: "Düzensiz" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
     expect(screen.getByRole("button", { name: "Yok" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "none");
   });
 
@@ -79,18 +98,27 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     const set = (animate: boolean, onPick: (code: string) => void) =>
       render(
         <I18nProvider lang="tr">
-          <Options label="Alkol" picked={[]} animate={animate} options={[{ code: "her_gun", label: "Her gün" }, { code: "nausea", label: "Bulantı" }]} onPick={(o) => onPick(o.code)} />
+          <Options label="Alkol" item="alcohol_use" picked={[]} animate={animate} options={[{ code: "her_gun", label: "Her gün" }, { code: "nausea", label: "Bulantı" }]} onPick={(o) => onPick(o.code)} />
         </I18nProvider>,
       );
 
-    it("only the approved two: the glasses clink and pour; nothing else moves", () => {
-      expect(optionAnimation("ara_sira")).toBe("clink");
-      for (const c of ["haftada_birkac", "her_gun"]) expect(optionAnimation(c)).toBe("pour");
-      // `alcohol` is the contact allergen (rubbing alcohol): no drink, no glass, no toast
-      expect(optionAnimation("alcohol")).toBeNull();
-      expect(optionIcon("alcohol")).toBeNull();
-      expect(optionAnimation("nausea")).toBeNull();
-      expect(Math.max(...Object.values(ICON_ANIMATION_MS))).toBeLessThanOrEqual(400);
+    it("every picture moves; the glasses clink and pour; the unwell symptoms only move gently", () => {
+      expect(motionFor("ara_sira", "glass-1")).toBe("pour");
+      expect(motionFor("haftada_birkac", "glass-3")).toBe("clink");
+      expect(motionFor("her_gun", "glass-7")).toBe("clink");
+      expect(motionFor("ishal", "toilet-roll")).toBe("roll");
+      expect(motionFor("nausea", "sick-bag")).toBe("puff");
+      // a picture with no movement of its own settles softly; every picture the map names has one
+      expect(motionFor("zz", "no-such-picture")).toBe("settle");
+      for (const name of OPTION_ICON_FILES) expect(MOTIONS[motionFor("zz", name)], name).toBeDefined();
+      // nothing shakes, spins or bounces hard on being unwell
+      for (const icon of ["sick-bag", "sick-bag-open", "toilet-roll", "toilet-roll-lock", "top", "droplets", "ice-bag", "thermometer", "heart", "lungs", "battery", "germs"])
+        expect(["settle", "puff", "roll", "drop", "pulse", "breathe", "tilt"], icon).toContain(motionFor("zz", icon));
+      for (const [name, m] of Object.entries(MOTIONS)) {
+        expect(m.ms, name).toBeLessThanOrEqual(400);
+        // transform only (compositor): no filter, mask, opacity jank or layout property in any frame
+        for (const f of m.frames(1)) expect(Object.keys(f).sort(), name).toEqual(["offset", "transform"]);
+      }
     });
 
     it("off (the default): the answer goes at once and the picture keeps still", () => {
@@ -124,12 +152,14 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
         const glass = screen.getByRole("button", { name: "Her gün" });
         fireEvent.click(glass);
         fireEvent.click(glass);
-        expect(glass.querySelector("img")).toHaveAttribute("data-anim", "pour");
+        expect(glass.querySelector("img")).toHaveAttribute("data-anim", "clink");
         expect(picked).not.toHaveBeenCalled();
-        act(() => void vi.advanceTimersByTime(ICON_ANIMATION_MS.pour));
+        act(() => void vi.advanceTimersByTime(MOTIONS.clink.ms));
         expect(picked).toHaveBeenCalledTimes(1);
-        // a tile with no movement answers at once
+        // every picture moves: the sick bag puffs, then its answer goes
         fireEvent.click(screen.getByRole("button", { name: "Bulantı" }));
+        expect(screen.getByRole("button", { name: "Bulantı" }).querySelector("img")).toHaveAttribute("data-anim", "puff");
+        act(() => void vi.advanceTimersByTime(MOTIONS.puff.ms));
         expect(picked).toHaveBeenLastCalledWith("nausea");
       } finally {
         vi.useRealTimers();

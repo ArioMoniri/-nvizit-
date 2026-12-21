@@ -35,58 +35,10 @@
   user-select: none;
   -webkit-user-drag: none;
 }
-/* stage.icon_animations (off by default): one short movement of a tapped picture, the picture only.
-   clink: the glass leans over to the next one, touches, rings back and stands again.
-   pour: the glass fills from the bottom up as the drink is poured in, with a small settle. */
-@property --pour {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 100%;
-}
-.stg .sg-opt .sg-gl--obj[data-anim="clink"] {
-  --lean: 1;
-  transform-origin: 50% 92%;
-  animation: sg-clink 380ms var(--e-out) both;
-}
-.stg[dir="rtl"] .sg-opt .sg-gl--obj[data-anim="clink"] {
-  --lean: -1;
-}
-@keyframes sg-clink {
-  0% {
-    transform: none;
-  }
-  40% {
-    transform: translateX(calc(var(--lean) * 9%)) rotate(calc(var(--lean) * 14deg));
-  }
-  52% {
-    transform: translateX(calc(var(--lean) * 6%)) rotate(calc(var(--lean) * 8deg));
-  }
-  66% {
-    transform: translateX(calc(var(--lean) * 7%)) rotate(calc(var(--lean) * 11deg));
-  }
-  100% {
-    transform: none;
-  }
-}
-.stg .sg-opt .sg-gl--obj[data-anim="pour"] {
-  transform-origin: 50% 100%;
-  -webkit-mask-image: linear-gradient(to top, #000 var(--pour), rgba(0, 0, 0, 0.28) calc(var(--pour) + 6%));
-  mask-image: linear-gradient(to top, #000 var(--pour), rgba(0, 0, 0, 0.28) calc(var(--pour) + 6%));
-  animation: sg-pour 400ms var(--e-out) both;
-}
-@keyframes sg-pour {
-  0% {
-    --pour: 18%;
-    transform: none;
-  }
-  80% {
-    --pour: 100%;
-    transform: scaleY(0.98);
-  }
-  100% {
-    --pour: 100%;
-    transform: none;
-  }
+/* stage.icon_animations (off by default): the tap movements run in iconMotion.ts (Web Animations API,
+   transform only, on the compositor); here only the layer hint, set while the setting is on */
+.stg .sg-grid[data-motion] .sg-gl--obj {
+  will-change: transform;
 }
 /* a tile with no picture of its own (the fallback "dot" glyph) beside tiles with pictures: a small quiet
    bead in the accent tint, never a solid black disc that reads as a missing picture */
@@ -192,11 +144,6 @@
   outline-offset: 0.2rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .stg .sg-opt .sg-gl--obj[data-anim] {
-    animation: none;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
   .stg .sg-opt,
   .stg .sg-well,
   .stg .sg-opt--none::before,

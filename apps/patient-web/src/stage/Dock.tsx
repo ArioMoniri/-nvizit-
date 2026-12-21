@@ -4,7 +4,8 @@ import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
-import { ICON_ANIMATION_MS, iconSrc, optionAnimation, optionIcon } from "./optionIcons";
+import { motionFor, playMotion } from "./iconMotion";
+import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -56,6 +57,7 @@ export function Options({
   label,
   aside,
   animate = false,
+  item,
 }: {
   options: readonly Option[];
   exclusive?: readonly Option[];
@@ -66,21 +68,22 @@ export function Options({
   aside?: ReactNode;
   /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
   animate?: boolean;
+  /** The question's item id: a series of pictures (the drinking days, the smoking answers) holds only there. */
+  item?: string;
 }) {
   const reduced = usePrefersReducedMotion();
-  // the tile whose picture is moving (n restarts the movement on a second tap); the answer waits for it
-  const [play, setPlay] = useState<{ code: string; n: number } | null>(null);
+  // the answer waits for the picture's movement (≤ 400 ms), so a one-choice answer still shows it
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
-  const pick = (o: Option, pic: boolean) => {
-    const anim = animate && !reduced && pic ? optionAnimation(o.code) : null;
-    if (!anim) return onPick(o);
+  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
+    const img = icon ? tile.querySelector<HTMLElement>("img.sg-gl--obj") : null;
+    if (!animate || reduced || !img || !icon) return onPick(o);
     if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
-    setPlay((p) => ({ code: o.code, n: (p?.n ?? 0) + 1 }));
+    const ms = playMotion(img, motionFor(o.code, icon));
     wait.current = setTimeout(() => {
       wait.current = null;
       onPick(o);
-    }, ICON_ANIMATION_MS[anim]);
+    }, ms);
   };
   const quiet = (o: Option, n: number, grow = false) => (
     <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
@@ -91,7 +94,7 @@ export function Options({
   const last = aside && exclusive.length ? exclusive.length - 1 : -1;
   // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
   // its other tiles the clean bead (or the "none" / "other" mark), never a flat category glyph beside them.
-  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code)));
+  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
   const mixed = pics.some(Boolean);
   const glyph = (o: Option) => {
     if (o.glyph) return o.glyph;
@@ -100,14 +103,13 @@ export function Options({
   };
   return (
     <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
+      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-motion={animate && !reduced ? "" : undefined}>
         {options.map((o, n) => (
-          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => pick(o, Boolean(pics[n]))}>
+          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={(e) => pick(o, e.currentTarget, pics[n] ?? null)}>
             <span className="sg-well">
               {pics[n] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
                 <img
-                  key={play?.code === o.code ? play.n : 0}
                   className="sg-gl sg-gl--obj"
                   src={iconSrc(pics[n]!)}
                   alt=""
@@ -116,7 +118,6 @@ export function Options({
                   draggable={false}
                   decoding="async"
                   data-icon={pics[n]!}
-                  data-anim={play?.code === o.code ? (optionAnimation(o.code) ?? undefined) : undefined}
                 />
               ) : (
                 <Glyph name={glyph(o)} />

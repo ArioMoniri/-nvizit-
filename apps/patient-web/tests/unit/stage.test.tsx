@@ -132,7 +132,7 @@ describe("the stage, wired to the same session", () => {
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
     // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/sweat.webp");
+    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
     expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
     expect(sweat.querySelector('[data-mark="onvizit"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
