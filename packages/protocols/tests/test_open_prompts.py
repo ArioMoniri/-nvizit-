@@ -413,6 +413,16 @@ def test_prompt_two_never_comes_before_a_gated_red_flag_sim_r26_n1(
     assert first <= set(asked), (first - set(asked), asked)
 
 
+def test_prompt_two_waits_for_the_gate_of_a_gate_sim_r27_n1(shipped: PackRegistry):
+    """Sim review r27 N1 gap (P22, kadın doğum, "adetlerim düzensiz oldu"): the sex opens the pregnancy
+    question, and the pregnancy opens the obstetric red flags. Both gates come before prompt 2."""
+    log = _story("kadin_dogum", [(op.OPENING_ITEM, "adetlerim düzensiz oldu")])
+    answers = {"age_years": 30, "sex": "kadin", "pregnancy": "yes"}
+    asked = _until_prompt_two(shipped, log, "kadin_dogum", answers)
+    assert {"sex", "pregnancy"} <= set(asked), asked
+    assert "preg_reduced_movements" in asked or "preg_fluid_leak" in asked, asked
+
+
 def test_a_sprain_told_with_a_w4_verb_asks_the_limb_red_flags_before_prompt_two_sim_r27_n9(
     shipped: PackRegistry,
 ):

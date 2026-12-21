@@ -2329,24 +2329,39 @@ class SessionEngine:
         behind another question), a told red flag or told RED-rule input waiting for its check (the
         story's pre-alert: "bebek kıpırdamıyor", the head strike), and an unanswered T0 question (asked
         with the red flags, :func:`follow_up_group`) whose answer could still open an unanswered red flag
-        (pregnancy, sex, ``headache_present``, ``recent_injury``). Ordering only (P2)."""
+        (pregnancy, sex, ``headache_present``, ``recent_injury``). Ordering only (P2).
+
+        Sim review r27 N1 gap: the gates are followed back. An unanswered T0 gate that is not askable yet
+        (kadın doğum: ``pregnancy``, opened by the sex) is itself a target, so the askable gate in front of
+        it (``sex``) is due too."""
         askable = frozenset(frontier.askable)
         due = {i for i in askable if i in pack.items and pack.items[i].red_flag}
         due |= askable & self._urgent(acc, pack)
         answers = {k: v["value"] for k, v in acc.answers.items()}
         done = set(acc.answers) | set(acc.skipped)
-        for trigger in pack.triggers:
-            opened = set(trigger.activate_items) | {
-                i for i, item in pack.items.items() if item.module in trigger.activate_modules
-            }
-            if not any(pack.items[i].red_flag and i not in done for i in opened if i in pack.items):
-                continue
-            gates = {
-                i for i in (_predicate_items(trigger.when) - done) & askable if pack.items[i].tier == "T0"
-            }
-            if gates and _may_hold(trigger.when, answers, gates) is None:
-                due |= gates
-        return frozenset(due)
+        targets = {i for i, item in pack.items.items() if item.red_flag and i not in done}
+        seen: set[str] = set()
+        while True:
+            later: set[str] = set()
+            for trigger in pack.triggers:
+                opened = set(trigger.activate_items) | {
+                    i for i, item in pack.items.items() if item.module in trigger.activate_modules
+                }
+                if not opened & targets:
+                    continue
+                open_gates = {
+                    i
+                    for i in _predicate_items(trigger.when) - done
+                    if i in pack.items and pack.items[i].tier == "T0"
+                }
+                if not open_gates or _may_hold(trigger.when, answers, open_gates) is not None:
+                    continue
+                due |= open_gates & askable
+                later |= open_gates - askable - targets - seen
+            if not later:
+                return frozenset(due)
+            seen |= later
+            targets |= later
 
     # ----------------------------------------------------------------- facade
     def static_next(self, state: EngineState) -> str | None:
