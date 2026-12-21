@@ -254,7 +254,7 @@ export const SETTING_TEXT_TR = {
   "setting.localisation.ddx": "Yere göre sonraki sorular",
   "setting.localisation.ddx.help": "Açıkken ağrının yeri, sonraki soruları belirler (ör. tek taraflı baş ağrısında migren ve küme baş ağrısını ayıran sorular). Kırmızı bayraklar her zaman önce gelir. Ayrıca imzalanmış olması gerekir.",
   "setting.localisation.modes": "Sarılık ve yanık haritası",
-  "setting.localisation.modes.help": "Açıkken vücut resmi iki şey daha sorar: çocuk bölümünde bebeğin sarılığının nereye kadar indiği (Kramer zonu) ve bir yanığın yerleri (yanık yüzey alanı yüzdesi). Yalnızca doktor için kaydedilir; triyajı değiştirmez. Ayrıca imzalanmış olması gerekir."
+  "setting.localisation.modes.help": "Açıkken vücut resmi iki şey daha sorar: çocuk bölümünde bebeğin sarılığının nereye kadar indiği (Kramer zonu) ve bir yanığın yerleri (yanık yüzey alanı yüzdesi). Yalnızca doktor için kaydedilir; triyajı değiştirmez. Ayrıca imzalanmış olması gerekir.",
 
   "setting.icd.enabled": "ICD önerileri",
   "setting.icd.enabled.help": "Açıkken kayda ICD-10 ve ICD-11 önerileri yazılır. Yalnızca kod tabloları yüklü ve öz denetim geçmişse açılabilir.",
@@ -567,7 +567,7 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.localisation.ddx": "Next questions from the place",
   "setting.localisation.ddx.help": "When on, the place of the pain decides the next questions (for example the questions that tell migraine and cluster headache apart for a one-sided headache). Red flags always come first. Needs its own signed texts.",
   "setting.localisation.modes": "Jaundice and burns map",
-  "setting.localisation.modes.help": "When on, the body picture asks two more things: in a children's department how far a baby's jaundice goes down (Kramer zone), and where a burn is (burned body surface %). Recorded for the doctor only; triage does not change. Needs its own signed texts."
+  "setting.localisation.modes.help": "When on, the body picture asks two more things: in a children's department how far a baby's jaundice goes down (Kramer zone), and where a burn is (burned body surface %). Recorded for the doctor only; triage does not change. Needs its own signed texts.",
 
   "setting.icd.enabled": "ICD suggestions",
   "setting.icd.enabled.help": "When on, ICD-10 and ICD-11 suggestions are written to the row. Only with the code tables loaded and a passed self-check.",
