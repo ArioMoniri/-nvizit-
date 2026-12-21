@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import inspect
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from previsit_synthetic import HEADER, SHA, VISIT, WRITTEN, Output, Page, maps, packs
+from previsit_synthetic import SHA, VISIT, WRITTEN, Output, Page, maps, packs
 
 from onvizit_protocols import form_map, form_schema, previsit, previsit_html
 from onvizit_protocols.form_map import Problem
@@ -111,12 +112,12 @@ def test_unanswered_questions_and_told_facts_are_listed_for_the_doctor() -> None
     page = previsit_html.render(
         previsit.content(build, pack=pack, language="tr", written_at=WRITTEN, rows=sheets.rows),
         maps().general,
-        {},
         content_sha256=SHA,
     )
-    assert f'<li data-item="fever">{pack.items["fever"].label_tr} (Sorulmadı)</li>' in page
-    assert "(Atlandı)</li>" in page and 'data-block="told"' in page
-    assert Page(page).header == dict.fromkeys(HEADER, "—")
+    # The lists stay in the JSON (above); the doctor's hover card does not carry them (decision 115).
+    assert not {"unanswered", "told", "owed"} & set(Page(page).order)
+    assert "(Sorulmadı)" not in page and "(Atlandı)" not in page
+    assert "header" not in Page(page).tags  # no identity line (owner decision 118)
 
 
 def test_build_inputs_reads_how_an_answer_was_confirmed_and_the_patients_words_for_other() -> None:
@@ -196,6 +197,13 @@ def _text(part: str, field: str, value: str) -> Any:
 
 
 RULE = {"kind": "rule", "rule_id": "r_x", "at": "2026-12-19T09:41:10+00:00"}
+QUESTIONS_PATH = "_onvizit.patient_questions"
+
+
+def _question(**entry: Any) -> Any:
+    return _extras("patient_questions", [{"source": "side", "text": "x?", "at": RULE["at"], **entry}])
+
+
 REFUSED = [
     ("missing_key", "_onvizit.language", _extras("language", ...)),
     ("missing_key", "_onvizit.written_at", _extras("written_at", ...)),
@@ -234,6 +242,14 @@ REFUSED = [
     ("bad_time", "_onvizit.written_at", _extras("written_at", "19.12.2026")),
     ("bad_time", "_onvizit.written_at", _extras("written_at", 5)),
     ("bad_language", "_onvizit.language", _extras("language", "de")),
+    ("bad_patient_questions", QUESTIONS_PATH, _extras("patient_questions", "Bu ciddi mi?")),
+    ("bad_patient_questions", QUESTIONS_PATH, _extras("patient_questions", [3])),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text=" ")),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr="y?", machine_translated=False)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr="y?")),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(machine_translated=True)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr=" ", machine_translated=True)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(machine_translated="yes")),
     ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "no 10000000146 ağrı")),
     ("identifier_in_text", "frmnewcomplaint.9900_TC", _text(*STORY, "Şikâyet ve seyir: TC 10000000146.")),
     ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "100 000 001 46 ağrı")),
@@ -282,13 +298,15 @@ def test_a_content_that_is_not_a_form_json_gets_the_form_problems_only() -> None
 def test_the_page_refuses_a_content_built_with_another_map() -> None:
     out = run()
     with pytest.raises(ValueError, match="field map"):
-        previsit_html.render(out.content, maps().select("gogus_hastaliklari"), HEADER, content_sha256=SHA)
+        previsit_html.render(out.content, maps().select("gogus_hastaliklari"), content_sha256=SHA)
 
 
-def test_the_page_says_how_the_text_was_made_and_whether_the_story_was_approved() -> None:
+def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turkish() -> None:
     out = run()
-    plain = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
-    assert "Hasta kendi öyküsünü onaylamadı." in plain and "Yakınma ve öykü metni" not in plain
+    plain = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    # Türkiye time (UTC+3), as the doctor reads it; the exact timestamp is in the JSON
+    assert plain.footer == "Yazılma zamanı: 19.12.2026 12:41"
+    assert plain.order[-1] == "footer"
     content = previsit.content(
         out.build,
         pack=out.pack,
@@ -298,29 +316,136 @@ def test_the_page_says_how_the_text_was_made_and_whether_the_story_was_approved(
         approved_at=WRITTEN,
         story_sha256="c" * 64,
     )
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
-    assert "Yakınma ve öykü metni: şablon." in page and "Hasta kendi öyküsünü onayladı." in page
-    assert '<p data-language="ar">Görüşme dili: Arapça.' in page
-    assert "Soru seti: genel. Form haritası: muayene-draft-1." in page
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    assert '<span data-language="ar">. Görüşme dili: Arapça.' in page
+    # How the text was made and the story's approval stay in the JSON, off the hover card.
+    assert (
+        content["_onvizit"]["note"]["mode"] == "template"
+        and content["_onvizit"]["approval"]["story_approved"]
+    )
+    assert "Yakınma ve öykü metni" not in page and "öyküsünü onay" not in page and "Soru seti" not in page
 
 
-def test_the_page_survives_a_story_line_without_a_heading_and_a_bare_content() -> None:
+def test_the_card_survives_a_bare_content_and_red_sources_without_labels() -> None:
     out = run()
-    content = copy.deepcopy(out.content)
-    content["frmnewcomplaint"]["9900_TC"] = "Başlıksız <satır>\nAlerjiler: yok."
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
-    assert '<p data-heading="" dir="auto">Başlıksız &lt;satır&gt;</p>' in page
-    assert '<p data-heading="Alerjiler" dir="auto"><strong>Alerjiler:</strong> yok.</p>' in page
     bare = {"form_map_version": out.map.version, "frmnewcomplaint": "x", "_onvizit": []}
-    assert "<main></main>" in previsit_html.render(bare, out.map, {}, content_sha256=SHA)
+    assert "<main></main>" in previsit_html.render(bare, out.map, content_sha256=SHA)
+    broken = {"form_map_version": out.map.version, "_onvizit": {"important": "x", "patient_questions": 3}}
+    assert "<main></main>" in previsit_html.render(broken, out.map, content_sha256=SHA)
     red = copy.deepcopy(out.content)
     red["_onvizit"]["red"] = {
         "value": True,
         "at": RULE["at"],
         "sources": [RULE, "x", {"kind": "model_unconfirmed", "item_id": "fever"}],
     }
-    banner = previsit_html.render(red, out.map, HEADER, content_sha256=SHA)
+    banner = previsit_html.render(red, out.map, content_sha256=SHA)
     assert '<li data-rule="r_x">r_x</li><li data-rule="fever">fever</li>' in banner
+    # Owner decision 119: the red alert right under the reason for the visit, before everything else.
+    assert (
+        banner.index('<body><section class="why" data-block="reason">')
+        < banner.index('</section><section class="red" data-red="true">')
+        < banner.index("<main>")
+    )
+
+
+def _source(n: int) -> dict[str, str]:
+    return {"kind": "rule", "rule_id": f"r_{n}", "at": RULE["at"], "label_tr": f"Bulgu {n}"}
+
+
+def _entry(kind: str, n: int) -> dict[str, str]:
+    return {"kind": kind, "item_id": f"{kind}_{n}", "label_tr": f"Madde {n}", "value_tr": f"değer {n} <b>"}
+
+
+def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_left() -> None:
+    """Owner decisions 115 and 119: a hover window, no scrolling for a typical visit. A long list shows
+    its first entries and "+N daha"; a must-know kind is one chip; what is left out stays in the JSON."""
+    out = run()
+    content = copy.deepcopy(out.content)
+    extras = content["_onvizit"]
+    extras["red"] = {"value": True, "at": RULE["at"], "sources": [_source(n) for n in range(7)]}
+    extras["important"] = (
+        [_entry("red_flag", 0), _entry("medicine", 0)]
+        + [_entry("allergy", n) for n in range(5)]
+        + [_entry("blood_thinner", 0)]
+    )
+    extras["patient_questions"] = [
+        {"source": "side", "text": f"Soru {n}?", "at": RULE["at"]} for n in range(4)
+    ]
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
+    assert page.order == ["reason", "red", "patient_questions", "important", "footer"]
+    assert page.red == [(f"r_{n}", f"Bulgu {n}") for n in range(previsit_html.RED_SHOWN)]
+    assert page.more == {
+        "red": 7 - previsit_html.RED_SHOWN,
+        "patient_questions": 4 - previsit_html.QUESTIONS_SHOWN,
+    }
+    # One chip per must-know kind, in the kinds' order: a long allergy list never hides the blood
+    # thinner; the red-flag answers (the red alert names them) and the medicines stay in the JSON.
+    assert list(page.important) == ["blood_thinner", "allergy"]
+    assert page.important["blood_thinner"] == [("blood_thinner_0", "Madde 0", "değer 0 <b>")]
+    assert page.important["allergy"] == [("allergy_0", "Madde 0", "değer 0 <b>")]
+    assert page.questions == [("side", f"Soru {n}?") for n in range(previsit_html.QUESTIONS_SHOWN)]
+    text = "".join(page.text)
+    assert "+3 daha" in text and "+2 daha" in text
+    # A list that fits shows no "+N daha".
+    extras["red"]["sources"] = extras["red"]["sources"][: previsit_html.RED_SHOWN]
+    extras["important"] = extras["important"][-1:]
+    extras["patient_questions"] = extras["patient_questions"][:1]
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
+    assert page.more == {} and "daha" not in "".join(page.text)
+
+
+def test_a_chip_shows_the_item_that_says_more_than_yes_or_no() -> None:
+    """Owner decision 119: the allergy chip shows the allergy list, not the "Evet" before it; a kind
+    whose items all say yes / no or a number shows its first item, so a "Hayır" is shown as it is."""
+    out = run()
+    content = copy.deepcopy(out.content)
+    content["_onvizit"]["important"] = [
+        {"kind": "allergy", "item_id": "allergies", "label_tr": "Alerji", "value_tr": "Evet"},
+        {"kind": "allergy", "item_id": "allergy_list", "label_tr": "Alerjiler", "value_tr": "penisilin"},
+        {"kind": "pregnancy", "item_id": "pregnancy", "label_tr": "Gebelik olasılığı", "value_tr": "Hayır"},
+        {"kind": "pregnancy", "item_id": "gravida", "label_tr": "Gebelik sayısı", "value_tr": "2"},
+    ]
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
+    assert page.important == {
+        "allergy": [("allergy_list", "Alerjiler", "penisilin")],
+        "pregnancy": [("pregnancy", "Gebelik olasılığı", "Hayır")],
+    }
+
+
+def test_the_card_leads_with_the_chief_complaint_and_its_onset() -> None:
+    """Owner decision 119: why the patient came today, in their own words, and since when: the field
+    the booth item chief_complaint filled and the fields the map's onset rule filled (via sources)."""
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    assert page.order[0] == "reason"
+    assert page.reason["chief_complaint"] == out.content["frmnewcomplaint"]["complaintdefination"].strip()
+    # No complaint, no reason block; a value that no booth item filled is never shown as the reason.
+    unfilled = copy.deepcopy(out.content)
+    unfilled["_onvizit"]["sources"] = {
+        k: v for k, v in unfilled["_onvizit"]["sources"].items() if v.get("item") != "chief_complaint"
+    }
+    html = previsit_html.render(unfilled, out.map, content_sha256=SHA)
+    assert 'data-block="reason"' not in html and "data-reason" not in html
+
+
+def test_the_card_without_red_or_questions_shows_neither() -> None:
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    assert out.content["_onvizit"]["red"]["value"] is False
+    assert page.red == [] and page.questions == [] and "red" not in page.order
+    assert "patient_questions" not in page.order
+
+
+def test_the_card_never_carries_what_the_appointment_service_passes() -> None:
+    """Owner decision 118: name, age, sex and appointment time are in the EHR already; the card takes
+    no identity at all, so none can reach it (and the TC never did)."""
+    takes = list(inspect.signature(previsit_html.render).parameters)
+    assert takes == ["content", "field_map", "content_sha256"]
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    assert "header" not in page.tags and "data-header" not in {name for _, name, _ in page.attrs}
+    text = "".join(page.text)
+    assert page.order[-1] == "footer" and "yaş" not in text and "Randevu" not in text
 
 
 # ---------------------------------------------------------------- the schema
@@ -397,12 +522,13 @@ QUESTIONS = [
 ]
 
 
-def test_the_patients_questions_open_the_record_and_the_page() -> None:
-    """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block and of the page, right
-    after the red banner and before the important items; omitted when there are none."""
+def test_the_patients_questions_open_the_record_and_follow_the_important_items_on_the_card() -> None:
+    """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block; on the hover card
+    (decisions 115, 119) after the reason and the red alert, before the must-know chips; omitted when
+    there are none."""
     out = run()
     assert "patient_questions" not in out.content["_onvizit"]
-    page = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
+    page = previsit_html.render(out.content, out.map, content_sha256=SHA)
     assert 'data-block="patient_questions"' not in page
     content = previsit.content(
         out.build, pack=out.pack, language="tr", written_at=WRITTEN, patient_questions=QUESTIONS
@@ -411,13 +537,70 @@ def test_the_patients_questions_open_the_record_and_the_page() -> None:
     assert content["_onvizit"]["patient_questions"] == QUESTIONS
     schema = form_schema.EXTRAS_SCHEMA["properties"]["patient_questions"]
     assert list(Draft202012Validator(schema).iter_errors(content["_onvizit"]["patient_questions"])) == []
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
     block = page.index('data-block="patient_questions"')
-    assert (
-        page.index("<main>")
-        < block
-        < (page.index('data-block="important"') if 'data-block="important"' in page else len(page))
-    )
+    assert page.index("<main>") < block < page.index("</main>")
+    if 'data-block="important"' in page:
+        assert block < page.index('data-block="important"')
     assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
-    assert "Ameliyat gerekir mi?<br>İlacımı bırakmalı mıyım?" in page
-    assert '<li data-source="closing">' in page and '<li data-source="side">' in page
+    assert "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?" in page  # shown on two lines (pre-line)
+    assert '<li data-source="closing" dir="auto">' in page and '<li data-source="side" dir="auto">' in page
+
+
+TRANSLATED = [
+    {
+        "source": "side",
+        "text": "هل هذا خطير؟",
+        "text_tr": "Bu ciddi mi?",
+        "machine_translated": True,
+        "at": "2026-12-20T09:00:00+00:00",
+    },
+    {
+        "source": "closing",
+        "text": "Нужна ли операция?",
+        "machine_translated": False,
+        "at": "2026-12-20T09:05:00+00:00",
+    },
+]
+
+
+def test_the_patients_questions_are_in_turkish_with_their_own_words_beside() -> None:
+    """Owner decision 118: a session in another language shows the machine translation, the patient's
+    own words in small muted text below it and "makine çevirisi"; without a translation the patient's
+    words and "Türkçe çevirisi yok". A Turkish session's questions are as they were."""
+    out = run()
+    content = previsit.content(
+        out.build, pack=out.pack, language="ar", written_at=WRITTEN, patient_questions=TRANSLATED
+    )
+    assert content["_onvizit"]["patient_questions"] == TRANSLATED
+    assert not [c for c in codes(content, pack=out.pack) if c[0] == "bad_patient_questions"]
+    schema = form_schema.EXTRAS_SCHEMA["properties"]["patient_questions"]
+    assert list(Draft202012Validator(schema).iter_errors(TRANSLATED)) == []
+    html = previsit_html.render(content, out.map, content_sha256=SHA)
+    page = Page(html)
+    assert page.questions == [("side", "Bu ciddi mi?"), ("closing", "Нужна ли операция?")]
+    assert page.originals == [("هل هذا خطير؟", "makine çevirisi"), ("", "Türkçe çevirisi yok")]
+    assert '<span class="orig" dir="auto">هل هذا خطير؟</span>' in html
+    assert (
+        '<span dir="auto">Bu ciddi mi?</span>' in html
+        and '<span dir="auto">Нужна ли операция?</span>' in html
+    )
+    # A translation is never claimed without its mark, and the mark never without a translation.
+    validator = Draft202012Validator(schema)
+    unmarked = [{**TRANSLATED[0], "machine_translated": False}]
+    bare = [{k: v for k, v in TRANSLATED[0].items() if k != "machine_translated"}]
+    empty = [{**TRANSLATED[0], "text_tr": ""}]
+    claimed = [{**TRANSLATED[1], "machine_translated": True}]
+    for bad in (unmarked, bare, empty, claimed):
+        assert list(validator.iter_errors(bad)), bad
+    # An entry the schema refuses shows the patient's words only, never a translation that is not marked.
+    loose = copy.deepcopy(content)
+    loose["_onvizit"]["patient_questions"] = unmarked
+    assert Page(previsit_html.render(loose, out.map, content_sha256=SHA)).questions == [
+        ("side", "هل هذا خطير؟")
+    ]
+    turkish = previsit.content(
+        out.build, pack=out.pack, language="tr", written_at=WRITTEN, patient_questions=QUESTIONS
+    )
+    plain = Page(previsit_html.render(turkish, out.map, content_sha256=SHA))
+    assert plain.originals == [("", ""), ("", "")] and "çeviri" not in "".join(plain.text)
