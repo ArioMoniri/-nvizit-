@@ -197,10 +197,15 @@ step; the same pack again changes nothing, and a refused pack leaves the media i
 docker exec onvizit-inference-1 tar -C /var/lib/onvizit -cf - clips > clip-store.tar
 # on the build machine (this checkout), after copying clip-store.tar there
 mkdir clip-store && tar -C clip-store -xf clip-store.tar
-python3 scripts/bundle/collect_clips.py export --clips clip-store \
+python3 scripts/bundle/collect_clips.py export --clips clip-store/clips \
   --manifest content/clips/manifest.json --out clip-export
-scripts/bundle/media_pack.sh --clips clip-export --videos /path/to/lipsync    # -> dist/onvizit-media-<sha>.tar
+# the masters are in the same store, under their own hash names; the lip-sync videos are on branch media/store
+git fetch origin media/store && git archive FETCH_HEAD lipsync | tar -x
+scripts/bundle/media_pack.sh --clips clip-export --videos lipsync \
+  --masters clip-store/clips/clips    # -> dist/onvizit-media-<sha>.tar
 ```
+
+`media_pack.sh` ends with the installer's own check, run through `uv` from this checkout (`uv sync` first).
 
 **Masters (owner decision 110).** Media is kept at high quality: every clip or video whose manifest or index
 entry names an original master (`"master": {"object_key": "<file>", "sha256": "<hex>"}`, the highest-quality
