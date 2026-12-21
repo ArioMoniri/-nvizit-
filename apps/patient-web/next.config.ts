@@ -24,7 +24,12 @@ const standalone: NextConfig = {
   // Trace from the monorepo root so workspace packages land in the standalone bundle.
   output: "standalone",
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // RB-66: a page is never kept (back/forward cache, disk cache): Back after a reset shows no earlier patient.
+      // API, BFF and build assets set their own caching.
+      { source: "/((?!_next/|api/|bff/).*)", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    ];
   },
 };
 

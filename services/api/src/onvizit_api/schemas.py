@@ -634,6 +634,10 @@ class WarmResult(BaseModel):
     ai: AiStatus
 
 
+class BoothReset(BaseModel):
+    ok: Literal[True] = True
+
+
 class SpeechBody(BaseModel):
     """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used)."""
 
