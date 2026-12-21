@@ -163,3 +163,32 @@ async def test_prompt_two_never_opens_before_the_told_movement_check_sim_r26_n1(
             asked,
             state["screen"],
         )
+
+
+async def test_the_follow_answers_are_read_for_their_covers_sim_r26_n3(shipped_app, staff_headers, inference):
+    """Sim review r26 N3 (rules-only, the round's real answers): prompt 1's "orta şiddette" is the told
+    verbal severity; prompt 2's "hastalığım yok, ilaç kullanmıyorum, ameliyat olmadım" tells no illness, no
+    medicine and no operation, so none is asked again cold, and none of it joins the complaint."""
+    registry = shipped_app.state.services.registry
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept="dahiliye")
+        inference.extract_facts = []
+        n = (await say(client, sid, text="son zamanlarda çok halsizim, yorgunum")).json()["narrative"]
+        assert n["follow_prompt"]["n"] == 1
+        state = (
+            await say(client, sid, text="iki haftadır böyle, giderek arttı, orta şiddette", done=True)
+        ).json()
+        told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+        assert told.get("severity_verbal") == "orta", told
+        state, asked = await _answer_until_story(client, sid, state, registry)
+        assert state["narrative"]["follow_prompt"]["n"] == 2
+        text = "hastalığım yok, ilaç kullanmıyorum, ameliyat olmadım"
+        state = (await say(client, sid, text=text, done=True)).json()
+        told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+        background = {"chronic_illness", "current_medicines", "previous_surgery"} - set(asked)
+        assert "previous_surgery" in background, asked
+        assert {i: told.get(i) for i in background} == dict.fromkeys(background, "no"), told
+        complaint = next(p for p in state["pending_confirmations"] if p["item_id"] == "chief_complaint")
+        assert "hastalığım" not in complaint["value_tr"], complaint
+        state, later = await _answer_until_story(client, sid, state, registry)
+        assert not background & set(later), later

@@ -85,6 +85,7 @@ from onvizit_protocols.narrative_fill import (
     covered_by_items,
     cue_facts_for_table,
     exposure_facts_from_narrative,
+    follow_answer_facts,
     is_medicine_item,
     itch_only_story,
     medicine_facts_from_narrative,
@@ -3036,7 +3037,15 @@ class BoothService:
         # var" as back pain or a headache) is dropped; the site waits for the patient's words. Should the
         # check fail, the facts stay pending for the patient's batched check as before (P2).
         facts = await opt("site_supported", facts, site_localise.drop_unsupported, facts, text)
-        facts += await opt("complaint_fill", [], self._complaint_fill, db, loaded, text, specs, facts, ref)
+        follow = self._follow_answered(loaded, dept, ref)
+        if follow is not None and self._background_prompt(dept, follow):
+            # Sim review r26 N3: the answer to the background prompt (illnesses, operations, medicines)
+            # tells history, never the complaint ("hastalığım yok" was stitched into it).
+            facts = [f for f in facts if f.get("item_id") != COMPLAINT_ITEM]
+        else:
+            facts += await opt(
+                "complaint_fill", [], self._complaint_fill, db, loaded, text, specs, facts, ref
+            )
         facts += await opt("onset_fill", [], self._onset_fill, loaded, text, specs, facts, ref)
         before = await opt("story_before", "", self._story_before, db, loaded, ref)
         facts += await opt("cue_fill", [], self._cue_fill, loaded, dept, text, specs, facts, ref, before)
@@ -3049,6 +3058,10 @@ class BoothService:
             "medicine_fill", [], self._medicine_fill, db, loaded, dept, text, specs, facts, ref
         )
         facts += await opt("age_fill", [], self._age_fill, loaded, dept, text, specs, facts, ref)
+        if follow is not None:
+            facts += await opt(
+                "follow_fill", [], self._follow_fill, loaded, dept, text, specs, facts, ref, follow
+            )
         # Sim review r8, F6: a "yes" whose item needs a real cue ("uyku mafi" is no drowsiness,
         # ``item_vocab.YES_CUES``) is dropped, whoever offered it, before the turn's event (P15): the
         # story closes on a red flag only from facts that survived the guards.
@@ -3073,6 +3086,65 @@ class BoothService:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
         return facts
+
+    def _follow_answered(self, loaded: Loaded, dept: str, ref: str) -> Any | None:
+        """Sim review r26 N3: the signed RB-22 follow prompt the story turn ``ref`` answers (its
+        ``narrative_submitted.follow_prompt``), or None."""
+        n = next(
+            (
+                e.payload.get("follow_prompt")
+                for e in reversed(loaded.events)
+                if e.type == "narrative_submitted" and e.payload.get("text_ref") == ref
+            ),
+            None,
+        )
+        follows = getattr(self.s.registry, "open_prompts", None)
+        entries = follows.follow.get(dept, ()) if follows is not None else ()
+        return entries[n - 1] if isinstance(n, int) and 0 < n <= len(entries) else None
+
+    def _background_prompt(self, dept: str, follow: Any) -> bool:
+        """A follow prompt that asks only history (no item of the complaint section): prompt 2."""
+        items = self.s.registry.pack(dept).items
+        return all(i in items and items[i].section != "complaint" for i in follow.covers)
+
+    def _follow_fill(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        ref: str,
+        follow: Any,
+    ) -> list[dict[str, Any]]:
+        """Sim review r26 N3: the answer to a follow prompt read for the prompt's own ``covers`` by each
+        item's reply reader (``follow_answer_facts``): the told severity ("orta şiddette": the verbal one;
+        "beş gibi": the 0-10 one), an operation ("sezaryen oldum"), a denial ("hastalığım yok") as a told
+        "no". Pending told facts for the end check (P2), so none is asked again cold; never a red flag, an
+        item this turn already filled or one already answered. No model run."""
+        items = self.s.registry.pack(dept).items
+        covers = [*follow.covers]
+        if "severity" in covers:
+            covers.append(SEVERITY_VERBAL_ITEM)
+        by_id = {c["item_id"]: c for c in specs}
+        done = {f.get("item_id") for f in facts} | set(to_plain(get(loaded.state, "answers")) or {})
+        terms = [
+            item_terms_of(by_id[i], {"text_tr": items[i].text_tr, "min": items[i].min, "max": items[i].max})
+            for i in covers
+            if i in by_id and i in items and i not in done and not by_id[i].get("red_flag")
+        ]
+        return [
+            {
+                "fact_id": str(uuid7()),
+                "item_id": item_id,
+                "value": value,
+                "spans": [{"start": start, "end": end}],
+                "source_text_ref": ref,
+                "run_id": None,
+                "filled_by": "narrative_text",
+            }
+            for item_id, value, start, end in follow_answer_facts(text, terms, self.lexicons)
+        ]
 
     def _onset_fill(
         self,
@@ -7273,6 +7345,8 @@ def bounded_reasoning(raw: Any) -> Any:
 
 #: Sim review r23 M11: the worst-severity follow-up of the severity question.
 SEVERITY_WORST_ITEM = "severity_worst"
+#: Sim review r26 N3: the verbal severity a follow prompt's "severity" is also read for ("orta şiddette").
+SEVERITY_VERBAL_ITEM = "severity_verbal"
 #: Words a clause may hold before its pain denial ("ya ağrım yok ki", "ne şiddeti ya ağrı yok").
 _NO_PAIN_LEAD = frozenset(
     {"ya", "yok", "hayir", "yoo", "benim", "hic", "ne", "siddeti", "siddet", "ki", "yani"}

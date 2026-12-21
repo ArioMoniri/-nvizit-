@@ -63,3 +63,75 @@ def test_n4_filler_before_the_complaint_is_still_left_out() -> None:
 
     got = complaint_from_narrative("o olmasa gelemezdim valla. 3 gündür başım ağrıyor")
     assert got is not None and got[0] == "3 gündür başım ağrıyor", got
+
+
+# --------------------------------------------------------------------------- N3
+
+#: The round's follow-prompt answers (sim runs-r26: rb22-* and the W1 persona) and what each covers item
+#: reads from them: told facts for the end check, never asked again cold.
+FOLLOW_1 = [
+    ("dahiliye", "iki haftadır böyle, giderek arttı, orta şiddette", {"severity_verbal": "orta"}),
+    ("genel_cerrahi", "üç aydır var, ağrı hafif", {"severity_verbal": "az"}),
+    ("kardiyoloji", "bir aydır, haftada birkaç kere oluyor, hafif", {"severity_verbal": "az"}),
+    ("noroloji", "iki aydır, giderek arttı, hafif", {"severity_verbal": "az"}),
+    ("dermatoloji", "bir haftadır, kaşıntı orta şiddette", {"severity_verbal": "orta"}),
+    ("fiziksel_tip_rehabilitasyon", "iki haftadır, eğilince artıyor, beş gibi", {"severity": 5}),
+    ("noroloji", "3 gündür aynı, orta şiddette", {"severity_verbal": "orta"}),
+    ("psikiyatri", "bir aydır, giderek kötüleşti", {}),
+    ("kadin_dogum", "altı aydır böyle, ağrı yok", {}),
+]
+FOLLOW_2 = [
+    (
+        "psikiyatri",
+        "hastalığım yok, ilaç kullanmıyorum, ameliyat olmadım",
+        {"chronic_illness": "no", "current_medicines": "no", "previous_surgery": "no"},
+    ),
+    (
+        "dahiliye",
+        "şekerim var, metformin kullanıyorum, beş yıl önce safra kesesi ameliyatı oldum",
+        {"chronic_illness": "yes", "current_medicines": "yes", "previous_surgery": "yes"},
+    ),
+    (
+        "genel_cerrahi",
+        "tansiyonum var, amlodipin içiyorum, ameliyat olmadım",
+        {"chronic_illness": "yes", "current_medicines": "yes", "previous_surgery": "no"},
+    ),
+    (
+        "kadin_dogum",
+        "hastalığım yok, ilaç kullanmıyorum, sezaryen oldum",
+        {"chronic_illness": "no", "current_medicines": "no", "previous_surgery": "yes"},
+    ),
+    (
+        "dermatoloji",
+        "astımım var, ventolin kullanıyorum, ameliyat olmadım",
+        {"chronic_illness": "yes", "current_medicines": "yes", "previous_surgery": "no"},
+    ),
+    ("noroloji", "hastalığım yok, ilaç kullanmıyorum", {"chronic_illness": "no", "current_medicines": "no"}),
+]
+
+
+def _follow_read(dept: str, text: str, covers: list[str]) -> dict[str, object]:
+    from onvizit_protocols.narrative_fill import follow_answer_facts
+
+    terms = [term(dept, i) for i in covers]
+    got = follow_answer_facts(text, terms, lexicon=LEX)
+    for _item, _value, start, end in got:
+        assert 0 <= start < end <= len(text)
+    return {item: value for item, value, _s, _e in got}
+
+
+@pytest.mark.parametrize(("dept", "text", "want"), FOLLOW_1)
+def test_n3_prompt_one_answer_reads_the_told_severity(dept: str, text: str, want: dict[str, object]) -> None:
+    assert _follow_read(dept, text, ["severity", "severity_verbal"]) == want
+
+
+@pytest.mark.parametrize(("dept", "text", "want"), FOLLOW_2)
+def test_n3_prompt_two_answer_reads_illness_operation_and_medicines(
+    dept: str, text: str, want: dict[str, object]
+) -> None:
+    assert _follow_read(dept, text, ["chronic_illness", "previous_surgery", "current_medicines"]) == want
+
+
+@pytest.mark.parametrize("text", ["yok", "bilmiyorum", "hepsi var mı ki?"])
+def test_n3_a_reply_that_names_no_item_reads_nothing(text: str) -> None:
+    assert _follow_read("dahiliye", text, ["chronic_illness", "previous_surgery", "current_medicines"]) == {}
