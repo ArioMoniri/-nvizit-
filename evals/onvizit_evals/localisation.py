@@ -4,14 +4,13 @@ Datasets in ``evals/localisation/personas.yaml`` (authored fixtures, not patient
 story; the run answers every question that must come first (red flags, RED-rule inputs, told facts under
 check: ``ddx._first_must``) with the oracle ("no" unless the persona says otherwise), then records the told
 place and asks what the localisation lane (``onvizit_protocols.localisation_ddx.next_step``) picks, for up
-to ``PICKS`` questions. The drafts are signed in memory for the run only (an evaluation, never a sign-off).
+to ``PICKS`` questions, with the signed overlays as the booth uses them (owner decision 123).
 
 Deterministic, no model, no network.
 """
 
 from __future__ import annotations
 
-import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,7 +19,6 @@ import yaml
 from onvizit_protocols import ddx as ddx_scorer
 from onvizit_protocols import localisation as loc
 from onvizit_protocols import localisation_ddx as lddx
-from onvizit_protocols.open_prompts import RoleSignOff
 
 from .decision import ROOT, Harness, _opening, oracle_value
 
@@ -28,7 +26,6 @@ DATA = Path(__file__).resolve().parents[1] / "localisation" / "personas.yaml"
 OVERLAYS = ROOT / "content" / "overlays"
 #: The lane's picks looked at per persona.
 PICKS = 3
-_EVAL_ONLY = RoleSignOff(role="evaluation only", at=dt.date(2026, 12, 21), decision=1)
 
 
 @dataclass(frozen=True)
@@ -69,19 +66,12 @@ def load(path: Path = DATA) -> list[Persona]:
     ]
 
 
-def signed_drafts() -> tuple[loc.LocalisationFile, lddx.LocalisationDdxFile]:
-    """The two drafts as signed in-memory copies, for this evaluation only."""
-    place = loc.load_localisation(OVERLAYS / loc.LOCALISATION_FILE)
-    paths = lddx.load_ddx(OVERLAYS / lddx.DDX_FILE)
-    assert place is not None and paths is not None
-    p = place.model_copy(
-        update={"localisation": loc.Switch(enabled=True), "approved": True, "signoff": _EVAL_ONLY}
-    )
-    d = paths.model_copy(update={"ddx": lddx.Switch(enabled=True), "approved": True, "signoff": _EVAL_ONLY})
-    return (
-        p.model_copy(update={"approved_sha256": loc.approved_sha256(p)}),
-        d.model_copy(update={"approved_sha256": lddx.approved_sha256(d)}),
-    )
+def signed_files() -> tuple[loc.LocalisationFile, lddx.LocalisationDdxFile]:
+    """The two signed overlays as the booth uses them (owner decision 123); fails if either is not active."""
+    place = loc.active_localisation(loc.load_localisation(OVERLAYS / loc.LOCALISATION_FILE))
+    paths = lddx.active(lddx.load_ddx(OVERLAYS / lddx.DDX_FILE))
+    assert place is not None and paths is not None, "the localisation overlays are not signed and on"
+    return place, paths
 
 
 def run_one(h: Harness, persona: Persona, place_doc: Any, ddx_doc: Any) -> Result:
@@ -154,5 +144,5 @@ def run_one(h: Harness, persona: Persona, place_doc: Any, ddx_doc: Any) -> Resul
 
 def run(harness: Harness | None = None) -> list[Result]:
     h = harness or Harness()
-    place_doc, ddx_doc = signed_drafts()
+    place_doc, ddx_doc = signed_files()
     return [run_one(h, p, place_doc, ddx_doc) for p in load()]

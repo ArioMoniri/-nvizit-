@@ -2149,7 +2149,7 @@ class BoothService:
         premise_check.offer(loaded, out)
         severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
-        # RB-58/59/60 (settings localisation.*, default off; drafts until signed): the place question.
+        # RB-58/59/60 (settings localisation.*, on; signed texts only, decision 123): the place question.
         await localise_booth.overlay(self, db, loaded, out)
         return out
 

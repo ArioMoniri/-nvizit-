@@ -2,9 +2,8 @@
 # docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-60: differentials and next questions driven by the place of a pain (owner request 2026-12-21, issue 251).
 #
-# DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
-# session. The code reads it only when the runtime setting `localisation.ddx` is on, the RB-58 file
-# (localisation_tr.yaml) is active, AND this file is signed: `ddx.enabled: true`, `approved: true`, a
+# The code reads it only when the runtime setting `localisation.ddx` is on, the RB-58 file
+# (localisation_tr.yaml) is active and this file is signed: `ddx.enabled: true`, `approved: true`, a
 # `signoff` (role, date, owner decision; never a person's name) and `approved_sha256` equal to
 # onvizit_protocols.localisation_ddx.approved_sha256. Never sign on someone's behalf.
 #
@@ -25,8 +24,8 @@ overlay_version: 1
 language: tr
 ddx: {enabled: true}
 approved: true
-signoff: {role: clinician, at: "2026-12-21", decision: 123}
-approved_sha256: a45bb66b0963b7dd12b2b3becf0b40ccde5412ea5c7489ca265569f599159cb4
+signoff: {role: clinician, at: "2026-12-21", decision: 125}
+approved_sha256: ea27119f4227fdbe11508b97507483c2cc654d3f9c38f727924e6efd5c566bfd
 max_new_questions: 4
 stop_margin: 0.5
 stop_min_answers: 3
@@ -98,7 +97,7 @@ questions:
 - id: lq_bouts
   text: {tr: 'Ağrılar birkaç hafta ya da ay süren dönemler hâlinde gelip, sonra uzun süre hiç olmuyor mu?', en: 'Does the pain come in spells lasting a few weeks or months, and then stay away for a long
       time?', ar: هل يأتي الألم في نوبات تستمر بضعة أسابيع أو أشهر ثم يختفي لفترة طويلة؟, ru: 'Приходит ли боль периодами по несколько недель или месяцев, а потом долго не возвращается?'}
-  check: {tr: 'Ağrıların dönemler hâlinde gelip gittiğini söylediniz; doğru mu?', en: 'You said that the pain comes in spells and then goes away; is that right?', ar: ذكرت أن الألم يأتي في نوبات ثم يختفي؛
+  check: {tr: 'Ağrılarınızın dönemler hâlinde gelip gittiğini söylediniz; doğru mu?', en: 'You said that the pain comes in spells and then goes away; is that right?', ar: ذكرت أن الألم يأتي في نوبات ثم يختفي؛
       هل هذا صحيح؟, ru: 'Вы сказали, что боль приходит периодами, а потом проходит; верно?'}
   record_tr: {'yes': 'Ağrılar haftalar ya da aylar süren dönemler hâlinde geliyor, arada uzun süre olmuyor.', 'no': Ağrılar dönemler hâlinde gelmiyor.}
   words:

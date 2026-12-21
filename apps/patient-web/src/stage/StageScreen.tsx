@@ -914,7 +914,7 @@ export default function StageScreen({
             kind: "opts",
             node: (
               <>
-                <BodyMap regions={pl.regions} view={pl.view} picked={ask.picked} ui={pl.ui} onToggle={(code) => dispatch({ type: "placeToggle", code })} />
+                <BodyMap regions={pl.regions} view={pl.view} picked={ask.picked} ui={pl.ui} onToggle={(code) => dispatch({ type: "placeToggle", code })} onSet={(codes) => dispatch({ type: "placeSet", codes })} />
                 {done}
               </>
             ),

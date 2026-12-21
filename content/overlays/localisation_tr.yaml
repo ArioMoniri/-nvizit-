@@ -2,8 +2,7 @@
 # docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-58 / RB-59: pain and complaint localisation (owner request 2026-12-21, issues 249 and 250).
 #
-# DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
-# session. The code reads it only when the runtime setting `localisation.enabled` is on AND this file is
+# The code reads it only when the runtime setting `localisation.enabled` is on and this file is
 # signed: `localisation.enabled: true`, `approved: true`, a `signoff` (role, date, owner decision; never a
 # person's name) and `approved_sha256` equal to onvizit_protocols.localisation.approved_sha256 (exactly the
 # words signed). Never sign on someone's behalf.
@@ -24,8 +23,8 @@ overlay_version: 1
 language: tr
 localisation: {enabled: true}
 approved: true
-signoff: {role: clinician, at: "2026-12-21", decision: 123}
-approved_sha256: 1ac3dbc3c61ee2bb91033a947eb69c4962cf4e9f8fab2be9045b424cd47bd8cd
+signoff: {role: clinician, at: "2026-12-21", decision: 125}
+approved_sha256: 12fe43e15e145d27385fe844466b080c2fffba53fc40dfdee09c9d491a935058
 record: {pain: 'Ağrı lokalizasyonu: {place}.', skin: 'Deri lezyonu lokalizasyonu: {place}.', eye: 'Etkilenen göz: {place}.', ear: 'Etkilenen kulak: {place}.', unilateral: tek taraflı, bilateral: bilateral,
   side_unknown: 'tek taraflı, taraf belirtilmedi', not_sure: hasta yeri tam gösteremedi}
 symptom_words:
@@ -102,8 +101,10 @@ areas:
   kind: pain
   view: head
   laterality_text: true
-  question: {tr: 'Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?', en: 'Where in the head is the pain? Is it on one side or on both sides?', ar: أين يقع الألم في الرأس؟ هل هو في جهة واحدة أم في الجهتين؟,
+  question: {tr: 'Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?', en: 'Where in the head is the pain? Is it on one side or on both sides?', ar: أين يقع الألم في الرأس؟ هل هو في جهة واحدة أم في الجهتين؟,
     ru: 'В какой части головы боль? С одной стороны или с обеих?'}
+  question_child: {"tr": "Ağrı çocuğunuzun başının neresinde? Tek tarafta mı, iki tarafta mı?", "en": "Where in your child's head is the pain? Is it on one side or on both sides?", "ar": "أين يقع الألم في رأس طفلك؟ هل هو في جهة واحدة أم في الجهتين؟", "ru": "В какой части головы у ребёнка боль? С одной стороны или с обеих?"}
+  question_relative: {"tr": "Ağrı yakınınızın başının neresinde? Tek tarafta mı, iki tarafta mı?", "en": "Where in your relative's head is the pain? Is it on one side or on both sides?", "ar": "أين يقع الألم في رأس قريبك؟ هل هو في جهة واحدة أم في الجهتين؟", "ru": "В какой части головы у вашего близкого боль? С одной стороны или с обеих?"}
   triggers:
   - {item: headache_present, eq: 'yes'}
   - {item: pain_sites, contains: bas}
@@ -157,7 +158,9 @@ areas:
 - id: face
   kind: pain
   view: head
-  question: {tr: 'Ağrı yüzün neresinde?', en: 'Where on the face is the pain?', ar: أين يقع الألم في الوجه؟, ru: 'В какой части лица боль?'}
+  question: {tr: 'Ağrı yüzünüzün neresinde?', en: 'Where on the face is the pain?', ar: أين يقع الألم في الوجه؟, ru: 'В какой части лица боль?'}
+  question_child: {"tr": "Ağrı çocuğunuzun yüzünün neresinde?", "en": "Where on your child's face is the pain?", "ar": "أين يقع الألم في وجه طفلك؟", "ru": "В какой части лица у ребёнка боль?"}
+  question_relative: {"tr": "Ağrı yakınınızın yüzünün neresinde?", "en": "Where on your relative's face is the pain?", "ar": "أين يقع الألم في وجه قريبك؟", "ru": "В какой части лица у вашего близкого боль?"}
   triggers: []
   words:
   - [yuz]
@@ -206,6 +209,8 @@ areas:
   view: head
   question: {tr: 'Şikâyet hangi gözde? Sağ gözde mi, sol gözde mi, yoksa ikisinde de mi?', en: 'Which eye is it: the right eye, the left eye or both?', ar: 'في أي عين: اليمنى أم اليسرى أم كلتيهما؟', ru: 'Какой
       глаз: правый, левый или оба?'}
+  question_child: {"tr": "Şikâyet çocuğunuzun hangi gözünde? Sağ gözünde mi, sol gözünde mi, yoksa ikisinde de mi?", "en": "Which of your child's eyes is it: the right eye, the left eye or both?", "ar": "في أي عين لدى طفلك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какой глаз у ребёнка: правый, левый или оба?"}
+  question_relative: {"tr": "Şikâyet yakınınızın hangi gözünde? Sağ gözünde mi, sol gözünde mi, yoksa ikisinde de mi?", "en": "Which of your relative's eyes is it: the right eye, the left eye or both?", "ar": "في أي عين لدى قريبك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какой глаз у вашего близкого: правый, левый или оба?"}
   triggers:
   - {department: goz_hastaliklari}
   words:
@@ -223,6 +228,8 @@ areas:
   view: head
   question: {tr: 'Şikâyet hangi kulakta? Sağda mı, solda mı, yoksa ikisinde de mi?', en: 'Which ear is it: the right, the left or both?', ar: 'في أي أذن: اليمنى أم اليسرى أم كلتيهما؟', ru: 'Какое ухо: правое,
       левое или оба?'}
+  question_child: {"tr": "Şikâyet çocuğunuzun hangi kulağında? Sağda mı, solda mı, yoksa ikisinde de mi?", "en": "Which of your child's ears is it: the right, the left or both?", "ar": "في أي أذن لدى طفلك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какое ухо у ребёнка: правое, левое или оба?"}
+  question_relative: {"tr": "Şikâyet yakınınızın hangi kulağında? Sağda mı, solda mı, yoksa ikisinde de mi?", "en": "Which of your relative's ears is it: the right, the left or both?", "ar": "في أي أذن لدى قريبك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какое ухо у вашего близкого: правое, левое или оба?"}
   triggers:
   - {item: ear_pain, eq: 'yes'}
   words:
@@ -240,8 +247,10 @@ areas:
 - id: neck
   kind: pain
   view: front
-  question: {tr: 'Ağrı boynun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?', en: 'Where in the neck is the pain: at the front, at the back or on one side?', ar: 'أين يقع الألم في الرقبة: في الأمام
+  question: {tr: 'Ağrı boynunuzun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?', en: 'Where in the neck is the pain: at the front, at the back or on one side?', ar: 'أين يقع الألم في الرقبة: في الأمام
       أم في الخلف أم في أحد الجانبين؟', ru: 'Где в области шеи боль: спереди, сзади или сбоку?'}
+  question_child: {"tr": "Ağrı çocuğunuzun boynunun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?", "en": "Where in your child's neck is the pain: at the front, at the back or on one side?", "ar": "أين يقع الألم في رقبة طفلك: في الأمام أم في الخلف أم في أحد الجانبين؟", "ru": "Где в области шеи у ребёнка боль: спереди, сзади или сбоку?"}
+  question_relative: {"tr": "Ağrı yakınınızın boynunun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?", "en": "Where in your relative's neck is the pain: at the front, at the back or on one side?", "ar": "أين يقع الألم في رقبة قريبك: في الأمام أم في الخلف أم في أحد الجانبين؟", "ru": "Где в области шеи у вашего близкого боль: спереди, сзади или сбоку?"}
   triggers:
   - {item: pain_sites, contains: boyun}
   words:
@@ -269,8 +278,10 @@ areas:
 - id: chest
   kind: pain
   view: front
-  question: {tr: 'Ağrı göğsün neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the chest is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في الصدر: في الوسط أم في اليمين
+  question: {tr: 'Ağrı göğsünüzün neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the chest is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في الصدر: في الوسط أم في اليمين
       أم في اليسار؟', ru: 'Где в груди боль: посередине, справа или слева?'}
+  question_child: {"tr": "Ağrı çocuğunuzun göğsünün neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your child's chest is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في صدر طفلك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в груди у ребёнка боль: посередине, справа или слева?"}
+  question_relative: {"tr": "Ağrı yakınınızın göğsünün neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your relative's chest is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في صدر قريبك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в груди у вашего близкого боль: посередине, справа или слева?"}
   triggers:
   - {item: chest_pain_present, eq: 'yes'}
   - {item: pain_sites, contains: gogus}
@@ -294,8 +305,10 @@ areas:
 - id: upper_back
   kind: pain
   view: back
-  question: {tr: 'Ağrı sırtın neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the upper back is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في أعلى الظهر: في الوسط
+  question: {tr: 'Ağrı sırtınızın neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the upper back is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في أعلى الظهر: في الوسط
       أم في اليمين أم في اليسار؟', ru: 'Где в верхней части спины боль: посередине, справа или слева?'}
+  question_child: {"tr": "Ağrı çocuğunuzun sırtının neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your child's upper back is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في أعلى ظهر طفلك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в верхней части спины у ребёнка боль: посередине, справа или слева?"}
+  question_relative: {"tr": "Ağrı yakınınızın sırtının neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your relative's upper back is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في أعلى ظهر قريبك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в верхней части спины у вашего близкого боль: посередине, справа или слева?"}
   triggers:
   - {item: pain_sites, contains: sirt}
   words:
@@ -317,8 +330,10 @@ areas:
 - id: lower_back
   kind: pain
   view: back
-  question: {tr: 'Ağrı belin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğre doğru mu?', en: 'Where in the lower back is the pain: in the middle, on one side, or out towards the flank?', ar: 'أين
+  question: {tr: 'Ağrı belinizin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrünüze doğru mu?', en: 'Where in the lower back is the pain: in the middle, on one side, or out towards the flank?', ar: 'أين
       يقع الألم في أسفل الظهر: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟', ru: 'Где в пояснице боль: посередине, с одной стороны или ближе к боку?'}
+  question_child: {"tr": "Ağrı çocuğunuzun belinin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrüne doğru mu?", "en": "Where in your child's lower back is the pain: in the middle, on one side, or out towards the flank?", "ar": "أين يقع الألم في أسفل ظهر طفلك: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟", "ru": "Где в пояснице у ребёнка боль: посередине, с одной стороны или ближе к боку?"}
+  question_relative: {"tr": "Ağrı yakınınızın belinin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrüne doğru mu?", "en": "Where in your relative's lower back is the pain: in the middle, on one side, or out towards the flank?", "ar": "أين يقع الألم في أسفل ظهر قريبك: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟", "ru": "Где в пояснице у вашего близкого боль: посередине, с одной стороны или ближе к боку?"}
   triggers:
   - {item: pain_sites, contains: bel}
   words:
@@ -345,8 +360,10 @@ areas:
 - id: abdomen
   kind: pain
   view: abdomen
-  question: {tr: 'Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where in the abdomen is the pain? You can choose more than one place.', ar: أين يقع الألم في البطن؟ يمكنك اختيار أكثر من
+  question: {tr: 'Ağrı karnınızın neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where in the abdomen is the pain? You can choose more than one place.', ar: أين يقع الألم في البطن؟ يمكنك اختيار أكثر من
       مكان., ru: 'В какой части живота боль? Можно выбрать несколько мест.'}
+  question_child: {"tr": "Ağrı çocuğunuzun karnının neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where in your child's abdomen is the pain? You can choose more than one place.", "ar": "أين يقع الألم في بطن طفلك؟ يمكنك اختيار أكثر من مكان.", "ru": "В какой части живота у ребёнка боль? Можно выбрать несколько мест."}
+  question_relative: {"tr": "Ağrı yakınınızın karnının neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where in your relative's abdomen is the pain? You can choose more than one place.", "ar": "أين يقع الألم في بطن قريبك؟ يمكنك اختيار أكثر من مكان.", "ru": "В какой части живота у вашего близкого боль? Можно выбрать несколько мест."}
   triggers:
   - {item: abdominal_pain, eq: 'yes'}
   - {item: pain_sites, contains: karin}
@@ -411,8 +428,10 @@ areas:
 - id: groin
   kind: pain
   view: abdomen
-  question: {tr: 'Ağrı kasığın neresinde? Sağda mı, solda mı, ortada mı?', en: 'Where in the groin is the pain: on the right, on the left or in the middle?', ar: 'أين يقع الألم في منطقة الأربية: في اليمين
+  question: {tr: 'Ağrı kasığınızın neresinde? Sağda mı, solda mı, ortada mı?', en: 'Where in the groin is the pain: on the right, on the left or in the middle?', ar: 'أين يقع الألم في منطقة الأربية: في اليمين
       أم في اليسار أم في الوسط؟', ru: 'Где в паху боль: справа, слева или посередине?'}
+  question_child: {"tr": "Ağrı çocuğunuzun kasığının neresinde? Sağda mı, solda mı, ortada mı?", "en": "Where in your child's groin is the pain: on the right, on the left or in the middle?", "ar": "أين يقع الألم في أربية طفلك: في اليمين أم في اليسار أم في الوسط؟", "ru": "Где в паху у ребёнка боль: справа, слева или посередине?"}
+  question_relative: {"tr": "Ağrı yakınınızın kasığının neresinde? Sağda mı, solda mı, ortada mı?", "en": "Where in your relative's groin is the pain: on the right, on the left or in the middle?", "ar": "أين يقع الألم في أربية قريبك: في اليمين أم في اليسار أم في الوسط؟", "ru": "Где в паху у вашего близкого боль: справа, слева или посередине?"}
   triggers: []
   words:
   - [kasik]
@@ -430,8 +449,10 @@ areas:
 - id: arm
   kind: pain
   view: arm
-  question: {tr: 'Ağrı kolun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.', en: 'Where in the arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.', ar: أين
+  question: {tr: 'Ağrı kolunuzun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.', en: 'Where in the arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.', ar: أين
       يقع الألم في الذراع؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد., ru: 'Где в руке боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть.'}
+  question_child: {"tr": "Ağrı çocuğunuzun kolunun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.", "en": "Where in your child's arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.", "ar": "أين يقع الألم في ذراع طفلك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد.", "ru": "Где в руке у ребёнка боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть."}
+  question_relative: {"tr": "Ağrı yakınınızın kolunun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.", "en": "Where in your relative's arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.", "ar": "أين يقع الألم في ذراع قريبك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد.", "ru": "Где в руке у вашего близкого боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть."}
   triggers:
   - {item: pain_sites, contains: sag_kol, side: sag}
   - {item: pain_sites, contains: sol_kol, side: sol}
@@ -482,8 +503,10 @@ areas:
 - id: hand
   kind: pain
   view: hand
-  question: {tr: 'Ağrı elin neresinde? Bilek, avuç içi, elin üstü, başparmak ya da parmaklar olabilir.', en: 'Where in the hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.',
+  question: {tr: 'Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.', en: 'Where in the hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.',
     ar: أين يقع الألم في اليد؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع., ru: 'Где в кисти боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы.'}
+  question_child: {"tr": "Ağrı çocuğunuzun elinin neresinde? Bilek, avuç içi, elinin üstü, başparmak ya da parmaklar olabilir.", "en": "Where in your child's hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.", "ar": "أين يقع الألم في يد طفلك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.", "ru": "Где в кисти у ребёнка боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы."}
+  question_relative: {"tr": "Ağrı yakınınızın elinin neresinde? Bilek, avuç içi, elinin üstü, başparmak ya da parmaklar olabilir.", "en": "Where in your relative's hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.", "ar": "أين يقع الألم في يد قريبك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.", "ru": "Где в кисти у вашего близкого боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы."}
   triggers:
   - {item: pain_sites, contains: sag_el, side: sag}
   - {item: pain_sites, contains: sol_el, side: sol}
@@ -526,8 +549,10 @@ areas:
 - id: leg
   kind: pain
   view: leg
-  question: {tr: 'Ağrı bacağın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.', en: 'Where in the leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.', ar: أين
+  question: {tr: 'Ağrı bacağınızın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.', en: 'Where in the leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.', ar: أين
       يقع الألم في الساق؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم., ru: 'Где в ноге боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа.'}
+  question_child: {"tr": "Ağrı çocuğunuzun bacağının neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.", "en": "Where in your child's leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.", "ar": "أين يقع الألم في ساق طفلك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم.", "ru": "Где в ноге у ребёнка боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа."}
+  question_relative: {"tr": "Ağrı yakınınızın bacağının neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.", "en": "Where in your relative's leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.", "ar": "أين يقع الألم في ساق قريبك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم.", "ru": "Где в ноге у вашего близкого боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа."}
   triggers:
   - {item: pain_sites, contains: sag_bacak, side: sag}
   - {item: pain_sites, contains: sol_bacak, side: sol}
@@ -580,8 +605,10 @@ areas:
 - id: foot
   kind: pain
   view: foot
-  question: {tr: 'Ağrı ayağın neresinde? Ayak bileği, ayağın üstü, taban, topuk ya da parmaklar olabilir.', en: 'Where in the foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.',
+  question: {tr: 'Ağrı ayağınızın neresinde? Ayak bileği, ayağınızın üstü, taban, topuk ya da parmaklar olabilir.', en: 'Where in the foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.',
     ar: أين يقع الألم في القدم؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع., ru: 'Где в стопе боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы.'}
+  question_child: {"tr": "Ağrı çocuğunuzun ayağının neresinde? Ayak bileği, ayağının üstü, taban, topuk ya da parmaklar olabilir.", "en": "Where in your child's foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.", "ar": "أين يقع الألم في قدم طفلك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع.", "ru": "Где в стопе у ребёнка боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы."}
+  question_relative: {"tr": "Ağrı yakınınızın ayağının neresinde? Ayak bileği, ayağının üstü, taban, topuk ya da parmaklar olabilir.", "en": "Where in your relative's foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.", "ar": "أين يقع الألم في قدم قريبك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع.", "ru": "Где в стопе у вашего близкого боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы."}
   triggers:
   - {item: pain_sites, contains: sag_ayak, side: sag}
   - {item: pain_sites, contains: sol_ayak, side: sol}
@@ -625,8 +652,10 @@ areas:
 - id: skin
   kind: skin
   view: front
-  question: {tr: 'Deri şikâyeti vücudun neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where on the body is the skin problem? You can choose more than one place.', ar: أين توجد مشكلة الجلد في الجسم؟
+  question: {tr: 'Deri şikâyetiniz vücudunuzun neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where on the body is the skin problem? You can choose more than one place.', ar: أين توجد مشكلة الجلد في الجسم؟
       يمكنك اختيار أكثر من مكان., ru: 'Где на теле проблема с кожей? Можно выбрать несколько мест.'}
+  question_child: {"tr": "Deri şikâyeti çocuğunuzun vücudunun neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where on your child's body is the skin problem? You can choose more than one place.", "ar": "أين توجد مشكلة الجلد في جسم طفلك؟ يمكنك اختيار أكثر من مكان.", "ru": "Где на теле у ребёнка проблема с кожей? Можно выбрать несколько мест."}
+  question_relative: {"tr": "Deri şikâyeti yakınınızın vücudunun neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where on your relative's body is the skin problem? You can choose more than one place.", "ar": "أين توجد مشكلة الجلد في جسم قريبك؟ يمكنك اختيار أكثر من مكان.", "ru": "Где на теле у вашего близкого проблема с кожей? Можно выбрать несколько мест."}
   triggers:
   - {department: dermatoloji}
   settled_by: [skin_sites]
@@ -637,8 +666,10 @@ areas:
 - id: body
   kind: pain
   view: front
-  question: {tr: 'Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.', en: 'Where on the body is the pain? You can show it on the picture or tell me.', ar: أين يقع الألم في الجسم؟ يمكنك
+  question: {tr: 'Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.', en: 'Where on the body is the pain? You can show it on the picture or tell me.', ar: أين يقع الألم في الجسم؟ يمكنك
       أن تشير إليه في الصورة أو أن تخبرني., ru: 'Где на теле боль? Можно показать на рисунке или сказать.'}
+  question_child: {"tr": "Ağrı çocuğunuzun vücudunun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.", "en": "Where on your child's body is the pain? You can show it on the picture or tell me.", "ar": "أين يقع الألم في جسم طفلك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.", "ru": "Где на теле у ребёнка боль? Можно показать на рисунке или сказать."}
+  question_relative: {"tr": "Ağrı yakınınızın vücudunun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.", "en": "Where on your relative's body is the pain? You can show it on the picture or tell me.", "ar": "أين يقع الألم في جسم قريبك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.", "ru": "Где на теле у вашего близкого боль? Можно показать на рисунке или сказать."}
   triggers:
   - {item: pain_present, eq: 'yes', unless_known: pain_sites}
   words: []

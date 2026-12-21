@@ -3,7 +3,7 @@
   "kind": "place",
   "area": "head",
   "question_id": null,
-  "text": "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?",
+  "text": "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?",
   "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
   "regions": [
    {
@@ -104,7 +104,7 @@
   "kind": "place",
   "area": "body",
   "question_id": null,
-  "text": "Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "text": "Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
   "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
   "regions": [
    {
@@ -391,7 +391,7 @@
   "kind": "place",
   "area": "abdomen",
   "question_id": null,
-  "text": "Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.",
+  "text": "Ağrı karnınızın neresinde? Birden fazla yer seçebilirsiniz.",
   "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
   "regions": [
    {

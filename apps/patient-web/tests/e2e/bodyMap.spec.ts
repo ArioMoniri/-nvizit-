@@ -21,11 +21,11 @@ async function open(browser: Browser, lang: Lang, area: "head" | "body" | "abdom
   return { page, api };
 }
 
-const shot = async (page: import("@playwright/test").Page, name: string) => {
+const shot = async (page: import("@playwright/test").Page, name: string, wait = 900) => {
   if (!DIR) return;
   mkdirSync(DIR, { recursive: true });
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: `${DIR}/${name}.png`, animations: "disabled" });
+  await page.waitForTimeout(wait);
+  await page.screenshot({ path: `${DIR}/v3-${name}.png`, animations: "disabled" });
 };
 
 test("the head view: tap, read back, choose two, confirm sends the codes (tr)", async ({ browser }) => {
@@ -52,6 +52,21 @@ test("the whole figure, front and back, and the abdomen zoom (tr)", async ({ bro
   await dock.getByRole("button", { name: "Arka" }).click();
   await dock.getByRole("checkbox", { name: "Belin ortası" }).click();
   await expect(dock.getByRole("checkbox", { name: "Belin ortası" })).toHaveAttribute("aria-checked", "true");
+  await page.context().close();
+});
+
+test("the camera zooms from the whole figure into the abdomen and back out (tr)", async ({ browser }) => {
+  const { page } = await open(browser, "tr", "body");
+  const dock = page.locator(".sg-dock");
+  await shot(page, "zoom-1-whole-tr");
+  await dock.getByRole("button", { name: "Karın" }).click();
+  if (DIR) await page.screenshot({ path: `${DIR}/v3-zoom-2-mid-tr.png` });
+  await expect(dock.getByRole("checkbox", { name: "Göbeğin altı, kasığın ortası" })).toBeVisible();
+  await expect(dock.locator(".sg-bm-stage")).toHaveAttribute("data-phase", "idle");
+  await dock.getByRole("checkbox", { name: "Göbeğin altı, kasığın ortası" }).click();
+  await shot(page, "zoom-3-abdomen-tr");
+  await dock.getByRole("button", { name: /Bütün vücut resmi/ }).click();
+  await expect(dock.getByRole("checkbox", { name: "Göğsün ortası" })).toBeVisible();
   await page.context().close();
 });
 

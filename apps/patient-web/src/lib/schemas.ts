@@ -544,15 +544,15 @@ export const SiteAsk = z.object({
 export type SiteAsk = z.infer<typeof SiteAsk>;
 
 /**
- * RB-58/59/60 (settings `localisation.*`, default off; signed texts only): the booth's place question. `kind`:
+ * RB-58/59/60 (settings `localisation.*`, on; signed texts only, decision 123): the booth's place question. `kind`:
  * `place` | `side` | `check` (a place the story told, preselected) | `question` (a yes/no question the place
  * opened). `map`: offer the body map. Every word (question, region names, the map's labels in `ui`) is the
  * server's, in the session's language. Absent on an older api and while switched off.
  */
-export const LocaliseRegion = z.object({ code: z.string(), label: z.string(), view: z.string(), side: z.string() });
+export const LocaliseRegion = z.object({ code: z.string(), label: z.string(), view: z.string(), side: z.string(), zone: z.number().int().nullable().optional() });
 export type LocaliseRegion = z.infer<typeof LocaliseRegion>;
 export const Localise = z.object({
-  kind: z.enum(["place", "side", "check", "question"]),
+  kind: z.enum(["place", "side", "check", "question", "kramer", "burns"]),
   area: z.string().nullable().default(null),
   question_id: z.string().nullable().default(null),
   text: z.string(),

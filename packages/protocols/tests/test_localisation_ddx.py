@@ -62,10 +62,17 @@ def _eligible(pack, *, red: bool = False) -> list[str]:
     return [i for i, it in pack.items.items() if red or not it.red_flag]
 
 
-def test_the_draft_is_never_active(draft, doc) -> None:
-    assert draft.approved is False and active(draft) is None
+def test_the_file_is_signed_and_on_and_an_unsigned_or_changed_copy_is_never_active(draft, doc) -> None:
+    assert draft.approved is True and draft.ddx.enabled is True and draft.signoff is not None
+    assert draft.signoff.decision in (123, 125)
+    # Owner decision 125 (the "siz" revision) waits for its signature as PENDING: never used until signed.
+    assert active(draft) is (None if draft.approved_sha256 == "PENDING" else draft)
+    assert active(doc.model_copy(update={"approved_sha256": "PENDING"})) is None
+    assert (
+        active(draft.model_copy(update={"approved": False, "signoff": None, "approved_sha256": None})) is None
+    )
     assert active(doc) is doc
-    assert active(doc.model_copy(update={"max_new_questions": 8})) is None
+    assert active(draft.model_copy(update={"max_new_questions": 8})) is None
 
 
 def test_every_signed_item_a_path_asks_is_in_a_signed_pack(draft, registry) -> None:

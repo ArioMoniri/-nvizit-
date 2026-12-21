@@ -1,32 +1,16 @@
 """RB-58/59/60 on the pod: where a told pain is, asked after the red flags and before the department's other
-questions, written to the record; the next questions the place opens. Off by default and while the
-drafts are unsigned (the copies signed here live in memory only)."""
+questions, written to the record; the next questions the place opens. Signed and on (owner decision 123);
+never with the setting off or an unsigned copy."""
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 from typing import Any
 
 from onvizit_devtools.identities import IdentityGenerator
-from onvizit_protocols import localisation as loc
-from onvizit_protocols import localisation_ddx as lddx
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
-from onvizit_protocols.open_prompts import RoleSignOff
 
 from tests.pod import case, safe_value
-
-SIGNOFF = RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=1)
-
-
-def _signed(doc: Any) -> Any:
-    if isinstance(doc, loc.LocalisationFile):
-        on = doc.model_copy(
-            update={"localisation": loc.Switch(enabled=True), "approved": True, "signoff": SIGNOFF}
-        )
-        return on.model_copy(update={"approved_sha256": loc.approved_sha256(on)})
-    on = doc.model_copy(update={"ddx": lddx.Switch(enabled=True), "approved": True, "signoff": SIGNOFF})
-    return on.model_copy(update={"approved_sha256": lddx.approved_sha256(on)})
 
 
 async def _settings(pod: Any, **values: Any) -> None:
@@ -39,11 +23,11 @@ async def _settings(pod: Any, **values: Any) -> None:
         )
 
 
-def _sign(pod: Any, *, ddx: bool = False) -> None:
+def _unsigned(pod: Any) -> None:
     reg = pod.services.registry
-    reg.localisation = _signed(reg.localisation)
-    if ddx:
-        reg.localisation_ddx = _signed(reg.localisation_ddx)
+    reg.localisation = reg.localisation.model_copy(
+        update={"approved": False, "signoff": None, "approved_sha256": None}
+    )
 
 
 async def _until_localise(pod: Any, sid: str, state: dict[str, Any], seen: list[str]) -> dict[str, Any]:
@@ -98,9 +82,12 @@ async def _finish(pod: Any, sid: str, state: dict[str, Any]) -> dict[str, Any]:
     return state
 
 
-async def test_off_by_default_and_while_unsigned(pod_factory) -> None:
+async def test_switched_off_or_unsigned_nothing_changes(pod_factory) -> None:
+    """Signed and on by default (owner decision 123); the setting off, or a copy that is not signed, and
+    the booth asks nothing of the place."""
     one = case(IdentityGenerator(seed=581), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.enabled": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
     assert state.get("localise") is None
@@ -108,18 +95,20 @@ async def test_off_by_default_and_while_unsigned(pod_factory) -> None:
         f"/api/v1/sessions/{sid}/localise", json={"area": "head", "codes": ["bas_alin"]}
     )
     assert r.status_code == 404
-    # Switched on, but the drafts are not signed: still nothing.
-    await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
-    seen: list[str] = []
-    state = await _until_localise(pod, sid, state, seen)
+    state = await _until_localise(pod, sid, state, [])
     assert state.get("localise") is None
+    two = case(IdentityGenerator(seed=585), "dahiliye", age=40, sex="F")
+    pod2 = pod_factory(two, localise=True)
+    _unsigned(pod2)
+    sid2, _ = await pod2.begin(two.person.tc)
+    state2 = await _until_localise(pod2, sid2, await pod2.narrate(sid2, "İki gündür başım ağrıyor."), [])
+    assert state2.get("localise") is None
 
 
 async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(pod_factory) -> None:
     one = case(IdentityGenerator(seed=582), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
-    _sign(pod)
-    await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})  # the place alone (the next questions: below)
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
     seen: list[str] = []
@@ -127,14 +116,20 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     view = state["localise"]
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
-    assert view["text"] == "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?"
+    assert view["text"] == "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?"  # "siz" (decision 125)
     # Owner decisions 103, 123: a signed line with Viva's clip is hers (the test stack ships every Turkish
     # clip); the map invitation is her clip too.
     sha = clip_sha256(normalise_clip_text(view["text"]))
     assert view["speaker"] == "viva" and view["clip_url"] == f"/api/v1/clips/{sha}.mp3"
     assert view["clip_sha256"] == sha
     assert view["help_speaker"] == "viva" and view["help_clip_url"].endswith(".mp3")
-    assert {"code": "bas_sakak_sag", "label": "Sağ şakak", "view": "head", "side": "sag"} in view["regions"]
+    assert {
+        "code": "bas_sakak_sag",
+        "label": "Sağ şakak",
+        "view": "head",
+        "side": "sag",
+        "zone": None,
+    } in view["regions"]
     # After the red flags (decision 111) and before the department's other pain questions.
     reds = {i for i, it in pod.services.registry.pack("dahiliye").items.items() if it.red_flag}
     assert reds & set(seen)
@@ -180,9 +175,8 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
 
 async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> None:
     one = case(IdentityGenerator(seed=583), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
-    _sign(pod)
-    await _settings(pod, **{"localisation.enabled": True})
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.body_map": False, "localisation.ddx": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "Sağ şakağımda zonklayan bir ağrı var.")
     state = await _until_localise(pod, sid, state, [])
@@ -199,9 +193,7 @@ async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> 
 
 async def test_the_place_opens_the_next_questions_after_the_red_flags(pod_factory) -> None:
     one = case(IdentityGenerator(seed=584), "noroloji", age=35, sex="M")
-    pod = pod_factory(one)
-    _sign(pod, ddx=True)
-    await _settings(pod, **{"localisation.enabled": True, "localisation.ddx": True})
+    pod = pod_factory(one, localise=True)
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "Bir haftadır başım ağrıyor.")
     seen: list[str] = []
@@ -263,8 +255,7 @@ async def test_a_line_without_a_rendered_clip_is_said_live_by_vela(pod_factory, 
     one = case(IdentityGenerator(seed=585), "dahiliye", age=40, sex="F")
     manifest = tmp_path / "clips.json"
     manifest.write_text("{}", encoding="utf-8")
-    pod = pod_factory(one, clips_manifest=str(manifest))
-    _sign(pod)
+    pod = pod_factory(one, clips_manifest=str(manifest), localise=True)
     await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
@@ -272,3 +263,89 @@ async def test_a_line_without_a_rendered_clip_is_said_live_by_vela(pod_factory, 
     assert view["kind"] == "place"
     assert view["speaker"] == "vela" and view["clip_url"] is None and view["clip_sha256"] is None
     assert view["help_speaker"] == "vela" and view["help_clip_url"] is None
+
+
+def _modes_unsigned(pod: Any) -> None:
+    """RB-59b is signed (decision 124): an unsigned copy in memory, for the off path."""
+    reg = pod.services.registry
+    reg.body_map_modes = reg.body_map_modes.model_copy(
+        update={"approved": False, "signoff": None, "approved_sha256": None}
+    )
+
+
+async def _record_text(pod: Any, tc: str) -> str:
+    await pod.settle()
+    row = await pod.row(tc)
+    content = (
+        row["content_json"] if isinstance(row["content_json"], dict) else json.loads(row["content_json"])
+    )
+    return json.dumps(content, ensure_ascii=False)
+
+
+async def test_the_modes_are_never_used_unsigned_or_switched_off(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=586), "genel_cerrahi", age=30, sex="M")
+    pod = pod_factory(one, localise=True)
+    _modes_unsigned(pod)
+    await _settings(pod, **{"localisation.ddx": False})
+    sid, _ = await pod.begin(one.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
+    assert (state.get("localise") or {}).get("kind") != "burns"
+
+
+async def test_a_burn_is_mapped_and_recorded_as_a_share_of_the_body_surface(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=587), "genel_cerrahi", age=30, sex="M")
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})
+    sid, _ = await pod.begin(one.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
+    view = state["localise"]
+    assert view["kind"] == "burns" and view["map"] is True
+    assert "%" not in view["text"]  # the patient never sees a percentage
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/localise", json={"area": "burns", "codes": ["el_sag"]})
+    assert r.status_code == 200, r.text
+    state = await _finish(pod, sid, r.json())
+    assert state["screen"] == "story"
+    text = await _record_text(pod, one.person.tc)
+    assert "Yanık yüzey alanı: yaklaşık %2,5 TVYA (dokuzlar kuralı;" in text
+    # Record only: no triage rule reads it.
+    assert (await pod.row(one.person.tc))["red"] is False
+
+
+async def test_a_babys_jaundice_is_recorded_as_a_kramer_zone(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=588), "pediatri", age=0, sex="F")
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})
+    sid, state = await pod.begin(one.person.tc)
+    if (state.get("answerer") or {}).get("required"):
+        state = (await pod.client.post(f"/api/v1/sessions/{sid}/answerer", json={"value": "parent"})).json()
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Bebeğimin yüzü ve göğsü sarardı."), [])
+    view = state["localise"]
+    assert view is not None and view["kind"] == "kramer", view
+    zones = {r["code"]: r["zone"] for r in view["regions"]}
+    assert zones["bas_alin"] == 1 and zones["gogus_orta"] == 2 and zones["taban_sag"] == 5
+    picked = [c for c, z in zones.items() if z <= 2]
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/localise", json={"area": "kramer", "codes": picked})
+    assert r.status_code == 200, r.text
+    await _finish(pod, sid, r.json())
+    text = await _record_text(pod, one.person.tc)
+    assert "Kramer zon 2: göbeğin üstüne kadar gövde (yaklaşık serum bilirubini 5–12 mg/dL" in text
+
+
+async def test_a_parent_or_a_relative_is_asked_about_the_patients_body(pod_factory) -> None:
+    """Owner decision 125: "siz" to the patient; "çocuğunuzun" to a parent in pediatri and "yakınınızın" to a
+    relative who types for an adult. Vela speaks these variants live (no clip)."""
+    child = case(IdentityGenerator(seed=591), "pediatri", age=0, sex="F")
+    pod = pod_factory(child, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})
+    sid, _ = await pod.begin(child.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "İki gündür bebeğimin başı ağrıyor."), [])
+    view = state["localise"]
+    assert view is not None and view["area"] == "head", view
+    assert view["text"] == "Ağrı çocuğunuzun başının neresinde? Tek tarafta mı, iki tarafta mı?"
+    adult = case(IdentityGenerator(seed=592), "dahiliye", age=82, sex="F")
+    pod2 = pod_factory(adult, localise=True)  # the same database: the setting above still holds
+    sid2, _ = await pod2.begin(adult.person.tc)
+    state2 = await pod2.narrate(sid2, "Annem için yazıyorum, iki gündür başı ağrıyor.")
+    view2 = (await _until_localise(pod2, sid2, state2, []))["localise"]
+    assert view2 is not None and view2["area"] == "head", view2
+    assert view2["text"] == "Ağrı yakınınızın başının neresinde? Tek tarafta mı, iki tarafta mı?"
