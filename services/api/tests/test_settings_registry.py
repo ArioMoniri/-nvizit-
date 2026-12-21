@@ -238,6 +238,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "rate_max": 1.6,
         "rate_step": 0.1,
         "barge_in": True,
+        "confirm_heard": False,  # RB-67: off until its words are signed
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
@@ -271,6 +272,9 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "ui",
         "celebrations",
         "research",
+        "booth",
+        "readback",
+        "options",
     }
 
 

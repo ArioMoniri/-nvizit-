@@ -2327,3 +2327,15 @@ html:has(.stg) {
 .sg-report__thanks[data-shown] {
   opacity: 1;
 }
+
+/* RB-67: "what we heard": the transcript in the answer field, named by one quiet line above it */
+.sg-heardnote {
+  margin: 0 0 0.45rem;
+  padding-inline: 0.25rem;
+  font-size: var(--t-s, 0.95rem);
+  color: var(--ink-2, rgba(29, 29, 31, 0.72));
+}
+/* RB-67: `options.icons` off: an answer tile shows its name only */
+.stg[data-icons="off"] .sg-opt .sg-gl {
+  display: none;
+}

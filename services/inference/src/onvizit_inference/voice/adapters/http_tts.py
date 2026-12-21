@@ -8,7 +8,7 @@ Request bodies (``tts.wire``):
 - ``audio_speech``: ``{"input", "language", "voice", "response_format"}``, the shape of the loopback stand-in
   (``onvizit_devtools.tts``) and of the common ``/v1/audio/speech`` services;
 - ``template``: ``tts.body_template``, a JSON object whose string values may hold ``{text}``, ``{language}``,
-  ``{voice}`` and ``{format}`` (``{"text": "{text}", "speed": 1.0}``).
+  ``{voice}``, ``{format}`` and ``{model}`` (``{"text": "{text}", "speed": 1.0}``).
 
 Answers (``tts.response``; ``auto`` tries them in this order): audio bytes (an ``audio/*`` or octet-stream
 type, or audio magic bytes); JSON with base64 audio (``audio``, ``audio_base64``, ``wav``, ``data``, ``b64``);
@@ -18,7 +18,9 @@ returned as ``fmt`` (MP3 or WAV), converted with ffmpeg when it is not already.
 
 ``tts.secondary_url`` is a second endpoint, tried when the first fails; it has the same shape except its own
 ``tts.secondary_body_template`` and ``tts.secondary_audio_path`` when set. No speaking rate is ever sent
-unless the administrator writes one into a template. The text is never logged and never part of an error.
+unless the administrator sets ``tts.speed`` or writes one into a template;
+``tts.model`` and ``tts.language`` are sent only when set. The text is never logged and never part of an
+error.
 """
 
 from __future__ import annotations
@@ -84,16 +86,46 @@ class TtsShape:
     audio_path: str = ""
     file_root: str = ""
     auth_header: str = "Authorization"
+    #: ``contract`` and ``audio_speech``: sent as ``model`` when set and ``speed`` when not 0 (a template says
+    #: its own, ``{model}`` included). ``language``, when set, is sent instead of the visit's.
+    model: str = ""
+    speed: float = 0.0
+    language: str = ""
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.response not in RESPONSES:
             raise ValueError("unknown text-to-speech wire or response kind")
+        if not 0.0 <= self.speed <= 4.0:
+            raise ValueError("text-to-speech speed out of bounds")
+
+    def facts(self) -> dict[str, Any]:
+        """What of the shape changes the sound of a line, beyond wire, voice and format (fingerprint)."""
+        return {
+            k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
+        }
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
+        language = self.language or language
         if self.wire != "template":
             wire = WIRES[self.wire]
-            return {wire.text_field: text, "language": language, "voice": voice, wire.format_field: fmt}
-        fill = {"{text}": text, "{language}": language, "{voice}": voice, "{format}": fmt}
+            out: dict[str, Any] = {
+                wire.text_field: text,
+                "language": language,
+                "voice": voice,
+                wire.format_field: fmt,
+            }
+            if self.model:
+                out["model"] = self.model
+            if self.speed:
+                out["speed"] = self.speed
+            return out
+        fill = {
+            "{text}": text,
+            "{language}": language,
+            "{voice}": voice,
+            "{format}": fmt,
+            "{model}": self.model,
+        }
 
         def one(value: Any) -> Any:
             if not isinstance(value, str):
@@ -190,7 +222,7 @@ class HttpTts:
             except AdapterError as exc:
                 last = AdapterError(exc.code)
                 continue
-            facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt}
+            facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
             if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
                 facts |= {"endpoint": which, "template": dict(shape.body_template)}
             elif shape.wire == "template":

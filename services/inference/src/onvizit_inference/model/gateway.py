@@ -124,6 +124,9 @@ class ModelGateway:
         if settings.llm_retries_background is not None:
             self.retries_background = max(0, min(int(settings.llm_retries_background), MAX_RETRIES_LIMIT))
         self.timeout_retry_background = settings.llm_timeout_retry_background
+        #: Per priority class, the timeout of a call that names none (``model.timeout_ms.*``, set in the admin
+        #: panel); None = the lane's own.
+        self.call_timeout_s: dict[str, float | None] = {"interactive": None, "background": None}
         self._clock = clock
         self._on_usage = on_usage if settings.llm_usage_rows else None
         # The limits every pool starts with; the setters below change these and every live pool.
@@ -199,6 +202,14 @@ class ModelGateway:
     ) -> None:
         for pool in self._all():
             pool.set_queue_timeouts(interactive_ms=interactive_ms, background_ms=background_ms)
+
+    def set_call_timeouts(
+        self, *, interactive_ms: int | None = None, background_ms: int | None = None
+    ) -> None:
+        """``model.timeout_ms.interactive`` / ``.background``: a call's timeout when its lane names none."""
+        for name, ms in (("interactive", interactive_ms), ("background", background_ms)):
+            if ms is not None:
+                self.call_timeout_s[name] = max(0.1, ms / 1000.0)
 
     @property
     def breaker_limits(self) -> tuple[int, int]:
@@ -309,6 +320,8 @@ class ModelGateway:
         adapter = self.adapter(lane)
         priority: Priority = req.priority or priority_of(req.job)
         background = priority == "background"
+        if req.timeout_s is None and self.call_timeout_s.get(priority) is not None:
+            req = replace(req, timeout_s=self.call_timeout_s[priority])
         if background and req.retries is None and self.retries_background is not None:
             req = replace(req, retries=self.retries_background)
         timeout_retry = background and self.timeout_retry_background and req.retries != 0
@@ -422,7 +435,10 @@ class ModelGateway:
             m if m.get("role") == "system" else {**m, "content": self._guard(m.get("content", ""))}
             for m in messages
         ]
-        ticket = await self._enter(lane, job, priority or priority_of(job))
+        klass = priority or priority_of(job)
+        if timeout_s is None:
+            timeout_s = self.call_timeout_s.get(klass)
+        ticket = await self._enter(lane, job, klass)
         try:
             answer = await self._chat.chat(
                 lane,

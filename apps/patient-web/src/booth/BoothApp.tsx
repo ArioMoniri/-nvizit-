@@ -141,7 +141,7 @@ export function BoothApp() {
 
 /** The booth context of a pod session: what the BFF says in the cloud product, from the presentation here. */
 export function podContext(presentation: Presentation, sessionId: string): BoothContext {
-  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
+  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled, lean_confirm: presentation.readback.lean_confirm }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
 }
 
 /** The pod's first screens; the session starts once the patient confirms the appointment. */
@@ -306,7 +306,10 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     return busyRef.current || p.state === "speaking" || p.state === "thinking" || (p.state === "listening" && p.level > SPEECH_LEVEL);
   }, [presence]);
   // A RED session (the core questions included) never resets on idle: staff are on the way.
-  const idle = useIdle(!!state && screen !== "red" && screen !== "red_core" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
+  // The pod's timers are settings (RB-67, `booth.idle_s`, `booth.idle_warn_s`); the cloud keeps the fixed ones.
+  const idleMs = presentation ? presentation.booth.idle_s * 1000 : PATIENT_IDLE_MS;
+  const warnMs = presentation ? Math.min(presentation.booth.idle_warn_s * 1000, idleMs - 1000) : IDLE_WARN_MS;
+  const idle = useIdle(!!state && screen !== "red" && screen !== "red_core" && screen !== "done", () => void resetBooth(), idleMs, warnMs, isActive);
 
   if (loadError && !state) {
     return (

@@ -728,7 +728,8 @@ outcome `test`). The pre-visit row it leads to has `is_test = true`, and its ses
 ## 6 Model endpoint
 
 One endpoint on the pod, Responses style. The address and the model name are settings (`model.base_url`,
-`model.name`); the request path is `/v1/responses`.
+`model.name`); the request path is `/v1/responses`. The key (`model.api_key`, a secret) goes in
+`model.auth_header`: `Authorization: Bearer <key>`, or the bare key in any other header; no key, no header.
 
 ```text
 POST http://127.0.0.1:8790/v1/responses
@@ -972,7 +973,10 @@ Speech to text (`stt.url`), one POST per utterance:
 | `raw` | the audio as the body with `stt.content_type` (empty: that of the format), `stt.form_fields` as query |
 
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
-converted with ffmpeg. The key (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
+converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
+`response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
+in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+(`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
 `transcript`, `transcription`, `result.text`, `result.transcript`, `data.text`, `output.text`,
@@ -981,7 +985,10 @@ the bare key in any other header. The transcript is read from `stt.text_path`, a
 Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
 `audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
-`{voice}`, `{language}`, `{format}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`. The answer
+`{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
+With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
+`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
+fingerprint only when set. The answer
 (`tts.response`; `auto` tries them in this order):
 
 | Kind | Recognised by | Read |
@@ -1187,11 +1194,25 @@ and the database connection are needed before the table can be read.
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
+| `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
+| `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
+| `voice.confirm_heard` | boolean | true or false | `false` | Settings › Voice | live |
+| `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
+| `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
+| `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
+| `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
+| `options.icons` | boolean | true or false | `true` | Settings › Features | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
 `research.enabled` is true only with `research.retention_days` set; `child.min_age` is not above
-`child.playful_max_age`; a host or colleague line carries no
+`child.playful_max_age`; `booth.idle_warn_s` is below `booth.idle_s`; `tts.speed` is `0` or at least
+`0.25`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
@@ -1215,7 +1236,8 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
+done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
@@ -1225,6 +1247,19 @@ level, nothing celebrates once a red-flag fact was told, in the RED core or afte
 "I do not know" answer; with reduced motion only a static tick shows.
 A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
+
+The booth's timers and switches (RB-67): `booth.idle_s` is how long a patient screen may sit without input
+before the visit ends, the "are you still here?" prompt showing for the last `booth.idle_warn_s` of it (a RED
+screen never times out); `booth.done_reset_s` is the done screen's countdown back to the start.
+`readback.lean_confirm` is the read-back's fewer confirmation taps (signed 2026-12-12; the cloud reads
+`ONVIZIT_LEAN_CONFIRM`). `options.icons` shows or hides the icon on an answer tile; the name always shows.
+
+What we heard (RB-67, `voice.confirm_heard`, off by default until its words are signed,
+`docs/review/rb67-strings.md`): in the stage view, a spoken reply is not sent on the end-of-speech pause or on
+"Bitirdim". The transcript stands in the answer field for the patient to correct or send, and the text sent
+(`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
+what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
+as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1385,7 +1420,20 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
   "ui.mode": "stage",
-  "celebrations.level": "subtle"
+  "celebrations.level": "subtle",
+  "stt.model": "",
+  "stt.language": "",
+  "stt.response_format": "",
+  "tts.model": "",
+  "tts.speed": 0,
+  "tts.language": "",
+  "model.auth_header": "Authorization",
+  "voice.confirm_heard": false,
+  "booth.idle_s": 120,
+  "booth.idle_warn_s": 30,
+  "booth.done_reset_s": 45,
+  "readback.lean_confirm": false,
+  "options.icons": true
 }
 ```
 
