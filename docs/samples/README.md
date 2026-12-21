@@ -40,6 +40,6 @@ _onvizit                    Önvizit's own block, never written into the EHR for
 ```
 
 The card (owner decision 115) shows only: the red alert, one identity line (name, age, sex, appointment
-time), the important items (one row per kind, the first three of each and "+N daha"), "Hastanın doktora
-soruları" and the time it was written. Everything else (form parts, owed / told / unanswered lists, ICD
+time), "Hastanın doktora soruları" (decision 106), the important items (one row per kind, the first three
+of each and "+N daha") and the time it was written. Everything else (form parts, owed / told / unanswered lists, ICD
 suggestions, story, `followups`, `side_replies`) is in the JSON and in the admin panel's record view.

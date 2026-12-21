@@ -347,7 +347,7 @@ def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_l
         {"source": "side", "text": f"Soru {n}?", "at": RULE["at"]} for n in range(4)
     ]
     page = Page(previsit_html.render(content, out.map, HEADER, content_sha256=SHA))
-    assert page.order == ["red", "header", "important", "patient_questions", "footer"]
+    assert page.order == ["red", "header", "patient_questions", "important", "footer"]
     assert page.red == [(f"r_{n}", f"Bulgu {n}") for n in range(previsit_html.RED_SHOWN)]
     assert page.more == {
         "red": 7 - previsit_html.RED_SHOWN,

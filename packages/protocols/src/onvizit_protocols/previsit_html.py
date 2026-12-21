@@ -3,10 +3,10 @@
 The doctor sees it as a small hover window in the hospital's agenda (owner decision 115), so it is a
 brief card about 360 to 420 px wide that a typical visit fills without scrolling. It shows, in this
 order: the red alert with the labels of its sources (only when the row is red), one identity line
-(name, age, sex, appointment time), the important items one line each (red-flag answers, blood
-thinner, allergies, medicines, pregnancy, what a child reported: ``_onvizit.important``), the
-questions the patient passed to the doctor ("Hastanın doktora soruları", owner decision 106) and a
-one-line footer with the time it was written. A long list shows its first entries and "+N daha".
+(name, age, sex, appointment time), the questions the patient passed to the doctor ("Hastanın
+doktora soruları", first after the red alert and the identity: owner decision 106), the important
+items one line each (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a child
+reported: ``_onvizit.important``) and a one-line footer with the time it was written. A long list shows its first entries and "+N daha".
 
 Everything else (the form's parts, the owed / told / unanswered lists, the ICD suggestions, the story)
 stays in ``content_json``, which this page does not change (owner decision 89), and in the admin
@@ -190,6 +190,6 @@ def render(
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_red(extras)}{_identity(header)}"
-        f"<main>{_important(extras)}{_patient_questions(extras)}</main>"
+        f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

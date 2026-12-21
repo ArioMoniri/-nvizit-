@@ -253,7 +253,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
-- RB-48, owner decision 115: `previsit_record.html` is now the doctor's hover card in the agenda, about 400 px wide with no scrolling for a typical visit: the red alert, one identity line (name, age, sex, appointment time), the important items (one row per kind, the first three of each), "Hastanın doktora soruları" and a one-line footer with the written time; a long list ends in "+N daha". The form's parts, the owed / told / unanswered lists, the ICD suggestions and the story leave the page and stay in `content_json` (unchanged) and the admin panel's record view. Contract section 10.4 and the sample in `docs/samples/` follow.
+- RB-48, owner decision 115: `previsit_record.html` is now the doctor's hover card in the agenda, about 400 px wide with no scrolling for a typical visit: the red alert, one identity line (name, age, sex, appointment time), "Hastanın doktora soruları" (first after the identity, decision 106), the important items (one row per kind, the first three of each) and a one-line footer with the written time; a long list ends in "+N daha". The form's parts, the owed / told / unanswered lists, the ICD suggestions and the story leave the page and stay in `content_json` (unchanged) and the admin panel's record view. Contract section 10.4 and the sample in `docs/samples/` follow.
 - Pre-visit HTML redesigned in the booth's look: red banner and important items on top, story last; no level wording.
 - The research switch and its retention are read live on the pod.
 
