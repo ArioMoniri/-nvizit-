@@ -73,6 +73,7 @@ from .story_context import cue_context_ok, subject_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
+    _YES_WORDS,
     KIN,
     Duration,
     _numbers,
@@ -5134,7 +5135,10 @@ _FOLLOW_CLAUSE = re.compile(r"[^.;!?,\n:]+")
 
 
 def follow_answer_facts(
-    text: str, covers: Sequence[ItemTerms], lexicon: Lexicons | None = None
+    text: str,
+    covers: Sequence[ItemTerms],
+    lexicon: Lexicons | None = None,
+    filled: Sequence[ItemTerms] = (),
 ) -> list[tuple[str, Any, int, int]]:
     """Sim review r26 N3: what a story turn that answers an RB-22 follow prompt tells for the prompt's own
     ``covers`` items, read clause by clause by each item's own reply reader (``understand``): "orta
@@ -5142,8 +5146,14 @@ def follow_answer_facts(
     "hastalığım yok" no known illness. A clause answers one item: the one whose terms it names most, or the
     only one whose reader reads it ("sezaryen oldum"); a clause two items read alike and neither names
     ("yok") answers none. Never a number from a clause that tells a time ("bir aydır"), a premise denial, a
-    question or "I don't know". ``(item, value, start, end)``: pending told facts for the end check (P2)."""
+    question or "I don't know". ``(item, value, start, end)``: pending told facts for the end check (P2).
+
+    Sim review r27 N10: a clause answers an item only when it names one of the item's words, or when the
+    reading needs no word ("sezaryen oldum", "beş gibi"): never a bare yes or no word ("tiroidim var": the
+    "var" is the thyroid's, never an operation). ``filled``: items another fill already read this turn;
+    they still compete for a clause that names them, and such a clause answers no cover."""
     out: dict[str, tuple[str, Any, int, int]] = {}
+    rivals = {t.item_id: t for t in filled}
     for m in _FOLLOW_CLAUSE.finditer(text):
         clause = m.group()
         words = [w for w in tokens(clause) if w != "?"]
@@ -5164,11 +5174,13 @@ def follow_answer_facts(
             readings[item.item_id] = value
         if not readings:
             continue
-        terms = {t.item_id: t for t in covers}
-        scores = {i: term_score(i, terms[i].labels, words) for i in readings}
+        terms = {**rivals, **{t.item_id: t for t in covers}}
+        scores = {i: term_score(i, terms[i].labels, words) for i in {*readings, *rivals, *out}}
         best = max(scores.values())
+        if best <= 0 and any(w in _YES_WORDS or w in _NO_WORDS for w in words):
+            continue  # a bare "var"/"yok" said of something no cover names (N10)
         named = [i for i, score in scores.items() if score == best] if best > 0 else list(readings)
-        if len(named) != 1:
+        if len(named) != 1 or named[0] not in readings:
             continue
         start = m.start() + len(clause) - len(clause.lstrip())
         end = m.start() + len(clause.rstrip())

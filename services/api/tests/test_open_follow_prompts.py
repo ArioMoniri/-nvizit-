@@ -192,3 +192,42 @@ async def test_the_follow_answers_are_read_for_their_covers_sim_r26_n3(shipped_a
         assert "hastalığım" not in complaint["value_tr"], complaint
         state, later = await _answer_until_story(client, sid, state, registry)
         assert not background & set(later), later
+
+
+@pytest.mark.parametrize(
+    ("dept", "story", "first", "second"),
+    [
+        (
+            "kardiyoloji",
+            "son zamanlarda çarpıntım oluyor",
+            "bir aydır, haftada birkaç kere oluyor, hafif",
+            "tiroidim var, levotiron içiyorum, ameliyat olmadım",
+        ),
+        (
+            "dermatoloji",
+            "kollarımda kaşıntılı kızarıklık var",
+            "bir haftadır, kaşıntı orta şiddette",
+            "astımım var, ventolin kullanıyorum, ameliyat olmadım",
+        ),
+    ],
+    ids=["cardiac", "skin"],
+)
+async def test_an_illness_clause_never_tells_an_operation_sim_r27_n10(
+    shipped_app, staff_headers, inference, dept, story, first, second
+):
+    """Sim review r27 N10 (P20, P23, the round's real answers): the cue fill reads "tiroidim var" as the
+    illness; its "var" is never an operation, so "ameliyat olmadım" is the told "no" operation."""
+    registry = shipped_app.state.services.registry
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept=dept)
+        inference.extract_facts = []
+        n = (await say(client, sid, text=story)).json()["narrative"]
+        assert n["follow_prompt"]["n"] == 1
+        state = (await say(client, sid, text=first, done=True)).json()
+        state, asked = await _answer_until_story(client, sid, state, registry)
+        assert state["narrative"]["follow_prompt"]["n"] == 2
+        state = (await say(client, sid, text=second, done=True)).json()
+        told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+        assert told.get("previous_surgery") == "no", told
+        state, later = await _answer_until_story(client, sid, state, registry)
+        assert "previous_surgery" not in later and "surgery_list" not in later, later

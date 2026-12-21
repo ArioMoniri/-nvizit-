@@ -4,6 +4,8 @@
   çarptım) said in the story with the patient's own body part tell ``recent_injury`` (a told fact for
   the patient's check); a bare "düşmedim" to "… bir düşme, çarpma ya da kazadan sonra mı …?" denies a
   fall only, never the blow or the accident: a checked "no", never a confident one.
+- N10: a clause of a follow prompt's answer answers a cover only when it names one of the item's words,
+  or when its reading needs no word; never a bare "var"/"yok" said of an illness ("tiroidim var").
 """
 
 from __future__ import annotations
@@ -78,3 +80,53 @@ def test_n9_a_bare_fall_denial_is_no_confident_no_to_the_injury_question(text: s
 )
 def test_n9_a_plain_no_and_a_told_injury_read_as_before(text: str, want: list[tuple[object, str]]) -> None:
     assert read(INJURY, text) == want
+
+
+# --------------------------------------------------------------------------- N10
+
+#: The round's prompt-2 answers whose first clause the cue fill had already read (``chronic_illness``):
+#: the clause names no word of the operation item and its "var" is the illness's, never an operation.
+N10 = [
+    ("kardiyoloji", "tiroidim var, levotiron içiyorum, ameliyat olmadım"),
+    ("dermatoloji", "astımım var, ventolin kullanıyorum, ameliyat olmadım"),
+    ("genel_cerrahi", "tansiyonum var, amlodipin içiyorum, ameliyat olmadım"),
+]
+
+
+def _follow(dept: str, text: str, covers: list[str], filled: list[str] = ()) -> dict[str, object]:
+    from onvizit_protocols.narrative_fill import follow_answer_facts
+
+    terms = [term(dept, i) for i in covers]
+    got = follow_answer_facts(text, terms, lexicon=LEX, filled=[term(dept, i) for i in filled])
+    return {item: value for item, value, _s, _e in got}
+
+
+@pytest.mark.parametrize(("dept", "text"), N10)
+@pytest.mark.parametrize(
+    ("covers", "filled"),
+    [
+        (["previous_surgery"], ["chronic_illness"]),
+        (["previous_surgery", "current_medicines"], ["chronic_illness"]),
+        (["previous_surgery"], []),
+    ],
+    ids=["surgery-only", "surgery-and-medicines", "no-competitor"],
+)
+def test_n10_an_illness_clause_never_answers_the_operation_item(
+    dept: str, text: str, covers: list[str], filled: list[str]
+) -> None:
+    got = _follow(dept, text, covers, filled)
+    assert got.get("previous_surgery") == "no", got
+    assert "chronic_illness" not in got
+
+
+@pytest.mark.parametrize(
+    ("dept", "text"),
+    [("kadin_dogum", "sezaryen oldum"), ("dahiliye", "beş yıl önce safra kesesi ameliyatı oldum")],
+)
+def test_n10_an_operation_named_without_the_items_word_still_answers_it(dept: str, text: str) -> None:
+    assert _follow(dept, text, ["previous_surgery"], ["chronic_illness"]) == {"previous_surgery": "yes"}
+
+
+@pytest.mark.parametrize("text", ["var", "yok", "evet var"])
+def test_n10_a_bare_var_or_yok_answers_no_cover(text: str) -> None:
+    assert _follow("kardiyoloji", text, ["previous_surgery"]) == {}
