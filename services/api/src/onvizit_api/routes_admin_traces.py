@@ -16,7 +16,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Request, Response
 from onvizit_obs import SafeError
-from sqlalchemy import Boolean, Integer, cast, func, select
+from sqlalchemy import Boolean, Integer, cast, func, select, text
 
 from onvizit_api import audit, traces
 from onvizit_api.deps import admin_principal, services, tx
@@ -215,6 +215,78 @@ async def trace_summary(request: Request, response: Response) -> dict[str, Any]:
         "red": sums[1],
         "counts": dict(zip(traces.COUNTS, sums[2:], strict=True)),
         **tops,
+    }
+
+
+#: RB-57: one latency per event: a model call's own (route ``model:<lane>``) or a booth measurement.
+_LATENCY = """
+WITH x AS (
+  SELECT t.started_on AS day, t.id AS trace_id, e.item_id, e.wording_id, e.speaker,
+         CASE WHEN e.kind = 'model_call' THEN 'model:' || (e.data->>'lane')
+              ELSE e.data->>'route' END AS route,
+         CASE WHEN e.kind = 'model_call' THEN (e.data->>'latency_ms')::int
+              ELSE (e.data->>'ms')::int END AS ms
+  FROM conversation_trace_event e JOIN conversation_trace t ON t.id = e.trace_id
+  WHERE e.kind IN ('model_call', 'timing') AND t.started_on BETWEEN :lo AND :hi
+)
+"""
+_DAYS = text(
+    _LATENCY
+    + """
+SELECT day, route, count(*) AS n,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ms)) AS p50,
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)) AS p95, max(ms) AS max
+FROM x WHERE ms IS NOT NULL AND route IS NOT NULL GROUP BY day, route ORDER BY day DESC, route
+"""
+)
+_SLOWEST = text(
+    _LATENCY
+    + """
+SELECT day, route, ms, item_id, wording_id, speaker, trace_id FROM x
+WHERE ms IS NOT NULL AND route IS NOT NULL ORDER BY ms DESC LIMIT :top
+"""
+)
+
+
+@router.get("/latency")
+async def trace_latency(request: Request, response: Response) -> dict[str, Any]:
+    """RB-57: p50 / p95 per day and route (model lanes, clips, live speech, speech to text) between
+    ``from`` and ``to`` (default the last 14 days), and the slowest lines."""
+    await admin_principal(request, *READERS)
+    q = request.query_params
+    try:
+        hi = dt.date.fromisoformat(q["to"]) if q.get("to") else dt.date.today()
+        lo = dt.date.fromisoformat(q["from"]) if q.get("from") else hi - dt.timedelta(days=13)
+    except ValueError:
+        raise _bad() from None
+    if lo > hi:
+        raise _bad()
+    async with tx(request) as db:
+        days = (await db.execute(_DAYS, {"lo": lo, "hi": hi})).mappings().all()
+        slow = (await db.execute(_SLOWEST, {"lo": lo, "hi": hi, "top": SUMMARY_TOP * 2})).mappings().all()
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "from": lo.isoformat(),
+        "to": hi.isoformat(),
+        "days": [
+            {
+                "day": r["day"].isoformat(),
+                "route": r["route"],
+                "n": r["n"],
+                "p50": int(r["p50"]),
+                "p95": int(r["p95"]),
+                "max": r["max"],
+            }
+            for r in days
+        ],
+        "slowest": [
+            {
+                **{k: r[k] for k in ("route", "ms", "item_id", "wording_id", "speaker")},
+                "day": r["day"].isoformat(),
+                "trace_id": str(r["trace_id"]),
+            }
+            for r in slow
+        ],
     }
 
 

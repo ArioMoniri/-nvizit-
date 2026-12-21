@@ -62,6 +62,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0018_media_quality` | `media_asset` gains `quality`, `master` (the master kept beside the playback copy) and `audio_sha256`; `media_quote` and `media_job` record the quality asked for and whether the job is a higher-quality regeneration | owner decision 110 |
 | `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
+| `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -2601,5 +2602,52 @@ CREATE TABLE conversation_trace_event (
 );
 ```
 
-`kind` is one of the ten kinds above (a check constraint in the migration); an update of an event is refused
+`kind` is one of the ten kinds above or `timing` (section 16.1; a check constraint in the migration); an update of an event is refused
 (append-only trigger); the retention job deletes whole traces.
+
+### 16.1 Line timings and line reports (RB-57)
+
+**Timings.** `POST /api/v1/sessions/{id}/timings` `{samples: [...]}` (1–20; `202 {accepted}`): what the booth
+measured for a line, kept as `timing` events of the session's trace (nothing when there is none): `route`
+`clip` (a pre-made clip, `cached: true`; the time from asking it to play to its first audio), `live_tts` (a
+line said live, `cached: false`; from asking for it to its first audio), `stt` (a speech-to-text turn: the
+last words heard to their final text), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
+`speaker` where known. Ids only, never text. Model calls carry their own latency (section 16).
+
+**Latency view.** `GET /admin/v1/traces/latency?from=&to=` (default the last 14 days; `platform_operator`):
+`{from, to, days: [{day, route, n, p50, p95, max}], slowest: [{route, ms, item_id, wording_id, speaker, day,
+trace_id}]}`; a model call's route is `model:<lane>`.
+
+**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category`
+(`pronunciation`, `question`, `media`, `other`), the line's `item_id`, `wording_id`, `clip_id`, `live`,
+`speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
+language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
+section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
+(pod only), next to the history and microphone buttons; it never pauses the interview.
+
+`GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
+`language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and
+`POST /admin/v1/line-reports/{id}/handled` `{handled: true|false}` (audited `line_report.handled` /
+`line_report.reopened`); `platform_operator` only. The admin page "Satır bildirimleri" (`/bildirimler/`) links
+each line to the question catalogue (`/sorular/?department=&item=`), where its clip is made again (section
+14.3). Reports are deleted with the traces of the same age (`traces.retention_days`).
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE line_report (
+  id                        uuid        PRIMARY KEY,
+  trace_id                  uuid        REFERENCES conversation_trace (id) ON DELETE SET NULL,
+  reported_on               date        NOT NULL,
+  category                  varchar(16) NOT NULL,
+  department                varchar(64),
+  item_id                   varchar(64),
+  wording_id                varchar(64),
+  clip_id                   varchar(64),
+  live                      boolean     NOT NULL DEFAULT false,
+  speaker                   varchar(8),
+  language                  varchar(8)  NOT NULL,
+  note                      text,
+  handled_at                timestamptz,
+  handled_by                varchar(128)
+);
+```

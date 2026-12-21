@@ -1314,3 +1314,32 @@ class LookupResponse(BaseModel):
     lookup_id: uuid.UUID
     expires_at: str
     appointments: list[LookupAppointment]
+
+
+# RB-57: what the booth measured for a line and the problem a patient reported with one. Ids only; a
+# note is de-identified by the API before it is stored.
+_LINE_ID = r"^[A-Za-z0-9_.:-]{1,64}$"
+
+
+class LineTiming(Strict):
+    route: Literal["clip", "live_tts", "stt"]
+    ms: int = Field(ge=0, le=120_000)
+    item_id: str | None = Field(default=None, pattern=_LINE_ID)
+    wording_id: str | None = Field(default=None, pattern=_LINE_ID)
+    clip_id: str | None = Field(default=None, pattern=_LINE_ID)
+    speaker: Literal["viva", "vida", "vela"] | None = None
+    cached: bool | None = None
+
+
+class TimingsBody(Strict):
+    samples: list[LineTiming] = Field(min_length=1, max_length=20)
+
+
+class LineReportBody(Strict):
+    category: Literal["pronunciation", "question", "media", "other"]
+    item_id: str | None = Field(default=None, pattern=_LINE_ID)
+    wording_id: str | None = Field(default=None, pattern=_LINE_ID)
+    clip_id: str | None = Field(default=None, pattern=_LINE_ID)
+    live: bool = False
+    speaker: Literal["viva", "vida", "vela"] | None = None
+    note: str | None = Field(default=None, max_length=280)

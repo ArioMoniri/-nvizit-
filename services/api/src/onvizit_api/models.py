@@ -861,3 +861,25 @@ class ConversationTraceEvent(Base):
     wording_id: Mapped[str | None] = mapped_column(String(64))
     speaker: Mapped[str | None] = mapped_column(String(8))
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class LineReport(Base):
+    """A problem reported with a line at the booth (migration 0021, RB-57): the line and the trace id only."""
+
+    __tablename__ = "line_report"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    trace_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversation_trace.id", ondelete="SET NULL")
+    )
+    reported_on: Mapped[date] = mapped_column(Date, nullable=False)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    department: Mapped[str | None] = mapped_column(String(64))
+    item_id: Mapped[str | None] = mapped_column(String(64))
+    wording_id: Mapped[str | None] = mapped_column(String(64))
+    clip_id: Mapped[str | None] = mapped_column(String(64))
+    live: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    speaker: Mapped[str | None] = mapped_column(String(8))
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    handled_by: Mapped[str | None] = mapped_column(String(128))

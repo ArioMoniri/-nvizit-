@@ -38,7 +38,7 @@ from onvizit_api import audit
 from onvizit_api.anonymise import PLACEHOLDERS, anonymise
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.engine_adapter import department_code, triage_of
-from onvizit_api.models import ConversationTrace, ConversationTraceEvent
+from onvizit_api.models import ConversationTrace, ConversationTraceEvent, LineReport
 from onvizit_api.vault import parse_text_ref
 
 if TYPE_CHECKING:
@@ -58,7 +58,14 @@ KINDS = (
     "red",
     "model_call",
     "end",
+    "timing",
 )
+#: What the booth measures and sends as ``timing`` events (RB-57): a pre-made clip's or a live line's time
+#: to first audio, and a speech-to-text turn (the last words heard to their final text).
+TIMING_ROUTES = ("clip", "live_tts", "stt")
+#: Categories of a line report (RB-57).
+REPORT_CATEGORIES = ("pronunciation", "question", "media", "other")
+NOTE_MAX = 280
 SPEAKERS = ("viva", "vida", "vela")
 #: The longest the session link of a trace is kept (a session that never ends is sealed by the job).
 LINK_TTL = timedelta(hours=24)
@@ -462,12 +469,75 @@ def _shape(body: Any) -> dict[str, Any] | None:
     return out
 
 
+# ------------------------------------------------------------------ booth timings and line reports (RB-57)
+
+
+async def timings(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, samples: list[Mapping[str, Any]]
+) -> None:
+    """Latencies the booth measured for lines of this session, as ``timing`` events of its trace."""
+    await _guarded(svc, db, loaded, _timings, samples)
+
+
+async def _timings(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, samples: list[Mapping[str, Any]]
+) -> None:
+    w = await _open(svc, db, loaded, create=False)
+    if w is None:
+        return
+    for x in samples:
+        w.add(
+            "timing",
+            item_id=x.get("item_id"),
+            wording_id=x.get("wording_id"),
+            speaker=x.get("speaker"),
+            route=x["route"],
+            ms=int(x["ms"]),
+            cached=x.get("cached"),
+            clip_id=x.get("clip_id"),
+        )
+    await w.done()
+
+
+async def trace_id_of(svc: BoothService, db: AsyncSession, loaded: Loaded) -> uuid.UUID | None:
+    """The session's trace while it is still linked; never creates one."""
+    if svc.s.live is None:
+        return None
+    group = await _group(svc, loaded.session_id)
+    query = select(ConversationTrace.id).where(ConversationTrace.group_hash == group)
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def report(svc: BoothService, db: AsyncSession, loaded: Loaded, line: Mapping[str, Any]) -> None:
+    """One line report: the line, the trace id and a de-identified note; never the session or identity."""
+    note = str(line.get("note") or "").strip()
+    if note:
+        note = deidentify(note, await svc.known_identifiers(db, loaded))[:NOTE_MAX]
+    db.add(
+        LineReport(
+            id=uuid.uuid4(),
+            trace_id=await trace_id_of(svc, db, loaded),
+            reported_on=utcnow().date(),
+            category=line["category"],
+            department=department_code(loaded.state),
+            item_id=line.get("item_id"),
+            wording_id=line.get("wording_id"),
+            clip_id=line.get("clip_id"),
+            live=bool(line.get("live")),
+            speaker=line.get("speaker") if line.get("speaker") in SPEAKERS else None,
+            language=svc.language_of(loaded),
+            note=note or None,
+        )
+    )
+    await db.flush()
+
+
 # ------------------------------------------------------------------ retention
 
 
 async def retention_round(services: Any, now: datetime | None = None) -> tuple[int, int]:
     """Seal the traces whose link is older than :data:`LINK_TTL` and delete those past
-    ``traces.retention_days``. Returns (sealed, deleted)."""
+    ``traces.retention_days``, and the line reports of the same age. Returns (sealed, traces deleted)."""
     if services.live is None:
         return 0, 0
     days = int((await services.live.get())["traces.retention_days"])
@@ -481,6 +551,7 @@ async def retention_round(services: Any, now: datetime | None = None) -> tuple[i
         cutoff = now.date() - timedelta(days=days)
         removed = await db.execute(delete(ConversationTrace).where(ConversationTrace.started_on < cutoff))
         deleted = int(removed.rowcount or 0)  # type: ignore[attr-defined]
+        await db.execute(delete(LineReport).where(LineReport.reported_on < cutoff))
         if deleted:
             await audit.write(
                 db,

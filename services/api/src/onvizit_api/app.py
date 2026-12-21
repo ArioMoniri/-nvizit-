@@ -47,6 +47,7 @@ from onvizit_api.routes_admin import presentation_router as booth_presentation_r
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_admin_acceptance import router as admin_acceptance_router
 from onvizit_api.routes_admin_evals import router as admin_evals_router
+from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
@@ -345,6 +346,7 @@ def create_app(
         app.include_router(admin_runtime_router)
         app.include_router(admin_research_router)
         app.include_router(admin_traces_router)
+        app.include_router(admin_reports_router)
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
         app.include_router(admin_internal_router)
