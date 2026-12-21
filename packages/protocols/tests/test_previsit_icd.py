@@ -1,13 +1,12 @@
 """ICD-10 and ICD-11 suggestions in the row (docs/contracts/onprem-v1.md, sections 10.4 and 11): the
-block under ``_onvizit.icd_suggestions`` is checked before a write, and the page shows it in a section
-of its own, marked as suggestions, with the WHO citation the ICD-11 licence asks for.
+block under ``_onvizit.icd_suggestions`` is checked before a write. It stays in the JSON (and the admin
+panel's record view); the doctor's hover card (owner decision 115) does not show it.
 
 Made-up codes and titles of the synthetic table shape; no real table is read here."""
 
 from __future__ import annotations
 
 import copy
-import re
 from typing import Any
 
 from previsit_synthetic import HEADER, SHA, VISIT, Output, Page
@@ -63,57 +62,24 @@ def page_of(icd: dict[str, Any] | None) -> tuple[str, Output]:
     return previsit_html.render(content, run.map, HEADER, content_sha256=SHA), run
 
 
-def section(html: str) -> str:
-    found = re.findall(r'<section[^>]*data-block="icd".*?</section>', html, flags=re.S)
-    assert len(found) == 1
-    return found[0]
-
-
-def test_the_page_shows_the_suggestions_in_their_own_section_side_by_side() -> None:
-    html, _ = page_of(block(PAIRED, ONLY_TEN))
-    part = section(html)
-    assert "<h2>Tanı kodu önerileri (ICD-10 ve ICD-11)</h2>" in part
-    # Marked as a suggestion at the top and on every item: never a diagnosis.
-    assert 'data-icd="notice"' in part and "tanı değildir" in part.lower()
-    assert part.count("Öneri: hekim onayı gerekir") == 3
-    items = re.findall(r"<li data-icd-item.*?</li>", part, flags=re.S)
-    assert len(items) == 2
-    first, second = items
-    assert 'data-mapped="true"' in first and 'data-group="symptom"' in first
-    assert first.index('data-system="icd10"') < first.index('data-system="icd11"')
-    assert 'data-code="R07.4"' in first and 'data-code="MD30.Z"' in first
-    assert URI in first and "Sol" in first
-    assert "Göğüs ağrısı &lt;tanımlanmamış&gt;" in first and "<tanımlanmamış>" not in html
-    assert 'data-mapped="false"' in second and 'data-system="icd11"' not in second
-    assert "Hastanın bildirdiği hastalık" in second and "üst kategori" in second
-    assert "ICD-10 deneme" in part and "ICD-11 deneme" in part
-    # It comes after the form parts and the lists, before the footer.
-    assert html.index('data-block="icd"') > html.index("data-part=")
-    assert html.index('data-block="icd"') < html.index("<footer>")
-
-
-def test_icd11_content_carries_the_who_citation_and_the_licence_address() -> None:
-    part = section(page_of(block(PAIRED))[0])
-    assert 'data-icd="citation"' in part and WHO_CITATION in part and WHO_LICENCE_URL in part
-    # ICD-10 alone is not WHO ICD-11 content: no citation is owed.
-    assert "World Health Organization" not in section(page_of(block(ONLY_TEN))[0])
-
-
-def test_with_icd11_only_tables_the_page_shows_icd11_entries_only() -> None:
-    part = section(page_of(block(ONLY_ELEVEN, tables={"icd11": "ICD-11 deneme"}))[0])
-    assert 'data-system="icd10"' not in part and "ICD-10 deneme" not in part
-    assert 'data-system="icd11"' in part and URI in part and WHO_CITATION in part
-
-
-def test_no_section_when_icd_is_off_unavailable_or_has_nothing_to_suggest() -> None:
+def test_the_card_never_shows_the_suggestions_they_stay_in_the_json() -> None:
+    without, _ = page_of(None)
     for icd in (
-        None,
+        block(PAIRED, ONLY_TEN),
+        block(ONLY_ELEVEN, tables={"icd11": "ICD-11 deneme"}),
         {"status": "disabled", "kind": "suggestion", "items": []},
         {"status": "unavailable", "kind": "suggestion", "items": []},
         block(),
     ):
-        html, _ = page_of(icd)
-        assert 'data-block="icd"' not in html and "ICD" not in html
+        html, run = page_of(icd)
+        assert html == without  # the suggestions change nothing on the card
+        for gone in ("ICD", "data-icd", "data-system", "data-code", "R07.4", "MD30.Z", "Öneri: hekim"):
+            assert gone not in html, gone
+        assert WHO_CITATION not in html and WHO_LICENCE_URL not in html
+    content = copy.deepcopy(run.content)
+    content["_onvizit"]["icd_suggestions"] = block(PAIRED)
+    previsit_html.render(content, run.map, HEADER, content_sha256=SHA)
+    assert content["_onvizit"]["icd_suggestions"] == block(PAIRED)  # rendering leaves the JSON as it is
 
 
 def test_the_page_with_suggestions_loads_and_links_nothing() -> None:
@@ -121,12 +87,7 @@ def test_the_page_with_suggestions_loads_and_links_nothing() -> None:
     page = Page(html)
     assert {"a", "link", "script", "img", "iframe", "form"}.isdisjoint(page.tags)
     assert not {name for _, name, _ in page.attrs} & {"href", "src", "style", "action"}
-    assert "url(" not in html and "@import" not in html
-    # The only addresses on the page are WHO's, printed as text inside the suggestions section.
-    outside = html.replace(section(html), "")
-    assert "://" not in outside
-    for address in re.findall(r"https?://[^\s<)]+", html):
-        assert address.startswith(("http://id.who.int/", "https://icd.who.int/")), address
+    assert "url(" not in html and "@import" not in html and "://" not in html
 
 
 def test_the_same_content_gives_the_same_page() -> None:

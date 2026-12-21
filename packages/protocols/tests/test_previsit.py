@@ -114,9 +114,10 @@ def test_unanswered_questions_and_told_facts_are_listed_for_the_doctor() -> None
         {},
         content_sha256=SHA,
     )
-    assert f'<li data-item="fever">{pack.items["fever"].label_tr} (Sorulmadı)</li>' in page
-    assert "(Atlandı)</li>" in page and 'data-block="told"' in page
-    assert Page(page).header == dict.fromkeys(HEADER, "—")
+    # The lists stay in the JSON (above); the doctor's hover card does not carry them (decision 115).
+    assert not {"unanswered", "told", "owed"} & set(Page(page).order)
+    assert "(Sorulmadı)" not in page and "(Atlandı)" not in page
+    assert Page(page).header == dict.fromkeys(previsit_html.HEADER, "—")
 
 
 def test_build_inputs_reads_how_an_answer_was_confirmed_and_the_patients_words_for_other() -> None:
@@ -285,10 +286,11 @@ def test_the_page_refuses_a_content_built_with_another_map() -> None:
         previsit_html.render(out.content, maps().select("gogus_hastaliklari"), HEADER, content_sha256=SHA)
 
 
-def test_the_page_says_how_the_text_was_made_and_whether_the_story_was_approved() -> None:
+def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turkish() -> None:
     out = run()
-    plain = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
-    assert "Hasta kendi öyküsünü onaylamadı." in plain and "Yakınma ve öykü metni" not in plain
+    plain = Page(previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA))
+    assert plain.footer == f"Yazılma zamanı: {WRITTEN.isoformat()}"
+    assert plain.order[-1] == "footer"
     content = previsit.content(
         out.build,
         pack=out.pack,
@@ -299,20 +301,21 @@ def test_the_page_says_how_the_text_was_made_and_whether_the_story_was_approved(
         story_sha256="c" * 64,
     )
     page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
-    assert "Yakınma ve öykü metni: şablon." in page and "Hasta kendi öyküsünü onayladı." in page
-    assert '<p data-language="ar">Görüşme dili: Arapça.' in page
-    assert "Soru seti: genel. Form haritası: muayene-draft-1." in page
+    assert '<span data-language="ar">. Görüşme dili: Arapça.' in page
+    # How the text was made and the story's approval stay in the JSON, off the hover card.
+    assert (
+        content["_onvizit"]["note"]["mode"] == "template"
+        and content["_onvizit"]["approval"]["story_approved"]
+    )
+    assert "Yakınma ve öykü metni" not in page and "öyküsünü onay" not in page and "Soru seti" not in page
 
 
-def test_the_page_survives_a_story_line_without_a_heading_and_a_bare_content() -> None:
+def test_the_card_survives_a_bare_content_and_red_sources_without_labels() -> None:
     out = run()
-    content = copy.deepcopy(out.content)
-    content["frmnewcomplaint"]["9900_TC"] = "Başlıksız <satır>\nAlerjiler: yok."
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
-    assert '<p data-heading="" dir="auto">Başlıksız &lt;satır&gt;</p>' in page
-    assert '<p data-heading="Alerjiler" dir="auto"><strong>Alerjiler:</strong> yok.</p>' in page
     bare = {"form_map_version": out.map.version, "frmnewcomplaint": "x", "_onvizit": []}
     assert "<main></main>" in previsit_html.render(bare, out.map, {}, content_sha256=SHA)
+    broken = {"form_map_version": out.map.version, "_onvizit": {"important": "x", "patient_questions": 3}}
+    assert "<main></main>" in previsit_html.render(broken, out.map, {}, content_sha256=SHA)
     red = copy.deepcopy(out.content)
     red["_onvizit"]["red"] = {
         "value": True,
@@ -321,6 +324,60 @@ def test_the_page_survives_a_story_line_without_a_heading_and_a_bare_content() -
     }
     banner = previsit_html.render(red, out.map, HEADER, content_sha256=SHA)
     assert '<li data-rule="r_x">r_x</li><li data-rule="fever">fever</li>' in banner
+    assert banner.index('<body><section class="red" data-red="true">') < banner.index("<header>")
+
+
+def _source(n: int) -> dict[str, str]:
+    return {"kind": "rule", "rule_id": f"r_{n}", "at": RULE["at"], "label_tr": f"Bulgu {n}"}
+
+
+def _entry(kind: str, n: int) -> dict[str, str]:
+    return {"kind": kind, "item_id": f"{kind}_{n}", "label_tr": f"Madde {n}", "value_tr": f"değer {n} <b>"}
+
+
+def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_left() -> None:
+    """Owner decision 115: a hover window, no scrolling for a typical visit. A long list shows its first
+    entries and "+N daha"; what is left out stays in the JSON."""
+    out = run()
+    content = copy.deepcopy(out.content)
+    extras = content["_onvizit"]
+    extras["red"] = {"value": True, "at": RULE["at"], "sources": [_source(n) for n in range(7)]}
+    extras["important"] = [_entry("allergy", n) for n in range(5)] + [_entry("blood_thinner", 0)]
+    extras["patient_questions"] = [
+        {"source": "side", "text": f"Soru {n}?", "at": RULE["at"]} for n in range(4)
+    ]
+    page = Page(previsit_html.render(content, out.map, HEADER, content_sha256=SHA))
+    assert page.order == ["red", "header", "important", "patient_questions", "footer"]
+    assert page.red == [(f"r_{n}", f"Bulgu {n}") for n in range(previsit_html.RED_SHOWN)]
+    assert page.more == {
+        "red": 7 - previsit_html.RED_SHOWN,
+        "allergy": 5 - previsit_html.IMPORTANT_SHOWN,
+        "patient_questions": 4 - previsit_html.QUESTIONS_SHOWN,
+    }
+    # Each kind keeps its own row: a long allergy list never hides the blood thinner.
+    assert list(page.important) == ["blood_thinner", "allergy"]
+    assert page.important["blood_thinner"] == [("blood_thinner_0", "Madde 0", "değer 0 <b>")]
+    assert [item for item, _, _ in page.important["allergy"]] == [
+        f"allergy_{n}" for n in range(previsit_html.IMPORTANT_SHOWN)
+    ]
+    assert page.questions == [("side", f"Soru {n}?") for n in range(previsit_html.QUESTIONS_SHOWN)]
+    text = "".join(page.text)
+    assert "+3 daha" in text and "+2 daha" in text and "+1 daha" in text
+    # A list that fits shows no "+N daha".
+    extras["red"]["sources"] = extras["red"]["sources"][: previsit_html.RED_SHOWN]
+    extras["important"] = extras["important"][-1:]
+    extras["patient_questions"] = extras["patient_questions"][:1]
+    page = Page(previsit_html.render(content, out.map, HEADER, content_sha256=SHA))
+    assert page.more == {} and "daha" not in "".join(page.text)
+
+
+def test_the_card_without_red_or_questions_shows_neither() -> None:
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA))
+    assert out.content["_onvizit"]["red"]["value"] is False
+    assert page.red == [] and page.questions == [] and "red" not in page.order
+    assert page.order[0] == "header" and "patient_questions" not in page.order
+    assert page.header == {key: HEADER[key] for key in previsit_html.HEADER}
 
 
 # ---------------------------------------------------------------- the schema
@@ -397,9 +454,9 @@ QUESTIONS = [
 ]
 
 
-def test_the_patients_questions_open_the_record_and_the_page() -> None:
-    """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block and of the page, right
-    after the red banner and before the important items; omitted when there are none."""
+def test_the_patients_questions_open_the_record_and_follow_the_important_items_on_the_card() -> None:
+    """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block; on the hover card
+    (decision 115) after the red alert and the important items; omitted when there are none."""
     out = run()
     assert "patient_questions" not in out.content["_onvizit"]
     page = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
@@ -413,11 +470,9 @@ def test_the_patients_questions_open_the_record_and_the_page() -> None:
     assert list(Draft202012Validator(schema).iter_errors(content["_onvizit"]["patient_questions"])) == []
     page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
     block = page.index('data-block="patient_questions"')
-    assert (
-        page.index("<main>")
-        < block
-        < (page.index('data-block="important"') if 'data-block="important"' in page else len(page))
-    )
+    assert page.index("<main>") < block < page.index("</main>")
+    if 'data-block="important"' in page:
+        assert page.index('data-block="important"') < block
     assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
-    assert "Ameliyat gerekir mi?<br>İlacımı bırakmalı mıyım?" in page
-    assert '<li data-source="closing">' in page and '<li data-source="side">' in page
+    assert "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?" in page  # shown on two lines (pre-line)
+    assert '<li data-source="closing" dir="auto">' in page and '<li data-source="side" dir="auto">' in page

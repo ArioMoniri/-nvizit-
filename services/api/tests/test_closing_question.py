@@ -74,7 +74,11 @@ async def test_the_questions_open_the_record_and_the_page(pod_factory) -> None:
     ]
     html = got["html"]
     assert "Hastanın doktora soruları" in html
-    assert html.index('data-block="patient_questions"') < html.index("<main>") + 40
+    # On the hover card (owner decision 115): after the important items, the last block before the footer.
+    block = html.index('data-block="patient_questions"')
+    assert html.index("<main>") < block < html.index("</main>") < html.index("<footer>")
+    assert 'data-block="important"' not in html or html.index('data-block="important"') < block
+    assert '<li data-source="closing" dir="auto">Ameliyat gerekir mi? İlacımı bırakmalı mıyım?</li>' in html
     assert got["red"] is False
     # Never an answer: no answer_recorded for it, the words only in the vault.
     events = await pod.fetch("SELECT type, payload FROM events WHERE session_id = $1", sid)

@@ -8,8 +8,8 @@ person, no real data.
 | File | What it is |
 | --- | --- |
 | `onvizit-sample-kadin-dogum.json` | `content_json` of the pre-visit row: what the EHR filler reads |
-| `onvizit-sample-kadin-dogum.html` | The doctor's page, rendered from that JSON (carries its sha256) |
-| `onvizit-sample-kadin-dogum.png` | Screenshot of the page |
+| `onvizit-sample-kadin-dogum.html` | `previsit_record.html`: the doctor's hover card in the agenda, rendered from that JSON (carries its sha256) |
+| `onvizit-sample-kadin-dogum.png` | Screenshot of the card at hover size (400 px wide, 2x) |
 | `onvizit-sample-kadin-dogum.story.txt` | The patient's own story as read back and approved at the booth |
 
 Rebuild (from a checkout of main, after `uv sync --all-packages`):
@@ -26,7 +26,7 @@ ExaminationNoteForm         Muayene: pain yes/score/frequency/sites/qualities, d
 other                       Form dışı: momBlood, dadBlood (coded)
 diagnosisPopup_TaniEkle     ICD version and the form's diagnosis rows (the doctor adds them)
 _onvizit                    Önvizit's own block, never written into the EHR form:
-  patient_questions         "Hastanın doktora soruları" (side questions + closing answer), first on the page
+  patient_questions         "Hastanın doktora soruları" (side questions + closing answer), first in the block
   red                       {value, at, sources[{rule_id, label_tr}]}: mirrors the row's red column
   icd_suggestions           ICD-10 + ICD-11 suggestions (status, tables, council, items): never a diagnosis
   unfilled_required         required form fields the doctor completes
@@ -39,6 +39,7 @@ _onvizit                    Önvizit's own block, never written into the EHR for
   used_previous_context, written_at, pack{department, hash}, language, important[], filler{}, note{mode}
 ```
 
-The page shows: red banner, identity, patient questions, Önemli, the form parts, the owed / told /
-unanswered lists, ICD suggestions, the story and the footer. `followups` and `side_replies` are in the
-JSON only.
+The card (owner decision 115) shows only: the red alert, one identity line (name, age, sex, appointment
+time), the important items (one row per kind, the first three of each and "+N daha"), "Hastanın doktora
+soruları" and the time it was written. Everything else (form parts, owed / told / unanswered lists, ICD
+suggestions, story, `followups`, `side_replies`) is in the JSON and in the admin panel's record view.

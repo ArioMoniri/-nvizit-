@@ -288,7 +288,8 @@ def test_the_department_map_is_used_for_its_department() -> None:
     out, field_map = made("gogus_hastaliklari", answers={"sputum": "coloured", "wheeze": "yes"})
     assert out.content["form_map_version"] == field_map.version == "muayene-gogus-ornek-1"
     assert out.content["ornekGogusFormu"]["ornek_balgam"] == "Sarı ya da yeşil"
-    assert 'data-part="ornekGogusFormu"' in out.html
+    # The department's own part is in the JSON; the hover card (owner decision 115) leaves it there.
+    assert "ornekGogusFormu" in out.content and "data-part" not in out.html
 
 
 # ---------------------------------------------------------------- the write (PostgreSQL)

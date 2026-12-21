@@ -106,7 +106,7 @@ If the new form is a new extract (another file, other names), add its fingerprin
 6. **Add the department to the tests.** `packages/protocols/tests/test_previsit_departments.py` runs every
    department pack through the whole chain with the maps of the test fixtures. When the first signed maps are in
    `content/forms/`, point `previsit_synthetic.maps()` at that directory so the same invariants hold for them:
-   the content validates, the page shows exactly the facts of the JSON, never-fill fields are empty, no answer
+   the content validates, the page shows the JSON's red alert and important items, never-fill fields are empty, no answer
    is lost, red comes only from the signed rules.
 
 ## What the owner's service sees

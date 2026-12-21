@@ -378,7 +378,8 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         "story_sha256": story["story_sha256"],
     }
 
-    # ICD: both systems, from the synthetic tables, as suggestions, in the JSON and on the page.
+    # ICD: both systems, from the synthetic tables, as suggestions, in the JSON (the hover card leaves
+    # them there, owner decision 115).
     icd = extras["icd_suggestions"]
     assert (icd["status"], icd["kind"]) == ("ok", "suggestion")
     assert set(icd["tables"]) == {"icd10", "icd11"}
@@ -386,9 +387,8 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
     assert item["mapped"] is True and item["icd10"]["code"] == "R07.4"
     assert item["icd11"]["uri"].startswith("http://id.who.int/icd/") and item["icd11"]["title"]
     html = row["html"]
-    assert 'data-block="icd"' in html and "Öneri: hekim onayı gerekir" in html and WHO_CITATION in html
-    assert f'data-code="{item["icd10"]["code"]}"' in html and f'data-code="{item["icd11"]["code"]}"' in html
-    assert item["icd11"]["uri"] in html
+    assert 'data-block="icd"' not in html and "data-code" not in html and WHO_CITATION not in html
+    assert item["icd11"]["uri"] not in html and "://" not in html
     assert ('data-red="true"' in html) is red
     # The page is of this content, shows who the patient is and never the TC.
     assert previsit_output.page_content_sha256(html) == sha256_hex(canonical_json(content))
@@ -397,7 +397,7 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         and one.person.tc not in html
         and one.person.tc not in row["content_json"]
     )
-    assert f'<div data-header="age"><dt>Yaş</dt><dd>{age}</dd>' in html
+    assert f'<span data-header="age">{age}</span> yaş' in html
 
     # The history: every revision whole, the head equal to the last one.
     revisions = await pod.revisions(one.person.tc)
@@ -433,8 +433,7 @@ async def test_icd11_only_tables_give_icd11_entries_only(pod_factory) -> None:
     icd = content_of(row)["_onvizit"]["icd_suggestions"]
     assert set(icd["tables"]) == {"icd11"}
     assert [(i["icd10"], i["mapped"]) for i in icd["items"]] == [(None, False)]
-    assert 'data-system="icd11"' in row["html"] and 'data-system="icd10"' not in row["html"]
-    assert WHO_CITATION in row["html"]
+    assert "data-system" not in row["html"] and WHO_CITATION not in row["html"]  # JSON only (decision 115)
 
 
 @pytest.mark.parametrize("mode", ["switched_off", "off", "bad", "no_ai_consent"])
@@ -644,7 +643,8 @@ async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> Non
     assert row["patient_story_approved_at"] is not None
     approval = content_of(row)["_onvizit"]["approval"]
     assert approval["story_approved"] is True and approval["story_sha256"] == now["story_sha256"]
-    assert "Hasta kendi öyküsünü onayladı." in row["html"]
+    # The page is rendered again from the approved content (the approval itself stays in the JSON).
+    assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
     assert (await pod.story(sid)).json()["decision"] == "approved"
     # The decision event holds the hash and the decision, nothing of the text.
     decided = await pod.fetch(
@@ -666,7 +666,8 @@ async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> 
     assert row["status"] == "filled" and row["patient_story_approved_at"] is None
     assert row["patient_story"] == story["text"]
     assert content_of(row)["_onvizit"]["approval"]["story_approved"] is False
-    assert "Hasta kendi öyküsünü onaylamadı." in row["html"]
+    # The page is rendered again from the content of the decision (which stays in the JSON).
+    assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
 
 
 async def test_a_session_that_ends_before_its_questions_frees_the_row(pod_factory) -> None:

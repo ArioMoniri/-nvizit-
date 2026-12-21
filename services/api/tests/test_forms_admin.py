@@ -216,11 +216,13 @@ async def test_an_interview_writes_the_row_as_the_departments_form_takes_it(pod_
     errors = sorted(e.message for e in _validator(form_schema.content_schema(field_map)).iter_errors(content))
     assert errors == []
 
+    # The doctor's hover card (owner decision 115): red alert, identity, important items; the form's
+    # parts and the ICD suggestions stay in the JSON above.
     html = row["html"]
     assert html.index('data-red="true"') < html.index("<header>") < html.index('data-block="important"')
-    assert html.index('data-block="important"') < html.index('data-part="frmnewcomplaint"')
-    assert html.index('data-block="icd"') < html.index('data-block="story"')
-    assert icd_import.WHO_CITATION in html and one.person.tc not in html
+    assert f'data-item="{RED_ITEM}"' in html and html.index('data-block="important"') < html.index("<footer>")
+    assert "data-part" not in html and 'data-block="icd"' not in html and 'data-block="story"' not in html
+    assert icd_import.WHO_CITATION not in html and one.person.tc not in html
     assert not [m for m in SOURCE_MARKERS if m in row["content_json"] + html]
 
 

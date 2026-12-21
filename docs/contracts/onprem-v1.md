@@ -1720,19 +1720,22 @@ Nothing else in the row, the interview or the patient's screen changes.
 ### 10.4 The page (`html`)
 
 The page is made by `onvizit_protocols.previsit_html.render(content, field_map, header, content_sha256)` and by
-nothing else. Its structure is fixed, so it can be read back and compared with the JSON:
+nothing else. The doctor sees it as a small hover window in the hospital's agenda (owner decision 115): a brief
+card about 360 to 420 px wide that a typical visit fills without scrolling. Everything it leaves out (the form's
+parts, the owed / told / unanswered lists, the ICD suggestions, the story) stays in `content_json`, which does not
+change, and in the admin panel's record view (JSON, story and ICD tabs). Its structure is fixed, so it can be read
+back and compared with the JSON:
 
 | Rule | Detail |
 | --- | --- |
 | Document | Starts with `<!DOCTYPE html>`, then `<html lang="tr" dir="ltr">`. One `head`, one `body`, one `style`. |
-| Elements | Only `html head meta title style body header main section footer h1 h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`. |
-| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. Nothing on the page is loaded or followed: the only addresses are WHO's (the URI of an ICD-11 code, the citation, the licence), printed as text inside the suggestions section. |
+| Elements | Only `html head meta title style body header main section footer h2 dl div dt dd p strong ul li span`. No `script`, no `link`, no `img`, no `a`, no `form`, no `iframe`, no `br`. |
+| Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` and no `@import`. Nothing on the page is loaded or followed, and it carries no address. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
-| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` with one `<li data-rule="…">` per source. Then `<header>` with the six identity lines (`data-header="name"`, `age`, `sex`, `department`, `doctor`, `appointment_time`; a missing one shows a dash). Then `data-block="important"` (`_onvizit.important`) when it has items. Then one `<section data-part="…">` per form part that has a filled field other than the story, parts and fields in the field map's order (the general parts, then the department's). Then the lists: `data-block="owed"` (`_onvizit.unfilled_required`, one `<li data-owed="…">` each), `data-block="told"`, `data-block="unanswered"`. Then, when there is a suggestion to show, `data-block="icd"`. Then the story field in `data-block="story"`. Then `<footer>`. The look is the booth's (neutral page, white cards); red or not red is the only mark: no colour code, no level. |
-| Suggestions | `<section class="icd" data-block="icd">`, titled "Tanı kodu önerileri (ICD-10 ve ICD-11)", only when `_onvizit.icd_suggestions.status` is `ok` and it has items. First a notice (`data-icd="notice"`): suggestions, not a diagnosis, made from what the patient confirmed in this interview, not shown to the patient. Then one `<li data-icd-item="n" data-mapped="true|false" data-group="…">` per item, in the JSON's order: the ICD-10 code and title (`<span data-system="icd10" data-code="…">`) beside the ICD-11 code, title and WHO URI (`data-system="icd11"`) when the item pairs them, else the one code; under them the group, "üst kategori" for a category, the side when given, and "Öneri: hekim onayı gerekir". Then the editions of the tables (`data-icd="tables"`). When an ICD-11 code is shown, the WHO citation and the licence address (`data-icd="citation"`). |
-| Fields | A filled field is `<div data-field="<field id>"><dt>label</dt><dd>value</dd></div>`, once. An empty field does not appear. A single choice is `<span data-value="<option value>">option label</span>`; a multi choice is one `<li data-value="…">` per value, in the JSON's order; `9900_TC` is one `<p data-heading="…">` per line. |
+| Order | When the row is red, the first element of `body` is `<section class="red" data-red="true">` ("KIRMIZI BULGU") with one `<li data-rule="…">` per source (its `label_tr`, else its rule or item id). Then `<header>`: one line, `<span data-header="…">` for `name`, `age`, `sex` and `appointment_time` (a missing one shows a dash; `department` and `doctor` are not shown). Then `<main>`: `data-block="important"` ("Önemli", `_onvizit.important`) when it has items, one `<div data-kind="…">` per kind in `previsit.IMPORTANT_KINDS` order, one `<p data-item="…">` (label and value) per item; then `data-block="patient_questions"` ("Hastanın doktora soruları", `_onvizit.patient_questions`) when there are any, one `<li data-source="side|closing">` each, the patient's words with their line breaks (CSS `pre-line`). Then a one-line `<footer>`: "Yazılma zamanı:" and `_onvizit.written_at`. The look is the booth's (its ink, accent and red); red or not red is the only mark: no colour code, no level. |
+| Long lists | The red sources show the first `RED_SHOWN` (4), each kind of important item its first `IMPORTANT_SHOWN` (3), the questions their first `QUESTIONS_SHOWN` (3); the rest is one line `<… class="more" data-more="N">+N daha</…>`. The entries left out are in the JSON. |
 | Text | Every text from a patient or from the appointment service is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
-| Not shown | The TC, the row id, the session id, the diagnosis block (empty, or the suggestions already shown in `data-block="icd"`), never-fill fields (always empty), `_onvizit.filler`, the council's tally. |
+| Not shown | The TC, the row id, the session id, the form's parts and fields, the story, the owed / told / unanswered lists, the ICD suggestions, `followups`, `side_replies`, the note mode, the story approval, `_onvizit.filler`, the council's tally. |
 
 The page prints without any network access.
 
@@ -1900,7 +1903,7 @@ doctor's, so a suggestion is never placed there.
 - `status`: `ok`; `unavailable` (fewer than half the seats answered, or the tables are missing); `disabled`
   (`icd.enabled` is false). For the last two `items` is empty and `tables` and `council` may be absent. There is
   no template fallback: no suggestion is the safe default.
-- `kind` is always `suggestion`. The page marks every item "Öneri: hekim onayı gerekir".
+- `kind` is always `suggestion`. The suggestions are in the JSON only: the doctor's hover card (section 10.4) does not show them; the admin panel's record view shows them in its ICD tab.
 - `tables`: the edition of each code system the active tables hold. `icd11` is always there; `icd10` is
   absent until an ICD-10 list has been imported (section 11.1), and every item then carries an ICD-11 code
   only, with `mapped: false`.

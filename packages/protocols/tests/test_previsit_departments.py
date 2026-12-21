@@ -6,6 +6,7 @@ negative. The invariants below are what the pre-visit row promises the doctor an
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from functools import cache
@@ -15,7 +16,7 @@ from typing import Any
 import pytest
 from previsit_synthetic import DEPARTMENTS, HEADER, HOSTILE, SHA, VISIT, Output, Page, maps, packs
 
-from onvizit_protocols import form_maps, form_schema, previsit, triage
+from onvizit_protocols import form_maps, form_schema, previsit, previsit_html, triage
 from onvizit_protocols.story import NOTE_HEADINGS, sheet_lines
 
 REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "docs" / "contracts").is_dir())
@@ -23,12 +24,12 @@ SCHEMAS = REPO_ROOT / "docs" / "contracts" / "schemas"
 CASES = [(department, kind) for department in DEPARTMENTS for kind in ("pos", "neg")]
 ALLOWED_TAGS = {
     "html", "head", "meta", "title", "style", "body", "header", "main", "section", "footer",
-    "h1", "h2", "dl", "div", "dt", "dd", "p", "strong", "ul", "li", "span",
+    "h2", "dl", "div", "dt", "dd", "p", "strong", "ul", "li", "span",
 }  # fmt: skip
 ALLOWED_ATTRS = {
     "lang", "dir", "charset", "name", "content", "class",
-    "data-red", "data-rule", "data-part", "data-field", "data-value", "data-heading",
-    "data-header", "data-block", "data-owed", "data-item", "data-language",
+    "data-red", "data-rule", "data-header", "data-block", "data-kind", "data-item", "data-source",
+    "data-more", "data-language",
 }  # fmt: skip
 HEADINGS = list(dict.fromkeys(NOTE_HEADINGS.values()))
 
@@ -152,12 +153,15 @@ def test_red_comes_from_the_signed_rules_and_nothing_else(department: str, kind:
 @pytest.mark.parametrize(("department", "kind"), CASES)
 def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> None:
     run = output(department, kind)
-    page = Page(run.html)
-    assert run.html.startswith('<!DOCTYPE html>\n<html lang="tr" dir="ltr">')
+    content = copy.deepcopy(run.content)
+    content["_onvizit"]["patient_questions"] = [{"source": "closing", "text": HOSTILE, "at": "x"}]
+    html = previsit_html.render(content, run.map, HEADER, content_sha256=SHA)
+    page = Page(html)
+    assert html.startswith('<!DOCTYPE html>\n<html lang="tr" dir="ltr">')
     assert set(page.tags) <= ALLOWED_TAGS, set(page.tags) - ALLOWED_TAGS
     assert {name for _, name, _ in page.attrs} <= ALLOWED_ATTRS
     assert page.tags.count("html") == page.tags.count("body") == page.tags.count("style") == 1
-    lowered = run.html.lower()
+    lowered = html.lower()
     for forbidden in (
         "<script",
         "javascript:",
@@ -170,15 +174,16 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
         " on",
     ):
         if forbidden == " on":
-            assert not re.search(r"\son[a-z]+\s*=", run.html.split("<body>")[0])
+            assert not re.search(r"\son[a-z]+\s*=", html.split("<body>")[0])
             assert not any(name.startswith("on") for _, name, _ in page.attrs)
         elif forbidden in ("<script", "javascript:"):
             assert forbidden not in lowered.replace("&lt;script", "")
         else:
             assert forbidden not in lowered, forbidden
-    if kind == "pos":
-        assert "&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt; &amp; &lt;b&gt;kalın&lt;/b&gt;" in run.html
-        assert "<script>" not in run.html and "<b>" not in run.html
+    # The patient's words and the appointment service's name, escaped wherever they come from.
+    assert "&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt; &amp; &lt;b&gt;kalın&lt;/b&gt;" in html
+    assert "Deneme Hasta-001 &lt;b&gt;" in html and "<script>" not in html and "<b>" not in html
+    assert page.questions == [("closing", HOSTILE)]
     assert page.metas == {
         "onvizit-content-sha256": SHA,
         "onvizit-form-map": run.map.version,
@@ -186,33 +191,34 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
 
 
 @pytest.mark.parametrize(("department", "kind"), CASES)
-def test_the_page_shows_exactly_the_facts_of_the_json_in_the_forms_order(department: str, kind: str) -> None:
+def test_the_card_shows_the_red_alert_and_the_important_items_of_the_json(department: str, kind: str) -> None:
+    """Owner decision 115: the hover card shows the red alert, one identity line and the important items,
+    each the JSON's own, the first few of a list and "+N daha" for the rest; the form stays in the JSON."""
     run = output(department, kind)
     page = Page(run.html)
-    filled = {
-        field.id: run.content[part.id][field.id]
-        for part in run.map.parts
-        for field in part.fields
-        if run.content[part.id][field.id]
-    }
-    assert page.fields == filled
-    # The form's order, with the story field last (decision 89).
-    story = next(f.id for f in run.map.fields() if f.source is not None and f.source.rule == "story")
-    order = [f.id for f in run.map.fields() if f.id in filled and f.id != story]
-    assert list(page.fields) == order + ([story] if story in filled else [])
-    by_id = {field.id: field for field in run.map.fields()}
-    assert page.labels == {field_id: by_id[field_id].label for field_id in filled}
-    for (field_id, value), shown in page.shown.items():
-        assert shown == {o.value: o.label for o in by_id[field_id].options}[value]
-    assert page.parts == [
-        p.id for p in run.map.parts if any(run.content[p.id][f.id] for f in p.fields if f.id != story)
+    extras = run.content["_onvizit"]
+    red = extras["red"]
+    assert page.order == (["red"] if red["value"] else []) + ["header"] + (
+        ["important"] if extras["important"] else []
+    ) + ["footer"]
+    sources = red["sources"] if red["value"] else []
+    shown = sources[: previsit_html.RED_SHOWN]
+    assert page.red == [
+        (s.get("rule_id") or s.get("item_id"), s.get("label_tr") or s["rule_id"]) for s in shown
     ]
-    assert page.order[-1] == "block" and 'data-block="story"' in run.html
-    assert page.owed == run.content["_onvizit"]["unfilled_required"]
-    assert page.header == HEADER
-    red = run.content["_onvizit"]["red"]["value"]
-    assert page.order[: 2 if red else 1] == (["red", "header"] if red else ["header"])
-    assert ("red" in page.order) is red
+    assert page.more.get("red", 0) == len(sources) - len(shown)
+    for kind_, found in page.important.items():
+        entries = [e for e in extras["important"] if e["kind"] == kind_]
+        assert found == [
+            (e["item_id"], e["label_tr"], e["value_tr"]) for e in entries[: previsit_html.IMPORTANT_SHOWN]
+        ]
+        assert page.more.get(kind_, 0) == len(entries) - len(found)
+    assert list(page.important) == list(dict.fromkeys(e["kind"] for e in extras["important"]))
+    if kind == "pos":
+        assert "red_flag" in page.important and red["value"]
+    assert page.header == {key: HEADER[key] for key in previsit_html.HEADER}
+    assert "data-field" not in run.html and "data-part" not in run.html  # the form stays in the JSON
+    assert run.content["frmnewcomplaint"]["9900_TC"] not in run.html
     text = " ".join(page.text)
     assert not re.search(r"(?<![0-9])[1-9][0-9]{10}(?![0-9])", text)  # nothing shaped like a TC number
 
