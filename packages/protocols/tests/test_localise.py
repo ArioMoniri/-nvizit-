@@ -217,8 +217,9 @@ def test_an_ambiguous_site_is_never_settled_silently():
     reading = site_facts_from_text("arkam ağrıyor", specs("ortopedi"))
     assert "pain_location" not in filled(reading) and reading.pending == ("pain",)
     assert ("pain", "back", "back_vague") in reading.unsettled
-    midem = site_facts_from_text("midem ağrıyor", specs("dahiliye"))
-    assert "pain_sites" not in filled(midem) and midem.unsettled[0][1] == "epigastrium"
+    # Sign-off revision 24 W6: "midem" is the abdomen (test_signoff_r24); "kursağım" is still asked.
+    crop = site_facts_from_text("kursağım ağrıyor", specs("dahiliye"))
+    assert "pain_sites" not in filled(crop) and crop.unsettled[0][1] == "epigastrium"
 
 
 def test_boğrum_keeps_the_chest_and_is_asked_once():

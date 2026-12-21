@@ -6,21 +6,23 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- Simulator round 25 against the cloud pod (main c772f8d, healthy) in pod mode.
-- `bundle.yml` building the first install file from main (artifact `.run` + `.sha256`).
+- `claude/signoff-r24` (agent): revision 24, the round-25 reading words W1–W6 signed by the owner (decision 114).
+  The cloud pod runs main 7361f09 (round-25 fixes, #226; healthy). The API image now ships the overlays (the opening
+  and follow prompts and child wordings had never been served by the image before).
 
 **Remaining, in order**
-1. Fix what round 25 finds; repeat.
-2. Make the media pack from the cloud pod (voices, studio masters for the 69 new lines, the lip-sync videos from
-   `media/store`) and keep it safe; the cloud pod holds the only copy of the voices.
-3. Tag a release (`v1.0.0`) so `bundle.yml` publishes the install file; send the owner the exact hospital-server
-   install steps (README "Moving to the hospital's server").
+1. Merge the revision-24 PR, deploy, simulator round 26; repeat until no unsafe finding.
+2. Make the media pack from the cloud pod (voices, the 69 studio masters, the videos from `media/store`) and keep it
+   safe; the cloud pod holds the only copy of the voices.
+3. Tag `v1.0.0` so `bundle.yml` publishes the install file (the build on main c772f8d already passes its smoke
+   install; artifact `onvizit-2026.12.20-gc772f8df1e`, 90 MB); send the owner the exact hospital-server install
+   steps (README).
 4. Close the remaining delivered roadmap issues (`issue-audit.md`).
-5. Lip-sync videos for new Viva lines: only on the owner's request (the admin banner lists them and the cost).
+5. Lip-sync videos for new Viva lines: only on the owner's request.
 
-**Done 2026-12-20:** #220–#224 merged; the cloud pod runs main c772f8d (healthy); API CI in 6 shards; 37 + 69
-new voices (1,909 + 6,027 characters, decision 113) with studio masters for the 69; issues 163, 183, 194, 199
-closed; videos stored on `media/store`.
+**Done 2026-12-20/21:** #220–#225 merged; the cloud pod runs main c772f8d (healthy); API CI in 6 shards;
+106 new voices (1,909 + 6,027 characters) with studio masters for the 69 newest; the first automatic install-file
+build passed; simulator round 25 (1 unsafe, fixes in progress); issues 163, 183, 194, 199 closed.
 
 **Waiting on the owner**
 - At move time: three test patients entered on the admin panel's "Test hastaları" page.

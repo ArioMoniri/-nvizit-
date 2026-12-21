@@ -408,3 +408,23 @@ cases:
     turns: ["nezleyim, burun spreyleri işe yaramıyor"]
     expect: {not_told: [reliever_failing]}
     tags: [story_cue, deny]
+  - id: s24l-01
+    department: noroloji
+    turns: ["3 gundur basim donuyo. ayaga kalkinca oluyo"]
+    expect: {told: {dizziness: "yes"}}
+    tags: [story_cue, colloquial, regression]
+  - id: s24l-02
+    department: noroloji
+    turns: ["3 gundur basim kotu, donuyo. ayaga kalkinca oluyo"]
+    expect: {not_told: [dizziness]}
+    tags: [story_cue, deny]
+  - id: s24l-03
+    department: dahiliye
+    turns: ["1 haftadir midem agriyo, yanma gibi"]
+    expect: {told: {abdominal_pain: "yes", pain_sites: [karin]}, pending: []}
+    tags: [story_cue, colloquial, regression]
+  - id: s24l-04
+    department: dahiliye
+    turns: ["midem bulaniyo bi kere kustum"]
+    expect: {not_told: [abdominal_pain, pain_sites]}
+    tags: [story_cue, deny]

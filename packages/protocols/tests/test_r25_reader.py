@@ -16,7 +16,6 @@ from __future__ import annotations
 import pytest
 from test_r9_reader import term
 
-from onvizit_protocols import item_vocab
 from onvizit_protocols.medicines import load_lexicons
 from onvizit_protocols.understand import PREMISE_DENIED, understand
 
@@ -49,7 +48,7 @@ def test_u1_both_parts_denied_is_a_checked_no(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "çişi normal, ağzı da ıslak",  # "ıslak" is a word for sign-off: never a yes, a no only once signed
+        "çişi normal, ağzı da ıslak",  # "ıslak" (revision 24 W5) denies the dry mouth: a no, never a yes
         "az yapmıyor",
         "çocuğum her zamanki gibi",
         "çişi az mı acaba?",
@@ -115,10 +114,8 @@ def test_d2_a_plain_denial_is_still_a_no(text: str) -> None:
     assert [v for v, _ in read(INJURY, text)] == ["no"], text
 
 
-def test_d2_the_injury_verbs_read_as_an_injury_only_once_signed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_d2_the_injury_verbs_read_as_an_injury_signed_in_revision_24() -> None:
     text = "yok düşmedim ki, sadece ayağım burkuldu. kafamı vurmadım"
-    assert read(INJURY, text) == []
-    monkeypatch.setattr(item_vocab, "R25_WORDS_SIGNED", True)
     assert read(INJURY, text) == [("yes", N)]
 
 

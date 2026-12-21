@@ -7572,9 +7572,29 @@ def _part_hits(part: dict[str, bool], clause: Sequence[str]) -> set[str]:
     return {stem for stem in part if any(w.startswith(stem) for w in clause)}
 
 
+def _opposite_said(part: dict[str, bool], clause: Sequence[str]) -> bool | None:
+    """Revision 24 W5: the clause names a signed opposite of the part's own word with its subject ("ağzı
+    da ıslak" to "ağzı çok kuru"): True when said, False when said and negated ("ağzı ıslak değil"),
+    None when not said."""
+    for stem, (subject, opposite) in item_vocab.R25_PART_OPPOSITES.items():
+        if (
+            stem in part
+            and any(w.startswith(subject) for w in clause)
+            and any(w.startswith(opposite) for w in clause)
+        ):
+            return not any(
+                w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
+            )
+    return None
+
+
 def _clause_denies(part: dict[str, bool], clause: Sequence[str]) -> bool:
     """A word of the clause denies: a fine word, "değil/yok/hayır", or a negative verb that is not the
-    question's own negated word ("gözyaşı gelmiyor" asks a "gelmiyor")."""
+    question's own negated word ("gözyaşı gelmiyor" asks a "gelmiyor"); or a signed opposite of the part
+    (W5), never negated."""
+    opposite = _opposite_said(part, clause)
+    if opposite is not None:
+        return opposite
     for w in clause:
         if w in _FINE_WORDS or w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS:
             return True
@@ -7586,8 +7606,9 @@ def _clause_denies(part: dict[str, bool], clause: Sequence[str]) -> bool:
 def _either_reading(item: ItemTerms, text: str) -> str | None:
     """U1: "yes" when a clause affirms one part of a two-part red flag with two of that part's own words
     ("bugün az yaptı" under "… az çiş yapıyor mu, ya da …"; the subject may be elided), "no" when every
-    part is denied ("çişi normal, ağzı kuru değil"), else None. Never with a question, an "I don't know",
-    a relative or reported speech: those are read as before."""
+    part is denied ("çişi normal, ağzı kuru değil", W5 "çişi normal, ağzı da ıslak"), "unread" for a
+    negated signed opposite ("ağzı ıslak değil": no reading, asked again), else None. Never with a
+    question, an "I don't know", a relative or reported speech: those are read as before."""
     parts = _either_parts(item)
     words = [t for t in tokens(text) if t != "?"]
     if not parts or not words or "?" in text or _has_kin(words) or reported_speech(words):
@@ -7599,6 +7620,8 @@ def _either_reading(item: ItemTerms, text: str) -> str | None:
         for part in parts:
             if len(_part_hits(part, clause)) >= _PART_WORDS and not _clause_denies(part, clause):
                 return "yes"
+    if any(_opposite_said(part, c) is False for c in clauses for part in parts):
+        return "unread"
     denied = [any(_part_hits(part, c) and _clause_denies(part, c) for c in clauses) for part in parts]
     return "no" if all(denied) and len(denied) == len(_EITHER.split(fold(item.question))) else None
 
@@ -7635,18 +7658,26 @@ _INJURY_QUESTION = ("dusme", "carpma", "kaza", "yaralan")
 _TAKE_NONE = frozenset({"icmem", "icmeyiz"})
 
 
-def _injury_said(item: ItemTerms, words: Sequence[str]) -> bool:
-    """D2: the reply to an injury question names another injury with an affirmed verb ("ayağım
-    burkuldu", "maçta sakatlandım", "kapıya çarptım")."""
+def _injury_said(item: ItemTerms, text: str, words: Sequence[str]) -> bool:
+    """D2, revision 24 W4: the reply to an injury question names an injury with an affirmed verb ("ayağım
+    burkuldu", "maçta sakatlandım", "kapıya çarptım"); never a question, an "I don't know", a relative's
+    injury or someone else's words."""
     if not any(q.startswith(_INJURY_QUESTION) for q in tokens(item.question)):
+        return False
+    if "?" in text or _has_kin(words) or reported_speech(words):
+        return False
+    if any(w in _QUESTION_PARTICLES or w.startswith("bilm") for w in words):
         return False
     return any(w.startswith(item_vocab.R25_INJURY_VERBS) and not _TR_NEG_VERB(w) for w in words)
 
 
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
-    """D5 (r24 S10, for sign-off): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
-    the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı")."""
+    """D5 (r24 S10, revision 24 W3): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
+    the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı") nor beside "hep aynı"
+    ("dalga dalga geliyo hep ayni" says both: no reading, asked again)."""
     if item.item_id != _SAME_ITEM or "aralikli" not in item.options:
+        return False
+    if any(w == "hep" and nxt == "ayni" for w, nxt in zip(words, words[1:], strict=False)):
         return False
     return any(
         w == "dalga" and words[k + 1] == "dalga" and not any(_TR_NEG_VERB(x) for x in words[k + 2 :])
@@ -7658,7 +7689,8 @@ def _r25(
     item: ItemTerms, text: str, got: Understanding, answered: Sequence[ItemTerms] = (), lexicon: Any = None
 ) -> Understanding:
     """The round-25 rules over the reading ``got`` (``test_r25_reader``): U1 two-part red flags, D2 an
-    injury verb never a "no recent injury", D4 the answer beside "why" and the bare "içmem"."""
+    injury verb a checked "yes" to the recent-injury question (W4), D5 "dalga dalga" (W3), D4 the answer
+    beside "why" and the bare "içmem"."""
     if got.corrects_item is not None or got.premise is not None:
         return got
     words = [t for t in tokens(text) if t != "?"]
@@ -7677,11 +7709,11 @@ def _r25(
     either = _either_reading(item, text) if got.abstain is None and values in ([], ["no"]) else None
     if either == "yes" or (either == "no" and not values):
         return Understanding(candidates=(Understood(either, text.strip(), "needs_check"),))
-    if "no" in values and _injury_said(item, words):
-        if item_vocab.R25_WORDS_SIGNED:
-            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
-        return replace(got, candidates=tuple(u for u in got.candidates if u.value != "no"))
-    if not got.candidates and got.abstain is None and item_vocab.R25_WORDS_SIGNED and _in_waves(item, words):
+    if either == "unread":
+        return replace(got, candidates=())
+    if values in ([], ["no"]) and got.abstain in (None, "episodic") and _injury_said(item, text, words):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if not got.candidates and got.abstain is None and _in_waves(item, words):
         return Understanding(candidates=(Understood("aralikli", text.strip(), "needs_check"),))
     if (
         not got.candidates
