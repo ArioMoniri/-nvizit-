@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .answer_support import (
+    CONTRAST_WORDS,
     TR_AFFIRM_VERB,
     cue_affirmed_verb,
     cue_stands,
@@ -79,6 +80,7 @@ from .understand import (
     _numbers,
     detect_intent,
     has_kin,
+    kin_at,
     onset_buckets,
     parse_duration,
     reported_speech,
@@ -400,11 +402,29 @@ _FINITE_THIRD = re.compile(r"^\w{2,}(?:[dt][iu]|[iu]?yor|[iu]?yo|m[iu]s)$")
 
 def _own_change(words: list[str]) -> bool:
     """Sim review r26 N4: a clause that tells a change in the patient's own body or life with a verb
-    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler."""
+    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler. Never a
+    relative's doing ("kızım getirdi beni", "annem getirdi": who came with the patient)."""
     return any(
-        _OWNED.match(w) and _FINITE_THIRD.match(nxt) and not _OWNED.match(nxt)
-        for w, nxt in zip(words, words[1:], strict=False)
+        _OWNED.match(w)
+        and w not in _VOCATIVES
+        and not kin_at(words, k)
+        and _FINITE_THIRD.match(nxt)
+        and not _OWNED.match(nxt)
+        for k, (w, nxt) in enumerate(zip(words, words[1:], strict=False))
     )
+
+
+def _filler_lead(words: list[str]) -> int:
+    """The number of words of a filler opening before a contrast word in the complaint's first clause
+    ("kızım getirdi beni ama 3 gündür başım ağrıyor": who brought the patient), 0 when there is none: the
+    opening is filler (``_filler_piece``) and what follows names a symptom."""
+    for k, w in enumerate(words):
+        if w in CONTRAST_WORDS and 0 < k < len(words) - 1:
+            lead, rest = words[:k], words[k + 1 :]
+            if _filler_piece(lead, " ".join(lead)) and _symptom_words(rest):
+                return k + 1
+            return 0
+    return 0
 
 
 def _filler_piece(words: list[str], said: str) -> bool:
@@ -539,6 +559,10 @@ def complaint_from_narrative(
     if not inner:
         return None
     start += len(text[start:end]) - len(text[start:end].lstrip(" \t\n,;:-"))
+    # Who brought the patient, before "ama" in the same clause, is filler too.
+    lead = _filler_lead([fold(m.group()) for m in inner])
+    if lead and lead < len(inner):
+        start = inner[lead].start()
     words = text[start:end].rstrip().rstrip(",;:-").rstrip()
     if yes_no_reply(words) is not None or " ".join(tokens(words)) in _CLOSING:
         return None

@@ -254,3 +254,33 @@ def test_n11_a_told_nausea_keeps_the_worst_severity_too() -> None:
     f = compute_frontier(REG.pack("uroloji"), inp)
     assert "severity_worst" in f.askable and "pain_qualities" not in f.askable
 
+
+# --------------------------------------------------------------------------- complaint opening
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("kızım getirdi beni ama 3 gündür başım ağrıyor", "3 gündür başım ağrıyor"),
+        ("oğlum getirdi beni ama iki haftadır öksürüyorum", "iki haftadır öksürüyorum"),
+        ("annem getirdi beni ama karnım ağrıyor", "karnım ağrıyor"),
+        ("kızım getirdi beni. 3 gündür başım ağrıyor", "3 gündür başım ağrıyor"),
+    ],
+)
+def test_who_brought_the_patient_is_no_part_of_the_complaint(text: str, kept: str) -> None:
+    """Who came with the patient ("kızım getirdi beni") is an opening, never the complaint: left out as
+    the other filler clauses are, also before "ama" in the same clause."""
+    from onvizit_protocols.narrative_fill import complaint_from_narrative
+
+    got = complaint_from_narrative(text)
+    assert got is not None and got[0] == kept, got
+
+
+@pytest.mark.parametrize(
+    "text", ["uykularım kaçtı ama çok gerginim", "uykularım kaçtı, çok gerginim", "dizim şişti ama ağrımıyor"]
+)
+def test_a_change_in_the_patient_before_ama_is_kept(text: str) -> None:
+    from onvizit_protocols.narrative_fill import complaint_from_narrative
+
+    got = complaint_from_narrative(text)
+    assert got is not None and got[0] == text, got
