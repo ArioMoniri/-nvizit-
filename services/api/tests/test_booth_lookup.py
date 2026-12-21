@@ -34,6 +34,15 @@ DAY = dt.date(2031, 3, 4)
 NOON = dt.datetime.combine(DAY, dt.time(9, 0), tzinfo=TZ)
 URL = "/api/v1/booth/lookup"
 ELEVEN = re.compile(r"\d{11}")
+#: A random UUID can hold 11 digits in a row (its last group is 12 hex digits): taken out before the search.
+UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+
+
+def has_eleven(text: str) -> bool:
+    """An 11-digit number (the TC number's shape) anywhere in ``text`` outside a UUID."""
+    return ELEVEN.search(UUID.sub("", text)) is not None
+
+
 SCHEMAS = Path(__file__).resolve().parents[3] / "docs" / "contracts" / "schemas"
 NO_RESULT = {
     "error": {
@@ -145,7 +154,7 @@ async def test_one_appointment_comes_back_for_the_verification_screen(booth, raw
         }
     ]
     # the answer never repeats the number and never carries a row id
-    assert case.person.tc not in r.text and not ELEVEN.search(r.text)
+    assert case.person.tc not in r.text and not has_eleven(r.text)
     assert "id" not in body["appointments"][0] and "appointment_id" not in r.text
 
 
@@ -262,7 +271,7 @@ async def test_a_number_that_fails_the_checksum_never_reaches_a_query(booth_fact
         assert value not in r.text
     for value in (None, int(good), ["x"]):  # not text: refused by the schema, nothing echoed
         r = await booth.client.post(URL, json={"tc": value})
-        assert r.status_code == 422 and not ELEVEN.search(r.text)
+        assert r.status_code == 422 and not has_eleven(r.text)
     assert booth.stub.stats.requests == 0
     assert await _audit(raw_dsn) == []
     assert await _fetch(raw_dsn, "SELECT 1 FROM lookup_ticket") == []
@@ -634,7 +643,7 @@ async def test_no_identity_number_in_logs_metrics_events_audit_or_paths(booth, r
     for text in seen:
         # No message on purpose: pytest would print the number.
         assert not any(tc in text for tc in tcs)
-    assert not ELEVEN.search(caplog.text)
+    assert not has_eleven(caplog.text)
 
 
 def _count(metrics: str, outcome: str) -> float:

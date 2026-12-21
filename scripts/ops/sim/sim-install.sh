@@ -16,9 +16,14 @@ run() {  # run one shell line on the pod, wait, print stdout
     case "$st" in Pending|InProgress|Delayed) ;; *) break ;; esac
   done
   aws ssm get-command-invocation --region $R --command-id "$id" --instance-id $POD --query StandardOutputContent --output text
-  [ "$st" = Success ] || { echo "sim-install: step failed ($st)" >&2; exit 1; }
+  [ "$st" = Success ] || {
+    echo "sim-install: step failed ($st): ${1:0:120}" >&2
+    aws ssm get-command-invocation --region $R --command-id "$id" --instance-id $POD \
+      --query StandardErrorContent --output text | grep -vi token | tail -5 >&2
+    exit 1
+  }
 }
-run "docker exec -u 0 onvizit-api-1 sh -c 'mkdir -p /tmp/sim && chown onvizit /tmp/sim && rm -f /tmp/sim/*.b64'"
+run "docker exec onvizit-api-1 sh -c 'mkdir -p /tmp/sim && rm -f /tmp/sim/*.b64'"
 for f in sim_server.py sim_cli.py; do
   b=$(base64 -w0 "$f"); s=0
   while [ $s -lt ${#b} ]; do

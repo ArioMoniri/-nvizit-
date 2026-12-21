@@ -5,16 +5,20 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 
 ## Status board (updated 2026-12-21 15:00 UTC; keep this current)
 
-**State of main and the pod.** main = a8d180e (revision 24, #227). The cloud pod runs a8d180e, healthy.
-Open PRs: #228 (`claude/handoff`), #229 (`claude/r26-fixes`, the round-26 fixes, with #228 merged in); both drafts,
-CI nearly green. Patient simulation round 26 had **0 unsafe findings**.
+**State of main and the pod.** main = 9df2320 (#229: the round-26 fixes and the handoff; #228 closed as
+included). The cloud pod runs 9df2320, healthy. Round 26 had **0 unsafe findings**; round 27 ran on 9df2320.
 
 **In progress (all pushed; nothing lives only on a machine)**
-- #228 then #229: merge with `trymerge.sh` when green, deploy main, `bash scripts/ops/sim/sim-install.sh`, round 27.
-- `claude/sim-r27`: the sim server and CLI are now in the repo (`scripts/ops/sim/sim_server.py`, `sim_cli.py`;
-  the old install files were empty); `sim-install.sh` puts them into the api container after a deploy.
-- RB-48 (#230, decision 115): brief pre-visit page for the doctor's agenda hover window.
-- RB-49 (#231, decision 116): booth buttons never overlap the characters.
+- #232 `claude/sim-r27`: sim server and CLI as plain files (`scripts/ops/sim/sim_server.py`, `sim_cli.py`, the
+  same code that `sim-install.ssm.json` carried base64-encoded) and `sim-install.sh` (run after every deploy);
+  round-27 personas; decisions 115–116; the UUID-safe TC check in the API tests.
+- Round 27 review: `docs/handoff/sim-review-r27.md` (being written).
+- Media pack built on the pod: `/opt/onvizit/media-pack/r20261221/dist/onvizit-media-df07fc0a0a17.tar`
+  (58 MB: 772 clips, 38 videos, 69 masters; installer check passed), second copy in `/root/onvizit-media-backup/`.
+  Attach it to the v1.0.0 release.
+- RB-48 (#230, decision 115): `claude/rb48-agenda-card`, the brief hover card; PR next.
+- RB-49 (#231, decision 116): booth buttons never overlap the characters; stopped, not started again.
+- Roadmap issues from `issue-audit.md` closed (14); #198 stays open (eval thresholds runner).
 
 **Remaining, in order**
 1. Finish `claude/r26-fixes`: run API shards 2–6 + combine; fix any red; open a draft PR; merge with
