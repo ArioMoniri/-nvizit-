@@ -1,7 +1,6 @@
-# Sign-off revision 26b (draft): Kramer's rule and the burned body surface area (two body-map modes)
+# Sign-off revision 26b (signed, decision 124): Kramer's rule and the burned body surface area (two body-map modes)
 
-Owner approval of 2026-12-21 to build both modes; this is the short list to sign in one line. **Nothing here is
-signed.** File: `content/overlays/body_map_modes_tr.yaml`; runtime setting `localisation.modes` (off). Both are
+Owner approval of 2026-12-21 to build both modes; this is the short list to sign in one line. **Signed by the clinical owner (clinician role) on 2026-12-21, decision 124.** File: `content/overlays/body_map_modes_tr.yaml`; runtime setting `localisation.modes` (off). Both are
 record only: no triage rule reads them, red stays only what the signed rules say, and the patient never sees
 "Kramer", a zone, a bilirubin range or a percentage. Everything is text and region codes: it works the same
 with the on-prem text-only model (no image input anywhere; the body map sends codes, never a picture).

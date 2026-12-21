@@ -1169,7 +1169,7 @@ _SPECS = (
         "Settings › Interview",
         "live",
         API,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "ui.mode",

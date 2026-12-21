@@ -6,10 +6,10 @@
 # sees "Kramer", a zone number, a bilirubin range or a percentage. Region codes are those of localisation_tr.yaml.
 overlay_version: 1
 language: tr
-modes: {enabled: false}
-approved: false
-signoff: null
-approved_sha256: null
+modes: {enabled: true}
+approved: true
+signoff: {role: clinician, at: "2026-12-21", decision: 124}
+approved_sha256: f1426083912ec3bb80a0cbda597569de3770b7075eddcaf1babc3bb9ca5c9773
 kramer:
   departments: [pediatri]
   words:

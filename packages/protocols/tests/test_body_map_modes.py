@@ -33,16 +33,16 @@ def draft():
     return doc
 
 
-def test_the_draft_is_never_used_and_a_signed_copy_only_over_its_words(draft) -> None:
-    assert draft.approved is False and draft.signoff is None and active(draft) is None
+def test_the_signed_file_is_active_and_only_over_its_words(draft) -> None:
+    # Signed by the clinical owner (clinician role), decision 124 (docs/review/signoff-r26b-kramer-burns.md).
+    assert draft.approved is True and draft.signoff is not None and draft.signoff.decision == 124
+    assert active(draft) is draft
+    unsigned = draft.model_copy(update={"approved": False, "signoff": None, "approved_sha256": None})
+    assert active(unsigned) is None
+    assert active(draft.model_copy(update={"modes": Switch(enabled=False)})) is None
     on = draft.model_copy(
-        update={
-            "modes": Switch(enabled=True),
-            "approved": True,
-            "signoff": RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=1),
-        }
+        update={"signoff": RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=124)}
     )
-    on = on.model_copy(update={"approved_sha256": approved_sha256(on)})
     assert active(on) is on
     changed = on.model_copy(update={"burns": on.burns.model_copy(update={"adult_from_age": 16})})
     assert active(changed) is None
