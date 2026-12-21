@@ -231,3 +231,76 @@ async def test_an_illness_clause_never_tells_an_operation_sim_r27_n10(
         assert told.get("previous_surgery") == "no", told
         state, later = await _answer_until_story(client, sid, state, registry)
         assert "previous_surgery" not in later and "surgery_list" not in later, later
+
+
+@pytest.mark.parametrize("signed", [True, False], ids=["signed-on", "unsigned"])
+async def test_a_told_verbal_severity_is_read_back_with_the_number_question_sim_r27_n12(
+    db_url, tmp_path, issuer, inference, staff_headers, signed
+):
+    """Sim review r27 N12 (owner decision 2026-12-21, option b): after "orta şiddette" told to prompt 1,
+    the 0-10 question is asked with the read-back line (signed and switched on), never cold; the number
+    answers it and the told verbal severity stays recorded. Unsigned: the signed question as before."""
+    from onvizit_api import severity_readback as sr
+    from onvizit_api.app import create_app
+    from tests.test_severity_readback import SHIPPED, _signed
+
+    path = _signed(tmp_path) if signed else SHIPPED
+    registry = protocols.PackRegistry.load(PACKS)
+    net = network(issuer, inference)
+    settings = make_settings(
+        db_url,
+        tmp_path,
+        packs_dir=str(PACKS),
+        decision_model=False,
+        severity_readback=True,
+        severity_readback_path=str(path),
+    )
+    app = create_app(
+        settings,
+        engine=protocols.SessionEngine(registry),
+        registry=registry,
+        http_client=net,
+        telemetry=False,
+    )
+    try:
+        async with client_for(app) as client:
+            sid = await at_narrative(client, staff_headers, dept="dahiliye")
+            inference.extract_facts = []
+            await say(client, sid, text="son zamanlarda çok halsizim, yorgunum")
+            state = (
+                await say(client, sid, text="iki haftadır böyle, giderek arttı, orta şiddette", done=True)
+            ).json()
+            told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+            assert told.get("severity_verbal") == "orta", told
+            n = 0
+            while state["screen"] == "question" and state["question"]["item_id"] != "severity":
+                n += 1
+                assert n < 60, state["question"]["item_id"]
+                q = state["question"]
+                body = {
+                    "item_id": q["item_id"],
+                    "value": safe_value(q),
+                    "mode": "typed",
+                    "client_ts": f"s{n}",
+                }
+                state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+            q = state["question"]
+            assert q["item_id"] == "severity"
+            if signed:
+                assert q["text_tr"].startswith(
+                    "Şikâyetinizin sizi orta derecede rahatsız ettiğini söylemiştiniz."
+                )
+                assert q["clip_url"] is None and q["readback"] == "severity_verbal"
+            else:
+                assert q["text_tr"] == registry.pack("dahiliye").items["severity"].text_tr
+                assert "readback" not in q
+            body = {"item_id": "severity", "value": 6, "mode": "typed", "client_ts": "sev"}
+            state = (await client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+            r = await client.get(f"/api/v1/sessions/{sid}/state")
+            state = r.json()
+            told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+            assert told.get("severity_verbal") == "orta", told  # still recorded, checked at the end
+            assert sr.SEVERITY_ITEM not in told
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()

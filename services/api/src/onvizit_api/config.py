@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     # because it changes every session's flow.
     # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
+    # Sim review r27 N12 (owner decision 2026-12-21, option b; ONVIZIT_SEVERITY_READBACK=on|off, default
+    # off): after a told verbal severity the 0-10 question is asked with a read-back line that confirms it
+    # and asks for the number (content/overlays/severity_readback_tr.yaml, a draft until the owner signs
+    # its exact words; unsigned it is never used). Empty path: that file beside packs_dir.
+    severity_readback: bool = False
+    severity_readback_path: str = ""
     # Sim review r10 M2: a red flag asked again after the patient denied its premise ("Bel ağrınızla
     # birlikte …" → "belim ağrımıyor") shows its answer as "Hayır (hasta bel ağrısı olmadığını belirtti)"
     # on the Turkish summary and the staff summary (staff_view.PREMISE_NOTE_TR). Signed 2026-12-14

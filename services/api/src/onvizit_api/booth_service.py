@@ -175,6 +175,7 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    severity_readback,
     side_replies,
     site_localise,
     staff_view,
@@ -2105,6 +2106,7 @@ class BoothService:
         await followups.overlay(self, db, loaded, out)
         await premise_check.overlay(self, db, loaded, out)
         premise_check.offer(loaded, out)
+        severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
         return out
 

@@ -1,0 +1,30 @@
+# Sim review r27 N12, owner decision of 2026-12-21 (option b): when the patient already told a verbal
+# severity ("orta", "hafif", "çok"), the 0-10 severity question is not asked cold: one read-back line
+# confirms the told severity and asks for the number. `{derece}` is filled from the told value of
+# `severity_verbal` (`words`, by option code). The told verbal severity stays a told fact checked at the
+# end; the number answers `severity`.
+#
+# DRAFT: not signed. Nothing here is shown or spoken until a clinician signs these exact words: set
+# `approved: true`, a `signoff` (role, date, owner decision; never a person's name) and `approved_sha256`
+# (onvizit_api.severity_readback.words_sha256), and switch ONVIZIT_SEVERITY_READBACK on. Never sign on
+# someone's behalf. Record: docs/review/signoff-r27-n12-draft.md.
+overlay_version: 1
+language: tr
+approved: false
+signoff: null
+approved_sha256: null
+line_tr: "Şikâyetinizin sizi {derece} rahatsız ettiğini söylemiştiniz. 0 ile 10 arasında bir sayı söyler misiniz? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötü demek."
+words_tr:
+  az: az
+  orta: orta derecede
+  cok: çok
+translations:
+  en:
+    line: "You told us your complaint bothers you {derece}. Could you give it a number from 0 to 10? 0 means it does not bother you at all, 10 the worst it could be."
+    words: {az: a little, orta: moderately, cok: a lot}
+  ar:
+    line: "ذكرتم أن شكواكم تزعجكم {derece}. هل يمكنكم إعطاؤها رقمًا من 0 إلى 10؟ 0 تعني أنها لا تزعجكم أبدًا، و10 أسوأ ما يمكن."
+    words: {az: قليلًا, orta: بدرجة متوسطة, cok: كثيرًا}
+  ru:
+    line: "Вы сказали, что жалоба беспокоит Вас {derece}. Не могли бы Вы оценить её числом от 0 до 10? 0 — совсем не беспокоит, 10 — хуже не бывает."
+    words: {az: немного, orta: умеренно, cok: сильно}
