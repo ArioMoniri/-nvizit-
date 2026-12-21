@@ -601,22 +601,29 @@ export default function StageScreen({
     ),
   }) : typeDock(extra);
   const card = (node: ReactNode): DockSpec => ({ kind: "card", node: <div className="sg-card">{node}</div> });
-  const keys = (list: { label: string; primary?: boolean; onClick: () => void }[]): DockSpec => ({
-    kind: "keys",
-    node: (
-      <>
-        {list.map((k, n) => (
-          <Key key={k.label} kind={k.primary ? "pri" : undefined} n={n} wrap onClick={k.onClick}>
-            {k.label}
-          </Key>
-        ))}
-        <div className="sg-row">
-          {kbKey(list.length)}
-          {voiceAllowed ? listening : null}
-        </div>
-      </>
-    ),
-  });
+  const keys = (list: { label: string; primary?: boolean; onClick: () => void }[]): DockSpec => {
+    // Without the listening bar the keyboard key shares the last row with a plain key, never a row alone
+    // (a primary key keeps its whole row).
+    const tail = !voiceAllowed && list.length > 1 && !list.at(-1)!.primary ? list.at(-1)! : null;
+    const key = (k: (typeof list)[number], n: number, grow = false) => (
+      <Key key={k.label} kind={k.primary ? "pri" : undefined} n={n} grow={grow} wrap onClick={k.onClick}>
+        {k.label}
+      </Key>
+    );
+    return {
+      kind: "keys",
+      node: (
+        <>
+          {(tail ? list.slice(0, -1) : list).map((k, n) => key(k, n))}
+          <div className="sg-row">
+            {tail ? key(tail, list.length - 1, true) : null}
+            {kbKey(list.length)}
+            {voiceAllowed ? listening : null}
+          </div>
+        </>
+      ),
+    };
+  };
 
   function questionDock(a: Extract<Ask, { kind: "question" }>): DockSpec {
     const q: Question = a.q;
@@ -693,6 +700,7 @@ export default function StageScreen({
       const exclusive: Option[] = chips.filter((c) => c.quiet).map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
       const picked = multi ? a.picked : fixingThis ? main.filter((c) => c.label === old).map((c) => String(c.value ?? c.key)) : [];
       const labels = main.filter((c) => a.picked.includes(String(c.value))).map((c) => c.label).join(", ");
+      const lone = !multi && !voiceAllowed && exclusive.length > 0;
       const pickOne = (o: Option) => {
         const c = chips.find((x) => String(x.value ?? x.key) === o.code);
         if (!c) return;
@@ -704,17 +712,20 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} />
-            <div className="sg-row">
-              {kbKey(options.length + exclusive.length)}
-              {multi ? (
-                <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
-                  {s.next}
-                </Key>
-              ) : voiceAllowed ? (
-                listening
-              ) : null}
-            </div>
+            {/* With nothing beside it, the keyboard key joins the quiet row instead of a row of its own. */}
+            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} />
+            {lone ? null : (
+              <div className="sg-row">
+                {kbKey(options.length + exclusive.length)}
+                {multi ? (
+                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                    {s.next}
+                  </Key>
+                ) : voiceAllowed ? (
+                  listening
+                ) : null}
+              </div>
+            )}
           </>
         ),
       };
