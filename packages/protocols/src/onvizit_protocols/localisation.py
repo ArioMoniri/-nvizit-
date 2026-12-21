@@ -123,7 +123,8 @@ class Region(_Strict):
     side: Literal["sag", "sol", "orta"]
     #: The patient's plain name, per language (booth labels, Viva/Vela lines, read-backs).
     label: Texts
-    #: The doctor's anatomical Turkish name (the record: JSON, Öykü, Yakınma, the pre-visit card; decision 122).
+    #: The doctor's anatomical Turkish name (the record: JSON, Öykü, Yakınma, the pre-visit card;
+    #: owner decision 122).
     anat_tr: Annotated[str, Field(min_length=1, max_length=80)]
     #: Complaint kind → pack item → value (a list for a multi-choice item).
     fills: dict[Literal["pain", "skin", "eye", "ear"], dict[str, str | list[str]]] = Field(
@@ -678,7 +679,9 @@ def place_tr(doc: LocalisationFile, area_id: str, place: Mapping[str, Any]) -> s
         if lat == "both":
             phrase = ", ".join(filter(None, [phrase, doc.record.bilateral]))
         elif lat == "one":
-            phrase = ", ".join(filter(None, [phrase, doc.record.unilateral if codes else doc.record.side_unknown]))
+            phrase = ", ".join(
+                filter(None, [phrase, doc.record.unilateral if codes else doc.record.side_unknown])
+            )
     return phrase
 
 

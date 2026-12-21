@@ -6,6 +6,7 @@ import datetime as dt
 from pathlib import Path
 
 import pytest
+
 from onvizit_protocols import PackRegistry
 from onvizit_protocols import ddx as ddx_scorer
 from onvizit_protocols.localisation import Note
@@ -95,7 +96,9 @@ def test_the_place_as_pseudo_answers() -> None:
 
 def test_a_one_sided_headache_asks_its_discriminators(doc, registry, signed_model) -> None:
     pack = registry.pack("noroloji")
-    step = next_step(doc, HEAD_ONE, pack=pack, answers={}, eligible=_eligible(pack), pending=[], signed_model=signed_model)
+    step = next_step(
+        doc, HEAD_ONE, pack=pack, answers={}, eligible=_eligible(pack), pending=[], signed_model=signed_model
+    )
     assert step is not None
     head = next(p for p in doc.paths if p.id == "head_one_side")
     assert step.id in head.ask
@@ -104,13 +107,26 @@ def test_a_one_sided_headache_asks_its_discriminators(doc, registry, signed_mode
 def test_red_flags_always_win(doc, registry, signed_model) -> None:
     pack = registry.pack("noroloji")
     eligible = _eligible(pack, red=True)
-    assert next_step(doc, HEAD_ONE, pack=pack, answers={}, eligible=eligible, pending=[], signed_model=signed_model) is None
+    assert (
+        next_step(
+            doc, HEAD_ONE, pack=pack, answers={}, eligible=eligible, pending=[], signed_model=signed_model
+        )
+        is None
+    )
 
 
 def test_a_told_fact_is_checked_first(doc, registry, signed_model) -> None:
     pack = registry.pack("noroloji")
     eligible = _eligible(pack)
-    step = next_step(doc, HEAD_ONE, pack=pack, answers={}, eligible=eligible, pending=["ha_nausea"], signed_model=signed_model)
+    step = next_step(
+        doc,
+        HEAD_ONE,
+        pack=pack,
+        answers={},
+        eligible=eligible,
+        pending=["ha_nausea"],
+        signed_model=signed_model,
+    )
     assert step is None  # the engine checks the told nausea first
 
 
@@ -120,7 +136,9 @@ def test_a_new_question_a_signed_answer_already_says_is_never_asked(doc, registr
     asked = []
     note = HEAD_ONE
     for _ in range(20):
-        step = next_step(doc, note, pack=pack, answers=answers, eligible=[], pending=[], signed_model=signed_model)
+        step = next_step(
+            doc, note, pack=pack, answers=answers, eligible=[], pending=[], signed_model=signed_model
+        )
         if step is None:
             break
         assert step.kind == "question"
@@ -165,7 +183,18 @@ def test_an_abdominal_quadrant_orders_the_signed_items(doc, registry, signed_mod
 
 def test_no_place_no_step(doc, registry, signed_model) -> None:
     pack = registry.pack("noroloji")
-    assert next_step(doc, Note(), pack=pack, answers={}, eligible=_eligible(pack), pending=[], signed_model=signed_model) is None
+    assert (
+        next_step(
+            doc,
+            Note(),
+            pack=pack,
+            answers={},
+            eligible=_eligible(pack),
+            pending=[],
+            signed_model=signed_model,
+        )
+        is None
+    )
 
 
 def test_the_record_says_what_the_patient_answered(doc) -> None:
