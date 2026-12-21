@@ -5,21 +5,27 @@
 The patient types or says one or more questions, or "yok" / "hayır" (or taps skip). The words are never
 read as a clinical answer and never set red; they are kept in the vault and written at the top of the
 pre-visit record with the side questions asked during the interview (``_onvizit.patient_questions``).
-Never asked in a red session. Viva asks it when the clip of this exact text exists; else Vela, the
-off-screen voice (decision 103), never Vida.
+In a session not in Turkish each is written with a Turkish machine translation for the doctor beside
+the patient's own words (owner decision 118), when the model lane gives one that passes
+``onvizit_protocols.translation.check`` within :data:`TRANSLATE_DEADLINE_MS`. Never asked in a red
+session. Viva asks it when the clip of this exact text exists; else Vela, the off-screen voice
+(decision 103), never Vida.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import translation
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.phrases import PhraseFileError, cached_phrases
 from onvizit_protocols.understand import tokens
 
 from onvizit_api import side_replies, voice_identity
-from onvizit_api.canonical import iso
+from onvizit_api.canonical import hash_obj, iso
+from onvizit_api.consent import AI_CROSS_BORDER
 from onvizit_api.engine_adapter import get, to_plain
+from onvizit_api.model_text import VaultTextStore
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +36,8 @@ ASKED_ID = "dq-1"
 ANSWERED = "closing_question_answered"
 PHRASE = "closing_question"
 _NO_WORDS = frozenset({"yok", "yoktur", "yoo", "hayir", "no", "нет", "لا"})
+#: The longest the write waits for the translations (owner decision 118); late is no translation.
+TRANSLATE_DEADLINE_MS = 2500
 
 
 def is_closing(item_id: str) -> bool:
@@ -133,7 +141,8 @@ def overlay(svc: BoothService, loaded: Loaded, state: dict[str, Any]) -> None:
 
 async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
     """``_onvizit.patient_questions``: the side questions asked during the interview, then the closing
-    answer, each in the patient's own words."""
+    answer, each in the patient's own words; in a session not in Turkish, each with its Turkish
+    translation when there is one (:func:`translated`)."""
     out: list[dict[str, Any]] = []
     for e in side_replies.given(loaded):
         if e.payload.get("topic") == "off_topic":
@@ -146,4 +155,46 @@ async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[d
         words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
         if isinstance(words, str) and words.strip():
             out.append({"source": "closing", "text": words.strip(), "at": iso(done.at)})
-    return out
+    language = svc.language_of(loaded)
+    return await translated(svc, db, loaded, out, language) if out and language != "tr" else out
+
+
+async def translated(
+    svc: BoothService, db: AsyncSession, loaded: Loaded, entries: list[dict[str, Any]], language: str
+) -> list[dict[str, Any]]:
+    """Owner decision 118: each question with ``text_tr`` and ``machine_translated: true`` when the
+    model lane gave a translation that passes the check (here again), else ``machine_translated: false``
+    and the patient's words alone. A translation is kept for the session (sealed in the vault), so a
+    later write of the same question asks no more. No AI consent, a lane that is off, down, late or
+    refused: no translation, and the write goes on."""
+    store = VaultTextStore(db, svc.s.vault)
+    keys = [
+        hash_obj({"kind": "patient_question_tr", "language": language, "text": e["text"]}) for e in entries
+    ]
+    found: dict[str, str] = {}
+    for key in keys:
+        kept = await store.get(loaded.session_id, key)
+        if kept is not None and isinstance(kept.get("text_tr"), str):
+            found[key] = kept["text_tr"]
+    missing = {key: e["text"] for key, e in zip(keys, entries, strict=True) if key not in found}
+    if missing and AI_CROSS_BORDER in await svc.scopes(db, loaded.session_id):
+        identifiers = await svc.s.previsit.identifiers(db, loaded)
+        result = await svc.s.inference.translate(
+            loaded.session_id,
+            language=language,
+            texts=list(missing.values()),
+            identifiers=identifiers,
+            deadline_ms=TRANSLATE_DEADLINE_MS,
+        )
+        proposed = (result.body or {}).get("translations") if result.ok else None
+        proposed = proposed if isinstance(proposed, list) and len(proposed) == len(missing) else []
+        for (key, said), text in zip(missing.items(), proposed, strict=False):
+            if isinstance(text, str) and not translation.check(said, text, identifiers=identifiers):
+                found[key] = translation.clean(text)
+                await store.put(loaded.session_id, key, {"text_tr": found[key], "run_id": str(result.run_id)})
+    return [
+        {**e, "text_tr": found[key], "machine_translated": True}
+        if key in found
+        else {**e, "machine_translated": False}
+        for key, e in zip(keys, entries, strict=True)
+    ]
