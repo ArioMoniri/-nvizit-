@@ -1,5 +1,5 @@
 The body and head outlines in reactBodyMap.ts come from the npm package react-body-map, version 1.1.0
-(https://www.npmjs.com/package/react-body-map), whose package.json and README state the MIT License.
+(npm registry), whose package.json and README state the MIT License.
 
 MIT License
 

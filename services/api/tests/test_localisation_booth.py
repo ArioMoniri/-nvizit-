@@ -116,7 +116,13 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
     assert view["text"] == "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?"
-    assert {"code": "bas_sakak_sag", "label": "Sağ şakak", "view": "head", "side": "sag"} in view["regions"]
+    assert {
+        "code": "bas_sakak_sag",
+        "label": "Sağ şakak",
+        "view": "head",
+        "side": "sag",
+        "zone": None,
+    } in view["regions"]
     # After the red flags (decision 111) and before the department's other pain questions.
     reds = {i for i, it in pod.services.registry.pack("dahiliye").items.items() if it.red_flag}
     assert reds & set(seen)
@@ -232,3 +238,77 @@ async def test_the_place_opens_the_next_questions_after_the_red_flags(pod_factor
     # Nothing of the differential is stored.
     events = await pod.fetch("SELECT payload::text AS p FROM events WHERE session_id = $1", sid)
     assert not any("migraine" in e["p"] or "cluster" in e["p"] for e in events)
+
+
+def _modes_signed(pod: Any) -> None:
+    """RB-59b: the Kramer / burns draft as a signed copy in memory only (the file stays a draft)."""
+    import datetime as dt
+
+    from onvizit_protocols import body_map_modes as bmm
+    from onvizit_protocols.open_prompts import RoleSignOff
+
+    reg = pod.services.registry
+    signoff = RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=1)
+    on = reg.body_map_modes.model_copy(
+        update={"modes": bmm.Switch(enabled=True), "approved": True, "signoff": signoff}
+    )
+    reg.body_map_modes = on.model_copy(update={"approved_sha256": bmm.approved_sha256(on)})
+
+
+async def _record_text(pod: Any, tc: str) -> str:
+    await pod.settle()
+    row = await pod.row(tc)
+    content = (
+        row["content_json"] if isinstance(row["content_json"], dict) else json.loads(row["content_json"])
+    )
+    return json.dumps(content, ensure_ascii=False)
+
+
+async def test_the_modes_are_off_until_signed(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=586), "genel_cerrahi", age=30, sex="M")
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})  # the draft is unsigned
+    sid, _ = await pod.begin(one.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
+    assert (state.get("localise") or {}).get("kind") != "burns"
+
+
+async def test_a_burn_is_mapped_and_recorded_as_a_share_of_the_body_surface(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=587), "genel_cerrahi", age=30, sex="M")
+    pod = pod_factory(one, localise=True)
+    _modes_signed(pod)
+    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})
+    sid, _ = await pod.begin(one.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
+    view = state["localise"]
+    assert view["kind"] == "burns" and view["map"] is True
+    assert "%" not in view["text"]  # the patient never sees a percentage
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/localise", json={"area": "burns", "codes": ["el_sag"]})
+    assert r.status_code == 200, r.text
+    state = await _finish(pod, sid, r.json())
+    assert state["screen"] == "story"
+    text = await _record_text(pod, one.person.tc)
+    assert "Yanık yüzey alanı: yaklaşık %2,5 TVYA (dokuzlar kuralı;" in text
+    # Record only: no triage rule reads it.
+    assert (await pod.row(one.person.tc))["red"] is False
+
+
+async def test_a_babys_jaundice_is_recorded_as_a_kramer_zone(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=588), "pediatri", age=0, sex="F")
+    pod = pod_factory(one, localise=True)
+    _modes_signed(pod)
+    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})
+    sid, state = await pod.begin(one.person.tc)
+    if (state.get("answerer") or {}).get("required"):
+        state = (await pod.client.post(f"/api/v1/sessions/{sid}/answerer", json={"value": "parent"})).json()
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "Bebeğimin yüzü ve göğsü sarardı."), [])
+    view = state["localise"]
+    assert view is not None and view["kind"] == "kramer", view
+    zones = {r["code"]: r["zone"] for r in view["regions"]}
+    assert zones["bas_alin"] == 1 and zones["gogus_orta"] == 2 and zones["taban_sag"] == 5
+    picked = [c for c, z in zones.items() if z <= 2]
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/localise", json={"area": "kramer", "codes": picked})
+    assert r.status_code == 200, r.text
+    await _finish(pod, sid, r.json())
+    text = await _record_text(pod, one.person.tc)
+    assert "Kramer zon 2: göbeğin üstüne kadar gövde (yaklaşık serum bilirubini 5–12 mg/dL" in text

@@ -18,6 +18,7 @@ from .answerer import (
     active_wordings,
     load_overlay,
 )
+from .body_map_modes import MODES_FILE, BodyMapModesError, BodyMapModesFile, load_modes
 from .compiler import ClipText, CompiledPack, PackCompileError, UnsignedValue, compile_pack, load_pack_file
 from .dsl import PackSpec
 from .i18n import (
@@ -94,6 +95,8 @@ class PackRegistry:
         #: RB-58/59/60: the localisation overlays as read (drafts until signed; see ``PackRegistry.load``).
         self.localisation: LocalisationFile | None = None
         self.localisation_ddx: LocalisationDdxFile | None = None
+        #: RB-59b: Kramer's rule and the burned surface area (draft until signed).
+        self.body_map_modes: BodyMapModesFile | None = None
 
     def use_answerer_overlay(self, overlay: AnswererOverlay | None) -> None:
         """Take ``overlay`` (``content/overlays``): nothing of it reaches a session unless it is approved
@@ -157,7 +160,8 @@ class PackRegistry:
             # switched on and signed (``localisation.active_localisation``, ``localisation_ddx.active``).
             registry.localisation = load_localisation(overlays_dir / LOCALISATION_FILE)
             registry.localisation_ddx = load_ddx(overlays_dir / DDX_FILE)
-        except (LocalisationError, LocalisationDdxError) as exc:
+            registry.body_map_modes = load_modes(overlays_dir / MODES_FILE)
+        except (LocalisationError, LocalisationDdxError, BodyMapModesError) as exc:
             raise PackCompileError(str(exc)) from exc
         return registry
 

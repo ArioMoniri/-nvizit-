@@ -1229,6 +1229,17 @@
       "type": "boolean"
     },
     {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "localisation.modes",
+      "last_probe": null,
+      "page": "Settings › Interview",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
       "applied_by": "booth",
       "bounds": "one of `stage`, `chat`",
       "default": "stage",
@@ -1466,6 +1477,9 @@
       "type": "boolean"
     },
     "localisation.enabled": {
+      "type": "boolean"
+    },
+    "localisation.modes": {
       "type": "boolean"
     },
     "lookup.rate_global_per_min": {
@@ -1922,6 +1936,7 @@
     "localisation.body_map": true,
     "localisation.ddx": true,
     "localisation.enabled": true,
+    "localisation.modes": false,
     "lookup.rate_global_per_min": 120,
     "lookup.rate_per_kiosk_per_hour": 60,
     "lookup.rate_per_kiosk_per_min": 5,

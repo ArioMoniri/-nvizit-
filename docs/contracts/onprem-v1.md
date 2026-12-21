@@ -1183,6 +1183,7 @@ and the database connection are needed before the table can be read.
 | `localisation.enabled` | boolean | true or false | `true` | Settings › Interview | live |
 | `localisation.body_map` | boolean | true or false | `true` | Settings › Interview | live |
 | `localisation.ddx` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.modes` | boolean | true or false | `false` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
@@ -1378,6 +1379,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.enabled": true,
   "localisation.body_map": true,
   "localisation.ddx": true,
+  "localisation.modes": false,
   "ui.mode": "stage",
   "celebrations.level": "subtle"
 }

@@ -730,6 +730,10 @@
       "type": "boolean",
       "default": true
     },
+    "localisation.modes": {
+      "type": "boolean",
+      "default": false
+    },
     "ui.mode": {
       "enum": [
         "stage",

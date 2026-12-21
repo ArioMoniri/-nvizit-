@@ -25,6 +25,7 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
+from onvizit_protocols import body_map_modes as bmm
 from onvizit_protocols import ddx
 from onvizit_protocols import localisation as loc
 from onvizit_protocols import localisation_ddx as lddx
@@ -41,6 +42,9 @@ if TYPE_CHECKING:
 
 #: The runtime settings (Settings › Interview); all off by default.
 ENABLED, BODY_MAP, DDX = "localisation.enabled", "localisation.body_map", "localisation.ddx"
+#: RB-59b: Kramer's rule and the burned surface area (default off; its own signed overlay).
+MODES = "localisation.modes"
+MODE_KINDS = ("kramer", "burns")
 #: The payload key of the note on a ``facts_extracted`` event, and its ``reply_to``.
 NOTE_KEY = "localisation"
 REPLY_TO = "localise"
@@ -135,10 +139,28 @@ def _pack_items(svc: BoothService, loaded: Loaded) -> set[str]:
         return set()
 
 
+async def active_modes(svc: BoothService, db: AsyncSession) -> bmm.BodyMapModesFile | None:
+    """The signed Kramer / burns file when the localisation and ``localisation.modes`` are on, else None."""
+    mdoc = bmm.active(getattr(svc.s.registry, "body_map_modes", None))
+    if mdoc is None or await active(svc, db) is None:
+        return None
+    return mdoc if (await settings_store.snapshot(db)).values.get(MODES) else None
+
+
 async def _place_ask(svc: BoothService, db: AsyncSession, loaded: Loaded) -> tuple[Any, Any] | None:
     doc = await active(svc, db)
     if doc is None or not _guard(svc, loaded):
         return None
+    note = note_of(loaded.events)
+    if await active_modes(svc, db) is not None:
+        # RB-59b: a told jaundice (children's department) or burn: its own map question first.
+        for mode in MODE_KINDS:
+            if (
+                (note.story.get(mode) or {}).get("told")
+                and mode not in note.asked
+                and mode not in note.places
+            ):
+                return doc, loc.Ask(mode, mode, tuple(r.code for r in doc.regions), (), "front")
     known = {**_told(loaded.state), **_plain_answers(loaded.state)}
     ask = loc.due(
         doc, department_code(loaded.state) or "", known, note_of(loaded.events), _pack_items(svc, loaded)
@@ -200,6 +222,37 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
     lang = _lang(svc, loaded)
     found = await _place_ask(svc, db, loaded)
     _, body_map, _ = await _knobs(db)
+    if found is not None and found[1].kind in MODE_KINDS:
+        doc, ask = found
+        mdoc = await active_modes(svc, db)
+        assert mdoc is not None
+        spec = mdoc.kramer if ask.kind == "kramer" else mdoc.burns
+        zone_of = {c: z for z, zs in mdoc.kramer.zones.items() for c in zs.regions}
+        return {
+            "kind": ask.kind,
+            "area": ask.area,
+            "question_id": None,
+            "text": spec.question[lang],  # type: ignore[index]
+            "help": None,
+            "regions": [
+                {
+                    "code": c,
+                    "label": doc.region(c).label[lang],
+                    "view": doc.region(c).view,
+                    "side": doc.region(c).side,
+                    **({"zone": zone_of[c]} if ask.kind == "kramer" and c in zone_of else {}),
+                }
+                for c in ask.regions
+                if ask.kind == "burns" or c in zone_of
+            ],
+            "preset": [],
+            "view": "front",
+            "side": None,
+            "multiple": True,
+            "map": True,
+            "ui": {k: v[lang] for k, v in doc.ui.items()},
+            "speaker": "vela",
+        }
     if found is not None:
         doc, ask = found
         ui = {k: v[lang] for k, v in doc.ui.items()}
@@ -295,6 +348,18 @@ async def answer(
         after = loc.Note(
             note.places, note.asked, note.story, {**note.answers, str(question_id): str(value)}, note.told
         )
+    elif shown["kind"] in MODE_KINDS:
+        offered = {r["code"] for r in shown["regions"]}
+        if (codes and any(c not in offered for c in codes)) or (not codes and not not_sure):
+            raise _refused("localise_region_unknown", "Bu seçenek bulunamadı.", 422)
+        place = {"codes": list(codes), "laterality": None, "source": "map" if codes else "not_sure"}
+        after = loc.Note(
+            {**note.places, str(area): place},
+            tuple(dict.fromkeys([*note.asked, str(area)])),
+            note.story,
+            note.answers,
+            note.told,
+        )
     else:
         doc = await active(svc, db)
         assert doc is not None and area is not None
@@ -385,6 +450,11 @@ async def story(svc: BoothService, db: AsyncSession, loaded: Loaded, text: str) 
             "unsided": list(dict.fromkeys([*old.get("unsided", []), *entry["unsided"]])),
             "laterality": old.get("laterality") or entry["laterality"],
         }
+    mdoc = await active_modes(svc, db)
+    if mdoc is not None:
+        for mode, told_it in bmm.story_modes(mdoc, text, department_code(loaded.state) or "").items():
+            if told_it:
+                stories[mode] = {"told": True}
     told = dict(note.told)
     ddoc = await active_ddx(svc, db)
     if ddoc is not None:
@@ -405,4 +475,23 @@ async def note_additions(
     ddoc = await active_ddx(svc, db)
     if ddoc is not None:
         lines += lddx.record_lines(ddoc, note)
+    mdoc = await active_modes(svc, db)
+    if mdoc is not None:
+        lines += _mode_lines(
+            mdoc, note, {**_told(loaded.state), **_plain_answers(loaded.state)}.get("age_years")
+        )
     return lines, loc.complaint_suffix(doc, note)
+
+
+def _mode_lines(mdoc: bmm.BodyMapModesFile, note: loc.Note, age: Any) -> list[tuple[str, str]]:
+    """RB-59b record lines: the Kramer zone and the burned surface area (record only, never triage)."""
+    out: list[tuple[str, str]] = []
+    kramer = note.places.get("kramer")
+    zone = bmm.kramer_zone(mdoc, (kramer or {}).get("codes") or [])
+    if zone is not None:
+        out.append(("complaint", bmm.kramer_record(mdoc, zone)))
+    burns = note.places.get("burns")
+    if burns and burns.get("codes"):
+        years = float(age) if isinstance(age, int | float) else None
+        out.append(("complaint", bmm.burns_record(mdoc, *bmm.tbsa(mdoc, burns["codes"], years))))
+    return out

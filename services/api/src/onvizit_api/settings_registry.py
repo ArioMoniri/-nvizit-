@@ -1163,6 +1163,15 @@ _SPECS = (
         {"type": "boolean", "default": True},
     ),
     _spec(
+        "localisation.modes",
+        "boolean",
+        "true or false",
+        "Settings › Interview",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
         "ui.mode",
         "enum",
         "one of `stage`, `chat`",

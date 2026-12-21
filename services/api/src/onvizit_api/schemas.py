@@ -530,6 +530,8 @@ class LocaliseRegion(BaseModel):
     label: str
     view: str
     side: str
+    #: RB-59b Kramer mode: the region's zone (1 head and neck … 5 palms and soles).
+    zone: int | None = None
 
 
 class Localise(BaseModel):

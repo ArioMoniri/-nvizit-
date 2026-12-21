@@ -142,3 +142,14 @@ describe("BodyMap", () => {
     expect(container.querySelector(".sg-bm")).toHaveAttribute("dir", "ltr");
   });
 });
+
+describe("Kramer mode", () => {
+  it("a tap fills its zone and every zone above it", () => {
+    const onSet = vi.fn();
+    const regions = [R("bas_alin", "Alın", "head"), { ...R("gogus_orta", "Göğsün ortası", "front"), zone: 2 }, { ...R("uyluk_sag", "Sağ uyluk", "leg", "sag"), zone: 3 }];
+    regions[0] = { ...regions[0]!, zone: 1 };
+    render(<BodyMap regions={regions} view="front" picked={[]} ui={UI} onToggle={() => undefined} onSet={onSet} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Göğsün ortası" }));
+    expect(onSet).toHaveBeenLastCalledWith(["bas_alin", "gogus_orta"]);
+  });
+});

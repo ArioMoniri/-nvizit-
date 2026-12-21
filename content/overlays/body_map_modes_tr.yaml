@@ -1,0 +1,137 @@
+# RB-59b: two body-map modes (owner approval 2026-12-21): Kramer's rule for a baby's jaundice and the burned body
+# surface area. DRAFT for the owner's one-line sign-off (docs/review/signoff-r26b-kramer-burns.md): the code reads it
+# only when the runtime setting `localisation.modes` is on and this file is signed (`modes.enabled: true`,
+# `approved: true`, a `signoff` by role and `approved_sha256` = onvizit_protocols.body_map_modes.approved_sha256).
+# Record only: no triage rule reads either value (red stays only what the signed rules say); the patient never
+# sees "Kramer", a zone number, a bilirubin range or a percentage. Region codes are those of localisation_tr.yaml.
+overlay_version: 1
+language: tr
+modes: {enabled: false}
+approved: false
+signoff: null
+approved_sha256: null
+kramer:
+  departments: [pediatri]
+  words:
+  - [sarilik]
+  - [sarardi]
+  - [sarari]
+  - [sapsari]
+  - [sari, ol]
+  question: {tr: 'Sarılık bebeğin vücudunda nereye kadar iniyor? Sarılığın görüldüğü en alt yere dokunun.', en: 'How far down the baby''s body does the yellow colour go? Touch the lowest place where you
+      see it.', ar: إلى أي حد ينزل اللون الأصفر في جسم الطفل؟ المس أدنى مكان تراه فيه., ru: 'Насколько низко по телу ребёнка заходит желтизна? Коснитесь самого нижнего места, где она видна.'}
+  read_back: {tr: 'Sarılık şuraya kadar: {region}.', en: 'The yellow colour goes down to: {region}.', ar: 'يصل اللون الأصفر إلى: {region}.', ru: 'Желтизна доходит до: {region}.'}
+  record: 'Kramer zon {zone}: {zone_name} (yaklaşık serum bilirubini {range} mg/dL; görsel tahmin, ölçüm değildir).'
+  zones:
+    1:
+      name: Baş ve boyun
+      bilirubin_mg_dl: 4–8
+      regions: [bas_tepe, bas_alin, bas_ense, burun, agiz, boyun_on, boyun_arka, bas_yan_sag, bas_yan_sol, bas_sakak_sag, bas_sakak_sol, goz_sag, goz_sol, kulak_sag, kulak_sol, yanak_sag, yanak_sol, cene_sag,
+        cene_sol, boyun_yan_sag, boyun_yan_sol]
+    2:
+      name: Göbeğin üstüne kadar gövde
+      bilirubin_mg_dl: 5–12
+      regions: [gogus_orta, sirt_orta, karin_mide_ustu, gogus_sag, gogus_sol, sirt_sag, sirt_sol, karin_ust_sag, karin_ust_sol, omuz_sag, omuz_sol, kol_ust_sag, kol_ust_sol]
+    3:
+      name: Göbeğin altı ve uyluklar
+      bilirubin_mg_dl: 8–16
+      regions: [karin_gobek, karin_kasik_ortasi, bel_orta, cinsel_bolge, karin_yan_sag, karin_yan_sol, karin_alt_sag, karin_alt_sol, kasik_sag, kasik_sol, bel_sag, bel_sol, yan_sag, yan_sol, kalca_sag,
+        kalca_sol, uyluk_sag, uyluk_sol]
+    4:
+      name: Kollar ve bacakların alt kısmı
+      bilirubin_mg_dl: 11–18
+      regions: [dirsek_sag, dirsek_sol, onkol_sag, onkol_sol, el_bilegi_sag, el_bilegi_sol, diz_sag, diz_sol, baldir_sag, baldir_sol, ayak_bilegi_sag, ayak_bilegi_sol]
+    5:
+      name: Avuç içleri ve ayak tabanları
+      bilirubin_mg_dl: 15 ve üzeri
+      regions: [el_sag, el_sol, el_avuc_sag, el_avuc_sol, el_ustu_sag, el_ustu_sol, basparmak_sag, basparmak_sol, parmaklar_sag, parmaklar_sol, ayak_sag, ayak_sol, ayak_ustu_sag, ayak_ustu_sol, taban_sag,
+        taban_sol, topuk_sag, topuk_sol, ayak_parmak_sag, ayak_parmak_sol]
+burns:
+  words:
+  - [yandi]
+  - [yanik]
+  - [yaktim]
+  - [hasland]
+  - [kaynar, su]
+  - [sicak, su, dok]
+  question: {tr: 'Yanık vücudun nerelerinde? Yanan bütün yerlere dokunun.', en: 'Where on the body is the burn? Touch every place that is burned.', ar: أين الحرق في الجسم؟ المس كل مكان محروق., ru: 'Где
+      на теле ожог? Коснитесь всех обожжённых мест.'}
+  record: 'Yanık yüzey alanı: yaklaşık %{percent} TVYA ({method}; hastanın gösterdiği yerlerden tahmin, muayene ile doğrulanmalıdır).'
+  method_names: {lund_browder: 'Lund–Browder, {band} yaş grubu', rule_of_nines: dokuzlar kuralı}
+  adult_from_age: 18
+  parts:
+    head: {bas_alin: 0.045455, burun: 0.045455, agiz: 0.045455, bas_sakak_sag: 0.045455, bas_sakak_sol: 0.045455, goz_sag: 0.045455, goz_sol: 0.045455, yanak_sag: 0.045455, yanak_sol: 0.045455, cene_sag: 0.045455,
+      cene_sol: 0.045455, bas_ense: 0.3, bas_tepe: 0.04, bas_yan_sag: 0.04, bas_yan_sol: 0.04, kulak_sag: 0.04, kulak_sol: 0.04}
+    neck: {boyun_on: 0.25, boyun_arka: 0.5, boyun_yan_sag: 0.125, boyun_yan_sol: 0.125}
+    anterior_trunk: {gogus_orta: 0.153846, gogus_sag: 0.153846, gogus_sol: 0.153846, karin_mide_ustu: 0.051282, karin_gobek: 0.051282, karin_kasik_ortasi: 0.051282, karin_ust_sag: 0.051282, karin_ust_sol: 0.051282,
+      karin_yan_sag: 0.051282, karin_yan_sol: 0.051282, karin_alt_sag: 0.051282, karin_alt_sol: 0.051282, kasik_sag: 0.038462, kasik_sol: 0.038462}
+    posterior_trunk: {sirt_orta: 0.153846, sirt_sag: 0.153846, sirt_sol: 0.153846, bel_orta: 0.115385, bel_sag: 0.115385, bel_sol: 0.115385, yan_sag: 0.096154, yan_sol: 0.096154}
+    genitalia: {cinsel_bolge: 1.0}
+    buttock_sag: {kalca_sag: 1.0}
+    upper_arm_sag: {omuz_sag: 0.25, kol_ust_sag: 0.5, dirsek_sag: 0.25}
+    lower_arm_sag: {onkol_sag: 0.666667, el_bilegi_sag: 0.333333}
+    hand_sag: {el_sag: 1.0, el_avuc_sag: 0.3, el_ustu_sag: 0.3, basparmak_sag: 0.1, parmaklar_sag: 0.3}
+    thigh_sag: {uyluk_sag: 1.0}
+    lower_leg_sag: {diz_sag: 0.2, baldir_sag: 0.7, ayak_bilegi_sag: 0.1}
+    foot_sag: {ayak_sag: 1.0, ayak_ustu_sag: 0.36, taban_sag: 0.36, topuk_sag: 0.14, ayak_parmak_sag: 0.14}
+    buttock_sol: {kalca_sol: 1.0}
+    upper_arm_sol: {omuz_sol: 0.25, kol_ust_sol: 0.5, dirsek_sol: 0.25}
+    lower_arm_sol: {onkol_sol: 0.666667, el_bilegi_sol: 0.333333}
+    hand_sol: {el_sol: 1.0, el_avuc_sol: 0.3, el_ustu_sol: 0.3, basparmak_sol: 0.1, parmaklar_sol: 0.3}
+    thigh_sol: {uyluk_sol: 1.0}
+    lower_leg_sol: {diz_sol: 0.2, baldir_sol: 0.7, ayak_bilegi_sol: 0.1}
+    foot_sol: {ayak_sol: 1.0, ayak_ustu_sol: 0.36, taban_sol: 0.36, topuk_sol: 0.14, ayak_parmak_sol: 0.14}
+  lund_browder:
+    '0':
+      from_age: 0
+      to_age: 0
+      percent: {head: 19.0, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 5.5, lower_leg_sag: 5.0, foot_sag: 3.5,
+        buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 5.5, lower_leg_sol: 5.0, foot_sol: 3.5}
+    '1':
+      from_age: 1
+      to_age: 4
+      percent: {head: 17.0, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 6.5, lower_leg_sag: 5.0, foot_sag: 3.5,
+        buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 6.5, lower_leg_sol: 5.0, foot_sol: 3.5}
+    '5':
+      from_age: 5
+      to_age: 9
+      percent: {head: 13.0, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 8.0, lower_leg_sag: 5.5, foot_sag: 3.5,
+        buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 8.0, lower_leg_sol: 5.5, foot_sol: 3.5}
+    '10':
+      from_age: 10
+      to_age: 14
+      percent: {head: 11.0, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 8.5, lower_leg_sag: 6.0, foot_sag: 3.5,
+        buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 8.5, lower_leg_sol: 6.0, foot_sol: 3.5}
+    '15':
+      from_age: 15
+      to_age: 17
+      percent: {head: 9.0, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 9.0, lower_leg_sag: 6.5, foot_sag: 3.5,
+        buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 9.0, lower_leg_sol: 6.5, foot_sol: 3.5}
+  rule_of_nines:
+    groups:
+    - name: Baş ve boyun
+      percent: 9
+      parts: [head, neck]
+    - name: Sağ kol
+      percent: 9
+      parts: [upper_arm_sag, lower_arm_sag, hand_sag]
+    - name: Sol kol
+      percent: 9
+      parts: [upper_arm_sol, lower_arm_sol, hand_sol]
+    - name: Gövde önü
+      percent: 18
+      parts: [anterior_trunk]
+    - name: Gövde arkası
+      percent: 18
+      parts: [posterior_trunk, buttock_sag, buttock_sol]
+    - name: Sağ bacak
+      percent: 18
+      parts: [thigh_sag, lower_leg_sag, foot_sag]
+    - name: Sol bacak
+      percent: 18
+      parts: [thigh_sol, lower_leg_sol, foot_sol]
+    - name: Perine
+      percent: 1
+      parts: [genitalia]
+    weights: {head: 7, neck: 2, anterior_trunk: 13, posterior_trunk: 13, genitalia: 1, buttock_sag: 2.5, upper_arm_sag: 4, lower_arm_sag: 3, hand_sag: 2.5, thigh_sag: 9.5, lower_leg_sag: 7, foot_sag: 3.5,
+      buttock_sol: 2.5, upper_arm_sol: 4, lower_arm_sol: 3, hand_sol: 2.5, thigh_sol: 9.5, lower_leg_sol: 7, foot_sol: 3.5}

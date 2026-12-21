@@ -183,6 +183,7 @@ export type ChatEvent =
   /** A tap on an option of the booth's "where" question with several answers. */
   | { type: "siteToggle"; key: string }
   | { type: "placeToggle"; code: string }
+  | { type: "placeSet"; codes: string[] }
   /**
    * Owner decisions 98, 99, 103: a side question ("bu ciddi mi?") or an off-topic remark: Vela's reply (the
    * signed line, or the pod's checked variation), never an answer, then the same question again.
@@ -734,6 +735,10 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       const single = a.place.kind === "side" ? false : !a.place.multiple;
       const picked = a.picked.includes(e.code) ? a.picked.filter((k) => k !== e.code) : single ? [e.code] : [...a.picked, e.code];
       return { ...st, ask: { ...a, picked } };
+    }
+    case "placeSet": {
+      const a = st.ask;
+      return a?.kind === "place" ? { ...st, ask: { ...a, picked: e.codes } } : st;
     }
     case "siteToggle": {
       const a = st.ask;

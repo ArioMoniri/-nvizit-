@@ -549,10 +549,10 @@ export type SiteAsk = z.infer<typeof SiteAsk>;
  * opened). `map`: offer the body map. Every word (question, region names, the map's labels in `ui`) is the
  * server's, in the session's language. Absent on an older api and while switched off.
  */
-export const LocaliseRegion = z.object({ code: z.string(), label: z.string(), view: z.string(), side: z.string() });
+export const LocaliseRegion = z.object({ code: z.string(), label: z.string(), view: z.string(), side: z.string(), zone: z.number().int().nullable().optional() });
 export type LocaliseRegion = z.infer<typeof LocaliseRegion>;
 export const Localise = z.object({
-  kind: z.enum(["place", "side", "check", "question"]),
+  kind: z.enum(["place", "side", "check", "question", "kramer", "burns"]),
   area: z.string().nullable().default(null),
   question_id: z.string().nullable().default(null),
   text: z.string(),

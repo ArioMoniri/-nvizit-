@@ -21,12 +21,15 @@ export function BodyMap({
   picked,
   ui,
   onToggle,
+  onSet,
 }: {
   regions: readonly LocaliseRegion[];
   view: string;
   picked: readonly string[];
   ui: Readonly<Record<string, string>>;
   onToggle: (code: string) => void;
+  /** Kramer mode (regions carry a `zone`): a tap fills its zone and every zone above it at once. */
+  onSet?: (codes: string[]) => void;
 }) {
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const offered = useMemo(() => new Map(regions.map((r) => [r.code, r])), [regions]);
@@ -61,7 +64,12 @@ export function BodyMap({
   const loose = regions.filter((r) => viewsOf(r.code).length === 0);
   const toggle = (code: string) => {
     const on = !picked.includes(code);
-    onToggle(code);
+    const zone = offered.get(code)?.zone;
+    if (zone && onSet) {
+      // The yellow colour spreads from the head down: the lowest place tapped sets how far it goes.
+      const top = Math.max(0, ...picked.map((c) => offered.get(c)?.zone ?? 0));
+      onSet(on || zone !== top ? regions.filter((r) => (r.zone ?? 9) <= zone).map((r) => r.code) : []);
+    } else onToggle(code);
     setSaid({ text: (on ? ui.picked : ui.unpicked)?.replace("{region}", name(code)) ?? name(code), n: (said?.n ?? 0) + 1 });
   };
   const crop = shot.crop;

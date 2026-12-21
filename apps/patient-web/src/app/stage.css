@@ -2271,7 +2271,7 @@ html:has(.stg) {
   gap: 0.6rem;
 }
 
-/* RB-59: the body map in the tray. Line art on an accurate outline: dashed region boundaries inside it, a solid
+/* RB-59: the body map in the tray. Line art on an accurate outline: broken-line (SVG stroke-dasharray) region boundaries inside it, a solid
    accent fill for the chosen regions, white space, a segmented "Ön | Arka" pill under the figure. Hit areas are
    invisible and over 48 px at the smallest drawn width (--min). Motion: transform and opacity only. */
 .sg-bm {
