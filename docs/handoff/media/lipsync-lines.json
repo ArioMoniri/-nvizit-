@@ -416,5 +416,115 @@
   "clip_object": "24930d138f0166a5001778df335355e4f632344f485b9b75dcc9d2d32de8b0e7.mp3",
   "duration": 2.351,
   "audio_media": "28a6c900-3d15-4b0c-b74a-470cf52e2d58"
+ },
+ {
+  "id": "localisation.head",
+  "source": "localisation",
+  "text": "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?",
+  "spoken": "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?",
+  "chars": 53,
+  "sha256": "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39",
+  "clip_object": "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39.mp3",
+  "duration": 4.284,
+  "audio_media": "4dba5dd2-4419-49fa-80b0-55f84ad6c306"
+ },
+ {
+  "id": "localisation.chest",
+  "source": "localisation",
+  "text": "Ağrı göğsün neresinde? Ortada mı, sağda mı, solda mı?",
+  "spoken": "Ağrı göğsün neresinde? Ortada mı, sağda mı, solda mı?",
+  "chars": 53,
+  "sha256": "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368",
+  "clip_object": "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368.mp3",
+  "duration": 4.754,
+  "audio_media": "0682dd63-38c7-499f-80be-3ed7ffff4b17"
+ },
+ {
+  "id": "localisation.lower_back",
+  "source": "localisation",
+  "text": "Ağrı belin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğre doğru mu?",
+  "spoken": "Ağrı belin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğre doğru mu?",
+  "chars": 74,
+  "sha256": "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba",
+  "clip_object": "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba.mp3",
+  "duration": 6.269,
+  "audio_media": "49604686-7b3f-4734-a2c2-559233df9877"
+ },
+ {
+  "id": "localisation.abdomen",
+  "source": "localisation",
+  "text": "Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.",
+  "spoken": "Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.",
+  "chars": 55,
+  "sha256": "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81",
+  "clip_object": "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81.mp3",
+  "duration": 4.205,
+  "audio_media": "1e07d4f8-96cb-4b11-91a7-d58bd1b8f877"
+ },
+ {
+  "id": "localisation.arm",
+  "source": "localisation",
+  "text": "Ağrı kolun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
+  "spoken": "Ağrı kolun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
+  "chars": 77,
+  "sha256": "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed",
+  "clip_object": "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed.mp3",
+  "duration": 7.471,
+  "audio_media": "135ba81f-d3ed-4562-a5f1-d445213fa016"
+ },
+ {
+  "id": "localisation.leg",
+  "source": "localisation",
+  "text": "Ağrı bacağın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
+  "spoken": "Ağrı bacağın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
+  "chars": 83,
+  "sha256": "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f",
+  "clip_object": "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f.mp3",
+  "duration": 7.471,
+  "audio_media": "db38fe2d-0c01-4a1d-851b-09ae87c7714d"
+ },
+ {
+  "id": "localisation.body",
+  "source": "localisation",
+  "text": "Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "spoken": "Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "chars": 69,
+  "sha256": "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc",
+  "clip_object": "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc.mp3",
+  "duration": 5.329,
+  "audio_media": "7525742a-790c-4175-918a-a01a4abee95a"
+ },
+ {
+  "id": "localisation.ui.side_question",
+  "source": "localisation",
+  "text": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+  "spoken": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+  "chars": 59,
+  "sha256": "df8cfe502494335301839c167271525959e40fb40e7d5fa8d8e4bea75d667c4a",
+  "clip_object": "df8cfe502494335301839c167271525959e40fb40e7d5fa8d8e4bea75d667c4a.mp3",
+  "duration": 5.146,
+  "audio_media": "236c56d0-cb54-444c-89d9-307d05e1788f"
+ },
+ {
+  "id": "localisation.ui.map_invite",
+  "source": "localisation",
+  "text": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "spoken": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "chars": 79,
+  "sha256": "e63820b1028d2fb56fe10a066c4e8d6384e1f49179d38f60aac84656f9800fae",
+  "clip_object": "e63820b1028d2fb56fe10a066c4e8d6384e1f49179d38f60aac84656f9800fae.mp3",
+  "duration": 5.146,
+  "audio_media": "cbdd9aaa-eb35-4f0e-b9b2-a3e323cc1447"
+ },
+ {
+  "id": "localisation.ui.thanks",
+  "source": "localisation",
+  "text": "Teşekkürler, yerini not aldım.",
+  "spoken": "Teşekkürler, yerini not aldım.",
+  "chars": 30,
+  "sha256": "fb7fdd69ef4f8c4e89a5becf3897c110cf77dbc866204c8fbd621a16396958c1",
+  "clip_object": "fb7fdd69ef4f8c4e89a5becf3897c110cf77dbc866204c8fbd621a16396958c1.mp3",
+  "duration": 2.272,
+  "audio_media": "3cfacff2-3c42-4542-b480-086d5e191bc1"
  }
 ]
