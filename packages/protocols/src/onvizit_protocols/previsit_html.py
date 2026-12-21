@@ -27,9 +27,11 @@ no colour code and no level.
 
 from __future__ import annotations
 
+from base64 import b64encode
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from html import escape
+from importlib.resources import files
 from typing import Any
 
 from .form_map import EXTRAS_KEY, FieldMap
@@ -55,17 +57,35 @@ _LANGUAGES = {"en": "İngilizce", "ar": "Arapça", "ru": "Rusça"}
 #: Owner decision 118: the note under a question of a session not in Turkish.
 _MACHINE = "makine çevirisi"
 _NO_TURKISH = "Türkçe çevirisi yok"
+#: The only addresses in the page: the card's own font and the Vivax mark, embedded as ``data:`` URLs
+#: (card_assets/README.md), so nothing is loaded or followed.
+DATA_URL_PREFIXES = ("url(data:font/woff2;base64,", "url(data:image/png;base64,")
+
+
+def _data_url(name: str, mime: str) -> str:
+    raw = (files(__package__) / "card_assets" / name).read_bytes()
+    return f"url(data:{mime};base64,{b64encode(raw).decode()})"
+
+
+_FONT_FACES = (
+    '@font-face{font-family:"Vivax Inter";font-style:normal;font-weight:300 550;font-display:block;src:'
+    f'{_data_url("inter-450.woff2", "font/woff2")} format("woff2")}}'
+    '@font-face{font-family:"Vivax Inter";font-style:normal;font-weight:551 900;font-display:block;src:'
+    f'{_data_url("inter-650.woff2", "font/woff2")} format("woff2")}}'
+)
+_MARK = _data_url("vivax-mark.png", "image/png")
 #: The booth's stage tokens (apps/patient-web/src/app/stage.css: one ink at three strengths, one accent,
 #: the "no"/red tone, hairlines), set for a hover window: a 14 px base, values stronger than their
 #: labels, one tinted tag per kind of important item, the patient's questions as speech bubbles.
 _CSS = (
-    ":root{--card:#fff;--soft:#f5f6f8;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.82);--ink-3:rgba(29,29,31,.62);"
+    _FONT_FACES
+    + ":root{--card:#fff;--soft:#f5f6f8;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.82);--ink-3:rgba(29,29,31,.62);"
     "--accent:#1a66e0;--accent-bg:#eef4fe;--red:#c22a4a;--red-bg:#fdecef;--line:rgba(60,60,67,.12);"
     "--amber:#9a5b00;--amber-bg:#fff3df;--violet:#5b45c7;--violet-bg:#f1eefe;--pink:#b0306d;"
     "--pink-bg:#fdeef5;--green:#25744a;--green-bg:#e9f6ef}"
     "*{box-sizing:border-box}"
     "body{margin:0;padding:14px;max-width:420px;background:var(--card);color:var(--ink);"
-    'font:14px/1.45 Inter,"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;'
+    'font:14px/1.45 "Vivax Inter",Inter,"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;'
     "-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}"
     "p,ul,dl,dd,h2{margin:0}ul{padding:0;list-style:none}main{display:grid;gap:12px}"
     "h2{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);"
@@ -79,15 +99,18 @@ _CSS = (
     ".q ul{display:grid;gap:6px}"
     ".q li{white-space:pre-line;background:#fff;border-radius:4px 12px 12px 12px;padding:7px 10px;"
     "box-shadow:0 1px 2px rgba(26,102,224,.12)}"
-    ".imp dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 10px;align-items:start}"
-    ".imp div{display:contents}"
-    ".imp dt{justify-self:start;white-space:nowrap;font-size:12px;font-weight:650;border-radius:8px;"
-    "padding:2px 8px;"
+    # Rows as in the health apps' summaries: the kind as a tinted tag, then label (muted, left) and value
+    # (strong, right) on hairline-divided rows.
+    ".imp dl{display:grid;gap:12px}.imp div{display:grid}"
+    ".imp dt{justify-self:start;white-space:nowrap;font-size:11.5px;font-weight:650;letter-spacing:.01em;"
+    "border-radius:10px;corner-shape:squircle;padding:2px 9px;margin-bottom:2px;"
     "background:var(--soft);color:var(--ink-2)}"
-    ".imp dd{display:grid;gap:2px;min-width:0;padding-top:1px}"
-    ".imp p{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}"
-    ".imp strong{font-size:13px;font-weight:500;color:var(--ink-3)}"
-    ".imp p span{font-weight:600;color:var(--ink);overflow-wrap:anywhere}"
+    ".imp dd{display:grid;min-width:0}"
+    ".imp p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:6px 2px;"
+    "border-top:1px solid var(--line)}.imp p:first-child{border-top:0}"
+    ".imp strong{font-size:13px;font-weight:450;color:var(--ink-3)}"
+    ".imp p span{font-weight:650;color:var(--ink);text-align:right;overflow-wrap:anywhere}"
+    ".imp .more{padding:4px 2px 0;border:0}"
     ".k-red_flag dt{background:var(--red-bg);color:var(--red)}.k-red_flag p span{color:var(--red)}"
     ".k-blood_thinner dt{background:var(--amber-bg);color:var(--amber)}"
     ".k-allergy dt{background:var(--amber-bg);color:var(--amber)}"
@@ -110,11 +133,9 @@ _CSS = (
     "padding:14px 14px 12px;"
     "background:linear-gradient(160deg,#eaf1fd 0%,#f4f0fb 55%,#eef5f1 100%)}"
     "body>*{grid-column:1/-1;margin:0}"
-    'body::before{content:"Vivax";grid-row:1;grid-column:1;align-self:center;padding-left:25px;'
-    "font-size:16px;font-weight:750;letter-spacing:-.01em;line-height:20px;"
-    "background:linear-gradient(#fff,#fff) 6px 50%/8px 2.4px no-repeat,"
-    "linear-gradient(#fff,#fff) 8.8px 50%/2.4px 8px no-repeat,"
-    "radial-gradient(circle at 10px 50%,#1a66e0 0 9px,transparent 9.6px) 0 0/20px 100% no-repeat}"
+    'body::before{content:"Vivax";grid-row:1;grid-column:1;align-self:center;justify-self:start;'
+    "padding-right:27px;font-size:17px;font-weight:600;letter-spacing:-.015em;line-height:22px;"
+    f"color:#2b2b2e;background:{_MARK} right center/22px 22px no-repeat}}"
     'body::after{content:"Ön vizit raporu";grid-row:1;grid-column:2;align-self:center;font-size:10.5px;'
     "font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);"
     "background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.85);border-radius:999px;"
@@ -129,7 +150,6 @@ _CSS = (
     ".q{background:linear-gradient(135deg,rgba(232,241,254,.95),rgba(255,255,255,.6))}"
     ".q li{background:rgba(255,255,255,.88);border-radius:16px;corner-shape:squircle;"
     "box-shadow:0 2px 8px rgba(26,102,224,.1),inset 0 1px 0 #fff}"
-    ".imp dt{border-radius:10px;corner-shape:squircle}"
     "footer{border-top:0;padding:0 4px;margin-top:0}"
     "@media print{body{max-width:none;padding:0;background:none}body::after{border:1px solid var(--line)}"
     ".red,.q,.imp{background:#fff;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;"

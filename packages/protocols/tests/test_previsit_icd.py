@@ -7,6 +7,7 @@ Made-up codes and titles of the synthetic table shape; no real table is read her
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 from previsit_synthetic import SHA, VISIT, Output, Page
@@ -87,7 +88,11 @@ def test_the_page_with_suggestions_loads_and_links_nothing() -> None:
     page = Page(html)
     assert {"a", "link", "script", "img", "iframe", "form"}.isdisjoint(page.tags)
     assert not {name for _, name, _ in page.attrs} & {"href", "src", "style", "action"}
-    assert "url(" not in html and "@import" not in html and "://" not in html
+    # The only url( is the card's own embedded font and mark (data: URLs): nothing is loaded or followed.
+    urls = re.findall(r"url\([^)]*\)", html)
+    assert all(u.startswith(previsit_html.DATA_URL_PREFIXES) for u in urls), urls
+    rest = re.sub(r"url\(data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=]+\)", "", html)
+    assert "url(" not in rest and "@import" not in rest and "://" not in rest
 
 
 def test_the_same_content_gives_the_same_page() -> None:

@@ -161,7 +161,10 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
     assert set(page.tags) <= ALLOWED_TAGS, set(page.tags) - ALLOWED_TAGS
     assert {name for _, name, _ in page.attrs} <= ALLOWED_ATTRS
     assert page.tags.count("html") == page.tags.count("body") == page.tags.count("style") == 1
-    lowered = html.lower()
+    # The only url( in the page: the embedded font and the Vivax mark (data: URLs, nothing loaded).
+    urls = re.findall(r"url\([^)]*\)", html)
+    assert urls and all(u.startswith(previsit_html.DATA_URL_PREFIXES) for u in urls), urls
+    lowered = re.sub(r"url\(data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=]+\)", "", html).lower()
     for forbidden in (
         "<script",
         "javascript:",
