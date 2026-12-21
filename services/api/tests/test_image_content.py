@@ -4,13 +4,16 @@ Staging served a single-turn narrative for weeks because ``content/interview`` (
 limits) was never copied into the image: the API falls back silently when the file is missing.
 Pack revision 11 repeated it: ``content/ddx`` (the signed DDx weights) was not copied, so the hidden
 differential stayed off in production behind a warning.
+Sim review r25 repeated it a third time: ``content/overlays`` (the signed open and RB-22 follow prompts, the
+child and parent wordings) and ``content/forms`` (the pre-visit form maps) were not copied, so no follow
+prompt was ever offered by the image.
 """
 
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-RUNTIME_CONTENT = ("packs", "phrases", "decision", "interview", "lexicon", "ddx")
+RUNTIME_CONTENT = ("packs", "phrases", "decision", "interview", "lexicon", "ddx", "overlays", "forms")
 
 
 def copied_content() -> set[str]:
@@ -35,3 +38,9 @@ def test_ddx_weights_sit_where_the_api_looks_for_them() -> None:
 
 def test_body_site_table_sits_in_the_copied_lexicon_folder() -> None:
     assert (ROOT / "content" / "lexicon" / "body_sites_tr.yaml").is_file()
+
+
+def test_follow_prompts_sit_where_the_registry_looks_for_them() -> None:
+    # PackRegistry.load reads content/overlays beside the packs folder (/app/content/overlays).
+    assert (ROOT / "content" / "overlays" / "open_prompts_follow_tr.yaml").is_file()
+    assert (ROOT / "content" / "overlays" / "open_prompts_tr.yaml").is_file()

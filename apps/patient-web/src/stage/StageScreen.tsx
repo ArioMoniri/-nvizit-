@@ -730,7 +730,8 @@ export default function StageScreen({
         ),
       };
     if (!canAnswer || !ask || !copy) return { kind: "none", node: null };
-    if (kb) {
+    // Sim review r25 U1: after a second unread reply the answer buttons are offered, also while typing.
+    if (kb && !(ask.kind === "question" && ask.offer)) {
       const cancel = fixing ? { label: t.chat.fixCancel, onClick: () => tapAnswer(t.chat.fixCancel, () => dispatch({ type: "fixCancel", copy })) } : null;
       return { ...typeDock(), alt: cancel };
     }

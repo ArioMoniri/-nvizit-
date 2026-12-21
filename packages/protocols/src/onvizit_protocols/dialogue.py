@@ -169,6 +169,22 @@ def side_question(text: str) -> str | None:
     return None
 
 
+_PIECE = re.compile(r"[^,.;!?\n]+[,.;!?\n]*")
+
+
+def answer_part(text: str) -> str:
+    """Sim review r25 D4: the reply without its asked pieces ("evet yanıyo, kanser mi bu yoksa?" →
+    "evet yanıyo"): each piece up to a "?", "," or "." that is put as a question (``_asked``) is left out.
+    Empty when every piece is asked; the caller reads what is left as an answer beside the side line."""
+    kept = []
+    for m in _PIECE.finditer(text):
+        piece = m.group()
+        words = [w for w in tokens(piece) if w != "?"]
+        if words and not _asked(words, piece):
+            kept.append(piece.rstrip(" ,;\n").rstrip("?"))
+    return ", ".join(p.strip() for p in kept if p.strip())
+
+
 _WHY = re.compile(r"^(?:neden|niye|nicin|alaka\w*|ilgisi\w*)$")
 
 
