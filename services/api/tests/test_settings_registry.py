@@ -255,9 +255,13 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     # Research capture: the switch only (owner decision 86 item 5), off by default.
     assert shown["research"] == {"enabled": False}
     assert reg.presentation(values | {"research.enabled": True})["research"] == {"enabled": True}
+    # RB-57: the booth's "report a problem" control; its texts are signed (owner decision 121), on by default.
+    assert shown["reports"] == {"enabled": True}
+    assert reg.presentation(values | {"reports.enabled": False})["reports"] == {"enabled": False}
     # Owner decisions 103, 104: the off-screen character's name for the booth's caption.
     assert shown["vela"] == {"name": "Vela"}
     assert set(shown) == {
+        "reports",
         "host",
         "colleague",
         "voice",

@@ -96,6 +96,7 @@ export const STAGE_PRESENTATION: Json = {
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
+  reports: { enabled: true },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };
@@ -440,6 +441,9 @@ export class FixtureApi {
       if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red_core";
       return this.json(route, this.state());
     }
+    // RB-57: line timings and line reports (ids only), like services/api.
+    if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
+    if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
     if (method === "POST" && sub === "staff-call") {
       if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
       if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)

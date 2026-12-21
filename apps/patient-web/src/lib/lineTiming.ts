@@ -1,0 +1,125 @@
+import { api, type LineReport, type LineTiming } from "@/lib/api";
+
+/**
+ * RB-57: what the booth measures about the lines it says, and the line a report is about.
+ *
+ * The speech player tells this module when a line starts and when its first audio sounds; a pre-made clip
+ * is a cached line (`clip`), one said live is `live_tts`; speech to text tells it the time from the last words
+ * heard to their final text (`stt`). Samples are sent in small batches for the session bound here, as ids and
+ * milliseconds only (never the words), and a failure is dropped: measuring never costs the interview.
+ */
+type Speaker = "viva" | "vida" | "vela";
+export type SpokenLine = { text: string; clip: string | null; live: boolean; speaker: Speaker | null; item_id: string | null };
+
+const FLUSH_MS = 4000;
+const BATCH = 10;
+let session: string | null = null;
+let item: string | null = null;
+let buffer: LineTiming[] = [];
+let timer: ReturnType<typeof setTimeout> | null = null;
+let last: SpokenLine | null = null;
+
+/** The session the samples belong to; a new one (or none) drops what was not sent. */
+export function bindLineTiming(sessionId: string | null): void {
+  if (sessionId !== session) {
+    buffer = [];
+    last = null;
+    item = null;
+  }
+  session = sessionId;
+}
+
+/** The question on screen: the lines said now are about it. */
+export function setLineItem(itemId: string | null | undefined): void {
+  item = itemId ?? null;
+}
+
+/** The pre-made clip's id from its address (`…/clips/<sha256>.mp3`); null for a line said live. */
+export function clipIdOf(url: string | null | undefined): string | null {
+  const m = url?.match(/\/clips\/([a-f0-9]{16,64})(?:\.[a-z0-9]+)?(?:[?#].*)?$/i);
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+/** First 16 hex of the sha256 of the words: the same wording id the traces and the catalogue use. */
+export async function wordingId(text: string): Promise<string | null> {
+  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
+  if (!subtle || !text) return null;
+  try {
+    const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+
+function flush(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const sid = session;
+  const samples = buffer.splice(0, 20);
+  if (!sid || samples.length === 0) return;
+  void api.timings(sid, samples).catch(() => undefined);
+}
+
+export function recordTiming(sample: LineTiming): void {
+  if (!session || !(sample.ms >= 0) || sample.ms > 120_000) return;
+  buffer.push({ ...sample, ms: Math.round(sample.ms), item_id: sample.item_id ?? item });
+  if (buffer.length >= BATCH) flush();
+  else timer ??= setTimeout(flush, FLUSH_MS);
+}
+
+/** A line started (the player asked for it; `clip` is its pre-made clip, null when it is said live):
+ * returns the callback for its first audio, told who said it once that is known. */
+export function lineStarted(text: string, clip: string | null): (speaker: Speaker | null) => void {
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const clipId = clipIdOf(clip);
+  const live = !clipId;
+  const line: SpokenLine = { text, clip: clipId, live, speaker: null, item_id: item };
+  last = line;
+  let done = false;
+  return (speaker) => {
+    line.speaker = speaker;
+    if (done) return;
+    done = true;
+    const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - started;
+    void wordingId(text).then((wid) => recordTiming({ route: live ? "live_tts" : "clip", ms, cached: !live, clip_id: clipId, speaker, wording_id: wid, item_id: line.item_id }));
+  };
+}
+
+/** The line a report is about: the last one said. */
+export function lastLine(): SpokenLine | null {
+  return last;
+}
+
+/** Sends a report about the last line said (`speaker`: who says the question on screen, when the line
+ * itself did not tell); resolves true when the api kept it. */
+export async function reportLine(category: LineReport["category"], note: string, speaker: Speaker | null = null): Promise<boolean> {
+  const sid = session;
+  if (!sid) return false;
+  const line = last;
+  const body: LineReport = {
+    category,
+    item_id: line?.item_id ?? item,
+    wording_id: line ? await wordingId(line.text) : null,
+    clip_id: line?.clip ?? null,
+    live: line?.live ?? false,
+    speaker: line?.speaker ?? speaker,
+    note: note.trim().slice(0, 280) || null,
+  };
+  try {
+    await api.lineReport(sid, body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Tests: forget everything. */
+export function resetLineTiming(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  session = null;
+  item = null;
+  buffer = [];
+  last = null;
+}

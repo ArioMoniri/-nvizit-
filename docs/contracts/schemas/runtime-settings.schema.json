@@ -540,6 +540,20 @@
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "default": ""
     },
+    "traces.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "traces.retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "default": 90
+    },
+    "reports.enabled": {
+      "type": "boolean",
+      "default": true
+    },
     "mascot.enabled": {
       "type": "boolean",
       "default": true

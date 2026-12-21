@@ -137,6 +137,8 @@ async def test_a_visit_on_the_pod_leaves_the_canary_only_in_the_row_and_the_tick
     assert ("previsit_record", "content_json", "phrase") in scan.allowed_hits
     assert ("previsit_record", "patient_story", "phrase") in scan.allowed_hits
     assert set(ALLOWED_COLUMNS) >= {(t, c) for t, c, _ in scan.allowed_hits}
+    # RB-50: the conversation trace keeps the patient's words, de-identified, never the name or the number.
+    assert ("conversation_trace_event", "data", "phrase") in scan.allowed_hits
     # The inference lanes were sent the patient's words and never the identity number, in any field.
     calls = pod.inference.calls
     assert {"/internal/note", "/internal/story", "/internal/icd"} <= {path for path, _ in calls}

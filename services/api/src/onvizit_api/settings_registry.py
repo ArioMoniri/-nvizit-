@@ -868,6 +868,35 @@ _SPECS = (
         API,
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
     ),
+    # RB-50: anonymised conversation traces in the admin panel (pod only: the cloud has no runtime settings).
+    _spec(
+        "traces.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "traces.retention_days",
+        "integer",
+        "1–3650",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90},
+    ),
+    # RB-57: the booth's "report a problem" control; its texts are signed (owner decision 121), on by default.
+    _spec(
+        "reports.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
     _spec(
         "mascot.enabled",
         "boolean",
@@ -1378,4 +1407,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "celebrations": group("celebrations"),
         # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
         "research": {"enabled": bool(values["research.enabled"])},
+        # RB-57: whether the stage view shows the "report a problem" control.
+        "reports": group("reports"),
     }
