@@ -6,13 +6,12 @@ Written 2026-12-20 so a new session can pick up where this one stopped. Read thi
 ## Status board (updated 2026-12-20 13:10 UTC; keep this current)
 
 **In progress**
-- `claude/r25-fixes` (agent): round-25 findings — U1 (unsafe: paediatric "A, or B" dehydration question unread;
-  answer buttons after a second unread reply), D1 "aslında" blocks premise denial, D2 sprain read as no injury,
-  D3 onset from the symptom's clause, D4 an answer said with a side question is kept, D5 dialect story phrases,
-  and why the RB-22 follow prompts were never offered. Review: `sim-review-r25.md`.
+- `claude/signoff-r24` (agent): revision 24, the round-25 reading words W1–W6 signed by the owner (decision 114).
+  The cloud pod runs main 7361f09 (round-25 fixes, #226; healthy). The API image now ships the overlays (the opening
+  and follow prompts and child wordings had never been served by the image before).
 
 **Remaining, in order**
-1. Merge `claude/r25-fixes` (PR), deploy, simulator round 26; repeat until no unsafe finding.
+1. Merge the revision-24 PR, deploy, simulator round 26; repeat until no unsafe finding.
 2. Make the media pack from the cloud pod (voices, the 69 studio masters, the videos from `media/store`) and keep it
    safe; the cloud pod holds the only copy of the voices.
 3. Tag `v1.0.0` so `bundle.yml` publishes the install file (the build on main c772f8d already passes its smoke
