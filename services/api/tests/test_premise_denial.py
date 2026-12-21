@@ -141,7 +141,18 @@ async def test_a_chest_pain_the_patient_confirmed_keeps_its_red_flag(app_and_inf
         body = await interpret(client, sid, "cp_cold_sweat", "göğsüm değil midem ağrıyor")
         assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
         state = (await correct(client, sid, "cp_cold_sweat", "göğsüm değil midem ağrıyor")).json()
-        assert state["question"]["item_id"] == "cp_cold_sweat"
+        # Sim review r26 D1: the denial contradicts the confirmed chest pain, so Vela checks at once (owner
+        # decision 105); on a red-flag question the earlier yes stays whatever the reply, and the red flag
+        # is asked again (P6).
+        check = state["question"]["item_id"]
+        assert check.startswith("pc-")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": check, "value": "yes", "mode": "typed", "client_ts": "pc1"},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["question"]["item_id"] == "cp_cold_sweat"
+        assert not await events_of(app, sid, "summary_edited")
 
 
 async def test_a_real_yes_is_still_read_as_yes(app_and_inference, staff_headers):

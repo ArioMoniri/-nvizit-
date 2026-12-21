@@ -7,9 +7,12 @@ voice, decisions 103 and 104) asks once: "Daha önce başınızın ağrıdığı
 mu?" (signed: ``premise_confirm_headache``; other gates the ``premise_confirm`` template with the item's
 signed label, first letter in lower case). "Evet" replaces the earlier answer with "no" by an audited
 correction (``summary_edited``, ``via: "premise_check"``, as an edit in the summary), and what that pain
-gate alone opened is taken back; "Hayır" keeps it and the item is asked as before. Never when the asked
-item or the earlier answer is a red flag or read by a RED rule (the earlier yes stays, the item is asked
-as now), never twice for the same answer, Turkish sessions only.
+gate alone opened is taken back; "Hayır" keeps it and the item is asked as before. Never when the earlier
+answer is a red flag or read by a RED rule (the item is asked as now), never twice for the same answer,
+Turkish sessions only. Sim review r26 D1: the check comes at the first such denial, on a red-flag question
+too ("başım ağrımıyor ki aslında" to the worst-headache question), never later; on a red-flag question (or
+one a RED rule reads) the earlier yes stays whatever the check's answer (decision 105) and the red flag is
+asked again (P6), never recorded as a "no" (P9).
 """
 
 from __future__ import annotations
@@ -60,17 +63,25 @@ def eligible(svc: BoothService, loaded: Loaded, item_id: str, premise_item: str 
         return False
     if any(e.type == ASKED and e.payload.get("item_id") == premise_item for e in loaded.events):
         return False  # asked once
+    urgent = _urgent(svc, loaded)
+    return (
+        urgent is not None
+        and item_id in urgent[1]
+        and premise_item in urgent[1]
+        and premise_item not in urgent[0]
+    )
+
+
+def _urgent(svc: BoothService, loaded: Loaded) -> tuple[frozenset[str], frozenset[str]] | None:
+    """(the pack's red flags and RED-rule inputs, every item of the pack), or None without a pack."""
     try:
         pack = svc.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
         red_inputs = red_rule_inputs(pack)
         items = pack.items
     except (AttributeError, KeyError, TypeError, ValueError):
-        return False
-    for i in (item_id, premise_item):
-        item = items.get(i)
-        if item is None or item.red_flag or i in red_inputs:
-            return False
-    return True
+        return None
+    red = frozenset(i for i, item in items.items() if item.red_flag or i in red_inputs)
+    return red, frozenset(items)
 
 
 def text(svc: BoothService, loaded: Loaded, premise_item: str) -> tuple[str, str]:
@@ -108,8 +119,9 @@ async def answer(
         raise invalid("invalid_answer")
     premise_item = on_screen.payload["item_id"]
     await svc.append(db, loaded, ANSWERED, {"check_id": check_id, "value": value})
-    if value != "yes":
-        return
+    urgent = _urgent(svc, loaded)
+    if value != "yes" or urgent is None or on_screen.payload.get("after_item") in urgent[0]:
+        return  # decision 105: on a red-flag question the earlier yes stays (sim review r26 D1)
     await svc.append(
         db,
         loaded,

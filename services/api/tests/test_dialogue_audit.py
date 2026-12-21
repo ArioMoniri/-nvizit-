@@ -23,7 +23,7 @@ from onvizit_protocols.dialogue import LINES_TR
 from tests.conftest import client_for
 from tests.test_decision_gate import events
 from tests.test_interpret import app_and_inference, interpret  # noqa: F401 (fixture)
-from tests.test_premise_denial import correct, to_item
+from tests.test_premise_denial import BACK, correct, to_item
 
 pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
@@ -50,7 +50,16 @@ CASES: list[tuple[tuple[str, str, dict[str, Any]], str, str, str]] = [
     (BELLY, "pain_frequency", "karnım ağrımıyor ki", "skip"),
     (BELLY, "pain_qualities", "karnım ağrımıyor ki", "skip"),
     (KNEE, "fever", "belim ağrımıyor", "skip"),
-    (HEAD, "worst_headache", "başım ağrımıyor ki", "kept"),
+    # Sim review r26 D1: on a red-flag question too, the check comes at the first denial; the earlier yes
+    # stays there (decision 105) and the red flag is asked again.
+    (HEAD, "worst_headache", "başım ağrımıyor ki", "confirm_red"),
+    # A red-flag denial that contradicts no earlier yes (the live screenshot): no check, asked again (P6).
+    (
+        ("beyin_cerrahisi", "basim catliyo", BACK),
+        "bladder_bowel_change",
+        "basim agriyo dedim belim degil",
+        "kept",
+    ),
     (KNEE, "recent_injury", "ben düşmedim", "answer:Hayır"),
     # why asked
     (HEAD, "allergies", "neden soruyorsunuz", "why"),
@@ -99,6 +108,10 @@ async def test_the_booth_answers_the_patient_and_moves_on(
             assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
             assert body["premise"]["confirm"] is True
             await _confirm_check(app, client, sid, item)
+        elif kind == "confirm_red":
+            assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
+            assert body["premise"]["confirm"] is True
+            await _confirm_check_on_red_flag(app, client, sid, item)
         elif kind in ("skip", "kept"):
             assert body["intent"] == "premise_denied" and body["candidates"] == []
             assert body["premise"]["skip"] is (kind == "skip")
@@ -146,8 +159,10 @@ async def test_the_booth_answers_the_patient_and_moves_on(
 
 def test_the_table_covers_every_kind_of_reply() -> None:
     kinds = [does.partition(":")[0] for *_, does in CASES]
-    assert len(CASES) == 30
-    assert {"skip", "kept", "confirm", "why", "side", "off", "restated", "answer"} <= set(kinds)
+    assert len(CASES) == 31
+    assert {"skip", "kept", "confirm", "confirm_red", "why", "side", "off", "restated", "answer"} <= set(
+        kinds
+    )
 
 
 HEADACHE_CHECK = "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?"
@@ -175,6 +190,25 @@ async def _confirm_check(app, client, sid: str, item: str) -> None:
     [edited] = [p for _, p in await events(app, sid, "summary_edited") if p["item_id"] == "headache_present"]
     assert edited["value"] == "no" and edited["via"] == "premise_check"
     assert not [p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] == item]
+
+
+async def _confirm_check_on_red_flag(app, client, sid: str, item: str) -> None:
+    """Sim review r26 D1 (P13, "başım ağrımıyor ki aslında" to the worst-headache red flag after "evet biraz
+    ağrıyor"): Vela's check at the first denial, never later. On a red-flag question the earlier yes stays
+    (owner decision 105): "Evet" there changes no answer and the red flag is asked again (P6), never a
+    second check, never a "no" (P9)."""
+    q = await _check_on_screen(client, sid, item)
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/answers",
+        json={"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "pc1"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["question"]["item_id"] == item
+    assert not await events(app, sid, "summary_edited")
+    state = (await correct(client, sid, item, "başım ağrımıyor ki aslında", ts="p2")).json()
+    assert state["question"]["item_id"] == item  # asked once more, kindly: no second check
+    recorded = [p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] == item]
+    assert all(p.get("value") != "no" for p in recorded)
 
 
 async def test_no_to_the_check_keeps_the_earlier_yes_and_asks_the_item(
