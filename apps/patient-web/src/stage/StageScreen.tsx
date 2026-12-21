@@ -28,6 +28,7 @@ import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate,
 import { Mascot } from "./Mascot";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { NoteNotch } from "./Notch";
+import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
@@ -373,7 +374,10 @@ export default function StageScreen({
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
   }, [phase, lip, video, vidaTurn, withHim]);
-  const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled, penVolume: presentation.pen_sound.volume, rate };
+  // RB-54: while the patient answers Vida she notes on her tablet: no pen, a soft tap now and then.
+  const tablet = noteSound(vidaTurn) === "tablet";
+  const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };
+  useTabletTaps(tablet && phase === "hearing" && presentation.pen_sound.enabled, presentation.pen_sound.volume);
   const [colFailed, setColFailed] = useState<string[]>([]);
 
   usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
