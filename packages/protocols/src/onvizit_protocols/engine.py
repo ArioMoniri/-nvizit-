@@ -331,21 +331,26 @@ def premise_skip_allowed(
     premise_item: str | None,
     answers: Mapping[str, Any],
     told: Mapping[str, Any],
+    gone: bool = False,
 ) -> bool:
     """May ``item_id`` be passed over as not applicable because the patient denied its premise
     (``AnswerRecorded.not_applicable``)? Never once ``premise_item`` was answered "yes" (the patient's
     confirmed answer stands; the question is asked). A red flag, or an item a RED rule reads, only when
     a trigger that reads ``premise_item`` is what opens it and the premise is answered or told "no"
     (P6: a red flag whose opening condition is that symptom); any other item always. Pure, so the API
-    tells the booth the same as the engine decides (P15)."""
+    tells the booth the same as the engine decides (P15).
+
+    ``gone`` (sim review r27 D1, ``AnswerRecorded.premise_gone``): the patient answered Vela's check of
+    that "yes" (decision 105) "yes, not now" on a red-flag question, where the earlier yes stays for the
+    red flags: an item that is no red flag and no RED-rule input is then passed over all the same."""
     item = pack.items.get(item_id)
     if item is None or item.derived_from is not None:
         return False
     if premise_item is not None and (premise_item not in pack.items or premise_item == item_id):
         return False
-    if premise_item is not None and answers.get(premise_item) == "yes":
-        return False
     strict = item.red_flag or any(item_id in _predicate_items(r.when) for r in pack.red_rules)
+    if premise_item is not None and answers.get(premise_item) == "yes":
+        return gone and not strict
     if not strict:
         return True
     if premise_item is None or "no" not in (answers.get(premise_item), told.get(premise_item)):
@@ -984,7 +989,7 @@ class SessionEngine:
         if e.skipped and e.not_applicable:
             answers = {k: v["value"] for k, v in acc.answers.items()}
             if e.item_id in acc.answers or not premise_skip_allowed(
-                pack, e.item_id, e.premise_item, answers, self._told_values(acc)
+                pack, e.item_id, e.premise_item, answers, self._told_values(acc), e.premise_gone
             ):
                 self._reject(acc, e, "skip_not_allowed")
             elif e.item_id not in acc.skipped:

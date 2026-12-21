@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from test_r9_reader import term
+from test_r9_reader import REG, term
 from test_r14_facts import _specs
 
 from onvizit_protocols.medicines import load_lexicons
@@ -130,3 +130,41 @@ def test_n10_an_operation_named_without_the_items_word_still_answers_it(dept: st
 @pytest.mark.parametrize("text", ["var", "yok", "evet var"])
 def test_n10_a_bare_var_or_yok_answers_no_cover(text: str) -> None:
     assert _follow("kardiyoloji", text, ["previous_surgery"]) == {}
+
+
+# --------------------------------------------------------------------------- D1
+
+GASTRO_PAIN = ["abd_vomiting", "abd_no_stool_gas"]
+
+
+@pytest.mark.parametrize("item_id", GASTRO_PAIN)
+def test_d1_since_the_pain_began_is_a_pain_premise(item_id: str) -> None:
+    """P30 (gastroenteroloji): "aslında ağrım yok ki" to "Bu ağrı başladığından beri kustunuz mu?" denies
+    the pain the question takes for granted: a premise denial, never a confident "no"."""
+    item = term("gastroenteroloji", item_id)
+    assert "başladığından beri" in item.question
+    got = understand(item, "aslında ağrım yok ki", lexicon=LEX)
+    assert got.intent == "premise_denied" and got.premise is not None, got
+    assert got.candidates == ()
+
+
+def test_d1_a_complaint_since_it_began_still_presupposes_nothing() -> None:
+    from onvizit_protocols.understand import presupposition
+
+    assert presupposition("Şikâyetiniz başladığından beri nasıl seyretti?") is None
+    assert presupposition("Bu ağrı başladığından beri kustunuz mu?") == "agri"
+
+
+def test_d1_once_the_pain_is_gone_by_the_check_an_ordinary_item_is_passed_over() -> None:
+    """Decision 105: after Vela's check is answered "yes, no pain now" on a red-flag question, the earlier
+    yes stays (for the red flags); a premise denial on an ordinary item may still pass it over
+    (``gone``), never a red flag or an item a RED rule reads."""
+    from onvizit_protocols.engine import premise_skip_allowed
+
+    pack = REG.pack("noroloji")
+    yes = {"headache_present": "yes"}
+    for item_id in ("aura_present", "ha_progressive", "ha_wakes_from_sleep"):
+        assert not premise_skip_allowed(pack, item_id, "headache_present", yes, {})
+        assert premise_skip_allowed(pack, item_id, "headache_present", yes, {}, gone=True)
+    for item_id in ("worst_headache", "ha_thunderclap", "ha_fever_stiff_neck"):
+        assert not premise_skip_allowed(pack, item_id, "headache_present", yes, {}, gone=True)

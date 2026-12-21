@@ -4772,7 +4772,8 @@ _PART_FORMS: dict[str, re.Pattern[str]] = {
 }
 PAIN = "agri"  # the presupposition of "Ağrıyan yer …", "Ağrınız …": pain itself
 _PRESUPPOSED_PART = re.compile(rf"\b({'|'.join(_PART_FORMS)})\s+agri(?:niz|si)")
-_PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*")
+#: Sim review r27 D1: "Bu ağrı başladığından beri …?", "Ağrı başladığından beri …?" take the pain for granted.
+_PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*|\bagri\s+basladigindan\s+beri\b")
 _PAIN_NOUN = re.compile(r"^agri(?:m|si|sim|lar\w*)?$")
 # Pack revision 16 (sign-off item 6, sim review r17 M1): the verbal nouns "sızlama", "zonklama" (aching,
 # throbbing: what the pain is like) are no denial of pain; "sızlamıyor", "zonklamadı" still are.
