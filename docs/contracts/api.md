@@ -777,6 +777,10 @@ flag or an item a RED rule reads only when a trigger reading the denied premise 
 answered or told "no" (P6); any other item always, `allow_skip` or not. Otherwise `answer_recorded { value:
 "not_understood" }`: the item is asked again (its clarify text where the pack has one). Never a negative
 (P9): a passed-over item is "skipped" in the summary, and a later "yes" to its premise puts it back.
+Sim review r27 D1: once the patient answered Vela's check of that "yes" (decision 105) "yes, not now" on a
+red-flag question, where the yes stays, an item that is no red flag and no RED-rule input is passed over all
+the same (`premise_gone: true`); an item asked again after a premise denial carries
+`question.offer_answers: true` (asked at most twice, then its answer buttons are offered).
 
 ### `PUT /sessions/{id}/answers/{item_id}`
 `{ "value": any, "mode": "voice|typed", "client_ts": "ts" }` → `SessionState`

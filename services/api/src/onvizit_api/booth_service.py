@@ -175,6 +175,7 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    severity_readback,
     side_replies,
     site_localise,
     staff_view,
@@ -283,6 +284,9 @@ class PremisePlan:
     #: Sim review r14 M3: the pain gate the denial answers "no" ("Şu anda ağrı", "Göğüs ağrısı"); what
     #: its module alone opened is retracted once the correction is recorded (``answers_retracted``).
     gate: str | None = None
+    #: Sim review r27 D1: the skip passes an ordinary item over although ``premise_item`` is still "yes":
+    #: the patient told Vela's check that it is gone now (``premise_check.gone``; ``premise_gone``).
+    gone: bool = False
 
 
 #: Sim review r14 M3/M5: the chest-pain set's gate (``ddx_chest_pain``).
@@ -2101,6 +2105,8 @@ class BoothService:
         }
         await followups.overlay(self, db, loaded, out)
         await premise_check.overlay(self, db, loaded, out)
+        premise_check.offer(loaded, out)
+        severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
         return out
 
@@ -3128,11 +3134,17 @@ class BoothService:
             covers.append(SEVERITY_VERBAL_ITEM)
         by_id = {c["item_id"]: c for c in specs}
         done = {f.get("item_id") for f in facts} | set(to_plain(get(loaded.state, "answers")) or {})
-        terms = [
-            item_terms_of(by_id[i], {"text_tr": items[i].text_tr, "min": items[i].min, "max": items[i].max})
-            for i in covers
-            if i in by_id and i in items and i not in done and not by_id[i].get("red_flag")
-        ]
+
+        def term(i: str) -> Any:
+            return item_terms_of(
+                by_id[i], {"text_tr": items[i].text_tr, "min": items[i].min, "max": items[i].max}
+            )
+
+        known = [i for i in covers if i in by_id and i in items]
+        terms = [term(i) for i in known if i not in done and not by_id[i].get("red_flag")]
+        # Sim review r27 N10: the covers already filled still compete for a clause that names them
+        # ("tiroidim var" is the illness the cue fill read, never an operation).
+        rivals = [term(i) for i in known if i in done]
         return [
             {
                 "fact_id": str(uuid7()),
@@ -3143,7 +3155,7 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in follow_answer_facts(text, terms, self.lexicons)
+            for item_id, value, start, end in follow_answer_facts(text, terms, self.lexicons, rivals)
         ]
 
     def _onset_fill(
@@ -5210,6 +5222,8 @@ class BoothService:
             payload |= {"value": None, "skipped": True, "not_applicable": True}
             if plan.premise_item is not None:
                 payload["premise_item"] = plan.premise_item
+            if plan.gone:
+                payload["premise_gone"] = True
         else:
             payload |= {"value": "not_understood", "skipped": False}
             if understood.premise.denied is not None:
@@ -6047,7 +6061,11 @@ class BoothService:
                 note = self.display_text(loaded, premise.said)
                 facts.append((COMPLAINT_ITEM, note, ((0, len(premise.said)),)))
                 noted.append((COMPLAINT_ITEM, None))
-        skip = premise.denied is not None and premise_skip_allowed(pack, item_id, premise_item, answers, told)
+        # Sim review r27 D1: the patient told Vela's check the earlier yes is gone (kept for red flags).
+        gone = answers.get(premise_item) == "yes" and premise_check.gone(loaded, premise_item)
+        skip = premise.denied is not None and premise_skip_allowed(
+            pack, item_id, premise_item, answers, told, gone
+        )
         return PremisePlan(
             skip,
             premise_item,
@@ -6057,6 +6075,7 @@ class BoothService:
             frozenset(replaced),
             site_label,
             gate if gate is not None and not final and gate not in answers else None,
+            skip and gone,
         )
 
     async def _denied_gate(
