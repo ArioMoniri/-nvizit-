@@ -387,11 +387,29 @@ def _told_amount(words: list[str]) -> bool:
     )
 
 
+#: Sim review r26 N4: a noun the patient owns ("uykularım", "uykum"; folded 1st-person possessive) and a
+#: finite verb about it ("kaçtı", "düştü", "bulanıyo", "artmış"). Word shapes only, no new word.
+_OWNED = re.compile(r"^\w{2,}[iu]m$")
+_FINITE_THIRD = re.compile(r"^\w{2,}(?:[dt][iu]|[iu]?yor|[iu]?yo|m[iu]s)$")
+
+
+def _own_change(words: list[str]) -> bool:
+    """Sim review r26 N4: a clause that tells a change in the patient's own body or life with a verb
+    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler."""
+    return any(
+        _OWNED.match(w) and _FINITE_THIRD.match(nxt) and not _OWNED.match(nxt)
+        for w, nxt in zip(words, words[1:], strict=False)
+    )
+
+
 def _filler_piece(words: list[str], said: str) -> bool:
     """Sim review r16 m4: a piece with no symptom or site word, no condition word ("şekerim yükseldi")
     and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.").
-    Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım")."""
+    Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım"); r26 N4: nor one that tells a
+    change in the patient ("uykularım kaçtı")."""
     if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words) or _told_amount(words):
+        return False
+    if _own_change(words):
         return False
     return parse_duration(said) is None
 

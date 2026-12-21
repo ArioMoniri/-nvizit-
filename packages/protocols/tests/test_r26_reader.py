@@ -38,3 +38,28 @@ def test_n2_an_injury_verb_never_answers_the_fainting_question(text: str) -> Non
 
 def test_n2_a_denied_faint_is_still_a_no() -> None:
     assert read(FAINTED, "hayır bayılmadım, başım dönmedi") == ["no"]
+
+
+# --------------------------------------------------------------------------- N4
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("uykularım kaçtı, çok gerginim", "uykularım kaçtı, çok gerginim"),
+        ("uykum kaçtı, çok gerginim", "uykum kaçtı, çok gerginim"),
+        ("uykularım kaçtı, çok gerginim, bir aydır böyle", "uykularım kaçtı, çok gerginim, bir aydır böyle"),
+    ],
+)
+def test_n4_the_complaint_keeps_a_clause_that_tells_a_change_in_the_patient(text: str, kept: str) -> None:
+    from onvizit_protocols.narrative_fill import complaint_from_narrative
+
+    got = complaint_from_narrative(text)
+    assert got is not None and got[0] == kept, got
+
+
+def test_n4_filler_before_the_complaint_is_still_left_out() -> None:
+    from onvizit_protocols.narrative_fill import complaint_from_narrative
+
+    got = complaint_from_narrative("o olmasa gelemezdim valla. 3 gündür başım ağrıyor")
+    assert got is not None and got[0] == "3 gündür başım ağrıyor", got
