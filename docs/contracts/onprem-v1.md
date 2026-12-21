@@ -2518,7 +2518,7 @@ No table holds wording other than drafts and approvals, and none holds a secret 
 
 ## 16 Conversation traces
 
-The admin panel's **Görüşme izleri** page (RB-50) shows, for each booth session, an anonymised trace of how the
+The admin panel's **Görüşme izleri** page (`/izler/`, RB-50) shows, for each booth session, an anonymised trace of how the
 conversation went: to find the questions that go wrong, in the spirit of an on-prem trace viewer. Migration
 `0020_conversation_traces`; `services/api/src/onvizit_api/traces.py` writes, `routes_admin_traces.py` reads.
 
