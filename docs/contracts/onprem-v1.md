@@ -61,6 +61,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
 | `0018_media_quality` | `media_asset` gains `quality`, `master` (the master kept beside the playback copy) and `audio_sha256`; `media_quote` and `media_job` record the quality asked for and whether the job is a higher-quality regeneration | owner decision 110 |
 | `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
+| `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
@@ -1154,6 +1155,8 @@ and the database connection are needed before the table can be read.
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+| `traces.enabled` | boolean | true or false | `true` | Settings › Features | live |
+| `traces.retention_days` | integer | 1–3650 | `90` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1198,6 +1201,10 @@ recordings is the hospital's to state. On the pod both keys are read live (at mo
 `research.enabled` on in Settings › Features offers research capture to the next patients (each still asked for
 consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
 until one is set, and capture follows its start settings.
+
+Conversation traces (RB-50, section 16): `traces.enabled` is `true` by default, so the pod keeps an anonymised
+trace of each booth session for the admin panel's "Görüşme izleri" page; `traces.retention_days` (default `90`)
+is how long a trace is kept. Both are read live. The cloud profile has no runtime settings and keeps no traces.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
@@ -1342,6 +1349,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.retention_days": 3650,
   "research.deid_mode": "off",
   "research.deid_url": "",
+  "traces.enabled": true,
+  "traces.retention_days": 90,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -2506,3 +2515,91 @@ No table holds wording other than drafts and approvals, and none holds a secret 
 - No real address, host name, person, TC or secret is written here. Addresses are loopback examples.
 - The medical officer reviews changes to sections 4.2, 10, 11 and 14.1; the watchdog reviews sections 3, 5, 8
   and 14.3.
+
+## 16 Conversation traces
+
+The admin panel's **Görüşme izleri** page (RB-50) shows, for each booth session, an anonymised trace of how the
+conversation went: to find the questions that go wrong, in the spirit of an on-prem trace viewer. Migration
+`0020_conversation_traces`; `services/api/src/onvizit_api/traces.py` writes, `routes_admin_traces.py` reads.
+
+**No link to the visit.** A trace has a random id. It holds no session id, no pre-visit row id, no TC number,
+no name and no appointment. While the session is live, `group_hash` (an HMAC of the session id under a key
+derived from the API's code hasher, domain-separated) and `opened_at` find the trace again for the next turn;
+both, with the writer's `cursor`, are cleared when the session ends and at the latest 24 hours after the trace
+opened (the retention job). From then on nothing leads from a trace to a session. Event times are
+milliseconds since the trace opened; the trace keeps its day only. A withdrawal of the health-data consent
+deletes the session's trace while it can still be found.
+
+**What an event holds** (`kind`): `screen` (the screen shown), `prompt` (a signed follow prompt of the story),
+`question` (item id, wording id = the first 16 hex of the sha256 of the words, the signed words, `speaker`
+`viva`/`vida`/`vela`, `source` `pack`/`model`/`closing`), `premise_check` (Vela's check of an earlier yes),
+`reply` (the patient's words de-identified, and how they were read: `source`, `intent`, `abstain`, the
+candidate values with their confidence, `unread`, `premise_denied`, `needs_check`, `stt_unsure`, `reask`),
+`side_question` (a side question or an off-topic remark, de-identified, with the reply's topic and source),
+`answer` (what was recorded: the coded value, or de-identified text, and `skipped`, `unsure`, `needs_check`,
+`uncertain`; or the facts a story or reply gave, by item id), `red`, `model_call` (lane, which is the lane's
+prompt id, `ok`, closed `outcome`, `latency_ms`, the validator's `verdict` `valid`/`invalid`/`accepted`/
+`refused`, and the answer's shape: its keys and list sizes, never its text and never a model name) and `end`
+(the closing reason).
+
+**De-identification.** Every text the patient said is passed through the cross-border anonymiser (the
+patient's own identifiers, name-like words, TC and other long numbers, phone numbers, e-mail and postal
+addresses, full dates) and the spoken identity-number mask before it is stored; at most 2000 characters. Never
+stored: the TC number, the name, raw audio, text before de-identification. The patient's clinical words are
+kept (the PHI canary's `phrase` may be in `conversation_trace_event.data`, nothing else).
+
+**Settings** (section 8): `traces.enabled` (default `true` on the pod; the cloud profile has no runtime
+settings and records none), `traces.retention_days` (default `90`; the api's retention loop deletes older
+traces hourly, one audit row `traces.expired` per round that deleted any).
+
+**Admin API** (`platform_operator` only; every other role `403`):
+
+| Route | Answer |
+| --- | --- |
+| `GET /admin/v1/traces` | `{items, total, offset, limit, enabled, retention_days, departments}`; filters `from`, `to` (ISO days), `department`, `red`, `unread`, `reasks`, `premise_denials`, `model_errors` (a flag keeps traces whose count is above zero) |
+| `GET /admin/v1/traces/summary` | over the same filters: `{traces, red, counts, most_unread, most_reasked, most_premise_denied}` (top 10 item ids) |
+| `GET /admin/v1/traces/{id}` | the trace and its `events` in time order; audited `traces.viewed` |
+| `POST /admin/v1/traces/export` | the filters in the body; JSON Lines, one trace (`schema: onvizit.conversation_trace.v1`) with its events per line, at most 1000; audited `traces.exported` with the count and the filters |
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE conversation_trace (
+  id                        uuid        PRIMARY KEY,
+  group_hash                char(64)    UNIQUE,
+  opened_at                 timestamptz,
+  cursor                    jsonb,
+  started_on                date        NOT NULL,
+  department                varchar(64),
+  language                  varchar(8)  NOT NULL DEFAULT 'tr',
+  red                       boolean     NOT NULL DEFAULT false,
+  closed                    boolean     NOT NULL DEFAULT false,
+  end_reason                varchar(32),
+  questions                 integer     NOT NULL DEFAULT 0,
+  replies                   integer     NOT NULL DEFAULT 0,
+  unread                    integer     NOT NULL DEFAULT 0,
+  reasks                    integer     NOT NULL DEFAULT 0,
+  premise_denials           integer     NOT NULL DEFAULT 0,
+  side_questions            integer     NOT NULL DEFAULT 0,
+  model_calls               integer     NOT NULL DEFAULT 0,
+  model_errors              integer     NOT NULL DEFAULT 0,
+  CHECK ((group_hash IS NULL) = (opened_at IS NULL))
+);
+```
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE conversation_trace_event (
+  trace_id                  uuid        NOT NULL REFERENCES conversation_trace (id) ON DELETE CASCADE,
+  seq                       integer     NOT NULL CHECK (seq > 0),
+  kind                      varchar(16) NOT NULL,
+  t_ms                      integer     NOT NULL CHECK (t_ms >= 0),
+  item_id                   varchar(64),
+  wording_id                varchar(64),
+  speaker                   varchar(8)  CHECK (speaker IN ('viva', 'vida', 'vela')),
+  data                      jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  PRIMARY KEY (trace_id, seq)
+);
+```
+
+`kind` is one of the ten kinds above (a check constraint in the migration); an update of an event is refused
+(append-only trigger); the retention job deletes whole traces.

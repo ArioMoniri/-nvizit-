@@ -906,6 +906,28 @@
       "type": "string"
     },
     {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "traces.enabled",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1–3650",
+      "default": 90,
+      "editable": true,
+      "key": "traces.retention_days",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
       "applied_by": "booth",
       "bounds": "true or false",
       "default": true,
@@ -1699,6 +1721,14 @@
         "raw"
       ]
     },
+    "traces.enabled": {
+      "type": "boolean"
+    },
+    "traces.retention_days": {
+      "maximum": 3650,
+      "minimum": 1,
+      "type": "integer"
+    },
     "tts.adapter": {
       "enum": [
         "fake",
@@ -1926,6 +1956,8 @@
     "stt.timeout_ms": 8000,
     "stt.url": "",
     "stt.wire": "contract",
+    "traces.enabled": true,
+    "traces.retention_days": 90,
     "tts.adapter": "fake",
     "tts.audio_path": "",
     "tts.auth_header": "Authorization",

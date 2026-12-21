@@ -19,7 +19,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n, research_story
+from onvizit_api import __version__, errors_i18n, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -50,6 +50,7 @@ from onvizit_api.routes_admin_evals import router as admin_evals_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
 from onvizit_api.routes_context import router as context_router
@@ -290,6 +291,8 @@ def create_app(
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
         if previsit.enabled:
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
+        if services.live is not None:
+            background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
@@ -341,6 +344,7 @@ def create_app(
         app.include_router(admin_router)
         app.include_router(admin_runtime_router)
         app.include_router(admin_research_router)
+        app.include_router(admin_traces_router)
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
         app.include_router(admin_internal_router)

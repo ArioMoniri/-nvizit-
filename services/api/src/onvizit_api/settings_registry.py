@@ -868,6 +868,25 @@ _SPECS = (
         API,
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
     ),
+    # RB-50: anonymised conversation traces in the admin panel (pod only: the cloud has no runtime settings).
+    _spec(
+        "traces.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "traces.retention_days",
+        "integer",
+        "1–3650",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90},
+    ),
     _spec(
         "mascot.enabled",
         "boolean",

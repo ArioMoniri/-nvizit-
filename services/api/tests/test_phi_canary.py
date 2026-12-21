@@ -134,6 +134,7 @@ def test_allowed_places_are_the_contract_tables_and_nothing_else() -> None:
         "previsit_record",
         "previsit_revision",
         "lookup_ticket",
+        "conversation_trace_event",
     }
     for (table, column), kinds in ALLOWED_COLUMNS.items():
         assert column in ddl[table], f"{table}.{column} is not a column of the contract"

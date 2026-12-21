@@ -820,3 +820,44 @@ class EvalRun(Base):
     ran_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
+
+
+class ConversationTrace(Base):
+    """One booth session's anonymised trace (migration 0020, RB-50): a random id and no link to the visit.
+    ``group_hash`` and ``opened_at`` find it again while the session is live and are cleared after."""
+
+    __tablename__ = "conversation_trace"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    group_hash: Mapped[str | None] = mapped_column(CHAR(64), unique=True)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cursor: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    started_on: Mapped[date] = mapped_column(Date, nullable=False)
+    department: Mapped[str | None] = mapped_column(String(64))
+    language: Mapped[str] = mapped_column(String(8), nullable=False, default="tr")
+    red: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    end_reason: Mapped[str | None] = mapped_column(String(32))
+    questions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    replies: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unread: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reasks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    premise_denials: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    side_questions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    model_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    model_errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class ConversationTraceEvent(Base):
+    """One event of a trace (append-only): de-identified text only, times relative to the trace's start."""
+
+    __tablename__ = "conversation_trace_event"
+    trace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversation_trace.id", ondelete="CASCADE"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    t_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[str | None] = mapped_column(String(64))
+    wording_id: Mapped[str | None] = mapped_column(String(64))
+    speaker: Mapped[str | None] = mapped_column(String(8))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
