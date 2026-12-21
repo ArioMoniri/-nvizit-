@@ -18,7 +18,7 @@ def test_pages_and_assets(client):
     home = client.get("/")
     assert home.status_code == 200 and "kabin" in home.text
     assert home.headers["content-type"].startswith("text/html")
-    assert home.headers["cache-control"] == "no-cache"
+    assert home.headers["cache-control"] == "no-store"
     assert "kapasite" in client.get("/kapasite/").text
     asset = client.get("/_next/static/chunks/app.js")
     assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
@@ -92,3 +92,13 @@ def test_media_mount(settings, tmp_path):
 )
 def test_paths_that_are_never_resolved_or_redirected(settings, path):
     assert resolve(settings.web_root, path) is None
+
+
+def test_pages_are_never_stored_or_revalidated(client):
+    """RB-66: no copy of a page is kept, so Back or a bfcache restore never shows an earlier patient."""
+    first = client.get("/")
+    assert first.headers["cache-control"] == "no-store"
+    again = client.get("/", headers={"If-None-Match": first.headers.get("etag", '"x"')})
+    assert again.status_code == 200 and again.headers["cache-control"] == "no-store"
+    assert client.get("/kapasite/").headers["cache-control"] == "no-store"
+    assert client.get("/olmayan/").headers["cache-control"] == "no-store"

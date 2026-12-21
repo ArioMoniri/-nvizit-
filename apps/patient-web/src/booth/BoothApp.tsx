@@ -9,7 +9,8 @@ import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
 import { introSeen } from "@/lib/intro";
-import { resetBooth } from "@/lib/reset";
+import { ENDED_PARAM } from "@/lib/ended";
+import { lockHistory, resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
 import { Dialog } from "@/components/Dialog";
@@ -91,9 +92,14 @@ export function BoothApp() {
   }, []);
 
   useEffect(() => {
+    const ended = new URLSearchParams(window.location.search).has(ENDED_PARAM);
     if (window.location.search) window.history.replaceState(null, "", "/");
-    api.context().then(setBooth, (e: unknown) => setError(errorText(e)));
+    // RED acknowledged: the server ended the session; the booth drops the rest and starts over (RB-66).
+    if (ended) void resetBooth({ ended: true });
+    else api.context().then(setBooth, (e: unknown) => setError(errorText(e)));
   }, []);
+  // RB-66: Back, Forward, a swipe or a back/forward-cache restore never reach an earlier screen.
+  useEffect(() => lockHistory(), []);
 
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
