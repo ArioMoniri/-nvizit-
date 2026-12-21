@@ -688,3 +688,6 @@ html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
 .onp-trace-model--bad, .onp-trace-mark--red { color: var(--c-red-fg); }
 .onp-trace-kind { font-weight: 600; color: var(--c-text); }
 .onp-trace-time { font: 500 12px/1.4 var(--font-mono, ui-monospace, monospace); color: var(--c-text-2); }
+.onp-trace-subtitle { margin: 16px 0 6px; font: 600 14px/1.4 var(--font-sans); color: var(--c-text); }
+.onp-trace-slow { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: 4px; font: var(--t-meta); color: var(--c-text-2); }
+.onp-report-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

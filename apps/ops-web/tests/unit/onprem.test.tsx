@@ -18,6 +18,7 @@ import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
+import { ReportsScreen } from "@/screens/onprem/Reports";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -367,7 +368,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "test-hastalari", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -969,7 +970,8 @@ describe("TracesScreen (RB-50)", () => {
 
   it("lists traces with what went wrong, the summary and the filters in the address", async () => {
     search = "red=true&unread=1";
-    const calls = renderInShell(<TracesScreen />, {}, { "GET /traces?red=true&unread=1": json(LIST), "GET /traces/summary?red=true&unread=1": json(STATS) });
+    const LATENCY = { from: "2026-12-08", to: "2026-12-21", days: [{ day: "2026-12-21", route: "clip", n: 5, p50: 300, p95: 4140, max: 5000 }, { day: "2026-12-21", route: "model:extraction", n: 1, p50: 800, p95: 800, max: 800 }], slowest: [{ day: "2026-12-21", route: "live_tts", ms: 5000, item_id: "onset", wording_id: null, speaker: "vela", trace_id: TID }] };
+    const calls = renderInShell(<TracesScreen />, {}, { "GET /traces?red=true&unread=1": json(LIST), "GET /traces/summary?red=true&unread=1": json(STATS), "GET /traces/latency": json(LATENCY) });
     const table = await screen.findByRole("table", { name: "Görüşme izleri" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["İz", "Tarih", "Bölüm", "Kırmızı", "Soru", "Okunamayan", "Yeniden", "Öncül reddi", "Model hatası"]);
     const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
@@ -980,6 +982,13 @@ describe("TracesScreen (RB-50)", () => {
     expect(screen.getByText(/Saklama süresi: 90 gün/)).toBeTruthy();
     expect(document.body.textContent).toMatch(/TC numarasına ya da ada bağlanmaz/);
     expect(calls.map((c) => c.key)).toContain("GET /traces/summary?red=true&unread=1");
+    // RB-57: latency per day and route, and the slowest lines with their trace.
+    const lat = await screen.findByRole("table", { name: "Gecikmeler" });
+    expect(within(lat).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent))).toEqual([
+      ["2026-12-21", "Hazır ses", "5", "300", "4140", "5000"],
+      ["2026-12-21", "model:extraction", "1", "800", "800", "800"],
+    ]);
+    expect(within(screen.getByRole("list", { name: "En yavaş satırlar" })).getByText(/Canlı ses \(Vela\)/)).toBeTruthy();
   });
 
   it("downloads the filtered traces as JSON Lines", async () => {
@@ -1021,6 +1030,38 @@ describe("TracesScreen (RB-50)", () => {
       ["chest_pain_present", [3, 4, 5, 6]],
       ["pc-1", []],
     ]);
+  });
+});
+
+describe("ReportsScreen (RB-57)", () => {
+  const RID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0e";
+  const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
+  const R = { id: RID, trace_id: TID, reported_on: "2026-12-21", category: "pronunciation", department: "dahiliye", item_id: "chest_pain_present", wording_id: "7b8d42d9d4ab357e", clip_id: "a".repeat(64), live: false, speaker: "viva", language: "tr", note: "[AD] ses bozuk", handled_at: null, handled_by: null };
+  beforeEach(() => {
+    pathname = "/bildirimler/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/bildirimler/")?.id).toBe("bildirimler");
+    for (const role of ["records_viewer", "auditor"]) expect(pagesFor([role]).map((p) => p.id)).not.toContain("bildirimler");
+  });
+
+  it("lists reports with the filters in the address, links the line to the catalogue and marks one handled", async () => {
+    search = "category=pronunciation&clip=clip";
+    const calls = renderInShell(<ReportsScreen />, {}, {
+      "GET /line-reports?category=pronunciation&clip=clip": json({ items: [R], total: 1, offset: 0, limit: 50, counts: { pronunciation: 1 } }),
+      [`POST /line-reports/${RID}/handled`]: json({ ...R, handled_at: "2026-12-21T10:00:00Z", handled_by: "yonetici-a" }),
+    });
+    const table = await screen.findByRole("table", { name: "Satır bildirimleri" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Tarih", "Tür", "Satır", "Konuşan", "Ses", "Not", "Durum"]);
+    expect(screen.getByText("[AD] ses bozuk")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Katalogda aç" }).getAttribute("href")).toBe("/sorular/?department=dahiliye&item=chest_pain_present");
+    expect(screen.getByRole("link", { name: "İzi aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
+    expect((screen.getByLabelText("Tür") as HTMLSelectElement).value).toBe("pronunciation");
+    fireEvent.click(screen.getByRole("button", { name: "Ele alındı" }));
+    expect(await screen.findByRole("button", { name: "Yeniden aç" })).toBeTruthy();
+    expect(calls.find((c) => c.key === `POST /line-reports/${RID}/handled`)?.body).toEqual({ handled: true });
+    expect(screen.getByText("Ele alındı: 2026-12-21")).toBeTruthy();
   });
 });
 

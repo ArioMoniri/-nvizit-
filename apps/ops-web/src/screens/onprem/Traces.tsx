@@ -2,7 +2,7 @@
 import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
-import { adminApi, isAdminApiError, type TraceDetail, type TraceEvent, type TraceFilters, type TraceList, type TraceStats, type TraceTop } from "@/lib/adminApi";
+import { adminApi, isAdminApiError, type Latency, type TraceDetail, type TraceEvent, type TraceFilters, type TraceList, type TraceStats, type TraceTop } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
 
@@ -138,6 +138,7 @@ function TraceListView({ params }: { params: URLSearchParams }) {
           </form>
         </Card>
         {stats.status === "ready" ? <Summary stats={stats.data} /> : null}
+        <LatencyCard from={filters.from} to={filters.to} />
         <Export filters={filters} />
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("traces.title")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
@@ -244,6 +245,73 @@ function Summary({ stats }: { stats: TraceStats }) {
         <Top title={t("traces.summary.reasked")} rows={stats.most_reasked} />
         <Top title={t("traces.summary.premise")} rows={stats.most_premise_denied} />
       </div>
+    </Card>
+  );
+}
+
+/** RB-57: p50 / p95 per day and route over the list's days (default the last 14), and the slowest lines. */
+function LatencyCard({ from, to }: { from?: string; to?: string }) {
+  const { t, lang } = useI18n();
+  const ids = useId();
+  const [load] = useLoad<Latency>((signal) => adminApi.traces.latency({ from, to }, signal), `${from ?? ""}|${to ?? ""}`);
+  const route = (r: string) => (r.startsWith("model:") ? r : translateOr(lang, `latency.route.${r}`, r));
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-lt`}>
+      <h2 className="onp-group__title" id={`${ids}-lt`}>
+        {t("latency.title")}
+      </h2>
+      <p className="onp-audit">{t("latency.intro")}</p>
+      {load.status === "ready" && load.data.days.length === 0 ? <p className="onp-notice">{t("latency.empty")}</p> : null}
+      {load.status === "ready" && load.data.days.length > 0 ? (
+        <>
+          <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-lt`}>
+            <table className="ops-table" aria-label={t("latency.title")}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("latency.col.day")}</th>
+                  <th scope="col">{t("latency.col.route")}</th>
+                  <th scope="col" className="num">
+                    {t("latency.col.n")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("latency.col.p50")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("latency.col.p95")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("latency.col.max")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {load.data.days.map((d) => (
+                  <tr key={`${d.day}-${d.route}`}>
+                    <td>{d.day}</td>
+                    <td>{route(d.route)}</td>
+                    <td className="num">{d.n}</td>
+                    <td className="num">{d.p50}</td>
+                    <td className="num">{d.p95}</td>
+                    <td className="num">{d.max}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3 className="onp-trace-subtitle">{t("latency.slowest")}</h3>
+          <ol className="onp-trace-slow" aria-label={t("latency.slowest")}>
+            {load.data.slowest.map((x, n) => (
+              <li key={`${x.trace_id}-${n}`}>
+                <span className="onp-trace-chip">{x.ms} ms</span> {route(x.route)} · <code>{x.item_id ?? "—"}</code>
+                {x.speaker ? ` · ${speakerName(x.speaker)}` : ""} · {x.day} ·{" "}
+                <a className="onp-link" href={`/izler/?id=${encodeURIComponent(x.trace_id)}`}>
+                  {shortId(x.trace_id)}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
     </Card>
   );
 }
