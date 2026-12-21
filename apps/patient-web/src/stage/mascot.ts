@@ -45,6 +45,11 @@ export interface Manifest {
   /** Each character's own proportions inside its square frame; placement is computed from these. */
   characters: { host: Anchors; colleague: Anchors };
   clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
+  /**
+   * RB-61/62 scene clips (Viva walking to the printer, the printer printing, Viva turning her notepad to the
+   * screen): optional; until they are rendered the scenes run on CSS/SVG motion (stage/scene.ts).
+   */
+  scenes?: Partial<Record<"walk_to_printer" | "printer" | "notepad_show", ClipInfo>>;
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;

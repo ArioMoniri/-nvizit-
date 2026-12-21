@@ -7,6 +7,7 @@ import { writeConsents } from "@/lib/consents";
 import { Presentation } from "@/lib/presentation";
 import { dropTakes, heldSentences, holdTake, sendTakes } from "@/lib/storyTakes";
 import { WAV_RATE, wavBlob, wavFile } from "@/lib/wav";
+import { BUDGET_MS, NO_WORD_TIMINGS, PLANE_PATHS, phaseAt, sceneMs, sceneVars, wordsOf, wordsRead } from "@/stage/scene";
 
 /** RB-37: the pod's research read-aloud of the patient's story (16 kHz mono WAV, held until the research answer). */
 const SID = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d";
@@ -67,32 +68,81 @@ describe("the story screen", () => {
     const st = { ...(await import("../fixtures/states/question_1.json")).default, screen: "story", question: null };
     writeConsents(ticked ? ["health_data_processing", "research"] : ["health_data_processing"]);
     const raw = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false }, research: { enabled: research } };
+    let decided = false;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/booth/presentation")) return json(raw);
+      if (url.endsWith("/story/decision")) {
+        decided = true;
+        return json({ ...st, screen: research && ticked ? "research" : "done" });
+      }
       if (url.includes("/story")) return json(STORY);
-      return json(st);
+      return json(decided ? { ...st, screen: research && ticked ? "research" : "done" } : st);
     });
     const pres = Presentation.parse(raw);
     render(<SessionRunner booth={podContext(pres, SID)} sessionId={SID} />);
     expect(await screen.findByText(STORY.sentences[0]!.text, {}, { timeout: 6000 })).toBeInTheDocument();
   }
 
-  it("offers the read-aloud only with research on and the research line ticked", async () => {
+  it("RB-61: with research on and the line ticked, the read-aloud is at the table after the approval, then the research screen", async () => {
     await show(true, true);
-    expect(await screen.findByTestId("read-aloud")).toBeInTheDocument();
+    expect(screen.queryByTestId("read-aloud")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: tr.stage.story.approve }));
+    expect(await screen.findByTestId("read-aloud", {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: p.start })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: p.skip }));
+    expect(await screen.findByRole("button", { name: tr.research.decline }, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.queryByTestId("read-aloud")).toBeNull();
-  }, 20_000);
+  }, 30_000);
 
   it.each([
     [false, true],
     [true, false],
-  ])("research %s, ticked %s: no recorder", async (research, ticked) => {
+  ])("research %s, ticked %s: no recorder, before or after the approval", async (research, ticked) => {
     await show(research, ticked);
-    await waitFor(() => expect(screen.queryByTestId("read-aloud")).toBeNull());
-  }, 20_000);
+    expect(screen.queryByTestId("read-aloud")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: tr.stage.story.approve }));
+    await waitFor(() => expect(screen.queryByText(STORY.sentences[0]!.text)).toBeNull(), { timeout: 6000 });
+    expect(screen.queryByTestId("read-aloud")).toBeNull();
+  }, 30_000);
+
+});
+
+describe("scene timelines (RB-61, RB-62)", () => {
+  it("the printing with the plane or the drift stays within the owner's budget of about 6 s", () => {
+    expect(sceneMs("print") + sceneMs("plane")).toBeLessThanOrEqual(BUDGET_MS);
+    expect(sceneMs("print") + sceneMs("drift")).toBeLessThanOrEqual(BUDGET_MS);
+  });
+
+  it("says the phase at a time, and done at the end", () => {
+    expect(phaseAt("print", 0).phase).toBe("gather");
+    expect(phaseAt("print", 500).phase).toBe("walk");
+    expect(phaseAt("plane", sceneMs("plane")).phase).toBe("done");
+    expect(sceneVars("plane")).toEqual({ "--sc-fold": "800ms", "--sc-fly": "900ms" });
+  });
+
+  it("the plane's outlines morph point for point", () => {
+    const n = (d: string) => d.match(/[ML]/g)?.length;
+    expect(new Set(Object.values(PLANE_PATHS).map(n))).toEqual(new Set([7]));
+  });
+
+  it("word timings: one past the furthest word heard, never past the sentence, bad events ignored", () => {
+    expect(wordsRead([], 4)).toBe(0);
+    expect(
+      wordsRead(
+        [
+          { word_index: 0, start_ms: 0, end_ms: 200 },
+          { word_index: 2, start_ms: 400, end_ms: 600 },
+          { word_index: -1, start_ms: 0, end_ms: 1 },
+          { word_index: 1, start_ms: 300, end_ms: 100 },
+        ],
+        4,
+      ),
+    ).toBe(3);
+    expect(wordsRead([{ word_index: 9, start_ms: 0, end_ms: 1 }], 4)).toBe(4);
+    expect(wordsOf(" Üç  gündür başım ağrıyor. ")).toEqual(["Üç", "gündür", "başım", "ağrıyor."]);
+    expect(NO_WORD_TIMINGS.subscribe({ sessionId: SID, n: 1 }, () => undefined)).toBeTypeOf("function");
+  });
 });
 
 describe("the research answer", () => {

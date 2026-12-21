@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useI18n } from "@/i18n/context";
 import type { CollectedItem } from "@/lib/schemas";
 import type { FixFor } from "@/chat/CollectedPanel";
@@ -234,8 +234,26 @@ export function HistoryBody({ turns, busy, onEdit, onClose }: { turns: readonly 
 }
 
 /** One sheet at a time: an inspector on the inline end of the landscape kiosk, a pull-up sheet elsewhere. */
-export function Sheet({ open, lens, onClose, children }: { open: boolean; lens: boolean; onClose: () => void; children: ReactNode }) {
+/** Where her notepad is on the screen (stage coordinates, CSS px): the summary comes out of it (RB-62). */
+export interface PadRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The notepad turning to the screen, then the sheet growing out of it; back into it on close. */
+const PAD_OPEN_MS = 560;
+const PAD_CLOSE_MS = 420;
+
+/**
+ * The history / summary sheet. With `pad` (the summary, RB-62) it does not slide in: Viva turns her notepad
+ * toward the screen and the sheet grows out of the notepad to its place, and shrinks back into it when
+ * closed. Its resting place is the same either way. `still` (reduced motion, a weak device): the plain sheet.
+ */
+export function Sheet({ open, lens, onClose, children, pad = null, still = false }: { open: boolean; lens: boolean; onClose: () => void; children: ReactNode; pad?: PadRect | null; still?: boolean }) {
   const body = useRef<HTMLDivElement>(null);
+  const padEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -245,13 +263,96 @@ export function Sheet({ open, lens, onClose, children }: { open: boolean; lens: 
     body.current?.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  // The notepad it opened from, kept for the way back.
+  const [from, setFrom] = useState<{ rect: PadRect; dir: "in" | "out" } | null>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFrom(pad && !still ? { rect: pad, dir: "in" } : null);
+    else if (from) setFrom({ ...from, dir: "out" });
+  }
+
+  useLayoutEffect(() => {
+    const sheet = body.current?.closest<HTMLElement>(".sg-sheet") ?? null;
+    const note = padEl.current;
+    if (!from || !sheet || typeof sheet.animate !== "function") return;
+    // The sheet's place once open is its layout box (it slides by a transform).
+    const box = { left: sheet.offsetLeft, top: sheet.offsetTop, width: sheet.offsetWidth, height: sheet.offsetHeight };
+    if (!box.width || !box.height) return;
+    const r = from.rect;
+    const dx = r.left + r.width / 2 - (box.left + box.width / 2);
+    const dy = r.top + r.height / 2 - (box.top + box.height / 2);
+    const at = `translate(${dx}px, ${dy}px) scale(${r.width / box.width}, ${r.height / box.height})`;
+    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const anims: Animation[] = [];
+    if (from.dir === "in") {
+      anims.push(
+        sheet.animate(
+          [
+            { transform: at, opacity: 0, borderRadius: "1.2rem" },
+            { transform: at, opacity: 0, offset: 0.28 },
+            { transform: at, opacity: 1, offset: 0.36 },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: PAD_OPEN_MS, easing: ease },
+        ),
+      );
+      if (body.current) anims.push(body.current.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: PAD_OPEN_MS }));
+      if (note)
+        anims.push(
+          note.animate(
+            [
+              { opacity: 0, transform: "perspective(40rem) rotateX(58deg) scale(0.92)" },
+              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1.12)", offset: 0.3 },
+              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1.18)", offset: 0.38 },
+              { opacity: 0, transform: "perspective(40rem) rotateX(0deg) scale(1.3)", offset: 0.5 },
+              { opacity: 0, transform: "none" },
+            ],
+            { duration: PAD_OPEN_MS, easing: "ease-out" },
+          ),
+        );
+    } else {
+      anims.push(
+        sheet.animate(
+          [
+            { transform: "none", opacity: 1 },
+            { transform: at, opacity: 1, offset: 0.7 },
+            { transform: at, opacity: 0 },
+          ],
+          { duration: PAD_CLOSE_MS, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+        ),
+      );
+      if (note)
+        anims.push(
+          note.animate(
+            [
+              { opacity: 0, transform: "perspective(40rem) scale(1.15)" },
+              { opacity: 0, transform: "perspective(40rem) scale(1.15)", offset: 0.6 },
+              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1)", offset: 0.75 },
+              { opacity: 0, transform: "perspective(40rem) rotateX(58deg) scale(0.92)" },
+            ],
+            { duration: PAD_CLOSE_MS, easing: "ease-in", fill: "forwards" },
+          ),
+        );
+      void anims[0]!.finished.then(
+        () => setFrom(null),
+        () => undefined,
+      );
+    }
+    return () => anims.forEach((a) => a.cancel());
+  }, [from]);
+
   return (
-    <Glass as="aside" variant="thick" lens={lens} className="sg-sheet" role="dialog" aria-labelledby="sg-sheet-title" aria-hidden={!open} inert={!open}>
-      <div className="sg-grab" aria-hidden="true" />
-      <div className="sg-body" ref={body}>
-        {open ? children : null}
-      </div>
-    </Glass>
+    <>
+      {from ? <div ref={padEl} className="sg-pad" aria-hidden="true" style={{ left: from.rect.left, top: from.rect.top, width: from.rect.width, height: from.rect.height }} /> : null}
+      <Glass as="aside" variant="thick" lens={lens} className="sg-sheet" role="dialog" aria-labelledby="sg-sheet-title" aria-hidden={!open} inert={!open} data-pad={from?.dir}>
+        <div className="sg-grab" aria-hidden="true" />
+        <div className="sg-body" ref={body}>
+          {open ? children : null}
+        </div>
+      </Glass>
+    </>
   );
 }
 

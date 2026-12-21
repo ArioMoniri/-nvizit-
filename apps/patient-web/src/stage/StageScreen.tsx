@@ -26,13 +26,14 @@ import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
-import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SummaryBody, type Note, type PadRect } from "./Panels";
+import { sceneClip } from "./scene";
 import { NoteNotch } from "./Notch";
 import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
+import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, notepadPoint, type ClipKey, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
@@ -121,6 +122,8 @@ export default function StageScreen({
   const [turn, send] = useReducer(turnReducer, initialTurn);
   const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
   const [sheet, setSheet] = useState<Sheets>(null);
+  /** RB-62: where her notepad was when the summary was opened (it comes out of it). */
+  const [pad, setPad] = useState<PadRect | null>(null);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
   const [focusKey, setFocusKey] = useState(0);
@@ -950,7 +953,7 @@ export default function StageScreen({
             <Mascot
               className="sg-viva"
               preload={HOST_CLIPS}
-              frame={frame(mascot, mascotSettings)}
+              frame={padFrame(frame(mascot, mascotSettings), sheet === "summary" && !mascot.failed.includes("notepad_show"))}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
@@ -999,7 +1002,10 @@ export default function StageScreen({
 
           {/* The top band: the journey, then the round controls; they share one row, so a wider capsule moves them. */}
           <div ref={barRef} className="sg-top">
-            <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => setSheet((x) => (x === "summary" ? null : "summary"))} />
+            <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => {
+                if (sheet !== "summary") setPad(notepadOf(rootRef.current));
+                setSheet((x) => (x === "summary" ? null : "summary"));
+              }} />
           <Glass lens={lens} className="sg-hist">
             <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
               <Ico name="history" />
@@ -1043,7 +1049,7 @@ export default function StageScreen({
             </button>
           ) : null}
 
-          <Sheet open={sheet !== null} lens={lens} onClose={closeSheet}>
+          <Sheet open={sheet !== null} lens={lens} onClose={closeSheet} pad={sheet === "summary" ? pad : null} still={still}>
             {sheet === "summary" ? (
               <SummaryBody
                 sections={summaryOf(collected)}
@@ -1123,4 +1129,25 @@ export default function StageScreen({
       )}
     </StageRoot>
   );
+}
+
+/** Her notepad on the screen now (RB-62): from her figure as drawn and the clip's own anchor; null when she is not there. */
+export function notepadOf(root: HTMLElement | null): PadRect | null {
+  const el = root?.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+  if (!root || !el) return null;
+  const r = el.getBoundingClientRect();
+  const v = root.getBoundingClientRect();
+  if (r.width <= 0) return null;
+  const clip = el.dataset.clip && el.dataset.clip !== "still" ? (el.dataset.clip as ClipKey) : null;
+  const at = notepadPoint({ left: r.left - v.left, top: r.top - v.top, width: r.width, height: r.height }, clip && clip in MANIFEST.clips ? clip : null);
+  const w = 0.2 * r.width;
+  const h = 0.14 * r.width;
+  return { left: at.x - w / 2, top: at.y - h / 2, width: w, height: h };
+}
+
+/** While the summary is open she holds her notepad up to the screen, in her own clip once it is rendered. */
+function padFrame(f: Frame, open: boolean): Frame {
+  const clip = sceneClip("notepad_show");
+  if (!open || !clip || !f.src) return f;
+  return { ...f, src: clip.file, loop: false, from: clip.from ?? 0, to: clip.to, fit: clip.fit, rate: 1, volume: 0 };
 }

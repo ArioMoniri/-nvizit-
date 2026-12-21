@@ -1,0 +1,438 @@
+/*
+ * The booth's last scenes (RB-61, RB-62; stage/scene.ts holds the timelines). The stage root carries the
+ * phase in `data-scene`; the durations come in as `--sc-<phase>`. Only transforms and opacity move (60 fps
+ * on the kiosk), every scene ends in the resting layout, and a tap ends it at once. Reduced motion or a
+ * weak device: a short fade only (`data-scene="fade"`).
+ */
+.stg {
+  --pan: 62vw;
+  --ease-cam: cubic-bezier(0.55, 0, 0.25, 1);
+  --ease-feed: linear(0, 0.16 16%, 0.19 23%, 0.41 39%, 0.44 46%, 0.66 62%, 0.69 69%, 0.92 85%, 1);
+}
+@media (max-aspect-ratio: 1/1) {
+  .stg {
+    --pan: 110vw;
+  }
+}
+
+/* ───────── the printed sheet ───────── */
+/* the sheet keeps its whole outline in the words' region: it scrolls inside itself, never cut by the keys */
+.stg[data-m="story"] .sg-say__turn {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.stg[data-m="story"] .sg-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-press,
+.sg-desk,
+.sg-paperwrap {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-paper {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+/* the slot: while it prints, the sheet is cut at the printer's top edge only (its shadow stays whole) */
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap {
+  clip-path: inset(-3rem -3rem 0 -3rem);
+}
+.sg-paper {
+  position: relative;
+  background: #fff;
+  border-radius: 0.9rem;
+  padding: 0.85rem 1.25rem 1.1rem;
+  box-shadow:
+    0 0 0 0.5px rgba(29, 29, 31, 0.08),
+    0 1px 2px rgba(29, 29, 31, 0.06),
+    0 0.9rem 2.2rem -0.9rem rgba(29, 29, 31, 0.26);
+  transform-origin: 50% 50%;
+}
+/* a printed sheet's perforated top edge */
+.sg-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0.45rem 1.25rem auto;
+  height: 2px;
+  background: radial-gradient(circle, rgba(29, 29, 31, 0.13) 0.9px, transparent 1.1px) 0 0 / 0.6rem 2px repeat-x;
+}
+.sg-paper__head {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.35rem 0 0.5rem;
+}
+.sg-paper .sg-story {
+  max-height: none;
+  overflow: visible;
+}
+.sg-paper .sg-storyfix {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+/* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
+/* it stands under the sheet's slot edge, over where the keys will be (they come in once it has gone) */
+.sg-printer {
+  position: absolute;
+  top: 100%;
+  inset-inline: -1.5rem;
+  margin-top: calc(-5.3% - 0.16rem);
+  pointer-events: none;
+  z-index: 1;
+}
+.sg-printer svg,
+.sg-printer video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sg-printer.is-clip video {
+  mix-blend-mode: multiply;
+}
+.sg-printer__led {
+  fill: #c9c5bd;
+}
+.stg[data-scene="print"] .sg-printer__led {
+  fill: var(--sg-accent);
+}
+.stg[data-scene="print"][data-hold] .sg-printer__led {
+  animation: sg-led 900ms ease-in-out infinite alternate;
+}
+@keyframes sg-led {
+  to {
+    fill: #9db8ee;
+  }
+}
+
+/* gather: she looks down at her notes; the printer waits off the frame, on the inline end */
+.stg[data-scene="gather"] .sg-printer {
+  transform: translateX(calc(var(--pan) * var(--dir, 1)));
+}
+.stg[data-scene="gather"]:not([data-walkclip]) .sg-viva {
+  animation: sg-gather var(--sc-gather) ease-in-out both;
+}
+@keyframes sg-gather {
+  50% {
+    transform: translateY(0.6%) rotate(calc(-1.2deg * var(--dir, 1)));
+  }
+}
+/* walk: she steps toward it, the camera following (the printer and the room slide in) */
+.stg[data-scene="walk"] .sg-printer {
+  animation: sg-pan-in var(--sc-walk) var(--ease-cam) both;
+}
+@keyframes sg-pan-in {
+  from {
+    transform: translateX(calc(var(--pan) * var(--dir, 1)));
+  }
+  to {
+    transform: none;
+  }
+}
+.stg[data-scene="walk"]:not([data-walkclip]) .sg-viva {
+  animation: sg-walk var(--sc-walk) linear both;
+}
+@keyframes sg-walk {
+  12% {
+    transform: translate(calc(1vw * var(--dir, 1)), -1.3%) rotate(calc(0.7deg * var(--dir, 1)));
+  }
+  25% {
+    transform: translate(calc(2.2vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  37% {
+    transform: translate(calc(3.2vw * var(--dir, 1)), -1.3%) rotate(calc(-0.7deg * var(--dir, 1)));
+  }
+  50% {
+    transform: translate(calc(3.8vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  62% {
+    transform: translate(calc(3.4vw * var(--dir, 1)), -1.1%) rotate(calc(0.5deg * var(--dir, 1)));
+  }
+  75% {
+    transform: translate(calc(2.2vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  87% {
+    transform: translate(calc(0.9vw * var(--dir, 1)), -0.6%) rotate(0deg);
+  }
+}
+/* the room the camera moves through: faint wall panels, seen only while it moves */
+.sg-room {
+  position: absolute;
+  inset: 0 -40vw;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(transparent 78%, rgba(120, 96, 70, 0.06) 78.2%, transparent 92%),
+    repeating-linear-gradient(90deg, transparent 0 13vw, rgba(29, 29, 31, 0.028) 13vw 13.25vw, transparent 13.25vw 26vw);
+}
+.stg[data-scene="walk"] .sg-room {
+  animation: sg-room var(--sc-walk) var(--ease-cam) both;
+}
+@keyframes sg-room {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(-0.5 * var(--pan) * var(--dir, 1)));
+  }
+}
+/* print: the sheet feeds out of the slot in steps, the printer hums */
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"][data-hold]) .sg-paper {
+  transform: translateY(102%);
+}
+.stg[data-scene="print"]:not([data-hold]) .sg-paper {
+  animation: sg-feed var(--sc-print) var(--ease-feed) both;
+}
+@keyframes sg-feed {
+  from {
+    transform: translateY(102%);
+  }
+  to {
+    transform: none;
+  }
+}
+.stg[data-scene="print"]:not([data-hold]) .sg-printer svg {
+  animation: sg-hum 70ms linear infinite alternate;
+}
+@keyframes sg-hum {
+  to {
+    transform: translateY(0.12rem);
+  }
+}
+/* settle: the printer steps out of the frame, the sheet stays in the column, the keys come in */
+.stg[data-scene="settle"] .sg-printer {
+  animation: sg-printer-out var(--sc-settle) var(--e-in) both;
+}
+@keyframes sg-printer-out {
+  to {
+    opacity: 0;
+    transform: translateY(35%) scale(0.96);
+  }
+}
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) :is(.sg-dock, .sg-alt) {
+  opacity: 0;
+  visibility: hidden;
+}
+.stg[data-scene="settle"] :is(.sg-dock, .sg-alt) {
+  animation: sg-keys-in var(--sc-settle) var(--e-emph) both;
+}
+@keyframes sg-keys-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+
+/* ───────── the paper plane (approved, no research) ───────── */
+.stg[data-scene="plane"] .sg-paper {
+  opacity: 0;
+}
+.stg[data-scene="plane"] :is(.sg-dock, .sg-alt) {
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+.sg-plane {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.sg-plane__trail {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.sg-plane__trail path {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.sg-plane__sheet {
+  position: absolute;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0.5rem 0.9rem rgba(29, 29, 31, 0.22));
+  will-change: transform;
+}
+.sg-plane__sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-plane__shape {
+  fill: #fff;
+  stroke: rgba(29, 29, 31, 0.1);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sg-plane__wing {
+  fill: #e4e7ef;
+  opacity: 0;
+}
+.sg-plane__lines rect {
+  fill: rgba(29, 29, 31, 0.12);
+}
+
+/* ───────── the table and the read-aloud (approved, with research) ───────── */
+.sg-desk {
+  position: relative;
+  padding: 1rem;
+  transform-origin: 50% 35%;
+}
+/* the table top: a warm clay slab with a front edge */
+.sg-desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1.75rem;
+  background: linear-gradient(180deg, #f3ebdf, #e7dac7);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -1px 0 rgba(120, 96, 70, 0.12),
+    0 0.55rem 0 #d9c8b0,
+    0 1.6rem 2.6rem -0.8rem rgba(29, 29, 31, 0.3);
+}
+.stg[data-table] .sg-story {
+  gap: 0.75rem;
+}
+.stg[data-table] .sg-story li {
+  font-size: 1.35rem;
+  line-height: 1.45;
+  padding-inline-start: 0.85rem;
+  border-inline-start: 0.25rem solid transparent;
+  transition:
+    color 200ms linear,
+    border-color 200ms linear;
+}
+.stg[data-table] .sg-story li[data-on] {
+  border-inline-start-color: var(--sg-accent);
+}
+.stg[data-table] .sg-story li[data-read] {
+  color: var(--ink-2);
+  border-inline-start-color: rgba(11, 122, 92, 0.45);
+}
+/* RB-64 word timings: the words read so far in ink, the one being said softly lit */
+.sg-rw {
+  color: var(--ink-3);
+  border-radius: 0.3rem;
+  transition:
+    color 120ms linear,
+    background-color 160ms linear;
+}
+.sg-rw.is-read {
+  color: var(--ink);
+}
+.sg-rw.is-now {
+  color: var(--ink);
+  background: rgba(26, 102, 224, 0.14);
+  box-shadow: 0 0 0 0.12rem rgba(26, 102, 224, 0.14);
+}
+.sg-readhint {
+  margin-top: 0.6rem;
+}
+.sg-readaloud__status {
+  min-height: 1.4em;
+  margin-top: 0.6rem;
+  color: var(--ink-2);
+}
+/* the drift: the table comes up into the frame, the camera holds, then zooms in on the sheet */
+.stg:is([data-scene="drift"], [data-scene="land"], [data-scene="zoom"]) .sg-desk {
+  animation: sg-desk-cam calc(var(--sc-drift) + var(--sc-land) + var(--sc-zoom)) var(--e-emph) both;
+}
+@keyframes sg-desk-cam {
+  0%,
+  72% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+.stg:is([data-scene="drift"], [data-scene="land"], [data-scene="zoom"]) .sg-desk::before {
+  animation: sg-slab-in calc(var(--sc-drift) + var(--sc-land) + var(--sc-zoom)) var(--e-emph) both;
+}
+@keyframes sg-slab-in {
+  0% {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+  40%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.stg:is([data-scene="drift"], [data-scene="land"]) :is(.sg-dock, .sg-alt, .sg-readhint, .sg-line) {
+  opacity: 0;
+  visibility: hidden;
+}
+.stg[data-scene="zoom"] :is(.sg-dock, .sg-alt, .sg-readhint, .sg-line) {
+  animation: sg-keys-in var(--sc-zoom) var(--e-emph) both;
+}
+
+/* ───────── skipping, and the plain fallback ───────── */
+.sg-skip {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.stg[data-scene="fade"] :is(.sg-say, .sg-dock, .sg-alt) {
+  animation: sg-scene-fade 240ms linear both;
+}
+@keyframes sg-scene-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-scene="fade"] :is(.sg-say, .sg-dock, .sg-alt) {
+    animation-duration: 240ms !important;
+  }
+}
+
+/* ───────── RB-62: the summary comes out of her notepad ───────── */
+.sg-sheet[data-pad] {
+  transition: none;
+}
+.sg-sheet[data-pad="out"] {
+  visibility: visible;
+}
+.sg-pad {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 0.55rem;
+  background: linear-gradient(160deg, #474b56, #23252b);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0.6rem 1.4rem -0.4rem rgba(29, 29, 31, 0.45);
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+.sg-pad::before {
+  content: "";
+  position: absolute;
+  inset: 9% 8% 8%;
+  border-radius: 0.3rem;
+  background:
+    repeating-linear-gradient(transparent 0 18%, rgba(29, 29, 31, 0.13) 18% 22%) 0 26% / 100% 74% no-repeat,
+    #fbfaf7;
+}

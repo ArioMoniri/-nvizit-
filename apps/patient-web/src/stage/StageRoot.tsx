@@ -5,7 +5,7 @@ import { dirOf } from "@/i18n";
 import { useI18n } from "@/i18n/context";
 
 /** A weak device (few cores or little memory) or a reduced-motion setting: plain blur, short fades, no lens. */
-function lowPower(): boolean {
+export function lowPower(): boolean {
   if (typeof navigator === "undefined") return false;
   const n = navigator as Navigator & { deviceMemory?: number };
   return (typeof n.hardwareConcurrency === "number" && n.hardwareConcurrency <= 2) || (typeof n.deviceMemory === "number" && n.deviceMemory <= 2);

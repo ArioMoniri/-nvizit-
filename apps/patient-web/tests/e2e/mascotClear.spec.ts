@@ -31,11 +31,11 @@ test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake
 
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 
-async function open(browser: Browser, size: Size, scenario: Scenario, opts: { voice?: boolean } = {}): Promise<Page> {
+async function open(browser: Browser, size: Size, scenario: Scenario, opts: { voice?: boolean; research?: boolean } = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", permissions: opts.voice ? ["microphone"] : [] });
   const page = await ctx.newPage();
   await new FixtureApi(scenario).install(page);
-  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), opts.voice ? [...CONSENTS, "voice_recording"] : CONSENTS);
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), [...CONSENTS, ...(opts.voice ? ["voice_recording"] : []), ...(opts.research ? ["research"] : [])]);
   await page.goto("/");
   await expect(page.locator(".stg")).toBeVisible();
   return page;
@@ -245,6 +245,19 @@ for (const size of SIZES) {
       await expect(done.locator(".sg-fin .sg-next").last()).toHaveCSS("opacity", "1", { timeout: 8000 });
       await check(done, k("finish"));
       await done.context().close();
+    });
+
+    test(`no control over a character: the printed story and the table (RB-61), ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const page = await open(browser, size, { resumeAt: "story", research: true, presentation: { research: { enabled: true } }, language: lang }, { research: true });
+      await expect(dock(page).locator(".sg-key--pri")).toBeEnabled({ timeout: 60_000 });
+      await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
+      await check(page, k("story"));
+      await dock(page).locator(".sg-key--pri").click();
+      await expect(page.locator(".stg[data-table]")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
+      await check(page, k("table"));
+      await page.context().close();
     });
 
     test(`no control over a character: the department picker, ${size.name}, ${lang}`, async ({ browser }) => {

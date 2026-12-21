@@ -15,7 +15,7 @@ const dir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const load = <T = unknown>(name: string): T => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as T;
 
 type Json = Record<string, unknown>;
-type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red_core" | "red" | "summary" | "readback" | "research" | "done";
+type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red_core" | "red" | "summary" | "readback" | "story" | "research" | "done";
 
 export interface Recorded {
   method: string;
@@ -537,6 +537,15 @@ export class FixtureApi {
         return this.json(route, load("signature.json"));
       case "GET done":
         return this.json(route, load("done.json"));
+      case "GET story":
+        // The pod's story read-back (flow 2): served on the story screen and after it.
+        return this.json(route, load("story.json"));
+      case "POST story/decision":
+        // Like the engine: the decision ends the questions; research follows when the patient ticked it.
+        this.current = this.scenario.research ? "research" : "done";
+        return this.json(route, this.state());
+      case "POST research/story-chunks":
+        return this.json(route, { accepted: true }, 202);
       default:
         return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
     }
