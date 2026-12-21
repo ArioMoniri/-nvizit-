@@ -55,10 +55,17 @@ def registry():
     return PackRegistry.load(PACKS)
 
 
-def test_the_file_in_the_repository_is_a_draft_and_is_never_used(draft) -> None:
-    assert draft.approved is False and draft.signoff is None and draft.approved_sha256 is None
-    assert draft.localisation.enabled is False
-    assert active_localisation(draft) is None
+def test_the_file_in_the_repository_is_signed_and_switched_on(draft) -> None:
+    """Owner decision 123: signed word for word by role (never a name), switched on, hash exact."""
+    assert draft.approved is True and draft.localisation.enabled is True
+    assert draft.signoff is not None and draft.signoff.role == "clinician" and draft.signoff.decision == 123
+    assert draft.approved_sha256 == approved_sha256(draft)
+    assert active_localisation(draft) is draft
+
+
+def test_an_unsigned_copy_is_never_used(draft) -> None:
+    unsigned = draft.model_copy(update={"approved": False, "signoff": None, "approved_sha256": None})
+    assert active_localisation(unsigned) is None
 
 
 def test_a_signed_copy_is_used_only_over_exactly_its_words(doc) -> None:

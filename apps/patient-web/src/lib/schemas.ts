@@ -89,6 +89,8 @@ export const Question = z.object({
    */
   recall_tr: z.array(z.string()).nullable().catch(null).optional(),
   recall_hint_tr: z.string().nullable().catch(null).optional(),
+  /** Sim review r27 D1: asked again after the patient denied its premise twice: offer the answer buttons. */
+  offer_answers: z.boolean().optional().catch(undefined),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
   /** RB-47: who the question is worded for (absent: the patient, as before). */
@@ -542,7 +544,7 @@ export const SiteAsk = z.object({
 export type SiteAsk = z.infer<typeof SiteAsk>;
 
 /**
- * RB-58/59/60 (settings `localisation.*`, default off; signed texts only): the booth's place question. `kind`:
+ * RB-58/59/60 (settings `localisation.*`, on; signed texts only, decision 123): the booth's place question. `kind`:
  * `place` | `side` | `check` (a place the story told, preselected) | `question` (a yes/no question the place
  * opened). `map`: offer the body map. Every word (question, region names, the map's labels in `ui`) is the
  * server's, in the session's language. Absent on an older api and while switched off.

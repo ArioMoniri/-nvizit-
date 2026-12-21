@@ -1,31 +1,15 @@
 """RB-58/59/60 on the pod: where a told pain is, asked after the red flags and before the department's other
-questions, written to the record; the next questions the place opens. Off by default and while the
-drafts are unsigned (the copies signed here live in memory only)."""
+questions, written to the record; the next questions the place opens. Signed and on (owner decision 123);
+never with the setting off or an unsigned copy."""
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 from typing import Any
 
 from onvizit_devtools.identities import IdentityGenerator
-from onvizit_protocols import localisation as loc
-from onvizit_protocols import localisation_ddx as lddx
-from onvizit_protocols.open_prompts import RoleSignOff
 
 from tests.pod import case, safe_value
-
-SIGNOFF = RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=1)
-
-
-def _signed(doc: Any) -> Any:
-    if isinstance(doc, loc.LocalisationFile):
-        on = doc.model_copy(
-            update={"localisation": loc.Switch(enabled=True), "approved": True, "signoff": SIGNOFF}
-        )
-        return on.model_copy(update={"approved_sha256": loc.approved_sha256(on)})
-    on = doc.model_copy(update={"ddx": lddx.Switch(enabled=True), "approved": True, "signoff": SIGNOFF})
-    return on.model_copy(update={"approved_sha256": lddx.approved_sha256(on)})
 
 
 async def _settings(pod: Any, **values: Any) -> None:
@@ -38,11 +22,11 @@ async def _settings(pod: Any, **values: Any) -> None:
         )
 
 
-def _sign(pod: Any, *, ddx: bool = False) -> None:
+def _unsigned(pod: Any) -> None:
     reg = pod.services.registry
-    reg.localisation = _signed(reg.localisation)
-    if ddx:
-        reg.localisation_ddx = _signed(reg.localisation_ddx)
+    reg.localisation = reg.localisation.model_copy(
+        update={"approved": False, "signoff": None, "approved_sha256": None}
+    )
 
 
 async def _until_localise(pod: Any, sid: str, state: dict[str, Any], seen: list[str]) -> dict[str, Any]:
@@ -97,9 +81,12 @@ async def _finish(pod: Any, sid: str, state: dict[str, Any]) -> dict[str, Any]:
     return state
 
 
-async def test_off_by_default_and_while_unsigned(pod_factory) -> None:
+async def test_switched_off_or_unsigned_nothing_changes(pod_factory) -> None:
+    """Signed and on by default (owner decision 123); the setting off, or a copy that is not signed, and
+    the booth asks nothing of the place."""
     one = case(IdentityGenerator(seed=581), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.enabled": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
     assert state.get("localise") is None
@@ -107,18 +94,20 @@ async def test_off_by_default_and_while_unsigned(pod_factory) -> None:
         f"/api/v1/sessions/{sid}/localise", json={"area": "head", "codes": ["bas_alin"]}
     )
     assert r.status_code == 404
-    # Switched on, but the drafts are not signed: still nothing.
-    await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
-    seen: list[str] = []
-    state = await _until_localise(pod, sid, state, seen)
+    state = await _until_localise(pod, sid, state, [])
     assert state.get("localise") is None
+    two = case(IdentityGenerator(seed=585), "dahiliye", age=40, sex="F")
+    pod2 = pod_factory(two, localise=True)
+    _unsigned(pod2)
+    sid2, _ = await pod2.begin(two.person.tc)
+    state2 = await _until_localise(pod2, sid2, await pod2.narrate(sid2, "İki gündür başım ağrıyor."), [])
+    assert state2.get("localise") is None
 
 
 async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(pod_factory) -> None:
     one = case(IdentityGenerator(seed=582), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
-    _sign(pod)
-    await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})  # the place alone (the next questions: below)
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
     seen: list[str] = []
@@ -173,9 +162,8 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
 
 async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> None:
     one = case(IdentityGenerator(seed=583), "dahiliye", age=40, sex="F")
-    pod = pod_factory(one)
-    _sign(pod)
-    await _settings(pod, **{"localisation.enabled": True})
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.body_map": False, "localisation.ddx": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "Sağ şakağımda zonklayan bir ağrı var.")
     state = await _until_localise(pod, sid, state, [])
@@ -190,9 +178,7 @@ async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> 
 
 async def test_the_place_opens_the_next_questions_after_the_red_flags(pod_factory) -> None:
     one = case(IdentityGenerator(seed=584), "noroloji", age=35, sex="M")
-    pod = pod_factory(one)
-    _sign(pod, ddx=True)
-    await _settings(pod, **{"localisation.enabled": True, "localisation.ddx": True})
+    pod = pod_factory(one, localise=True)
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "Bir haftadır başım ağrıyor.")
     seen: list[str] = []

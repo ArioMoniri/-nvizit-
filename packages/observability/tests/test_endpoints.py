@@ -69,3 +69,35 @@ async def test_transport_records_status_and_transport_errors():
     assert [c["status"] for c in s["recent"]] == ["unreachable", "503"]
     assert "10000000146" not in repr(s)
     assert t.endpoints() == ["appointments"]
+
+
+async def test_endpoints_on_one_host_are_told_apart_by_port():
+    """Issue 15 chaos drill: on the hospital server every service listens on loopback; a host-only table
+    filed the model's and the api's calls under whichever endpoint was named last."""
+    t = EndpointTelemetry(Clock())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 9:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200)
+
+    names = {"127.0.0.1:9": "model", "127.0.0.1:8000": "api", "127.0.0.1": "stt"}
+    transport = TelemetryTransport(httpx.MockTransport(handler), t, names, default="other")
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(httpx.ConnectError):
+            await client.post("http://127.0.0.1:9/v1/responses")
+        await client.get("http://127.0.0.1:8000/internal/settings")
+        await client.get("http://127.0.0.1:7777/x")  # the host alone
+        await client.get("http://elsewhere.local/")  # nothing named: the default
+    assert t.summary("model")["state"] == "down" and t.summary("model")["last_error_code"] == "unreachable"
+    assert t.summary("api")["state"] == "up"
+    assert t.summary("stt")["calls_24h"] == 1 and t.summary("other")["calls_24h"] == 1
+
+
+def test_address_of_keeps_the_port_when_one_is_given():
+    from onvizit_obs.endpoints import address_of
+
+    assert address_of("http://127.0.0.1:8790/v1") == "127.0.0.1:8790"
+    assert address_of("https://Model.Local/v1") == "model.local"
+    assert address_of("http://[::1]:9/") == "::1:9"
+    assert address_of("") == "" and address_of("http://h:notaport/") == "h"

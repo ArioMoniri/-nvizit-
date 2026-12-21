@@ -12,11 +12,10 @@ import json
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx
 from onvizit_obs import SafeError
-from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.endpoints import EndpointTelemetry, address_of
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -61,19 +60,13 @@ CODES = frozenset(
 )
 
 
-def _host(url: str) -> str:
-    try:
-        return (urlsplit(url).hostname or "").lower()
-    except ValueError:
-        return ""
-
-
 def outbound_names(settings: Settings) -> dict[str, str]:
-    """Host -> endpoint name for the fixed addresses of this process. The appointment service is tagged
-    on its requests instead, because its address is a setting that changes while the process runs."""
-    names = {_host(settings.inference_url): "inference"}
+    """``host:port`` (or host) -> endpoint name for the fixed addresses of this process. The appointment
+    service is tagged on its requests instead, because its address is a setting that changes while the
+    process runs."""
+    names = {address_of(settings.inference_url): "inference"}
     if settings.tsa_url:
-        names[_host(settings.tsa_url)] = "tsa"
+        names[address_of(settings.tsa_url)] = "tsa"
     names.pop("", None)
     return names
 

@@ -99,5 +99,16 @@ def _overlay_texts(packs: Path, phrases_dir: Path) -> set[str]:
 
 
 def is_static(settings: Any, language: str, text: str) -> bool:
-    """True when ``text`` is a signed static text of ``language``."""
-    return norm(text) in _texts(str(settings.packs_dir), str(languages.phrases_dir(settings)), language)
+    """True when ``text`` is a signed static text of ``language``. Sim review r27 N12: the severity
+    read-back line, once signed and switched on, filled with each of its own words (never the patient's)."""
+    if norm(text) in _texts(str(settings.packs_dir), str(languages.phrases_dir(settings)), language):
+        return True
+    from onvizit_api import severity_readback
+
+    doc = severity_readback.active(settings)
+    if doc is None:
+        return False
+    texts = doc.texts(language)
+    return texts is not None and norm(text) in {
+        norm(line) for code in texts[1] if (line := severity_readback.line_for(doc, code, language))
+    }

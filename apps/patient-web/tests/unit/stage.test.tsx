@@ -199,7 +199,11 @@ describe("the stage, wired to the same session", () => {
 });
 
 describe("the colleague", () => {
-  const followup = async () => ({ ...(await stateFixture("question_2")), utterance: { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } } });
+  // Vida speaks only her own cached clips (owner decision 103): her follow-up comes with one.
+  const followup = async () => {
+    const st = await stateFixture("question_2");
+    return { ...st, question: { ...(st.question as Record<string, unknown>), clip_url: "/api/v1/clips/vida-followup.mp3" }, utterance: { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } } };
+  };
 
   it("voice only (the default): hand-over line, then his question as a caption with his name; no avatar, no second figure", async () => {
     started();
@@ -218,6 +222,29 @@ describe("the colleague", () => {
     expect(document.querySelector(".sg-rest")!.childElementCount).toBe(0);
     expect(stage()).toHaveAttribute("data-by", "col");
     expect(stage()).toHaveAttribute("data-stage", "call");
+  }, 25_000);
+
+  it("RB-55: her follow-up without a cached clip of her own is Vela's: Vela's card, never Vida's", async () => {
+    started();
+    mockApi({ ...(await stateFixture("question_2")), utterance: { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } } });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/miligram/);
+    const who = document.querySelector(".sg-who")!;
+    expect(who).toHaveAttribute("data-speaker", "vela");
+    expect(who).toHaveTextContent("Vela soruyor");
+    expect(who.querySelector(".vox")).not.toBeNull();
+    expect(who.querySelector(".tab")).toBeNull();
+  }, 25_000);
+
+  it("RB-55: her follow-up with her cached clip shows Vida's card, with her tablet", async () => {
+    started();
+    mockApi(await followup());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/miligram/);
+    const who = document.querySelector(".sg-who")!;
+    expect(who).toHaveAttribute("data-speaker", "vida");
+    expect(who).toHaveTextContent("Vida");
+    expect(who.querySelector(".tab")).not.toBeNull();
   }, 25_000);
 
   it("video (a setting): he is shown while he asks", async () => {

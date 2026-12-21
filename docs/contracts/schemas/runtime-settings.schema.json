@@ -720,15 +720,15 @@
     },
     "localisation.enabled": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "localisation.body_map": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "localisation.ddx": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "ui.mode": {
       "enum": [

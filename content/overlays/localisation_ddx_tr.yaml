@@ -2,9 +2,8 @@
 # docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-60: differentials and next questions driven by the place of a pain (owner request 2026-12-21, issue 251).
 #
-# DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
-# session. The code reads it only when the runtime setting `localisation.ddx` is on, the RB-58 file
-# (localisation_tr.yaml) is active, AND this file is signed: `ddx.enabled: true`, `approved: true`, a
+# The code reads it only when the runtime setting `localisation.ddx` is on, the RB-58 file
+# (localisation_tr.yaml) is active and this file is signed: `ddx.enabled: true`, `approved: true`, a
 # `signoff` (role, date, owner decision; never a person's name) and `approved_sha256` equal to
 # onvizit_protocols.localisation_ddx.approved_sha256. Never sign on someone's behalf.
 #

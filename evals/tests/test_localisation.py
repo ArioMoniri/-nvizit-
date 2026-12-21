@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from onvizit_evals.localisation import load, run, signed_drafts
+from onvizit_evals.localisation import load, run, signed_files
 
 
 @pytest.fixture(scope="module")
@@ -12,12 +12,12 @@ def results():
 
 
 def test_every_path_has_a_persona():
-    _place, paths = signed_drafts()
+    _place, paths = signed_files()
     assert {p.id for p in paths.paths} == {p.path for p in load()}
 
 
 def test_each_path_asks_its_own_questions_after_the_red_flags(results):
-    _place, paths = signed_drafts()
+    _place, paths = signed_files()
     by_id = {p.id: p for p in paths.paths}
     for r in results:
         assert r.picks, (r.persona.id, r.stopped, r.first_asked)
@@ -36,6 +36,6 @@ def test_told_questions_are_checked_never_asked_cold(results):
 
 
 def test_new_questions_stay_within_the_budget(results):
-    _place, paths = signed_drafts()
+    _place, paths = signed_files()
     for r in results:
         assert sum(1 for k, _i, _t in r.picks if k == "question") <= paths.max_new_questions

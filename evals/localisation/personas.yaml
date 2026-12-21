@@ -3,7 +3,7 @@
 # Each runs through the real engine and signed packs (onvizit_evals.localisation): the story, every red flag
 # and RED-rule input first (answered "no" unless `answers` says otherwise), then the told place, then the
 # lane's picks. `expect`: the path whose ask list the first picks come from; `told`: new questions the story
-# already said (asked as a check, never cold). The drafts are signed in memory for the run only.
+# already said (asked as a check, never cold). The signed overlays are used as the booth uses them (decision 123).
 personas:
   - id: head-one-side-cluster-like
     path: head_one_side

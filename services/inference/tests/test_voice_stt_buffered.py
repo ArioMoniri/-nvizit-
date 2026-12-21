@@ -141,6 +141,20 @@ def test_a_failed_utterance_is_a_closed_code_and_listening_goes_on(relay_client,
     assert final["type"] == "final"
 
 
+def test_a_session_whose_every_utterance_failed_is_recorded_as_failed(relay_client, stt_stub, router):
+    """Issue 15: the pod's STT burn (``onvizitctl slo``) reads these records; one failed utterance among
+    good ones stays ``ok``, a session with no transcript at all because the provider failed does not."""
+    stt_stub.stub.faults.set("error", times=5)
+    client = relay_client()
+    with client.websocket_connect("/internal/stt/s-8", headers=AUTH) as ws:
+        say(ws)
+        error = json.loads(ws.receive_text())
+        ws.send_text(json.dumps({"type": "end"}))
+    assert error["code"] == "http_5xx"
+    (record,) = [b for b in medlog_bodies(router) if b["session_id"] == "s-8"]
+    assert record["outcome"] == "upstream_error" and record["schema_valid"] is False
+
+
 def test_no_endpoint_set_is_reported_at_once(make_client, router):
     client = make_client(stt_adapter="http", stt_url="")
     with client.websocket_connect("/internal/stt/s-6", headers=AUTH) as ws:

@@ -1180,9 +1180,9 @@ and the database connection are needed before the table can be read.
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
 | `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
-| `localisation.enabled` | boolean | true or false | `false` | Settings › Interview | live |
-| `localisation.body_map` | boolean | true or false | `false` | Settings › Interview | live |
-| `localisation.ddx` | boolean | true or false | `false` | Settings › Interview | live |
+| `localisation.enabled` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.body_map` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.ddx` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
@@ -1375,9 +1375,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.playful_max_age": 12,
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
-  "localisation.enabled": false,
-  "localisation.body_map": false,
-  "localisation.ddx": false,
+  "localisation.enabled": true,
+  "localisation.body_map": true,
+  "localisation.ddx": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle"
 }
@@ -1450,6 +1450,10 @@ of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`,
 `calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
 A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
 store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it empty.
+`GET /admin/v1/telemetry/slo` answers the lanes' service-level burn over 1 h and 6 h, computed from the MEDLOG
+table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
+slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
+`status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`

@@ -533,7 +533,7 @@ class LocaliseRegion(BaseModel):
 
 
 class Localise(BaseModel):
-    """RB-58/59/60 (settings ``localisation.*``, default off; signed texts only): the booth's place question.
+    """RB-58/59/60 (settings ``localisation.*``, on; signed, decision 123): the booth's place question.
     ``kind``: ``place`` | ``side`` | ``check`` (a place the story told, preselected) | ``question`` (a yes/no
     question the place opened, RB-60). ``map``: the body map is on (``localisation.body_map``)."""
 
@@ -626,7 +626,7 @@ class SessionState(BaseModel):
     # ONVIZIT_SITE_ASK (default off; live bug 2026-12-12): the booth's own site question, as keys only
     # (``ask``, option ``options``, ``multiple``); its texts are the booth's i18n. Null otherwise.
     site_ask: SiteAsk | None = None
-    # RB-58/59/60 (settings ``localisation.*``, default off; drafts until signed): the place question.
+    # RB-58/59/60 (settings ``localisation.*``, on; signed texts only, decision 123): the place question.
     localise: Localise | None = None
     # RB-47 (owner decision 75): who answers in a paediatric visit, the child-mode presentation and the
     # parent check. All null outside a child pack and while ``child.mode_enabled`` is off.

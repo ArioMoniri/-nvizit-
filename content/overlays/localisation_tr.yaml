@@ -2,8 +2,7 @@
 # docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-58 / RB-59: pain and complaint localisation (owner request 2026-12-21, issues 249 and 250).
 #
-# DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
-# session. The code reads it only when the runtime setting `localisation.enabled` is on AND this file is
+# The code reads it only when the runtime setting `localisation.enabled` is on and this file is
 # signed: `localisation.enabled: true`, `approved: true`, a `signoff` (role, date, owner decision; never a
 # person's name) and `approved_sha256` equal to onvizit_protocols.localisation.approved_sha256 (exactly the
 # words signed). Never sign on someone's behalf.

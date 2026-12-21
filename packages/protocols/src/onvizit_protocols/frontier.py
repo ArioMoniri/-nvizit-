@@ -71,6 +71,46 @@ def red_rule_inputs(pack: CompiledPack) -> frozenset[str]:
     return cached
 
 
+def may_hold(p: Any, answers: Mapping[str, Any], open_items: frozenset[str] | set[str]) -> bool | None:
+    """``p`` over ``answers`` with the items of ``open_items`` still to be answered: True or False once
+    decided whatever they are answered, None while their answers could still decide it (sim review r26
+    N1: a gate in front of a red flag)."""
+    if p.all_ is not None or p.any_ is not None:
+        parts = [may_hold(c, answers, open_items) for c in (p.all_ or p.any_ or [])]
+        decisive, other = (False, True) if p.all_ is not None else (True, False)
+        if decisive in parts:
+            return decisive
+        return other if all(v is other for v in parts) else None
+    if p.not_ is not None:
+        inner = may_hold(p.not_, answers, open_items)
+        return None if inner is None else not inner
+    if p.item in open_items:
+        return None
+    return evaluate_predicate(p, answers)
+
+
+def live_yellow_inputs(pack: CompiledPack, known: Mapping[str, Any]) -> frozenset[str]:
+    """Sim review r27 N11: the unanswered inputs of a department's YELLOW rule that ``known`` (the confirmed
+    answers, with the told values under them) half arms: the input's answer would make the rule fire with
+    what is known, never on its own (the worst severity of an uncontrolled colic once the nausea is said).
+    The question budget never cuts them. A one-input rule ("Nöbet: Evet") arms nothing. Asking only:
+    triage reads confirmed answers (P2)."""
+    out: set[str] = set()
+    for rule in pack.yellow_rules:
+        if evaluate_predicate(rule.when, known):
+            continue
+        for i in predicate_items(rule.when):
+            item = pack.items.get(i)
+            if item is None or i in known or i in out:
+                continue
+            if any(
+                evaluate_predicate(rule.when, {**known, i: v}) and not evaluate_predicate(rule.when, {i: v})
+                for v in _trial_values(item)
+            ):
+                out.add(i)
+    return frozenset(out)
+
+
 def protected_items(pack: CompiledPack, answers: Mapping[str, Any]) -> frozenset[str]:
     """Items a ``protected`` row (pack revision 12) makes required on these confirmed answers: never cut
     by the budget, the caps or an adaptive stop while the row's condition holds (P8). Only confirmed
@@ -367,10 +407,17 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     # cut (P6, P8, P10); the told-fact check is not a question.
     # Pack revision 23: the family and history block is asked last and on top of the budget (the owner
     # approved its length): it never takes the room of the department's optional questions.
+    # Sim review r27 N11: an input of a YELLOW rule that is half armed is never cut by the question budget
+    # or the coverage target (the time cap and an early stop still hold); it takes the room of the other
+    # optional questions, as a required one does.
+    yellow_live = live_yellow_inputs(pack, {**inp.told, **inp.answers})
     open_required = sum(
         1
         for i in active
-        if never_cut(i) and i not in covered and i not in deferred and i not in HISTORY_BLOCK
+        if (never_cut(i) or i in yellow_live)
+        and i not in covered
+        and i not in deferred
+        and i not in HISTORY_BLOCK
     )
     limit = question_budget(pack, complaint=bool(modules))
     t2_allowed = (
@@ -381,12 +428,23 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         and t2_cov < budget.t2_coverage_target.value
     )
 
+    # The room an armed YELLOW input keeps: within the budget, the fatigue cap and the time cap.
+    room_kept = (
+        not inp.finish_early
+        and inp.questions_answered < budget.fatigue_max_questions.value
+        and inp.questions_answered + open_required <= limit
+        and inp.elapsed_s < budget.time_cap_s.value
+    )
+
     def askable_item(i: str) -> bool:
         if i in covered or i in deferred:
             return False
         if never_cut(i):
             return True
-        return t2_allowed and inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
+        on_time = inp.elapsed_s + pack.cost_s(i) <= budget.time_cap_s.value
+        if i in yellow_live and room_kept and on_time:
+            return True  # its room is kept (counted with the required ones)
+        return t2_allowed and on_time
 
     askable = {i for i in active if askable_item(i)}
     # Sim review r16 m12 (P1: progress 0.448 for many questions, then 0.976 at once): the optional items

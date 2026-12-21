@@ -219,6 +219,8 @@ def told_derivations(
     if said("chronic_illness") == "no" and "yes" not in (said("diabetes"), said("hypertension")):
         imply("diabetes", "no", "chronic_illness")
         imply("hypertension", "no", "chronic_illness")
+        # Sim review r27 N13: nor any of the department's conditions ("Hiçbiri", checked at the end).
+        imply("chronic_conditions", ["none"], "chronic_illness")
     # F13: a high blood pressure is a long-term illness; the list gets the signed label of the
     # ``hypertension`` item, the pack's own words (never the model's or the patient's).
     if said("hypertension") == "yes":

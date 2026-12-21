@@ -1,10 +1,11 @@
 """RB-58 / RB-59 / RB-60 on the booth: where a told pain is, the body map, and the next questions it opens.
 
-Off unless the runtime setting ``localisation.enabled`` is on AND the draft overlay
+Used only while the runtime setting ``localisation.enabled`` is on AND the overlay
 ``content/overlays/localisation_tr.yaml`` is signed (``onvizit_protocols.localisation.active_localisation``);
 the body map needs ``localisation.body_map`` too, and the differential lane (RB-60)
-``localisation.ddx`` with its own signed overlay. All three settings default to off in every profile, so
-nothing of a session changes (the cloud product included) until the owner signs and switches them on.
+``localisation.ddx`` with its own signed overlay. The overlays are signed (owner
+decision 123) and the three settings default to on, on the pod (``deployment`` onprem; the cloud product
+is unchanged); a changed word breaks the hash and switches it all off.
 
 - The question (:func:`view`, ``state.localise``) is shown on the question screen, never in the RED
   flow or the end check, and only while no red flag, RED-rule input or told fact is first in the engine's
@@ -55,7 +56,8 @@ async def _knobs(db: AsyncSession) -> tuple[bool, bool, bool]:
 async def active(svc: BoothService, db: AsyncSession) -> loc.LocalisationFile | None:
     """The signed localisation file when the setting is on, else None."""
     doc = loc.active_localisation(getattr(svc.s.registry, "localisation", None))
-    if doc is None or not (await _knobs(db))[0]:
+    # The pod only: the cloud product stays as it was.
+    if doc is None or svc.s.settings.deployment != "onprem" or not (await _knobs(db))[0]:
         return None
     return doc
 
