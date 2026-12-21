@@ -418,83 +418,6 @@
   "audio_media": "28a6c900-3d15-4b0c-b74a-470cf52e2d58"
  },
  {
-  "id": "localisation.head",
-  "source": "localisation",
-  "text": "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?",
-  "spoken": "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?",
-  "chars": 53,
-  "sha256": "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39",
-  "clip_object": "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39.mp3",
-  "duration": 4.284,
-  "audio_media": "4dba5dd2-4419-49fa-80b0-55f84ad6c306"
- },
- {
-  "id": "localisation.chest",
-  "source": "localisation",
-  "text": "Ağrı göğsün neresinde? Ortada mı, sağda mı, solda mı?",
-  "spoken": "Ağrı göğsün neresinde? Ortada mı, sağda mı, solda mı?",
-  "chars": 53,
-  "sha256": "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368",
-  "clip_object": "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368.mp3",
-  "duration": 4.754,
-  "audio_media": "0682dd63-38c7-499f-80be-3ed7ffff4b17"
- },
- {
-  "id": "localisation.lower_back",
-  "source": "localisation",
-  "text": "Ağrı belin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğre doğru mu?",
-  "spoken": "Ağrı belin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğre doğru mu?",
-  "chars": 74,
-  "sha256": "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba",
-  "clip_object": "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba.mp3",
-  "duration": 6.269,
-  "audio_media": "49604686-7b3f-4734-a2c2-559233df9877"
- },
- {
-  "id": "localisation.abdomen",
-  "source": "localisation",
-  "text": "Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.",
-  "spoken": "Ağrı karnın neresinde? Birden fazla yer seçebilirsiniz.",
-  "chars": 55,
-  "sha256": "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81",
-  "clip_object": "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81.mp3",
-  "duration": 4.205,
-  "audio_media": "1e07d4f8-96cb-4b11-91a7-d58bd1b8f877"
- },
- {
-  "id": "localisation.arm",
-  "source": "localisation",
-  "text": "Ağrı kolun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
-  "spoken": "Ağrı kolun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
-  "chars": 77,
-  "sha256": "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed",
-  "clip_object": "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed.mp3",
-  "duration": 7.471,
-  "audio_media": "135ba81f-d3ed-4562-a5f1-d445213fa016"
- },
- {
-  "id": "localisation.leg",
-  "source": "localisation",
-  "text": "Ağrı bacağın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
-  "spoken": "Ağrı bacağın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
-  "chars": 83,
-  "sha256": "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f",
-  "clip_object": "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f.mp3",
-  "duration": 7.471,
-  "audio_media": "db38fe2d-0c01-4a1d-851b-09ae87c7714d"
- },
- {
-  "id": "localisation.body",
-  "source": "localisation",
-  "text": "Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
-  "spoken": "Ağrı vücudun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
-  "chars": 69,
-  "sha256": "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc",
-  "clip_object": "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc.mp3",
-  "duration": 5.329,
-  "audio_media": "7525742a-790c-4175-918a-a01a4abee95a"
- },
- {
   "id": "localisation.ui.side_question",
   "source": "localisation",
   "text": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
@@ -528,17 +451,6 @@
   "audio_media": "3cfacff2-3c42-4542-b480-086d5e191bc1"
  },
  {
-  "id": "localisation.face",
-  "source": "localisation",
-  "text": "Ağrı yüzün neresinde?",
-  "spoken": "Ağrı yüzün neresinde?",
-  "chars": 21,
-  "sha256": "ffd990cebe709ac8a2f6121ca98051c76ab3fcc1c52a4a9650fd8a357883eda5",
-  "clip_object": "ffd990cebe709ac8a2f6121ca98051c76ab3fcc1c52a4a9650fd8a357883eda5.mp3",
-  "duration": 2.037,
-  "audio_media": "18de6cda-cded-440e-bac0-ae3bf9c5188d"
- },
- {
   "id": "localisation.eye",
   "source": "localisation",
   "text": "Şikâyet hangi gözde? Sağ gözde mi, sol gözde mi, yoksa ikisinde de mi?",
@@ -559,72 +471,6 @@
   "clip_object": "2376e69bbb9d1987a6c449be8f58b4e5d68332e08555593a6f2c120d7fb50b9c.mp3",
   "duration": 5.564,
   "audio_media": "2acbdb50-06c5-4935-ada5-789192b62519"
- },
- {
-  "id": "localisation.neck",
-  "source": "localisation",
-  "text": "Ağrı boynun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?",
-  "spoken": "Ağrı boynun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?",
-  "chars": 62,
-  "sha256": "0a1f9e586ec2dcfce74dd419884e82c7cae49adfe7ba3050374abda534580fa4",
-  "clip_object": "0a1f9e586ec2dcfce74dd419884e82c7cae49adfe7ba3050374abda534580fa4.mp3",
-  "duration": 5.407,
-  "audio_media": "a6c4b51a-bed6-4c07-9184-0541e16c8cdf"
- },
- {
-  "id": "localisation.upper_back",
-  "source": "localisation",
-  "text": "Ağrı sırtın neresinde? Ortada mı, sağda mı, solda mı?",
-  "spoken": "Ağrı sırtın neresinde? Ortada mı, sağda mı, solda mı?",
-  "chars": 53,
-  "sha256": "921ef1b3f3f94acbddfc7ce308a880b2ee3259c0960fcb57e532aba325b3f43f",
-  "clip_object": "921ef1b3f3f94acbddfc7ce308a880b2ee3259c0960fcb57e532aba325b3f43f.mp3",
-  "duration": 4.832,
-  "audio_media": "32b0a528-a0f7-4706-89fe-e861efca92ea"
- },
- {
-  "id": "localisation.groin",
-  "source": "localisation",
-  "text": "Ağrı kasığın neresinde? Sağda mı, solda mı, ortada mı?",
-  "spoken": "Ağrı kasığın neresinde? Sağda mı, solda mı, ortada mı?",
-  "chars": 54,
-  "sha256": "10cfd1cef67d138644c1f5fca98edde29be26348f1757f7691cf85c8f74855b1",
-  "clip_object": "10cfd1cef67d138644c1f5fca98edde29be26348f1757f7691cf85c8f74855b1.mp3",
-  "duration": 4.597,
-  "audio_media": "3b120b92-e020-4b25-b7b4-3bbfce84d4f7"
- },
- {
-  "id": "localisation.hand",
-  "source": "localisation",
-  "text": "Ağrı elin neresinde? Bilek, avuç içi, elin üstü, başparmak ya da parmaklar olabilir.",
-  "spoken": "Ağrı elin neresinde? Bilek, avuç içi, elin üstü, başparmak ya da parmaklar olabilir.",
-  "chars": 84,
-  "sha256": "3bd85f0ed0edbb35ec1e38fc1c0616555dc97f11b8d9a9ad31b424c42a6b9066",
-  "clip_object": "3bd85f0ed0edbb35ec1e38fc1c0616555dc97f11b8d9a9ad31b424c42a6b9066.mp3",
-  "duration": 7.392,
-  "audio_media": "1dd56a21-2da9-4740-883b-1c98bedd82af"
- },
- {
-  "id": "localisation.foot",
-  "source": "localisation",
-  "text": "Ağrı ayağın neresinde? Ayak bileği, ayağın üstü, taban, topuk ya da parmaklar olabilir.",
-  "spoken": "Ağrı ayağın neresinde? Ayak bileği, ayağın üstü, taban, topuk ya da parmaklar olabilir.",
-  "chars": 87,
-  "sha256": "5b21bc98624e7a15f6d8a8bf7fd3989a9fff02294c812b2aa077d0a105c2355b",
-  "clip_object": "5b21bc98624e7a15f6d8a8bf7fd3989a9fff02294c812b2aa077d0a105c2355b.mp3",
-  "duration": 7.471,
-  "audio_media": "ffae4825-c98b-4576-9d56-cc13d7af89f5"
- },
- {
-  "id": "localisation.skin",
-  "source": "localisation",
-  "text": "Deri şikâyeti vücudun neresinde? Birden fazla yer seçebilirsiniz.",
-  "spoken": "Deri şikâyeti vücudun neresinde? Birden fazla yer seçebilirsiniz.",
-  "chars": 65,
-  "sha256": "b132746334af6a4d1e691f8cbe96832a39d1e4c6670bfb0c47b07a7d7b6916eb",
-  "clip_object": "b132746334af6a4d1e691f8cbe96832a39d1e4c6670bfb0c47b07a7d7b6916eb.mp3",
-  "duration": 4.989,
-  "audio_media": "211fab49-fac0-437e-9a51-2061cfd4aef6"
  },
  {
   "id": "localisation_ddx.lq_photophobia",
@@ -770,17 +616,6 @@
   "audio_media": "fe9d27ca-b2ef-4a37-ac70-266f9d88a59c"
  },
  {
-  "id": "localisation_ddx.lq_bouts.check",
-  "source": "localisation",
-  "text": "Ağrıların dönemler hâlinde gelip gittiğini söylediniz; doğru mu?",
-  "spoken": "Ağrıların dönemler hâlinde gelip gittiğini söylediniz; doğru mu?",
-  "chars": 64,
-  "sha256": "eccb2c097d06fcc8284b8bbfc99f69f45b166e49e74f1ac5b61877661ae249f2",
-  "clip_object": "eccb2c097d06fcc8284b8bbfc99f69f45b166e49e74f1ac5b61877661ae249f2.mp3",
-  "duration": 4.205,
-  "audio_media": "30aa4624-11b7-49fe-a8fc-0453f3919562"
- },
- {
   "id": "localisation_ddx.lq_alcohol",
   "source": "localisation",
   "text": "Alkol aldıktan kısa süre sonra ağrınızın başladığı oluyor mu?",
@@ -834,5 +669,170 @@
   "clip_object": "3c0300ebc87edb1112beee149a325ab69b23ef6c2adfda5f1c4db97e812845a7.mp3",
   "duration": 12.121,
   "audio_media": "c1f96c9e-c7e4-44e3-80b0-ee40120f791b"
+ },
+ {
+  "id": "localisation.head",
+  "source": "localisation",
+  "text": "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?",
+  "spoken": "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?",
+  "chars": 57,
+  "sha256": "83e7dca02bb318932af2e398e30acfe6b1eb45927608a5717bcb5b5ba8fd16f4",
+  "clip_object": "83e7dca02bb318932af2e398e30acfe6b1eb45927608a5717bcb5b5ba8fd16f4.mp3",
+  "duration": 4.284,
+  "audio_media": "bcdb9e5d-0f2c-415a-842b-11b3c8a01e2a"
+ },
+ {
+  "id": "localisation.face",
+  "source": "localisation",
+  "text": "Ağrı yüzünüzün neresinde?",
+  "spoken": "Ağrı yüzünüzün neresinde?",
+  "chars": 25,
+  "sha256": "c471b630b1041527e8eca6feff172338edb3d9cd349edf69ea235df185f60f35",
+  "clip_object": "c471b630b1041527e8eca6feff172338edb3d9cd349edf69ea235df185f60f35.mp3",
+  "duration": 2.194,
+  "audio_media": "c91b6c4f-623b-432d-b390-8ad1743873b8"
+ },
+ {
+  "id": "localisation.neck",
+  "source": "localisation",
+  "text": "Ağrı boynunuzun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?",
+  "spoken": "Ağrı boynunuzun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?",
+  "chars": 66,
+  "sha256": "69dcc5b7b90dd276e46b46f350baae870892d28187f2e587c2548d0ac54a4be6",
+  "clip_object": "69dcc5b7b90dd276e46b46f350baae870892d28187f2e587c2548d0ac54a4be6.mp3",
+  "duration": 5.642,
+  "audio_media": "673f7045-401d-44b0-9a59-f97b0f6c9dee"
+ },
+ {
+  "id": "localisation.chest",
+  "source": "localisation",
+  "text": "Ağrı göğsünüzün neresinde? Ortada mı, sağda mı, solda mı?",
+  "spoken": "Ağrı göğsünüzün neresinde? Ortada mı, sağda mı, solda mı?",
+  "chars": 57,
+  "sha256": "0c604795eabf1febac5808f6f7d81f710f70dec7f35293f1428042ad64a5fa62",
+  "clip_object": "0c604795eabf1febac5808f6f7d81f710f70dec7f35293f1428042ad64a5fa62.mp3",
+  "duration": 4.989,
+  "audio_media": "4701e7ad-dc4f-4d3d-96e2-4891997b3995"
+ },
+ {
+  "id": "localisation.upper_back",
+  "source": "localisation",
+  "text": "Ağrı sırtınızın neresinde? Ortada mı, sağda mı, solda mı?",
+  "spoken": "Ağrı sırtınızın neresinde? Ortada mı, sağda mı, solda mı?",
+  "chars": 57,
+  "sha256": "bb9ce163b973496491899288f46b9d47afdf2b62fd303963fda409a5a8279742",
+  "clip_object": "bb9ce163b973496491899288f46b9d47afdf2b62fd303963fda409a5a8279742.mp3",
+  "duration": 5.068,
+  "audio_media": "4db6bf18-7ec2-4a15-8a5b-769b11975c07"
+ },
+ {
+  "id": "localisation.lower_back",
+  "source": "localisation",
+  "text": "Ağrı belinizin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrünüze doğru mu?",
+  "spoken": "Ağrı belinizin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrünüze doğru mu?",
+  "chars": 82,
+  "sha256": "00c67f094eb7879a2ebc58f5521349318babc868daa1f9fd7b9ab560869f4621",
+  "clip_object": "00c67f094eb7879a2ebc58f5521349318babc868daa1f9fd7b9ab560869f4621.mp3",
+  "duration": 6.53,
+  "audio_media": "442461fb-43cf-479e-bf29-230da2efc81a"
+ },
+ {
+  "id": "localisation.abdomen",
+  "source": "localisation",
+  "text": "Ağrı karnınızın neresinde? Birden fazla yer seçebilirsiniz.",
+  "spoken": "Ağrı karnınızın neresinde? Birden fazla yer seçebilirsiniz.",
+  "chars": 59,
+  "sha256": "d3e3401ea8d46bf2eae23b7c297cfd8e803949f81b27df5299e6319f2d02341c",
+  "clip_object": "d3e3401ea8d46bf2eae23b7c297cfd8e803949f81b27df5299e6319f2d02341c.mp3",
+  "duration": 4.519,
+  "audio_media": "271e6d35-971d-41d0-b7fd-5ccd7ea8f10d"
+ },
+ {
+  "id": "localisation.groin",
+  "source": "localisation",
+  "text": "Ağrı kasığınızın neresinde? Sağda mı, solda mı, ortada mı?",
+  "spoken": "Ağrı kasığınızın neresinde? Sağda mı, solda mı, ortada mı?",
+  "chars": 58,
+  "sha256": "08feb82f2ed00e902500bc3f9bf6b6f12aa546918cb67239e7b19006fdd05abb",
+  "clip_object": "08feb82f2ed00e902500bc3f9bf6b6f12aa546918cb67239e7b19006fdd05abb.mp3",
+  "duration": 4.911,
+  "audio_media": "12c7c147-5a67-404d-8f11-6cce1b12ae18"
+ },
+ {
+  "id": "localisation.arm",
+  "source": "localisation",
+  "text": "Ağrı kolunuzun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
+  "spoken": "Ağrı kolunuzun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
+  "chars": 81,
+  "sha256": "b6b3e6be3c25fafcd98c62a299a04ab84d04b7ec99dc7bfaaacd94d3a9724ae7",
+  "clip_object": "b6b3e6be3c25fafcd98c62a299a04ab84d04b7ec99dc7bfaaacd94d3a9724ae7.mp3",
+  "duration": 7.471,
+  "audio_media": "24300bca-1412-40de-8e7b-20517522317b"
+ },
+ {
+  "id": "localisation.hand",
+  "source": "localisation",
+  "text": "Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.",
+  "spoken": "Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.",
+  "chars": 92,
+  "sha256": "cd86a060ff9d76362b2f4877fcec989617c05dd373e82c76e709db55c807e62c",
+  "clip_object": "cd86a060ff9d76362b2f4877fcec989617c05dd373e82c76e709db55c807e62c.mp3",
+  "duration": 7.706,
+  "audio_media": "6c3eee09-0e1c-4881-bc12-af6eeb18fd95"
+ },
+ {
+  "id": "localisation.leg",
+  "source": "localisation",
+  "text": "Ağrı bacağınızın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
+  "spoken": "Ağrı bacağınızın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
+  "chars": 87,
+  "sha256": "978ed09efdf1a6d893a231a277df346df1b885b8a43ce84434780f929b496696",
+  "clip_object": "978ed09efdf1a6d893a231a277df346df1b885b8a43ce84434780f929b496696.mp3",
+  "duration": 7.706,
+  "audio_media": "cd1f6d66-3c6b-4b0b-8b19-ef446aa6f724"
+ },
+ {
+  "id": "localisation.foot",
+  "source": "localisation",
+  "text": "Ağrı ayağınızın neresinde? Ayak bileği, ayağınızın üstü, taban, topuk ya da parmaklar olabilir.",
+  "spoken": "Ağrı ayağınızın neresinde? Ayak bileği, ayağınızın üstü, taban, topuk ya da parmaklar olabilir.",
+  "chars": 95,
+  "sha256": "ec0c9eb86a253b292b95ee21893895c6f8c3bdc1536e103023044dccedb94bf5",
+  "clip_object": "ec0c9eb86a253b292b95ee21893895c6f8c3bdc1536e103023044dccedb94bf5.mp3",
+  "duration": 7.889,
+  "audio_media": "f618da5d-2a1b-4fc6-8a60-bacdd1e3941b"
+ },
+ {
+  "id": "localisation.skin",
+  "source": "localisation",
+  "text": "Deri şikâyetiniz vücudunuzun neresinde? Birden fazla yer seçebilirsiniz.",
+  "spoken": "Deri şikâyetiniz vücudunuzun neresinde? Birden fazla yer seçebilirsiniz.",
+  "chars": 72,
+  "sha256": "2d50204003996787fd3c95036f1676c9e0c38bcc512ef1bd160bbf2ad81c4a36",
+  "clip_object": "2d50204003996787fd3c95036f1676c9e0c38bcc512ef1bd160bbf2ad81c4a36.mp3",
+  "duration": 5.329,
+  "audio_media": "4fa66ed5-96c6-4d31-adef-e3aa67783dc2"
+ },
+ {
+  "id": "localisation.body",
+  "source": "localisation",
+  "text": "Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "spoken": "Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "chars": 73,
+  "sha256": "1bd0a3c5e3ca16261255b9d50248cb3f41f84d682c1ae3b4d589244fa28c8f86",
+  "clip_object": "1bd0a3c5e3ca16261255b9d50248cb3f41f84d682c1ae3b4d589244fa28c8f86.mp3",
+  "duration": 5.407,
+  "audio_media": "d66ae049-e87f-497f-9f48-6f77c398681b"
+ },
+ {
+  "id": "localisation_ddx.lq_bouts.check",
+  "source": "localisation",
+  "text": "Ağrılarınızın dönemler hâlinde gelip gittiğini söylediniz; doğru mu?",
+  "spoken": "Ağrılarınızın dönemler hâlinde gelip gittiğini söylediniz; doğru mu?",
+  "chars": 68,
+  "sha256": "aaedc7c26da3d25164bc5cc15114616f4d6bf1eb6ac0862747fe6e3cafb66278",
+  "clip_object": "aaedc7c26da3d25164bc5cc15114616f4d6bf1eb6ac0862747fe6e3cafb66278.mp3",
+  "duration": 4.362,
+  "audio_media": "ee9d4c42-cc33-464c-b40a-aeafa9a69f59"
  }
 ]

@@ -301,7 +301,8 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
             "multiple": True,
             "map": body_map,
             "ui": ui,
-            **_voiced(svc, loaded, text, help_text, lang),
+            # The told-place check carries the place itself: never a clip, always live (decision 103).
+            **_voiced(svc, loaded, text, help_text, lang, help_live=ask.kind == "check"),
         }
     step = await _ddx_step(svc, db, loaded)
     ddoc = await active_ddx(svc, db)
@@ -326,20 +327,30 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
     }
 
 
-def _spoken(svc: BoothService, loaded: Loaded, text: str, lang: str) -> tuple[str, str | None, str | None]:
+def _spoken(
+    svc: BoothService, loaded: Loaded, text: str, lang: str, *, live: bool = False
+) -> tuple[str, str | None, str | None]:
     """(speaker, clip_url, clip_sha256) of one signed line, by the session's single rule (owner decision 103):
     Viva with her rendered cloud clip (and its lip-sync video, keyed by the same hash, when there is one);
     without a clip (the told-place check carries the place, or a line not rendered) Vela says it live."""
-    sha = clip_sha256(normalise_clip_text(text, lang), lang)
+    sha = None if live else clip_sha256(normalise_clip_text(text, lang), lang)
     spoken, clip = voice_identity.session_line(svc, loaded, sha, lang)
     return spoken.speaker, clip, sha if clip else None
 
 
-def _voiced(svc: BoothService, loaded: Loaded, text: str, help_text: str | None, lang: str) -> dict[str, Any]:
+def _voiced(
+    svc: BoothService,
+    loaded: Loaded,
+    text: str,
+    help_text: str | None,
+    lang: str,
+    *,
+    help_live: bool = False,
+) -> dict[str, Any]:
     speaker, clip, sha = _spoken(svc, loaded, text, lang)
     out: dict[str, Any] = {"speaker": speaker, "clip_url": clip, "clip_sha256": sha}
     if help_text:
-        h_speaker, h_clip, h_sha = _spoken(svc, loaded, help_text, lang)
+        h_speaker, h_clip, h_sha = _spoken(svc, loaded, help_text, lang, live=help_live)
         out |= {"help_speaker": h_speaker, "help_clip_url": h_clip, "help_clip_sha256": h_sha}
     else:
         out |= {"help_speaker": None, "help_clip_url": None, "help_clip_sha256": None}
