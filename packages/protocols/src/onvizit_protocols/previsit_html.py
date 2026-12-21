@@ -71,7 +71,7 @@ _CSS = (
     "h2{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);"
     "margin-bottom:6px}"
     ".red{display:grid;grid-template-columns:28px 1fr;gap:0 10px;align-items:start;background:var(--red-bg);"
-    "border:1px solid rgba(194,42,74,.35);border-radius:14px;padding:10px 12px;margin-bottom:12px}"
+    "border:1px solid rgba(194,42,74,.35);border-radius:14px;padding:10px 12px}"
     '.red::before{content:"!";grid-row:span 2;width:28px;height:28px;border-radius:50%;background:var(--red);'
     "color:#fff;font-weight:800;font-size:16px;line-height:28px;text-align:center}"
     ".red h2{color:var(--red);margin:3px 0 2px}.red li{font-weight:650;color:#7d1530;font-size:15px}"
@@ -104,7 +104,34 @@ _CSS = (
     "letter-spacing:0}.q h2 .n{background:#fff;color:var(--accent)}"
     "footer{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;"
     "color:var(--ink-3)}"
-    "@media print{body{max-width:none;padding:0}.red::before{border:1px solid var(--red);color:var(--red);"
+    # A small report in liquid glass (owner, 2026-12-21): the Vivax mark and the title on top (CSS
+    # only: no image, no extra markup), frosted translucent squircle cards over a soft tinted backdrop.
+    "body{display:grid;grid-template-columns:1fr auto;gap:10px 8px;align-content:start;padding:14px 14px 12px;"
+    "background:linear-gradient(160deg,#eaf1fd 0%,#f4f0fb 55%,#eef5f1 100%)}"
+    "body>*{grid-column:1/-1;margin:0}"
+    'body::before{content:"Vivax";grid-row:1;grid-column:1;align-self:center;padding-left:25px;'
+    "font-size:16px;font-weight:750;letter-spacing:-.01em;line-height:20px;"
+    "background:linear-gradient(#fff,#fff) 6px 50%/8px 2.4px no-repeat,"
+    "linear-gradient(#fff,#fff) 8.8px 50%/2.4px 8px no-repeat,"
+    "radial-gradient(circle at 10px 50%,#1a66e0 0 9px,transparent 9.6px) 0 0/20px 100% no-repeat}"
+    'body::after{content:"Ön vizit raporu";grid-row:1;grid-column:2;align-self:center;font-size:10.5px;'
+    "font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);"
+    "background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.85);border-radius:999px;"
+    "padding:3px 9px}"
+    ".red,.q,.imp{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(18px) saturate(170%);"
+    "backdrop-filter:blur(18px) saturate(170%);border:1px solid rgba(255,255,255,.8);border-radius:22px;"
+    "corner-shape:squircle;padding:12px 14px;"
+    "box-shadow:0 10px 28px rgba(28,40,90,.09),0 1px 2px rgba(28,40,90,.06),inset 0 1px 0 rgba(255,255,255,.95)}"
+    ".red{background:linear-gradient(135deg,rgba(253,232,237,.92),rgba(255,255,255,.6));"
+    "border-color:rgba(194,42,74,.28)}"
+    ".q{background:linear-gradient(135deg,rgba(232,241,254,.95),rgba(255,255,255,.6))}"
+    ".q li{background:rgba(255,255,255,.88);border-radius:16px;corner-shape:squircle;"
+    "box-shadow:0 2px 8px rgba(26,102,224,.1),inset 0 1px 0 #fff}"
+    ".imp dt{border-radius:10px;corner-shape:squircle}"
+    "footer{border-top:0;padding:0 4px;margin-top:0}"
+    "@media print{body{max-width:none;padding:0;background:none}body::after{border:1px solid var(--line)}"
+    ".red,.q,.imp{background:#fff;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;"
+    "border:1px solid var(--line)}.red::before{border:1px solid var(--red);color:var(--red);"
     "background:none}}"
 )
 #: The important items' kinds (``previsit.IMPORTANT_KINDS``) as the doctor reads them, in that order.
