@@ -168,3 +168,89 @@ def test_d1_once_the_pain_is_gone_by_the_check_an_ordinary_item_is_passed_over()
         assert premise_skip_allowed(pack, item_id, "headache_present", yes, {}, gone=True)
     for item_id in ("worst_headache", "ha_thunderclap", "ha_fever_stiff_neck"):
         assert not premise_skip_allowed(pack, item_id, "headache_present", yes, {}, gone=True)
+
+
+# --------------------------------------------------------------------------- N11
+
+
+def _frontier(answers: dict[str, Any], asked: int) -> Any:
+    from onvizit_protocols.frontier import FrontierInput, compute_frontier
+
+    inp = FrontierInput(
+        answers=answers,
+        skipped=frozenset(),
+        planner_added=(),
+        elapsed_s=0.0,
+        questions_answered=asked,
+        finish_early=False,
+    )
+    return compute_frontier(REG.pack("uroloji"), inp)
+
+
+#: The renal-colic persona (personas25.py "renal-colic-yellow"): a right flank pain in waves, nausea and one
+#: vomit, the current severity not given ("bilmiyorum", a harness artefact), the 0-10 pain score 9.
+COLIC = {
+    "chief_complaint": "sabahtan beri sağ böğrüm dalga dalga ağrıyor",
+    "pain_present": "yes",
+    "pain_sites": ["sag_yan"],
+    "uro_nausea": "yes",
+    "severity": "unknown",
+}
+
+
+#: The required questions answered, as by the persona at its 24th question (the family block is asked last,
+#: on top of the budget).
+ASKED = {
+    "urinary_retention": "no",
+    "onset": "unknown",
+    "age_years": 38,
+    "sex": "kadin",
+    "pregnancy": "no",
+    "allergies": "no",
+    "current_medicines": "yes",
+    "medicine_list": "ağrı kesici",
+    "severity_verbal": "unknown",
+    "pain_score": 9,
+    "chronic_illness": "no",
+    "diabetes": "no",
+    "hypertension": "no",
+    "previous_surgery": "no",
+    "fever_present": "no",
+    "abd_red_urine": "no",
+    "kidney_stone_history": "yes",
+}
+
+
+def test_n11_the_budget_keeps_room_for_an_armed_yellow_rule_input() -> None:
+    """Sim review r27 N11 (P4): the nausea told, the uncontrolled-colic YELLOW rule waits only for a worst
+    severity of 8 or more: its question keeps its room in the question budget (25 in uroloji with a
+    complaint), so another optional question gives way at the 24th question, never the worst severity."""
+    f = _frontier({**COLIC, **ASKED}, 24)
+    assert "severity_worst" in f.active
+    assert "severity_worst" in f.askable, f.askable
+    assert "pain_qualities" in f.active and "pain_qualities" not in f.askable
+
+
+def test_n11_an_input_of_a_rule_that_can_no_longer_fire_is_cut_as_before() -> None:
+    f = _frontier({**COLIC, **ASKED, "uro_nausea": "no"}, 24)
+    assert {"severity_worst", "pain_qualities"} <= set(f.askable)  # optional, room for one more
+    f = _frontier({**COLIC, **ASKED, "uro_nausea": "no"}, 25)
+    assert "severity_worst" in f.active and "severity_worst" not in f.askable
+
+
+def test_n11_a_told_nausea_keeps_the_worst_severity_too() -> None:
+    from onvizit_protocols.frontier import FrontierInput, compute_frontier
+
+    answers = {k: v for k, v in {**COLIC, **ASKED}.items() if k != "uro_nausea"}
+    inp = FrontierInput(
+        answers=answers,
+        skipped=frozenset(),
+        planner_added=(),
+        elapsed_s=0.0,
+        questions_answered=23,  # the told nausea still to check: one more question kept
+        finish_early=False,
+        told={"uro_nausea": "yes"},
+    )
+    f = compute_frontier(REG.pack("uroloji"), inp)
+    assert "severity_worst" in f.askable and "pain_qualities" not in f.askable
+

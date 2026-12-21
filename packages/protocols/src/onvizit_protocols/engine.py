@@ -28,6 +28,7 @@ from .frontier import (
     compute_frontier,
     follow_up_group,
 )
+from .frontier import may_hold as _may_hold
 from .i18n import LocalizedPack
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
@@ -2528,24 +2529,6 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
-
-
-def _may_hold(p: Predicate, answers: Mapping[str, Any], open_items: frozenset[str] | set[str]) -> bool | None:
-    """``p`` over ``answers`` with the items of ``open_items`` still to be answered: True or False once
-    decided whatever they are answered, None while their answers could still decide it (sim review r26
-    N1: a gate in front of a red flag)."""
-    if p.all_ is not None or p.any_ is not None:
-        parts = [_may_hold(c, answers, open_items) for c in (p.all_ or p.any_ or [])]
-        decisive, other = (False, True) if p.all_ is not None else (True, False)
-        if decisive in parts:
-            return decisive
-        return other if all(v is other for v in parts) else None
-    if p.not_ is not None:
-        inner = _may_hold(p.not_, answers, open_items)
-        return None if inner is None else not inner
-    if p.item in open_items:
-        return None
-    return evaluate_predicate(p, answers)
 
 
 def _left(frontier: Frontier) -> int:
