@@ -1,10 +1,11 @@
 """RB-63: a pre-visit stopped before its end keeps what was gathered, with a complete / incomplete flag.
 
-With ``previsit.save_incomplete`` on (off until the card's "Tamamlanmadı" wording is signed), a session that
-ends before its questions are done (the patient left, or it went quiet past the idle window) writes the row
-from what it gathered: ``completion = incomplete`` and ``stopped_at`` (reason, screen, item, minute, questions
-put and answered). A whole interview writes ``completion = complete``; one the patient finished early
-themselves is ``incomplete`` with the reason ``finish_early``. Identities are generated at run time.
+With ``previsit.save_incomplete`` on (on at install, owner decision 126: "Tamamlanmadı" is signed), a
+session that ends before its questions are done (the patient left, or it went quiet past the idle window)
+writes the row from what it gathered: ``completion = incomplete`` and ``stopped_at`` (reason, screen, item,
+minute, questions put and answered). A whole interview writes ``completion = complete``; one the patient
+finished early themselves is ``incomplete`` with the reason ``finish_early``. Identities are generated at
+run time.
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ def _stopped(row: Any) -> dict[str, Any]:
 async def test_a_patient_who_leaves_mid_way_keeps_what_was_gathered(pod_factory):
     one = case(IdentityGenerator(seed=6301), "dahiliye", age=52, sex="F")
     pod = pod_factory(one)
-    await save_incomplete(pod)
+    # No row in runtime_settings: the install default (on, decision 126) applies.
     sid, state, asked = await part_way(pod, one.person.tc)
     on_screen = state["question"]["item_id"]
     assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
@@ -81,6 +82,7 @@ async def test_a_patient_who_leaves_mid_way_keeps_what_was_gathered(pod_factory)
 async def test_switch_off_a_left_session_writes_nothing_and_frees_the_row(pod_factory):
     one = case(IdentityGenerator(seed=6302), "dahiliye", age=40, sex="M")
     pod = pod_factory(one)
+    await save_incomplete(pod, on=False)
     sid, _, _ = await part_way(pod, one.person.tc)
     assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
     row = await pod.row(one.person.tc)
@@ -121,6 +123,7 @@ async def test_a_patient_finish_early_is_written_as_incomplete(pod_factory):
 async def test_finish_early_with_the_switch_off_keeps_the_flag_but_not_the_mark(pod_factory):
     one = case(IdentityGenerator(seed=6305), "dahiliye", age=29, sex="M")
     pod = pod_factory(one)
+    await save_incomplete(pod, on=False)
     sid, state, _ = await part_way(pod, one.person.tc, answers=1)
     r = await pod.client.post(f"/api/v1/sessions/{sid}/finish-early", json={"reason": "other"})
     assert r.status_code == 200, r.text

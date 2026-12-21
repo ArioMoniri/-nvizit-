@@ -1202,7 +1202,7 @@ and the database connection are needed before the table can be read.
 | `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
-| `previsit.save_incomplete` | boolean | true or false | `false` | Settings › Features | live |
+| `previsit.save_incomplete` | boolean | true or false | `true` | Settings › Features | live |
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
@@ -1270,8 +1270,8 @@ recordings is the hospital's to state. On the pod both keys are read live (at mo
 consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
 until one is set, and capture follows its start settings.
 
-Stopped pre-visits (RB-63, section 10.6): `previsit.save_incomplete` is `false` until the card's new mark
-"Tamamlanmadı" is signed. On, a pre-visit stopped before its end is written with what was gathered and its card
+Stopped pre-visits (RB-63, section 10.6): `previsit.save_incomplete` is `true` at install (owner decision 126:
+the card's mark "Tamamlanmadı" is signed). On, a pre-visit stopped before its end is written with what was gathered and its card
 carries the mark; off, such a session writes nothing, as before. The `completion` column is written either way.
 
 Conversation traces (RB-50, section 16): `traces.enabled` is `true` by default, so the pod keeps an anonymised
@@ -1402,7 +1402,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "lookup.rate_per_kiosk_per_hour": 60,
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
-  "previsit.save_incomplete": false,
+  "previsit.save_incomplete": true,
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,

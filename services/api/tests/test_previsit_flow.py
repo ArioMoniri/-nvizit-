@@ -283,6 +283,12 @@ async def test_red_latched_by_a_session_that_left_stays_on_the_row_the_next_sess
 ) -> None:
     one = case(gen(), "dahiliye", age=61, sex="M")
     pod = pod_factory(one)
+    # Partial saves off (they are on at install, decision 126): the session that left writes nothing.
+    await pod.execute(
+        "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+        " VALUES ('previsit.save_incomplete', 'false'::jsonb, 1, now(), 'test')",
+    )
+    pod.services.live._values = None
     sid, state = await pod.begin(one.person.tc)
     state = await pod.drive(sid, await pod.narrate(sid), until=RED_ITEM)
     await pod.answer(sid, RED_ITEM, "yes", 900)

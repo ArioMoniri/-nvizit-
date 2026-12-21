@@ -699,7 +699,7 @@
     {
       "applied_by": "api",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "previsit.save_incomplete",
       "last_probe": null,
@@ -1968,7 +1968,7 @@
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,
     "previsit.retention_days": null,
-    "previsit.save_incomplete": false,
+    "previsit.save_incomplete": true,
     "reports.enabled": true,
     "research.deid_mode": "off",
     "research.deid_url": "",

@@ -426,7 +426,7 @@
     },
     "previsit.save_incomplete": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "followup.enabled": {
       "type": "boolean",
