@@ -35,6 +35,27 @@ def test_addresses_from_the_panel_apply_and_are_admitted(make_client, router):
     assert {"10.0.0.7", "10.0.0.8"} <= svc.media.video["cloud"].generator._policy.hosts
 
 
+async def test_services_on_one_loopback_host_keep_their_own_telemetry(make_client, router):
+    """Issue 15 chaos drill: model, STT and the api all on 127.0.0.1 (the hospital server): the model's
+    calls are filed under ``model`` and the api's under ``api``, never under the STT set last."""
+    client = make_client(
+        deployment="onprem", stt_adapter="http", stt_url="", api_base_url="http://127.0.0.1:9502"
+    )
+    svc = client.app.state.services
+    svc.runtime.apply({"model.base_url": "http://127.0.0.1:9500", "stt.url": "http://127.0.0.1:9501/stt"})
+    router.post("http://127.0.0.1:9500/v1/responses").mock(side_effect=httpx.ConnectError("refused"))
+    router.get("http://127.0.0.1:9502/internal/settings").mock(return_value=httpx.Response(200, json={}))
+    http = svc.medlog._client
+    try:
+        await http.post("http://127.0.0.1:9500/v1/responses")
+    except httpx.ConnectError:
+        pass
+    await http.get("http://127.0.0.1:9502/internal/settings")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert (rows["model"]["state"], rows["model"]["last_error_code"]) == ("down", "unreachable")
+    assert rows["api"]["calls_1h"] == 1 and rows["stt"]["calls_1h"] == 0
+
+
 def test_model_endpoint_from_the_panel(make_client):
     client = make_client(deployment="onprem")
     svc = client.app.state.services
