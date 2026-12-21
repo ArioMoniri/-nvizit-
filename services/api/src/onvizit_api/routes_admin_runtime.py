@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import admin_runtime, deid, prompt_store, secrets_store, settings_store
+from onvizit_api import admin_runtime, deid, prompt_store, secrets_store, settings_store, slo_burn
 from onvizit_api.deps import admin_principal, require_internal, services, tx
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
@@ -127,6 +127,17 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
         rows += [{"service": "inference"} | s for s in empty]
     _no_store(response)
     return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+
+
+@router.get("/telemetry/slo")
+async def telemetry_slo(request: Request, response: Response) -> dict[str, Any]:
+    """The lanes' service-level burn over 1 h and 6 h from the MEDLOG table (no Prometheus on the pod):
+    counts, burn rates and pass/fail only (:mod:`onvizit_api.slo_burn`)."""
+    await admin_principal(request)
+    async with tx(request) as db:
+        doc = await slo_burn.report(db)
+    _no_store(response)
+    return doc
 
 
 @router.get("/access")

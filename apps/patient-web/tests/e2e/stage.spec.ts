@@ -323,10 +323,10 @@ test("research on the stage: the owner's invitation just above the unchanged con
   await expect(page.locator(".sg-cele")).toHaveCount(0);
 });
 
-// RB-57: "report a problem" with the line just spoken. Off by default (its texts wait for sign-off); with the
-// setting on, a round control in the top band opens a sheet; the interview is never answered from it.
-test("report a problem: hidden by default; with the setting, the line's ids and the note go to the api", async ({ page }) => {
-  const off = new FixtureApi({ resumeAt: "question_1", presentation: {} });
+// RB-57: "report a problem" with the line just spoken. On by default (its texts are signed, owner decision 121);
+// a round control in the top band opens a sheet; the interview is never answered from it.
+test("report a problem: hidden when switched off in the admin panel", async ({ page }) => {
+  const off = new FixtureApi({ resumeAt: "question_1", presentation: { reports: { enabled: false } } });
   await open(page, off);
   await expect(line(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Bu satırla ilgili sorun bildir" })).toHaveCount(0);
@@ -334,7 +334,7 @@ test("report a problem: hidden by default; with the setting, the line's ids and 
 
 for (const lang of ["tr", "ar"] as const) {
   test(`report a problem: send one, ${lang}`, async ({ page }) => {
-    const api = new FixtureApi({ resumeAt: "question_1", presentation: { reports: { enabled: true } }, language: lang });
+    const api = new FixtureApi({ resumeAt: "question_1", presentation: {}, language: lang });
     await open(page, api);
     await expect(line(page)).toBeVisible({ timeout: 30_000 });
     const answers = api.posts("/answers").length;

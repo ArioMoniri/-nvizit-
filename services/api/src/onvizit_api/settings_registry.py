@@ -887,7 +887,7 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90},
     ),
-    # RB-57: the booth's "report a problem" control; off until its patient texts are signed.
+    # RB-57: the booth's "report a problem" control; its texts are signed (owner decision 121), on by default.
     _spec(
         "reports.enabled",
         "boolean",
@@ -895,7 +895,7 @@ _SPECS = (
         "Settings › Features",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "mascot.enabled",

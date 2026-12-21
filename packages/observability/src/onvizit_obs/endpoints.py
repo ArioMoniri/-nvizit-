@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -37,6 +38,18 @@ _ID_SEGMENT = re.compile(r"^(?!v\d{1,2}$).*\d|^.{25,}$")
 def route_label(method: str, path: str) -> str:
     parts = [("{id}" if _ID_SEGMENT.search(p) else p) for p in path.split("?", 1)[0].split("/") if p]
     return f"{method.upper()} /{'/'.join(parts)}"[:96]
+
+
+def address_of(url: str) -> str:
+    """``host:port`` of a URL with an explicit port, else its host (lower case; empty when there is none).
+    Endpoints on one machine (every hospital service on loopback) differ by port only."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return f"{host}:{port}" if host and port is not None else host
 
 
 def _iso(ts: float | None) -> str | None:
@@ -137,21 +150,29 @@ class EndpointTelemetry:
 
 
 class TelemetryTransport(httpx.AsyncBaseTransport):
-    """Wraps a transport and records each request under the endpoint ``classify`` names for its host
-    (``None``: not recorded)."""
+    """Wraps a transport and records each request under the endpoint ``classify`` names for its address:
+    ``host:port`` first (see :func:`address_of`), then the host alone, then ``default`` (``None``: not
+    recorded)."""
 
     def __init__(
         self,
         inner: httpx.AsyncBaseTransport,
         telemetry: EndpointTelemetry,
         classify: Callable[[str], str | None] | Mapping[str, str],
+        default: str | None = None,
     ) -> None:
         self._inner = inner
         self._telemetry = telemetry
         self._classify = classify if callable(classify) else classify.get
+        self._default = default
+
+    def _name(self, url: httpx.URL) -> str | None:
+        host = url.host.lower()
+        named = self._classify(f"{host}:{url.port}") if url.port is not None else None
+        return named or self._classify(host) or self._default
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        endpoint = request.extensions.get("onvizit_endpoint") or self._classify(request.url.host.lower())
+        endpoint = request.extensions.get("onvizit_endpoint") or self._name(request.url)
         start = time.monotonic()
         try:
             response = await self._inner.handle_async_request(request)

@@ -661,7 +661,7 @@ export const ru: Dict = {
     waiting: "Записываю",
     muted: "Микрофон выключен",
     micOff: "Выключить микрофон",
-    /** RB-57: the "report a problem" control (shown with `reports.enabled`; these texts wait for sign-off). */
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
     report: {
       open: "Сообщить о проблеме с этой фразой",
       title: "Что-то не так?",

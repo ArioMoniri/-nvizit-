@@ -25,7 +25,8 @@ const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volu
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
-/** RB-57: the "report a problem" control of the stage view; off until its texts are signed. */
+/** RB-57: the "report a problem" control of the stage view (on by default in the registry, owner decision 121);
+ * a booth that cannot read the field keeps it off. */
 const Reports = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
 

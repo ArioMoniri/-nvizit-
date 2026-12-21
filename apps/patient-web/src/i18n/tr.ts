@@ -761,7 +761,7 @@ export const tr = {
     waiting: "Not alıyorum",
     muted: "Mikrofon kapalı",
     micOff: "Mikrofonu kapat",
-    /** RB-57: the "report a problem" control (shown with `reports.enabled`; these texts wait for sign-off). */
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
     report: {
       open: "Bu satırla ilgili sorun bildir",
       title: "Bir sorun mu var?",

@@ -137,11 +137,11 @@ def guarded_client(
     **kwargs: object,
 ) -> httpx.AsyncClient:
     """The only way src/ code creates an outbound HTTP client. With ``telemetry`` every request is recorded
-    under the endpoint ``names`` gives its host (``other`` when none)."""
+    under the endpoint ``names`` gives its ``host:port`` or host (``other`` when none)."""
     transport: httpx.AsyncBaseTransport = EgressGuardTransport(policy)
     if telemetry is not None:
         table = names or {}
-        transport = TelemetryTransport(transport, telemetry, lambda host: table.get(host, "other"))
+        transport = TelemetryTransport(transport, telemetry, table, default="other")
     return httpx.AsyncClient(
         transport=transport,
         timeout=timeout,

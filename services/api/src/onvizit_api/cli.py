@@ -13,6 +13,9 @@ as
 ``onvizit-admin eval record``: store one ``onvizitctl eval`` document (JSON on standard input; names and
 numbers only, anything else is refused) for the admin panel's "Model değerlendirmesi" table (RB-40).
 
+``onvizit-admin slo [--json] [--min-calls N]``: the model and speech lanes' service-level burn over 1 h and
+6 h from the MEDLOG table (:mod:`onvizit_api.slo_burn`), for ``onvizitctl slo``; exit 1 when one burns.
+
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
@@ -222,6 +225,17 @@ async def _eval_record(database_url: str, doc: Any) -> int:
         await engine.dispose()
 
 
+async def _slo(database_url: str, min_calls: int) -> dict[str, Any]:
+    from onvizit_api import slo_burn
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db:
+            return await slo_burn.report(db, min_calls)
+    finally:
+        await engine.dispose()
+
+
 def admin_main(argv: list[str] | None = None) -> int:
     from onvizit_api import local_auth
     from onvizit_api.config import get_settings
@@ -263,6 +277,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
+    p = sub.add_parser("slo", parents=[common], help="service-level burn of the lanes over 1 h and 6 h")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
     args = parser.parse_args(argv)
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")
@@ -278,6 +295,12 @@ def admin_main(argv: list[str] | None = None) -> int:
     if args.command == "acceptance":
         sys.stdout.write(json.dumps(asyncio.run(_acceptance_identities(url)), sort_keys=True) + "\n")
         return 0
+    if args.command == "slo":
+        from onvizit_api import slo_burn
+
+        doc = asyncio.run(_slo(url, max(1, args.min_calls)))
+        sys.stdout.write(json.dumps(doc, indent=1) + "\n" if args.json else slo_burn.table(doc))
+        return 1 if doc["status"] == "fail" else 0
     if args.command == "previsit":
         code, lines = asyncio.run(_previsit(args, url))
         (sys.stderr if code == 2 else sys.stdout).write("\n".join(lines) + "\n")

@@ -5,6 +5,8 @@
  *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
  * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`)
  *   and `ModelEvalCard` ("Model değerlendirmesi"): the last `onvizitctl eval` run of each lane (`/admin/v1/eval-runs`);
+ *   `SloCard` ("Hizmet hedefleri"): the lanes' error and latency burn over 1 h and 6 h (`/admin/v1/telemetry/slo`,
+ *   the same report as `onvizitctl slo`);
  * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
  * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
@@ -358,9 +360,81 @@ export function ConnectionsScreen() {
             </div>
           </Card>
         ) : null}
+        <SloCard />
         <ModelEvalCard />
       </div>
     </>
+  );
+}
+
+// --- service-level burn (issue 15) ------------------------------------------------------------------------
+
+type SloWindow = { window: string; calls: number; bad: number; burn: number | null; page_at: number; status: "ok" | "burning" | "no_data" };
+type Slo = { name: string; kind: string; objective: number; threshold_ms: number | null; status: "pass" | "fail" | "no_data"; windows: SloWindow[] };
+type SloDoc = { status: "pass" | "fail" | "no_data"; min_calls: number; slos: Slo[] };
+
+const SLO_TR: Record<string, string> = {
+  "ranker-fallback": "Soru sıralama (yedek sıraya düşmeden)",
+  "ranker-latency": "Soru sıralama 800 ms içinde",
+  "model-availability": "Model görevleri",
+  "stt-availability": "Konuşmayı yazıya çevirme (STT)",
+};
+const SLO_STATE: Record<Slo["status"], [Status, string]> = { pass: ["ok", "Hedefte"], fail: ["alarm", "Bütçe hızla tükeniyor"], no_data: ["neutral", "Yeterli çağrı yok"] };
+const burnText = (w: SloWindow) => `${w.window}: ${fmtNumber(w.bad)}/${fmtNumber(w.calls)} · hız ${w.burn === null ? "—" : fmtNumber(w.burn, { digits: 1 })} (sınır ${fmtNumber(w.page_at, { digits: 1 })})`;
+
+/** Read-only: error and latency budget burn of the model and speech lanes over 1 h and 6 h, from MEDLOG. */
+export function SloCard() {
+  const [load, reload] = useAdmin<SloDoc>("/telemetry/slo");
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="slo-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="slo-h">
+          Hizmet hedefleri
+        </h2>
+        <Button variant="quiet" onClick={reload}>
+          Yenile
+        </Button>
+      </div>
+      <p className="ops-lead">Model ve konuşma görevlerinin hata ve gecikme bütçesinin son 1 ve 6 saatteki tükenme hızı (kayıt defterinden; yeniden başlatmada sıfırlanmaz). Sınırı aşan hedef kırmızı görünür. Sunucuda `onvizitctl slo` aynı raporu verir.</p>
+      {load.status === "loading" ? <Skeleton variant="card" label="Hizmet hedefleri yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+      {load.status === "ready" ? (
+        <div className="ops-table-wrap">
+          <table className="ops-table">
+            <caption className="ops-sr">Hizmet hedefleri</caption>
+            <thead>
+              <tr>
+                <th scope="col">Hedef</th>
+                <th scope="col">Durum</th>
+                <th scope="col">Hedef oranı</th>
+                <th scope="col">Kötü / çağrı · tükenme hızı</th>
+              </tr>
+            </thead>
+            <tbody>
+              {load.data.slos.map((s) => {
+                const [status, label] = SLO_STATE[s.status];
+                return (
+                  <tr key={s.name}>
+                    <th scope="row">{SLO_TR[s.name] ?? s.name}</th>
+                    <td>
+                      <StatusBadge status={status} label={label} size="sm" />
+                    </td>
+                    <td>%{fmtNumber(s.objective, { digits: 1 })}</td>
+                    <td>
+                      <ul className="onp-calls" aria-label={`${SLO_TR[s.name] ?? s.name}: pencereler`}>
+                        {s.windows.map((w) => (
+                          <li key={w.window}>{burnText(w)}</li>
+                        ))}
+                      </ul>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 

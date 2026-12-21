@@ -657,7 +657,7 @@ export const ar: Dict = {
     waiting: "أدوّن الملاحظات",
     muted: "الميكروفون مغلق",
     micOff: "أغلق الميكروفون",
-    /** RB-57: the "report a problem" control (shown with `reports.enabled`; these texts wait for sign-off). */
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
     report: {
       open: "الإبلاغ عن مشكلة في هذه العبارة",
       title: "هل هناك مشكلة؟",

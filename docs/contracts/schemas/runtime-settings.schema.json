@@ -552,7 +552,7 @@
     },
     "reports.enabled": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "mascot.enabled": {
       "type": "boolean",

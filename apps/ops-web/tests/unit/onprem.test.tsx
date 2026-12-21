@@ -1305,6 +1305,28 @@ describe("connections (RB-38)", () => {
     expect(within(table).queryByRole("button")).toBeNull(); // read-only
   });
 
+  it("issue 15: shows each lane objective's burn over 1 h and 6 h, a burning one in red", async () => {
+    const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/slo": json({
+        schema: "onvizit.slo/1",
+        status: "fail",
+        min_calls: 10,
+        slos: [
+          { name: "stt-availability", kind: "availability", objective: 98, threshold_ms: null, status: "fail", windows: [w("1h", 12, 12, 50, "burning"), w("6h", 12, 12, 50, "burning")] },
+          { name: "ranker-latency", kind: "latency", objective: 99, threshold_ms: 800, status: "no_data", windows: [w("1h", 2, 0, 0, "no_data"), w("6h", 2, 0, 0, "no_data")] },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Hizmet hedefleri" });
+    const stt = within(table).getByRole("row", { name: /Konuşmayı yazıya çevirme/ });
+    expect(stt.textContent).toMatch(/Bütçe hızla tükeniyor/);
+    expect(within(stt).getByRole("list").textContent).toMatch(/1h: 12\/12 · hız 50,0 \(sınır 14,4\)/);
+    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Yeterli çağrı yok/);
+  });
+
   it("says when no evaluation has run yet", async () => {
     renderInShell(<ConnectionsScreen />, {}, {
       "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),

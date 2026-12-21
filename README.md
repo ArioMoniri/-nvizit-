@@ -99,8 +99,7 @@ One Linux x86-64 machine; no internet, Docker or PostgreSQL needed. Options and 
    question asked, the patient's de-identified reply, how it was read, the model calls. Filters, the questions
    most often unread or re-asked, and a JSONL download; no link to the visit, kept 90 days (*Ayarlar*).
    *Gecikmeler* on the same page shows p50 / p95 per day for the model, clips, live speech and speech to text;
-   *Satır bildirimleri* lists problems reported at the booth (switch on with `reports.enabled` once its texts
-   are signed) with a link to the line in *Sorular* to make its clip again.
+   *Satır bildirimleri* lists problems reported at the booth (on by default, `reports.enabled`) with a link to the line in *Sorular* to make its clip again.
 
 **After any container restart:** `/opt/onvizit/bin/onvizitctl boot` (owner decision 109; the services do not
 start on their own in a container without systemd).

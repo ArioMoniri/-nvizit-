@@ -1158,7 +1158,7 @@ and the database connection are needed before the table can be read.
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `traces.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `traces.retention_days` | integer | 1–3650 | `90` | Settings › Features | live |
-| `reports.enabled` | boolean | true or false | `false` | Settings › Features | live |
+| `reports.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1353,7 +1353,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.deid_url": "",
   "traces.enabled": true,
   "traces.retention_days": 90,
-  "reports.enabled": false,
+  "reports.enabled": true,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -1456,6 +1456,10 @@ of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`,
 `calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
 A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
 store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it empty.
+`GET /admin/v1/telemetry/slo` answers the lanes' service-level burn over 1 h and 6 h, computed from the MEDLOG
+table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
+slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
+`status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
@@ -2625,8 +2629,8 @@ trace_id}]}`; a model call's route is `model:<lane>`.
 `speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
 language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
 section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
-(pod only), next to the history and microphone buttons, shown only with `reports.enabled` (default `false`: its
-patient texts in tr/en/ar/ru wait for sign-off); it never pauses the interview.
+(pod only), next to the history and microphone buttons, shown with `reports.enabled` (default `true`: its
+patient texts in tr/en/ar/ru are signed, owner decision 121); it never pauses the interview.
 
 `GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
 `language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and

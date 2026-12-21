@@ -930,7 +930,7 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "reports.enabled",
       "last_probe": null,
@@ -1954,7 +1954,7 @@
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,
     "previsit.retention_days": null,
-    "reports.enabled": false,
+    "reports.enabled": true,
     "research.deid_mode": "off",
     "research.deid_url": "",
     "research.enabled": false,
