@@ -9,7 +9,9 @@
 #   --release TAG   the install file of a GitHub Release instead (made by a v* tag)
 #   --run RUN_ID    the artifact of that `bundle` run
 #   --out DIR       where the files go (default ./onvizit-kit)
-#   --to DEST       then copy the four files to DEST:/var/tmp with scp (DEST = user@server)
+#   --bundle        also pack everything into ONE file, onvizit-kit-<version>.tar (+ .sha256), with an
+#                   install.sh inside: on the server `tar -xf` it and run `sudo sh install.sh` (offline)
+#   --to DEST       then copy the files (with --bundle: the one kit file) to DEST:/var/tmp with scp
 #
 # Needs: gh (signed in, with access to the repository), unzip, sha256sum, scp for --to.
 # The media pack comes from the branch media/pack and must fit the install file's clip manifest; the
@@ -17,13 +19,14 @@
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
-release="" run="" dest=""
+release="" run="" dest="" bundle=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) release=$2; shift ;;
     --run) run=$2; shift ;;
     --out) out=$2; shift ;;
     --to) dest=$2; shift ;;
+    --bundle) bundle=1 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "move-kit: unknown option $1" >&2; exit 2 ;;
   esac
@@ -59,12 +62,48 @@ done
 
 # 3. Check every file against its .sha256.
 cd "$out"
-sha256sum -c ./*.sha256
+sha256sum -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
 echo "move-kit: ready in $out"
 ls -l "$out"
 
-# 4. Copy to the server.
+# 4. One file for the server: the install file, the media pack, their checksums and install.sh.
+if [[ $bundle -eq 1 ]]; then
+  run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
+  version=${run_file#onvizit-}
+  version=${version%-linux-x86_64.run}
+  kit="onvizit-kit-$version"
+  rm -rf "$tmp/$kit" && mkdir "$tmp/$kit"
+  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
+  cat > "$tmp/$kit/install.sh" <<'KIT'
+#!/bin/sh
+# Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
+#   sudo sh install.sh              first install: bundled PostgreSQL, voices and videos
+#   sudo sh install.sh --upgrade    a newer kit over an installed pod (keeps the previous version)
+# Any other option is passed to the installer (docs/ops/install.md). After a container restart:
+#   /opt/onvizit/bin/onvizitctl boot
+set -eu
+cd "$(dirname "$0")"
+sha256sum -c ./*.sha256
+run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
+media=$(ls onvizit-media-*.tar | head -n 1)
+if [ "${1:-}" = "--upgrade" ]; then
+  shift
+  exec sh "./$run" --upgrade --media "./$media" "$@"
+fi
+exec sh "./$run" --local-db --media "./$media" "$@"
+KIT
+  chmod +x "$tmp/$kit/install.sh"
+  tar -C "$tmp" -cf "$kit.tar" "$kit"
+  sha256sum "$kit.tar" > "$kit.tar.sha256"
+  echo "move-kit: one file for the server: $out/$kit.tar"
+fi
+
+# 5. Copy to the server.
 if [[ -n "$dest" ]]; then
-  scp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$dest:/var/tmp/"
+  if [[ $bundle -eq 1 ]]; then
+    scp ./onvizit-kit-*.tar ./onvizit-kit-*.tar.sha256 "$dest:/var/tmp/"
+  else
+    scp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$dest:/var/tmp/"
+  fi
   echo "move-kit: copied to $dest:/var/tmp"
 fi
