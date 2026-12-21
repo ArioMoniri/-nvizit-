@@ -19,6 +19,8 @@ describe("RB-51 claymorphic answer options", () => {
     // The only spacing rule gives the grid room for the shadows inside and takes it back outside.
     expect(clay).toContain("padding: 0.35rem 0.4rem 0.75rem;\n  margin: -0.35rem -0.4rem -0.75rem;");
     expect(clay.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
+    // An icon-less tile shows a small accent bead, never the fallback as a solid black disc.
+    expect(clay).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*margin-block: 0\.4rem;\s*color: #c3d6f6;/);
   });
 
   it("has pressed, chosen, focus, reduced-motion, contrast and right-to-left states", () => {

@@ -41,6 +41,18 @@
 .stg .sg-opt:not(.sg-opt--none) .sg-gl {
   color: #3a3a3e;
 }
+/* a tile with no icon of its own (the fallback "dot" glyph): never a solid black disc that reads as a
+   missing picture; a small soft clay bead in the accent tint above the label (the label keeps its place) */
+.stg .sg-opt:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-block: 0.4rem;
+  color: #c3d6f6;
+  filter: drop-shadow(0 0.08rem 0.08rem rgba(26, 102, 224, 0.22)) drop-shadow(0 -0.04rem 0 rgba(255, 255, 255, 0.9));
+}
+.stg .sg-opt[aria-pressed="true"]:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  color: var(--sg-accent);
+}
 /* the quiet capsules: flatter, a step darker, still clay */
 .stg .sg-opt--none {
   --clay-a: #f4f3f0;
