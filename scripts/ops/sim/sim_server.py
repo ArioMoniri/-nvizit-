@@ -127,4 +127,6 @@ async def _sim_voice(sid: str, text: str, request: Request):
         return out
 
 
-uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("SIM_PORT", "8765")), log_level="warning")
+uvicorn.run(
+    app, host="127.0.0.1", port=int(os.environ.get("SIM_PORT", "8765")), log_level="warning", access_log=False
+)
