@@ -7607,8 +7607,8 @@ def _either_reading(item: ItemTerms, text: str) -> str | None:
     """U1: "yes" when a clause affirms one part of a two-part red flag with two of that part's own words
     ("bugün az yaptı" under "… az çiş yapıyor mu, ya da …"; the subject may be elided), "no" when every
     part is denied ("çişi normal, ağzı kuru değil", W5 "çişi normal, ağzı da ıslak"), "unread" for a
-    negated signed opposite ("ağzı ıslak değil": no reading, asked again), else None. Never with a question, an "I don't know",
-    a relative or reported speech: those are read as before."""
+    negated signed opposite ("ağzı ıslak değil": no reading, asked again), else None. Never with a
+    question, an "I don't know", a relative or reported speech: those are read as before."""
     parts = _either_parts(item)
     words = [t for t in tokens(text) if t != "?"]
     if not parts or not words or "?" in text or _has_kin(words) or reported_speech(words):

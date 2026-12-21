@@ -64,10 +64,10 @@ def test_signoff_records_revision_24_by_role_only() -> None:
     sites = load_body_sites()
     assert sites.status == "draft" and sites.signoff is None
     digest = hashlib.sha256(default_body_sites_path().read_bytes()).hexdigest()
-    assert digest in section and 'v0.5.0' in section
+    assert digest in section and "v0.5.0" in section
 
 
-# --------------------------------------------------------------------------- W1, W2 (story)
+# --------------------------------------------------------------------------- W1 and W2, the story
 
 
 @pytest.mark.parametrize(
@@ -101,7 +101,7 @@ def test_w2_a_sick_stomach_is_never_abdominal_pain() -> None:
     assert told_story("dahiliye", ["midem bulaniyo bi kere kustum"]).get("abdominal_pain") != "yes"
 
 
-# --------------------------------------------------------------------------- W3 (reply)
+# --------------------------------------------------------------------------- W3, a reply
 
 
 def test_w3_in_waves_is_coming_and_going() -> None:
@@ -110,7 +110,7 @@ def test_w3_in_waves_is_coming_and_going() -> None:
     assert [v for v, _ in read(item, "dalga dalga gelmiyo, hep ayni")] == ["surekli"]
 
 
-# --------------------------------------------------------------------------- W4 (reply)
+# --------------------------------------------------------------------------- W4, a reply
 
 
 @pytest.mark.parametrize(
@@ -141,7 +141,7 @@ def test_w4_a_plain_denial_is_still_a_no(text: str) -> None:
     assert [v for v, _ in read(term("ortopedi", "recent_injury"), text)] == ["no"], text
 
 
-# --------------------------------------------------------------------------- W5 (reply)
+# --------------------------------------------------------------------------- W5, a reply
 
 
 @pytest.mark.parametrize(
@@ -167,7 +167,7 @@ def test_w5_the_affirmed_part_is_still_a_yes() -> None:
     assert read(term("pediatri", "child_dehydration"), "bugün az yaptı") == [("yes", N)]
 
 
-# --------------------------------------------------------------------------- W6 (body site)
+# --------------------------------------------------------------------------- W6, the body site
 
 
 @pytest.mark.parametrize("text", ["midem ağrıyor", "midem agriyo", "midemde bi sancı var"])
