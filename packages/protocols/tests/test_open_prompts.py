@@ -413,6 +413,23 @@ def test_prompt_two_never_comes_before_a_gated_red_flag_sim_r26_n1(
     assert first <= set(asked), (first - set(asked), asked)
 
 
+def test_a_sprain_told_with_a_w4_verb_asks_the_limb_red_flags_before_prompt_two_sim_r27_n9(
+    shipped: PackRegistry,
+):
+    """Sim review r27 N9 (ortopedi, "halı sahada dizim burkuldu, şişti"): the story tells the injury (a
+    told fact, checked), so the limb red flags it opens come before prompt 2."""
+    from test_r14_facts import _specs
+
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    text = "halı sahada dizim burkuldu, şişti"
+    cues = {i: v for i, v, *_ in cue_facts_from_narrative(text, _specs("ortopedi"), False, "")}
+    assert cues.get("recent_injury") == "yes", cues
+    log = _story("ortopedi", [(op.OPENING_ITEM, text), *cues.items()])
+    asked = _until_prompt_two(shipped, log, "ortopedi", {"recent_injury": "yes"})
+    assert {"recent_injury", "limb_cold_numb"} <= set(asked), asked
+
+
 @pytest.mark.parametrize(
     "follow",
     [

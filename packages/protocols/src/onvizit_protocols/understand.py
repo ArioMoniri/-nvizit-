@@ -7672,6 +7672,20 @@ def _injury_said(item: ItemTerms, text: str, words: Sequence[str]) -> bool:
     return any(w.startswith(item_vocab.R25_INJURY_VERBS) and not _TR_NEG_VERB(w) for w in words)
 
 
+def _fall_only_denied(item: ItemTerms, words: Sequence[str]) -> bool:
+    """Sim review r27 N9: a bare "düşmedim" ("yok düşmedim", "düşmedim ki") to "Bu şikâyet bir düşme,
+    çarpma ya da kazadan sonra mı başladı?" denies the fall only, never the blow or the accident: a "no"
+    the patient checks, never a confident one. Only the recent-injury question."""
+    if item.item_id != _INJURY_ITEM:
+        return False
+    rest = [w for w in words if w not in _LEAD_NO and w not in _GLUE and w not in _FILLERS]
+    return (
+        bool(rest)
+        and all((w.startswith("dus") and _TR_NEG_VERB(w)) or w in {"ki", "hic", "ben"} for w in rest)
+        and any(w.startswith("dus") for w in rest)
+    )
+
+
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
     """D5 (r24 S10, revision 24 W3): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
     the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı") nor beside "hep aynı"
@@ -7714,6 +7728,9 @@ def _r25(
         return replace(got, candidates=())
     if values in ([], ["no"]) and got.abstain in (None, "episodic") and _injury_said(item, text, words):
         return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if values == ["no"] and _fall_only_denied(item, words):
+        # Sim review r27 N9: the fall alone denied: a "no" for the patient's check, never confident.
+        return replace(got, candidates=(replace(got.candidates[0], confidence="needs_check"),))
     if not got.candidates and got.abstain is None and _in_waves(item, words):
         return Understanding(candidates=(Understood("aralikli", text.strip(), "needs_check"),))
     if (

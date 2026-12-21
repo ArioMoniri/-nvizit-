@@ -3222,6 +3222,13 @@ _FALL_OWN = re.compile(
     r"|kaydim)$"
 )
 _FALL_THIRD = re.compile(r"^(?:dus(?:tu|mus|mustu|tuler)|carp(?:ti|mis|misti)|burk(?:tu|uldu|mus))$")
+#: Sim review r27 N9, decision 114 (W4, the signed verbs ``item_vocab.R25_INJURY_VERBS``): the patient's
+#: own injury in the story, first person ("maçta sakatlandım", "kapıya çarptım"), or the verb of the
+#: patient's own body part ("dizim burkuldu", "ayağım burkuldu", "dizim incindi"; ``_own_site_said``).
+_W4_OWN = re.compile(
+    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik))$"
+)
+_W4_OF_SITE = re.compile(r"^(?:burkul(?:du|mus)|incin(?:di|mis)|sakatlan(?:di|mis))$")
 #: Things that fall or hit that are no injury ("ateşim düştü", "tansiyonu düştü", "kalbim çarptı").
 _NOT_FALL = (
     "ates", "tansiyon", "seker", "kilo", "nabiz", "oksijen", "bardak", "telefon", "kalb", "kalp", "sac",
@@ -3273,6 +3280,21 @@ def _red_urine(words: list[str]) -> bool:
     return any(k + 1 < len(words) and words[k + 1] == "kan" for k in urine)
 
 
+def _w4_injury_said(words: list[str]) -> bool:
+    """Sim review r27 N9 (decision 114, W4): an own clause tells an injury with a signed verb, first person
+    ("maçta sakatlandım") or of the patient's own body site ("dizim burkuldu": a site word with the first
+    person possessive); never a question or a hedge ("dizim burkuldu mu bilmiyorum")."""
+    if any(w.startswith(_NO_HEDGE) or _NO_QUESTION.match(w) for w in words):
+        return False
+    if any(_W4_OWN.match(w) for w in words):
+        return True
+    if not any(_W4_OF_SITE.match(w) for w in words):
+        return False
+    from .body_sites import load_body_sites
+
+    return any(words[h.end - 1].endswith("m") for h in load_body_sites().sites_in(words))
+
+
 def _r20_story_cues(
     text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str
 ) -> dict[str, tuple[str, Any, int, int]]:
@@ -3312,6 +3334,7 @@ def _r20_story_cues(
         ):
             put("orthopnea", "yes", start, end)
         fall = any(_FALL_OWN.match(w) or (pediatric and _FALL_THIRD.match(w)) for w in words)
+        fall = fall or _w4_injury_said(words)
         if fall and not any(w.startswith(_NOT_FALL) for w in words):
             put("recent_injury", "yes", start, end)
         if headache and any(w.startswith(_VALSALVA) for w in words):
