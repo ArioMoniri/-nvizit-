@@ -26,11 +26,11 @@ import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
-import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { NoteNotch } from "./Notch";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, notepadPoint, type MascotSettings } from "./mascot";
-import { faceBox } from "./place";
+import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
@@ -905,36 +905,11 @@ export default function StageScreen({
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  // Where the note rises from: the patient's words, else the answer tray; while the tray is away between two
-  // questions, where it last stood (so the note never lands on the next tray as it comes in).
-  const lastFrom = useRef<DOMRect | null>(null);
-  const from = useCallback(() => {
-    const el = heardRef.current?.querySelector(".sg-heard:not(.is-gone)") ?? dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
-    if (el) lastFrom.current = el.getBoundingClientRect();
-    return lastFrom.current;
-  }, []);
-  useEffect(() => {
-    const el = dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
-    if (el && el.getBoundingClientRect().height > 0) lastFrom.current = el.getBoundingClientRect();
-  });
-  const to = useCallback(() => (barRef.current?.querySelector(".sg-s.is-c") ?? barRef.current)?.getBoundingClientRect() ?? null, []);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, sheet ?? "", size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
-
-  // Where the note goes on its way: her notepad in the clip, or the edge she peeks over when she is behind something.
-  const pad = useCallback(() => {
-    const root = rootRef.current;
-    const viva = root?.querySelector<HTMLElement>(".sg-viva");
-    if (!root || !viva) return null;
-    const box = viva.getBoundingClientRect();
-    const peeking = root.dataset.peek === "above" || root.dataset.peek === "side" || root.dataset.peek === "corner";
-    if (!peeking) return notepadPoint(box, "idle");
-    const face = faceBox({ x: box.left + box.width / 2, y: box.top, size: box.width }, MANIFEST.characters.host);
-    return { x: face.left, y: face.bottom + 8 };
-  }, [rootRef]);
 
   return (
     <StageRoot
@@ -1114,7 +1089,7 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteChip note={note} from={from} pad={pad} to={to} />
+          <NoteNotch note={note} milestone={rewarded} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
