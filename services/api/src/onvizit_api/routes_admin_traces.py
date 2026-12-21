@@ -219,7 +219,8 @@ async def trace_summary(request: Request, response: Response) -> dict[str, Any]:
 
 
 #: RB-57: one latency per event: a model call's own (route ``model:<lane>``) or a booth measurement.
-_LATENCY = """
+_DAYS = text(
+    """
 WITH x AS (
   SELECT t.started_on AS day, t.id AS trace_id, e.item_id, e.wording_id, e.speaker,
          CASE WHEN e.kind = 'model_call' THEN 'model:' || (e.data->>'lane')
@@ -229,10 +230,6 @@ WITH x AS (
   FROM conversation_trace_event e JOIN conversation_trace t ON t.id = e.trace_id
   WHERE e.kind IN ('model_call', 'timing') AND t.started_on BETWEEN :lo AND :hi
 )
-"""
-_DAYS = text(
-    _LATENCY
-    + """
 SELECT day, route, count(*) AS n,
        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ms)) AS p50,
        round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ms)) AS p95, max(ms) AS max
@@ -240,8 +237,16 @@ FROM x WHERE ms IS NOT NULL AND route IS NOT NULL GROUP BY day, route ORDER BY d
 """
 )
 _SLOWEST = text(
-    _LATENCY
-    + """
+    """
+WITH x AS (
+  SELECT t.started_on AS day, t.id AS trace_id, e.item_id, e.wording_id, e.speaker,
+         CASE WHEN e.kind = 'model_call' THEN 'model:' || (e.data->>'lane')
+              ELSE e.data->>'route' END AS route,
+         CASE WHEN e.kind = 'model_call' THEN (e.data->>'latency_ms')::int
+              ELSE (e.data->>'ms')::int END AS ms
+  FROM conversation_trace_event e JOIN conversation_trace t ON t.id = e.trace_id
+  WHERE e.kind IN ('model_call', 'timing') AND t.started_on BETWEEN :lo AND :hi
+)
 SELECT day, route, ms, item_id, wording_id, speaker, trace_id FROM x
 WHERE ms IS NOT NULL AND route IS NOT NULL ORDER BY ms DESC LIMIT :top
 """
