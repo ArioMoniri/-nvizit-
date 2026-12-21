@@ -137,6 +137,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     context: () => request(fetcher, "/bff/context", BoothContext),
     /** BFF: clears booth cookies (P10 reset, idle timeout, RED acknowledged). */
     reset: () => request(fetcher, "/bff/reset", z.object({ ok: z.literal(true) }), { method: "POST" }),
+    /** services/api ends the session of the booth cookie sent (RB-66). The pod has no BFF: this is its reset. */
+    endBooth: () => request(fetcher, `${API_PREFIX}/booth/reset`, z.object({ ok: z.literal(true) }), { method: "POST" }),
 
     /** Enabled session languages, in order (staff picks one on P2). */
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
