@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesHer, placeMascot, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, placeMascot, type Box } from "./place";
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -40,7 +40,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       if (rest.size <= 0) return;
       const anchors = MANIFEST.characters[who.current];
 
-      // What may lie over her, at the size it is settling to (a morphing tray is taken at its final height).
+      // The controls near her, at the size they are settling to (a morphing tray is taken at its final height).
       const covers: Box[] = [];
       const dock = el.querySelector<HTMLElement>(".sg-dock:not(.is-gone)");
       if (dock) {
@@ -56,9 +56,12 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       }
       const sheet = el.dataset.sheet ? el.querySelector<HTMLElement>(".sg-sheet") : null;
       // The sheet slides by a transform: its place once open is its layout box.
-      if (sheet) covers.push({ left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight });
+      const sheetBox: Box | null = sheet ? { left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight } : null;
       let cover: Box | null = null;
-      for (const c of covers) if (crossesHer(rest, c.left, c.right) && c.top < H) cover = union(cover, c);
+      if (sheetBox && crossesHer(rest, sheetBox.left, sheetBox.right) && sheetBox.top < H) cover = sheetBox;
+      // While a sheet is open the tray, the tile and the way out have left (stage.css): only the sheet is there.
+      let controls: Box | null = null;
+      if (!sheet) for (const c of covers) if (crossesBody(rest, anchors, c.left, c.right) && c.top < H) controls = union(controls, c);
 
       // Her words: a region down to the nearest thing under them (and her head, when she stands below).
       const say = el.querySelector<HTMLElement>(".sg-say");
@@ -71,13 +74,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const s0 = box(say);
         const under = crossesHer(rest, s0.left, s0.right);
         let below = H - 12;
-        for (const c of covers) if (c.left < s0.right && c.right > s0.left && c.top > s0.top) below = Math.min(below, c.top);
+        for (const c of sheetBox ? [...covers, sheetBox] : covers) if (c.left < s0.right && c.right > s0.left && c.top > s0.top) below = Math.min(below, c.top);
         el.style.setProperty("--cap", `${captionRoom(s0.top, below, under ? anchors : null)}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
 
-      const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover });
+      const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
       // Her words grew down toward her: she steps clear at once (no glide through the text), then glides again.
       const hair = p.y + anchors.head * p.size;
       if (lastHair.current !== null && hair > lastHair.current + 2 && p.mode !== "rest") {

@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
@@ -6,12 +7,16 @@ import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
  * RB-49 (owner decision 116): no button, field or answer tray ever lies over a character (the host, or her
  * colleague on video), on any booth screen, at the kiosk sizes (portrait and landscape), a tablet and a
  * phone, left to right and right to left. The character's box is the visible figure inside her clip
- * square (the clip's white margins multiply into the page and are not seen), clipped to the screen. A
+ * square, from the clip manifest's proportions: her head (hair to chin) and her torso (chin to where the
+ * clip fades out); the clip's white margins multiply into the page and are not seen. Clipped to the screen. A
  * history or summary sheet may still cover her: she peeks over its top edge (decisions 77, 78), so there
  * only the part of her above the sheet counts. Every control is also at least 48 px in both directions.
  *
  * With RB49_SHOTS_DIR set, a screenshot of every screen is saved there, with its findings beside it (.json).
  */
+const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../../public/stage/clips/manifest.json", import.meta.url)), "utf8")) as {
+  characters: Record<"host" | "colleague", { head: number; chin: number; half: number; body: number }>;
+};
 const SIZES = [
   { name: "kiosk-portrait", width: 1080, height: 1920 },
   { name: "kiosk-landscape", width: 1920, height: 1080 },
@@ -38,7 +43,7 @@ async function open(browser: Browser, size: Size, scenario: Scenario, opts: { vo
 
 /** Controls over a character, and controls smaller than 48 px, on the screen as it stands once motion has settled. */
 async function faults(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate((characters) => {
     type B = { l: number; t: number; r: number; b: number };
     const root = document.querySelector<HTMLElement>(".stg");
     if (!root) return ["no stage"];
@@ -73,23 +78,29 @@ async function faults(page: Page): Promise<string[]> {
     };
     const hit = (a: B, b: B) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
     const fmt = (b: B) => [b.l, b.t, b.r, b.b].map(Math.round).join(",");
-    // The visible figure inside the square clip (the white margins are not seen): host and colleague.
-    const FIG: Record<string, { l: number; r: number; t: number }> = { "sg-viva": { l: 0.21, r: 0.79, t: 0.08 }, "sg-col": { l: 0.14, r: 0.86, t: 0.05 } };
     const sheetEl = root.dataset.sheet ? root.querySelector(".sg-sheet") : null;
     const sheet = sheetEl && seen(sheetEl) ? rect(sheetEl) : null;
     const figures: { name: string; box: B }[] = [];
-    for (const cls of Object.keys(FIG)) {
+    for (const [cls, who] of [["sg-viva", "host"], ["sg-col", "colleague"]] as const) {
       const el = root.querySelector<HTMLElement>(`.${cls}:not(.sg-rest)`);
       if (!el || !seen(el, true)) continue;
       const r = rect(el);
-      const f = FIG[cls]!;
-      const w = r.r - r.l;
-      const box = { l: Math.max(0, r.l + f.l * w), r: Math.min(W, r.l + f.r * w), t: Math.max(0, r.t + f.t * (r.b - r.t)), b: Math.min(H, r.b - 0.06 * (r.b - r.t)) };
-      // Behind a sheet she peeks over its top edge: only what is above it is seen.
-      if (sheet && box.l < sheet.r && box.r > sheet.l && sheet.t < box.b) box.b = Math.max(box.t, sheet.t);
-      if (box.r > box.l && box.b > box.t) figures.push({ name: cls === "sg-viva" ? "host" : "colleague", box });
+      const a = characters[who];
+      const s = r.r - r.l;
+      const cx = (r.l + r.r) / 2;
+      // Her head, then her torso down to where the clip has faded out (stage.css masks the last 14 %).
+      const parts = [
+        { l: cx - a.half * s, r: cx + a.half * s, t: r.t + a.head * s, b: r.t + a.chin * s },
+        { l: cx - a.body * s, r: cx + a.body * s, t: r.t + a.chin * s, b: r.t + 0.94 * s },
+      ];
+      for (const p of parts) {
+        const box = { l: Math.max(0, p.l), r: Math.min(W, p.r), t: Math.max(0, p.t), b: Math.min(H, p.b) };
+        // Behind a sheet she peeks over its top edge: only what is above it is seen.
+        if (sheet && box.l < sheet.r && box.r > sheet.l && sheet.t < box.b) box.b = Math.max(box.t, sheet.t);
+        if (box.r > box.l && box.b > box.t) figures.push({ name: who, box });
+      }
     }
-    const controls = [...root.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [role='button'], [role='radio'], [role='checkbox'], [role='slider'], .sg-dock")].filter(seen);
+    const controls = [...root.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [role='button'], [role='radio'], [role='checkbox'], [role='slider'], .sg-dock")].filter((el) => seen(el));
     const label = (el: HTMLElement) => {
       const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
       return `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")}${name ? ` "${name}"` : ""}`;
@@ -102,11 +113,12 @@ async function faults(page: Page): Promise<string[]> {
       for (const f of figures) if (hit(b, f.box)) out.push(`${label(el)} [${fmt(b)}] over the ${f.name} [${fmt(f.box)}]`);
       if (el.matches(".sg-dock")) continue;
       // Touch targets: at least 48 px both ways (the on-screen keyboard's letter keys and inline links aside).
-      const small = b.r - b.l < 47.5 || b.b - b.t < 47.5;
-      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(b.r - b.l)}x${Math.round(b.b - b.t)} px (under 48)`);
+      const whole = rect(el);
+      const small = whole.r - whole.l < 47.5 || whole.b - whole.t < 47.5;
+      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(whole.r - whole.l)}x${Math.round(whole.b - whole.t)} px (under 48)`);
     }
-    return out;
-  });
+    return [...new Set(out)];
+  }, manifest.characters);
 }
 
 async function check(page: Page, key: string): Promise<void> {
