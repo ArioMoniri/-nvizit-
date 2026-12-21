@@ -38,7 +38,9 @@ lexicon: body_sites_tr
 # 0.4.0 (pack revision 13, sim review r12 M7): "iki elde / elde / ellerde" read as the hands ("iki el…"
 # both hands: sag_el and sol_el for sided items; "elde etmek" never); "parmak arası / parmak aralarında" is
 # the hand (no side said: nothing sided is filled, the question is asked).
-version: "0.4.0"
+# 0.5.0 (sign-off revision 24 W6, decision 114): "mide" (stomach) is the abdomen as a pain site, filled as
+# karın (was the ambiguous upper-abdomen form, asked); "kursak" and "göğsümün altı" are still asked.
+version: "0.5.0"
 status: draft
 # Word starts never shown, spoken or quoted, not even in the staff-only quote of the patient's site
 # words (sim round 10, m1): the neutral label stands in for them. Exact folded words.
@@ -83,9 +85,12 @@ sites:
   - {code: low_back, label_tr: "Bel", applies: [P, N], words: [bel, belim, belimde, belimin, belimi, beli, belde, belden, bele, belimden], phrases: [[bel, kemig]]}
   - {code: flank, label_tr: "Yan taraf (böğür)", applies: [P, S], words: [bogur, yanim, yanimda, bobregim, bobreklerim, bobregimde], phrases: [[yan, taraf]]}
   - {code: abdomen, label_tr: "Karın", applies: [P, R, S], stems: [karin, karn, gobeg, gobek, barsak, bagirsak], not: [karinca], phrases: [[alt, karn]]}
-  # Ask (panel 1.2): "midem" is the upper abdomen, the lower chest or the organ; whatever the answer,
-  # the chest screens stay eligible (nothing here closes them).
-  - {code: epigastrium, label_tr: "Karnın üst ortası", applies: [P], words: [mide, midem, midemde, midemin, midemi, kursak, kursagim], phrases: [[gogsumun, alt]], not: [[midem, bulan], [midem, bozul], [midem, bozuk]], ask: epigastrium}
+  # Sign-off revision 24 W6 (decision 114, signed by the clinician): "mide" is the abdomen (karın) as a pain
+  # site ("midem ağrıyor"); never for nausea or an upset stomach, never another symptom. The chest screens
+  # stay eligible (nothing here closes them).
+  - {code: stomach, label_tr: "Karın", applies: [P], words: [mide, midem, midemde, midemin, midemi], not: [[midem, bulan], [midem, bozul], [midem, bozuk]]}
+  # Ask (panel 1.2): "kursak" and "göğsümün altı" are the upper abdomen or the lower chest.
+  - {code: epigastrium, label_tr: "Karnın üst ortası", applies: [P], words: [kursak, kursagim], phrases: [[gogsumun, alt]], ask: epigastrium}
   # Ask: "kasık" is the groin, the lower abdomen or the genitals; also "kaşık" (spoon) folded.
   - {code: groin, label_tr: "Kasık", applies: [P, S, N], limb: true, near: [kasik, kasigim, kasigimda, kasiklarim], ask: groin}
   # Ask: "kalça" is the hip joint or the buttock.
@@ -148,6 +153,7 @@ fills:
       upper_back: other
       flank: other
       abdomen: other
+      stomach: other
       epigastrium: other
       groin: other
       buttock: other
@@ -170,6 +176,7 @@ fills:
       chest: gogus
       low_back: bel
       abdomen: karin
+      stomach: karin
       epigastrium: karin
       arm: {sag: sag_kol, sol: sol_kol}
       # Pack revision 12 (sim review r11b m1): the shoulder, hand, hip and knee have options of their own
@@ -222,7 +229,7 @@ fills:
       surgical_site: diger
   # Yes/no items that are one symptom at one site.
   - {item: headache_present, symptoms: [pain], sites: {head: "yes"}}
-  - {item: abdominal_pain, symptoms: [pain], sites: {abdomen: "yes"}}
+  - {item: abdominal_pain, symptoms: [pain], sites: {abdomen: "yes", stomach: "yes"}}
   - {item: chest_pain_present, symptoms: [pain], sites: {chest: "yes"}}
   - {item: ear_pain, symptoms: [pain], sites: {ear: "yes"}}
   - {item: leg_numbness, symptoms: [numbness], sites: {leg: "yes", foot: "yes", thigh: "yes"}}

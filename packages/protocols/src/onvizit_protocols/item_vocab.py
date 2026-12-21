@@ -234,23 +234,24 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "skin_new_contact": tuple((stem,) for stem in CONTACT_CODES),
 }
 
-#: Sim review r25: reader words awaiting the clinical owner's word-for-word sign-off (scratchpad
-#: r25-words-for-signoff.md). Nothing below is read until this is set True by the sign-off revision that
-#: approves them; the tests read them with the flag set.
-R25_WORDS_SIGNED = False
-#: D5: story cue stems (as :data:`CUE_STEMS`) for "başım dönüyor" / "başım dönüyo" and "midem ağrıyor".
+#: Sign-off revision 24 (2026-12-21, decision 114): the round-25 reader words, signed word for word by the
+#: clinical owner (docs/review/clinical-signoff-r24-2026-12-21.md). W1, W2: story cue stems (as
+#: :data:`CUE_STEMS`) for "başım dönüyo / döndü / dönmesi" and "midem ağrıyo / sancı". W7, a bare "dönüyo"
+#: ("başım kötü, dönüyo"), is not signed and not read.
 R25_CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "dizziness": (("bas", "donu"), ("bas", "dondu"), ("bas", "donmesi")),
     "abdominal_pain": (("mide", "agri"), ("mide", "sanci")),
 }
-#: D2: injury verbs (folded word starts) that, affirmed after a denied fall, read as an injury (checked).
+#: W4: injury verbs (folded word starts) that, affirmed, answer the recent-injury question "yes" (checked).
 R25_INJURY_VERBS = ("burk", "incin", "sakatlan", "carp")
+#: W5: {a two-part red-flag question's own word start: (its subject's word starts, the opposite's word
+#: start)}: "ağzı (da) ıslak" denies "ağzı çok kuru" (``child_dehydration``); "gözü ıslak" is not signed.
+R25_PART_OPPOSITES: dict[str, tuple[tuple[str, ...], str]] = {"kur": (("agz", "agiz"), "islak")}
 
 
 def cue_stems(item_id: str) -> tuple[tuple[str, ...], ...]:
-    """The story cue stems of ``item_id``: :data:`CUE_STEMS`, with the round-25 words once signed."""
-    extra = R25_CUE_STEMS.get(item_id, ()) if R25_WORDS_SIGNED else ()
-    return CUE_STEMS.get(item_id, ()) + extra
+    """The story cue stems of ``item_id``: :data:`CUE_STEMS` with the signed round-25 words."""
+    return CUE_STEMS.get(item_id, ()) + R25_CUE_STEMS.get(item_id, ())
 
 
 #: The stricter subset of :data:`ITEM_SYNONYMS` the API's story cue fill uses
