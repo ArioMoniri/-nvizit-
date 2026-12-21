@@ -1271,7 +1271,7 @@ html:has(.stg) {
 .sg-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 0.5rem;
+  gap: 0.7rem 0.6rem;
   max-height: 46vh;
   overflow-y: auto;
   scrollbar-width: none;
@@ -1294,17 +1294,21 @@ html:has(.stg) {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+/* a tile (the owner's reference cards): the whole button is the target; on top a pale rounded square (the
+   well) with the object large and centred in it, below it the name in semibold ink and an optional grey line.
+   The quiet "none of these" capsules have no well. */
+/* no min-height on the tile itself: a grid row in a scrolling grid of fixed height would stop at it and let the
+   name spill over the next tile; the well carries the ≥ 48 px minimum and the row grows with its name */
 .sg-opt {
-  min-height: 4.6rem;
   border-radius: var(--r-in);
   background: var(--key);
   box-shadow: 0 0.5px 0 rgba(29, 29, 31, 0.16);
-  padding: 0.7rem 0.4rem 0.6rem;
+  padding: 0 0 0.3rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0.35rem;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0.45rem;
   position: relative;
   font-weight: 600;
   line-height: 1.15;
@@ -1317,6 +1321,24 @@ html:has(.stg) {
     transform var(--d-quick) var(--e-out);
   animation: sg-keyin var(--d-move) var(--e-emph) both;
   animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.sg-well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 6.25rem;
+  padding: 0.5rem;
+  border-radius: var(--r-in);
+}
+.sg-lb {
+  padding-inline: 0.3rem;
+}
+.sg-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-weight: 400;
+  font-size: var(--t-s);
+  color: var(--ink-3);
 }
 .sg-gl {
   width: 2.5rem;
@@ -1340,14 +1362,18 @@ html:has(.stg) {
 .sg-gl .wf {
   fill: #fff;
 }
+.sg-well .sg-gl {
+  width: 4.6rem;
+  height: 4.6rem;
+}
 .sg-opt .sg-mk {
   position: absolute;
   inset-inline-end: 0.45rem;
   top: 0.45rem;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
   opacity: 0;
-  transform: scale(0.4) rotate(-20deg);
+  transform: scale(0.4);
   transition: all var(--d-move) var(--sp-soft);
 }
 .sg-opt[aria-pressed="true"] {
@@ -1360,7 +1386,6 @@ html:has(.stg) {
 }
 .sg-opt[aria-pressed="true"] .sg-gl {
   color: var(--sg-accent);
-  transform: scale(1.06);
 }
 .sg-opt:active {
   transform: scale(0.955);
@@ -1385,21 +1410,21 @@ html:has(.stg) {
   .sg-dock[data-d="opts"] {
     --dw: 29rem;
   }
-  .sg-opt:not(.sg-opt--none) {
-    min-height: 6.2rem;
+  .sg-well {
+    min-height: 6.4rem;
   }
-  .sg-opt:not(.sg-opt--none) .sg-gl {
-    width: 3.4rem;
-    height: 3.4rem;
+  .sg-well .sg-gl {
+    width: 4.9rem;
+    height: 4.9rem;
   }
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 700px) {
-  .sg-opt:not(.sg-opt--none) {
-    min-height: 5.6rem;
+  .sg-well {
+    min-height: 6.6rem;
   }
-  .sg-opt:not(.sg-opt--none) .sg-gl {
-    width: 3rem;
-    height: 3rem;
+  .sg-well .sg-gl {
+    width: 5rem;
+    height: 5rem;
   }
 }
 /* the other answer controls (lists, facts to check, steppers, the department list): one solid card in the tray */

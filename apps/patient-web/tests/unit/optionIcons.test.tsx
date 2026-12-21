@@ -8,7 +8,7 @@ import { OPTION_ICON_FILES, iconSrc, optionIcon } from "@/stage/optionIcons";
 
 const PUBLIC = join(__dirname, "../../public");
 
-describe("option icons (bundled soft 3D objects, mapped by signed code)", () => {
+describe("option icons (bundled object pictures, mapped by signed code)", () => {
   it("every icon the map names is bundled, small, with the licence beside it", () => {
     for (const name of OPTION_ICON_FILES) {
       const file = join(PUBLIC, iconSrc(name));
@@ -37,6 +37,22 @@ describe("option icons (bundled soft 3D objects, mapped by signed code)", () => 
     expect(pill.querySelector('[data-mark="onvizit"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Spiral" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
     expect(screen.getByRole("button", { name: "Yok" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "none");
+  });
+
+  it("a tile is one button: the square holds the picture and the check, the name (and an optional quiet line) sits below", () => {
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Belirtiler" picked={["nausea"]} options={[{ code: "nausea", label: "Bulantı", note: "Mide bulantısı" }, { code: "vomiting", label: "Kusma" }]} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    const tile = screen.getByRole("button", { name: "Bulantı Mide bulantısı" });
+    const well = tile.querySelector(".sg-well")!;
+    expect(well.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    expect(well.querySelector('[data-mark="onvizit"]')).not.toBeNull();
+    expect(tile.querySelector(".sg-lb")).toHaveTextContent("Bulantı");
+    expect(tile.querySelector(".sg-lb .sg-sub")).toHaveTextContent("Mide bulantısı");
+    expect(well.compareDocumentPosition(tile.querySelector(".sg-lb")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kusma" }).querySelector(".sg-sub")).toBeNull();
   });
 
   it("a set with no picture keeps its glyphs as before", () => {

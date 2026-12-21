@@ -12,31 +12,43 @@ const app = resolve(__dirname, "../../src/app");
 const pub = resolve(__dirname, "../../public");
 const css = (f: string) => readFileSync(resolve(app, f), "utf8");
 
-describe("RB-51 claymorphic answer options", () => {
-  const clay = css("clay.css");
+describe("option tiles in the look of the owner's reference cards", () => {
+  const tiles = css("tiles.css");
 
   it("changes only the look: no size, grid or placement rule, so targets keep their ≥ 48 px", () => {
-    for (const rule of ["min-height", "grid-template", "grid-column", "font-size"]) expect(clay).not.toContain(rule);
-    // The only spacing rule gives the grid room for the shadows inside and takes it back outside.
-    expect(clay).toContain("padding: 0.35rem 0.4rem 0.75rem;\n  margin: -0.35rem -0.4rem -0.75rem;");
-    expect(clay.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
+    for (const rule of ["min-height", "grid-template", "grid-column", "font-size"]) expect(tiles).not.toContain(rule);
+    // The only spacing rule gives the grid room for the focus ring inside and takes it back outside.
+    expect(tiles).toContain("padding: 0.35rem 0.4rem 0.75rem;\n  margin: -0.35rem -0.4rem -0.75rem;");
+    expect(tiles.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
     // An icon-less tile shows a small accent bead, never the fallback as a solid black disc.
-    expect(clay).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*margin-block: 0\.4rem;\s*color: #c3d6f6;/);
+    expect(tiles).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*color: #c3d6f6;/);
   });
 
-  it("has pressed, chosen, focus, reduced-motion, contrast and right-to-left states", () => {
-    expect(clay).toContain(".sg-opt:active");
-    expect(clay).toContain('.sg-opt[aria-pressed="true"]');
-    expect(clay).toContain(".sg-opt--none[aria-pressed=\"true\"]::before");
-    expect(clay).toContain(":focus-visible");
-    expect(clay).toContain("prefers-reduced-motion: reduce");
-    expect(clay).toContain("prefers-contrast: more");
-    expect(clay).toContain('[dir="rtl"]');
+  it("is flat: a pale warm-grey square with 24 px corners, no clay rim, sheen or drop shadow", () => {
+    expect(tiles).toContain("--well: #f2f1ee;");
+    expect(tiles).not.toMatch(/gradient|drop-shadow|clay/);
+    // every shadow in the file is an inset ring (the chosen ring, the contrast border), never a drop
+    for (const sh of tiles.match(/box-shadow:[^;]+;/g) ?? []) expect(sh).toMatch(/box-shadow: (none|inset 0 0 0 [\d.]+(rem)? [^,]+);/);
+    const stage = css("stage.css");
+    expect(stage).toMatch(/\.sg-well \{[^}]*min-height: 6\.25rem;[^}]*border-radius: var\(--r-in\);/);
+    expect(stage).toContain("--r-in: 1.5rem;");
+  });
+
+  it("chosen is quiet: a 2 px accent ring on the square and the check; pressed, focus, reduced-motion, contrast and right-to-left states", () => {
+    expect(tiles).toMatch(/\.sg-opt\[aria-pressed="true"\] \.sg-well \{\s*box-shadow: inset 0 0 0 0\.125rem var\(--sg-accent\);/);
+    expect(tiles).toContain(":active:not(:disabled) .sg-well");
+    expect(tiles).toContain('.sg-opt--none[aria-pressed="true"]::before');
+    expect(tiles).toContain(":focus-visible");
+    expect(tiles).toContain("prefers-reduced-motion: reduce");
+    expect(tiles).toContain("prefers-contrast: more");
+    expect(tiles).toContain("forced-colors: active");
+    expect(tiles).toContain('[dir="rtl"]');
   });
 
   it("is loaded after the stage it refines", () => {
     const layout = readFileSync(resolve(app, "layout.tsx"), "utf8");
-    expect(layout.indexOf('"./clay.css"')).toBeGreaterThan(layout.indexOf('"./stage.css"'));
+    expect(layout.indexOf('"./tiles.css"')).toBeGreaterThan(layout.indexOf('"./stage.css"'));
+    expect(existsSync(resolve(app, "clay.css"))).toBe(false);
   });
 });
 

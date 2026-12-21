@@ -1,0 +1,181 @@
+/*
+ * The answer options (allergies and every other one- or many-choice question) in the look of the owner's
+ * reference cards: flat, minimal, product-like. The whole tile is the button: a pale warm-grey rounded
+ * square (the well, 24 px corners) with the object large and centred in it, the name below in semibold ink
+ * and an optional grey line. No rim, sheen or drop shadow: an object render brings its own soft contact
+ * shadow. Chosen is quiet: a 2 px accent ring on the square and the small Önvizit check in its corner. The
+ * quiet "none of these" / "I do not know" capsules are flat too, with a drawn check.
+ *
+ * Only the look changes here: sizes, grid and placement stay in stage.css (and the stage layout), so the
+ * tiles keep their ≥ 48 px targets and their places. Text stays ink on white (contrast > 12:1), the focus
+ * ring is the stage's accent outline around the whole tile, right-to-left mirrors by logical properties,
+ * reduced motion keeps the states with no movement, and more contrast draws real borders.
+ */
+.stg .sg-opt:not(.sg-opt--none) {
+  --well: #f2f1ee;
+  --well-press: #e9e8e4;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+.stg .sg-well {
+  background: var(--well);
+  box-shadow: inset 0 0 0 0 var(--sg-accent);
+  transition:
+    background var(--d-quick),
+    box-shadow var(--d-quick),
+    transform var(--d-quick) var(--e-out);
+}
+.stg .sg-opt:not(.sg-opt--none) .sg-gl {
+  color: #3a3a3e;
+}
+/* an object picture (optionIcons.ts): large in the well, never cropped, never draggable */
+.stg .sg-opt .sg-gl--obj {
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* a tile with no picture of its own (the fallback "dot" glyph) beside tiles with pictures: a small quiet
+   bead in the accent tint, never a solid black disc that reads as a missing picture */
+.stg .sg-opt:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: #c3d6f6;
+}
+.stg .sg-opt[aria-pressed="true"]:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  color: var(--sg-accent);
+}
+/* "none of these" / "other" as a tile of the grid: a quiet grey mark, smaller than an object */
+.stg .sg-well .sg-gl:is([data-glyph="none"], [data-glyph="other"]) {
+  width: 2.6rem;
+  height: 2.6rem;
+  color: #b4b2ad;
+}
+/* pressed: the square gives a little under the finger; the name stays */
+.stg .sg-opt:not(.sg-opt--none):active:not(:disabled) {
+  transform: none;
+}
+.stg .sg-opt:not(.sg-opt--none):active:not(:disabled) .sg-well {
+  background: var(--well-press);
+  transform: scale(0.97);
+  transition-duration: var(--d-press);
+}
+/* chosen: the same square with a 2 px accent ring and the small check; no tint, no lift */
+.stg .sg-opt[aria-pressed="true"]:not(.sg-opt--none) {
+  background: none;
+  box-shadow: none;
+}
+.stg .sg-opt[aria-pressed="true"] .sg-well {
+  box-shadow: inset 0 0 0 0.125rem var(--sg-accent);
+}
+.stg .sg-opt[aria-pressed="true"] .sg-gl {
+  transform: none;
+}
+/* the quiet capsules: flat, a step darker, no shadow */
+.stg .sg-opt--none {
+  background: var(--key-q);
+  box-shadow: none;
+}
+.stg .sg-opt--none:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: var(--d-press);
+}
+.stg .sg-opt--none[aria-pressed="true"] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 0.125rem var(--sg-accent);
+}
+/* the quiet capsule's check: drawn in CSS at the inline end (no extra element, no image, no layout change):
+   a round accent disc (::after) and a white check over it (::before) */
+.stg .sg-opt--none {
+  --ck-end: 1.1rem;
+}
+.stg[dir="rtl"] .sg-opt--none {
+  --ck-end: 0.8rem;
+}
+.stg .sg-opt--none::after,
+.stg .sg-opt--none::before {
+  content: "";
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--d-quick),
+    transform var(--d-move) var(--sp-soft);
+}
+.stg .sg-opt--none::after {
+  inset-inline-end: var(--ck-end);
+  width: 1.5rem;
+  height: 1.5rem;
+  top: calc(50% - 0.75rem);
+  border-radius: 50%;
+  background: var(--sg-accent);
+  transform: scale(0.4);
+}
+.stg .sg-opt--none::before {
+  inset-inline-end: calc(var(--ck-end) + 0.49rem);
+  width: 0.36rem;
+  height: 0.7rem;
+  top: calc(50% - 0.5rem);
+  border: solid #fff;
+  border-width: 0 0.16rem 0.16rem 0;
+  z-index: 1;
+  transform: rotate(45deg) scale(0.4);
+}
+.stg .sg-opt--none[aria-pressed="true"]::after {
+  opacity: 1;
+  transform: none;
+}
+.stg .sg-opt--none[aria-pressed="true"]::before {
+  opacity: 1;
+  transform: rotate(45deg);
+}
+/* disabled while the answer is on its way: the tile stays, a little quieter */
+.stg .sg-opt:disabled .sg-well {
+  opacity: 0.72;
+}
+/* keyboard focus: the stage's accent ring around the whole tile (square and name) */
+.stg .sg-opt:focus-visible {
+  outline: 0.1875rem solid var(--sg-accent);
+  outline-offset: 0.2rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-opt,
+  .stg .sg-well,
+  .stg .sg-opt--none::before,
+  .stg .sg-opt--none::after {
+    transition: none;
+  }
+  .stg .sg-opt:active:not(:disabled),
+  .stg .sg-opt:active:not(:disabled) .sg-well {
+    transform: none;
+  }
+}
+/* more contrast / less transparency: real borders on white */
+@media (prefers-contrast: more) {
+  .stg .sg-well,
+  .stg .sg-opt--none {
+    background: #fff;
+    box-shadow: inset 0 0 0 0.09rem var(--ink);
+  }
+  .stg .sg-opt[aria-pressed="true"] .sg-well,
+  .stg .sg-opt--none[aria-pressed="true"] {
+    background: var(--sel);
+    box-shadow: inset 0 0 0 0.2rem var(--sg-accent);
+  }
+}
+@media (forced-colors: active) {
+  .stg .sg-well,
+  .stg .sg-opt--none {
+    outline: 1px solid ButtonText;
+  }
+  .stg .sg-opt[aria-pressed="true"] .sg-well,
+  .stg .sg-opt--none[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
+/* the grid scrolls, so it clips: room inside it for the focus ring, given back outside (net zero: the
+   grid's box and the tiles' places are unchanged) */
+.stg .sg-grid {
+  padding: 0.35rem 0.4rem 0.75rem;
+  margin: -0.35rem -0.4rem -0.75rem;
+}

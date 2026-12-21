@@ -36,11 +36,14 @@ export interface Option {
   label: string;
   /** The icon category; by default picked from the fixed set by the option's code. */
   glyph?: string;
+  /** An optional quiet line under the name (signed text only, as the label). */
+  note?: string;
 }
 
 /**
- * Option tiles: one soft 3D object (or a filled icon) over its name. Selected = accent tint and ring, the icon in the
- * accent, and the Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
+ * Option tiles (the owner's reference cards): a pale rounded square with one object (or a filled icon) large
+ * in it, the name below, an optional quiet line under it. The whole tile is the button. Selected = a 2 px
+ * accent ring on the square and the small Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
  * a quiet row of their own; `aside` (a small key) shares the last of those rows instead of a row alone.
  */
 export function Options({
@@ -67,7 +70,7 @@ export function Options({
     </button>
   );
   const last = aside && exclusive.length ? exclusive.length - 1 : -1;
-  // A soft 3D object where the code has an honest one (optionIcons.ts); a set that shows any picture gives
+  // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
   // its other tiles the clean bead (or the "none" / "other" mark), never a flat category glyph beside them.
   const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code)));
   const mixed = pics.some(Boolean);
@@ -81,14 +84,24 @@ export function Options({
       <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
         {options.map((o, n) => (
           <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-            {pics[n] ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a bundled 128 px icon, decorative (the label names the tile)
-              <img className="sg-gl sg-gl--3d" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={pics[n]!} />
-            ) : (
-              <Glyph name={glyph(o)} />
-            )}
-            <span>{o.label}</span>
-            <Tick />
+            <span className="sg-well">
+              {pics[n] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
+                <img className="sg-gl sg-gl--obj" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={pics[n]!} />
+              ) : (
+                <Glyph name={glyph(o)} />
+              )}
+              <Tick />
+            </span>
+            <span className="sg-lb">
+              {o.label}
+              {o.note ? (
+                <>
+                  {" "}
+                  <span className="sg-sub">{o.note}</span>
+                </>
+              ) : null}
+            </span>
           </button>
         ))}
       </div>
