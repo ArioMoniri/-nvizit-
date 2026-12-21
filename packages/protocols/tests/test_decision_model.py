@@ -104,6 +104,8 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 21 if code in {"kadin_dogum", "gogus_hastaliklari"} else revision
         # revision 22: the reduced-urine, speech-limiting breath and urology history rows; P1-P5 cues
         revision = 22 if code in {"dahiliye", "gogus_hastaliklari", "kadin_dogum", "uroloji"} else revision
+        # revision 25: the uroloji cover of the pain score by the severity removed (decision 117)
+        revision = 25 if code == "uroloji" else revision
         assert table.signoff == {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
@@ -119,6 +121,7 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 20: "2026-12-19",
                 21: "2026-12-19",
                 22: "2026-12-19",
+                25: "2026-12-21",
             }.get(revision, "2026-12-12"),
             "revision": revision,
         }, code

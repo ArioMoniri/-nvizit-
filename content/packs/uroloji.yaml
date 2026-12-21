@@ -20,10 +20,13 @@
 # Pack revision 22 (clinical owner approval of 2026-12-19, sign-off items SC2 to SC9 of sim review r24 and P1 to P8
 # of the review of revision 21; roles only): the blood-in-urine, nausea and stone-history
 # items are protected from the cuts (SC3, `protected`).
+# Pack revision 25 (clinical owner approval of 2026-12-21, owner decision 117, sim review r27 N11; clinician
+# role): the uncontrolled-colic rule and its staff line also read a 0-10 pain score of 8 or more
+# (`pain_score`). Escalation only: no rule lowered or removed, no patient-facing text changed.
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.10"
+version: "0.1.11"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -205,6 +208,8 @@ yellow_rules:
             - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
             # Pack revision 20 (sign-off item 3, sim review r23 M1): the current severity too.
             - {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+            # Pack revision 25 (owner decision 117, sim review r27 N11): the 0-10 pain score too.
+            - {item: pain_score, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-21"}}}
         - {item: uro_nausea, eq: "yes"}
   - id: y_red_flag_unknown
     when:
@@ -270,6 +275,8 @@ staff_lines:
             - {item: severity_worst, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-18"}}}
             # Pack revision 20 (sign-off item 3, sim review r23 M1): the current severity too.
             - {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}}}
+            # Pack revision 25 (owner decision 117, sim review r27 N11): the 0-10 pain score too.
+            - {item: pain_score, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-21"}}}
         - {item: uro_nausea, eq: "yes"}
         # Pack revision 21 (new sign-off item N3): a flank pain too, the sites y_uro_fever_flank reads, so a
         # severe pain with vomiting that is no colic (an acute testicular pain) does not get the "kolik" line.

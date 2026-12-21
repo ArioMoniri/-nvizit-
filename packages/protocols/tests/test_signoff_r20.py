@@ -180,7 +180,9 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24))  # 21, 22: the later lists
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25)
+    )  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and"
@@ -584,6 +586,7 @@ def test_item_3_the_same_three_alternatives_in_the_rule_and_the_line(repo: PackR
             ("severity_peak", 8),
             ("severity_worst", 8),
             ("severity", 8),
+            ("pain_score", 8),  # pack revision 25 (decision 117): the 0-10 pain score too (test_signoff_r25)
         ]
         assert (nausea.item, nausea.eq) == ("uro_nausea", "yes")
     assert line.line_tr == "Kontrolsüz kolik ağrısı: erken analjezi/antiemetik"

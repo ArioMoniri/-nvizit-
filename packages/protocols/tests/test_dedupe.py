@@ -369,8 +369,11 @@ def test_an_implied_red_flag_is_rejected(engine) -> None:
 
 def test_the_dedupe_rules_validate_against_the_packs(tables) -> None:
     for code, table in tables.items():
-        if code != "pediatri":
+        # uroloji: pack revision 25 (decision 117) removed the cover; the colic rule reads the pain score.
+        if code not in ("pediatri", "uroloji"):
             assert any(c.item == "pain_score" for c in table.covers), code
+        if code == "uroloji":
+            assert not any(c.item == "pain_score" for c in table.covers), code
         assert "severe_bleeding" in table.order_last, code
     data = yaml.safe_load((DECISION_DIR / "kardiyoloji.yaml").read_text(encoding="utf-8"))
     bad = copy.deepcopy(data)
