@@ -12,7 +12,15 @@ The bundle is built by CI (`.github/workflows/bundle.yml`): download `onvizit-<v
 `.sha256` from the GitHub Release of tag `v<v>`, or from the `bundle` workflow run of a main commit (artifact
 `onvizit-<version>`, kept 90 days). Voices and videos come separately, as the media pack
 `onvizit-media-<sha>.tar` and its `.sha256` (see *Voices and videos*).
-On a computer that can reach the server (`<server>` is its address, `<v>` the version):
+The server itself needs no GitHub access: on a computer that has it (signed in with `gh`), the move kit
+downloads both, checks them and copies them (RB-56):
+
+```sh
+scripts/ops/move-kit.sh --to <operator>@<server>    # newest main build + media pack -> <server>:/var/tmp
+scripts/ops/move-kit.sh --release v<v> --out kit     # a release instead; only download and check
+```
+
+Or by hand, on a computer that can reach the server (`<server>` is its address, `<v>` the version):
 
 ```sh
 # 1. copy the bundle, the media pack and their checksums
