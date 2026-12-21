@@ -13,9 +13,11 @@ from onvizit_api import consent, languages, patient_records, research, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
+    COOKIE_NAME,
     booth_guard,
     clear_booth_cookie,
     destroy_cookies,
+    end_booth_cookie,
     issue_cookie,
     kiosk_id,
     services,
@@ -30,6 +32,7 @@ from onvizit_api.schemas import (
     AnswererAppointmentBody,
     AnswererBody,
     ApproveBody,
+    BoothReset,
     ClarifyBody,
     ClarifyStep,
     ConfirmationsBody,
@@ -182,6 +185,18 @@ async def skip_ai_wait(session_id: uuid.UUID, request: Request) -> dict[str, Any
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).skip_ai_wait(db, session_id, staff.sub)
+
+
+@router.post("/booth/reset", response_model=BoothReset)
+async def reset_booth(request: Request, response: Response) -> dict[str, Any]:
+    """End of a patient's turn at the booth (done, idle, "not me", staff reset): the booth cookie sent, and
+    every other cookie of its session, stop working at once, so a replayed request gets 401. Answers 200
+    with or without a cookie; it never says whether one was live."""
+    async with tx(request) as db:
+        await end_booth_cookie(db, request.cookies.get(COOKIE_NAME), "reset")
+    clear_booth_cookie(response, services(request).settings.cookie_secure)
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True}
 
 
 @router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionCreated)

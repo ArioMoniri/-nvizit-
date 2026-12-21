@@ -24,7 +24,8 @@ Static mode sets `pageExtensions: ["tsx"]`. Pages and layouts are `.tsx`; every 
 these paths itself:
 
 - Booth: `/api/v1/**` (proxy to the api, including the `…/stt` WebSocket and `/api/v1/clips/*`),
-  `GET /bff/context`, `POST /bff/reset`, `/bff/auth/login`, `/bff/auth/callback`.
+  `GET /bff/context`, `POST /bff/reset`, `/bff/auth/login`, `/bff/auth/callback`. Where `POST /bff/reset`
+  answers 404 or 405 the booth ends the session with `POST /api/v1/booth/reset` instead (RB-66).
 - Console: `ANY /bff/ops/**` (proxy to metrics `/ops/v1/**`), `/bff/auth/login`, `/bff/auth/callback`,
   `POST /bff/auth/logout`, and **new** `GET /bff/session`.
 - Both: `healthz`, `readyz`, `metrics`, `version`, the security headers of `next.config.ts` and the CSP.
@@ -49,6 +50,8 @@ named `.ts`.
 
 - Directory addresses: `trailingSlash` is on, so `/kapasite/` is `kapasite/index.html`. Redirect
   `/kapasite` to `/kapasite/` and keep the query string. Unknown paths get `404.html` with status 404.
+- Every HTML response is `Cache-Control: no-store` (RB-66: Back or the back/forward cache never shows an
+  earlier patient); hashed `_next/static/` files are immutable, the other files `no-cache`.
 - `robots.txt` is a file in both exports (`Disallow: /`); also send `X-Robots-Tag: noindex, nofollow`.
 - Content-Security-Policy for HTML responses, built from `csp.json`
   (`{"script-src": ["'sha256-…'"], "style-src": []}`):
