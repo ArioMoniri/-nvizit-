@@ -1,0 +1,372 @@
+{
+  "schema": "onvizit.previsit/1",
+  "form_map_version": "muayene-1",
+  "frmnewcomplaint": {
+    "complaintdefination": "İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu",
+    "checkIsSecretComplaint": "",
+    "calcDate": "2",
+    "chkTime": "G",
+    "dtStartTime": "19.12.2026",
+    "9900_TC": "Şikâyet ve seyir: Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu. Şikâyeti 2 gün önce başlamış. Şiddetini 10 üzerinden 4 olarak veriyor. Şu anda ağrısı var. Ağrısı gelip gidiyor. Ağrının yeri olarak şunları gösteriyor: alt karın. Ağrısını şöyle tarif ediyor: künt ve sıkıştırıcı. Gebe olduğunu belirtiyor. Son adet kanamasından bu yana: 9 hafta, 0 gün önce. Bilinen gebelik (test ya da doktor) olduğunu belirtiyor. Gebelik haftası: 9 hafta. Hasta 29 yaşında. Cinsiyet olarak kadın belirtiyor.\nEşlik eden belirtiler: Gebelikte vajinal kanama olduğunu belirtiyor. Durmayan kanama olmadığını belirtiyor. Gebelikte şiddetli karın ağrısı olmadığını belirtiyor. Gebelikte su gelmesi olmadığını belirtiyor. Gebelikte şiddetli baş ağrısı ya da görme bozukluğu olmadığını belirtiyor. Gebelikte mide üstünde ya da sağ üstte ağrı olmadığını belirtiyor. Gebelikte yüzde, elde ya da ayakta ani şişlik olmadığını belirtiyor.\nÖzgeçmiş: Bilinen uzun süreli hastalık olmadığını belirtiyor. Diyabet (şeker hastalığı) olmadığını belirtiyor. Yüksek tansiyon olmadığını belirtiyor. Daha önce şu ameliyatları geçirdiğini belirtiyor: sezaryen, 2023. Gebelik öyküsü: gebelik 2, doğum 1, düşük 0, küretaj 1, dış gebelik 0 ve yaşayan çocuk 1. Daha önce kan uyuşmazlığı iğnesi olduğunu belirtiyor. Önceki sezaryen olduğunu belirtiyor. Düşme riski olmadığını belirtiyor. Kan grubu: A Rh negatif. Bebeğin babasının kan grubu: B Rh pozitif.\nİlaçlar: Düzenli olarak şu ilaçları kullanıyor: folik asit 400 mcg günde 1 tablet. Kan sulandırıcı ya da kan pulcuğu ilacı kullanımı olmadığını belirtiyor.\nAlerjiler: Şunlara alerjisi olduğunu söylüyor: penisilin (kaşıntı ve kızarıklık).\nSoygeçmiş: Ailesinde şunlar olduğunu belirtiyor: şeker hastalığı. Ailedeki hastalık (ayrıntı): annemde şeker hastalığı.\nAlışkanlıklar: Alkol kullanımı: Hiç kullanmıyorum. Hiç sigara içmediğini belirtiyor.\nBeyan edilen ölçümler: Boy (beyan): 165 santimetre. Kilo (beyan): 62 kilogram (VKİ 22,8, beyan)."
+  },
+  "ExaminationNoteForm": {
+    "281008_LS": "",
+    "633_LS": "1",
+    "4229_LS": "4",
+    "4232_LS": "1",
+    "4231_LM": [
+      "7"
+    ],
+    "4231_LM_D": "Alt karın",
+    "4233_LM": [
+      "1",
+      "11"
+    ],
+    "6000110_LS": "1",
+    "201870_TC": "2",
+    "201871_LS": "1",
+    "8317_LS": "0",
+    "5432_LS": "1",
+    "8319_LS": "0",
+    "4552_LS": "1",
+    "2663_TC": "19.10.2026",
+    "300188_LS": "",
+    "47_TC": "",
+    "4225_LS": "",
+    "6533_TC": "",
+    "5997_TC": "",
+    "49_TC": "",
+    "174_TC": "",
+    "4328_LS": "",
+    "173_TC": "",
+    "354_TC": "",
+    "51_TC": "",
+    "209_TC": "",
+    "6000040_LS": "",
+    "201478_TC": "",
+    "337_TC": ""
+  },
+  "other": {
+    "momBlood": "4",
+    "dadBlood": "5"
+  },
+  "diagnosisPopup_TaniEkle": {
+    "icdVersion": "11",
+    "rows": [],
+    "hdnPatientDiagnosisCode": ""
+  },
+  "_onvizit": {
+    "patient_questions": [
+      {
+        "source": "side",
+        "text": "Bu kanama bebeğe zarar verir mi?",
+        "at": "2026-12-21T09:36:12+00:00"
+      },
+      {
+        "source": "closing",
+        "text": "Ultrason ne zaman yapılacak?\nFolik asidi ne kadar süre kullanmam gerekiyor?",
+        "at": "2026-12-21T09:41:20+00:00"
+      }
+    ],
+    "red": {
+      "value": true,
+      "at": "2026-12-21T09:42:05+00:00",
+      "sources": [
+        {
+          "kind": "rule",
+          "rule_id": "r_preg_vaginal_bleeding",
+          "at": "2026-12-21T09:42:05+00:00",
+          "label_tr": "Gebelikte vajinal kanama"
+        }
+      ]
+    },
+    "icd_suggestions": {
+      "status": "ok",
+      "kind": "suggestion",
+      "tables": {
+        "icd10": "ICD-10 (kurum içe aktarımı, örnek)",
+        "icd11": "WHO ICD-11 MMS 2026-01 (Türkçe)"
+      },
+      "council": {
+        "seats": 3,
+        "answered": 3,
+        "quorum": 2,
+        "run_id": "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a10",
+        "tally": []
+      },
+      "items": [
+        {
+          "icd10": {
+            "code": "O20.0",
+            "title": "Abortus tehdidi"
+          },
+          "icd11": {
+            "code": "JA40.0",
+            "title": "Abortus tehdidi",
+            "uri": "http://id.who.int/icd/release/11/mms/1929927516"
+          },
+          "mapped": true,
+          "group": "symptom",
+          "level": "leaf",
+          "side": "",
+          "fact_ids": [
+            "chief_complaint",
+            "preg_vaginal_bleeding",
+            "pregnancy"
+          ]
+        },
+        {
+          "icd10": {
+            "code": "R10.3",
+            "title": "Alt abdomenin diğer kısımlarına lokalize ağrı"
+          },
+          "icd11": {
+            "code": "MD81.12",
+            "title": "Alt abdomenin diğer kısımlarına lokalize ağrı",
+            "uri": "http://id.who.int/icd/release/11/mms/2047598004"
+          },
+          "mapped": true,
+          "group": "symptom",
+          "level": "leaf",
+          "side": "",
+          "fact_ids": [
+            "chief_complaint",
+            "pain_sites"
+          ]
+        }
+      ]
+    },
+    "unfilled_required": [
+      "281008_LS",
+      "337_TC"
+    ],
+    "sources": {
+      "complaintdefination": {
+        "item": "chief_complaint",
+        "status": "template"
+      },
+      "calcDate": {
+        "item": "onset_amount",
+        "status": "answered"
+      },
+      "chkTime": {
+        "item": "onset_unit",
+        "status": "answered"
+      },
+      "dtStartTime": {
+        "item": "onset_amount",
+        "status": "derived"
+      },
+      "633_LS": {
+        "item": "pain_present",
+        "status": "answered"
+      },
+      "4229_LS": {
+        "item": "pain_score",
+        "status": "answered"
+      },
+      "4232_LS": {
+        "item": "pain_frequency",
+        "status": "answered"
+      },
+      "4231_LM": {
+        "item": "pain_sites",
+        "status": "answered"
+      },
+      "4231_LM_D": {
+        "item": "pain_sites",
+        "status": "answered"
+      },
+      "4233_LM": {
+        "item": "pain_qualities",
+        "status": "answered"
+      },
+      "6000110_LS": {
+        "item": "diabetes",
+        "status": "answered"
+      },
+      "201870_TC": {
+        "item": "gravida",
+        "status": "answered"
+      },
+      "201871_LS": {
+        "item": "parite",
+        "status": "answered"
+      },
+      "8317_LS": {
+        "item": "abortus",
+        "status": "answered"
+      },
+      "5432_LS": {
+        "item": "dc_count",
+        "status": "answered"
+      },
+      "8319_LS": {
+        "item": "ectopic_count",
+        "status": "answered"
+      },
+      "4552_LS": {
+        "item": "living_children",
+        "status": "answered"
+      },
+      "2663_TC": {
+        "item": "lmp_days_ago",
+        "status": "answered"
+      },
+      "momBlood": {
+        "item": "blood_group",
+        "status": "answered"
+      },
+      "dadBlood": {
+        "item": "father_blood_group",
+        "status": "answered"
+      }
+    },
+    "followups": [
+      {
+        "id": "fu-1",
+        "text": "Kanamanın rengi ve miktarı nasıl, günde kaç ped değiştiriyorsunuz?",
+        "text_sha256": "86630efb31f5e7098f920e50de6c79040da63b908da59198d0d494b8c1c8d5b3",
+        "fact_ids": [
+          "preg_vaginal_bleeding",
+          "severe_bleeding"
+        ],
+        "answer": "Kahverengi, lekelenme gibi; ped değiştirmem gerekmedi",
+        "asked_at": "2026-12-21T09:37:02+00:00",
+        "validator": "followup-guard.v1"
+      }
+    ],
+    "side_replies": [
+      {
+        "item_id": "preg_vaginal_bleeding",
+        "topic": "doctor",
+        "question": "Bu kanama bebeğe zarar verir mi?",
+        "reply": "Çok yerinde bir soru; bunu doktorunuz size en doğru şekilde anlatacak, ben notunu aldım.",
+        "source": "signed",
+        "at": "2026-12-21T09:36:12+00:00",
+        "validator": "side-reply-guard.v1"
+      }
+    ],
+    "unanswered": [
+      {
+        "item_id": "high_cholesterol",
+        "label_tr": "Yüksek kolesterol",
+        "status": "skipped"
+      },
+      {
+        "item_id": "preg_reduced_movements",
+        "label_tr": "Bebek hareketlerinde azalma",
+        "status": "not_asked"
+      }
+    ],
+    "unconfirmed_told": [
+      {
+        "item_id": "gyn_last_smear_years",
+        "label_tr": "Son rahim ağzı taraması (yıl önce)",
+        "value_tr": "Hasta anlattı (doğrulanmadı): 2 yıl"
+      }
+    ],
+    "narrative_verbatim": [],
+    "respondent": {
+      "kind": "patient"
+    },
+    "approval": {
+      "story_approved": true,
+      "approved_at": "2026-12-21T09:41:50+00:00",
+      "story_sha256": "b27ed57adfb525bb7082c4b6bdf864db1e6e9b256ab142728ebaf8428ed23927"
+    },
+    "used_previous_context": false,
+    "written_at": "2026-12-21T09:42:05+00:00",
+    "pack": {
+      "department": "kadin_dogum",
+      "hash": "f444c753cc5996634ceca1a5b8531fb19cfbbbbfe57946af314f6f8244bf89d1"
+    },
+    "language": "tr",
+    "important": [
+      {
+        "kind": "red_flag",
+        "item_id": "preg_vaginal_bleeding",
+        "label_tr": "Gebelikte vajinal kanama",
+        "value_tr": "Evet"
+      },
+      {
+        "kind": "allergy",
+        "item_id": "allergies",
+        "label_tr": "Alerji",
+        "value_tr": "Evet"
+      },
+      {
+        "kind": "allergy",
+        "item_id": "allergy_list",
+        "label_tr": "Alerjiler",
+        "value_tr": "penisilin (kaşıntı ve kızarıklık)"
+      },
+      {
+        "kind": "medicine",
+        "item_id": "current_medicines",
+        "label_tr": "Düzenli kullanılan ilaç",
+        "value_tr": "Evet"
+      },
+      {
+        "kind": "medicine",
+        "item_id": "medicine_list",
+        "label_tr": "Kullanılan ilaçlar",
+        "value_tr": "folik asit 400 mcg günde 1 tablet"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "pregnancy",
+        "label_tr": "Gebelik olasılığı",
+        "value_tr": "Evet"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "gravida",
+        "label_tr": "Gebelik sayısı (gravida)",
+        "value_tr": "2"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "parite",
+        "label_tr": "Doğum sayısı (parite)",
+        "value_tr": "1"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "abortus",
+        "label_tr": "Düşük sayısı (abortus)",
+        "value_tr": "0"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "dc_count",
+        "label_tr": "Küretaj sayısı (D&C)",
+        "value_tr": "1"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "ectopic_count",
+        "label_tr": "Dış gebelik sayısı",
+        "value_tr": "0"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "living_children",
+        "label_tr": "Yaşayan çocuk sayısı",
+        "value_tr": "1"
+      },
+      {
+        "kind": "pregnancy",
+        "item_id": "pregnancy_confirmed",
+        "label_tr": "Bilinen gebelik (test ya da doktor)",
+        "value_tr": "Evet"
+      }
+    ],
+    "filler": {},
+    "note": {
+      "mode": "template",
+      "prompt": "none",
+      "run_id": "01a298e8-20c5-74f2-a699-d5a18035b6f8"
+    }
+  }
+}

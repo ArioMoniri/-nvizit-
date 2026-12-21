@@ -1,0 +1,4 @@
+# Throwaway simulation harness copied from a working session: kept as written, not linted.
+extend = "../../../pyproject.toml"
+[lint]
+ignore = ["ALL"]
