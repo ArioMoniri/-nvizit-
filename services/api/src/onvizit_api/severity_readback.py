@@ -13,15 +13,20 @@ has no clip: it is spoken live by the session's rule (decision 103)."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from onvizit_protocols.severity_readback import (
+    FILE,
+    SLOT,
+    ReadbackFile,
+    Translation,
+    line_for,
+    signed,
+    words_sha256,
+)
+from onvizit_protocols.severity_readback import load as _read
 
 from onvizit_api import voice_identity
 from onvizit_api.engine_adapter import get, to_plain
@@ -29,48 +34,10 @@ from onvizit_api.engine_adapter import get, to_plain
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService, Loaded
 
-FILE = "severity_readback_tr.yaml"
+__all__ = ["FILE", "SLOT", "ReadbackFile", "Translation", "active", "line_for", "overlay", "words_sha256"]
+
 SEVERITY_ITEM = "severity"
 VERBAL_ITEM = "severity_verbal"
-SLOT = "{derece}"
-
-
-class Translation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    line: str
-    words: dict[str, str]
-
-
-class ReadbackFile(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    overlay_version: int
-    language: str
-    approved: bool = False
-    signoff: dict[str, Any] | None = None
-    approved_sha256: str | None = None
-    line_tr: str = Field(min_length=1)
-    words_tr: dict[str, str]
-    translations: dict[str, Translation] = Field(default_factory=dict)
-
-    def texts(self, language: str) -> tuple[str, dict[str, str]] | None:
-        if language == "tr":
-            return self.line_tr, self.words_tr
-        t = self.translations.get(language)
-        return (t.line, t.words) if t is not None else None
-
-
-def words_sha256(doc: ReadbackFile) -> str:
-    """Hash of the words to sign: the line, its fill words and their translations (NFC)."""
-    words = {
-        "line_tr": doc.line_tr,
-        "words_tr": dict(sorted(doc.words_tr.items())),
-        "translations": {
-            k: {"line": t.line, "words": dict(sorted(t.words.items()))}
-            for k, t in sorted(doc.translations.items())
-        },
-    }
-    canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
-    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
 def path_of(settings: Any) -> Path:
@@ -82,10 +49,7 @@ def path_of(settings: Any) -> Path:
 
 @lru_cache(maxsize=8)
 def _load(path: str, mtime: float) -> ReadbackFile | None:
-    try:
-        return ReadbackFile.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
-    except (OSError, ValueError, yaml.YAMLError):
-        return None
+    return _read(Path(path))
 
 
 def active(settings: Any) -> ReadbackFile | None:
@@ -97,20 +61,7 @@ def active(settings: Any) -> ReadbackFile | None:
         doc = _load(str(path), path.stat().st_mtime)
     except OSError:
         return None
-    if doc is None or not doc.approved or doc.signoff is None or doc.approved_sha256 != words_sha256(doc):
-        return None
-    if SLOT not in doc.line_tr or any(SLOT not in t.line for t in doc.translations.values()):
-        return None
-    return doc
-
-
-def line_for(doc: ReadbackFile, told: Any, language: str) -> str | None:
-    """The read-back line for the told verbal severity (an option code) in ``language``; None when the
-    file has no words for it."""
-    texts = doc.texts(language) or doc.texts("tr")
-    if texts is None or not isinstance(told, str) or told not in texts[1]:
-        return None
-    return texts[0].replace(SLOT, texts[1][told])
+    return signed(doc)
 
 
 def overlay(svc: BoothService, loaded: Loaded, state: dict[str, Any]) -> None:
