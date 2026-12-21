@@ -565,11 +565,11 @@ html:has(.stg) {
   color: var(--ink-2);
   margin-top: 0.3rem;
 }
+/* the rows stand inside her words' column: the chosen one's ring is never cut by its edge (RB-49) */
 .sg-pick {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-inline-start: -1rem;
 }
 .sg-pick button {
   display: flex;
@@ -1492,6 +1492,13 @@ html:has(.stg) {
 }
 .sg-field::placeholder {
   color: var(--ink-3);
+}
+/* the tablet and the portrait kiosk: an answer tray is as wide as the screen allows, with no empty bands
+   beside it (RB-49); the keypad and the one key that begins keep their own width */
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .sg-dock:is([data-d="yn"], [data-d="opts"], [data-d="type"], [data-d="listen"], [data-d="keys"], [data-d="card"]) {
+    --dw: 29rem;
+  }
 }
 .sg-dock.is-kb {
   /* an opaque, even sheet: nothing of her shows through, so nothing can smudge */

@@ -100,7 +100,7 @@ async function faults(page: Page): Promise<string[]> {
         if (box.r > box.l && box.b > box.t) figures.push({ name: who, box });
       }
     }
-    const controls = [...root.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [role='button'], [role='radio'], [role='checkbox'], [role='slider'], .sg-dock")].filter((el) => seen(el));
+    const controls = [...root.querySelectorAll<HTMLElement>("button, input, textarea, select, a[href], [role='button'], [role='radio'], [role='checkbox'], [role='slider'], [role='option'], .sg-dock")].filter((el) => seen(el));
     const label = (el: HTMLElement) => {
       const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
       return `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")}${name ? ` "${name}"` : ""}`;
@@ -140,7 +140,36 @@ async function check(page: Page, key: string): Promise<void> {
 
 const dock = (page: Page) => page.locator(".sg-dock");
 
+const TWO = {
+  lookup_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c",
+  appointments: [
+    { choice_id: "c1", display_name: "Deneme Hasta", sex: "F", age_years: 47, department: "Kardiyoloji", doctor: "Dr. Deneme Hekim", date: "2026-12-19", time: "10:30", existing: null },
+    { choice_id: "c2", display_name: "Deneme Hasta", sex: "F", age_years: 47, department: "Göz Hastalıkları", doctor: "Dr. Örnek Hekim", date: "2026-12-19", time: "14:00", existing: null },
+  ],
+};
+
 for (const size of SIZES) {
+  test(`no control over a character: the first screens (number, appointments, verification), ${size.name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    await new FixtureApi({ presentation: {} }).install(page);
+    await page.route("**/api/v1/booth/lookup", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(TWO) }));
+    await page.goto("/");
+    const keypad = page.locator('.sg-dock[data-d="keypad"]');
+    await expect(keypad).toBeVisible({ timeout: 60_000 });
+    await check(page, `${size.name}-tr-tc-number`);
+    for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
+    await keypad.locator(".sg-key--pri").click();
+    await expect(page.locator(".sg-pick [role='radio']").first()).toBeVisible({ timeout: 30_000 });
+    await page.locator(".sg-pick [role='radio']").nth(1).click();
+    await check(page, `${size.name}-tr-appointments`);
+    await dock(page).locator(".sg-key--pri").click();
+    await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
+    await check(page, `${size.name}-tr-verify`);
+    await ctx.close();
+  });
+
   for (const lang of LANGS) {
     const k = (screen: string) => `${size.name}-${lang}-${screen}`;
 
@@ -216,6 +245,15 @@ for (const size of SIZES) {
       await expect(done.locator(".sg-fin .sg-next").last()).toHaveCSS("opacity", "1", { timeout: 8000 });
       await check(done, k("finish"));
       await done.context().close();
+    });
+
+    test(`no control over a character: the department picker, ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      // No booked department: the list to pick from, in the tray.
+      const page = await open(browser, size, { resumeAt: "department", unbooked: true, presentation: { host: { intro_lines: [] } }, collected: true, language: lang });
+      await expect(dock(page).locator(".pw-dept [role='option']").first()).toBeVisible({ timeout: 60_000 });
+      await check(page, k("picker"));
+      await page.context().close();
     });
 
     test(`no control over a character: child mode, ${size.name}, ${lang}`, async ({ browser }) => {
