@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import math
 import ssl
@@ -252,7 +253,7 @@ async def speak(
                 for frame in tone():
                     await ws.send(frame)
                 await ws.send(json.dumps({"type": "end"}))
-                try:
+                with contextlib.suppress(ConnectionClosed):  # the booth closes after its error
                     async for message in ws:
                         if isinstance(message, bytes):
                             continue
@@ -261,8 +262,6 @@ async def speak(
                             out["error"] = event.get("code") or "error"
                         elif event.get("type") == "final":
                             out["finals"] += 1
-                except ConnectionClosed:
-                    pass
                 out["close"] = ws.close_code
     except InvalidStatus as exc:
         out["close"] = f"http_{exc.response.status_code}"

@@ -397,6 +397,22 @@ done; use one identity per department, three for go-live), and the admin panel's
 bundle: `{"kardiyoloji": {"tc": "<11 digits>"}, ...}`, people the appointment service (or its stand-in while
 commissioning) has an appointment for today. Numbers are never printed. Exit 0 only when every row passes.
 
+## Hardening drills
+
+Run on the server before go-live, while the pod is in the *commissioning* phase (each drill refuses a pod in
+production unless `--force`). Each runbook has the recorded run, its numbers and the exact commands:
+
+| Drill | Command | Runbook |
+| --- | --- | --- |
+| Load: N virtual kiosks of synthetic visits | `scripts/ops/load_test.py` | [docs/runbooks/load-test.md](../runbooks/load-test.md) |
+| Chaos: model lane and speech-to-text unreachable | `scripts/ops/chaos_drill.py` | [docs/runbooks/chaos-drill.md](../runbooks/chaos-drill.md) |
+| Restore: backup, canary rows, restore, checks | `onvizitctl db drill --yes` | [docs/runbooks/restore-drill.md](../runbooks/restore-drill.md) |
+| Alerting without Prometheus: error and latency burn over 1 h and 6 h | `onvizitctl slo` | [docs/runbooks/slo-burn.md](../runbooks/slo-burn.md) |
+
+The two scripts are not in the bundle: copy `scripts/ops/podclient.py`, `load_test.py` and `chaos_drill.py`
+to the server with the bundle and run them with the bundle's Python (`/opt/onvizit/current/venv/bin/python`).
+`onvizitctl slo` is also the admin panel's *Bağlantılar › Hizmet hedefleri* card.
+
 ## Troubleshooting
 
 | Exit | Meaning | What to do |
