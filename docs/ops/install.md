@@ -16,8 +16,19 @@ The server itself needs no GitHub access: on a computer that has it (signed in w
 downloads both, checks them and copies them (RB-56):
 
 ```sh
-scripts/ops/move-kit.sh --to <operator>@<server>    # newest main build + media pack -> <server>:/var/tmp
-scripts/ops/move-kit.sh --release v<v> --out kit     # a release instead; only download and check
+scripts/ops/move-kit.sh --bundle --to <operator>@<server>   # ONE file: onvizit-kit-<v>.tar -> <server>:/var/tmp
+scripts/ops/move-kit.sh --to <operator>@<server>            # the four files instead
+scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only download, check and pack
+```
+
+On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
+with no outside network):
+
+```sh
+cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar -xf onvizit-kit-<v>.tar
+cd onvizit-kit-<v> && sudo sh install.sh               # checks every file, bundled PostgreSQL, voices, videos
+sudo onvizitctl admin create-first --username <alias>  # first admin: prints a one-time password
+# later kits: sudo sh install.sh --upgrade
 ```
 
 Or by hand, on a computer that can reach the server (`<server>` is its address, `<v>` the version):
