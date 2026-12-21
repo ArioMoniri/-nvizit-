@@ -3,18 +3,18 @@
 Written 2026-12-20 so a new session can pick up where this one stopped. Read this file, then
 `owner-decisions.md` (decisions 1–106, the owner's word; it overrides everything else), then the open PRs.
 
-## Status board (updated 2026-12-21 13:30 UTC; keep this current)
+## Status board (updated 2026-12-21 15:00 UTC; keep this current)
 
-**State of main and the pod.** main = a8d180e (revision 24, #227). The cloud pod runs a8d180e, healthy. Every PR up to
-#227 is merged; **no PR is open**. Patient simulation round 26 had **0 unsafe findings**.
+**State of main and the pod.** main = a8d180e (revision 24, #227). The cloud pod runs a8d180e, healthy.
+Open PRs: #228 (`claude/handoff`), #229 (`claude/r26-fixes`, the round-26 fixes, with #228 merged in); both drafts,
+CI nearly green. Patient simulation round 26 had **0 unsafe findings**.
 
 **In progress (all pushed; nothing lives only on a machine)**
-- `claude/r26-fixes` (e85034d): the five round-26 fixes are done — N1 prompt 2 waits for every due red flag, N2 the
-  injury words answer only `recent_injury`, N3 a follow prompt's answer fills its own items, N4 "uykularım kaçtı"
-  stays in the complaint, D1 Vela's check at the first contradicting denial. No new words for sign-off.
-  Status: `docs/handoff/r26-fixes-status.md` on that branch. **Left:** API test shards 2–6 and `--combine`
-  (`scripts/ci/coverage_gates.sh api --shard K/6`, then `--combine`), then open the PR.
-- `claude/handoff` (this file and `scripts/ops/sim/`, the simulation harness): goes into main with the next PR.
+- #228 then #229: merge with `trymerge.sh` when green, deploy main, `bash scripts/ops/sim/sim-install.sh`, round 27.
+- `claude/sim-r27`: the sim server and CLI are now in the repo (`scripts/ops/sim/sim_server.py`, `sim_cli.py`;
+  the old install files were empty); `sim-install.sh` puts them into the api container after a deploy.
+- RB-48 (#230, decision 115): brief pre-visit page for the doctor's agenda hover window.
+- RB-49 (#231, decision 116): booth buttons never overlap the characters.
 
 **Remaining, in order**
 1. Finish `claude/r26-fixes`: run API shards 2–6 + combine; fix any red; open a draft PR; merge with

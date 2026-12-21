@@ -189,3 +189,7 @@
 113. (2026-12-20) Owner approved recording all 69 remaining signed lines in Viva's ElevenLabs voice (6,027 characters: 25 opening prompts, 2 follow prompts, child and parent wordings, child answer labels). If ElevenLabs credit runs out, tell the owner; he will switch accounts.
 
 114. (2026-12-21) Owner signed (clinician role) the round-25 reading words W1 başım dönüyo/döndü = dizziness told; W2 midem ağrıyo/sancı = abdominal pain; W3 dalga dalga = comes and goes; W4 burkuldu/incindi/sakatlandım/çarptım = yes to recent injury; W5 ağzı ıslak = denial of very dry mouth (child dehydration); W6 mide = karın as a pain site. W7 (bare dönüyo) not added.
+
+115. (owner, 2026-12-21) The pre-visit HTML page is shown as a small hover window in the doctor's agenda: in the booth's look, much briefer, covering only the red alert, the most important items and the questions the patient passed to the doctor (RB-48, issue 230). The JSON written to the database stays as it is (decision 89).
+
+116. (owner, 2026-12-21) The booth's buttons use the space better and never overlap the characters (RB-49, issue 231). This work stays off the earlier handoff session's branches.
