@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Offline move kit (RB-56): `scripts/ops/move-kit.sh` downloads the install file (newest main build or a release) and the media pack (branch `media/pack`), checks both and copies them to the server with scp; the server needs no GitHub access.
 
 - Conversation traces (RB-50): the admin page "Görüşme izleri" (`platform_operator` only) shows each booth session as an anonymised trace: screens, each question (wording id, speaker), the patient's reply de-identified before it is stored and how it was read (unread, re-ask, premise denial, needs a check), what was recorded, red, and every model call (lane, latency, validator verdict, answer shape; no text, no model name). Random trace id with no link to the visit (the session link is cleared when the session ends, at the latest after 24 h; a consent withdrawal deletes the trace); filters, a summary of the most unread / re-asked questions, a JSONL export (audited). Migration `0020_conversation_traces`; settings `traces.enabled` (on) and `traces.retention_days` (90). Docs: contract section 16.
 - Cloud lip-sync settings (owner decision 112): the Higgsfield model path, its two input names (`video_url` / `audio_url` by default; `sync_so` uses `input_video` / `input_audio`) and `sync_mode` (bounce, loop, cut_off, silence, remap; bounce by default) are live settings of the admin panel; "Bağlantıyı dene" checks the key with a status read, spends nothing and says `model_unknown` until the path is set. `onvizitctl` now gives the speech service the booth's line-video folder, so a regenerated voice marks its old video stale.
@@ -254,6 +255,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- RB-49 (owner decision 116): on the booth stage no button, field, answer tray, patient tile or way-out key lies over Viva or Vida any more. On the phone, tablet and portrait kiosk she stands whole above the controls, sized from her real figure (the clip manifest now gives each character's torso width) to fill the room between her words and the tray; on the landscape kiosk every tray stands in the column under her words, beside her. Sheets still cover her and she peeks over them (decisions 77, 78). Option tiles use two columns where two fit (three on the landscape kiosk, three options in one row); on the tablet and the portrait kiosk the answer trays take the screen's width; the keyboard key shares the last row instead of a row of its own; the appointment rows stay inside the screen; the round header controls are 52 px targets on the phone. `tests/e2e/mascotClear.spec.ts` fails on any overlap or target under 48 px on every booth screen (first screens, intro, department and its picker, story, check, yes/no, number, options, voice, history and summary, colleague, finish, child mode) at 1080x1920, 1920x1080, 820x1180 and 390x844, in Turkish and Arabic.
 - Pre-visit HTML redesigned in the booth's look: red banner and important items on top, story last; no level wording.
 - The research switch and its retention are read live on the pod.
 

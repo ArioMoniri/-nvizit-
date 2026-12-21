@@ -1,6 +1,6 @@
 import os
 
-"""r26 persona driver. Usage: python3 drive.py PERSONA_ID  (writes r26/<id>.log.json).
+"""Persona driver (r26, r27). SIM_PERSONAS picks the persona module, SIM_ROUND the session tag. Usage: python3 drive.py PERSONA_ID  (writes r26/<id>.log.json).
 Differences from r25: a story screen is handled wherever it comes (RB-22 prompt 2 reopens the story);
 the follow prompt n is answered from the persona's ``follow`` map; a timeline of screens, red-flag items
 and follow prompts is kept; the follow prompt's speaker is read once per prompt (no TTS call); a failed
@@ -9,7 +9,7 @@ import base64, json, os, re, subprocess, sys, time, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from personas import PERSONAS
+PERSONAS = __import__(os.environ.get("SIM_PERSONAS", "personas27")).PERSONAS
 
 SIMCTL = os.path.join(HERE, "simctl")
 OUT = os.environ.get("SIM_OUT", os.path.join(HERE, "out"))
@@ -31,7 +31,7 @@ def sim(*args):
 
 def main(pid):
     P = PERSONAS[pid]
-    name = pid + "-r26"
+    name = pid + "-" + os.environ.get("SIM_ROUND", "r27")
     log = {"persona": pid, "dept": P["dept"], "steps": [], "timeline": [], "voices": {}}
 
     def rec(kind, sent, res):

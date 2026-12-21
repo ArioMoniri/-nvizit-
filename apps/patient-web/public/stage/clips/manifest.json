@@ -171,7 +171,8 @@
       "chin": 0.5,
       "shoulders": 0.6,
       "hands": 0.84,
-      "half": 0.17
+      "half": 0.17,
+      "body": 0.29
     },
     "colleague": {
       "head": 0.07,
@@ -179,7 +180,8 @@
       "chin": 0.52,
       "shoulders": 0.62,
       "hands": 0.9,
-      "half": 0.19
+      "half": 0.19,
+      "body": 0.36
     }
   }
 }

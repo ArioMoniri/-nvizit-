@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MANIFEST } from "@/stage/mascot";
-import { MARGIN, MIN_SIZE, captionRoom, crossesHer, faceBox, placeMascot, type Anchors, type Box, type Spot } from "@/stage/place";
+import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, type Anchors, type Box, type Spot } from "@/stage/place";
 
 const host = MANIFEST.characters.host;
 const phone = { width: 390, height: 844 };
@@ -19,6 +19,9 @@ describe("where a character stands", () => {
       expect(a.shoulders).toBeLessThan(a.hands);
       expect(a.hands).toBeLessThan(1);
       expect(a.half).toBeGreaterThan(0.1);
+      // The torso is wider than the head and stays inside the frame.
+      expect(bodyHalf(a)).toBeGreaterThan(a.half);
+      expect(bodyHalf(a)).toBeLessThan(0.5);
     }
     expect(MANIFEST.characters.colleague).not.toEqual(host);
   });
@@ -111,7 +114,7 @@ describe("where a character stands", () => {
       return seed / 2 ** 32;
     };
     const between = (lo: number, hi: number) => lo + rnd() * (hi - lo);
-    const modes = { rest: 0, under: 0, above: 0, side: 0, corner: 0 };
+    const modes = { rest: 0, under: 0, above: 0, side: 0, corner: 0, clear: 0 };
     for (let i = 0; i < 4000; i += 1) {
       const vp = [phone, { width: 1080, height: 1920 }, { width: 1366, height: 900 }, { width: 820, height: 1180 }][i % 4]!;
       const a: Anchors = { head: between(0.02, 0.16), eyes: 0, chin: 0, shoulders: 0, hands: 0, half: between(0.12, 0.24) };
@@ -156,8 +159,54 @@ describe("where a character stands", () => {
       expect(p.size, where).toBeGreaterThanOrEqual(MIN_SIZE);
       expect(p.size, where).toBeLessThanOrEqual(Math.round(r.size));
     }
-    // Every way of standing was exercised.
-    for (const [mode, n] of Object.entries(modes)) expect(n, mode).toBeGreaterThan(mode === "corner" ? 0 : 20);
+    // Every way of peeking was exercised (no control is passed here: never "clear").
+    for (const mode of ["rest", "under", "above", "side", "corner"] as const) expect(modes[mode], mode).toBeGreaterThan(mode === "corner" ? 0 : 20);
+    expect(modes.clear).toBe(0);
+  });
+
+  it("RB-49: a tray in her column never lies over her: she stands whole above it, as large as the room allows", () => {
+    const tray: Box = { left: 12, right: 378, top: 640, bottom: 804 };
+    const p = placeMascot({ rest, anchors: host, viewport: phone, ceiling: 170, cover: null, controls: tray });
+    expect(p.mode).toBe("clear");
+    for (const b of figureBoxes(p, host)) expect(hit(b, tray)).toBe(false);
+    // Her figure ends just over the tray and her hair just under her words: no empty band, nothing cut.
+    expect(Math.abs(p.y + FOOT * p.size - (640 - MARGIN))).toBeLessThanOrEqual(1);
+    expect(p.y + host.head * p.size).toBeGreaterThanOrEqual(170 - 1);
+    expect(p.size).toBeLessThanOrEqual(rest.size);
+    expect(p.x - bodyHalf(host) * p.size).toBeGreaterThanOrEqual(0);
+    // A taller tray: she is smaller, still whole; a tray beside her column leaves her where she rests.
+    const taller = placeMascot({ rest, anchors: host, viewport: phone, ceiling: 170, cover: null, controls: { ...tray, top: 420 } });
+    expect(taller.size).toBeLessThan(p.size);
+    expect(taller.y + FOOT * taller.size).toBeLessThanOrEqual(420 - MARGIN + 1);
+    const land: Spot = { x: 595, y: 43, size: 1123 };
+    expect(placeMascot({ rest: land, anchors: host, viewport: { width: 1920, height: 1080 }, ceiling: 110, cover: null, controls: { left: 1037, right: 1800, top: 800, bottom: 1046 } }).mode).toBe("rest");
+  });
+
+  it("RB-49: any tray, any character: the whole figure is clear of it, under the ceiling, never larger than at rest", () => {
+    let seed = 20261221;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const between = (lo: number, hi: number) => lo + rnd() * (hi - lo);
+    let checked = 0;
+    for (let i = 0; i < 3000; i += 1) {
+      const vp = [phone, { width: 1080, height: 1920 }, { width: 820, height: 1180 }][i % 3]!;
+      const a = i % 2 ? host : MANIFEST.characters.colleague;
+      const size = between(0.5, 1.2) * Math.min(vp.width * 1.5, vp.height);
+      const r: Spot = { x: vp.width / 2 + between(-0.1, 0.1) * vp.width, y: vp.height - 0.95 * size, size };
+      const ceiling = between(60, 0.3 * vp.height);
+      const top = between(ceiling + MIN_SIZE + 2 * MARGIN, vp.height - 60);
+      const controls: Box = { left: between(0, 0.2) * vp.width, right: vp.width - between(0, 0.2) * vp.width, top, bottom: vp.height - between(0, 40) };
+      const p = placeMascot({ rest: r, anchors: a, viewport: vp, ceiling, cover: null, controls });
+      const where = `case ${i} ${JSON.stringify({ vp, controls, ceiling, p })}`;
+      for (const b of figureBoxes(p, a)) expect(hit(b, controls), where).toBe(false);
+      expect(p.y + a.head * p.size, where).toBeGreaterThanOrEqual(ceiling - 1);
+      expect(p.size, where).toBeGreaterThanOrEqual(MIN_SIZE);
+      expect(p.size, where).toBeLessThanOrEqual(Math.round(r.size) + 1);
+      checked += 1;
+    }
+    expect(checked).toBe(3000);
   });
 
   it("a cover or a caption concerns her only when it crosses her column", () => {
