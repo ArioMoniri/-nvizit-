@@ -501,7 +501,10 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       // a new (clarify) wording is asked, the same wording is not (it is still on screen).
       // A restatement's "Şimdi şu soruyu soruyorum:" is followed by the question itself (doctor panel 5).
       const s = sameQuestion(st.asked, q) && !st.premise.restated ? st : questionBubble(st, q);
-      return { ...s, premise: null, waiting: false, held: null, ask: questionAsk(q) };
+      // Sim review r27 D1: a red flag whose premise was denied twice is not asked plainly a third time: the
+      // server marks it (`offer_answers`) and its answer buttons are offered, as after two unread replies.
+      const ask = q.offer_answers && q.kind !== "free_text" ? ({ ...questionAsk(q), offer: true } as Ask) : questionAsk(q);
+      return { ...s, premise: null, waiting: false, held: null, ask };
     }
     if (ASKING_SCREENS.has(state.screen) && q) return guideReply(st, q, "unclear", copy);
     if (state.screen === "narrative") return narrativeMore(st, state, copy);

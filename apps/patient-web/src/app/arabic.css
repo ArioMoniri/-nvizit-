@@ -1,0 +1,64 @@
+/*
+ * RB-52: Arabic in the booth uses IBM Plex Sans Arabic, a typeface drawn for Arabic interfaces (open
+ * counters, a calm baseline, Latin-matched weights). Self-hosted under /stage/fonts (SIL OFL 1.1, licence
+ * beside the files: IBMPlexSansArabic-LICENSE.txt), Arabic block only (unicode-range), so a page without
+ * Arabic text never loads it and Latin and Cyrillic keep Inter on the stage and Manrope elsewhere. The pod has
+ * no internet: nothing here is fetched from anywhere but the app itself (font-src 'self').
+ *
+ * The family is added to the stacks only where the language is Arabic, so Turkish, English and Russian
+ * sessions render exactly as before; Latin words and digits inside Arabic text still come from Inter/Manrope.
+ */
+@font-face {
+  font-family: "Onvizit Arabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/stage/fonts/IBMPlexSansArabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Onvizit Arabic";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/stage/fonts/IBMPlexSansArabic-500.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Onvizit Arabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/stage/fonts/IBMPlexSansArabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Onvizit Arabic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/stage/fonts/IBMPlexSansArabic-700.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+/*
+ * Wherever the language is Arabic (the session, or an Arabic label such as the language picker's name). The
+ * rules elsewhere set the family through the `font` shorthand on many elements, hence !important: it only
+ * ever adds the Arabic face behind the Latin one, never removes a family. Icons (SVG) are left alone.
+ */
+body :lang(ar):not(svg, svg *) {
+  font-family: "Manrope", "Onvizit Arabic", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif !important;
+  /* Arabic is cursive: tracking, tight or loose, breaks the joins */
+  letter-spacing: 0 !important;
+}
+.stg:lang(ar),
+.stg :lang(ar):not(svg, svg *) {
+  font-family: "Inter Stage", "Onvizit Arabic", Inter, system-ui, sans-serif !important;
+}
+/* Arabic letters sit taller and deeper than Latin: the large lines get room, so marks never touch the line above */
+.stg:lang(ar) :is(.sg-line, .sg-pre, .sg-won span, .sg-sheet h2) {
+  line-height: 1.42;
+}
+.stg:lang(ar) :is(.sg-opt, .sg-key, .sg-who, .sg-chip, .sg-notch) {
+  line-height: 1.3;
+}

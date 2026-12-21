@@ -1450,6 +1450,10 @@ of each service (api: `appointments`, `database`, `inference`, `who_map`, `tsa`,
 `calls_1h`, `calls_24h`, `error_rate_1h`, `error_rate_24h` and the 50 latest calls (`at`, `route`, `status`, `ms`).
 A route is the method and the path with ids replaced by `{id}`; no host, query, header or body is kept. The
 store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it empty.
+`GET /admin/v1/telemetry/slo` answers the lanes' service-level burn over 1 h and 6 h, computed from the MEDLOG
+table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
+slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
+`status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
