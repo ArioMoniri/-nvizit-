@@ -126,7 +126,7 @@ class LocalisationDdxFile(_Strict):
     ddx: Switch = Switch()
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
     max_new_questions: Annotated[int, Field(ge=0, le=8)]
     stop_margin: Annotated[float, Field(gt=0, le=1)]
     stop_min_answers: Annotated[int, Field(ge=0)]

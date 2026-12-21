@@ -115,7 +115,7 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     view = state["localise"]
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
-    assert view["text"] == "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?"
+    assert view["text"] == "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?"  # "siz" (decision 125)
     assert {
         "code": "bas_sakak_sag",
         "label": "Sağ şakak",
@@ -304,3 +304,23 @@ async def test_a_babys_jaundice_is_recorded_as_a_kramer_zone(pod_factory) -> Non
     await _finish(pod, sid, r.json())
     text = await _record_text(pod, one.person.tc)
     assert "Kramer zon 2: göbeğin üstüne kadar gövde (yaklaşık serum bilirubini 5–12 mg/dL" in text
+
+
+async def test_a_parent_or_a_relative_is_asked_about_the_patients_body(pod_factory) -> None:
+    """Owner decision 125: "siz" to the patient; "çocuğunuzun" to a parent in pediatri and "yakınınızın" to a
+    relative who types for an adult. Vela speaks these variants live (no clip)."""
+    child = case(IdentityGenerator(seed=591), "pediatri", age=0, sex="F")
+    pod = pod_factory(child, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})
+    sid, _ = await pod.begin(child.person.tc)
+    state = await _until_localise(pod, sid, await pod.narrate(sid, "İki gündür bebeğimin başı ağrıyor."), [])
+    view = state["localise"]
+    assert view is not None and view["area"] == "head", view
+    assert view["text"] == "Ağrı çocuğunuzun başının neresinde? Tek tarafta mı, iki tarafta mı?"
+    adult = case(IdentityGenerator(seed=592), "dahiliye", age=82, sex="F")
+    pod2 = pod_factory(adult, localise=True)  # the same database: the setting above still holds
+    sid2, _ = await pod2.begin(adult.person.tc)
+    state2 = await pod2.narrate(sid2, "Annem için yazıyorum, iki gündür başı ağrıyor.")
+    view2 = (await _until_localise(pod2, sid2, state2, []))["localise"]
+    assert view2 is not None and view2["area"] == "head", view2
+    assert view2["text"] == "Ağrı yakınınızın başının neresinde? Tek tarafta mı, iki tarafta mı?"

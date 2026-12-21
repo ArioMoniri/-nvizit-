@@ -190,6 +190,10 @@ class Area(_Strict):
     kind: Literal["pain", "skin", "eye", "ear"]
     view: Literal["front", "back", "head", "abdomen", "arm", "leg", "hand", "foot"]
     question: Texts
+    #: The same question when a parent answers for a child ("çocuğunuzun") or a relative for an adult
+    #: ("yakınınızın"): spoken live by Vela (no clip). Formal "siz" everywhere (owner decision 125).
+    question_child: Texts | None = None
+    question_relative: Texts | None = None
     triggers: tuple[Trigger, ...] = ()
     words: Words = ()
     default_zone: str | None = None
@@ -202,6 +206,9 @@ class Area(_Strict):
     @model_validator(mode="after")
     def _ok(self) -> Area:
         _all_languages(self.question, self.id)
+        for variant in (self.question_child, self.question_relative):
+            if variant is not None:
+                _all_languages(variant, self.id)
         if self.default_zone is not None and self.default_zone not in self.zones:
             raise ValueError(f"{self.id}: default_zone is not a zone")
         return self
@@ -264,7 +271,7 @@ class LocalisationFile(_Strict):
     localisation: Switch = Switch()
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
     record: Record
     symptom_words: dict[Literal["pain", "skin", "eye", "ear"], Words]
     sides: Sides

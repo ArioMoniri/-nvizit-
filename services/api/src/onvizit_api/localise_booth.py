@@ -21,6 +21,7 @@ breaks the hash and switches it all off.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -211,6 +212,22 @@ async def ddx_item(svc: BoothService, db: AsyncSession, loaded: Loaded) -> str |
     return step.id if step is not None and step.kind == "item" else None
 
 
+#: Paediatric departments, as the booth reads them (the parent tells the child's story).
+_PAEDIATRIC = re.compile(r"pediatri|cocuk")
+
+
+def _question_for(area: loc.Area, loaded: Loaded) -> Mapping[str, str]:
+    """The place question for who answers (owner decision 125, formal "siz"): a parent for a child
+    ("çocuğunuzun"): in a paediatric department unless the child answers (RB-47), a relative for an adult
+    ("yakınınızın"), else the patient ("başınızın")."""
+    paediatric = _PAEDIATRIC.search(department_code(loaded.state) or "") is not None
+    if paediatric and get(loaded.state, "answerer") != "child" and area.question_child is not None:
+        return area.question_child
+    if get(loaded.state, "informant") == "proxy" and area.question_relative is not None:
+        return area.question_relative
+    return area.question
+
+
 def _lang(svc: BoothService, loaded: Loaded) -> str:
     lang = svc.language_of(loaded)
     return lang if lang in loc.LANGUAGES else "tr"
@@ -256,7 +273,7 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
         doc, ask = found
         ui = {k: v[lang] for k, v in doc.ui.items()}
         area = doc.area(ask.area)
-        text = ui["side_question"] if ask.kind == "side" else area.question[lang]
+        text = ui["side_question"] if ask.kind == "side" else _question_for(area, loaded)[lang]
         help_text = None
         if ask.kind == "check":
             help_text = ui["told_check"].replace("{place}", loc.place_label(doc, ask.preset, lang))

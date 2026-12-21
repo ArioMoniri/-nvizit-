@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from pathlib import Path
 
 import pytest
@@ -56,11 +57,38 @@ def registry():
 
 
 def test_the_file_in_the_repository_is_signed_and_switched_on(draft) -> None:
-    """Owner decision 123: signed word for word by role (never a name), switched on, hash exact."""
+    """Owner decision 123: signed word for word by role (never a name), switched on, hash exact.
+    Decision 125 (the "siz" revision) waits for its signature as PENDING, and a pending file is never used."""
     assert draft.approved is True and draft.localisation.enabled is True
-    assert draft.signoff is not None and draft.signoff.role == "clinician" and draft.signoff.decision == 123
-    assert draft.approved_sha256 == approved_sha256(draft)
-    assert active_localisation(draft) is draft
+    assert draft.signoff is not None and draft.signoff.role == "clinician"
+    assert draft.signoff.decision in (123, 125)
+    if draft.approved_sha256 == "PENDING":
+        assert active_localisation(draft) is None
+    else:
+        assert draft.approved_sha256 == approved_sha256(draft)
+        assert active_localisation(draft) is draft
+
+
+def test_a_pending_signature_is_never_used(doc) -> None:
+    assert active_localisation(doc.model_copy(update={"approved_sha256": "PENDING"})) is None
+
+
+SIZ = re.compile(r"\w(ınız|iniz|unuz|ünüz)")  # "başınızın", "elinizin", "boynunuzun", "yüzünüzün"
+
+
+def test_every_place_question_says_siz_and_has_a_parent_and_a_relative_variant(draft) -> None:
+    """Owner decision 125: the patient is "siz" ("karnınızın"); a parent is asked about "çocuğunuzun" body
+    and a relative about "yakınınızın" body, in every language (Vela speaks the variants live)."""
+    for area in draft.areas:
+        # The eye and ear questions name no body of anyone ("Şikâyet hangi gözde?"): nothing to address.
+        assert SIZ.search(area.question["tr"]) or area.id in {"eye", "ear"}, area.id
+        assert area.question_child is not None and area.question_relative is not None, area.id
+        for variant in (area.question_child, area.question_relative):
+            assert set(variant) == {"tr", "en", "ar", "ru"}, area.id
+            assert all(v.strip() for v in variant.values()), area.id
+        assert "çocuğunuzun" in area.question_child["tr"], area.id
+        assert "yakınınızın" in area.question_relative["tr"], area.id
+        assert "child" in area.question_child["en"] and "relative" in area.question_relative["en"], area.id
 
 
 def test_an_unsigned_copy_is_never_used(draft) -> None:
