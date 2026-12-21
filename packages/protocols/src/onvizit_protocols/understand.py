@@ -7652,8 +7652,9 @@ def _without_now(words: Sequence[str], text: str) -> tuple[list[str], str]:
     return [w for cl in clauses for w in cl], ". ".join(" ".join(cl) for cl in clauses)
 
 
-#: D2: a question about an injury ("… bir düşme, çarpma ya da kazadan sonra mı başladı?"). Folded starts.
-_INJURY_QUESTION = ("dusme", "carpma", "kaza", "yaralan")
+#: D2: the recent-injury question, the only item revision 24 signed W4 for (sim review r26 N2: never the
+#: fainting question, "Düşmeden önce bayıldınız mı …?").
+_INJURY_ITEM = "recent_injury"
 #: D4: the bare negative aorist of taking medicines ("içmem"), alone or with "ilaç" and glue.
 _TAKE_NONE = frozenset({"icmem", "icmeyiz"})
 
@@ -7661,8 +7662,8 @@ _TAKE_NONE = frozenset({"icmem", "icmeyiz"})
 def _injury_said(item: ItemTerms, text: str, words: Sequence[str]) -> bool:
     """D2, revision 24 W4: the reply to an injury question names an injury with an affirmed verb ("ayağım
     burkuldu", "maçta sakatlandım", "kapıya çarptım"); never a question, an "I don't know", a relative's
-    injury or someone else's words."""
-    if not any(q.startswith(_INJURY_QUESTION) for q in tokens(item.question)):
+    injury or someone else's words. Only the recent-injury question (sim review r26 N2)."""
+    if item.item_id != _INJURY_ITEM:
         return False
     if "?" in text or _has_kin(words) or reported_speech(words):
         return False

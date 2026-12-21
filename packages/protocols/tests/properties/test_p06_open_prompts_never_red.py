@@ -3,7 +3,8 @@ a RED rule reads, and it never changes red, triage or the questions.
 
 Every session the machine drives is replayed through an engine whose registry has the follow prompts
 switched on and signed (a test overlay), with a hostile department list that tries to cover every urgent
-item of its pack.
+item of its pack. The story never opens again for prompt 2 while a red flag is due: one still to ask, one
+told and waiting for its check, or one a T0 question still to ask could open (sim review r26 N1).
 The offered prompt never covers an urgent item, and the whole state, apart from the offered prompt itself,
 is the one of the machine's engine (the shipped registry: since owner decision 111 its signed follow prompts
 are on), also when every story turn is marked as answering a follow prompt."""
@@ -59,6 +60,23 @@ def _without_follow(state: Any) -> Any:
     return dumped
 
 
+def _due_red_flags(pack: Any, state: Any) -> set[str]:
+    """Sim review r26 N1: what prompt 2 never comes before. A red flag still to ask (eligible or held), a
+    told item still to be checked directly (the story's red flag: ``will_ask``), and a T0 question still to
+    ask that alone opens an unanswered red flag (pregnancy, sex, ``headache_present``, ``recent_injury``)."""
+    askable, done = set(state.askable), set(state.answers) | set(state.skipped)
+    due = {i for i in askable if pack.items[i].red_flag}
+    due |= askable & {c["item_id"] for c in state.narrative["covered"] if c["status"] == "will_ask"}
+    for trigger in pack.triggers:
+        read = {trigger.when.item} if trigger.when.item else set()
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag and i not in done for i in opened if i in pack.items):
+            due |= {i for i in read & askable if pack.items[i].tier == "T0"}
+    return due
+
+
 class P6OpenPromptsMachine(SessionMachine):
     @invariant()
     def prompts_never_ask_red_and_never_change_it(self) -> None:
@@ -72,7 +90,7 @@ class P6OpenPromptsMachine(SessionMachine):
         if waiting is not None:  # owner decision 111: never while a red-flag question is due
             pack = FOLLOWED.pack(self.state.department or "")
             assert followed.screen == "question" and followed.red is None
-            assert not any(pack.items[i].red_flag for i in followed.eligible)
+            assert not _due_red_flags(pack, followed)
         assert _without_follow(followed) == _without_follow(self.state)
         marked = [
             {**e, "follow_prompt": 1 + n % 2} if e["type"] == "narrative_submitted" else e

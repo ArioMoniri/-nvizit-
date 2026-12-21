@@ -2304,7 +2304,7 @@ class SessionEngine:
             or acc.final_check
             or acc.narrative_closed is None
             or acc.narrative_turns >= acc.narrative_max_turns
-            or any(pack.items[i].red_flag for i in frontier.eligible if i in pack.items)
+            or self._red_flags_due(acc, pack, frontier)
         ):
             return None
         entries = self._follows(acc, pack)
@@ -2317,6 +2317,31 @@ class SessionEngine:
             if not set(entry.covers) <= told:
                 return n
         return None
+
+    def _red_flags_due(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> frozenset[str]:
+        """Sim review r26 N1: the questions that must come before the story opens again for a follow
+        prompt (owner decision 111: the red flags first). A red flag still to ask (eligible now or held
+        behind another question), a told red flag or told RED-rule input waiting for its check (the
+        story's pre-alert: "bebek kıpırdamıyor", the head strike), and an unanswered T0 question (asked
+        with the red flags, :func:`follow_up_group`) whose answer could still open an unanswered red flag
+        (pregnancy, sex, ``headache_present``, ``recent_injury``). Ordering only (P2)."""
+        askable = frozenset(frontier.askable)
+        due = {i for i in askable if i in pack.items and pack.items[i].red_flag}
+        due |= askable & self._urgent(acc, pack)
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        done = set(acc.answers) | set(acc.skipped)
+        for trigger in pack.triggers:
+            opened = set(trigger.activate_items) | {
+                i for i, item in pack.items.items() if item.module in trigger.activate_modules
+            }
+            if not any(pack.items[i].red_flag and i not in done for i in opened if i in pack.items):
+                continue
+            gates = {
+                i for i in (_predicate_items(trigger.when) - done) & askable if pack.items[i].tier == "T0"
+            }
+            if gates and _may_hold(trigger.when, answers, gates) is None:
+                due |= gates
+        return frozenset(due)
 
     # ----------------------------------------------------------------- facade
     def static_next(self, state: EngineState) -> str | None:
@@ -2483,6 +2508,24 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
+
+
+def _may_hold(p: Predicate, answers: Mapping[str, Any], open_items: frozenset[str] | set[str]) -> bool | None:
+    """``p`` over ``answers`` with the items of ``open_items`` still to be answered: True or False once
+    decided whatever they are answered, None while their answers could still decide it (sim review r26
+    N1: a gate in front of a red flag)."""
+    if p.all_ is not None or p.any_ is not None:
+        parts = [_may_hold(c, answers, open_items) for c in (p.all_ or p.any_ or [])]
+        decisive, other = (False, True) if p.all_ is not None else (True, False)
+        if decisive in parts:
+            return decisive
+        return other if all(v is other for v in parts) else None
+    if p.not_ is not None:
+        inner = _may_hold(p.not_, answers, open_items)
+        return None if inner is None else not inner
+    if p.item in open_items:
+        return None
+    return evaluate_predicate(p, answers)
 
 
 def _left(frontier: Frontier) -> int:

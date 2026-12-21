@@ -65,6 +65,7 @@ from .item_vocab import (
     STORY_SYMPTOM_CONTEXT,
     cue_stems,
     fever_simile_spans,
+    term_score,
     term_word,
 )
 from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
@@ -84,13 +85,16 @@ from .understand import (
     symptom_clause_said,
     symptom_negative,
     tokens,
+    understand,
     yes_no_reply,
 )
 
 if TYPE_CHECKING:
+    from .answer_support import ItemTerms
     from .medicines import Lexicons
 
 __all__ = [
+    "follow_answer_facts",
     "asthma_story",
     "proxy_story",
     "alert_without_symptom",
@@ -387,11 +391,29 @@ def _told_amount(words: list[str]) -> bool:
     )
 
 
+#: Sim review r26 N4: a noun the patient owns ("uykularım", "uykum"; folded 1st-person possessive) and a
+#: finite verb about it ("kaçtı", "düştü", "bulanıyo", "artmış"). Word shapes only, no new word.
+_OWNED = re.compile(r"^\w{2,}[iu]m$")
+_FINITE_THIRD = re.compile(r"^\w{2,}(?:[dt][iu]|[iu]?yor|[iu]?yo|m[iu]s)$")
+
+
+def _own_change(words: list[str]) -> bool:
+    """Sim review r26 N4: a clause that tells a change in the patient's own body or life with a verb
+    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler."""
+    return any(
+        _OWNED.match(w) and _FINITE_THIRD.match(nxt) and not _OWNED.match(nxt)
+        for w, nxt in zip(words, words[1:], strict=False)
+    )
+
+
 def _filler_piece(words: list[str], said: str) -> bool:
     """Sim review r16 m4: a piece with no symptom or site word, no condition word ("şekerim yükseldi")
     and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.").
-    Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım")."""
+    Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım"); r26 N4: nor one that tells a
+    change in the patient ("uykularım kaçtı")."""
     if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words) or _told_amount(words):
+        return False
+    if _own_change(words):
         return False
     return parse_duration(said) is None
 
@@ -5082,3 +5104,50 @@ def site_unsupported(item_id: str, value: Any, text: str, sites: Any = None) -> 
         if any(values & set(_sites(clause)) for _a, _b, clause in _clauses(text)):
             return False
     return bool(named or unsure or table.symptoms_in(words))
+
+
+#: Sim review r26 N3: the clauses of a follow prompt's answer (commas, sentence marks, "ama", "ve").
+_FOLLOW_CLAUSE = re.compile(r"[^.;!?,\n:]+")
+
+
+def follow_answer_facts(
+    text: str, covers: Sequence[ItemTerms], lexicon: Lexicons | None = None
+) -> list[tuple[str, Any, int, int]]:
+    """Sim review r26 N3: what a story turn that answers an RB-22 follow prompt tells for the prompt's own
+    ``covers`` items, read clause by clause by each item's own reply reader (``understand``): "orta
+    şiddette" the verbal severity, "beş gibi" the 0-10 severity, "ameliyat olmadım" no operation,
+    "hastalığım yok" no known illness. A clause answers one item: the one whose terms it names most, or the
+    only one whose reader reads it ("sezaryen oldum"); a clause two items read alike and neither names
+    ("yok") answers none. Never a number from a clause that tells a time ("bir aydır"), a premise denial, a
+    question or "I don't know". ``(item, value, start, end)``: pending told facts for the end check (P2)."""
+    out: dict[str, tuple[str, Any, int, int]] = {}
+    for m in _FOLLOW_CLAUSE.finditer(text):
+        clause = m.group()
+        words = [w for w in tokens(clause) if w != "?"]
+        if not words or "?" in text[m.end() : m.end() + 1]:
+            continue
+        timed = parse_duration(clause) is not None
+        readings: dict[str, Any] = {}
+        for item in covers:
+            if item.item_id in out or (timed and item.kind in ("scale", "number")):
+                continue
+            got = understand(item, clause, lexicon=lexicon)
+            values = {c.value for c in got.candidates}
+            if got.premise is not None or got.corrects_item is not None or len(values) != 1:
+                continue
+            value = next(iter(values))
+            if value == "unknown" or (isinstance(value, str) and value.startswith("bilm")):
+                continue
+            readings[item.item_id] = value
+        if not readings:
+            continue
+        terms = {t.item_id: t for t in covers}
+        scores = {i: term_score(i, terms[i].labels, words) for i in readings}
+        best = max(scores.values())
+        named = [i for i, score in scores.items() if score == best] if best > 0 else list(readings)
+        if len(named) != 1:
+            continue
+        start = m.start() + len(clause) - len(clause.lstrip())
+        end = m.start() + len(clause.rstrip())
+        out[named[0]] = (named[0], readings[named[0]], start, end)
+    return list(out.values())

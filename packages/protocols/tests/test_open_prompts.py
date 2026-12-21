@@ -239,17 +239,17 @@ def _state(registry: PackRegistry, log: Log) -> Any:
 
 
 def _answer_red_flags_no(registry: PackRegistry, log: Log) -> Any:
-    """Answer every red-flag question that is due "no", as the booth asks them first."""
-    engine = SessionEngine(registry)
-    for _ in range(60):
+    """Answer the booth's questions "no" (or a safe value) in its order while the story waits: the red
+    flags, and since sim review r26 N1 the questions that could still open one, come before prompt 2."""
+    engine, pack = SessionEngine(registry), registry.pack(DEPT)
+    for _ in range(80):
         state = engine.replay(log.events)
-        pack = registry.pack(DEPT)
-        due = [i for i in state.eligible if pack.items[i].red_flag]
-        if state.screen != "question" or not due:
+        if state.screen != "question" or state.narrative["follow_waiting"] is not None:
             return state
-        log.add("question_presented", item_id=due[0], chosen_by="static")
-        log.add("answer_recorded", item_id=due[0], value="no", skipped=False)
-    raise AssertionError("red flags never ran out")
+        item = engine.choose_next(state, None)
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value=_safe(pack, item), skipped=False)
+    raise AssertionError("questions never ran out")
 
 
 def test_story_then_prompt_one_then_the_red_flags_then_prompt_two(followed: PackRegistry):
@@ -315,6 +315,102 @@ def test_no_follow_prompt_before_the_first_turn_or_after_the_story_and_each_lang
     english.add("department_set", code=DEPT)
     offered = _follow(followed, _turn(english, 1, [_fact("f1", op.OPENING_ITEM, "pain")]))
     assert offered["text_tr"] == _follow_doc().default[0].translations["en"]
+
+
+def _safe(pack: Any, item_id: str) -> Any:
+    item = pack.items[item_id]
+    if item.kind == "yes_no":
+        return "no"
+    if item.kind in ("single_choice", "multi_choice"):
+        code = item.options[0].code
+        return [code] if item.kind == "multi_choice" else code
+    if item.kind in ("number", "scale"):
+        return item.min if item.min is not None else 1
+    return "yok"
+
+
+def _until_prompt_two(registry: PackRegistry, log: Log, dept: str, answers: dict[str, Any]) -> list[str]:
+    """Answer the booth's next question (``answers`` or a safe "no") until the story would open again for
+    prompt 2; the questions asked, in order. Fails if prompt 2 is never due."""
+    engine, pack, asked = SessionEngine(registry), registry.pack(dept), []
+    for _ in range(80):
+        state = engine.replay(log.events)
+        if state.narrative["follow_waiting"] == 2:
+            return asked
+        assert state.screen == "question" and state.red is None, (state.screen, asked)
+        item = engine.choose_next(state, None)
+        assert item is not None, asked
+        asked.append(item)
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value=answers.get(item, _safe(pack, item)), skipped=False)
+    raise AssertionError(asked)
+
+
+def _story(dept: str, facts: list[tuple[str, Any]], reason: str = "patient_done") -> Log:
+    log = _turn(_opening(dept), 1, [_fact(f"f{k}", i, v) for k, (i, v) in enumerate(facts, 1)])
+    log.add("narrative_finished", reason=reason)
+    return log
+
+
+def test_prompt_two_waits_for_a_told_red_flag_and_its_gate_sim_r26_n1(shipped: PackRegistry):
+    """Sim review r26 N1 (34 weeks, "sabahtan beri bebek kıpırdamıyo"): the story told the pregnancy and
+    the red flag; the story never opens again for prompt 2 before their checks, and RED comes first."""
+    told = [(op.OPENING_ITEM, "bebek kıpırdamıyor"), ("pregnancy", "yes"), ("preg_reduced_movements", "yes")]
+    log = _story("kadin_dogum", told, reason="red_flag")
+    engine = SessionEngine(shipped)
+    for item in ("pregnancy", "preg_reduced_movements"):
+        state = engine.replay(log.events)
+        assert state.narrative["follow_waiting"] is None, item
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value="yes", skipped=False)
+    state = engine.replay(log.events)
+    assert state.red is not None and state.narrative["follow_waiting"] is None
+    # The same story, the movements answered "no": prompt 2 comes once both checks are done.
+    log = _story("kadin_dogum", told, reason="red_flag")
+    asked = _until_prompt_two(shipped, log, "kadin_dogum", {"pregnancy": "yes"})
+    assert {"pregnancy", "preg_reduced_movements"} <= set(asked)
+
+
+@pytest.mark.parametrize(
+    ("dept", "told", "answers", "first"),
+    [
+        # Coumadin head strike: the told injury, head strike and medicines, then the head-injury red flags.
+        (
+            "ortopedi",
+            [(op.OPENING_ITEM, "düştüm"), ("recent_injury", "yes"), ("fall_head_strike", "yes")],
+            {"recent_injury": "yes", "fall_head_strike": "yes"},
+            {"recent_injury", "fall_head_strike", "head_injury_vomiting", "head_injury_loc"},
+        ),
+        # Ankle sprain: the injury opens the limb red flags.
+        (
+            "ortopedi",
+            [(op.OPENING_ITEM, "ayak bileğimi burktum"), ("recent_injury", "yes")],
+            {"recent_injury": "yes"},
+            {"recent_injury", "limb_cold_numb", "severe_bleeding"},
+        ),
+        # Flank ache: the sex opens the testicular red flag.
+        (
+            "uroloji",
+            [(op.OPENING_ITEM, "böğrümde ağrı")],
+            {"sex": "erkek"},
+            {"sex", "sudden_testicular_pain"},
+        ),
+        # Headache: "headache_present" opens the headache red flags.
+        (
+            "noroloji",
+            [(op.OPENING_ITEM, "başım ağır gibi")],
+            {"headache_present": "yes"},
+            {"headache_present", "worst_headache", "ha_thunderclap", "ha_fever_stiff_neck"},
+        ),
+    ],
+    ids=["head-strike", "sprain", "flank", "headache"],
+)
+def test_prompt_two_never_comes_before_a_gated_red_flag_sim_r26_n1(
+    shipped: PackRegistry, dept: str, told: list[tuple[str, Any]], answers: dict[str, Any], first: set[str]
+):
+    log = _story(dept, told)
+    asked = _until_prompt_two(shipped, log, dept, answers)
+    assert first <= set(asked), (first - set(asked), asked)
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,1 @@
+{"commands":["docker exec onvizit-api-1 sh -c 'cd /tmp/sim && setsid nohup python /opt/onvizit-shim/exec_with_secrets.py python /tmp/sim/sim_server.py > /tmp/sim/server.log 2>&1 &'","sleep 12","docker exec onvizit-api-1 python -c \"import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8765/healthz').read())\""]}

@@ -134,3 +134,61 @@ async def test_a_pod_session_with_the_shipped_prompts_ends_in_a_complete_record(
     row = await pod.row(one.person.tc)
     assert (row["status"], row["department_code"]) == ("filled", "dahiliye")
     assert "Halsizlik" in json.dumps(json.loads(row["content_json"]), ensure_ascii=False)
+
+
+async def test_prompt_two_never_opens_before_the_told_movement_check_sim_r26_n1(
+    shipped_app, staff_headers, inference
+):
+    """Sim review r26 N1 (P8, rules-only reading): "bebek kıpırdamıyo" at 34 weeks is pre-alerted at the
+    story turn; prompt 2 never opens the story before the movement check, and RED comes first."""
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept="kadin_dogum")
+        inference.extract_facts = []
+        text = "hamileyim 34 haftalık. sabahtan beri bebek kıpırdamıyo çok korkuyorum"
+        state = (await say(client, sid, text=text)).json()
+        assert (state["narrative"].get("follow_prompt") or {}).get("n") != 2
+        assert state["screen"] == "question"  # the story closed on the red flag and stays closed
+        replies = {"pregnancy": "evet 34 haftalık", "preg_reduced_movements": "azalmak değil hiç kıpırdamıyo"}
+        asked: list[str] = []
+        while state["screen"] == "question":
+            assert len(asked) < 10, asked
+            item = state["question"]["item_id"]
+            asked.append(item)
+            body = {"item_id": item, "value": "yes", "mode": "typed", "client_ts": f"t{len(asked)}"}
+            body["text"] = replies.get(item, "evet")
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        assert "preg_reduced_movements" in asked and state["screen"] in {"red_core", "red"}, (
+            asked,
+            state["screen"],
+        )
+
+
+async def test_the_follow_answers_are_read_for_their_covers_sim_r26_n3(shipped_app, staff_headers, inference):
+    """Sim review r26 N3 (rules-only, the round's real answers): prompt 1's "orta şiddette" is the told
+    verbal severity; prompt 2's "hastalığım yok, ilaç kullanmıyorum, ameliyat olmadım" tells no illness, no
+    medicine and no operation, so none is asked again cold, and none of it joins the complaint."""
+    registry = shipped_app.state.services.registry
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept="dahiliye")
+        inference.extract_facts = []
+        n = (await say(client, sid, text="son zamanlarda çok halsizim, yorgunum")).json()["narrative"]
+        assert n["follow_prompt"]["n"] == 1
+        state = (
+            await say(client, sid, text="iki haftadır böyle, giderek arttı, orta şiddette", done=True)
+        ).json()
+        told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+        assert told.get("severity_verbal") == "orta", told
+        state, asked = await _answer_until_story(client, sid, state, registry)
+        assert state["narrative"]["follow_prompt"]["n"] == 2
+        text = "hastalığım yok, ilaç kullanmıyorum, ameliyat olmadım"
+        state = (await say(client, sid, text=text, done=True)).json()
+        told = {p["item_id"]: p.get("value") for p in state["pending_confirmations"]}
+        background = {"chronic_illness", "current_medicines", "previous_surgery"} - set(asked)
+        assert "previous_surgery" in background, asked
+        assert {i: told.get(i) for i in background} == dict.fromkeys(background, "no"), told
+        complaint = next(p for p in state["pending_confirmations"] if p["item_id"] == "chief_complaint")
+        assert "hastalığım" not in complaint["value_tr"], complaint
+        state, later = await _answer_until_story(client, sid, state, registry)
+        assert not background & set(later), later
