@@ -224,24 +224,31 @@ ASKED = {
 def test_n11_the_budget_keeps_room_for_an_armed_yellow_rule_input() -> None:
     """Sim review r27 N11 (P4): the nausea told, the uncontrolled-colic YELLOW rule waits only for a worst
     severity of 8 or more: its question keeps its room in the question budget (25 in uroloji with a
-    complaint), so another optional question gives way at the 24th question, never the worst severity."""
-    f = _frontier({**COLIC, **ASKED}, 24)
+    complaint), so another optional question gives way at the 24th question, never the worst severity.
+    Revision 25 (decision 117): the rule also reads the 0-10 pain score, so the scenario keeps a score
+    under 8 (the rule half armed); with the persona's 9 it already fires and nothing waits."""
+    from onvizit_protocols.frontier import live_yellow_inputs
+
+    fired = {**COLIC, **ASKED}  # the persona's pain score 9 with the nausea: the colic rule fires
+    assert fired["pain_score"] >= 8 and not live_yellow_inputs(REG.pack("uroloji"), fired)
+    f = _frontier({**COLIC, **ASKED, "pain_score": 5}, 24)
     assert "severity_worst" in f.active
     assert "severity_worst" in f.askable, f.askable
     assert "pain_qualities" in f.active and "pain_qualities" not in f.askable
 
 
 def test_n11_an_input_of_a_rule_that_can_no_longer_fire_is_cut_as_before() -> None:
-    f = _frontier({**COLIC, **ASKED, "uro_nausea": "no"}, 24)
+    f = _frontier({**COLIC, **ASKED, "pain_score": 5, "uro_nausea": "no"}, 24)
     assert {"severity_worst", "pain_qualities"} <= set(f.askable)  # optional, room for one more
-    f = _frontier({**COLIC, **ASKED, "uro_nausea": "no"}, 25)
+    f = _frontier({**COLIC, **ASKED, "pain_score": 5, "uro_nausea": "no"}, 25)
     assert "severity_worst" in f.active and "severity_worst" not in f.askable
 
 
 def test_n11_a_told_nausea_keeps_the_worst_severity_too() -> None:
     from onvizit_protocols.frontier import FrontierInput, compute_frontier
 
-    answers = {k: v for k, v in {**COLIC, **ASKED}.items() if k != "uro_nausea"}
+    # revision 25: a pain score under 8, so the rule still waits for the worst severity
+    answers = {k: v for k, v in {**COLIC, **ASKED, "pain_score": 5}.items() if k != "uro_nausea"}
     inp = FrontierInput(
         answers=answers,
         skipped=frozenset(),
