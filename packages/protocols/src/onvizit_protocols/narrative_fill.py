@@ -1264,10 +1264,10 @@ def _child_named(words: list[str], context: Sequence[str] = ()) -> bool:
 #: Sim review r14 M5: the items a chest tightness in a breathing story never tells.
 _CHEST_ITEMS = frozenset({"chest_pain_present", "cp_trigger", "cp_relief_rest", "cp_radiation"})
 #: Sim review r25 D5: a hedge on a cause ("maçta bağırdım ondan mı bilmem 3 gündür boğazım ağrıyor") ends
-#: its clause: the question particle and "bilmem" are no part of the symptom said after them.
-_SPLIT = re.compile(
-    r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b|\bm[ıiuü]\s+bil(?:mem|miyorum|miyom|emem)\b", re.IGNORECASE
-)
+#: its clause when more words follow: the symptom said after it is a clause of its own; the hedge keeps its
+#: words ("tansiyonum var mı bilmiyorum" stays one doubted clause).
+_HEDGE_END = "|".join(f"(?<=\\bm[ıiuü] bil{end})" for end in ("mem", "miyorum", "miyom", "emem"))
+_SPLIT = re.compile(rf"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b|(?:{_HEDGE_END})\s+(?=\w)", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
 # Pain words and the body words of ``pain_sites`` (a side is needed for an arm, a leg or a foot). The
 # foot options "Sağ ayak" / "Sol ayak" are signed (revision 8, round-4 C4); a foot is never "Sağ bacak".
@@ -4250,10 +4250,11 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
         named.append(bool(_symptom_words(words)))
     own = [f for f in found if f[4]]
     chosen = own if own else found
-    if any(named) and not any(said for f, said in zip(found, named, strict=True) if f in chosen):
-        # Sim review r25 D3: "dün derbi vardı …, … 3 gündür boğazım ağrıyor": the start of the clause that
-        # names the symptom, never the time of an event said in a clause that names none.
-        chosen = [f for f, said in zip(found, named, strict=True) if said]
+    if chosen and all(f[0].relative and not named[found.index(f)] for f in chosen):
+        # Sim review r25 D3: "dün derbi vardı …, … 3 gündür boğazım ağrıyor": a "since" start said in the
+        # clause that names the symptom, never the day of an event said in a clause that names none.
+        since = [f for f, said in zip(found, named, strict=True) if said and not f[0].relative]
+        chosen = since or chosen
     if any(not f[0].typo for f in chosen):
         # Sim review r17 M5: a misspelt reading ("gunduz merdiven": "gündüz", daytime, read as "gündür")
         # never outweighs a start said in so many words ("1-2 aydır artti") in the same story turn.

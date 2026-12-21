@@ -200,8 +200,12 @@ def test_f9_p5_onset_is_the_complaint_clause_not_the_ear() -> None:
 
 
 def test_f9_p6_a_sub_event_this_morning_is_never_the_onset() -> None:
-    # "bir haftadır" reads as a boundary (a few days or weeks): asked, never "bu sabah".
-    assert onset_facts_from_narrative(P6) == []
+    # Sim review r25 D5 (r24 S7): "bir haftadır" is one bucket by ONSET_RULE (weeks), never "bu sabah".
+    assert [(i, v) for i, v, _, _ in onset_facts_from_narrative(P6)][:3] == [
+        ("onset", "weeks"),
+        ("onset_unit", "hafta"),
+        ("onset_amount", 1),
+    ]
     text = "2 haftadır başım dönüyor. bu sabah sağ kolum uyuştu, 15 dakika sonra geçti"
     assert [(i, v) for i, v, _, _ in onset_facts_from_narrative(text)] == [
         ("onset", "weeks"),
