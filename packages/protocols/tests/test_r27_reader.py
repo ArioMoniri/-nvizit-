@@ -284,3 +284,54 @@ def test_a_change_in_the_patient_before_ama_is_kept(text: str) -> None:
 
     got = complaint_from_narrative(text)
     assert got is not None and got[0] == text, got
+
+
+# --------------------------------------------------------------------------- N13
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id"), [("dahiliye", "chronic_conditions"), ("kardiyoloji", "heart_history")]
+)
+@pytest.mark.parametrize("text", ["yok", "hayır", "yok galiba"])
+def test_n13_a_bare_no_to_a_history_checklist_is_none(dept: str, item_id: str, text: str) -> None:
+    """P28: "yok" to "Daha önce size bunlardan hangileri söylendi?" is "Hiçbiri" (checked), as the family
+    history question already reads it."""
+    item = term(dept, item_id)
+    assert "none" in item.options
+    assert read(item, text) == [("none", "needs_check")], text
+
+
+@pytest.mark.parametrize("item_id", ["general_symptoms"])
+def test_n13_a_bare_no_to_a_symptom_checklist_reads_as_before(item_id: str) -> None:
+    """Only the history checklists: a symptom checklist ("Bunlardan hangileri sizde var?") is not changed."""
+    assert read(term("endokrinoloji", item_id), "yok") == []
+
+
+def test_n13_a_told_no_long_term_illness_implies_none_of_the_conditions() -> None:
+    from eventlog import Log
+
+    from onvizit_protocols import SessionEngine
+    from onvizit_protocols.told_derivations import told_derivations
+
+    log = Log()
+    log.add("session_started", department_booked="dahiliye", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="dahiliye")
+    log.add("narrative_submitted", text_ref="n1", source="typed")
+    log.add(
+        "facts_extracted",
+        facts=[
+            {"fact_id": "f1", "item_id": "chronic_illness", "value": "no", "spans": [{"start": 0, "end": 4}]}
+        ],
+    )
+    log.add("narrative_finished", reason="patient_done")
+    state = SessionEngine(REG).replay(log.events)
+    assert "chronic_conditions" in state.active_items
+    assert ("chronic_conditions", ["none"], "chronic_illness") in told_derivations(
+        REG.pack("dahiliye"), state
+    )
+    # Never beside an answered "yes" for one of its conditions.
+    log.add("question_presented", item_id="diabetes", chosen_by="static")
+    log.add("answer_recorded", item_id="diabetes", value="yes", skipped=False)
+    state = SessionEngine(REG).replay(log.events)
+    assert all(i != "chronic_conditions" for i, _v, _s in told_derivations(REG.pack("dahiliye"), state))

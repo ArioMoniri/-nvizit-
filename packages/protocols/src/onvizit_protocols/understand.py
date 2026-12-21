@@ -5165,12 +5165,19 @@ def _own_clause_none(c: _Ctx) -> Understood | None:
     return Understood(none[0], c.text.strip(), "needs_check")
 
 
+#: Sim review r27 N13: the history checklists that ask "Daha önce size bunlardan hangileri söylendi?" (or
+#: what the patient meets at work or home): a bare no there is "Hiçbiri" too, as for "… var mı?".
+_HISTORY_CHECKLISTS = frozenset({"chronic_conditions", "heart_history", "exposure"})
+
+
 def _bare_none(c: _Ctx) -> Understood | None:
     """A whole reply that is only a no ("yok", "hayır", "yok galiba", "bilmem, yok") to a multi-choice
-    "… var mı?" question with a "Hiçbiri" option (sim review r8, F4): that option, checked."""
+    "… var mı?" question, or to a history checklist (``_HISTORY_CHECKLISTS``), with a "Hiçbiri" option
+    (sim review r8, F4): that option, checked."""
     item = c.item
     none = [k for k in item.options if k in _NONE_OPTION_CODES]
-    if not none or not _VAR_MI.search(fold(item.question or "")) or not c.toks:
+    asks = _VAR_MI.search(fold(item.question or "")) or item.item_id in _HISTORY_CHECKLISTS
+    if not none or not asks or not c.toks:
         return None
     allowed = _NO_WORDS | _GLUE | _FILLERS | _BARE_NO_EXTRA
     if any(w not in allowed for w in c.toks):
