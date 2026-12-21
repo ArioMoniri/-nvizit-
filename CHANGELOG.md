@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Offline move kit (RB-56): `scripts/ops/move-kit.sh` downloads the install file (newest main build or a release) and the media pack (branch `media/pack`), checks both and copies them to the server with scp; the server needs no GitHub access.
 
 - RB-52 Arabic font: Arabic text in the booth uses IBM Plex Sans Arabic (a typeface drawn for Arabic interfaces; 400–700, self-hosted under `/stage/fonts` with its SIL OFL licence, Arabic block only via `unicode-range`, nothing fetched at runtime), added to the stacks only where the language is Arabic, with no tracking and taller lines for the large captions; Latin and Cyrillic are unchanged.
 - RB-51 claymorphic answer options: the one- and many-choice tiles (allergies and the rest) and the quiet "none / I do not know" capsules are soft clay in CSS only (light from the top start corner, highlight rim, inner shade, layered drop shadows, a lifted icon); pressing pushes the clay in, a chosen tile is raised accent clay with the Önvizit check (a drawn check on the capsules). A tile with no icon of its own shows a small soft accent bead instead of the fallback solid black disc. Sizes, grid and places are unchanged (≥ 48 px targets); focus ring, AA contrast, right-to-left light, reduced motion, more-contrast and forced-colours fallbacks.
