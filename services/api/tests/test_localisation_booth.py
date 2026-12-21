@@ -11,6 +11,7 @@ from typing import Any
 from onvizit_devtools.identities import IdentityGenerator
 from onvizit_protocols import localisation as loc
 from onvizit_protocols import localisation_ddx as lddx
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.open_prompts import RoleSignOff
 
 from tests.pod import case, safe_value
@@ -127,6 +128,12 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
     assert view["text"] == "Ağrı başın neresinde? Tek tarafta mı, iki tarafta mı?"
+    # Owner decisions 103, 123: a signed line with Viva's clip is hers (the test stack ships every Turkish
+    # clip); the map invitation is her clip too.
+    sha = clip_sha256(normalise_clip_text(view["text"]))
+    assert view["speaker"] == "viva" and view["clip_url"] == f"/api/v1/clips/{sha}.mp3"
+    assert view["clip_sha256"] == sha
+    assert view["help_speaker"] == "viva" and view["help_clip_url"].endswith(".mp3")
     assert {"code": "bas_sakak_sag", "label": "Sağ şakak", "view": "head", "side": "sag"} in view["regions"]
     # After the red flags (decision 111) and before the department's other pain questions.
     reds = {i for i, it in pod.services.registry.pack("dahiliye").items.items() if it.red_flag}
@@ -183,6 +190,8 @@ async def test_a_place_the_story_told_is_checked_not_asked_cold(pod_factory) -> 
     assert view["kind"] == "check" and view["preset"] == ["bas_sakak_sag"]
     assert view["help"].startswith("Anlattığınıza göre yeri: Sağ şakak.")
     assert view["map"] is False  # the body map has its own setting
+    # The check carries the told place: no clip can hold it, so Vela says it live (decision 103).
+    assert view["help_speaker"] == "vela" and view["help_clip_url"] is None
     r = await pod.client.post(f"/api/v1/sessions/{sid}/localise", json={"area": "head", "text": "evet"})
     assert r.status_code == 200, r.text
     assert r.json()["localise"] is None
@@ -246,3 +255,20 @@ async def test_the_place_opens_the_next_questions_after_the_red_flags(pod_factor
     # Nothing of the differential is stored.
     events = await pod.fetch("SELECT payload::text AS p FROM events WHERE session_id = $1", sid)
     assert not any("migraine" in e["p"] or "cluster" in e["p"] for e in events)
+
+
+async def test_a_line_without_a_rendered_clip_is_said_live_by_vela(pod_factory, tmp_path) -> None:
+    """With a clip manifest that lacks the place question, the booth never plays a clip for it: Vela says
+    it live and Viva keeps her listening pose (decision 103)."""
+    one = case(IdentityGenerator(seed=585), "dahiliye", age=40, sex="F")
+    manifest = tmp_path / "clips.json"
+    manifest.write_text("{}", encoding="utf-8")
+    pod = pod_factory(one, clips_manifest=str(manifest))
+    _sign(pod)
+    await _settings(pod, **{"localisation.enabled": True, "localisation.body_map": True})
+    sid, _ = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
+    view = (await _until_localise(pod, sid, state, []))["localise"]
+    assert view["kind"] == "place"
+    assert view["speaker"] == "vela" and view["clip_url"] is None and view["clip_sha256"] is None
+    assert view["help_speaker"] == "vela" and view["help_clip_url"] is None

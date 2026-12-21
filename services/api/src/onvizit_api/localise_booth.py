@@ -27,9 +27,10 @@ from onvizit_obs import SafeError
 from onvizit_protocols import ddx
 from onvizit_protocols import localisation as loc
 from onvizit_protocols import localisation_ddx as lddx
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.understand import yes_no_reply
 
-from onvizit_api import settings_store
+from onvizit_api import settings_store, voice_identity
 from onvizit_api.engine_adapter import catalogue, department_code, eligible_ids, get, to_plain
 from onvizit_api.ids import uuid7
 
@@ -229,18 +230,19 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
             "multiple": True,
             "map": body_map,
             "ui": ui,
-            "speaker": "vela",
+            **_voiced(svc, loaded, text, help_text, lang),
         }
     step = await _ddx_step(svc, db, loaded)
     ddoc = await active_ddx(svc, db)
     if step is None or step.kind != "question" or ddoc is None:
         return None
     q = ddoc.question(step.id)
+    words = (q.check if step.told else q.text)[lang]  # type: ignore[index]
     return {
         "kind": "question",
         "area": None,
         "question_id": q.id,
-        "text": (q.check if step.told else q.text)[lang],  # type: ignore[index]
+        "text": words,
         "help": None,
         "regions": [],
         "preset": [],
@@ -249,8 +251,28 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
         "multiple": False,
         "map": False,
         "ui": {},
-        "speaker": "vela",
+        **_voiced(svc, loaded, words, None, lang),
     }
+
+
+def _spoken(svc: BoothService, loaded: Loaded, text: str, lang: str) -> tuple[str, str | None, str | None]:
+    """(speaker, clip_url, clip_sha256) of one signed line, by the session's single rule (owner decision 103):
+    Viva with her rendered cloud clip (and its lip-sync video, keyed by the same hash, when there is one);
+    without a clip (the told-place check carries the place, or a line not rendered) Vela says it live."""
+    sha = clip_sha256(normalise_clip_text(text, lang), lang)
+    spoken, clip = voice_identity.session_line(svc, loaded, sha, lang)
+    return spoken.speaker, clip, sha if clip else None
+
+
+def _voiced(svc: BoothService, loaded: Loaded, text: str, help_text: str | None, lang: str) -> dict[str, Any]:
+    speaker, clip, sha = _spoken(svc, loaded, text, lang)
+    out: dict[str, Any] = {"speaker": speaker, "clip_url": clip, "clip_sha256": sha}
+    if help_text:
+        h_speaker, h_clip, h_sha = _spoken(svc, loaded, help_text, lang)
+        out |= {"help_speaker": h_speaker, "help_clip_url": h_clip, "help_clip_sha256": h_sha}
+    else:
+        out |= {"help_speaker": None, "help_clip_url": None, "help_clip_sha256": None}
+    return out
 
 
 async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, out: dict[str, Any]) -> None:

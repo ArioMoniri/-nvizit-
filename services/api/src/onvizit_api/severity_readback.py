@@ -8,8 +8,8 @@ answers ``severity`` as usual; the told verbal severity stays recorded either wa
 
 The line is a draft (``content/overlays/severity_readback_tr.yaml``): it is used only while the switch is
 on (``ONVIZIT_SEVERITY_READBACK``, default off) and the file is signed over exactly its words
-(``approved_sha256``, :func:`words_sha256`). Otherwise the signed question is asked as before. The line
-has no clip: it is spoken live by the session's rule (decision 103)."""
+(``approved_sha256``, :func:`words_sha256`). Otherwise the signed question is asked as before. Each filled
+line has Viva's rendered clip (owner decisions 103, 120); without one it is spoken live by Vela."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.severity_readback import (
     FILE,
     SLOT,
@@ -79,11 +80,14 @@ def overlay(svc: BoothService, loaded: Loaded, state: dict[str, Any]) -> None:
     words = line_for(doc, told, language)
     if words is None:
         return
-    spoken, _ = voice_identity.session_line(svc, loaded, None, language)
+    # Owner decisions 103 and 120: each filled line is a fixed signed text with Viva's rendered clip, keyed
+    # by its text hash like any signed overlay line; without one, Vela says it live.
+    sha = clip_sha256(normalise_clip_text(words, language), language)
+    spoken, clip = voice_identity.session_line(svc, loaded, sha, language)
     q |= {
         "text_tr": words,
-        "clip_url": None,
-        "clip_sha256": None,
+        "clip_url": clip,
+        "clip_sha256": sha if clip else None,
         "speaker": spoken.speaker,
         "confirm_tr": None,
         "readback": VERBAL_ITEM,

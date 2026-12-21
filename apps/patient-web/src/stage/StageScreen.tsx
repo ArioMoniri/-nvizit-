@@ -206,7 +206,7 @@ export default function StageScreen({
         if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", speaker: "vela", video: null };
         // Who says it, as the api decided (owner decision 103); other lines are placed once spoken.
         const speaker = asks ? (followup ? (state.utterance?.speaker ?? undefined) : (state.question?.speaker ?? undefined)) : undefined;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)), ...(lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
+        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)), ...(lineVideos.staleFor(m.text, m.clip) || (m.notes && !videoFor(m.text, m.clip)) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
     sttReset();

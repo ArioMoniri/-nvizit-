@@ -535,7 +535,10 @@ class LocaliseRegion(BaseModel):
 class Localise(BaseModel):
     """RB-58/59/60 (settings ``localisation.*``, default off; signed texts only): the booth's place question.
     ``kind``: ``place`` | ``side`` | ``check`` (a place the story told, preselected) | ``question`` (a yes/no
-    question the place opened, RB-60). ``map``: the body map is on (``localisation.body_map``)."""
+    question the place opened, RB-60). ``map``: the body map is on (``localisation.body_map``).
+    ``speaker``/``clip_url`` (owner decision 103): Viva with her rendered clip of ``text`` (the line video is
+    keyed by ``clip_sha256``), else Vela live; ``help_*`` the same for ``help`` (the told-place check carries
+    the place, so it is always live)."""
 
     kind: str
     area: str | None = None
@@ -550,6 +553,11 @@ class Localise(BaseModel):
     map: bool = False
     ui: dict[str, str] = {}
     speaker: str = "vela"
+    clip_url: str | None = None
+    clip_sha256: str | None = None
+    help_speaker: str | None = None
+    help_clip_url: str | None = None
+    help_clip_sha256: str | None = None
 
 
 class AnswererState(BaseModel):

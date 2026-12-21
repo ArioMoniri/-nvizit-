@@ -565,6 +565,10 @@ export const Localise = z.object({
   map: z.boolean().default(false),
   ui: z.record(z.string(), z.string()).default({}),
   speaker: z.string().default("vela"),
+  /** Owner decision 103: Viva's rendered clip of `text` (null: Vela says it live); `help_*` the same for `help`. */
+  clip_url: z.string().nullable().default(null),
+  help_speaker: z.string().nullable().default(null),
+  help_clip_url: z.string().nullable().default(null),
 });
 export type Localise = z.infer<typeof Localise>;
 

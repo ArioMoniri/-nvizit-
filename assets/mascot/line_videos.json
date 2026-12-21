@@ -17,6 +17,38 @@
    "audio_sha256": "1dcbb92617a3b00d4d7de1aca6d2a1cbe765d722a6eee5792c1276a4e9c853c5",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "01ab27a1c4f9595a8f9ee6b3d3ad1cf96ab9734bb95b4807a378240ed38d104d": {
+   "id": "localisation_ddx.lq_restless.check",
+   "bytes": 190608,
+   "video_sha256": "65587c87288635e5493b0865ebcd57fc46f33a29d6eab6808a8183405c7e1ef2",
+   "duration_ms": 4080,
+   "audio_sha256": "4d7f9bfe8d68ad290a3c6e190367601a8af92d662f6c5581921fac36e536dabd",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "0a1f9e586ec2dcfce74dd419884e82c7cae49adfe7ba3050374abda534580fa4": {
+   "id": "localisation.neck",
+   "bytes": 245124,
+   "video_sha256": "12d77c6dab61fe0f513598c248a62fd613d16b79a04e2d0e565ffb82ca71b852",
+   "duration_ms": 5360,
+   "audio_sha256": "591b4a6f85ac79770f0b5e5f0ac7897bd2a3b143c1c3003141dbd1332572267c",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "10cfd1cef67d138644c1f5fca98edde29be26348f1757f7691cf85c8f74855b1": {
+   "id": "localisation.groin",
+   "bytes": 207170,
+   "video_sha256": "720512a6a3cac5d706b1e18d3bf2ed4e247e3ac022075729e8d95731f2435c14",
+   "duration_ms": 4560,
+   "audio_sha256": "4dea05fd0ecd6847f5f69e70f4794f0ec697d6c75bba7b057cd203c653d48bfa",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "1763a2c15c3121246e67cb0918e0f9ec4d0429d91b2385f3d3d315c893c0bc56": {
+   "id": "localisation_ddx.lq_aura.check",
+   "bytes": 293252,
+   "video_sha256": "e4952a23124f924c96e6557abaad64ef9ebb76ff73e58d8e75a7fd3c84bd4720",
+   "duration_ms": 6640,
+   "audio_sha256": "9442b431e55b3fbb59d69995ec6f6ac579d1973d5b9e3d929d7b880d185ca465",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba": {
    "id": "localisation.lower_back",
    "bytes": 283928,
@@ -41,12 +73,36 @@
    "audio_sha256": "103ed0bc83c16c5fc2aedd212f6e811d5a41df496a3d2943a273fb9fdecbea6a",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "1d70f0369bc8f027d5972d971ddb870bbdba10b88cdab28ac7b8967d1f25745b": {
+   "id": "localisation_ddx.lq_aura",
+   "bytes": 312487,
+   "video_sha256": "5dae0c627ddb7f5c64be360a6060c9a55a42e4c75ff874cd87ce3042c46b06f7",
+   "duration_ms": 7280,
+   "audio_sha256": "a90642965e4b360d51b208c48c5d1982bbaf52e14183c06bc503537408ee1f27",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "1dfd790a31397fc3fd273ee6416af01b4e02802891c29d099ba1a4e7ca0f6e65": {
+   "id": "localisation_ddx.lq_restless",
+   "bytes": 238910,
+   "video_sha256": "f20cc0d3d4f080579f07e7ff6825038cb063c73378bbacb0e2eeca43bdf56a91",
+   "duration_ms": 5360,
+   "audio_sha256": "724e7e9ee5ce5477b3c2f95f4c2b217242461426d2cb82bd280a9a2d42bd8901",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "21f866b4850ead75445387e53c849c33ff0e85d87bbb63dc40f56c71eec8ee5c": {
    "id": "common.height_cm",
    "bytes": 128347,
    "video_sha256": "92617f51d73feb2dbb4af5f9602f743fbc19b83e7ecbc588b14858402628cd81",
    "duration_ms": 2480,
    "audio_sha256": "2161bbf12160a6b762186a6318ff21570660176b0507db9b3fd5bcf1c1279ee3",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "2376e69bbb9d1987a6c449be8f58b4e5d68332e08555593a6f2c120d7fb50b9c": {
+   "id": "localisation.ear",
+   "bytes": 249045,
+   "video_sha256": "66b4303cb4f2d776590d75a27895a5d9f6a9ffe7955391ebe521bcc5d6ab3bba",
+   "duration_ms": 5520,
+   "audio_sha256": "8e58d364b98f325110c1347cdefa6e1051ca032b65d266da0e59bc987407b8c9",
    "voice_fingerprint": "008b12e1c85864c4"
   },
   "24930d138f0166a5001778df335355e4f632344f485b9b75dcc9d2d32de8b0e7": {
@@ -89,6 +145,30 @@
    "audio_sha256": "1f51bdb22fe09150c60a007085c438bd3b5f3c4e3744bec90efdeb9e2d4d53b9",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "3bd85f0ed0edbb35ec1e38fc1c0616555dc97f11b8d9a9ad31b424c42a6b9066": {
+   "id": "localisation.hand",
+   "bytes": 319593,
+   "video_sha256": "ea9d4dd3d216082f43569dc578db566788a66edae636c07b2f35ef2eb7d310ee",
+   "duration_ms": 7360,
+   "audio_sha256": "36fe1587e63d7a2d70ae1fd27b947e0a97ed5b7ab3414d96d4a6f4bd3dfbb331",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "3c0300ebc87edb1112beee149a325ab69b23ef6c2adfda5f1c4db97e812845a7": {
+   "id": "severity_readback.orta",
+   "bytes": 549047,
+   "video_sha256": "8ef52da87250f96d68a50200280081b78438e7d670e1d430bdc437c8ecd96533",
+   "duration_ms": 12080,
+   "audio_sha256": "18cb6fa5adf10a73b91ae4e3b8c56148173055bbbc0d25ecf2c79a682424e85e",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "46e933559f2910ad16e41a25cbee30352c4048315e5b4795e333a46516cd6e35": {
+   "id": "localisation_ddx.lq_alcohol",
+   "bytes": 189559,
+   "video_sha256": "5f54f495eeb918149c02bad62f412ecfd12e1b82c4d4ea7815c50248b0f63799",
+   "duration_ms": 4000,
+   "audio_sha256": "e524271b8b1963f22b9e5ef7cf5018d4acb3757a16ae6f0ee46b7d6985d306b5",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "4bad685a08880ca44c83ac39e69ad1098f44b3b3946d685c8824c22bedff1f4c": {
    "id": "common.allergies",
    "bytes": 221962,
@@ -113,6 +193,30 @@
    "audio_sha256": "6fb481bba0d7317e594460b207cde23e21e2b354ac5d1c9daa8d23f4d889f183",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "5b21bc98624e7a15f6d8a8bf7fd3989a9fff02294c812b2aa077d0a105c2355b": {
+   "id": "localisation.foot",
+   "bytes": 319034,
+   "video_sha256": "0e1e3f0636971c2d30cc62425b0677a8895c60010fa95f01281b57d19a58587e",
+   "duration_ms": 7440,
+   "audio_sha256": "1668cd9993b19e27da38f20692e7f46d0464ce5ace9892428f87cea9ecfb6770",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "5b9d04a7de6a5bd1e042f2555d7efdc7b00cc783b58c4ee0eb118c5df20cbd5d": {
+   "id": "localisation_ddx.lq_bouts",
+   "bytes": 284380,
+   "video_sha256": "10225f45748e51eefa92d2b345a4ad13bd5e35b7638df8ccc210edda2306201f",
+   "duration_ms": 6320,
+   "audio_sha256": "80f91317dc96d60b6a9f8c7958ceb3bf6e35da41b15a6cf0b51ef7fb30e5e8a3",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "5e78c5c26cb4b0b83a6ab3eead2e82d69f00e292caadfaf55193967e140a7c53": {
+   "id": "localisation.eye",
+   "bytes": 263118,
+   "video_sha256": "b8659467a78e9feaf3d939af7799978464f8e4a0bdb84331440232e60df5361c",
+   "duration_ms": 5920,
+   "audio_sha256": "4e1afde34ef34337b85322d90d4331eb087567c766ad8657ea774aca0e1fb958",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "5ed16eeee7f9e68d59f9ba6253ef48ae989b58fe8e91c651bb3a52057a6e2d19": {
    "id": "colleague_handover",
    "bytes": 125553,
@@ -121,12 +225,28 @@
    "audio_sha256": "01996caac8d139e51658c2d28ed8effbb0741875a8438c3f3a86fbb18d01926a",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "62271793a4a7f0bfb1c33ba8a6def1ffe6b5cd6d42a6d4b9d7dc8ba84fa98e11": {
+   "id": "localisation_ddx.lq_photophobia.check",
+   "bytes": 216776,
+   "video_sha256": "181ac45c4dbcfa26b57c2b9e7d029dacff6362ec7bea54720163733655a0632e",
+   "duration_ms": 4800,
+   "audio_sha256": "6e59d2912bba0f136174c30e699080fbe2ef2f382e4ae81e572dd4b059d6989b",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39": {
    "id": "localisation.head",
    "bytes": 196738,
    "video_sha256": "47dcb856536ab7495a9022a70e68200bf55ff1ddc8451cd727be1ba88c6ae51f",
    "duration_ms": 4240,
    "audio_sha256": "aa6dd65d9564e9a5fc24db483b8fc0028e28d989b8c9d4b5ac36c4b5b2bc76ca",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "7259e880619f700e1f3523acec054730fdff726e3ffc1b44c05a0f65d2d76871": {
+   "id": "localisation_ddx.lq_alcohol.check",
+   "bytes": 199799,
+   "video_sha256": "643e3f4f7add5460e76c8f9a9020cc475887020387142d0d736c304a40673e5e",
+   "duration_ms": 4320,
+   "audio_sha256": "f1984975efac082896d6520bf74ae9216727bfa08a72b05d0ff6abc5f7543b7f",
    "voice_fingerprint": "008b12e1c85864c4"
   },
   "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5": {
@@ -153,6 +273,22 @@
    "audio_sha256": "f805167df521a904c21e22dd6f7f72bb714be5df2f790799603f0ce93debdc6d",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "7838ee0222df9c821c0a285e861191d8de835b7e67769229c3df8d08a1ef2ba9": {
+   "id": "severity_readback.cok",
+   "bytes": 509530,
+   "video_sha256": "efcd88a8440c254a0e5990440d648ea793cd3a70522ba61b522dda453b9edfc2",
+   "duration_ms": 11280,
+   "audio_sha256": "8eca1b872d6b4dcef00069667ccea151260695063feb97633e5b02b1420eb1d0",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "7896730d39d759b1ce1f04a4f0865cdd266051b17aa3d8dfed292d25e8c429d5": {
+   "id": "localisation_ddx.lq_same_time.check",
+   "bytes": 207072,
+   "video_sha256": "820e3b033bb31ebade064ba8fb906b9508f3a88a89138fadc91acfe62fc8176c",
+   "duration_ms": 4480,
+   "audio_sha256": "09d841989861b742ab1b0563d4b3423691cb475f83810f2b7a9e00915bb4387d",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "7bc1ea02a143203dfd0ec8ff462a7de73c3e548bc99c672e29784d7f036a3e14": {
    "id": "host_intro_2",
    "bytes": 387436,
@@ -167,6 +303,22 @@
    "video_sha256": "afc031e7d422c40fa87b916d41d19d0a0de73f38620426d32ae346658831f079",
    "duration_ms": 5120,
    "audio_sha256": "7ca5d322cb2affe6fc3a9cec09035354fbf30fa3ad65b74bfd7d80f0162bd0e3",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "921ef1b3f3f94acbddfc7ce308a880b2ee3259c0960fcb57e532aba325b3f43f": {
+   "id": "localisation.upper_back",
+   "bytes": 216485,
+   "video_sha256": "647b8419c40c3b92848360114b661b181ee68a9fb8bf7fe0304e1093f9b74f7f",
+   "duration_ms": 4800,
+   "audio_sha256": "2f808d8bf160ae872c67cd4bf19c890824f8b585b965a4a4d8fc37c8088f4cb2",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "931a386647326e2166344fc9f32ad9814d7296170e7751f457cd5ab4211e6ca5": {
+   "id": "severity_readback.az",
+   "bytes": 515379,
+   "video_sha256": "d170851575e4fb494885b8dda62a630df6747a5dac3cabdc9cb7f36af045b337",
+   "duration_ms": 11440,
+   "audio_sha256": "c7a224e854e41444415f7d2601f733ef6c02b8176c1237bfdff5239679f1550e",
    "voice_fingerprint": "008b12e1c85864c4"
   },
   "976393db857c6f65bbe760a02cc01a43e1a35dc5d0d236abf2feb38c75f7d6b2": {
@@ -209,12 +361,44 @@
    "audio_sha256": "38489710e88d520211a234cd51beb28c16c9b940f6abe632fc721adc117d330a",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "a167865d24f75c9128020d61d0ce3086eb6c8b21edc2edbb9906d21ad5b7fe70": {
+   "id": "localisation_ddx.lq_nasal.check",
+   "bytes": 190202,
+   "video_sha256": "21b1bea1c90111950c29194defa0ad87e4d0ad5f1f5e732b3b2a15a4e19b5488",
+   "duration_ms": 4000,
+   "audio_sha256": "f5f1ab69cb778b348fe167778bf282dc577fe5d80143bac770e518a7dcc288dd",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "a357eb9f5c3b45c892a4fb201f02f62650da34b4cb91b3d8e5808b3cf7c46bac": {
    "id": "phrase.ack_short_1",
    "bytes": 100419,
    "video_sha256": "3821fb205bf5d6d69378854e75e25f545b599bee4fdb1b508c0250a9f02a1f3b",
    "duration_ms": 1840,
    "audio_sha256": "4db085ece79f2c0d31309487e6c408f30813575b1dc45805a9465098f0863979",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "a9514aa1bd2e469b898432cfc8126458b108881dcc9a24ae36f6a2dc51d40c91": {
+   "id": "localisation_ddx.lq_photophobia",
+   "bytes": 164515,
+   "video_sha256": "3158bcf7205d3b604b270b1df41b65769270c287229254d142c3df52da6dc42c",
+   "duration_ms": 3360,
+   "audio_sha256": "97d74cb1821ca86b91390ffab7a6fd43ad10a2bfb0f06d9be741f20783b7c1f4",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "ae8c344765c1d46af119648a400dda35886484882cdbd6ec3bb868f3251a72b3": {
+   "id": "localisation_ddx.lq_eyelid",
+   "bytes": 223065,
+   "video_sha256": "9a650e4204e1e311ec6f07e5ec40cb18d05045eb7cb28f79b5d96cb407f659a9",
+   "duration_ms": 4960,
+   "audio_sha256": "a3c6390846ef68d407386a75c6ea8dc0efa355856fbefa82f88ae70935cf1456",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "b132746334af6a4d1e691f8cbe96832a39d1e4c6670bfb0c47b07a7d7b6916eb": {
+   "id": "localisation.skin",
+   "bytes": 225064,
+   "video_sha256": "ae409c3e77d61564f0dba5a67782edbe23cd5abaf05ccea2653247a081e701e9",
+   "duration_ms": 4960,
+   "audio_sha256": "0a1acd1f8cbbdab4a493511854e1b1ea00efea6330c1b70d9c5780066bdfbeff",
    "voice_fingerprint": "008b12e1c85864c4"
   },
   "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368": {
@@ -249,6 +433,14 @@
    "audio_sha256": "c680f33ff1c898f90550a229d73f30bee0b81a99b582385796a9b39bd8a9659f",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "b855c3a9028829ad2e851420c95a3a945780c928c3b3d92b95228ff8360cdc52": {
+   "id": "localisation_ddx.lq_nasal",
+   "bytes": 187231,
+   "video_sha256": "1ff6aa173407ace74961fe5400a3200586de3aac679d9187a6aa20e1ff7536dc",
+   "duration_ms": 3920,
+   "audio_sha256": "644227d3826450c3f523f8455fb111b8c1345b009324d611bd30f88045923a31",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc": {
    "id": "localisation.body",
    "bytes": 240055,
@@ -265,12 +457,28 @@
    "audio_sha256": "d0bfb36df9768c3a24165f7e59c2d2faf2d6203b60e002a4bc2253aef81fd7aa",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "c1cc8ce657d0693ef8f0e8debca7c9d81a65aa97caa7cee03eb431bbc2668738": {
+   "id": "localisation_ddx.lq_same_time",
+   "bytes": 265905,
+   "video_sha256": "dd45ad705ed45c261485d5ed0d3f199a8c474b9649581b563ab8e5f72c5d5114",
+   "duration_ms": 6080,
+   "audio_sha256": "6b70aea605481c5be1e9408ed8018d3822a60abad66d946ff6a615663aa755ec",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "c8ca2269fa64810d731f1fbe18caa4386024bc5c1a959472e5a96a5e45a0e7c3": {
    "id": "phrase.few_more",
    "bytes": 108854,
    "video_sha256": "79e93197a3c8343baf830f7a8f7d14a4b6e4df7180eeda12d422bc104890a888",
    "duration_ms": 2000,
    "audio_sha256": "8c274f3d69dd8d5adaf834fe1a8b14f02c470c4ccd99a328decfc366f1d0a375",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "d0c751595e99288aa11a95d9f16e88bdb24f2cd28f497ad704bea35253832dfa": {
+   "id": "localisation_ddx.lq_eyelid.check",
+   "bytes": 240145,
+   "video_sha256": "196f56a952fb5c1b3d42fcbacbdff1a64aa066b3c5d7629714c2d1a7d41e8512",
+   "duration_ms": 5360,
+   "audio_sha256": "d8848989432ea4f3bdcb9590c212dff0618cff1c73e352bfb56d18169523c5f1",
    "voice_fingerprint": "008b12e1c85864c4"
   },
   "d1ccb268ad935528557760039ac2b696c01a45589f98d3a777f35d6d13b5e204": {
@@ -345,6 +553,14 @@
    "audio_sha256": "e1b941fa20869567c946d3184f5925a959fa99554cd73a0f64fab08b4268d463",
    "voice_fingerprint": "008b12e1c85864c4"
   },
+  "eccb2c097d06fcc8284b8bbfc99f69f45b166e49e74f1ac5b61877661ae249f2": {
+   "id": "localisation_ddx.lq_bouts.check",
+   "bytes": 196113,
+   "video_sha256": "5c05aa2e0058c3ebb676a2c626c5d991ce3c6674adcd46f7f926642ff7df8d32",
+   "duration_ms": 4160,
+   "audio_sha256": "b3b1e3bc1ac069ee73c96cf59e17204fef04c4bec4aca5f18df2b36d595af2f7",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
   "eea6a065fe101549d8174f42e72fa8aa1f341eadb040e55dc5362421ae9c79ff": {
    "id": "common.severity",
    "bytes": 397099,
@@ -391,6 +607,14 @@
    "video_sha256": "8ae37547af85fc54f4f4d409958884aa8590cea2dbfd27bd1cc1f10d72ead6c9",
    "duration_ms": 1520,
    "audio_sha256": "3c2491a130df49464f7fca7e002289dd6fddff5ebd18a4c8a282a1ca9ef677f8",
+   "voice_fingerprint": "008b12e1c85864c4"
+  },
+  "ffd990cebe709ac8a2f6121ca98051c76ab3fcc1c52a4a9650fd8a357883eda5": {
+   "id": "localisation.face",
+   "bytes": 111359,
+   "video_sha256": "8842b6eed92b4940c455b44a692616e9b4e0f82882a2a3ae375c20cd02304437",
+   "duration_ms": 2000,
+   "audio_sha256": "778f24f01b6df0e4b5cdc14d26d639c113d3aab64345e072e5f4118c496ab68a",
    "voice_fingerprint": "008b12e1c85864c4"
   }
  }

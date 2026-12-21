@@ -30,7 +30,7 @@ export interface Copy {
 export type Via = "typed" | "voice" | "mixed" | "chip";
 
 export type Msg =
-  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela" }
+  | { id: number; from: "assistant"; text: string; sub?: string | null; help?: string | null; why?: string | null; clip?: string | null; question?: boolean; silent?: boolean; by?: "vela"; notes?: boolean }
   | { id: number; from: "patient"; text: string; via: Via; noted?: string | null; card?: FactCard; reply?: boolean };
 
 /**
@@ -265,6 +265,14 @@ function say(st: ChatState, ...items: (string | Partial<Extract<Msg, { from: "as
     out.push(m);
   }
   return { ...s, queue: [...s.queue, ...out] };
+}
+
+/** The place question's lines: Viva's clips where the api sent them, else Vela live (decision 103). */
+export function localiseLines(lz: Localise): (Partial<Extract<Msg, { from: "assistant" }>> & { text: string })[] {
+  const viva = lz.speaker === "viva" && !!lz.clip_url;
+  if (!viva) return [{ text: lz.text, by: "vela", ...(lz.help ? { sub: lz.help } : {}) }];
+  const help = !lz.help ? [] : lz.help_speaker === "viva" && lz.help_clip_url ? [{ text: lz.help, clip: lz.help_clip_url, notes: true }] : [{ text: lz.help, by: "vela" as const }];
+  return [{ text: lz.text, clip: lz.clip_url, notes: true }, ...help];
 }
 
 function questionAsk(q: Question, plain = false): Ask {
@@ -543,11 +551,11 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     case "red_core": {
       if (state.localise && state.screen === "question") {
         // RB-58/59/60: the place of the pain (or a question it opened) before the next question. Its words are
-        // the signed server texts; no cached clip yet, so the off-screen voice says them (decision 103).
+        // the signed server texts. Decision 103: with Viva's rendered clip she says it (her lip-sync video, else
+        // her note pose); without one the off-screen voice says it live. The same for the help line.
         const lz = state.localise;
         if (prev && prev !== "question") s = say(s, p.transition_questions);
-        const line = { text: lz.text, by: "vela" as const, ...(lz.help ? { sub: lz.help } : {}) };
-        return { ...say(s, line), ask: { kind: "place", place: lz, picked: [...lz.preset] } };
+        return { ...say(s, ...localiseLines(lz)), ask: { kind: "place", place: lz, picked: [...lz.preset] } };
       }
       const q = state.question;
       if (!q) return s;
