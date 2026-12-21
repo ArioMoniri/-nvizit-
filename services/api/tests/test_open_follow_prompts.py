@@ -134,3 +134,32 @@ async def test_a_pod_session_with_the_shipped_prompts_ends_in_a_complete_record(
     row = await pod.row(one.person.tc)
     assert (row["status"], row["department_code"]) == ("filled", "dahiliye")
     assert "Halsizlik" in json.dumps(json.loads(row["content_json"]), ensure_ascii=False)
+
+
+async def test_prompt_two_never_opens_before_the_told_movement_check_sim_r26_n1(
+    shipped_app, staff_headers, inference
+):
+    """Sim review r26 N1 (P8, rules-only reading): "bebek kıpırdamıyo" at 34 weeks is pre-alerted at the
+    story turn; prompt 2 never opens the story before the movement check, and RED comes first."""
+    async with client_for(shipped_app) as client:
+        sid = await at_narrative(client, staff_headers, dept="kadin_dogum")
+        inference.extract_facts = []
+        text = "hamileyim 34 haftalık. sabahtan beri bebek kıpırdamıyo çok korkuyorum"
+        state = (await say(client, sid, text=text)).json()
+        assert (state["narrative"].get("follow_prompt") or {}).get("n") != 2
+        assert state["screen"] == "question"  # the story closed on the red flag and stays closed
+        replies = {"pregnancy": "evet 34 haftalık", "preg_reduced_movements": "azalmak değil hiç kıpırdamıyo"}
+        asked: list[str] = []
+        while state["screen"] == "question":
+            assert len(asked) < 10, asked
+            item = state["question"]["item_id"]
+            asked.append(item)
+            body = {"item_id": item, "value": "yes", "mode": "typed", "client_ts": f"t{len(asked)}"}
+            body["text"] = replies.get(item, "evet")
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        assert "preg_reduced_movements" in asked and state["screen"] in {"red_core", "red"}, (
+            asked,
+            state["screen"],
+        )
