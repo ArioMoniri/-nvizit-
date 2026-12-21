@@ -24,8 +24,8 @@ overlay_version: 1
 language: tr
 ddx: {enabled: true}
 approved: true
-signoff: {role: clinician, at: "2026-12-21", decision: 123}
-approved_sha256: PENDING
+signoff: {role: clinician, at: "2026-12-21", decision: 125}
+approved_sha256: ea27119f4227fdbe11508b97507483c2cc654d3f9c38f727924e6efd5c566bfd
 max_new_questions: 4
 stop_margin: 0.5
 stop_min_answers: 3

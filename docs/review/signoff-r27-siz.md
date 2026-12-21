@@ -1,5 +1,7 @@
 # Sign-off r27: formal "siz" in the localisation and opening lines (owner decision 125)
 
+**Signed by the clinical owner (clinician role) on 2026-12-21, decision 125.**
+
 Status: **awaiting the clinician's signature.** The three changed overlays keep `approved: true` and their old `signoff`, but `approved_sha256` is the literal `PENDING`, so the booth does not use them (each `active_*()` needs the hash to match) until they are signed. To sign: set each file's `approved_sha256` to the hash `approved_sha256(doc)` prints, and record decision 125 in `signoff`.
 
 Why: the owner's rule is that every question addresses the patient as "siz"; only a child answering in pediatri is addressed as "sen". The old place questions used the bare genitive ("karnın"), which reads as "sen".

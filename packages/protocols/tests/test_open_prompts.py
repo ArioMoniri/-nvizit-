@@ -173,7 +173,8 @@ def test_a_malformed_file_stops_the_registry(tmp_path: Path):
 
 
 def test_the_sign_off_date_is_a_date():
-    assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+    # Re-signed in the "siz" revision (decision 125); first signed 2026-12-20 as decision 99.
+    assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=125)
 
 
 # ------------------------------------------------------------------------- RB-22 follow prompts

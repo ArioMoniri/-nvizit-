@@ -209,6 +209,6 @@ departments:
     - fever_present
 signoff:
   role: clinician
-  at: '2026-12-20'
-  decision: 99
-approved_sha256: PENDING
+  at: '2026-12-21'
+  decision: 125
+approved_sha256: af81ec82634cb2a89483322493f50dec84e57cfda407d03093fb241a01fa9616
