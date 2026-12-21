@@ -289,7 +289,8 @@ def test_the_page_refuses_a_content_built_with_another_map() -> None:
 def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turkish() -> None:
     out = run()
     plain = Page(previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA))
-    assert plain.footer == f"Yazılma zamanı: {WRITTEN.isoformat()}"
+    # Türkiye time (UTC+3), as the doctor reads it; the exact timestamp is in the JSON
+    assert plain.footer == "Yazılma zamanı: 19.12.2026 12:41"
     assert plain.order[-1] == "footer"
     content = previsit.content(
         out.build,

@@ -26,6 +26,7 @@ accent and red). Red or not red is the only mark: there is no colour code and no
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
@@ -50,31 +51,58 @@ HEADER = ("name", "age", "sex", "appointment_time")
 RED_SHOWN = 4
 IMPORTANT_SHOWN = 3
 QUESTIONS_SHOWN = 3
+_TR = timezone(timedelta(hours=3))
 _LANGUAGES = {"en": "İngilizce", "ar": "Arapça", "ru": "Rusça"}
-#: The booth's stage tokens (apps/patient-web/src/app/stage.css): one ink at three strengths, one
-#: accent, the "no"/red tone, hairlines; sized for a hover window.
+#: The booth's stage tokens (apps/patient-web/src/app/stage.css: one ink at three strengths, one accent,
+#: the "no"/red tone, hairlines), set for a hover window: a 14 px base, values stronger than their
+#: labels, one tinted tag per kind of important item, the patient's questions as speech bubbles.
 _CSS = (
-    ":root{--card:#fff;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.8);--ink-3:rgba(29,29,31,.66);"
-    "--accent:#1a66e0;--red:#c22a4a;--red-bg:#fce4e6;--line:rgba(60,60,67,.14)}"
+    ":root{--card:#fff;--soft:#f5f6f8;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.82);--ink-3:rgba(29,29,31,.62);"
+    "--accent:#1a66e0;--accent-bg:#eef4fe;--red:#c22a4a;--red-bg:#fdecef;--line:rgba(60,60,67,.12);"
+    "--amber:#9a5b00;--amber-bg:#fff3df;--violet:#5b45c7;--violet-bg:#f1eefe;--pink:#b0306d;"
+    "--pink-bg:#fdeef5;--green:#25744a;--green-bg:#e9f6ef}"
     "*{box-sizing:border-box}"
-    "body{margin:0;padding:12px 14px;max-width:420px;background:var(--card);color:var(--ink);"
-    'font:13px/1.38 Inter,"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;'
-    "-webkit-font-smoothing:antialiased}"
-    "p,ul,dl,dd,h2{margin:0}ul{padding:0;list-style:none}"
-    ".red{background:var(--red-bg);border:1.5px solid var(--red);border-radius:12px;padding:7px 10px;"
-    "margin-bottom:8px}.red h2{color:var(--red);font-size:12px;font-weight:700;letter-spacing:.06em}"
-    ".red li{font-weight:600}"
-    "header{font-weight:600;padding-bottom:6px;border-bottom:1px solid var(--line)}"
-    "header .sep{color:var(--ink-3);font-weight:400}"
-    "section{padding:6px 0;border-bottom:1px solid var(--line)}"
-    "h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3);"
-    "margin-bottom:2px}"
-    ".imp div{display:flex;gap:8px;padding:2px 0}.imp dt{flex:0 0 6rem;color:var(--ink-3)}"
-    ".imp dd{flex:1;min-width:0}.imp .k-red_flag dt,.imp .k-red_flag strong{color:var(--red)}"
-    "strong{font-weight:600}.q{border-left:3px solid var(--accent);padding-left:8px}"
-    ".q li{white-space:pre-line;padding:1px 0}.more{color:var(--ink-3);font-size:12px}"
-    "footer{padding-top:5px;font-size:11px;color:var(--ink-3)}"
-    "@media print{body{max-width:none;padding:0}}"
+    "body{margin:0;padding:14px;max-width:420px;background:var(--card);color:var(--ink);"
+    'font:14px/1.45 Inter,"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;'
+    "-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}"
+    "p,ul,dl,dd,h2{margin:0}ul{padding:0;list-style:none}main{display:grid;gap:12px}"
+    "h2{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);"
+    "margin-bottom:6px}"
+    ".red{display:grid;grid-template-columns:28px 1fr;gap:0 10px;align-items:start;background:var(--red-bg);"
+    "border:1px solid rgba(194,42,74,.35);border-radius:14px;padding:10px 12px;margin-bottom:12px}"
+    '.red::before{content:"!";grid-row:span 2;width:28px;height:28px;border-radius:50%;background:var(--red);'
+    "color:#fff;font-weight:800;font-size:16px;line-height:28px;text-align:center}"
+    ".red h2{color:var(--red);margin:3px 0 2px}.red li{font-weight:650;color:#7d1530;font-size:15px}"
+    "header{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}"
+    ".name{font-size:17px;font-weight:700;letter-spacing:-.01em;margin-bottom:6px}"
+    ".chips{display:flex;flex-wrap:wrap;gap:6px}"
+    ".chip{background:var(--soft);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--ink-2);"
+    "font-weight:550}.chip.time{background:var(--accent-bg);color:var(--accent)}"
+    ".q{background:var(--accent-bg);border-radius:14px;padding:10px 12px}.q h2{color:var(--accent)}"
+    ".q ul{display:grid;gap:6px}"
+    ".q li{white-space:pre-line;background:#fff;border-radius:4px 12px 12px 12px;padding:7px 10px;"
+    "box-shadow:0 1px 2px rgba(26,102,224,.12)}"
+    ".imp dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 10px;align-items:start}"
+    ".imp div{display:contents}"
+    ".imp dt{justify-self:start;white-space:nowrap;font-size:12px;font-weight:650;border-radius:8px;"
+    "padding:2px 8px;"
+    "background:var(--soft);color:var(--ink-2)}"
+    ".imp dd{display:grid;gap:2px;min-width:0;padding-top:1px}"
+    ".imp p{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}"
+    ".imp strong{font-size:13px;font-weight:500;color:var(--ink-3)}"
+    ".imp p span{font-weight:600;color:var(--ink);overflow-wrap:anywhere}"
+    ".k-red_flag dt{background:var(--red-bg);color:var(--red)}.k-red_flag p span{color:var(--red)}"
+    ".k-blood_thinner dt{background:var(--amber-bg);color:var(--amber)}"
+    ".k-allergy dt{background:var(--amber-bg);color:var(--amber)}"
+    ".k-medicine dt{background:var(--violet-bg);color:var(--violet)}"
+    ".k-pregnancy dt{background:var(--pink-bg);color:var(--pink)}"
+    ".k-child_reported dt{background:var(--green-bg);color:var(--green)}"
+    ".more{color:var(--ink-3);font-size:12.5px;font-weight:500}"
+    ".q .more{background:none;box-shadow:none;padding:0 4px}"
+    "footer{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;"
+    "color:var(--ink-3)}"
+    "@media print{body{max-width:none;padding:0}.red::before{border:1px solid var(--red);color:var(--red);"
+    "background:none}}"
 )
 #: The important items' kinds (``previsit.IMPORTANT_KINDS``) as the doctor reads them, in that order.
 _IMPORTANT = {
@@ -118,10 +146,10 @@ def _identity(header: Mapping[str, str]) -> str:
     def value(key: str) -> str:
         return f'<span data-header="{key}">{_e(header.get(key) or "—")}</span>'
 
-    sep = '<span class="sep"> · </span>'
     return (
-        f"<header>{value('name')}{sep}{value('age')} yaş{sep}{value('sex')}{sep}"
-        f"Randevu {value('appointment_time')}</header>"
+        f'<header><div class="name">{value("name")}</div><div class="chips">'
+        f'<span class="chip">{value("age")} yaş</span><span class="chip">{value("sex")}</span>'
+        f'<span class="chip time">Randevu {value("appointment_time")}</span></div></header>'
     )
 
 
@@ -134,7 +162,7 @@ def _important(extras: Mapping[str, Any]) -> str:
         if not found:
             continue
         lines = "".join(
-            f'<p data-item="{_e(e.get("item_id"))}"><strong>{_e(e.get("label_tr"))}</strong>: '
+            f'<p data-item="{_e(e.get("item_id"))}"><strong>{_e(e.get("label_tr"))}</strong>'
             f'<span dir="auto">{_e(e.get("value_tr"))}</span></p>'
             for e in found[:IMPORTANT_SHOWN]
         )
@@ -162,8 +190,21 @@ def _patient_questions(extras: Mapping[str, Any]) -> str:
     )
 
 
+def _when(written_at: Any) -> str:
+    """The time the row was written, as the doctor reads it: Türkiye time (UTC+3, no daylight saving).
+    The exact timestamp stays in ``_onvizit.written_at``."""
+    raw = str(written_at or "")
+    try:
+        at = datetime.fromisoformat(raw)
+    except ValueError:
+        return _e(raw)
+    if at.tzinfo is not None:
+        at = at.astimezone(_TR)
+    return f"{at:%d.%m.%Y %H:%M}"
+
+
 def _footer(extras: Mapping[str, Any]) -> str:
-    text = f"Yazılma zamanı: {_e(extras.get('written_at', ''))}"
+    text = f"Yazılma zamanı: {_when(extras.get('written_at'))}"
     language = _LANGUAGES.get(str(extras.get("language")))
     if language:
         text += (
