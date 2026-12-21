@@ -16,8 +16,19 @@ The server itself needs no GitHub access: on a computer that has it (signed in w
 downloads both, checks them and copies them (RB-56):
 
 ```sh
-scripts/ops/move-kit.sh --to <operator>@<server>    # newest main build + media pack -> <server>:/var/tmp
-scripts/ops/move-kit.sh --release v<v> --out kit     # a release instead; only download and check
+scripts/ops/move-kit.sh --bundle --to <operator>@<server>   # ONE file: onvizit-kit-<v>.tar -> <server>:/var/tmp
+scripts/ops/move-kit.sh --to <operator>@<server>            # the four files instead
+scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only download, check and pack
+```
+
+On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
+with no outside network):
+
+```sh
+cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar -xf onvizit-kit-<v>.tar
+cd onvizit-kit-<v> && sudo sh install.sh               # checks every file, bundled PostgreSQL, voices, videos
+sudo onvizitctl admin create-first --username <alias>  # first admin: prints a one-time password
+# later kits: sudo sh install.sh --upgrade
 ```
 
 Or by hand, on a computer that can reach the server (`<server>` is its address, `<v>` the version):
@@ -404,6 +415,22 @@ done; use one identity per department, three for go-live), and the admin panel's
 (form JSON against its field map, page, red, story, ICD block, revision history). The file stays outside the
 bundle: `{"kardiyoloji": {"tc": "<11 digits>"}, ...}`, people the appointment service (or its stand-in while
 commissioning) has an appointment for today. Numbers are never printed. Exit 0 only when every row passes.
+
+## Hardening drills
+
+Run on the server before go-live, while the pod is in the *commissioning* phase (each drill refuses a pod in
+production unless `--force`). Each runbook has the recorded run, its numbers and the exact commands:
+
+| Drill | Command | Runbook |
+| --- | --- | --- |
+| Load: N virtual kiosks of synthetic visits | `scripts/ops/load_test.py` | [docs/runbooks/load-test.md](../runbooks/load-test.md) |
+| Chaos: model lane and speech-to-text unreachable | `scripts/ops/chaos_drill.py` | [docs/runbooks/chaos-drill.md](../runbooks/chaos-drill.md) |
+| Restore: backup, canary rows, restore, checks | `onvizitctl db drill --yes` | [docs/runbooks/restore-drill.md](../runbooks/restore-drill.md) |
+| Alerting without Prometheus: error and latency burn over 1 h and 6 h | `onvizitctl slo` | [docs/runbooks/slo-burn.md](../runbooks/slo-burn.md) |
+
+The two scripts are not in the bundle: copy `scripts/ops/podclient.py`, `load_test.py` and `chaos_drill.py`
+to the server with the bundle and run them with the bundle's Python (`/opt/onvizit/current/venv/bin/python`).
+`onvizitctl slo` is also the admin panel's *Bağlantılar › Hizmet hedefleri* card.
 
 ## Troubleshooting
 

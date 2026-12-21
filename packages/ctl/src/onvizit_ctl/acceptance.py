@@ -99,7 +99,7 @@ def _code(body: Any) -> str:
     return str(error.get("code")) if isinstance(error, dict) else "no_body"
 
 
-def _answer(question: dict[str, Any], skip: bool) -> dict[str, Any]:
+def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     """A fixed, plain answer that fits the question's kind."""
     body: dict[str, Any] = {"item_id": question["item_id"], "mode": "typed", "skipped": False}
     body["client_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
@@ -167,7 +167,7 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
             status, state = booth.call("POST", f"{s}/confirmations", {"decisions": decisions})
         elif screen in ("question", "red_core") and isinstance(state.get("question"), dict):
             q = state["question"]
-            status, after = booth.call("POST", f"{s}/answers", _answer(q, q["item_id"] in refused))
+            status, after = booth.call("POST", f"{s}/answers", answer_for(q, q["item_id"] in refused))
             if status == 422 and q["item_id"] not in refused:
                 refused.add(q["item_id"])
                 status, after = 200, state
