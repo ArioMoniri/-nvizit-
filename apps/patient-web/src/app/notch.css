@@ -193,13 +193,3 @@
   font-weight: 600;
 }
 
-/* an acknowledgement line the notch already shows: spoken and announced, not printed twice */
-.stg .sg-line[data-ack] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  opacity: 0;
-}

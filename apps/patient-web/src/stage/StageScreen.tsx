@@ -904,9 +904,6 @@ export default function StageScreen({
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
-  // A brief acknowledgement ("Anladım.", "Teşekkürler.") says what the notch already shows: it is still
-  // spoken (and read to a screen reader) but not printed a second time on the screen.
-  const ackLine = !!line && !line.question && (t.booth2.guide.acks as readonly string[]).includes(line.text.trim());
   // Lead-in lines of the same turn stay above the question (her explanation, said first).
   const lead = useMemo(() => {
     if (!shown?.line.question) return [];
@@ -982,7 +979,7 @@ export default function StageScreen({
                     {l.text}
                   </p>
                 )) : null}
-                <h1 className="sg-line" data-line={shown?.role} data-ack={ackLine || undefined}>
+                <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
               </div>
