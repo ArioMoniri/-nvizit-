@@ -28,6 +28,7 @@ import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate,
 import { Mascot } from "./Mascot";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { NoteNotch } from "./Notch";
+import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
@@ -970,14 +971,7 @@ export default function StageScreen({
             ) : line ? (
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
-                  <p className="sg-who" data-colleague data-speaker={shownBy === "vela" ? "vela" : "vida"}>
-                    <span className={phase === "colleague" ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
-                      {[0, 1, 2, 3, 4].map((n) => (
-                        <i key={n} style={{ "--i": n } as React.CSSProperties} />
-                      ))}
-                    </span>
-                    <span>{offName}</span>
-                  </p>
+                  <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague"} level={speech.level} />
                 ) : null}
                 {!byCol ? lead.map((l) => (
                   <p className="sg-pre" key={l.id}>

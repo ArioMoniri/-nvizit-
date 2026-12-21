@@ -16,6 +16,7 @@ import "./stage.css";
 import "./arabic.css";
 import "./clay.css";
 import "./notch.css";
+import "./voice.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

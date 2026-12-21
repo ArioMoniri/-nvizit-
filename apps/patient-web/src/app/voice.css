@@ -1,0 +1,134 @@
+/*
+ * RB-55: the speaker card of a voice that is not Viva's (stage/Voice.tsx). Vida: a teal card with her
+ * tablet; Vela, the off-screen voice: a violet card with sound rings, no face. The meter's bars follow the
+ * playing audio (--h per bar, set each frame) or, where it cannot be analysed, the generic wave of
+ * stage.css. Colours keep AA contrast for the name (ink on the light tint) and the card stays one line.
+ */
+.stg .sg-who.sg-voice {
+  --vc: #0b6b61;
+  --vt: #e2f3f0;
+  --vr: rgba(11, 107, 97, 0.22);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding-block: 0.3rem;
+  padding-inline: 0.3rem 0.95rem;
+  margin-bottom: 0.7rem;
+  border-radius: 999px;
+  background: var(--vt);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--vr),
+    0 0.35rem 1rem -0.55rem var(--vr);
+  font-weight: 650;
+  font-size: var(--t-b);
+  line-height: 1.15;
+}
+.stg .sg-who.sg-voice[data-speaker="vela"] {
+  --vc: #5236c4;
+  --vt: #eeeafc;
+  --vr: rgba(82, 54, 196, 0.22);
+}
+.sg-voice .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sg-voice .av {
+  flex: none;
+  position: relative;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--vc);
+  box-shadow: 0 0 0 calc(var(--lv, 0) * 0.45rem) var(--vr);
+}
+/* Vida's tablet: a rounded slate with a lit screen, tilted a little as if held */
+.sg-voice .tab {
+  width: 0.95rem;
+  height: 1.25rem;
+  border-radius: 0.2rem;
+  border: 0.13rem solid #fff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
+  transform: rotate(-8deg);
+}
+.stg[dir="rtl"] .sg-voice .tab {
+  transform: rotate(8deg);
+}
+/* Vela: a voice with no face, sound rings around a dot */
+.sg-voice .rings {
+  position: relative;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.sg-voice .rings i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 0.12rem solid rgba(255, 255, 255, 0.9);
+}
+.sg-voice .rings i:nth-child(1) {
+  inset: 0.48rem;
+  background: #fff;
+  border: 0;
+}
+.sg-voice .rings i:nth-child(2) {
+  inset: 0.22rem;
+  opacity: 0.8;
+}
+.sg-voice .rings i:nth-child(3) {
+  opacity: 0.45;
+}
+/* the meter: seven rounded bars in the speaker's colour */
+.stg .sg-voice .sg-wave {
+  gap: 0.18rem;
+  height: 1.6rem;
+  margin-inline-start: 0.1rem;
+}
+.stg .sg-voice .sg-wave i {
+  width: 0.22rem;
+  height: calc(0.3rem + var(--h, 0) * 1.3rem);
+  background: var(--vc);
+  opacity: 0.55;
+  transition: opacity 200ms linear;
+}
+.stg .sg-voice[data-live] .sg-wave i {
+  opacity: 1;
+}
+/* the measured meter replaces the generic wave */
+.stg .sg-voice[data-meter="live"] .sg-wave i {
+  animation: none;
+  transition: height 70ms linear;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stg .sg-voice[data-live] .rings i:nth-child(3) {
+    animation: sg-voice-ring 1.6s ease-out infinite;
+  }
+}
+@keyframes sg-voice-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+/* reduced motion: the bars stand at the level (no wave), the card says who speaks */
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-voice .sg-wave i {
+    transition: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .stg .sg-who.sg-voice {
+    background: #fff;
+    box-shadow: inset 0 0 0 0.12rem var(--vc);
+  }
+}
