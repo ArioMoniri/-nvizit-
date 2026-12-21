@@ -201,3 +201,5 @@
 120. (owner, 2026-12-21, clinician role) Signed the N12 severity read-back line word for word (docs/review/signoff-r27-n12.md, Turkish with en/ar/ru): after a told verbal severity the 0–10 question confirms the told word and asks for the number. Switched on.
 
 121. (owner, 2026-12-21) Signed the booth's line-report texts (RB-57) in tr/en/ar/ru; the report control is on.
+
+126. (owner, 2026-12-21) Signed the doctor-card mark "Tamamlanmadı" for a pre-visit saved before its end (RB-63), and partial saves are on at install: `previsit.save_incomplete` defaults on.
