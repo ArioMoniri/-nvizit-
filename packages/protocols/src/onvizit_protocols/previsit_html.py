@@ -97,7 +97,11 @@ _CSS = (
     ".more{color:var(--ink-3);font-size:12.5px;font-weight:500}"
     ".q .more{background:none;box-shadow:none;padding:0 4px}"
     ".q li span{display:block}.q .orig{margin-top:3px;font-size:12.5px;color:var(--ink-3)}"
-    ".q .mt{margin-top:3px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--accent)}"
+    ".q .mt{justify-self:start;display:inline-block;margin-top:5px;font-size:11px;font-weight:600;"
+    "color:var(--ink-3);background:var(--soft);border-radius:999px;padding:1px 8px}"
+    "h2 .n{display:inline-block;margin-left:6px;min-width:18px;padding:0 6px;border-radius:999px;"
+    "background:rgba(29,29,31,.08);color:var(--ink-2);font-size:11px;line-height:17px;text-align:center;"
+    "letter-spacing:0}.q h2 .n{background:#fff;color:var(--accent)}"
     "footer{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;"
     "color:var(--ink-3)}"
     "@media print{body{max-width:none;padding:0}.red::before{border:1px solid var(--red);color:var(--red);"
@@ -120,6 +124,11 @@ def _e(value: Any) -> str:
 
 def _more(left: int, tag: str) -> str:
     return f'<{tag} class="more" data-more="{left}">+{left} daha</{tag}>' if left > 0 else ""
+
+
+def _count(n: int) -> str:
+    """How many a section holds, beside its title (the card shows the first few)."""
+    return f'<span class="n">{n}</span>' if n > 1 else ""
 
 
 def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
@@ -160,7 +169,11 @@ def _important(extras: Mapping[str, Any]) -> str:
         )
     if not rows:
         return ""
-    return f'<section class="imp" data-block="important"><h2>Önemli</h2><dl>{"".join(rows)}</dl></section>'
+    shown = sum(e.get("kind") in _IMPORTANT for e in entries)
+    return (
+        f'<section class="imp" data-block="important"><h2>Önemli{_count(shown)}</h2>'
+        f"<dl>{''.join(rows)}</dl></section>"
+    )
 
 
 def _question(q: Mapping[str, Any], foreign: bool) -> str:
@@ -189,7 +202,8 @@ def _patient_questions(extras: Mapping[str, Any]) -> str:
     foreign = str(extras.get("language")) in _LANGUAGES
     items = "".join(_question(q, foreign) for q in found[:QUESTIONS_SHOWN])
     return (
-        '<section class="q" data-block="patient_questions"><h2>Hastanın doktora soruları</h2>'
+        '<section class="q" data-block="patient_questions">'
+        f"<h2>Hastanın doktora soruları{_count(len(found))}</h2>"
         f"<ul>{items}{_more(len(found) - QUESTIONS_SHOWN, 'li')}</ul></section>"
     )
 
@@ -213,7 +227,7 @@ def _footer(extras: Mapping[str, Any]) -> str:
     if language:
         text += (
             f'<span data-language="{_e(extras["language"])}">. Görüşme dili: {language}.'
-            " Hastanın kendi sözleri çevrilmeden yazılmıştır.</span>"
+            " Önemli bölümündeki hasta yanıtları çevrilmeden yazılmıştır.</span>"
         )
     return f"<footer>{text}</footer>"
 
