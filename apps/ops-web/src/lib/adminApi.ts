@@ -289,6 +289,34 @@ export type PrevisitStatus = "empty" | "in_progress" | "filled";
 export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
 export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
 /** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
+/** RB-50: one conversation trace of `GET /traces` (random id and day only, never a visit) and its counts. */
+export type TraceSummary = {
+  trace_id: string;
+  started_on: string;
+  department: string | null;
+  language: string;
+  red: boolean;
+  closed: boolean;
+  open: boolean;
+  end_reason: string | null;
+  questions: number;
+  replies: number;
+  unread: number;
+  reasks: number;
+  premise_denials: number;
+  side_questions: number;
+  model_calls: number;
+  model_errors: number;
+};
+/** The list's filters (the page address); a flag keeps the traces whose count is above zero. */
+export type TraceFilters = Partial<Record<"from" | "to" | "department" | "red" | "unread" | "reasks" | "premise_denials" | "model_errors", string>>;
+export type TraceList = { items: TraceSummary[]; total: number; offset: number; limit: number; enabled: boolean; retention_days: number | null; departments: string[] };
+export type TraceTop = Array<{ item_id: string; n: number }>;
+export type TraceStats = { traces: number; red: number; counts: Record<string, number>; most_unread: TraceTop; most_reasked: TraceTop; most_premise_denied: TraceTop };
+/** One event: de-identified text only; `t_ms` counts from the trace's start. */
+export type TraceEvent = { seq: number; kind: string; t_ms: number; item_id: string | null; wording_id: string | null; speaker: "viva" | "vida" | "vela" | null; data: Record<string, unknown> };
+export type TraceDetail = TraceSummary & { events: TraceEvent[] };
+
 /** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
 export type TestPatient = {
   id: string;
@@ -437,6 +465,21 @@ export const adminApi = {
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
     /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
     download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
+  },
+
+  /** RB-50: anonymised conversation traces (`platform_operator` only); opening one and exporting are audited. */
+  traces: {
+    list: (filters: TraceFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<TraceList>("GET", `/traces${q ? `?${q}` : ""}`, { signal });
+    },
+    summary: (filters: TraceFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+      return adminRequest<TraceStats>("GET", `/traces/summary${q ? `?${q}` : ""}`, { signal });
+    },
+    open: (traceId: string, signal?: AbortSignal) => adminRequest<TraceDetail>("GET", `/traces/${id(traceId)}`, { signal }),
+    /** The filtered traces as JSON Lines, one trace with its events per line. */
+    export: (filters: TraceFilters) => adminBlob("/traces/export", undefined, filters),
   },
 
   /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */
