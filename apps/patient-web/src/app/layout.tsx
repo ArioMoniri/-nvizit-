@@ -12,6 +12,11 @@ import "./chat-glass.css";
 import "./collected.css";
 import "./child.css";
 import "./stage.css";
+// RB-51..55: the booth polish layers, after the stage they refine (own files, so the stage layout merges cleanly).
+import "./arabic.css";
+import "./clay.css";
+import "./notch.css";
+import "./voice.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

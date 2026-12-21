@@ -8,6 +8,8 @@
     onvizitctl migrate                   apply the database migrations
     onvizitctl db backup [--to FILE]     pg_dump of the pod's database (default: var/backups, owner-only)
     onvizitctl db restore FILE --yes     pg_restore of such a dump, with the services stopped
+    onvizitctl db drill --yes            the restore drill on a test pod: canary rows, backup, restore,
+                                         checks; a pass/fail table (refused in production without --force)
     onvizitctl db init-local | start-local | stop-local
                                          the bundled PostgreSQL (install.sh --local-db uses these)
     onvizitctl run                       start everything and keep it running (no service manager needed)
@@ -17,6 +19,8 @@
     onvizitctl systemd render --out DIR  unit files, where the operator has systemd
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
+    onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
+                                         (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
@@ -52,6 +56,7 @@ from onvizit_ctl import (
     acceptance,
     access,
     config,
+    drill,
     health,
     keys,
     lane_eval,
@@ -235,6 +240,8 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
         dest = args.to or localdb.backup_path(cfg)
         _say(f"backup: {localdb.backup(cfg, dest)}")
         return 0
+    if action == "drill":
+        return _restore_drill(cfg, args)
     if args.file is None:
         raise ConfigError("db restore needs the dump file")
     if not args.yes:
@@ -242,6 +249,85 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
     localdb.restore(cfg, args.file)
     _say("restored; start the services again (onvizitctl boot, or systemctl start onvizit.target)")
     return 0
+
+
+def _wait(check: Any, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if check():
+            return True
+        time.sleep(1.0)
+    return bool(check())
+
+
+def _restore_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: backup, restore and checks with canary rows (:mod:`onvizit_ctl.drill`)."""
+    if not args.yes:
+        raise ConfigError("db drill stops the services and restores a backup it takes: give --yes")
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "db drill: refused in the production phase (rows written meanwhile are lost); --force"
+        )
+    driver = health._load_driver()  # noqa: SLF001 - the same optional driver as the health check
+    if driver is None:
+        raise ConfigError("db drill needs asyncpg (the api's environment has it)")
+    secrets = config.read_secrets(cfg)
+    password = secrets.get("ONVIZIT_DATABASE_PASSWORD") or None
+    ready_url = f"http://{cfg.api.host}:{cfg.api.port}/readyz"
+    if not health.probe_ready(ready_url):
+        raise ConfigError("db drill: the services must be running (onvizitctl boot)")
+    systemd_pod = _run_by_systemd(cfg)
+
+    def stop() -> bool:
+        if systemd_pod:
+            subprocess.call(systemd.stop_command(user_units=_user_units()))  # noqa: S603
+        else:
+            supervisor.request_stop(cfg.run_dir)
+        return _wait(
+            lambda: supervisor.supervisor_pid(cfg.run_dir) is None and not health.probe_ready(ready_url), 180
+        )
+
+    def boot() -> bool:
+        if systemd_pod:
+            subprocess.call([*systemd.stop_command(user_units=_user_units())[:-2], "start", systemd.TARGET])  # noqa: S603
+        elif cmd_boot(cfg, args) != 0:
+            return False
+        return _wait(lambda: health.probe_ready(ready_url), 300)
+
+    def chains_ok() -> tuple[bool, str]:
+        done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+            [sys.executable, "-m", "onvizit_api.cli"], env=_process_env(cfg, "api", secrets),
+            capture_output=True, text=True, check=False, timeout=3600,
+        )  # fmt: skip
+        try:
+            report = json.loads(done.stdout)
+        except ValueError:
+            return False, "verify_failed"
+        bad = sorted(name for name, part in report.items() if not part.get("ok"))
+        return (not bad and done.returncode == 0), (
+            "audit, medlog, events verify" if not bad else "broken: " + ",".join(bad)
+        )
+
+    db = drill.Db(lambda: driver.connect(dsn=cfg.dsn, password=password, timeout=10))
+    steps = drill.Steps(
+        backup=lambda dest: localdb.backup(cfg, dest),
+        stop=stop,
+        restore=lambda source: localdb.restore(cfg, source),
+        boot=boot,
+        chains_ok=chains_ok,
+        say=_say,
+    )
+    dump = args.to or localdb.backup_path(
+        cfg, "restore-drill-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    )
+    _say(f"restore drill ({cfg.phase}); the services stop for the restore")
+    return drill.main_output(drill.run(db, steps, dump, keep_dump=args.keep_dump))
+
+
+def cmd_slo(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: the lanes' service-level burn (``onvizit-admin slo``, the admin panel's Bağlantılar)."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "slo", "--min-calls", str(args.min_calls)]
+    return _api_tool(cfg, argv + (["--json"] if args.json else []))
 
 
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -616,10 +702,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     add("migrate", cmd_migrate, "apply the database migrations")
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
-    p.add_argument("action", choices=["backup", "restore", "init-local", "start-local", "stop-local"])
+    p.add_argument(
+        "action", choices=["backup", "restore", "drill", "init-local", "start-local", "stop-local"]
+    )
     p.add_argument("file", nargs="?", type=Path, help="restore: the dump file")
-    p.add_argument("--to", type=Path, help="backup: the file to write")
-    p.add_argument("--yes", action="store_true", help="restore: confirm that every table is replaced")
+    p.add_argument("--to", type=Path, help="backup, drill: the file to write")
+    p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
+    p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
+    p.add_argument("--keep-dump", action="store_true", help="drill: keep the drill's dump")
+    p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
 
     p = add("admin", cmd_admin, "local admin accounts")
     p.add_argument("action", choices=["create-first", "create", "reset"])

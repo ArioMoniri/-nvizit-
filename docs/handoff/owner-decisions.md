@@ -195,3 +195,4 @@
 116. (owner, 2026-12-21) The booth's buttons use the space better and never overlap the characters (RB-49, issue 231). This work stays off the earlier handoff session's branches.
 
 117. (owner, 2026-12-21, clinician role) Signed revision 25: the uncontrolled-colic rule (uroloji) also reads a 0–10 pain score of 8 or more; the urology decision table no longer covers the pain score by the severity, so it is asked after a told severity too (sim review r27, N11).
+120. (owner, 2026-12-21, clinician role) Signed the N12 severity read-back line word for word (docs/review/signoff-r27-n12.md, Turkish with en/ar/ru): after a told verbal severity the 0–10 question confirms the told word and asks for the number. Switched on.

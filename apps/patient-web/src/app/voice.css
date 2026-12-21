@@ -1,0 +1,200 @@
+/*
+ * RB-55: the speaker card of a voice that is not Viva's (stage/Voice.tsx). Vida: a teal card with her
+ * tablet; Vela, the off-screen voice: a violet card with a source and sound arcs, no face. The meter's bars follow the
+ * playing audio (--h per bar, set each frame) or, where it cannot be analysed, the generic wave of
+ * stage.css. Colours keep AA contrast for the name (ink on the light tint) and the card stays one line.
+ */
+.stg .sg-who.sg-voice {
+  --vc: #0b6b61;
+  --vt: #e2f3f0;
+  --vr: rgba(11, 107, 97, 0.22);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 100%;
+  min-height: 3rem;
+  padding-block: 0.3rem;
+  padding-inline: 0.3rem 0.95rem;
+  margin-bottom: 0.7rem;
+  border-radius: 999px;
+  background: var(--vt);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--vr),
+    0 0.35rem 1rem -0.55rem var(--vr);
+  font-weight: 650;
+  font-size: var(--t-b);
+  line-height: 1.15;
+}
+.stg .sg-who.sg-voice[data-speaker="vela"] {
+  --vc: #5236c4;
+  --vt: #eeeafc;
+  --vr: rgba(82, 54, 196, 0.22);
+}
+.sg-voice .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the speaker's mark: a small clay disc in her colour, lit from the top start corner */
+.sg-voice .av {
+  flex: none;
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 32% 26%, var(--vh) 0%, var(--vc) 62%, var(--vd) 100%);
+  box-shadow:
+    inset 0 0.12rem 0.1rem rgba(255, 255, 255, 0.35),
+    inset 0 -0.18rem 0.3rem rgba(0, 0, 0, 0.22),
+    0 0.2rem 0.45rem -0.1rem var(--vr),
+    0 0 0 calc(var(--lv, 0) * 0.4rem) var(--vr);
+}
+.stg .sg-who.sg-voice {
+  --vh: #2bb3a3;
+  --vd: #07514a;
+}
+.stg .sg-who.sg-voice[data-speaker="vela"] {
+  --vh: #8a72f0;
+  --vd: #3a2494;
+}
+/* Vida's tablet: a white slate with a pale screen of three note lines, tilted as if held, and its stylus */
+.sg-voice .tab {
+  position: relative;
+  width: 1.12rem;
+  height: 1.46rem;
+  padding: 0.24rem 0.17rem;
+  border-radius: 0.24rem;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 0.09rem #fff,
+    inset 0 0 0 0.6rem #dff3ef,
+    0 0.12rem 0.2rem rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 0.13rem;
+  transform: rotate(-9deg);
+}
+.sg-voice .tab i {
+  display: block;
+  height: 0.11rem;
+  border-radius: 1rem;
+  background: var(--vc);
+  opacity: 0.8;
+}
+.sg-voice .tab i:nth-child(1) {
+  width: 80%;
+}
+.sg-voice .tab i:nth-child(2) {
+  width: 60%;
+}
+.sg-voice .tab i:nth-child(3) {
+  width: 70%;
+}
+.sg-voice .tab .pen {
+  position: absolute;
+  inset-inline-end: -0.42rem;
+  bottom: -0.08rem;
+  width: 0.13rem;
+  height: 1rem;
+  border-radius: 0.1rem 0.1rem 0.2rem 0.2rem;
+  background: linear-gradient(#fff 0 78%, #c9ece6 78%);
+  box-shadow: 0 0.06rem 0.12rem rgba(0, 0, 0, 0.3);
+  transform: rotate(24deg);
+}
+.stg[dir="rtl"] .sg-voice .tab {
+  transform: rotate(9deg);
+}
+.stg[dir="rtl"] .sg-voice .tab .pen {
+  transform: rotate(-24deg);
+}
+/* Vela: a voice with no face: a source and two sound arcs (mirrored in Arabic) */
+.sg-voice .vox {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.sg-voice .vox i {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+}
+.sg-voice .vox i:nth-child(1) {
+  inset-inline-start: 0.1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  background: #fff;
+  box-shadow: 0 0.06rem 0.12rem rgba(0, 0, 0, 0.25);
+}
+.sg-voice .vox i:nth-child(2),
+.sg-voice .vox i:nth-child(3) {
+  border: 0.15rem solid transparent;
+  border-inline-end-color: #fff;
+}
+.sg-voice .vox i:nth-child(2) {
+  inset-inline-start: -0.12rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: -0.525rem;
+}
+.sg-voice .vox i:nth-child(3) {
+  inset-inline-start: -0.42rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: -0.875rem;
+  opacity: 0.6;
+}
+/* the meter: seven rounded bars in the speaker's colour */
+.stg .sg-voice .sg-wave {
+  gap: 0.18rem;
+  height: 1.6rem;
+  margin-inline-start: 0.1rem;
+}
+.stg .sg-voice .sg-wave i {
+  width: 0.22rem;
+  height: calc(0.3rem + var(--h, 0) * 1.3rem);
+  background: var(--vc);
+  opacity: 0.55;
+  transition: opacity 200ms linear;
+}
+.stg .sg-voice[data-live] .sg-wave i {
+  opacity: 1;
+}
+/* the measured meter replaces the generic wave */
+.stg .sg-voice[data-meter="live"] .sg-wave i {
+  animation: none;
+  transition: height 70ms linear;
+}
+/* while she speaks the outer arc breathes with the voice */
+.stg .sg-voice[data-live] .vox i:nth-child(3) {
+  opacity: calc(0.45 + var(--lv, 0) * 0.55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stg .sg-voice[data-live]:not([data-meter="live"]) .vox i:nth-child(3) {
+    animation: sg-voice-arc 1.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes sg-voice-arc {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* reduced motion: the bars stand at the level (no wave), the card says who speaks */
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-voice .sg-wave i {
+    transition: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .stg .sg-who.sg-voice {
+    background: #fff;
+    box-shadow: inset 0 0 0 0.12rem var(--vc);
+  }
+}

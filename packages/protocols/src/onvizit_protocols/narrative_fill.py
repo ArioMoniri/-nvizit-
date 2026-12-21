@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .answer_support import (
+    CONTRAST_WORDS,
     TR_AFFIRM_VERB,
     cue_affirmed_verb,
     cue_stands,
@@ -73,11 +74,13 @@ from .story_context import cue_context_ok, subject_said
 from .understand import (
     _NO_PHRASES,
     _NO_WORDS,
+    _YES_WORDS,
     KIN,
     Duration,
     _numbers,
     detect_intent,
     has_kin,
+    kin_at,
     onset_buckets,
     parse_duration,
     reported_speech,
@@ -399,11 +402,29 @@ _FINITE_THIRD = re.compile(r"^\w{2,}(?:[dt][iu]|[iu]?yor|[iu]?yo|m[iu]s)$")
 
 def _own_change(words: list[str]) -> bool:
     """Sim review r26 N4: a clause that tells a change in the patient's own body or life with a verb
-    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler."""
+    ("uykularım kaçtı"): a symptom clause even where no table has the word, never filler. Never a
+    relative's doing ("kızım getirdi beni", "annem getirdi": who came with the patient)."""
     return any(
-        _OWNED.match(w) and _FINITE_THIRD.match(nxt) and not _OWNED.match(nxt)
-        for w, nxt in zip(words, words[1:], strict=False)
+        _OWNED.match(w)
+        and w not in _VOCATIVES
+        and not kin_at(words, k)
+        and _FINITE_THIRD.match(nxt)
+        and not _OWNED.match(nxt)
+        for k, (w, nxt) in enumerate(zip(words, words[1:], strict=False))
     )
+
+
+def _filler_lead(words: list[str]) -> int:
+    """The number of words of a filler opening before a contrast word in the complaint's first clause
+    ("kızım getirdi beni ama 3 gündür başım ağrıyor": who brought the patient), 0 when there is none: the
+    opening is filler (``_filler_piece``) and what follows names a symptom."""
+    for k, w in enumerate(words):
+        if w in CONTRAST_WORDS and 0 < k < len(words) - 1:
+            lead, rest = words[:k], words[k + 1 :]
+            if _filler_piece(lead, " ".join(lead)) and _symptom_words(rest):
+                return k + 1
+            return 0
+    return 0
 
 
 def _filler_piece(words: list[str], said: str) -> bool:
@@ -538,6 +559,10 @@ def complaint_from_narrative(
     if not inner:
         return None
     start += len(text[start:end]) - len(text[start:end].lstrip(" \t\n,;:-"))
+    # Who brought the patient, before "ama" in the same clause, is filler too.
+    lead = _filler_lead([fold(m.group()) for m in inner])
+    if lead and lead < len(inner):
+        start = inner[lead].start()
     words = text[start:end].rstrip().rstrip(",;:-").rstrip()
     if yes_no_reply(words) is not None or " ".join(tokens(words)) in _CLOSING:
         return None
@@ -3222,6 +3247,13 @@ _FALL_OWN = re.compile(
     r"|kaydim)$"
 )
 _FALL_THIRD = re.compile(r"^(?:dus(?:tu|mus|mustu|tuler)|carp(?:ti|mis|misti)|burk(?:tu|uldu|mus))$")
+#: Sim review r27 N9, decision 114 (W4, the signed verbs ``item_vocab.R25_INJURY_VERBS``): the patient's
+#: own injury in the story, first person ("maçta sakatlandım", "kapıya çarptım"), or the verb of the
+#: patient's own body part ("dizim burkuldu", "ayağım burkuldu", "dizim incindi"; ``_own_site_said``).
+_W4_OWN = re.compile(
+    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik))$"
+)
+_W4_OF_SITE = re.compile(r"^(?:burkul(?:du|mus)|incin(?:di|mis)|sakatlan(?:di|mis))$")
 #: Things that fall or hit that are no injury ("ateşim düştü", "tansiyonu düştü", "kalbim çarptı").
 _NOT_FALL = (
     "ates", "tansiyon", "seker", "kilo", "nabiz", "oksijen", "bardak", "telefon", "kalb", "kalp", "sac",
@@ -3273,6 +3305,21 @@ def _red_urine(words: list[str]) -> bool:
     return any(k + 1 < len(words) and words[k + 1] == "kan" for k in urine)
 
 
+def _w4_injury_said(words: list[str]) -> bool:
+    """Sim review r27 N9 (decision 114, W4): an own clause tells an injury with a signed verb, first person
+    ("maçta sakatlandım") or of the patient's own body site ("dizim burkuldu": a site word with the first
+    person possessive); never a question or a hedge ("dizim burkuldu mu bilmiyorum")."""
+    if any(w.startswith(_NO_HEDGE) or _NO_QUESTION.match(w) for w in words):
+        return False
+    if any(_W4_OWN.match(w) for w in words):
+        return True
+    if not any(_W4_OF_SITE.match(w) for w in words):
+        return False
+    from .body_sites import load_body_sites
+
+    return any(words[h.end - 1].endswith("m") for h in load_body_sites().sites_in(words))
+
+
 def _r20_story_cues(
     text: str, specs: list[Mapping[str, Any]], pediatric: bool, before: str
 ) -> dict[str, tuple[str, Any, int, int]]:
@@ -3312,6 +3359,7 @@ def _r20_story_cues(
         ):
             put("orthopnea", "yes", start, end)
         fall = any(_FALL_OWN.match(w) or (pediatric and _FALL_THIRD.match(w)) for w in words)
+        fall = fall or _w4_injury_said(words)
         if fall and not any(w.startswith(_NOT_FALL) for w in words):
             put("recent_injury", "yes", start, end)
         if headache and any(w.startswith(_VALSALVA) for w in words):
@@ -5111,7 +5159,10 @@ _FOLLOW_CLAUSE = re.compile(r"[^.;!?,\n:]+")
 
 
 def follow_answer_facts(
-    text: str, covers: Sequence[ItemTerms], lexicon: Lexicons | None = None
+    text: str,
+    covers: Sequence[ItemTerms],
+    lexicon: Lexicons | None = None,
+    filled: Sequence[ItemTerms] = (),
 ) -> list[tuple[str, Any, int, int]]:
     """Sim review r26 N3: what a story turn that answers an RB-22 follow prompt tells for the prompt's own
     ``covers`` items, read clause by clause by each item's own reply reader (``understand``): "orta
@@ -5119,8 +5170,14 @@ def follow_answer_facts(
     "hastalığım yok" no known illness. A clause answers one item: the one whose terms it names most, or the
     only one whose reader reads it ("sezaryen oldum"); a clause two items read alike and neither names
     ("yok") answers none. Never a number from a clause that tells a time ("bir aydır"), a premise denial, a
-    question or "I don't know". ``(item, value, start, end)``: pending told facts for the end check (P2)."""
+    question or "I don't know". ``(item, value, start, end)``: pending told facts for the end check (P2).
+
+    Sim review r27 N10: a clause answers an item only when it names one of the item's words, or when the
+    reading needs no word ("sezaryen oldum", "beş gibi"): never a bare yes or no word ("tiroidim var": the
+    "var" is the thyroid's, never an operation). ``filled``: items another fill already read this turn;
+    they still compete for a clause that names them, and such a clause answers no cover."""
     out: dict[str, tuple[str, Any, int, int]] = {}
+    rivals = {t.item_id: t for t in filled}
     for m in _FOLLOW_CLAUSE.finditer(text):
         clause = m.group()
         words = [w for w in tokens(clause) if w != "?"]
@@ -5141,11 +5198,13 @@ def follow_answer_facts(
             readings[item.item_id] = value
         if not readings:
             continue
-        terms = {t.item_id: t for t in covers}
-        scores = {i: term_score(i, terms[i].labels, words) for i in readings}
+        terms = {**rivals, **{t.item_id: t for t in covers}}
+        scores = {i: term_score(i, terms[i].labels, words) for i in {*readings, *rivals, *out}}
         best = max(scores.values())
+        if best <= 0 and any(w in _YES_WORDS or w in _NO_WORDS for w in words):
+            continue  # a bare "var"/"yok" said of something no cover names (N10)
         named = [i for i, score in scores.items() if score == best] if best > 0 else list(readings)
-        if len(named) != 1:
+        if len(named) != 1 or named[0] not in readings:
             continue
         start = m.start() + len(clause) - len(clause.lstrip())
         end = m.start() + len(clause.rstrip())

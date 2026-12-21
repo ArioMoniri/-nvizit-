@@ -221,6 +221,11 @@ class AnswerRecorded(_Base):
     #: have neither.
     not_applicable: StrictBool = False
     premise_item: StrictStr | None = None
+    #: Sim review r27 D1: with ``not_applicable``, the patient answered the check of ``premise_item``'s
+    #: earlier "yes" (owner decision 105) "yes, not now" on a red-flag question, where that yes stays: an
+    #: item that is no red flag and no RED-rule input is passed over all the same
+    #: (``engine.premise_skip_allowed``). Older logs have none.
+    premise_gone: StrictBool = False
     #: Sim review r13 M4: the answer was read from the patient's words with a check (a multi-choice
     #: reading or a red-flag answer said in more than a yes/no word): it also waits in the end check as
     #: a pending fact of the same value, so the patient can still correct it. Older logs have none.
