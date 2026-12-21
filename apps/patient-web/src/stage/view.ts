@@ -5,7 +5,7 @@ import type { Msg } from "@/chat/model";
 
 /**
  * What the stage shows of the conversation, as pure functions of its data: the journey (sections as
- * stations), the summary sheet (told, changed, missing) and the history sheet (every answer, editable).
+ * stations), the notepad's summary (told, changed, skipped, missing, to come) and the history sheet (every answer, editable).
  * Labels and values are the server's signed labels and the patient's own answers; nothing is worded here.
  */
 
@@ -50,37 +50,68 @@ export function itemValue(item: CollectedItem, t: Dict, lang: Lang): string {
   return item.value_tr?.trim() ?? "";
 }
 
-export interface SummarySection {
+/** Upcoming rows named per section on the notepad (in the asking order); the rest are counted ("+N daha"). */
+export const PAD_UPCOMING = 3;
+
+/** One row of the notepad as written: what the patient told, what is being asked now, what was skipped. */
+export type PadKind = "told" | "check" | "asking" | "skipped" | "gone";
+export interface PadRow {
+  item: CollectedItem;
+  kind: PadKind;
+}
+export interface PadSection {
   id: string;
   title: string;
   state: StationState;
-  /** Told rows (done, to check). */
-  told: CollectedItem[];
-  /** Questions the patient's own words made unnecessary. */
-  dropped: CollectedItem[];
-  /** Signed labels of what is still to come in this section (the next three). */
-  missing: string[];
-  /** Something here was corrected: the section opens by itself. */
+  done: number;
+  total: number;
+  /** Every row that is not still to come, in the pack's order. */
+  rows: PadRow[];
+  /** Signed labels of the next rows to come, in the asking order, and how many more there are. */
+  upcoming: string[];
+  more: number;
   changed: boolean;
 }
+export interface PadSheet {
+  done: number;
+  total: number;
+  sections: PadSection[];
+  /** What is still missing in the sections already reached: skipped rows, then rows still to check. */
+  gaps: CollectedItem[];
+}
 
-export function summaryOf(collected: Collected | null | undefined): SummarySection[] {
+const KIND: Partial<Record<CollectedItem["status"], PadKind>> = { done: "told", to_check: "check", asking: "asking", skipped: "skipped", not_needed: "gone" };
+
+/**
+ * RB-62, the notepad she holds up: every section in order with its state, what the patient told in each
+ * (their own words, as the summary renders them), what is being asked now, what was skipped or is still
+ * to check, and what is still to come. Signed labels and the patient's values only; nothing is worded here.
+ */
+export function padSheetOf(collected: Collected | null | undefined): PadSheet {
   const stations = journeyOf(collected);
-  return (collected?.sections ?? []).map((s, i) => {
-    const told = s.items.filter((it) => it.status === "done" || it.status === "to_check");
-    const upcoming = s.items
-      .filter((it) => it.status === "asking" || it.status === "upcoming")
-      .sort((a, b) => (a.status === "asking" ? -1 : b.status === "asking" ? 1 : (a.rank ?? 99) - (b.rank ?? 99)));
+  const sections = (collected?.sections ?? []).map((s, i): PadSection => {
+    const next = s.items
+      .map((item, n) => ({ item, n }))
+      .filter(({ item }) => item.status === "upcoming")
+      .sort((a, b) => (a.item.rank ?? Number.MAX_SAFE_INTEGER) - (b.item.rank ?? Number.MAX_SAFE_INTEGER) || a.n - b.n)
+      .map(({ item }) => item.label_tr);
+    const rows = s.items.flatMap((item) => (KIND[item.status] ? [{ item, kind: KIND[item.status]! }] : []));
     return {
       id: s.section_id,
       title: s.title_tr,
       state: stations[i]!.state,
-      told,
-      dropped: s.items.filter((it) => it.status === "not_needed"),
-      missing: upcoming.slice(0, 3).map((it) => it.label_tr),
-      changed: told.some((it) => !!it.previous_value_tr),
+      done: Math.min(s.progress.done, s.progress.total),
+      total: s.progress.total,
+      rows,
+      upcoming: next.slice(0, PAD_UPCOMING),
+      more: Math.max(0, next.length - PAD_UPCOMING),
+      changed: rows.some((r) => !!r.item.previous_value_tr),
     };
   });
+  const reached = sections.filter((s) => s.state !== "next");
+  const gaps = [...reached.flatMap((s) => s.rows.filter((r) => r.kind === "skipped")), ...reached.flatMap((s) => s.rows.filter((r) => r.kind === "check"))].map((r) => r.item);
+  const p = collected?.progress;
+  return { done: p ? Math.min(p.done, p.total) : 0, total: p?.total ?? 0, sections, gaps };
 }
 
 /** Whole minutes left, from the server's estimate; null when it gives none. */

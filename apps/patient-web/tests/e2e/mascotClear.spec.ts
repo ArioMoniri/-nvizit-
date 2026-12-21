@@ -78,7 +78,8 @@ async function faults(page: Page): Promise<string[]> {
     };
     const hit = (a: B, b: B) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
     const fmt = (b: B) => [b.l, b.t, b.r, b.b].map(Math.round).join(",");
-    const sheetEl = root.dataset.sheet ? root.querySelector(".sg-sheet") : null;
+    // RB-62: the summary on her notepad covers her as a sheet does (the camera is on the page she holds).
+    const sheetEl = root.dataset.sheet ? root.querySelector(".sg-sheet") : root.dataset.notepad ? root.querySelector(".sg-note") : null;
     const sheet = sheetEl && seen(sheetEl) ? rect(sheetEl) : null;
     const figures: { name: string; box: B }[] = [];
     for (const [cls, who] of [["sg-viva", "host"], ["sg-col", "colleague"]] as const) {
@@ -115,7 +116,7 @@ async function faults(page: Page): Promise<string[]> {
       // Touch targets: at least 48 px both ways (the on-screen keyboard's letter keys and inline links aside).
       const whole = rect(el);
       const small = whole.r - whole.l < 47.5 || whole.b - whole.t < 47.5;
-      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(whole.r - whole.l)}x${Math.round(whole.b - whole.t)} px (under 48)`);
+      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet, .sg-note") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(whole.r - whole.l)}x${Math.round(whole.b - whole.t)} px (under 48)`);
     }
     return [...new Set(out)];
   }, manifest.characters);
@@ -202,9 +203,10 @@ for (const size of SIZES) {
       await check(page, k("history"));
       await page.locator(".sg-x").click();
       await page.locator(".sg-bar button").click();
-      await expect(page.locator(".sg-sheet h2")).toBeVisible();
+      await expect(page.locator(".sg-note[data-arrived] h2")).toBeVisible({ timeout: 8000 });
       await check(page, k("summary"));
-      await page.locator(".sg-x").click();
+      await page.locator(".sg-note .sg-x").click();
+      await expect(page.locator(".sg-note")).toHaveCount(0, { timeout: 8000 });
       await dock(page).locator(".sg-no").click();
       // The number question (typed), then the option tiles.
       await expect(page.locator(".sg-field")).toBeVisible({ timeout: 60_000 });

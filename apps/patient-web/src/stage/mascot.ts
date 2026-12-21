@@ -37,6 +37,26 @@ export interface ClipInfo {
   sound?: { kind: "pen"; writing: [number, number][] };
   /** Where the notepad is in the frame (x, y as fractions): the note card lands there on its way. */
   notepad?: [number, number];
+  /** RB-62, the notepad clip only: where its page is, so the summary can be laid onto it (stage/notepad.ts). */
+  page?: PageTrack;
+}
+
+/**
+ * The page of her notepad in the RB-62 clip, as fractions of the square frame. She lifts the notepad and
+ * turns it to the screen; from `shown` the page faces the screen and `track` follows it (seconds, then
+ * x, y, width, height), from `flat` it holds still at `rect`. `back` is the stretch at the end of the file
+ * that plays the lift backwards (she lowers it again when the summary closes). `inset`: the share of the
+ * page width her fingers cover at the left and right edges (nothing is written there). `still`: the same
+ * pose as an image (reduced motion, clips off, the clip broken).
+ */
+export interface PageTrack {
+  shown: number;
+  flat: number;
+  rect: [number, number, number, number];
+  track: [number, number, number, number, number][];
+  back: [number, number];
+  inset: [number, number];
+  still: string;
 }
 
 export interface Manifest {
@@ -229,7 +249,11 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
 }
 
 /** The host's own clips, to load ahead of their first use. */
-export const HOST_CLIPS: readonly string[] = (["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file);
+export const HOST_CLIPS: readonly string[] = [
+  ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
+  // RB-62: her notepad, shown on the first tap without waiting for the file.
+  ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
+];
 
 /** The clip she closes the visit with: closing her notepad when that clip is bundled, else her idle loop. */
 export function finishFrame(settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {

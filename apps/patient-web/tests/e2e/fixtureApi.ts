@@ -64,6 +64,8 @@ export interface Scenario {
   clips?: boolean;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
+  /** Items of that panel the patient skipped (status `skipped`, no value): RB-62's notepad shows them as missing. */
+  collectedSkipped?: string[];
   /**
    * RB-47: a paediatric visit with child mode on. `age` gives the band the way services/api does (6 to 12
    * playful, 13 to 17 teen); `answerer` starts with the choice already made (a resumed session).
@@ -319,7 +321,7 @@ export class FixtureApi {
         closed_reason: null,
         covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
       };
-    if (this.scenario.collected) s.collected = collectedFor(this.current, s);
+    if (this.scenario.collected) s.collected = collectedFor(this.current, s, this.scenario.collectedSkipped);
     this.childState(s);
     if (this.scenario.followupAt === this.current) {
       s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
@@ -578,7 +580,7 @@ export const narrativeText = readFileSync(`${dir}narrative.txt`, "utf8");
  * The "collected information" panel as services/api builds it for the scripted kardiyoloji session (Turkish
  * signed labels, values as the summary renders them); null off the conversation's screens and on RED.
  */
-export function collectedFor(current: StateName, s: Json): Json | null {
+export function collectedFor(current: StateName, s: Json, skipped: readonly string[] = []): Json | null {
   if (!["narrative", "confirm", "question_1", "question_2", "question_3"].includes(current)) return null;
   const asking = ((s.question as Json | null)?.item_id as string | undefined) ?? null;
   const step = current === "question_1" ? 1 : current === "question_2" ? 2 : current === "question_3" ? 3 : current === "confirm" ? 4 : 0;
@@ -625,7 +627,7 @@ export function collectedFor(current: StateName, s: Json): Json | null {
   let total = 0;
   const out = sections.map((sec) => {
     const items = sec.rows.map((r) => {
-      const status = r.item_id === asking ? "asking" : r.told && step >= 4 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
+      const status = r.item_id === asking ? "asking" : skipped.includes(r.item_id) ? "skipped" : r.told && step >= 4 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
       return { item_id: r.item_id, label_tr: r.label_tr, value_tr: status === "done" || status === "to_check" ? r.value_tr : null, status, chips: status === "done" ? (r.chips ?? []) : [] };
     });
     const d = items.filter((i) => i.status === "done").length;

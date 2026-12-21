@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useI18n } from "@/i18n/context";
 import type { CollectedItem } from "@/lib/schemas";
 import type { FixFor } from "@/chat/CollectedPanel";
 import { Glass } from "./Glass";
 import { Ico, Tick } from "./icons";
-import { itemValue, type HistoryTurn, type Station, type SummarySection } from "./view";
+import type { NotepadWords } from "./notepadWords";
+import { itemValue, type HistoryTurn, type PadKind, type PadSection, type PadSheet, type Station } from "./view";
 
 const INK = "#1D1D1F";
 
@@ -90,7 +91,7 @@ export function Journey({
   );
 }
 
-function SheetHead({ title, sub, onClose }: { title: string; sub?: string | null; onClose: () => void }) {
+export function SheetHead({ title, sub, onClose }: { title: string; sub?: string | null; onClose: () => void }) {
   const { t } = useI18n();
   return (
     <header>
@@ -106,21 +107,44 @@ function SheetHead({ title, sub, onClose }: { title: string; sub?: string | null
 }
 
 /**
- * The summary: what was told, what was changed, what is still missing. Only the current section and a
- * section with a change are open (a finished one opens on a tap). A told row is label small, the answer
- * large, a pencil when it can be reopened; a corrected row shows the old value struck, then the new one.
+ * The summary as Viva's notepad (RB-62): how far the visit is (one bar, a segment per section, and the
+ * signed "5/12 tamamlandı"), then every section in order with its state (done, asked now, to come). Under a
+ * section that has been reached: what the patient told, in their own words (label small, answer large, a
+ * pencil when it can be reopened; a corrected answer shows the old value struck), what is being asked now,
+ * what was skipped or is still to check, what is no longer needed, and the next rows to come. A section
+ * still to come lists what it will ask. With `words` (the unsigned RB-62 words, off by default) the
+ * missing rows are also gathered at the top and the coming sections get a heading.
  */
-export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { sections: readonly SummarySection[]; sub: string | null; fixFor: FixFor; onFix: (run: () => void) => void; onClose: () => void; tools?: ReactNode }) {
+export function SummaryBody({
+  sheet,
+  sub,
+  fixFor,
+  onFix,
+  onClose,
+  tools,
+  words = null,
+}: {
+  sheet: PadSheet;
+  sub: string | null;
+  fixFor: FixFor;
+  onFix: (run: () => void) => void;
+  onClose: () => void;
+  tools?: ReactNode;
+  words?: NotepadWords | null;
+}) {
   const { t, lang } = useI18n();
   const s = t.stage.summary;
   const live = t.collectedLive;
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const row = (it: CollectedItem, n: number) => {
+  const st = t.collected.status;
+  // Every section that has something written is open; a tap folds it.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const valueOf = (it: CollectedItem) => itemValue(it, t, lang) || st[it.status === "to_check" ? "to_check" : "done"];
+  const told = (it: CollectedItem, kind: PadKind, n: number) => {
     const fix = fixFor(it);
-    const value = itemValue(it, t, lang) || t.collected.status[it.status === "to_check" ? "to_check" : "done"];
+    const value = valueOf(it);
     return (
-      <li key={it.item_id}>
-        <button type="button" className="sg-it" style={{ "--i": n } as CSSProperties} disabled={!fix} onClick={fix ? () => onFix(fix) : undefined}>
+      <li key={it.item_id} data-row={kind}>
+        <button type="button" className={`sg-it is-${kind}`} style={{ "--i": n } as CSSProperties} disabled={!fix} onClick={fix ? () => onFix(fix) : undefined}>
           <span className="c">
             <small>{it.label_tr}</small>
             {it.previous_value_tr ? (
@@ -135,8 +159,11 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
                 <em>{s.changed}</em>
               </>
             ) : (
-              <span className="v">{value}</span>
+              <span className="v" dir="auto">
+                {value}
+              </span>
             )}
+            {kind === "check" ? <em className="sg-tag is-check">{st.to_check}</em> : null}
             {it.added && !it.previous_value_tr ? <em>{live.addedBecause}</em> : null}
             {fix ? <span className="sg-sr">{t.collected.fix}</span> : null}
           </span>
@@ -145,37 +172,100 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
       </li>
     );
   };
+  const open = (it: CollectedItem, kind: "asking" | "skipped", n: number) => (
+    <li key={it.item_id} data-row={kind}>
+      <div className={`sg-it is-${kind}`} style={{ "--i": n } as CSSProperties} aria-current={kind === "asking" ? "step" : undefined}>
+        <i className="sg-dot" aria-hidden="true" />
+        <span className="c">
+          <span className="lb">{it.label_tr}</span>
+          <em className={`sg-tag is-${kind}`}>{kind === "asking" ? st.asking : st.skipped}</em>
+        </span>
+      </div>
+    </li>
+  );
+  const firstNext = sheet.sections.findIndex((x) => x.state === "next");
+  const upNext = (sec: PadSection) =>
+    sec.upcoming.length ? (
+      <p className="sg-miss">
+        {s.upNext(sec.upcoming.join(", "))}
+        {sec.more > 0 ? ` ${live.more(sec.more)}` : ""}
+      </p>
+    ) : null;
   return (
     <>
       <SheetHead title={s.title} sub={sub} onClose={onClose} />
-      {sections.length === 0 ? <p className="sg-miss">{t.collected.empty}</p> : null}
+      {sheet.sections.length ? (
+        <div className="sg-prog">
+          <div className="sg-prog__bar" aria-hidden="true">
+            {sheet.sections.map((sec) => (
+              <i key={sec.id} className={`is-${sec.state}`} style={{ "--n": Math.max(1, sec.total), "--f": sec.total ? sec.done / sec.total : 0 } as CSSProperties} />
+            ))}
+          </div>
+          <p>{t.collected.progress(sheet.done, sheet.total)}</p>
+        </div>
+      ) : (
+        <p className="sg-miss">{t.collected.empty}</p>
+      )}
+      {words && sheet.gaps.length ? (
+        <section className="sg-gaps" aria-labelledby="sg-gaps-h">
+          <h3 id="sg-gaps-h">{words.gaps(sheet.gaps.length)}</h3>
+          <ul>
+            {sheet.gaps.map((it) => (
+              <li key={it.item_id} data-row={it.status}>
+                {it.label_tr} · {it.status === "skipped" ? st.skipped : st.to_check}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ol className="sg-path">
-        {sections.map((sec) => {
-          const has = sec.told.length + sec.dropped.length + sec.missing.length > 0;
-          const isOpen = has && (sec.state === "cur" || sec.changed || open.has(sec.id));
+        {sheet.sections.map((sec, n) => {
+          const has = sec.rows.length > 0;
+          const isOpen = has && !folded.has(sec.id);
+          const tag = sec.state === "done" ? st.done : sec.state === "cur" ? st.asking : st.upcoming;
           return (
             <li key={sec.id} className={`is-${sec.state}${isOpen ? " is-open" : ""}`} data-section={sec.id}>
+              {words && n === firstNext ? <h3 className="sg-tocome">{words.toCome}</h3> : null}
               <button
                 type="button"
                 className="sg-st"
                 aria-current={sec.state === "cur" ? "step" : undefined}
                 aria-expanded={has ? isOpen : undefined}
-                disabled={sec.state === "next" || !has}
-                onClick={() => setOpen((o) => new Set(o.has(sec.id) ? [...o].filter((x) => x !== sec.id) : [...o, sec.id]))}
+                disabled={!has}
+                onClick={() => setFolded((o) => new Set(o.has(sec.id) ? [...o].filter((x) => x !== sec.id) : [...o, sec.id]))}
               >
-                <span className="g">{sec.state === "done" ? <Tick className="" color={INK} /> : null}</span>
-                <span>{sec.title}</span>
+                <span className="g" style={{ "--f": sec.total ? sec.done / sec.total : 0 } as CSSProperties}>
+                  {sec.state === "done" ? <Tick className="" color={INK} /> : null}
+                </span>
+                <span className="nm">
+                  {sec.title}
+                  <em className="sg-tag">{tag}</em>
+                </span>
+                <span className="ct">{`${sec.done}/${sec.total}`}</span>
               </button>
-              <div className="sg-items">
-                <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>{sec.told.map(row)}</ul>
-                {sec.dropped.map((it) => (
-                  <p key={it.item_id} className="sg-gone-row">
-                    <s>{it.label_tr}</s> · {live.notNeeded}
-                    {it.reason === "covered_by" && it.by_label ? ` · ${live.coveredBy(it.by_label)}` : ""}
-                  </p>
-                ))}
-                {sec.missing.length && sec.state !== "done" ? <p className="sg-miss">{s.upNext(sec.missing.join(", "))}</p> : null}
-              </div>
+              {isOpen ? (
+                <div className="sg-items">
+                  <ul>
+                    {sec.rows.map((r, i) =>
+                      r.kind === "told" || r.kind === "check" ? (
+                        told(r.item, r.kind, i)
+                      ) : r.kind === "asking" || r.kind === "skipped" ? (
+                        open(r.item, r.kind, i)
+                      ) : (
+                        <li key={r.item.item_id} data-row="gone">
+                          <p className="sg-gone-row">
+                            <s>{r.item.label_tr}</s> · {live.notNeeded}
+                            {r.item.reason === "covered_by" && r.item.by_label ? ` · ${live.coveredBy(r.item.by_label)}` : ""}
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                  {sec.state !== "done" ? upNext(sec) : null}
+                </div>
+              ) : !has ? (
+                <div className="sg-items is-next">{upNext(sec)}</div>
+              ) : null}
             </li>
           );
         })}
@@ -234,26 +324,8 @@ export function HistoryBody({ turns, busy, onEdit, onClose }: { turns: readonly 
 }
 
 /** One sheet at a time: an inspector on the inline end of the landscape kiosk, a pull-up sheet elsewhere. */
-/** Where her notepad is on the screen (stage coordinates, CSS px): the summary comes out of it (RB-62). */
-export interface PadRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/** The notepad turning to the screen, then the sheet growing out of it; back into it on close. */
-const PAD_OPEN_MS = 560;
-const PAD_CLOSE_MS = 420;
-
-/**
- * The history / summary sheet. With `pad` (the summary, RB-62) it does not slide in: Viva turns her notepad
- * toward the screen and the sheet grows out of the notepad to its place, and shrinks back into it when
- * closed. Its resting place is the same either way. `still` (reduced motion, a weak device): the plain sheet.
- */
-export function Sheet({ open, lens, onClose, children, pad = null, still = false }: { open: boolean; lens: boolean; onClose: () => void; children: ReactNode; pad?: PadRect | null; still?: boolean }) {
+export function Sheet({ open, lens, onClose, children }: { open: boolean; lens: boolean; onClose: () => void; children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
-  const padEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -263,96 +335,13 @@ export function Sheet({ open, lens, onClose, children, pad = null, still = false
     body.current?.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
-
-  // The notepad it opened from, kept for the way back.
-  const [from, setFrom] = useState<{ rect: PadRect; dir: "in" | "out" } | null>(null);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setFrom(pad && !still ? { rect: pad, dir: "in" } : null);
-    else if (from) setFrom({ ...from, dir: "out" });
-  }
-
-  useLayoutEffect(() => {
-    const sheet = body.current?.closest<HTMLElement>(".sg-sheet") ?? null;
-    const note = padEl.current;
-    if (!from || !sheet || typeof sheet.animate !== "function") return;
-    // The sheet's place once open is its layout box (it slides by a transform).
-    const box = { left: sheet.offsetLeft, top: sheet.offsetTop, width: sheet.offsetWidth, height: sheet.offsetHeight };
-    if (!box.width || !box.height) return;
-    const r = from.rect;
-    const dx = r.left + r.width / 2 - (box.left + box.width / 2);
-    const dy = r.top + r.height / 2 - (box.top + box.height / 2);
-    const at = `translate(${dx}px, ${dy}px) scale(${r.width / box.width}, ${r.height / box.height})`;
-    const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
-    const anims: Animation[] = [];
-    if (from.dir === "in") {
-      anims.push(
-        sheet.animate(
-          [
-            { transform: at, opacity: 0, borderRadius: "1.2rem" },
-            { transform: at, opacity: 0, offset: 0.28 },
-            { transform: at, opacity: 1, offset: 0.36 },
-            { transform: "none", opacity: 1 },
-          ],
-          { duration: PAD_OPEN_MS, easing: ease },
-        ),
-      );
-      if (body.current) anims.push(body.current.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], { duration: PAD_OPEN_MS }));
-      if (note)
-        anims.push(
-          note.animate(
-            [
-              { opacity: 0, transform: "perspective(40rem) rotateX(58deg) scale(0.92)" },
-              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1.12)", offset: 0.3 },
-              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1.18)", offset: 0.38 },
-              { opacity: 0, transform: "perspective(40rem) rotateX(0deg) scale(1.3)", offset: 0.5 },
-              { opacity: 0, transform: "none" },
-            ],
-            { duration: PAD_OPEN_MS, easing: "ease-out" },
-          ),
-        );
-    } else {
-      anims.push(
-        sheet.animate(
-          [
-            { transform: "none", opacity: 1 },
-            { transform: at, opacity: 1, offset: 0.7 },
-            { transform: at, opacity: 0 },
-          ],
-          { duration: PAD_CLOSE_MS, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
-        ),
-      );
-      if (note)
-        anims.push(
-          note.animate(
-            [
-              { opacity: 0, transform: "perspective(40rem) scale(1.15)" },
-              { opacity: 0, transform: "perspective(40rem) scale(1.15)", offset: 0.6 },
-              { opacity: 1, transform: "perspective(40rem) rotateX(0deg) scale(1)", offset: 0.75 },
-              { opacity: 0, transform: "perspective(40rem) rotateX(58deg) scale(0.92)" },
-            ],
-            { duration: PAD_CLOSE_MS, easing: "ease-in", fill: "forwards" },
-          ),
-        );
-      void anims[0]!.finished.then(
-        () => setFrom(null),
-        () => undefined,
-      );
-    }
-    return () => anims.forEach((a) => a.cancel());
-  }, [from]);
-
   return (
-    <>
-      {from ? <div ref={padEl} className="sg-pad" aria-hidden="true" style={{ left: from.rect.left, top: from.rect.top, width: from.rect.width, height: from.rect.height }} /> : null}
-      <Glass as="aside" variant="thick" lens={lens} className="sg-sheet" role="dialog" aria-labelledby="sg-sheet-title" aria-hidden={!open} inert={!open} data-pad={from?.dir}>
-        <div className="sg-grab" aria-hidden="true" />
-        <div className="sg-body" ref={body}>
-          {open ? children : null}
-        </div>
-      </Glass>
-    </>
+    <Glass as="aside" variant="thick" lens={lens} className="sg-sheet" role="dialog" aria-labelledby="sg-sheet-title" aria-hidden={!open} inert={!open}>
+      <div className="sg-grab" aria-hidden="true" />
+      <div className="sg-body" ref={body}>
+        {open ? children : null}
+      </div>
+    </Glass>
   );
 }
 

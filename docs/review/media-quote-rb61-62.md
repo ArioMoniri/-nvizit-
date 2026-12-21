@@ -1,6 +1,8 @@
 # Media quote: the final-report and notepad scenes (RB-61, RB-62)
 
-Status: **quote only, nothing rendered, no credit spent.** The scenes already run without these clips
+Status: **#3 `notepad_show` rendered and wired (2026-12-21, magi_2 generation
+01dbbaef-6f5a-4b09-a2c5-4e343689a0d5, start image 0ab32be5, 1:1, 6 s, 1080p, one take, 15 credits;
+see "Clip 3 as rendered" at the end). #1 and #2: quote only, not rendered.** The scenes already run without these clips
 (CSS/SVG motion over the existing plates, `apps/patient-web/src/stage/scene.ts`). Each clip below
 replaces the drawn motion for its part once it is rendered and listed in the clip manifest.
 
@@ -79,3 +81,21 @@ clip holds its last frame while the sheet is open.
 
 3. Nothing else changes: `sceneClip()` finds them, and the drawn motion steps aside for each.
    They ship in the media pack like every other clip (the booth fetches nothing at run time).
+
+## Clip 3 as rendered (RB-62)
+
+- Master 1440 x 1440, audio stripped (kept with the other masters, not in the repo). Motion: she
+  writes until about 2.4 s, lifts the notepad with both hands and turns it to the camera (2.4 to
+  3.6 s), and holds it flat and still from 3.8 s to the end (6.16 s).
+- Playback copy `apps/patient-web/public/stage/clips/notepad-show.mp4` (1440 px so the close-up stays
+  sharp, H.264, no audio, about 1.4 MB): the teal circle of the start still whitened to the page's
+  pure white like the other plates (only the cool background is keyed; the warm paper of the page
+  keeps its own shading); then the last frame held 0.48 s; then the lift played backwards (3.8 s
+  down to 2.2 s) for the way down. 8.28 s in all, keyframes at 2.08, 3.0, 3.8 and 6.64 s.
+- Still `apps/patient-web/public/stage/viva-notepad.jpg`: the held pose, for reduced motion and as
+  the fallback.
+- Manifest `scenes.notepad_show`: `from` 2.1 (the lift starts), `to` 6.3 (she holds it), `page`:
+  the page tracked frame by frame from 3.0 s (when it faces the camera) to 3.8 s, then still at
+  x 0.4247, y 0.5595, w 0.1646, h 0.2495 of the frame; her fingers cover up to 8.5 % (left) and
+  13.6 % (right) of the page width between 35 % and 71 % of its height, so the booth writes inside
+  11 % and 16 % margins.

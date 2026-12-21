@@ -4,8 +4,8 @@ import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
 /**
  * RB-61 and RB-62, the booth's last scenes: Viva walks to the printer and the story prints; approved, the
- * sheet folds into a paper plane (no research) or drifts onto the table for the read-aloud (research);
- * during the visit the summary comes out of her notepad. Each ends in the resting layout, is skipped by a
+ * sheet folds into a paper plane (no research) or drifts onto the table for the read-aloud (research).
+ * Each ends in the resting layout, is skipped by a
  * tap and is a plain fade under reduced motion. With SCENE_SHOTS set, frames of each are saved there
  * (device scale 2).
  */
@@ -166,20 +166,4 @@ test("reduced motion: no walk, no plane, only fades", async ({ browser }) => {
   await page.context().close();
 });
 
-test("notepad: the summary comes out of her notepad and goes back into it (RB-62)", async ({ browser }) => {
-  const { page } = await open(browser, { resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true }, { scale: SHOTS ? 2 : 1 });
-  await expect(page.locator(".sg-dock .sg-yes")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(800);
-  await page.locator(".sg-bar button").click();
-  await expect(page.locator(".sg-sheet[data-pad='in']")).toBeVisible();
-  await frame(page, "notepad-1-turn", 150);
-  await frame(page, "notepad-2-open", 330);
-  await expect(page.locator(".sg-sheet h2")).toBeVisible();
-  await page.waitForTimeout(700);
-  await frame(page, "notepad-3-sheet");
-  await page.locator(".sg-x").click();
-  await expect(page.locator(".sg-sheet[data-pad='out']")).toBeAttached();
-  await frame(page, "notepad-4-back", 300);
-  await expect(page.locator(".sg-sheet")).toBeHidden({ timeout: 3000 });
-  await page.context().close();
-});
+// RB-62, the notepad she shows during the visit: tests/e2e/notepad.spec.ts.
