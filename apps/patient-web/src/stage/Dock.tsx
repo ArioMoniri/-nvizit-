@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
+import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -38,7 +39,7 @@ export interface Option {
 }
 
 /**
- * Option tiles: one large filled icon over its name. Selected = accent tint and ring, the icon in the
+ * Option tiles: one soft 3D object (or a filled icon) over its name. Selected = accent tint and ring, the icon in the
  * accent, and the Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
  * a quiet row of their own; `aside` (a small key) shares the last of those rows instead of a row alone.
  */
@@ -66,12 +67,26 @@ export function Options({
     </button>
   );
   const last = aside && exclusive.length ? exclusive.length - 1 : -1;
+  // A soft 3D object where the code has an honest one (optionIcons.ts); a set that shows any picture gives
+  // its other tiles the clean bead (or the "none" / "other" mark), never a flat category glyph beside them.
+  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code)));
+  const mixed = pics.some(Boolean);
+  const glyph = (o: Option) => {
+    if (o.glyph) return o.glyph;
+    const g = glyphFor(o.code);
+    return mixed && g !== "none" && g !== "other" ? "dot" : g;
+  };
   return (
     <>
       <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
         {options.map((o, n) => (
           <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-            <Glyph name={o.glyph ?? glyphFor(o.code)} />
+            {pics[n] ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a bundled 128 px icon, decorative (the label names the tile)
+              <img className="sg-gl sg-gl--3d" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={pics[n]!} />
+            ) : (
+              <Glyph name={glyph(o)} />
+            )}
             <span>{o.label}</span>
             <Tick />
           </button>

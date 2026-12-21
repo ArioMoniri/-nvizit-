@@ -12,19 +12,26 @@
  * states with no movement.
  */
 .stg .sg-opt {
-  --clay-hi: rgba(255, 255, 255, 0.95);
-  --clay-lo: rgba(29, 29, 31, 0.07);
-  --clay-drop: rgba(29, 29, 31, 0.16);
+  --clay-hi: #ffffff;
+  --clay-lo: rgba(29, 29, 31, 0.09);
+  --clay-drop: rgba(29, 29, 31, 0.2);
   --clay-a: #ffffff;
-  --clay-b: #f0efec;
+  --clay-b: #eeede9;
   --clay-dir: 160deg;
-  background: linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
+  --clay-sheen: 22%;
+  /* option icons: a stronger clay (the owner's references): a soft sheen at the lit corner over the warm white,
+     a fuller rim of light on the upper edge, a deeper shade inside the lower edge and a wider, softer drop */
+  background:
+    radial-gradient(120% 90% at var(--clay-sheen) 0%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
   box-shadow:
-    inset 0 0.14rem 0.08rem -0.02rem var(--clay-hi),
-    inset 0 -0.3rem 0.6rem -0.1rem var(--clay-lo),
-    inset 0 0 0 0.5px rgba(29, 29, 31, 0.06),
-    0 0.12rem 0.25rem rgba(29, 29, 31, 0.06),
-    0 0.55rem 1.1rem -0.45rem var(--clay-drop);
+    inset 0 0.18rem 0.12rem -0.04rem var(--clay-hi),
+    inset 0.1rem 0 0.2rem -0.1rem rgba(255, 255, 255, 0.8),
+    inset 0 -0.4rem 0.75rem -0.12rem var(--clay-lo),
+    inset 0 0 0 0.5px rgba(29, 29, 31, 0.07),
+    0 0.1rem 0.2rem rgba(29, 29, 31, 0.07),
+    0 0.45rem 0.9rem -0.25rem rgba(29, 29, 31, 0.1),
+    0 0.9rem 1.6rem -0.7rem var(--clay-drop);
   transition:
     background var(--d-quick),
     color var(--d-quick),
@@ -33,6 +40,7 @@
 }
 .stg[dir="rtl"] .sg-opt {
   --clay-dir: 200deg;
+  --clay-sheen: 78%;
 }
 /* the icon is a small clay piece of its own */
 .stg .sg-opt .sg-gl {
@@ -40,6 +48,19 @@
 }
 .stg .sg-opt:not(.sg-opt--none) .sg-gl {
   color: #3a3a3e;
+}
+/* a soft 3D object (optionIcons.ts): in the glyph's own box (the tile keeps its size), drawn a little larger
+   over it and set on the clay by a soft contact shadow; chosen, it rises with the tile */
+.stg .sg-opt .sg-gl--3d {
+  object-fit: contain;
+  transform: scale(1.16);
+  filter: drop-shadow(0 0.22rem 0.2rem rgba(29, 29, 31, 0.2));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.stg .sg-opt[aria-pressed="true"] .sg-gl--3d {
+  transform: scale(1.24) translateY(-0.06rem);
+  filter: drop-shadow(0 0.3rem 0.24rem rgba(26, 102, 224, 0.3));
 }
 /* a tile with no icon of its own (the fallback "dot" glyph): never a solid black disc that reads as a
    missing picture; a small soft clay bead in the accent tint above the label (the label keeps its place) */
@@ -75,7 +96,9 @@
   --clay-b: #d2e2fc;
   --clay-hi: rgba(255, 255, 255, 0.9);
   --clay-lo: rgba(26, 102, 224, 0.14);
-  background: linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
+  background:
+    radial-gradient(120% 90% at var(--clay-sheen) 0%, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
   transform: translateY(-0.1rem);
   box-shadow:
     inset 0 0 0 0.14rem var(--sg-accent),
