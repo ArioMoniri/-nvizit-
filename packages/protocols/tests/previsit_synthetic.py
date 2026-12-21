@@ -141,8 +141,11 @@ class Page(HTMLParser):
         self.red: list[tuple[str, str]] = []
         #: kind -> the important items shown (item id, label, value)
         self.important: dict[str, list[tuple[str, str, str]]] = {}
-        #: the patient's questions shown (source, text)
+        #: the patient's questions shown (source, the text shown first: Turkish when there is a translation)
         self.questions: list[tuple[str, str]] = []
+        #: per question: the patient's own words shown below a translation, and the note
+        #: ("makine çevirisi", "Türkçe çevirisi yok"); empty for a Turkish session's question
+        self.originals: list[tuple[str, str]] = []
         #: block (red, a kind of important item, patient_questions) -> the number "+N daha" says
         self.more: dict[str, int] = {}
         self.footer = ""
@@ -187,7 +190,10 @@ class Page(HTMLParser):
             self._at[-1] = "item"
         elif "data-source" in found:
             self.questions.append((found["data-source"], ""))
+            self.originals.append(("", ""))
             self._at[-1] = "question"
+        elif tag == "span" and self._where() == "question" and found.get("class") in ("orig", "mt"):
+            self._at[-1] = f"question:{found['class']}"
         elif tag == "strong" and self._where() == "item":
             self._at[-1] = "item:label"
         elif tag == "span" and self._where() == "item":
@@ -217,3 +223,6 @@ class Page(HTMLParser):
         elif at == "question":
             source, text = self.questions[-1]
             self.questions[-1] = (source, text + data)
+        elif at.startswith("question:"):
+            original, note = self.originals[-1]
+            self.originals[-1] = (original + data, note) if at == "question:orig" else (original, note + data)

@@ -5,11 +5,14 @@ answers and the side questions asked during the interview open the pre-visit rec
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
 from onvizit_devtools.identities import IdentityGenerator
 
-from tests.pod import case
+from onvizit_api.consent import AI_CROSS_BORDER, HEALTH_DATA
+from tests.pod import TEXT_HASH, case
 from tests.test_side_replies import SideInference, _ask
 
 CLOSING = "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."
@@ -80,6 +83,12 @@ async def test_the_questions_open_the_record_and_the_page(pod_factory) -> None:
     assert 'data-block="important"' not in html or html.index('data-block="important"') < block
     assert '<li data-source="closing" dir="auto">Ameliyat gerekir mi? İlacımı bırakmalı mıyım?</li>' in html
     assert got["red"] is False
+    # A Turkish session's questions are Turkish already: no translation is asked for, none is marked.
+    assert "/internal/translate" not in pod.inference.paths()
+    assert not any(
+        "machine_translated" in q or "text_tr" in q for q in got["content"]["_onvizit"]["patient_questions"]
+    )
+    assert "çeviri" not in html
     # Never an answer: no answer_recorded for it, the words only in the vault.
     events = await pod.fetch("SELECT type, payload FROM events WHERE session_id = $1", sid)
     assert not any("Ameliyat" in str(e["payload"]) for e in events)
@@ -108,3 +117,111 @@ async def test_never_in_a_red_session(pod_factory) -> None:
     )
     assert (await pod.row(one.person.tc))["red"] is True
     assert state["screen"] == "story" and "dq-1" not in pod.asked
+
+
+LANGUAGES: dict[str, Any] = {"booth_languages": "tr,en,ar", "allow_unreviewed_translations": True}
+ASKED_EN = "Will I need surgery? Should I stop my pills?"
+TURKISH = "Ameliyat gerekir mi? İlaçlarımı bırakmalı mıyım?"
+
+
+@dataclass
+class TranslateInference(SideInference):
+    """The translation lane (owner decision 118): ``translations`` in order, or ``down`` for no answer."""
+
+    translations: list[str | None] = field(default_factory=lambda: [TURKISH])
+    down: bool = False
+    translate_requests: list[dict[str, Any]] = field(default_factory=list)
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/translate":
+            body = json.loads(request.content)
+            self.calls.append((request.url.path, body))
+            self.translate_requests.append(body)
+            if self.down:
+                return httpx.Response(503, json={"error": {"code": "unavailable"}})
+            out = (self.translations + [None] * len(body["texts"]))[: len(body["texts"])]
+            return httpx.Response(
+                200,
+                json={
+                    "translations": out,
+                    "validator": "question-translation-guard.v1",
+                    "rejected": [[] if t else ["empty"] for t in out],
+                    "run_id": body["run_id"],
+                },
+            )
+        return await super().handle(request)
+
+
+async def _asked_in(pod: Any, tc: str, language: str, words: str, scopes: list[str] | None = None) -> str:
+    found = await pod.lookup(tc)
+    r = await pod.session(found["lookup_id"], language=language)
+    assert r.status_code == 201, r.text
+    sid = r.json()["session_id"]
+    scopes = scopes or [HEALTH_DATA, AI_CROSS_BORDER]
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/consent",
+        json={
+            "terms_version": f"kvkk-2026-01:{language}",  # the text the patient read, in their language
+            "scopes": scopes,
+            "text_sha256": dict.fromkeys(scopes, TEXT_HASH),
+        },
+    )
+    assert r.status_code == 200, r.text
+    state = r.json()
+    state = await pod.drive(sid, await pod.narrate(sid, "I have been tired for a few days."), until="dq-1")
+    assert state["question"]["item_id"] == "dq-1" and state["question"]["language"] == language
+    assert (await _reply(pod, sid, words))["screen"] == "story"
+    return sid
+
+
+async def test_a_question_in_another_language_is_written_with_its_turkish_translation(pod_factory) -> None:
+    """Owner decision 118: the doctor reads the patient's questions in Turkish; the patient's own words
+    stay beside the translation, which is marked as a machine translation. Asked once: a later write
+    of the same session reuses it."""
+    one = case(IdentityGenerator(seed=85), "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=TranslateInference(replies=[None]), **LANGUAGES)
+    sid = await _asked_in(pod, one.person.tc, "en", ASKED_EN)
+    got = await _content(pod, one.person.tc)
+    (question,) = got["content"]["_onvizit"]["patient_questions"]
+    assert question["source"] == "closing" and question["at"]
+    assert (question["text"], question["text_tr"], question["machine_translated"]) == (
+        ASKED_EN,
+        TURKISH,
+        True,
+    )
+    html = got["html"]
+    assert f'<span dir="auto">{TURKISH}</span><span class="orig" dir="auto">{ASKED_EN}</span>' in html
+    assert '<span class="mt">makine çevirisi</span>' in html
+    # What the lane was asked: the session's language, the patient's words, a short deadline, the
+    # identifiers to mask (never the TC in a text).
+    (asked,) = pod.inference.translate_requests
+    assert asked["language"] == "en" and asked["texts"] == [ASKED_EN]
+    assert asked["ai_processing_cross_border"] is True and asked["deadline_ms"] <= 3000
+    assert one.person.tc not in json.dumps(asked["texts"])
+    # The story decision writes the row again: the translation is kept, the lane is not asked again.
+    story = (await pod.story(sid)).json()
+    assert (await pod.decide(sid, story["story_sha256"])).status_code == 200
+    again = await _content(pod, one.person.tc)
+    assert again["content"]["_onvizit"]["approval"]["story_approved"] is True
+    assert again["content"]["_onvizit"]["patient_questions"] == [question]
+    assert len(pod.inference.translate_requests) == 1
+
+
+async def test_without_a_usable_translation_the_patients_words_are_written_alone(pod_factory) -> None:
+    """The lane down, a translation the check refuses, or no AI consent: the original only, marked
+    ``machine_translated: false``; the write is never refused nor held up for it."""
+    people = [case(IdentityGenerator(seed=86 + n), "dahiliye", age=40 + n, sex="M") for n in range(3)]
+    for who, inference, scopes in (
+        (people[0], TranslateInference(replies=[None], down=True), None),
+        (people[1], TranslateInference(replies=[None], translations=["<b>Ameliyat</b> gerekir mi?"]), None),
+        (people[2], TranslateInference(replies=[None]), [HEALTH_DATA]),
+    ):
+        pod = pod_factory(who, inference=inference, **LANGUAGES)
+        await _asked_in(pod, who.person.tc, "ar", "هل أحتاج إلى عملية؟", scopes=scopes)
+        got = await _content(pod, who.person.tc)
+        (question,) = got["content"]["_onvizit"]["patient_questions"]
+        assert question["machine_translated"] is False and "text_tr" not in question
+        assert question["text"] == "هل أحتاج إلى عملية؟"
+        assert '<span class="mt">Türkçe çevirisi yok</span>' in got["html"]
+        assert "makine çevirisi" not in got["html"]
+        assert bool(inference.translate_requests) is (scopes is None)

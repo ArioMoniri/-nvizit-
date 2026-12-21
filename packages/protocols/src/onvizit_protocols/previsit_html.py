@@ -8,6 +8,8 @@ patient passed to the doctor ("Hastanın doktora soruları", first after the red
 pregnancy, what a child reported: ``_onvizit.important``) and a one-line footer with the time it was
 written. A long list shows its first entries and "+N daha". What the appointment service passes
 (name, age, sex, appointment time) is in the EHR already and is not on the card (owner decision 118).
+In a session not in Turkish each question shows its Turkish machine translation first, the patient's
+own words small below it and "makine çevirisi", or the patient's words and "Türkçe çevirisi yok".
 
 Everything else (the form's parts, the owed / told / unanswered lists, the ICD suggestions, the story)
 stays in ``content_json``, which this page does not change (owner decision 89), and in the admin
@@ -50,6 +52,9 @@ IMPORTANT_SHOWN = 3
 QUESTIONS_SHOWN = 3
 _TR = timezone(timedelta(hours=3))
 _LANGUAGES = {"en": "İngilizce", "ar": "Arapça", "ru": "Rusça"}
+#: Owner decision 118: the note under a question of a session not in Turkish.
+_MACHINE = "makine çevirisi"
+_NO_TURKISH = "Türkçe çevirisi yok"
 #: The booth's stage tokens (apps/patient-web/src/app/stage.css: one ink at three strengths, one accent,
 #: the "no"/red tone, hairlines), set for a hover window: a 14 px base, values stronger than their
 #: labels, one tinted tag per kind of important item, the patient's questions as speech bubbles.
@@ -91,6 +96,8 @@ _CSS = (
     ".k-child_reported dt{background:var(--green-bg);color:var(--green)}"
     ".more{color:var(--ink-3);font-size:12.5px;font-weight:500}"
     ".q .more{background:none;box-shadow:none;padding:0 4px}"
+    ".q li span{display:block}.q .orig{margin-top:3px;font-size:12.5px;color:var(--ink-3)}"
+    ".q .mt{margin-top:3px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--accent)}"
     "footer{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;"
     "color:var(--ink-3)}"
     "@media print{body{max-width:none;padding:0}.red::before{border:1px solid var(--red);color:var(--red);"
@@ -156,15 +163,31 @@ def _important(extras: Mapping[str, Any]) -> str:
     return f'<section class="imp" data-block="important"><h2>Önemli</h2><dl>{"".join(rows)}</dl></section>'
 
 
+def _question(q: Mapping[str, Any], foreign: bool) -> str:
+    """One question, line breaks kept. Owner decision 118: in a session not in Turkish the Turkish
+    translation first, the patient's own words small and muted below it and "makine çevirisi"; without
+    a (marked) translation the patient's words and "Türkçe çevirisi yok"."""
+    source, said = _e(q.get("source")), _e(q.get("text"))
+    if not foreign:
+        return f'<li data-source="{source}" dir="auto">{said}</li>'
+    turkish = q.get("text_tr")
+    if q.get("machine_translated") is True and isinstance(turkish, str) and turkish.strip():
+        return (
+            f'<li data-source="{source}"><span dir="auto">{_e(turkish)}</span>'
+            f'<span class="orig" dir="auto">{said}</span><span class="mt">{_MACHINE}</span></li>'
+        )
+    return (
+        f'<li data-source="{source}"><span dir="auto">{said}</span><span class="mt">{_NO_TURKISH}</span></li>'
+    )
+
+
 def _patient_questions(extras: Mapping[str, Any]) -> str:
-    """Owner decision 106: the patient's own words, line breaks kept."""
+    """Owner decision 106: the questions the patient passed to the doctor."""
     found = [q for q in _entries(extras, "patient_questions") if str(q.get("text") or "").strip()]
     if not found:
         return ""
-    items = "".join(
-        f'<li data-source="{_e(q.get("source"))}" dir="auto">{_e(q.get("text"))}</li>'
-        for q in found[:QUESTIONS_SHOWN]
-    )
+    foreign = str(extras.get("language")) in _LANGUAGES
+    items = "".join(_question(q, foreign) for q in found[:QUESTIONS_SHOWN])
     return (
         '<section class="q" data-block="patient_questions"><h2>Hastanın doktora soruları</h2>'
         f"<ul>{items}{_more(len(found) - QUESTIONS_SHOWN, 'li')}</ul></section>"

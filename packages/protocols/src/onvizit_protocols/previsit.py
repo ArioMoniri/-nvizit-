@@ -356,6 +356,22 @@ def _time_ok(value: Any) -> bool:
         return False
 
 
+def _questions_ok(found: Any) -> bool:
+    """Owner decisions 106 and 118: each question in the patient's words; a Turkish translation only
+    with its mark (``machine_translated: true``), and the mark only with a translation."""
+
+    def ok(q: Any) -> bool:
+        if not (isinstance(q, Mapping) and isinstance(q.get("text"), str) and q["text"].strip()):
+            return False
+        marked, turkish = q.get("machine_translated"), q.get("text_tr")
+        if "machine_translated" in q and not isinstance(marked, bool):
+            return False
+        has_turkish = isinstance(turkish, str) and bool(turkish.strip())
+        return ("text_tr" not in q or has_turkish) and (marked is True) == has_turkish
+
+    return isinstance(found, list) and all(ok(q) for q in found)
+
+
 def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
     path = f"{EXTRAS_KEY}.red"
     if not isinstance(red, Mapping) or not isinstance(red.get("value"), bool):
@@ -478,7 +494,8 @@ def problems(
     ``form_map.validate`` first; then the ``_onvizit`` block: every key the contract requires, a red
     block that agrees with itself and, when given, with the row's ``red`` column, a suggestion block that
     is one (every ICD-11 code with its WHO URI, no score), the pack that was
-    used (and that it is ``pack``), a time of writing, a known language; then the text fields: none
+    used (and that it is ``pack``), a time of writing, a known language, the patient's questions (a
+    Turkish translation only with its mark, owner decision 118); then the text fields: none
     holds an identity number (``identity_number``: in a row, in groups or digit by digit), none but the
     story field holds a line break, and the story field is one line per fixed sub-heading."""
     out = form_map.validate(body, field_map, visit_date=visit_date)
@@ -500,4 +517,6 @@ def problems(
         out.append(Problem("bad_time", f"{EXTRAS_KEY}.written_at"))
     if extras.get("language") not in LANGUAGES:
         out.append(Problem("bad_language", f"{EXTRAS_KEY}.language"))
+    if "patient_questions" in extras and not _questions_ok(extras["patient_questions"]):
+        out.append(Problem("bad_patient_questions", f"{EXTRAS_KEY}.patient_questions"))
     return out + _text_problems(body, field_map)

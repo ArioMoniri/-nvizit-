@@ -197,6 +197,13 @@ def _text(part: str, field: str, value: str) -> Any:
 
 
 RULE = {"kind": "rule", "rule_id": "r_x", "at": "2026-12-19T09:41:10+00:00"}
+QUESTIONS_PATH = "_onvizit.patient_questions"
+
+
+def _question(**entry: Any) -> Any:
+    return _extras("patient_questions", [{"source": "side", "text": "x?", "at": RULE["at"], **entry}])
+
+
 REFUSED = [
     ("missing_key", "_onvizit.language", _extras("language", ...)),
     ("missing_key", "_onvizit.written_at", _extras("written_at", ...)),
@@ -235,6 +242,14 @@ REFUSED = [
     ("bad_time", "_onvizit.written_at", _extras("written_at", "19.12.2026")),
     ("bad_time", "_onvizit.written_at", _extras("written_at", 5)),
     ("bad_language", "_onvizit.language", _extras("language", "de")),
+    ("bad_patient_questions", QUESTIONS_PATH, _extras("patient_questions", "Bu ciddi mi?")),
+    ("bad_patient_questions", QUESTIONS_PATH, _extras("patient_questions", [3])),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text=" ")),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr="y?", machine_translated=False)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr="y?")),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(machine_translated=True)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(text_tr=" ", machine_translated=True)),
+    ("bad_patient_questions", QUESTIONS_PATH, _question(machine_translated="yes")),
     ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "no 10000000146 ağrı")),
     ("identifier_in_text", "frmnewcomplaint.9900_TC", _text(*STORY, "Şikâyet ve seyir: TC 10000000146.")),
     ("identifier_in_text", "frmnewcomplaint.complaintdefination", _text(*COMPLAINT, "100 000 001 46 ağrı")),
@@ -488,3 +503,62 @@ def test_the_patients_questions_open_the_record_and_follow_the_important_items_o
     assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
     assert "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?" in page  # shown on two lines (pre-line)
     assert '<li data-source="closing" dir="auto">' in page and '<li data-source="side" dir="auto">' in page
+
+
+TRANSLATED = [
+    {
+        "source": "side",
+        "text": "هل هذا خطير؟",
+        "text_tr": "Bu ciddi mi?",
+        "machine_translated": True,
+        "at": "2026-12-20T09:00:00+00:00",
+    },
+    {
+        "source": "closing",
+        "text": "Нужна ли операция?",
+        "machine_translated": False,
+        "at": "2026-12-20T09:05:00+00:00",
+    },
+]
+
+
+def test_the_patients_questions_are_in_turkish_with_their_own_words_beside() -> None:
+    """Owner decision 118: a session in another language shows the machine translation, the patient's
+    own words in small muted text below it and "makine çevirisi"; without a translation the patient's
+    words and "Türkçe çevirisi yok". A Turkish session's questions are as they were."""
+    out = run()
+    content = previsit.content(
+        out.build, pack=out.pack, language="ar", written_at=WRITTEN, patient_questions=TRANSLATED
+    )
+    assert content["_onvizit"]["patient_questions"] == TRANSLATED
+    assert not [c for c in codes(content, pack=out.pack) if c[0] == "bad_patient_questions"]
+    schema = form_schema.EXTRAS_SCHEMA["properties"]["patient_questions"]
+    assert list(Draft202012Validator(schema).iter_errors(TRANSLATED)) == []
+    html = previsit_html.render(content, out.map, content_sha256=SHA)
+    page = Page(html)
+    assert page.questions == [("side", "Bu ciddi mi?"), ("closing", "Нужна ли операция?")]
+    assert page.originals == [("هل هذا خطير؟", "makine çevirisi"), ("", "Türkçe çevirisi yok")]
+    assert '<span class="orig" dir="auto">هل هذا خطير؟</span>' in html
+    assert (
+        '<span dir="auto">Bu ciddi mi?</span>' in html
+        and '<span dir="auto">Нужна ли операция?</span>' in html
+    )
+    # A translation is never claimed without its mark, and the mark never without a translation.
+    validator = Draft202012Validator(schema)
+    unmarked = [{**TRANSLATED[0], "machine_translated": False}]
+    bare = [{k: v for k, v in TRANSLATED[0].items() if k != "machine_translated"}]
+    empty = [{**TRANSLATED[0], "text_tr": ""}]
+    claimed = [{**TRANSLATED[1], "machine_translated": True}]
+    for bad in (unmarked, bare, empty, claimed):
+        assert list(validator.iter_errors(bad)), bad
+    # An entry the schema refuses shows the patient's words only, never a translation that is not marked.
+    loose = copy.deepcopy(content)
+    loose["_onvizit"]["patient_questions"] = unmarked
+    assert Page(previsit_html.render(loose, out.map, content_sha256=SHA)).questions == [
+        ("side", "هل هذا خطير؟")
+    ]
+    turkish = previsit.content(
+        out.build, pack=out.pack, language="tr", written_at=WRITTEN, patient_questions=QUESTIONS
+    )
+    plain = Page(previsit_html.render(turkish, out.map, content_sha256=SHA))
+    assert plain.originals == [("", ""), ("", "")] and "çeviri" not in "".join(plain.text)
