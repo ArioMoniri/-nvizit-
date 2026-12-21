@@ -26,18 +26,34 @@ def _signed(tmp_path: Path, **changes: Any) -> Path:
     return path
 
 
+def _unsigned(tmp_path: Path) -> Path:
+    """The shipped words with the signature taken away: an unsigned file is never used."""
+    raw = yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))
+    raw |= {"approved": False, "signoff": None, "approved_sha256": None}
+    path = tmp_path / "unsigned" / sr.FILE
+    path.parent.mkdir()
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    return path
+
+
 def _settings(path: Path, on: bool = True) -> Any:
     return SimpleNamespace(severity_readback=on, severity_readback_path=str(path), packs_dir="content/packs")
 
 
-def test_the_shipped_file_is_an_unsigned_draft_and_the_switch_is_off_by_default() -> None:
+def test_the_shipped_file_is_signed_and_the_switch_is_on_by_default(tmp_path: Path) -> None:
+    """Owner decision 120: the exact words are signed in the clinician role and switched on; the same words
+    without the signature are never used."""
     from onvizit_api.config import Settings
 
     raw = yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))
-    assert raw["approved"] is False and raw["signoff"] is None and raw["approved_sha256"] is None
-    assert Settings.model_fields["severity_readback"].default is False
-    assert sr.active(_settings(SHIPPED)) is None  # on, but unsigned: never used
     doc = sr.ReadbackFile.model_validate(raw)
+    assert raw["approved"] is True and raw["signoff"]["role"] == "clinician"
+    assert raw["signoff"]["decision"] == 120 and raw["signoff"]["at"] == "2026-12-21"
+    assert raw["approved_sha256"] == sr.words_sha256(doc)
+    assert Settings.model_fields["severity_readback"].default is True
+    assert sr.active(_settings(SHIPPED)) is not None
+    assert sr.active(_settings(SHIPPED, on=False)) is None
+    assert sr.active(_settings(_unsigned(tmp_path))) is None  # on, but unsigned: never used
     assert set(doc.words_tr) == {"az", "orta", "cok"}
     assert set(doc.translations) == {"en", "ar", "ru"}
     for t in doc.translations.values():
@@ -94,5 +110,5 @@ def test_the_signed_line_is_static_speech_only_while_active(tmp_path: Path) -> N
     assert doc is not None
     words = sr.line_for(doc, "orta", "tr")
     assert words is not None and static_speech.is_static(on, "tr", words)
-    off = SimpleNamespace(**{**vars(on), "severity_readback_path": str(SHIPPED)})
+    off = SimpleNamespace(**{**vars(on), "severity_readback_path": str(_unsigned(tmp_path))})
     assert not static_speech.is_static(off, "tr", words)

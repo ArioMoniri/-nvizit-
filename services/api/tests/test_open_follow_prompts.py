@@ -242,9 +242,9 @@ async def test_a_told_verbal_severity_is_read_back_with_the_number_question_sim_
     answers it and the told verbal severity stays recorded. Unsigned: the signed question as before."""
     from onvizit_api import severity_readback as sr
     from onvizit_api.app import create_app
-    from tests.test_severity_readback import SHIPPED, _signed
+    from tests.test_severity_readback import _signed, _unsigned
 
-    path = _signed(tmp_path) if signed else SHIPPED
+    path = _signed(tmp_path) if signed else _unsigned(tmp_path)
     registry = protocols.PackRegistry.load(PACKS)
     net = network(issuer, inference)
     settings = make_settings(

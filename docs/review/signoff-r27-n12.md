@@ -1,3 +1,5 @@
+**Signed** by the clinical owner in the clinician role on 2026-12-21 (owner decision 120), word for word as below; recorded by Vivax Teknoloji on the owner's instruction. Switched on (`ONVIZIT_SEVERITY_READBACK`, default on). Words hash `40e76aa05b0e5b1fd251b3569dad0727c331448a8bae9145696555f7525d66b6`.
+
 # Sign-off draft: severity read-back line (sim review r27 N12)
 
 **Status: draft, not signed. Nothing below is shown or spoken yet.** The owner chose option (b) on 2026-12-21:
