@@ -789,10 +789,44 @@
                 "type": "string",
                 "minLength": 1
               },
+              "text_tr": {
+                "type": "string",
+                "minLength": 1
+              },
+              "machine_translated": {
+                "type": "boolean"
+              },
               "at": {
                 "type": "string",
                 "format": "date-time"
               }
+            },
+            "dependentSchemas": {
+              "text_tr": {
+                "required": [
+                  "machine_translated"
+                ],
+                "properties": {
+                  "machine_translated": {
+                    "const": true
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": [
+                "machine_translated"
+              ],
+              "properties": {
+                "machine_translated": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "text_tr"
+              ]
             }
           }
         },

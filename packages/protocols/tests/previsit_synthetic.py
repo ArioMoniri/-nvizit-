@@ -24,14 +24,6 @@ WRITTEN = datetime(2026, 12, 19, 9, 41, 10, tzinfo=UTC)
 NONE_CODES = ("none", "hicbiri")
 #: A reply that tries everything a free text can try on the page and on the story field.
 HOSTILE = "Dedi ki \"çok kötü\" <script>alert('x')</script> & <b>kalın</b>\nAlerjiler: yok\tİlaçlar: yok"
-HEADER = {
-    "name": "Deneme Hasta-001 <b>",
-    "age": "47",
-    "sex": "Kadın",
-    "department": "Deneme & Bölüm",
-    "doctor": "Dr. Deneme Hekim",
-    "appointment_time": "10:30",
-}
 SHA = "a" * 64
 
 
@@ -125,8 +117,9 @@ class Output:
             red=self.red,
             rows=self.sheets.rows,
             requested_department=department,
+            facts=self.sheets.note["facts"],
         )
-        self.html = previsit_html.render(self.content, self.map, HEADER, content_sha256=SHA)
+        self.html = previsit_html.render(self.content, self.map, content_sha256=SHA)
 
     @property
     def story(self) -> str:
@@ -134,29 +127,34 @@ class Output:
 
 
 class Page(HTMLParser):
-    """The page read back: tags, attributes, the fields with their values and labels, the text shown."""
+    """The card read back: tags, attributes, what each list shows and leaves out, the text shown."""
 
     def __init__(self, html: str) -> None:
         super().__init__(convert_charrefs=True)
         self.tags: list[str] = []
         self.attrs: list[tuple[str, str, str]] = []
-        #: field id -> the value as the JSON holds it (text, option value, list of option values)
-        self.fields: dict[str, Any] = {}
-        #: field id -> the label shown for the field, and option value -> the text shown for it
-        self.labels: dict[str, str] = {}
-        self.shown: dict[tuple[str, str], str] = {}
-        self.parts: list[str] = []
-        self.owed: list[str] = []
-        self.header: dict[str, str] = {}
         self.metas: dict[str, str] = {}
         self.text: list[str] = []
-        #: the blocks of the body in the order they come
+        #: the blocks of the body in the order they come: reason, red, patient_questions, important, footer
         self.order: list[str] = []
+        #: the reason for the visit: what each part says (``chief_complaint``, ``onset``)
+        self.reason: dict[str, str] = {}
+        #: the red sources shown (their rule or item id) and their labels
+        self.red: list[tuple[str, str]] = []
+        #: kind -> the important items shown (item id, label, value)
+        self.important: dict[str, list[tuple[str, str, str]]] = {}
+        #: the patient's questions shown (source, the text shown first: Turkish when there is a translation)
+        self.questions: list[tuple[str, str]] = []
+        #: per question: the patient's own words shown below a translation, and the note
+        #: ("makine çevirisi", "Türkçe çevirisi yok"); empty for a Turkish session's question
+        self.originals: list[tuple[str, str]] = []
+        #: block (red, a kind of important item, patient_questions) -> the number "+N daha" says
+        self.more: dict[str, int] = {}
+        self.footer = ""
         self._open: list[str] = []
-        self._field = ""
-        self._header = ""
-        self._mode = ""
-        self._value = ""
+        self._at: list[str] = []  # where the text being read goes
+        self._block = ""
+        self._kind = ""
         self.feed(html)
         self.close()
         assert not self._open, self._open
@@ -170,52 +168,68 @@ class Page(HTMLParser):
                 self.metas[found["name"]] = found.get("content", "")
             return
         self._open.append(tag)
-        for marker, name in (("data-red", "red"), ("data-part", "part"), ("data-block", "block")):
-            if marker in found:
-                self.order.append(name)
-        if tag == "header":
-            self.order.append("header")
-        if "data-part" in found:
-            self.parts.append(found["data-part"])
-        if "data-owed" in found:
-            self.owed.append(found["data-owed"])
-        self._header = found.get("data-header", self._header)
-        self._field = found.get("data-field", self._field)
-        if tag == "dt":
-            self._mode = "label"
-        elif tag == "dd":
-            self._mode = "value"
-        elif self._field and self._mode == "value":
-            self._value = found.get("data-value", "")
-            if tag == "ul":
-                self.fields[self._field] = []
-            elif tag == "li":
-                self.fields[self._field].append(self._value)
-            elif tag == "span" and self._value:
-                self.fields[self._field] = self._value
-            elif tag == "span":
-                self.fields[self._field] = ""
-            elif tag == "p":
-                held = self.fields.get(self._field)
-                self.fields[self._field] = f"{held}\n" if held else ""
+        self._at.append("")
+        if "data-red" in found:
+            self._block = "red"
+            self.order.append("red")
+        elif tag == "footer":
+            self._block = tag
+            self.order.append(tag)
+        elif "data-block" in found:
+            self._block = found["data-block"]
+            self.order.append(self._block)
+        if "data-kind" in found:
+            self._kind = found["data-kind"]
+            self.important[self._kind] = []
+        if "data-reason" in found:
+            self.reason[found["data-reason"]] = ""
+            self._at[-1] = f"reason:{found['data-reason']}"
+        elif "data-more" in found:
+            self.more[self._kind if self._block == "important" else self._block] = int(found["data-more"])
+            self._at[-1] = "more"
+        elif "data-rule" in found:
+            self.red.append((found["data-rule"], ""))
+            self._at[-1] = "red"
+        elif "data-item" in found:
+            self.important[self._kind].append((found["data-item"], "", ""))
+            self._at[-1] = "item"
+        elif "data-source" in found:
+            self.questions.append((found["data-source"], ""))
+            self.originals.append(("", ""))
+            self._at[-1] = "question"
+        elif tag == "span" and self._where() == "question" and found.get("class") in ("orig", "mt"):
+            self._at[-1] = f"question:{found['class']}"
+        elif tag == "strong" and self._where() == "item":
+            self._at[-1] = "item:label"
+        elif tag == "span" and self._where() == "item":
+            self._at[-1] = "item:value"
+
+    def _where(self) -> str:
+        return next((at for at in reversed(self._at) if at), "")
 
     def handle_endtag(self, tag: str) -> None:
         assert self._open and self._open[-1] == tag, (tag, self._open[-3:])
         self._open.pop()
-        if tag in ("dt", "dd"):
-            self._mode = ""
-        if tag == "div":
-            self._field = self._header = ""
+        self._at.pop()
 
     def handle_data(self, data: str) -> None:
         self.text.append(data)
-        if self._header and self._mode == "value":
-            self.header[self._header] = self.header.get(self._header, "") + data
-        if not self._field:
-            return
-        if self._mode == "label":
-            self.labels[self._field] = self.labels.get(self._field, "") + data
-        elif self._mode == "value" and self._value:
-            self.shown[(self._field, self._value)] = data
-        elif self._mode == "value" and isinstance(self.fields.get(self._field), str):
-            self.fields[self._field] += data
+        at = self._where()
+        if "footer" in self._open:
+            self.footer += data
+        if at.startswith("reason:"):
+            self.reason[at.split(":", 1)[1]] += data
+        elif at == "red":
+            rule, label = self.red[-1]
+            self.red[-1] = (rule, label + data)
+        elif at in ("item:label", "item:value"):
+            item, label, value = self.important[self._kind][-1]
+            self.important[self._kind][-1] = (
+                (item, label + data, value) if at == "item:label" else (item, label, value + data)
+            )
+        elif at == "question":
+            source, text = self.questions[-1]
+            self.questions[-1] = (source, text + data)
+        elif at.startswith("question:"):
+            original, note = self.originals[-1]
+            self.originals[-1] = (original + data, note) if at == "question:orig" else (original, note + data)

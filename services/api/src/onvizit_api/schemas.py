@@ -1184,6 +1184,7 @@ ModelJob = Literal[
     "red_check",
     "followup",
     "side_reply",
+    "translate",
     "why",
     "summary",
     "note",

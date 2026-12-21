@@ -410,6 +410,31 @@ class InferenceClient:
             "summary", "/internal/side-reply", body, deadline_ms + 200, ref, metric_lane="side_reply"
         )
 
+    async def translate(
+        self,
+        session_id: uuid.UUID,
+        *,
+        language: str,
+        texts: list[str],
+        identifiers: list[str],
+        deadline_ms: int,
+    ) -> LaneResult:
+        """Owner decision 118: a Turkish translation of each of the patient's questions for the doctor
+        (``translations``, in order; null where none passed the lane's check). Doctor-facing only. The
+        caller runs the check again and keeps the patient's words alone without one."""
+        ref = {"texts_sha256": hash_obj(texts), "language": language, "mode": "translate"}
+        body = {
+            "session_id": str(session_id),
+            "language": language,
+            "texts": [t[:2000] for t in texts[:10]],
+            "identifiers": [i for i in identifiers if i][:10],
+            "ai_processing_cross_border": True,
+            "deadline_ms": deadline_ms,
+        }
+        return await self.call(
+            "summary", "/internal/translate", body, deadline_ms + 200, ref, metric_lane="translate"
+        )
+
     async def context_flags(
         self,
         session_id: uuid.UUID,

@@ -337,6 +337,20 @@ async def test_planted_leak_in_the_wrong_column_of_the_previsit_row(canary: Cana
     assert _one(scan, "database", "name").where == "previsit_record.doctor"
 
 
+async def test_a_name_on_the_hover_card_is_a_finding(canary: Canary, raw_dsn: str) -> None:
+    """Owner decision 118: the page carries no identity, so the name in it is a leak."""
+    conn = await asyncpg.connect(raw_dsn)
+    try:
+        await create_contract_tables(conn)
+        await plant_allowed_rows(conn, canary)
+        await conn.execute("UPDATE previsit_record SET html = html || $1", canary.last_name)
+        scan = CanaryScan(canary)
+        await scan.database(conn)
+    finally:
+        await conn.close()
+    assert _one(scan, "database", "name").where == "previsit_record.html"
+
+
 async def test_planted_leak_in_a_new_table_is_a_finding_by_default(canary: Canary, raw_dsn: str) -> None:
     conn = await asyncpg.connect(raw_dsn)
     try:
