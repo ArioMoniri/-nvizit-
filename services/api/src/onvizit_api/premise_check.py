@@ -53,6 +53,47 @@ def pending(loaded: Loaded) -> Any | None:
     )
 
 
+def gone(loaded: Loaded, premise_item: str | None) -> bool:
+    """Sim review r27 D1: the check of ``premise_item``'s earlier yes was answered "yes, not now". Where that
+    yes stayed (asked on a red-flag question, decision 105), an ordinary item whose premise the patient
+    denies again is passed over (``engine.premise_skip_allowed``'s ``gone``); the red flags are asked."""
+    if premise_item is None:
+        return False
+    asked = {
+        e.payload.get("check_id")
+        for e in loaded.events
+        if e.type == ASKED and e.payload.get("item_id") == premise_item
+    }
+    return any(
+        e.type == ANSWERED and e.payload.get("check_id") in asked and e.payload.get("value") == "yes"
+        for e in loaded.events
+    )
+
+
+def reasked(loaded: Loaded, item_id: str) -> int:
+    """How many times ``item_id`` was asked again after a premise denial (``not_understood`` recorded
+    with ``premise_denied``)."""
+    return sum(
+        1
+        for e in loaded.events
+        if e.type == "answer_recorded"
+        and e.payload.get("item_id") == item_id
+        and e.payload.get("value") == "not_understood"
+        and e.payload.get("premise_denied") is not None
+    )
+
+
+def offer(loaded: Loaded, state: dict[str, Any]) -> None:
+    """Sim review r27 D1: a question the patient denied the premise of and that is asked again (a red flag,
+    an item a RED rule reads, or a premise the patient kept) is asked at most twice: from then on its answer
+    buttons are offered (``offer_answers``), never the same plain question again."""
+    q = state.get("question")
+    if not isinstance(q, dict) or is_check(str(q.get("item_id") or "")) or q.get("kind") == "free_text":
+        return
+    if reasked(loaded, str(q.get("item_id"))) >= 1:
+        q["offer_answers"] = True
+
+
 def eligible(svc: BoothService, loaded: Loaded, item_id: str, premise_item: str | None) -> bool:
     """The denial of ``item_id``'s premise contradicts the patient's own "yes" to ``premise_item``, and
     a check may be asked for it."""

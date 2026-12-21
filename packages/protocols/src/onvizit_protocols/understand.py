@@ -4772,7 +4772,8 @@ _PART_FORMS: dict[str, re.Pattern[str]] = {
 }
 PAIN = "agri"  # the presupposition of "Ağrıyan yer …", "Ağrınız …": pain itself
 _PRESUPPOSED_PART = re.compile(rf"\b({'|'.join(_PART_FORMS)})\s+agri(?:niz|si)")
-_PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*")
+#: Sim review r27 D1: "Bu ağrı başladığından beri …?", "Ağrı başladığından beri …?" take the pain for granted.
+_PRESUPPOSED_PAIN = re.compile(r"\bagri(?:niz|yan)\w*|\bagri\s+basladigindan\s+beri\b")
 _PAIN_NOUN = re.compile(r"^agri(?:m|si|sim|lar\w*)?$")
 # Pack revision 16 (sign-off item 6, sim review r17 M1): the verbal nouns "sızlama", "zonklama" (aching,
 # throbbing: what the pain is like) are no denial of pain; "sızlamıyor", "zonklamadı" still are.
@@ -5164,12 +5165,19 @@ def _own_clause_none(c: _Ctx) -> Understood | None:
     return Understood(none[0], c.text.strip(), "needs_check")
 
 
+#: Sim review r27 N13: the history checklists that ask "Daha önce size bunlardan hangileri söylendi?" (or
+#: what the patient meets at work or home): a bare no there is "Hiçbiri" too, as for "… var mı?".
+_HISTORY_CHECKLISTS = frozenset({"chronic_conditions", "heart_history", "exposure"})
+
+
 def _bare_none(c: _Ctx) -> Understood | None:
     """A whole reply that is only a no ("yok", "hayır", "yok galiba", "bilmem, yok") to a multi-choice
-    "… var mı?" question with a "Hiçbiri" option (sim review r8, F4): that option, checked."""
+    "… var mı?" question, or to a history checklist (``_HISTORY_CHECKLISTS``), with a "Hiçbiri" option
+    (sim review r8, F4): that option, checked."""
     item = c.item
     none = [k for k in item.options if k in _NONE_OPTION_CODES]
-    if not none or not _VAR_MI.search(fold(item.question or "")) or not c.toks:
+    asks = _VAR_MI.search(fold(item.question or "")) or item.item_id in _HISTORY_CHECKLISTS
+    if not none or not asks or not c.toks:
         return None
     allowed = _NO_WORDS | _GLUE | _FILLERS | _BARE_NO_EXTRA
     if any(w not in allowed for w in c.toks):
@@ -7672,6 +7680,20 @@ def _injury_said(item: ItemTerms, text: str, words: Sequence[str]) -> bool:
     return any(w.startswith(item_vocab.R25_INJURY_VERBS) and not _TR_NEG_VERB(w) for w in words)
 
 
+def _fall_only_denied(item: ItemTerms, words: Sequence[str]) -> bool:
+    """Sim review r27 N9: a bare "düşmedim" ("yok düşmedim", "düşmedim ki") to "Bu şikâyet bir düşme,
+    çarpma ya da kazadan sonra mı başladı?" denies the fall only, never the blow or the accident: a "no"
+    the patient checks, never a confident one. Only the recent-injury question."""
+    if item.item_id != _INJURY_ITEM:
+        return False
+    rest = [w for w in words if w not in _LEAD_NO and w not in _GLUE and w not in _FILLERS]
+    return (
+        bool(rest)
+        and all((w.startswith("dus") and _TR_NEG_VERB(w)) or w in {"ki", "hic", "ben"} for w in rest)
+        and any(w.startswith("dus") for w in rest)
+    )
+
+
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
     """D5 (r24 S10, revision 24 W3): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
     the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı") nor beside "hep aynı"
@@ -7714,6 +7736,9 @@ def _r25(
         return replace(got, candidates=())
     if values in ([], ["no"]) and got.abstain in (None, "episodic") and _injury_said(item, text, words):
         return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if values == ["no"] and _fall_only_denied(item, words):
+        # Sim review r27 N9: the fall alone denied: a "no" for the patient's check, never confident.
+        return replace(got, candidates=(replace(got.candidates[0], confidence="needs_check"),))
     if not got.candidates and got.abstain is None and _in_waves(item, words):
         return Understanding(candidates=(Understood("aralikli", text.strip(), "needs_check"),))
     if (

@@ -259,70 +259,8 @@ export interface Note {
   id: number;
   title: string;
   label: string;
-  /** `fly`: via her notepad to the journey; `stay`: shown in place, then gone; `skip`: the quiet "left empty" chip. */
+  /** `fly`: the notch opens and settles (stage/Notch.tsx); `stay`: shown in place, then gone; `skip`: the quiet "left empty" form. */
   mode: "fly" | "stay" | "skip";
   /** How long it is on screen, ms. */
   ms: number;
-}
-
-/**
- * The note she just took: a card that rises from the patient's words, goes into her notepad (the clip's
- * own anchor; the edge she peeks over when she is behind a sheet) and on, as a dot, to the current
- * station. Where nothing may travel it shows in place and fades; a non-answer gets a smaller quiet chip
- * with a dash, never a tick or a cross. Decorative (the same words are announced through the live region).
- */
-export function NoteChip({ note, from, pad, to }: { note: Note | null; from: () => DOMRect | null; pad: () => { x: number; y: number } | null; to: () => DOMRect | null }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const c = el.current;
-    if (!c || !note) return;
-    const a = from();
-    const b = to();
-    if (!a || !b) return;
-    const w = c.offsetWidth;
-    const h = c.offsetHeight;
-    const x0 = Math.max(8, Math.min(window.innerWidth - w - 8, a.left + 12));
-    const y0 = Math.max(8, a.top - h - 6);
-    c.classList.remove("is-stay");
-    if (note.mode !== "fly" || typeof c.animate !== "function") {
-      c.style.transform = `translate(${x0}px, ${y0}px)`;
-      c.style.setProperty("--stay", `${note.ms}ms`);
-      void c.offsetWidth;
-      c.classList.add("is-stay");
-      return;
-    }
-    const p = pad() ?? { x: x0, y: y0 + h };
-    const x1 = b.left + b.width / 2;
-    const y1 = b.top + b.height / 2 - h / 2;
-    const at = (x: number, y: number, scale: number) => `translate(${x}px, ${y}px) scale(${scale})`;
-    // Rise 210 ms, hold, shrink into the notepad, then a dot to the station: 1500 ms in all.
-    const anim = c.animate(
-      [
-        { opacity: 0, transform: at(x0, y0 + 18, 0.85), offset: 0 },
-        { opacity: 1, transform: at(x0, y0, 1), offset: 0.14 },
-        { opacity: 1, transform: at(x0, y0, 1), offset: 0.4 },
-        { opacity: 1, transform: at(p.x - w * 0.21, p.y - h * 0.21, 0.42), offset: 0.62, easing: "cubic-bezier(.22,1,.36,1)" },
-        { opacity: 0.9, transform: at(p.x, p.y, 0.12), offset: 0.7 },
-        { opacity: 0.9, transform: at(x1, y1, 0.12), offset: 0.97 },
-        { opacity: 0, transform: at(x1, y1, 0.08), offset: 1 },
-      ],
-      { duration: note.ms, easing: "cubic-bezier(.4,0,.2,1)", fill: "both" },
-    );
-    return () => anim.cancel();
-  }, [note, from, pad, to]);
-  return (
-    <div className={note?.mode === "skip" ? "sg-chip sg-chip--skip" : "sg-chip"} ref={el} aria-hidden="true" dir="ltr" style={{ transformOrigin: "0 0" }} data-note={note?.mode}>
-      {note?.mode === "skip" ? (
-        <span className="dash" />
-      ) : (
-        <span className="tk">
-          <Tick className="" color={INK} />
-        </span>
-      )}
-      <span>
-        <b>{note?.title}</b>
-        {note?.label ? <small>{note.label}</small> : null}
-      </span>
-    </div>
-  );
 }

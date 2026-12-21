@@ -89,6 +89,8 @@ export const Question = z.object({
    */
   recall_tr: z.array(z.string()).nullable().catch(null).optional(),
   recall_hint_tr: z.string().nullable().catch(null).optional(),
+  /** Sim review r27 D1: asked again after the patient denied its premise twice: offer the answer buttons. */
+  offer_answers: z.boolean().optional().catch(undefined),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
   /** RB-47: who the question is worded for (absent: the patient, as before). */
