@@ -1231,7 +1231,7 @@
     {
       "applied_by": "api",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "localisation.modes",
       "last_probe": null,
@@ -1936,7 +1936,7 @@
     "localisation.body_map": true,
     "localisation.ddx": true,
     "localisation.enabled": true,
-    "localisation.modes": false,
+    "localisation.modes": true,
     "lookup.rate_global_per_min": 120,
     "lookup.rate_per_kiosk_per_hour": 60,
     "lookup.rate_per_kiosk_per_min": 5,

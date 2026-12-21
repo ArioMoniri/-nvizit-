@@ -240,19 +240,12 @@ async def test_the_place_opens_the_next_questions_after_the_red_flags(pod_factor
     assert not any("migraine" in e["p"] or "cluster" in e["p"] for e in events)
 
 
-def _modes_signed(pod: Any) -> None:
-    """RB-59b: the Kramer / burns draft as a signed copy in memory only (the file stays a draft)."""
-    import datetime as dt
-
-    from onvizit_protocols import body_map_modes as bmm
-    from onvizit_protocols.open_prompts import RoleSignOff
-
+def _modes_unsigned(pod: Any) -> None:
+    """RB-59b is signed (decision 124): an unsigned copy in memory, for the off path."""
     reg = pod.services.registry
-    signoff = RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=1)
-    on = reg.body_map_modes.model_copy(
-        update={"modes": bmm.Switch(enabled=True), "approved": True, "signoff": signoff}
+    reg.body_map_modes = reg.body_map_modes.model_copy(
+        update={"approved": False, "signoff": None, "approved_sha256": None}
     )
-    reg.body_map_modes = on.model_copy(update={"approved_sha256": bmm.approved_sha256(on)})
 
 
 async def _record_text(pod: Any, tc: str) -> str:
@@ -264,10 +257,11 @@ async def _record_text(pod: Any, tc: str) -> str:
     return json.dumps(content, ensure_ascii=False)
 
 
-async def test_the_modes_are_off_until_signed(pod_factory) -> None:
+async def test_the_modes_are_never_used_unsigned_or_switched_off(pod_factory) -> None:
     one = case(IdentityGenerator(seed=586), "genel_cerrahi", age=30, sex="M")
     pod = pod_factory(one, localise=True)
-    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})  # the draft is unsigned
+    _modes_unsigned(pod)
+    await _settings(pod, **{"localisation.ddx": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
     assert (state.get("localise") or {}).get("kind") != "burns"
@@ -276,8 +270,7 @@ async def test_the_modes_are_off_until_signed(pod_factory) -> None:
 async def test_a_burn_is_mapped_and_recorded_as_a_share_of_the_body_surface(pod_factory) -> None:
     one = case(IdentityGenerator(seed=587), "genel_cerrahi", age=30, sex="M")
     pod = pod_factory(one, localise=True)
-    _modes_signed(pod)
-    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})
+    await _settings(pod, **{"localisation.ddx": False})
     sid, _ = await pod.begin(one.person.tc)
     state = await _until_localise(pod, sid, await pod.narrate(sid, "Elime kaynar su döküldü, yandı."), [])
     view = state["localise"]
@@ -296,8 +289,7 @@ async def test_a_burn_is_mapped_and_recorded_as_a_share_of_the_body_surface(pod_
 async def test_a_babys_jaundice_is_recorded_as_a_kramer_zone(pod_factory) -> None:
     one = case(IdentityGenerator(seed=588), "pediatri", age=0, sex="F")
     pod = pod_factory(one, localise=True)
-    _modes_signed(pod)
-    await _settings(pod, **{"localisation.modes": True, "localisation.ddx": False})
+    await _settings(pod, **{"localisation.ddx": False})
     sid, state = await pod.begin(one.person.tc)
     if (state.get("answerer") or {}).get("required"):
         state = (await pod.client.post(f"/api/v1/sessions/{sid}/answerer", json={"value": "parent"})).json()
