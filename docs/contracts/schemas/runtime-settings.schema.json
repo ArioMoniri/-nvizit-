@@ -718,6 +718,18 @@
       "maximum": 2,
       "default": 1.0
     },
+    "localisation.enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "localisation.body_map": {
+      "type": "boolean",
+      "default": false
+    },
+    "localisation.ddx": {
+      "type": "boolean",
+      "default": false
+    },
     "ui.mode": {
       "enum": [
         "stage",

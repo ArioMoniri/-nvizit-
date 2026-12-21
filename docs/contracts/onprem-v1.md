@@ -1180,6 +1180,9 @@ and the database connection are needed before the table can be read.
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
 | `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
+| `localisation.enabled` | boolean | true or false | `false` | Settings › Interview | live |
+| `localisation.body_map` | boolean | true or false | `false` | Settings › Interview | live |
+| `localisation.ddx` | boolean | true or false | `false` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 
@@ -1372,6 +1375,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.playful_max_age": 12,
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
+  "localisation.enabled": false,
+  "localisation.body_map": false,
+  "localisation.ddx": false,
   "ui.mode": "stage",
   "celebrations.level": "subtle"
 }

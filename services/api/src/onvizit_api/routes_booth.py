@@ -44,6 +44,7 @@ from onvizit_api.schemas import (
     InterpretBody,
     InterpretResult,
     Language,
+    LocaliseBody,
     LookupBody,
     LookupResponse,
     ModeBody,
@@ -378,6 +379,15 @@ async def post_site(session_id: uuid.UUID, body: SiteAskBody, request: Request) 
     await booth_guard(request, session_id)
     async with tx(request) as db:
         return await booth(request).site_answer(db, session_id, body.ask, body.keys)
+
+
+@router.post("/sessions/{session_id}/localise", response_model=SessionState)
+async def post_localise(session_id: uuid.UUID, body: LocaliseBody, request: Request) -> dict[str, Any]:
+    """RB-58/59/60: the booth's place question answered (settings ``localisation.*`` off or drafts
+    unsigned: 404): told facts for the pack's location items and the place for the record."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        return await booth(request).localise_answer(db, session_id, body)
 
 
 @router.post("/sessions/{session_id}/mode", response_model=SessionState)
