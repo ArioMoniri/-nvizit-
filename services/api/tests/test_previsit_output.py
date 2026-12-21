@@ -191,8 +191,11 @@ def test_a_confirmed_dose_is_never_masked_in_the_note_the_page_or_the_patient_st
     allergy = "penisilin 1200000 ünite iğne"
     out, _ = made(answers={"medicine_list": medicines, "allergy_list": allergy})
     story = out.content["frmnewcomplaint"]["9900_TC"]
-    for text in (story, out.patient_story, out.html):
+    for text in (story, out.patient_story):
         assert medicines in text and allergy in text
+    # The hover card shows the allergy chip (owner decision 119); the medicines stay in the JSON, unmasked.
+    assert allergy in out.html and medicines not in out.html
+    assert medicines in [e["value_tr"] for e in out.content["_onvizit"]["important"]]
     lines = dict(line.split(": ", 1) for line in story.splitlines())
     assert "[KİMLİK]" not in lines["İlaçlar"] and "[KİMLİK]" not in lines["Alerjiler"]
     # an identity or phone number said among the medicines is still not kept

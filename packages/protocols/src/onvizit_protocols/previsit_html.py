@@ -1,28 +1,40 @@
 """The page stored in ``previsit_record.html`` (docs/contracts/onprem-v1.md, section 10.4).
 
-The doctor sees it as a small hover window in the hospital's agenda (owner decision 115), so it is a
-brief card about 360 to 420 px wide that a typical visit fills without scrolling. It shows, in this
-order: the red alert with the labels of its sources (only when the row is red), the questions the
-patient passed to the doctor ("Hastanın doktora soruları", first after the red alert: owner decision
-106), the important items one line each (red-flag answers, blood thinner, allergies, medicines,
-pregnancy, what a child reported: ``_onvizit.important``) and a one-line footer with the time it was
-written. A long list shows its first entries and "+N daha". What the appointment service passes
-(name, age, sex, appointment time) is in the EHR already and is not on the card (owner decision 118).
-In a session not in Turkish each question shows its Turkish machine translation first, the patient's
-own words small below it and "makine çevirisi", or the patient's words and "Türkçe çevirisi yok".
+The doctor sees it as a small hover window in the hospital's agenda (owner decision 115): they hover the
+pre-visit icon of a patient to learn why the patient came today and what is red about them (owner
+decision 119). So it is a brief card about 360 to 420 px wide that a typical visit fills without
+scrolling, and it shows, in this order:
 
-Everything else (the form's parts, the owed / told / unanswered lists, the ICD suggestions, the story)
-stays in ``content_json``, which this page does not change (owner decision 89), and in the admin
-panel's record view.
+1. the reason for today's visit (``data-block="reason"``): the chief complaint in the patient's words
+   (the form field the booth item ``chief_complaint`` filled, found through ``_onvizit.sources``), cut
+   after three lines, and when it began (the fields the map's ``onset`` rule filled: how many, the
+   unit, the date);
+2. the red alert with the labels of its sources, only when the row is red, as a banner across the
+   window right under the reason;
+3. the questions the patient passed to the doctor ("Hastanın doktora soruları", owner decision 106):
+   how many, and the first two;
+4. one chip per must-know kind of ``_onvizit.important`` (blood thinner, allergy, pregnancy, what a
+   child reported): the kind and the value of one item, the first that says more than yes / no;
+5. a one-line footer with the time it was written.
+
+A long list shows its first entries and "+N daha". The red-flag answers (the red alert names them), the
+medicines and the other important items stay in ``content_json``, as does everything else (the form's
+parts, the owed / told / unanswered lists, the ICD suggestions, the story), which this page does not
+change (owner decision 89); the admin panel's record view shows them. What the appointment service
+passes (name, age, sex, appointment time) is in the EHR already and is not on the card (owner decision
+118). In a session not in Turkish each question shows its Turkish machine translation first, the
+patient's own words small below it and "makine çevirisi", or the patient's words and "Türkçe çevirisi
+yok".
 
 One self-contained page: inline CSS, no script, no link, no image, no address, nothing that is loaded
 or followed. It is rendered from the row's ``content_json`` and the field map that content names (the
 page refuses a content built with another map); no identity is given to it, and never the TC number.
-Every value shown is a value of the JSON and carries where it came from: ``data-rule`` for a red
-source, ``data-kind`` and ``data-item`` for an important item, ``data-source`` for a patient question
-and ``data-more`` for the number left out, so the page can be read back and compared with the JSON.
-The look is the booth's (the stage's ink, accent and red). Red or not red is the only mark: there is
-no colour code and no level.
+Every value shown is a value of the JSON and carries where it came from: ``data-reason`` for the
+reason (the booth item, or ``onset``), ``data-rule`` for a red source, ``data-kind`` and ``data-item``
+for an important item, ``data-source`` for a patient question and ``data-more`` for the number left
+out, so the page can be read back and compared with the JSON. The look is "Calm health" with banners
+across the window (owner decision 119): the booth's ink, one accent and red. Red or not red is the only
+mark: there is no colour code and no level.
 """
 
 from __future__ import annotations
@@ -37,7 +49,7 @@ from typing import Any
 from .form_map import EXTRAS_KEY, FieldMap
 
 __all__ = [
-    "IMPORTANT_SHOWN",
+    "CHIP_KINDS",
     "META_CONTENT",
     "META_MAP",
     "QUESTIONS_SHOWN",
@@ -48,10 +60,9 @@ __all__ = [
 #: ``<meta name>`` of the hash of the content the page was rendered from, and of its map version.
 META_CONTENT = "onvizit-content-sha256"
 META_MAP = "onvizit-form-map"
-#: How many entries a list shows before "+N daha": red sources, important items of one kind, questions.
+#: How many entries a list shows before "+N daha": red sources, the patient's questions.
 RED_SHOWN = 4
-IMPORTANT_SHOWN = 3
-QUESTIONS_SHOWN = 3
+QUESTIONS_SHOWN = 2
 _TR = timezone(timedelta(hours=3))
 _LANGUAGES = {"en": "İngilizce", "ar": "Arapça", "ru": "Rusça"}
 #: Owner decision 118: the note under a question of a session not in Turkish.
@@ -74,122 +85,71 @@ _FONT_FACES = (
     f'{_data_url("inter-650.woff2", "font/woff2")} format("woff2")}}'
 )
 _MARK = _data_url("vivax-mark.png", "image/png")
-#: The booth's stage tokens (apps/patient-web/src/app/stage.css: one ink at three strengths, one accent,
-#: the "no"/red tone, hairlines), set for a hover window: a 14 px base, values stronger than their
-#: labels, one tinted tag per kind of important item, the patient's questions as speech bubbles.
+#: Owner decision 119, "Calm health" with banners across the window: a white band on top (the Vivax mark
+#: and name, then the reason for the visit, the complaint large), the red alert as a solid banner from
+#: edge to edge right under it, then on a soft grey ground the questions as one white card with inset
+#: hairlines and the must-know kinds as white pills. One accent (the booth's blue) and red, two weights
+#: of the embedded Inter, no shadows, gradients or glass. In print the banners become red outlines.
 _CSS = (
     _FONT_FACES
-    + ":root{--card:#fff;--soft:#f5f6f8;--ink:#1d1d1f;--ink-2:rgba(29,29,31,.82);--ink-3:rgba(29,29,31,.62);"
-    "--accent:#1a66e0;--accent-bg:#eef4fe;--red:#c22a4a;--red-bg:#fdecef;--line:rgba(60,60,67,.12);"
-    "--amber:#9a5b00;--amber-bg:#fff3df;--violet:#5b45c7;--violet-bg:#f1eefe;--pink:#b0306d;"
-    "--pink-bg:#fdeef5;--green:#25744a;--green-bg:#e9f6ef}"
+    + ":root{--bg:#f2f3f7;--card:#fff;--ink:#1c1c1e;--ink-2:#48484d;--ink-3:#8a8a90;--line:#e3e3e8;"
+    "--accent:#1a66e0;--red:#c4232f;--red-ink:#9b1620}"
     "*{box-sizing:border-box}"
-    "body{margin:0;padding:14px;max-width:420px;background:var(--card);color:var(--ink);"
-    'font:14px/1.45 "Vivax Inter",Inter,"SF Pro Text",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;'
-    "-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}"
-    "p,ul,dl,dd,h2{margin:0}ul{padding:0;list-style:none}main{display:grid;gap:12px}"
-    "h2{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);"
-    "margin-bottom:6px}"
-    ".red{display:grid;grid-template-columns:28px 1fr;gap:0 10px;align-items:start;background:var(--red-bg);"
-    "border:1px solid rgba(194,42,74,.35);border-radius:14px;padding:10px 12px}"
-    '.red::before{content:"!";grid-row:span 2;width:28px;height:28px;border-radius:50%;background:var(--red);'
-    "color:#fff;font-weight:800;font-size:16px;line-height:28px;text-align:center}"
-    ".red h2{color:var(--red);margin:3px 0 2px}.red li{font-weight:650;color:#7d1530;font-size:15px}"
-    ".q{background:var(--accent-bg);border-radius:14px;padding:10px 12px}.q h2{color:var(--accent)}"
-    ".q ul{display:grid;gap:6px}"
-    ".q li{white-space:pre-line;background:#fff;border-radius:4px 12px 12px 12px;padding:7px 10px;"
-    "box-shadow:0 1px 2px rgba(26,102,224,.12)}"
-    # Rows as in the health apps' summaries: the kind as a tinted tag, then label (muted, left) and value
-    # (strong, right) on hairline-divided rows.
-    ".imp dl{display:grid;gap:12px}.imp div{display:grid}"
-    ".imp dt{justify-self:start;white-space:nowrap;font-size:11.5px;font-weight:650;letter-spacing:.01em;"
-    "border-radius:10px;corner-shape:squircle;padding:2px 9px;margin-bottom:2px;"
-    "background:var(--soft);color:var(--ink-2)}"
-    ".imp dd{display:grid;min-width:0}"
-    ".imp p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:6px 2px;"
-    "border-top:1px solid var(--line)}.imp p:first-child{border-top:0}"
-    ".imp strong{font-size:13px;font-weight:450;color:var(--ink-3)}"
-    ".imp p span{font-weight:650;color:var(--ink);text-align:right;overflow-wrap:anywhere}"
-    ".imp .more{padding:4px 2px 0;border:0}"
-    ".k-red_flag dt{background:var(--red-bg);color:var(--red)}.k-red_flag p span{color:var(--red)}"
-    ".k-blood_thinner dt{background:var(--amber-bg);color:var(--amber)}"
-    ".k-allergy dt{background:var(--amber-bg);color:var(--amber)}"
-    ".k-medicine dt{background:var(--violet-bg);color:var(--violet)}"
-    ".k-pregnancy dt{background:var(--pink-bg);color:var(--pink)}"
-    ".k-child_reported dt{background:var(--green-bg);color:var(--green)}"
-    ".more{color:var(--ink-3);font-size:12.5px;font-weight:500}"
-    ".q .more{background:none;box-shadow:none;padding:0 4px}"
-    ".q li span{display:block}.q .orig{margin-top:3px;font-size:12.5px;color:var(--ink-3)}"
-    ".q .mt{justify-self:start;display:inline-block;margin-top:5px;font-size:11px;font-weight:600;"
-    "color:var(--ink-3);background:var(--soft);border-radius:999px;padding:1px 8px}"
-    "h2 .n{display:inline-block;margin-left:6px;min-width:18px;padding:0 6px;border-radius:999px;"
-    "background:rgba(29,29,31,.08);color:var(--ink-2);font-size:11px;line-height:17px;text-align:center;"
-    "letter-spacing:0}.q h2 .n{background:#fff;color:var(--accent)}"
-    "footer{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;"
-    "color:var(--ink-3)}"
-    # A small report in liquid glass (owner, 2026-12-21): the Vivax mark and the title on top (CSS
-    # only: no image, no extra markup), frosted translucent squircle cards over a soft tinted backdrop.
-    "body{display:grid;grid-template-columns:1fr auto;gap:10px 8px;align-content:start;"
-    "padding:14px 14px 12px;"
-    "background:linear-gradient(160deg,#eaf1fd 0%,#f4f0fb 55%,#eef5f1 100%)}"
-    "body>*{grid-column:1/-1;margin:0}"
-    'body::before{content:"Vivax";grid-row:1;grid-column:1;align-self:center;justify-self:start;'
-    "padding-right:27px;font-size:17px;font-weight:600;letter-spacing:-.015em;line-height:22px;"
-    f"color:#2b2b2e;background:{_MARK} right center/22px 22px no-repeat}}"
-    'body::after{content:"Ön vizit raporu";grid-row:1;grid-column:2;align-self:center;font-size:10.5px;'
-    "font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);"
-    "background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.85);border-radius:999px;"
-    "padding:3px 9px}"
-    ".red,.q,.imp{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(18px) saturate(170%);"
-    "backdrop-filter:blur(18px) saturate(170%);border:1px solid rgba(255,255,255,.8);border-radius:22px;"
-    "corner-shape:squircle;padding:12px 14px;"
-    "box-shadow:0 10px 28px rgba(28,40,90,.09),0 1px 2px rgba(28,40,90,.06),"
-    "inset 0 1px 0 rgba(255,255,255,.95)}"
-    ".red{background:linear-gradient(135deg,rgba(253,232,237,.92),rgba(255,255,255,.6));"
-    "border-color:rgba(194,42,74,.28)}"
-    ".q{background:linear-gradient(135deg,rgba(232,241,254,.95),rgba(255,255,255,.6))}"
-    ".q li{background:rgba(255,255,255,.88);border-radius:16px;corner-shape:squircle;"
-    "box-shadow:0 2px 8px rgba(26,102,224,.1),inset 0 1px 0 #fff}"
-    "footer{border-top:0;padding:0 4px;margin-top:0}"
-    # Eye-catching layer (owner, 2026-12-21): a brand gradient band on top, a solid red alert, bold
-    # sentence-case titles, quoted speech bubbles and one tinted mini-card per kind of important item.
-    "body::before{grid-column:1/-1;grid-row:1;justify-self:stretch;"
-    "margin:-14px -14px 4px;padding:16px 18px 34px;"
-    "color:#fff;font-size:18px;font-weight:650;border-radius:0 0 26px 26px;corner-shape:squircle;"
-    "background:radial-gradient(circle at 92% -20%,rgba(255,255,255,.35),transparent 45%),"
-    "linear-gradient(135deg,#4f46e5 0%,#2563eb 55%,#0d9488 100%)}"
-    "body::before{background-image:radial-gradient(circle at 92% -20%,rgba(255,255,255,.35),transparent 45%),"
-    f"{_MARK.replace('url(', 'url(', 1)},linear-gradient(135deg,#4f46e5 0%,#2563eb 55%,#0d9488 100%);"
-    "background-repeat:no-repeat;background-size:auto,22px 22px,auto;"
-    "background-position:0 0,82px 17px,0 0;padding-right:18px}"
-    "body::after{grid-row:1;grid-column:2;align-self:start;margin-top:3px;color:#fff;"
-    "background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.45)}"
-    ".red,.q,.imp{position:relative}"
-    ".red{margin-top:-30px;background:linear-gradient(135deg,#e11d48,#be123c);border:0;color:#fff;"
-    "box-shadow:0 12px 30px rgba(225,29,72,.35),inset 0 1px 0 rgba(255,255,255,.25)}"
-    ".red::before{background:#fff;color:#be123c}.red h2{color:rgba(255,255,255,.85)}"
-    ".red li{color:#fff;font-size:16px}"
-    "h2{font-size:14px;font-weight:700;letter-spacing:-.005em;text-transform:none;color:var(--ink);"
-    "margin-bottom:8px}.q h2{color:#1e40af}.red h2{font-size:11.5px;"
-    "letter-spacing:.08em;text-transform:uppercase}"
-    "main{margin-top:-30px;position:relative}.red+main{margin-top:0}"
-    ".q li{position:relative;padding-left:16px}"
-    '.q li::before{content:"";position:absolute;left:7px;top:9px;bottom:9px;width:3px;border-radius:2px;'
-    "background:linear-gradient(#4f46e5,#0d9488)}"
-    ".imp dl{gap:10px}.imp div{border-radius:16px;corner-shape:squircle;padding:8px 10px 6px 14px;"
-    "background:rgba(255,255,255,.7);box-shadow:inset 4px 0 0 var(--bar,#9aa3b2)}"
-    ".k-red_flag{--bar:#e11d48}.k-blood_thinner{--bar:#d97706}.k-allergy{--bar:#ea580c}"
-    ".k-medicine{--bar:#7c3aed}.k-pregnancy{--bar:#db2777}.k-child_reported{--bar:#16a34a}"
-    ".imp dt{background:none!important;padding:0;font-size:12px;font-weight:700;letter-spacing:.02em;"
-    "color:var(--bar,#5b6474)!important;text-transform:uppercase}"
-    "@media print{body{max-width:none;padding:0;background:none}body::before{color:var(--ink);"
-    "background:none;margin:0;padding:0 0 6px}body::after{color:var(--ink-3);"
-    "background:none}.red{color:var(--red);margin-top:0}.red li{color:var(--red)}"
-    "main{margin-top:0}body::after{border:1px solid var(--line)}"
-    ".red,.q,.imp{background:#fff;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;"
-    "border:1px solid var(--line)}.red::before{border:1px solid var(--red);color:var(--red);"
-    "background:none}}"
+    "body{margin:0;padding:0 0 14px;max-width:420px;background:var(--bg);color:var(--ink);"
+    'font:14px/1.42 "Vivax Inter",Inter,-apple-system,"Segoe UI","Noto Sans","Noto Sans Arabic",Tahoma,'
+    "sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;"
+    "display:grid;grid-template-columns:1fr auto;align-content:start}"
+    "body>*{grid-column:1/-1}p,ul,dl,dd,dt,h2{margin:0}ul{padding:0;list-style:none}"
+    # the white band: the mark and the name, the card's kind, then the reason
+    'body::before{content:"Vivax";grid-row:1;grid-column:1;padding:12px 0 6px 44px;font-size:16px;'
+    "font-weight:650;letter-spacing:-.015em;line-height:22px;"
+    f"background:var(--card) {_MARK} 16px 12px/22px 22px no-repeat}}"
+    'body::after{content:"Ön vizit";grid-row:1;grid-column:2;padding:12px 16px 6px;font-size:13px;'
+    "line-height:22px;color:var(--ink-3);background:var(--card)}"
+    "h2{margin:0 4px 6px;font-size:15px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}"
+    "h2 .n{margin-left:6px;font-weight:450;color:var(--ink-3)}"
+    ".more{color:var(--accent);font-size:13px}"
+    ".why{padding:6px 16px 14px;background:var(--card);border-bottom:1px solid var(--line)}"
+    ".why h2{margin:0 0 3px;font-size:12.5px;letter-spacing:0;color:var(--accent)}"
+    ".cc{font-size:17px;line-height:1.36;font-weight:650;letter-spacing:-.014em;"
+    "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}"
+    ".onset{margin-top:6px;font-size:13px;color:var(--ink-2)}"
+    # red: a solid banner from edge to edge, a white disc, the sources in white
+    ".red{display:grid;grid-template-columns:24px 1fr;gap:0 10px;align-items:start;padding:10px 16px 11px;"
+    "background:var(--red);color:#fff}"
+    '.red::before{content:"!";grid-row:span 2;width:24px;height:24px;margin-top:2px;border-radius:50%;'
+    "background:#fff;color:var(--red);font-size:14px;font-weight:650;line-height:24px;text-align:center}"
+    ".red h2{margin:0;font-size:11.5px;letter-spacing:0;text-transform:lowercase;color:rgba(255,255,255,.86)}"
+    ".red h2::first-letter{text-transform:uppercase}"
+    ".red li{font-size:15px;font-weight:650;line-height:1.35}"
+    ".red .more{font-weight:450;color:rgba(255,255,255,.86)}"
+    "main{display:grid;gap:14px;margin:14px 14px 0}main:empty{display:none}"
+    # the questions: one white card, inset hairlines between them
+    ".q ul{background:var(--card);border-radius:14px;padding:0 14px}"
+    ".q li{padding:10px 0;white-space:pre-line;line-height:1.42}.q li+li{border-top:1px solid var(--line)}"
+    ".q li>span{display:block}.q .orig{margin-top:3px;font-size:13px;color:var(--ink-2)}"
+    ".q .mt{margin-top:3px;font-size:12px;color:var(--ink-3)}"
+    # must-know: white pills, the kind in the accent, then the value
+    ".imp dl{display:flex;flex-wrap:wrap;gap:6px}"
+    ".imp div{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;padding:6px 12px;"
+    "background:var(--card);border-radius:999px}"
+    ".imp dt{font-size:12.5px;font-weight:650;color:var(--accent);white-space:nowrap}"
+    ".imp dd,.imp p{display:inline;min-width:0}.imp strong{display:none}"
+    ".imp p span{font-size:13.5px;overflow-wrap:anywhere}"
+    ".k-child_reported strong{display:inline;color:var(--ink-3);margin-right:5px}"
+    "footer{margin:12px 18px 0;font-size:12px;color:var(--ink-3)}"
+    "@media print{body{max-width:none;padding:0;background:#fff}"
+    ".why,.q ul,.imp div{border:1px solid var(--line)}"
+    ".cc{display:block;-webkit-line-clamp:none;overflow:visible}"
+    ".red{background:#fff;color:var(--red-ink);border:1.5px solid var(--red)}"
+    ".red h2,.red .more{color:var(--red)}"
+    ".red::before{background:none;color:var(--red);border:1.5px solid var(--red)}}"
 )
+#: Owner decision 119: the kinds the card shows as chips, one item each; the rest of ``important``
+#: stays in the JSON.
+CHIP_KINDS = ("blood_thinner", "allergy", "pregnancy", "child_reported")
+#: Values that say only yes / no: a chip prefers an item that says more (the allergy list, the drug).
+_BARE = {"Evet", "Hayır", "Bilmiyorum", "Emin değilim"}
 #: The important items' kinds (``previsit.IMPORTANT_KINDS``) as the doctor reads them, in that order.
 _IMPORTANT = {
     "red_flag": "Kırmızı bayrak",
@@ -233,29 +193,81 @@ def _red(extras: Mapping[str, Any]) -> str:
     return f'<section class="red" data-red="true"><h2>KIRMIZI BULGU</h2><ul>{items}{more}</ul></section>'
 
 
+def _chip_item(found: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
+    """The item a chip shows: the first that says more than yes / no or a bare number, else the first."""
+    for e in found:
+        value = str(e.get("value_tr") or "").strip()
+        if value and value not in _BARE and not value.isdigit():
+            return e
+    return found[0]
+
+
 def _important(extras: Mapping[str, Any]) -> str:
-    """One row per kind, in the kinds' order; under it one line per item, the first few of the kind."""
+    """Owner decision 119: one chip per must-know kind, in the kinds' order: the kind and one item's value."""
     entries = _entries(extras, "important")
-    rows = []
-    for kind, title in _IMPORTANT.items():
+    chips = []
+    for kind in CHIP_KINDS:
         found = [e for e in entries if e.get("kind") == kind]
         if not found:
             continue
-        lines = "".join(
-            f'<p data-item="{_e(e.get("item_id"))}"><strong>{_e(e.get("label_tr"))}</strong>'
-            f'<span dir="auto">{_e(e.get("value_tr"))}</span></p>'
-            for e in found[:IMPORTANT_SHOWN]
+        e = _chip_item(found)
+        chips.append(
+            f'<div class="k-{kind}" data-kind="{kind}"><dt>{_e(_IMPORTANT[kind])}</dt>'
+            f'<dd><p data-item="{_e(e.get("item_id"))}"><strong>{_e(e.get("label_tr"))}</strong>'
+            f'<span dir="auto">{_e(e.get("value_tr"))}</span></p></dd></div>'
         )
-        rows.append(
-            f'<div class="k-{kind}" data-kind="{kind}"><dt>{_e(title)}</dt>'
-            f"<dd>{lines}{_more(len(found) - IMPORTANT_SHOWN, 'p')}</dd></div>"
-        )
-    if not rows:
+    if not chips:
         return ""
-    shown = sum(e.get("kind") in _IMPORTANT for e in entries)
+    return f'<section class="imp" data-block="important"><h2>Önemli</h2><dl>{"".join(chips)}</dl></section>'
+
+
+def _field_values(content: Mapping[str, Any], field_map: FieldMap) -> dict[str, tuple[Any, Any]]:
+    """field id -> (the map's field, the value the content holds for it)."""
+    out: dict[str, tuple[Any, Any]] = {}
+    for p in field_map.parts:
+        part = content.get(p.id)
+        if isinstance(part, Mapping):
+            for f in p.fields:
+                out.setdefault(f.id, (f, part.get(f.id)))
+    return out
+
+
+def _reason(content: Mapping[str, Any], field_map: FieldMap, extras: Mapping[str, Any]) -> str:
+    """Owner decision 119: why the patient came today. The chief complaint as the patient said it (the
+    field the booth item ``chief_complaint`` filled, per ``_onvizit.sources``) and when it began (the
+    fields the map's ``onset`` rule filled: how many, the unit, the date)."""
+    sources = extras.get("sources")
+    sources = sources if isinstance(sources, Mapping) else {}
+    fields = _field_values(content, field_map)
+    filled = [fid for fid, src in sources.items() if isinstance(src, Mapping) and fid in fields]
+    complaint = next(
+        (
+            str(fields[fid][1]).strip()
+            for fid in filled
+            if sources[fid].get("item") == "chief_complaint" and str(fields[fid][1] or "").strip()
+        ),
+        "",
+    )
+    if not complaint:
+        return ""
+    onset: dict[str, str] = {}
+    for fid in filled:
+        field, value = fields[fid]
+        source = field.source
+        if source is None or source.rule != "onset" or not str(value or "").strip():
+            continue
+        if source.slot == "unit":
+            value = next((o.label for o in field.options if o.value == value), value)
+        onset.setdefault(source.slot, str(value).strip())
+    when = ""
+    if onset.get("count") and onset.get("unit"):
+        when = f"{onset['count']} {onset['unit'].lower()} önce"
+    if onset.get("date"):
+        when = f"{when} · {onset['date']}" if when else onset["date"]
+    line = f'<p class="onset" data-reason="onset">Başlangıç: {_e(when)}</p>' if when else ""
     return (
-        f'<section class="imp" data-block="important"><h2>Önemli{_count(shown)}</h2>'
-        f"<dl>{''.join(rows)}</dl></section>"
+        '<section class="why" data-block="reason"><h2>Başvuru nedeni</h2>'
+        f'<p class="cc" data-reason="chief_complaint" dir="auto">{_e(complaint)}</p>{line}</section>'
     )
 
 
@@ -329,7 +341,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_red(extras)}"
+        f"{_reason(content, field_map, extras)}{_red(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

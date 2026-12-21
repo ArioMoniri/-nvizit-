@@ -340,7 +340,12 @@ def test_the_card_survives_a_bare_content_and_red_sources_without_labels() -> No
     }
     banner = previsit_html.render(red, out.map, content_sha256=SHA)
     assert '<li data-rule="r_x">r_x</li><li data-rule="fever">fever</li>' in banner
-    assert banner.index('<body><section class="red" data-red="true">') < banner.index("<main>")
+    # Owner decision 119: the red alert right under the reason for the visit, before everything else.
+    assert (
+        banner.index('<body><section class="why" data-block="reason">')
+        < banner.index('</section><section class="red" data-red="true">')
+        < banner.index("<main>")
+    )
 
 
 def _source(n: int) -> dict[str, str]:
@@ -352,39 +357,75 @@ def _entry(kind: str, n: int) -> dict[str, str]:
 
 
 def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_left() -> None:
-    """Owner decision 115: a hover window, no scrolling for a typical visit. A long list shows its first
-    entries and "+N daha"; what is left out stays in the JSON."""
+    """Owner decisions 115 and 119: a hover window, no scrolling for a typical visit. A long list shows
+    its first entries and "+N daha"; a must-know kind is one chip; what is left out stays in the JSON."""
     out = run()
     content = copy.deepcopy(out.content)
     extras = content["_onvizit"]
     extras["red"] = {"value": True, "at": RULE["at"], "sources": [_source(n) for n in range(7)]}
-    extras["important"] = [_entry("allergy", n) for n in range(5)] + [_entry("blood_thinner", 0)]
+    extras["important"] = (
+        [_entry("red_flag", 0), _entry("medicine", 0)]
+        + [_entry("allergy", n) for n in range(5)]
+        + [_entry("blood_thinner", 0)]
+    )
     extras["patient_questions"] = [
         {"source": "side", "text": f"Soru {n}?", "at": RULE["at"]} for n in range(4)
     ]
     page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
-    assert page.order == ["red", "patient_questions", "important", "footer"]
+    assert page.order == ["reason", "red", "patient_questions", "important", "footer"]
     assert page.red == [(f"r_{n}", f"Bulgu {n}") for n in range(previsit_html.RED_SHOWN)]
     assert page.more == {
         "red": 7 - previsit_html.RED_SHOWN,
-        "allergy": 5 - previsit_html.IMPORTANT_SHOWN,
         "patient_questions": 4 - previsit_html.QUESTIONS_SHOWN,
     }
-    # Each kind keeps its own row: a long allergy list never hides the blood thinner.
+    # One chip per must-know kind, in the kinds' order: a long allergy list never hides the blood
+    # thinner; the red-flag answers (the red alert names them) and the medicines stay in the JSON.
     assert list(page.important) == ["blood_thinner", "allergy"]
     assert page.important["blood_thinner"] == [("blood_thinner_0", "Madde 0", "değer 0 <b>")]
-    assert [item for item, _, _ in page.important["allergy"]] == [
-        f"allergy_{n}" for n in range(previsit_html.IMPORTANT_SHOWN)
-    ]
+    assert page.important["allergy"] == [("allergy_0", "Madde 0", "değer 0 <b>")]
     assert page.questions == [("side", f"Soru {n}?") for n in range(previsit_html.QUESTIONS_SHOWN)]
     text = "".join(page.text)
-    assert "+3 daha" in text and "+2 daha" in text and "+1 daha" in text
+    assert "+3 daha" in text and "+2 daha" in text
     # A list that fits shows no "+N daha".
     extras["red"]["sources"] = extras["red"]["sources"][: previsit_html.RED_SHOWN]
     extras["important"] = extras["important"][-1:]
     extras["patient_questions"] = extras["patient_questions"][:1]
     page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
     assert page.more == {} and "daha" not in "".join(page.text)
+
+
+def test_a_chip_shows_the_item_that_says_more_than_yes_or_no() -> None:
+    """Owner decision 119: the allergy chip shows the allergy list, not the "Evet" before it; a kind
+    whose items all say yes / no or a number shows its first item, so a "Hayır" is shown as it is."""
+    out = run()
+    content = copy.deepcopy(out.content)
+    content["_onvizit"]["important"] = [
+        {"kind": "allergy", "item_id": "allergies", "label_tr": "Alerji", "value_tr": "Evet"},
+        {"kind": "allergy", "item_id": "allergy_list", "label_tr": "Alerjiler", "value_tr": "penisilin"},
+        {"kind": "pregnancy", "item_id": "pregnancy", "label_tr": "Gebelik olasılığı", "value_tr": "Hayır"},
+        {"kind": "pregnancy", "item_id": "gravida", "label_tr": "Gebelik sayısı", "value_tr": "2"},
+    ]
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
+    assert page.important == {
+        "allergy": [("allergy_list", "Alerjiler", "penisilin")],
+        "pregnancy": [("pregnancy", "Gebelik olasılığı", "Hayır")],
+    }
+
+
+def test_the_card_leads_with_the_chief_complaint_and_its_onset() -> None:
+    """Owner decision 119: why the patient came today, in their own words, and since when: the field
+    the booth item chief_complaint filled and the fields the map's onset rule filled (via sources)."""
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    assert page.order[0] == "reason"
+    assert page.reason["chief_complaint"] == out.content["frmnewcomplaint"]["complaintdefination"].strip()
+    # No complaint, no reason block; a value that no booth item filled is never shown as the reason.
+    unfilled = copy.deepcopy(out.content)
+    unfilled["_onvizit"]["sources"] = {
+        k: v for k, v in unfilled["_onvizit"]["sources"].items() if v.get("item") != "chief_complaint"
+    }
+    html = previsit_html.render(unfilled, out.map, content_sha256=SHA)
+    assert 'data-block="reason"' not in html and "data-reason" not in html
 
 
 def test_the_card_without_red_or_questions_shows_neither() -> None:
@@ -483,7 +524,8 @@ QUESTIONS = [
 
 def test_the_patients_questions_open_the_record_and_follow_the_important_items_on_the_card() -> None:
     """Owner decision 106: "Hastanın doktora soruları" at the top of the JSON block; on the hover card
-    (decision 115) after the red alert and the important items; omitted when there are none."""
+    (decisions 115, 119) after the reason and the red alert, before the must-know chips; omitted when
+    there are none."""
     out = run()
     assert "patient_questions" not in out.content["_onvizit"]
     page = previsit_html.render(out.content, out.map, content_sha256=SHA)
@@ -499,7 +541,7 @@ def test_the_patients_questions_open_the_record_and_follow_the_important_items_o
     block = page.index('data-block="patient_questions"')
     assert page.index("<main>") < block < page.index("</main>")
     if 'data-block="important"' in page:
-        assert page.index('data-block="important"') < block
+        assert block < page.index('data-block="important"')
     assert "Hastanın doktora soruları" in page and "bu ciddi mi" in page
     assert "Ameliyat gerekir mi?\nİlacımı bırakmalı mıyım?" in page  # shown on two lines (pre-line)
     assert '<li data-source="closing" dir="auto">' in page and '<li data-source="side" dir="auto">' in page

@@ -39,10 +39,13 @@ _onvizit                    Önvizit's own block, never written into the EHR for
   used_previous_context, written_at, pack{department, hash}, language, important[], filler{}, note{mode}
 ```
 
-The card (owner decision 115) shows only: the red alert, "Hastanın doktora soruları" (decision 106),
-the important items (one row per kind, the first three of each and "+N daha") and the time it was
-written; no identity line (decision 118: the appointment service's details are in the EHR). The sample
-session is in Turkish; in a session in another language each question shows its Turkish machine
-translation, the patient's own words small below it and "makine çevirisi" (or "Türkçe çevirisi yok"
-without one; decision 118). Everything else (form parts, owed / told / unanswered lists, ICD
-suggestions, story, `followups`, `side_replies`) is in the JSON and in the admin panel's record view.
+The card (owner decisions 115 and 119) leads with why the patient came today and what is red: the
+chief complaint in the patient's words with its onset ("Başvuru nedeni"), then the red alert as a banner
+across the window; then "Hastanın doktora soruları" (decision 106, the first two) and one chip per
+must-know kind (blood thinner, allergy, pregnancy, child-reported), and the time it was written; no
+identity line (decision 118: the appointment service's details are in the EHR). The sample session is
+in Turkish; in a session in another language each question shows its Turkish machine translation, the
+patient's own words small below it and "makine çevirisi" (or "Türkçe çevirisi yok" without one;
+decision 118). Everything else (form parts, owed / told / unanswered lists, ICD suggestions, story, the
+red-flag answers and medicines of `important`, `followups`, `side_replies`) is in the JSON and in the
+admin panel's record view.

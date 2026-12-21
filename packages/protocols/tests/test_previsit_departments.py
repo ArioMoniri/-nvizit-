@@ -29,7 +29,7 @@ ALLOWED_TAGS = {
 ALLOWED_ATTRS = {
     "lang", "dir", "charset", "name", "content", "class",
     "data-red", "data-rule", "data-block", "data-kind", "data-item", "data-source",
-    "data-more", "data-language",
+    "data-more", "data-language", "data-reason",
 }  # fmt: skip
 HEADINGS = list(dict.fromkeys(NOTE_HEADINGS.values()))
 
@@ -155,6 +155,9 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
     run = output(department, kind)
     content = copy.deepcopy(run.content)
     content["_onvizit"]["patient_questions"] = [{"source": "closing", "text": HOSTILE, "at": "x"}]
+    complaint = _complaint_field(run)
+    if complaint:
+        content[complaint[0]][complaint[1]] = HOSTILE
     html = previsit_html.render(content, run.map, content_sha256=SHA)
     page = Page(html)
     assert html.startswith('<!DOCTYPE html>\n<html lang="tr" dir="ltr">')
@@ -187,39 +190,70 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
     assert "&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt; &amp; &lt;b&gt;kalın&lt;/b&gt;" in html
     assert "<script>" not in html and "<b>" not in html
     assert page.questions == [("closing", HOSTILE)]
+    if complaint:
+        assert page.reason["chief_complaint"] == HOSTILE.strip()
+        assert html.count("&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt;") == 2
     assert page.metas == {
         "onvizit-content-sha256": SHA,
         "onvizit-form-map": run.map.version,
     }
 
 
+def _complaint_field(run: Output) -> tuple[str, str] | None:
+    """(part, field) of the form field the booth item chief_complaint filled, per ``_onvizit.sources``."""
+    sources = run.content["_onvizit"]["sources"]
+    return next(
+        (
+            (part.id, field.id)
+            for part in run.map.parts
+            for field in part.fields
+            if sources.get(field.id, {}).get("item") == "chief_complaint"
+        ),
+        None,
+    )
+
+
 @pytest.mark.parametrize(("department", "kind"), CASES)
-def test_the_card_shows_the_red_alert_and_the_important_items_of_the_json(department: str, kind: str) -> None:
-    """Owner decision 115: the hover card shows the red alert and the important items, each the JSON's
-    own, the first few of a list and "+N daha" for the rest; the form stays in the JSON. Owner decision
-    118: no identity line (the appointment service's details are in the EHR)."""
+def test_the_card_leads_with_the_reason_and_the_red_alert_then_the_must_know_chips(
+    department: str, kind: str
+) -> None:
+    """Owner decision 119: the hover card says why the patient came today (the chief complaint in the
+    patient's words, with its onset) and what is red, then one chip per must-know kind; each value the
+    JSON's own, the rest in the JSON. Owner decision 118: no identity line."""
     run = output(department, kind)
     page = Page(run.html)
     extras = run.content["_onvizit"]
     red = extras["red"]
-    assert page.order == (["red"] if red["value"] else []) + (
-        ["important"] if extras["important"] else []
-    ) + ["footer"]
-    sources = red["sources"] if red["value"] else []
-    shown = sources[: previsit_html.RED_SHOWN]
-    assert page.red == [
-        (s.get("rule_id") or s.get("item_id"), s.get("label_tr") or s["rule_id"]) for s in shown
+    field = _complaint_field(run)
+    complaint = str(run.content[field[0]][field[1]]).strip() if field else ""
+    assert complaint, "every department's map has a field for the chief complaint"
+    chips = [k for k in previsit_html.CHIP_KINDS if any(e["kind"] == k for e in extras["important"])]
+    assert page.order == ["reason"] + (["red"] if red["value"] else []) + (["important"] if chips else []) + [
+        "footer"
     ]
-    assert page.more.get("red", 0) == len(sources) - len(shown)
+    assert page.reason["chief_complaint"] == complaint
+    onset = page.reason.get("onset", "")
+    for part in run.map.parts:
+        for f in part.fields:
+            value = run.content[part.id][f.id]
+            if f.source and f.source.rule == "onset" and f.id in extras["sources"] and value:
+                shown = next((o.label.lower() for o in f.options if o.value == value), str(value))
+                assert shown in onset, (f.id, value, onset)
+    sources = red["sources"] if red["value"] else []
+    shown_red = sources[: previsit_html.RED_SHOWN]
+    assert page.red == [
+        (s.get("rule_id") or s.get("item_id"), s.get("label_tr") or s["rule_id"]) for s in shown_red
+    ]
+    assert page.more.get("red", 0) == len(sources) - len(shown_red)
+    assert list(page.important) == chips
     for kind_, found in page.important.items():
-        entries = [e for e in extras["important"] if e["kind"] == kind_]
-        assert found == [
-            (e["item_id"], e["label_tr"], e["value_tr"]) for e in entries[: previsit_html.IMPORTANT_SHOWN]
+        entries = [
+            (e["item_id"], e["label_tr"], e["value_tr"]) for e in extras["important"] if e["kind"] == kind_
         ]
-        assert page.more.get(kind_, 0) == len(entries) - len(found)
-    assert list(page.important) == list(dict.fromkeys(e["kind"] for e in extras["important"]))
+        assert len(found) == 1 and found[0] in entries
+        assert kind_ not in page.more
     if kind == "pos":
-        assert "red_flag" in page.important and red["value"]
+        assert red["value"] and "red_flag" in {e["kind"] for e in extras["important"]}
     assert "header" not in page.tags
     assert "data-field" not in run.html and "data-part" not in run.html  # the form stays in the JSON
     assert run.content["frmnewcomplaint"]["9900_TC"] not in run.html

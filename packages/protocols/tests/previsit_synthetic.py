@@ -135,8 +135,10 @@ class Page(HTMLParser):
         self.attrs: list[tuple[str, str, str]] = []
         self.metas: dict[str, str] = {}
         self.text: list[str] = []
-        #: the blocks of the body in the order they come: red, patient_questions, important, footer
+        #: the blocks of the body in the order they come: reason, red, patient_questions, important, footer
         self.order: list[str] = []
+        #: the reason for the visit: what each part says (``chief_complaint``, ``onset``)
+        self.reason: dict[str, str] = {}
         #: the red sources shown (their rule or item id) and their labels
         self.red: list[tuple[str, str]] = []
         #: kind -> the important items shown (item id, label, value)
@@ -179,7 +181,10 @@ class Page(HTMLParser):
         if "data-kind" in found:
             self._kind = found["data-kind"]
             self.important[self._kind] = []
-        if "data-more" in found:
+        if "data-reason" in found:
+            self.reason[found["data-reason"]] = ""
+            self._at[-1] = f"reason:{found['data-reason']}"
+        elif "data-more" in found:
             self.more[self._kind if self._block == "important" else self._block] = int(found["data-more"])
             self._at[-1] = "more"
         elif "data-rule" in found:
@@ -212,7 +217,9 @@ class Page(HTMLParser):
         at = self._where()
         if "footer" in self._open:
             self.footer += data
-        if at == "red":
+        if at.startswith("reason:"):
+            self.reason[at.split(":", 1)[1]] += data
+        elif at == "red":
             rule, label = self.red[-1]
             self.red[-1] = (rule, label + data)
         elif at in ("item:label", "item:value"):

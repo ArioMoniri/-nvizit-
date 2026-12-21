@@ -244,9 +244,10 @@ def _fact(item: str, polarity: str, kind: str) -> dict[str, Any]:
     return {"id": item, "label_tr": item, "value_tr": polarity, "polarity": polarity, "classes": [kind]}
 
 
-def test_the_card_has_the_red_alert_then_the_important_items_and_leaves_the_form_to_the_json() -> None:
-    """Owner decision 115: the hover card shows the red alert, one identity line and the important items;
-    the form's parts, the ICD suggestions and the story stay in the JSON."""
+def test_the_card_has_the_reason_the_red_alert_then_the_chips_and_leaves_the_form_to_the_json() -> None:
+    """Owner decisions 115, 118 and 119: the hover card shows the reason for the visit, the red alert and
+    one chip per must-know kind, no identity line; the form's parts, the ICD suggestions, the story and
+    the red-flag answers (the red alert names them) stay in the JSON."""
     cardio = mapped("33")
     content = _content(
         cardio, "Şikâyet ve seyir: Göğüs ağrısı.\nAlerjiler: Penisilin.\nSoygeçmiş: Babada kalp hastalığı."
@@ -266,13 +267,15 @@ def test_the_card_has_the_red_alert_then_the_important_items_and_leaves_the_form
     before = copy.deepcopy(content)
     html = previsit_html.render(content, cardio, content_sha256="a" * 64)
     assert content == before  # the JSON is not changed by its page
-    markers = ('data-red="true"', 'data-block="important"', "<footer>")
+    markers = ('data-block="reason"', 'data-red="true"', 'data-block="important"', "<footer>")
     order = [html.index(marker) for marker in markers]
     assert order == sorted(order)
     start = html.index('data-block="important"')
     important = html[start : html.index("</section>", start)]
-    kinds = ["k-red_flag", "k-blood_thinner", "k-allergy", "k-child_reported"]
+    kinds = [f"k-{k}" for k in previsit_html.CHIP_KINDS if f"k-{k}" in important]
+    assert kinds[:1] == ["k-blood_thinner"] and "k-child_reported" in kinds
     assert sorted(kinds, key=important.index) == kinds
+    assert "k-red_flag" not in important and 'data-item="chest_pain_rest"' not in important
     assert 'data-item="fever"' not in important  # a red-flag question answered no is not important
     for gone in ("data-part", "data-field", 'data-block="icd"', 'data-block="story"', "Penisilin."):
         assert gone not in html, gone
@@ -284,7 +287,8 @@ def test_the_card_has_the_red_alert_then_the_important_items_and_leaves_the_form
 def test_without_red_there_is_no_banner() -> None:
     cardio = mapped("33")
     html = previsit_html.render(_content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, content_sha256="a" * 64)
-    assert "data-red" not in html and "<body><main>" in html and "<header" not in html
+    assert "data-red" not in html and "<header" not in html
+    assert '<body><section class="why" data-block="reason">' in html and "</section><main>" in html
 
 
 def test_a_diagnosis_list_refuses_unknown_keys_and_rows_that_are_not_entries() -> None:

@@ -195,3 +195,5 @@
 116. (owner, 2026-12-21) The booth's buttons use the space better and never overlap the characters (RB-49, issue 231). This work stays off the earlier handoff session's branches.
 
 118. (owner, 2026-12-21) The hover card leaves out what the appointment service passes (name, age, sex, appointment time: already in the EHR), and shows the patient's questions in Turkish: a session in another language gets a machine translation for the doctor, the patient's own words kept beside it.
+
+119. (owner, 2026-12-21) The pre-visit hover card leads with the reason for today's visit (the chief complaint in the patient's words with its onset) and what is red; then the patient's questions and must-know chips. Design: 'Calm health' with end-to-end banners.
