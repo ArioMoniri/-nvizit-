@@ -180,7 +180,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23))  # 21, 22: the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24))  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician, pharmacist and"

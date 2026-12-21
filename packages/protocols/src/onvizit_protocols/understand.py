@@ -7673,8 +7673,11 @@ def _injury_said(item: ItemTerms, text: str, words: Sequence[str]) -> bool:
 
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
     """D5 (r24 S10, revision 24 W3): "dalga dalga geliyo" to "Ağrınız sürekli mi, yoksa gelip gidiyor mu?" is
-    the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı")."""
+    the coming-and-going option; never denied ("dalga dalga gelmiyo, hep aynı") nor beside "hep aynı"
+    ("dalga dalga geliyo hep ayni" says both: no reading, asked again)."""
     if item.item_id != _SAME_ITEM or "aralikli" not in item.options:
+        return False
+    if any(w == "hep" and nxt == "ayni" for w, nxt in zip(words, words[1:], strict=False)):
         return False
     return any(
         w == "dalga" and words[k + 1] == "dalga" and not any(_TR_NEG_VERB(x) for x in words[k + 2 :])

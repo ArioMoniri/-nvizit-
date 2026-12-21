@@ -92,7 +92,7 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
         r"^\| 13 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M
     )
     # revision 14: lexicons; revision 15: the 2026-12-14 approved list
-    assert any(f"**Signed (revision {n}).**" in text for n in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23))
+    assert any(f"**Signed (revision {n}).**" in text for n in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24))
     section = _section()
     for words in (
         "ha_morning_worse",
@@ -283,7 +283,7 @@ def test_both_hands_and_finger_webs_are_read() -> None:
     from onvizit_protocols.narrative_fill import site_facts_from_text
 
     sites = load_body_sites()
-    assert sites.version == "0.4.0" and sites.status == "draft"
+    assert sites.version in ("0.4.0", "0.5.0") and sites.status == "draft"  # 0.5.0: revision 24 W6
     specs = _specs(PackRegistry.load(REPO_PACKS).pack("dermatoloji"))
     for text in ("iki elde de kaşıntı var", "ellerde kızarıklık var", "iki elimde kızarıklık var"):
         filled = {i: v for i, v, *_ in site_facts_from_text(text, specs).facts}

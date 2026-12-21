@@ -89,7 +89,7 @@ def _read(dept: str, item_id: str, text: str) -> list[tuple[object, str]]:
 
 def test_signoff_records_revision_18_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (18, 19, 20, 21, 22, 23))  # the later lists
+    assert any(f"**Signed (revision {n}).**" in text for n in (18, 19, 20, 21, 22, 23, 24))  # the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 18 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-16, on the clinical owner's instruction (clinician and Vivax Teknoloji,"

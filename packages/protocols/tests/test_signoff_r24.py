@@ -108,6 +108,7 @@ def test_w3_in_waves_is_coming_and_going() -> None:
     item = term("uroloji", "pain_frequency")
     assert read(item, "dalga dalga geliyo") == [("aralikli", N)]
     assert [v for v, _ in read(item, "dalga dalga gelmiyo, hep ayni")] == ["surekli"]
+    assert read(item, "dalga dalga geliyo hep ayni") == []  # both said: asked again (revision 22 SC9)
 
 
 # --------------------------------------------------------------------------- W4, a reply
