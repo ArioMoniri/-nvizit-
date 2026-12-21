@@ -54,8 +54,8 @@ burns:
   - [hasland]
   - [kaynar, su]
   - [sicak, su, dok]
-  question: {tr: 'Yanık vücudun nerelerinde? Yanan bütün yerlere dokunun.', en: 'Where on the body is the burn? Touch every place that is burned.', ar: أين الحرق في الجسم؟ المس كل مكان محروق., ru: 'Где
-      на теле ожог? Коснитесь всех обожжённых мест.'}
+  question: {tr: 'Yanık vücudunuzun nerelerinde? Yanan bütün yerlere dokunun.', en: 'Where on your body is the burn? Touch every place that is burned.', ar: أين الحرق في جسمك؟ المس كل مكان محروق., ru: 'Где
+      на вашем теле ожог? Коснитесь всех обожжённых мест.'}
   record: 'Yanık yüzey alanı: yaklaşık %{percent} TVYA ({method}; hastanın gösterdiği yerlerden tahmin, muayene ile doğrulanmalıdır).'
   method_names: {lund_browder: 'Lund–Browder, {band} yaş grubu', rule_of_nines: dokuzlar kuralı}
   adult_from_age: 18

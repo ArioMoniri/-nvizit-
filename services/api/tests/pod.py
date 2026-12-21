@@ -354,7 +354,10 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
     opened: list[Any] = []
     registry = PackRegistry.load(PACKS)
 
-    signed_place = registry.localisation
+    # The shipped, signed localisation (tests/conftest.py loads it off for every other suite).
+    from onvizit_protocols.localisation import LOCALISATION_FILE, load_localisation
+
+    signed_place = load_localisation(PACKS.parent / "overlays" / LOCALISATION_FILE)
 
     def make(
         *cases: Any, inference: PodInference | None = None, localise: bool = False, **overrides: Any

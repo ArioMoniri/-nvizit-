@@ -8,7 +8,7 @@ with the on-prem text-only model (no image input anywhere; the body map sends co
 
 **BLUF — sign or change:** the 2 spoken questions and 1 read-back (tr/en/ar/ru), the 2 record sentences, the
 Kramer zone table (5 rows), the Lund–Browder table (5 age bands × 19 parts), the rule-of-nines groups
-(8), the region shares (84 rows), the triggers and the age rule. Viva's clips: **142 ElevenLabs characters**
+(8), the region shares (84 rows), the triggers and the age rule. Viva's clips: **146 ElevenLabs characters**
 (the two Turkish questions; the read-back names the region, so Vela says it live).
 
 ## 1. Patient lines
@@ -16,7 +16,7 @@ Kramer zone table (5 rows), the Lund–Browder table (5 age bands × 19 parts), 
 | id | Türkçe | chars | English | العربية | Русский |
 |---|---|---|---|---|---|
 | K-question | Sarılık bebeğin vücudunda nereye kadar iniyor? Sarılığın görüldüğü en alt yere dokunun. | 87 | How far down the baby's body does the yellow colour go? Touch the lowest place where you see it. | إلى أي حد ينزل اللون الأصفر في جسم الطفل؟ المس أدنى مكان تراه فيه. | Насколько низко по телу ребёнка заходит желтизна? Коснитесь самого нижнего места, где она видна. |
-| B-question | Yanık vücudun nerelerinde? Yanan bütün yerlere dokunun. | 55 | Where on the body is the burn? Touch every place that is burned. | أين الحرق في الجسم؟ المس كل مكان محروق. | Где на теле ожог? Коснитесь всех обожжённых мест. |
+| B-question | Yanık vücudunuzun nerelerinde? Yanan bütün yerlere dokunun. | 59 | Where on your body is the burn? Touch every place that is burned. | أين الحرق في جسمك؟ المس كل مكان محروق. | Где на вашем теле ожог? Коснитесь всех обожжённых мест. |
 | K-read-back (has {region}) | Sarılık şuraya kadar: {region}. | 31 | The yellow colour goes down to: {region}. | يصل اللون الأصفر إلى: {region}. | Желтизна доходит до: {region}. |
 
 ## 2. Record sentences (Turkish, for the doctor)
@@ -176,6 +176,6 @@ Example: "Yanık yüzey alanı: yaklaşık %2,5 TVYA (dokuzlar kuralı; hastanı
 
 ## Counts
 
-- Patient lines: 3 (× 4 languages); record sentences: 4; table rows: 192; Viva characters: 142.
+- Patient lines: 3 (× 4 languages); record sentences: 4; table rows: 192; Viva characters: 146.
 
 Signed by: — (not signed)
