@@ -26,13 +26,15 @@ import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
-import { HistoryBody, Journey, NoteChip, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { NoteNotch } from "./Notch";
+import { SpeakerCard } from "./Voice";
+import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, notepadPoint, type MascotSettings } from "./mascot";
-import { faceBox } from "./place";
+import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { currentStep, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
@@ -211,7 +213,7 @@ export default function StageScreen({
     const asked = state.question?.item_id;
     const offscreen = lines.find((l) => l.question && voiceOf(l, settings) !== "host");
     if (asked && offscreen) {
-      const name = voiceOf(offscreen, settings) === "vela" ? presentation.vela.name : presentation.colleague.name;
+      const name = heardVoice(voiceOf(offscreen, settings), offscreen.clip) === "vela" ? presentation.vela.name : presentation.colleague.name;
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
   }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
@@ -355,7 +357,8 @@ export default function StageScreen({
   // ── her body follows the turn ──
   // Owner decisions 103, 104: a line planned as hers that the api had Vela speak (no clip of her own voice)
   // is Vela's: Viva listens and takes notes, turned toward the voice, and never lip-syncs it.
-  const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : x.by === "host" && !x.line.clip && speech.speakerOf(x.line.text) === "vela" ? "vela" : x.by);
+  // Vida only through her own cached clips: her line without one is Vela's (RB-55).
+  const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : heardVoice(x.by, x.line.clip, speech.speakerOf(x.line.text)));
   const phased = phaseOf(turn);
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
@@ -365,7 +368,7 @@ export default function StageScreen({
   const shownBy = voiceAt(shown);
   const video = settings.colleagueMode === "video";
   // The colleague is seen on video; Vela never is.
-  const vidaTurn = turn.steps.some((x) => x.kind === "say" && x.by === "colleague");
+  const vidaTurn = turn.steps.some((x) => voiceAt(x) === "colleague");
   const velaTurn = shownBy === "vela" || voiceAt(step) === "vela";
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
   const lip = step?.kind === "say" && voiceAt(step) === "host" ? (step.line.video ?? null) : null;
@@ -373,7 +376,10 @@ export default function StageScreen({
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
   }, [phase, lip, video, vidaTurn, withHim]);
-  const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled, penVolume: presentation.pen_sound.volume, rate };
+  // RB-54: while the patient answers Vida she notes on her tablet: no pen, a soft tap now and then.
+  const tablet = noteSound(vidaTurn) === "tablet";
+  const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };
+  useTabletTaps(tablet && phase === "hearing" && presentation.pen_sound.enabled, presentation.pen_sound.volume);
   const [colFailed, setColFailed] = useState<string[]>([]);
 
   usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
@@ -916,36 +922,11 @@ export default function StageScreen({
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  // Where the note rises from: the patient's words, else the answer tray; while the tray is away between two
-  // questions, where it last stood (so the note never lands on the next tray as it comes in).
-  const lastFrom = useRef<DOMRect | null>(null);
-  const from = useCallback(() => {
-    const el = heardRef.current?.querySelector(".sg-heard:not(.is-gone)") ?? dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
-    if (el) lastFrom.current = el.getBoundingClientRect();
-    return lastFrom.current;
-  }, []);
-  useEffect(() => {
-    const el = dockRef.current?.querySelector(".sg-dock:not(.is-gone)");
-    if (el && el.getBoundingClientRect().height > 0) lastFrom.current = el.getBoundingClientRect();
-  });
-  const to = useCallback(() => (barRef.current?.querySelector(".sg-s.is-c") ?? barRef.current)?.getBoundingClientRect() ?? null, []);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, sheet ?? "", size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
-
-  // Where the note goes on its way: her notepad in the clip, or the edge she peeks over when she is behind something.
-  const pad = useCallback(() => {
-    const root = rootRef.current;
-    const viva = root?.querySelector<HTMLElement>(".sg-viva");
-    if (!root || !viva) return null;
-    const box = viva.getBoundingClientRect();
-    const peeking = root.dataset.peek === "above" || root.dataset.peek === "side" || root.dataset.peek === "corner";
-    if (!peeking) return notepadPoint(box, "idle");
-    const face = faceBox({ x: box.left + box.width / 2, y: box.top, size: box.width }, MANIFEST.characters.host);
-    return { x: face.left, y: face.bottom + 8 };
-  }, [rootRef]);
 
   return (
     <StageRoot
@@ -982,18 +963,7 @@ export default function StageScreen({
           ) : null}
 
           <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
-            {shownMoment ? (
-              <p className="sg-won" data-quiet={!rewarded || undefined} data-ripple={shownMoment.reward.ripple ? undefined : "off"}>
-                {!rewarded ? null : (
-                  <svg viewBox="0 0 48 48" aria-hidden="true">
-                    <circle className="hl" cx="24" cy="24" r="22" />
-                    <circle className="dc" cx="24" cy="24" r="20" />
-                    <path className="ck" d="m15 24.6 6 6 12.2-12.8" pathLength={1} />
-                  </svg>
-                )}
-                <span>{s.sectionDone(shownMoment.title)}</span>
-              </p>
-            ) : null}
+            {/* The section's moment is the notch's fuller form (stage/Notch.tsx): one confirmation, never a second line here. */}
             {holding ? (
               <div className="sg-say__turn">
                 <p className="sg-pre">{t.chatx.hold.body}</p>
@@ -1002,14 +972,7 @@ export default function StageScreen({
             ) : line ? (
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
-                  <p className="sg-who" data-colleague data-speaker={shownBy === "vela" ? "vela" : "vida"}>
-                    <span className={phase === "colleague" ? "sg-wave is-live" : "sg-wave"} aria-hidden="true">
-                      {[0, 1, 2, 3, 4].map((n) => (
-                        <i key={n} style={{ "--i": n } as React.CSSProperties} />
-                      ))}
-                    </span>
-                    <span>{offName}</span>
-                  </p>
+                  <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague"} level={speech.level} />
                 ) : null}
                 {!byCol ? lead.map((l) => (
                   <p className="sg-pre" key={l.id}>
@@ -1125,7 +1088,7 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteChip note={note} from={from} pad={pad} to={to} />
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>

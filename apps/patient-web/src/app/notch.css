@@ -1,0 +1,195 @@
+/*
+ * RB-53: the note of a recorded answer is a compact, Dynamic-Island-like notch at the top centre of the
+ * screen (stage/Notch.tsx). It opens to the item's short label with a check, holds, and settles back; it
+ * never crosses the page. A milestone (the answer that completes a section) gets the fuller form. The
+ * `.sg-chip` rules of stage.css are reset here: the notch is its own shape.
+ */
+.stg .sg-chip.sg-notch {
+  --nh: 3rem;
+  position: absolute;
+  left: 50%;
+  top: 0.75rem;
+  z-index: 8;
+  display: grid;
+  align-items: center;
+  height: var(--nh);
+  min-width: var(--nh);
+  max-width: calc(100vw - 1rem);
+  padding-block: 0;
+  padding-inline: 0.3rem 1.1rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #111113;
+  color: #fff;
+  font: 650 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -0.4rem);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    0 0.6rem 1.6rem -0.6rem rgba(17, 17, 19, 0.55);
+  transition:
+    opacity 220ms linear,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 340ms linear;
+}
+/* below the top band where the band takes the whole width (phones) */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  .stg .sg-chip.sg-notch {
+    top: 4.4rem;
+  }
+}
+/* state only (reduced motion, after a red flag, a non-answer): shown in place by a fade */
+.stg .sg-chip.sg-notch.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+/* the answer and the section's moment share one cell: one takes the other's place */
+.sg-notch .nh,
+.sg-notch .sg-won {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.sg-notch .nk {
+  flex: none;
+  width: calc(var(--nh) - 0.6rem);
+  height: calc(var(--nh) - 0.6rem);
+  display: grid;
+  place-items: center;
+}
+.sg-notch .nk svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.sg-notch .dc {
+  fill: #30c35e;
+  transition: fill 220ms linear;
+}
+.sg-notch .ck {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+/* the words: one line, the item's label after the title in a softer white */
+.sg-notch .nb {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.sg-notch .nb b {
+  font-weight: 650;
+}
+.sg-notch .nb small {
+  display: block;
+  max-width: 15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
+  color: rgba(255, 255, 255, 0.74);
+}
+/* in place (no travel): the check in ink-white, never the reward green */
+.sg-notch[data-note="stay"] .dc {
+  fill: #3a3a3e;
+}
+/* a non-answer: smaller and quiet, a dash and the words "left empty" */
+.stg .sg-chip.sg-notch.sg-chip--skip {
+  --nh: 2.5rem;
+  background: #2a2a2d;
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 600;
+  padding-inline: 0.5rem 1rem;
+  box-shadow: 0 0.4rem 1.2rem -0.6rem rgba(17, 17, 19, 0.45);
+}
+.sg-notch .dash {
+  width: 0.9rem;
+  height: 0.16rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.6);
+}
+/* a milestone: taller, the green check ringed once, one shine across */
+.stg .sg-chip.sg-notch[data-tier="milestone"] {
+  --nh: 3.5rem;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    0 0 0 0.22rem rgba(48, 195, 94, 0.22),
+    0 0.8rem 2rem -0.6rem rgba(17, 17, 19, 0.6);
+}
+.sg-notch[data-tier="milestone"] .nk svg {
+  filter: drop-shadow(0 0 0.35rem rgba(48, 195, 94, 0.55));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-notch[data-tier="milestone"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.16) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: sg-notch-shine 900ms 380ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  .sg-notch[data-tier="milestone"] .nk {
+    animation: sg-notch-ring 900ms 260ms ease-out both;
+    border-radius: 50%;
+  }
+}
+@keyframes sg-notch-shine {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes sg-notch-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(48, 195, 94, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 0.7rem rgba(48, 195, 94, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-chip.sg-notch {
+    transition: opacity 120ms linear;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* the section's moment inside the notch (it replaces the separate line under the journey): the stage's own
+   disc, check and single ripple, at notch size; the words in white */
+.stg .sg-notch .sg-won {
+  margin: 0;
+  font: 650 var(--t-b) / 1.15 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0;
+  color: #fff;
+}
+.stg .sg-notch .sg-won svg {
+  width: calc(var(--nh) - 0.6rem);
+  height: calc(var(--nh) - 0.6rem);
+}
+.stg .sg-notch .sg-won span {
+  flex: none;
+  white-space: nowrap;
+  animation: none;
+}
+.stg .sg-notch .sg-won .dc {
+  fill: #30c35e;
+}
+/* without motion (or quiet): the section's line alone, by the fade; the answer's words step aside */
+.sg-notch[data-tier] .nh {
+  opacity: 0;
+}
+.stg .sg-notch .sg-won[data-quiet] {
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 600;
+}
+
