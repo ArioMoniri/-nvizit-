@@ -28,6 +28,7 @@ from .frontier import (
     compute_frontier,
     follow_up_group,
 )
+from .frontier import may_hold as _may_hold
 from .i18n import LocalizedPack
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
@@ -331,21 +332,26 @@ def premise_skip_allowed(
     premise_item: str | None,
     answers: Mapping[str, Any],
     told: Mapping[str, Any],
+    gone: bool = False,
 ) -> bool:
     """May ``item_id`` be passed over as not applicable because the patient denied its premise
     (``AnswerRecorded.not_applicable``)? Never once ``premise_item`` was answered "yes" (the patient's
     confirmed answer stands; the question is asked). A red flag, or an item a RED rule reads, only when
     a trigger that reads ``premise_item`` is what opens it and the premise is answered or told "no"
     (P6: a red flag whose opening condition is that symptom); any other item always. Pure, so the API
-    tells the booth the same as the engine decides (P15)."""
+    tells the booth the same as the engine decides (P15).
+
+    ``gone`` (sim review r27 D1, ``AnswerRecorded.premise_gone``): the patient answered Vela's check of
+    that "yes" (decision 105) "yes, not now" on a red-flag question, where the earlier yes stays for the
+    red flags: an item that is no red flag and no RED-rule input is then passed over all the same."""
     item = pack.items.get(item_id)
     if item is None or item.derived_from is not None:
         return False
     if premise_item is not None and (premise_item not in pack.items or premise_item == item_id):
         return False
-    if premise_item is not None and answers.get(premise_item) == "yes":
-        return False
     strict = item.red_flag or any(item_id in _predicate_items(r.when) for r in pack.red_rules)
+    if premise_item is not None and answers.get(premise_item) == "yes":
+        return gone and not strict
     if not strict:
         return True
     if premise_item is None or "no" not in (answers.get(premise_item), told.get(premise_item)):
@@ -984,7 +990,7 @@ class SessionEngine:
         if e.skipped and e.not_applicable:
             answers = {k: v["value"] for k, v in acc.answers.items()}
             if e.item_id in acc.answers or not premise_skip_allowed(
-                pack, e.item_id, e.premise_item, answers, self._told_values(acc)
+                pack, e.item_id, e.premise_item, answers, self._told_values(acc), e.premise_gone
             ):
                 self._reject(acc, e, "skip_not_allowed")
             elif e.item_id not in acc.skipped:
@@ -2324,24 +2330,39 @@ class SessionEngine:
         behind another question), a told red flag or told RED-rule input waiting for its check (the
         story's pre-alert: "bebek kıpırdamıyor", the head strike), and an unanswered T0 question (asked
         with the red flags, :func:`follow_up_group`) whose answer could still open an unanswered red flag
-        (pregnancy, sex, ``headache_present``, ``recent_injury``). Ordering only (P2)."""
+        (pregnancy, sex, ``headache_present``, ``recent_injury``). Ordering only (P2).
+
+        Sim review r27 N1 gap: the gates are followed back. An unanswered T0 gate that is not askable yet
+        (kadın doğum: ``pregnancy``, opened by the sex) is itself a target, so the askable gate in front of
+        it (``sex``) is due too."""
         askable = frozenset(frontier.askable)
         due = {i for i in askable if i in pack.items and pack.items[i].red_flag}
         due |= askable & self._urgent(acc, pack)
         answers = {k: v["value"] for k, v in acc.answers.items()}
         done = set(acc.answers) | set(acc.skipped)
-        for trigger in pack.triggers:
-            opened = set(trigger.activate_items) | {
-                i for i, item in pack.items.items() if item.module in trigger.activate_modules
-            }
-            if not any(pack.items[i].red_flag and i not in done for i in opened if i in pack.items):
-                continue
-            gates = {
-                i for i in (_predicate_items(trigger.when) - done) & askable if pack.items[i].tier == "T0"
-            }
-            if gates and _may_hold(trigger.when, answers, gates) is None:
-                due |= gates
-        return frozenset(due)
+        targets = {i for i, item in pack.items.items() if item.red_flag and i not in done}
+        seen: set[str] = set()
+        while True:
+            later: set[str] = set()
+            for trigger in pack.triggers:
+                opened = set(trigger.activate_items) | {
+                    i for i, item in pack.items.items() if item.module in trigger.activate_modules
+                }
+                if not opened & targets:
+                    continue
+                open_gates = {
+                    i
+                    for i in _predicate_items(trigger.when) - done
+                    if i in pack.items and pack.items[i].tier == "T0"
+                }
+                if not open_gates or _may_hold(trigger.when, answers, open_gates) is not None:
+                    continue
+                due |= open_gates & askable
+                later |= open_gates - askable - targets - seen
+            if not later:
+                return frozenset(due)
+            seen |= later
+            targets |= later
 
     # ----------------------------------------------------------------- facade
     def static_next(self, state: EngineState) -> str | None:
@@ -2508,24 +2529,6 @@ def _predicate_items(p: Predicate) -> set[str]:
     for sub in [*(p.all_ or []), *(p.any_ or []), *([p.not_] if p.not_ else [])]:
         out |= _predicate_items(sub)
     return out
-
-
-def _may_hold(p: Predicate, answers: Mapping[str, Any], open_items: frozenset[str] | set[str]) -> bool | None:
-    """``p`` over ``answers`` with the items of ``open_items`` still to be answered: True or False once
-    decided whatever they are answered, None while their answers could still decide it (sim review r26
-    N1: a gate in front of a red flag)."""
-    if p.all_ is not None or p.any_ is not None:
-        parts = [_may_hold(c, answers, open_items) for c in (p.all_ or p.any_ or [])]
-        decisive, other = (False, True) if p.all_ is not None else (True, False)
-        if decisive in parts:
-            return decisive
-        return other if all(v is other for v in parts) else None
-    if p.not_ is not None:
-        inner = _may_hold(p.not_, answers, open_items)
-        return None if inner is None else not inner
-    if p.item in open_items:
-        return None
-    return evaluate_predicate(p, answers)
 
 
 def _left(frontier: Frontier) -> int:

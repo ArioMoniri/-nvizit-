@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 import httpx
+from onvizit_obs.endpoints import address_of
 
 from onvizit_inference import prompts
 from onvizit_inference.config import Settings
@@ -64,8 +65,9 @@ CODES = frozenset(
 
 
 def endpoint_names(settings: Settings) -> dict[str, str]:
-    """Host -> endpoint name for every fixed address of this service. The table is updated when an address
-    changes in the panel; a host it does not name is ``other``."""
+    """``host:port`` (or host, without a port) -> endpoint name for every fixed address of this service, so
+    services on one machine stay apart. The table is updated when an address changes in the panel; an
+    address it does not name is ``other``."""
     pairs = [
         (settings.llm_base_url, "model"),
         (settings.stt_url, "stt"),
@@ -80,7 +82,7 @@ def endpoint_names(settings: Settings) -> dict[str, str]:
         (settings.s3_endpoint_url, "object_store"),
         (settings.api_base_url, "api"),
     ]
-    names = {host_of(url): name for url, name in pairs if url}
+    names = {address_of(url): name for url, name in pairs if url}
     names.pop("", None)
     return names
 
@@ -111,7 +113,7 @@ class Endpoints:
         host = host_of(url)
         if host:
             self.policy.allow_dynamic(host)
-            self.names[host] = name
+            self.names[address_of(url)] = name
 
     def apply(self, values: Mapping[str, Any]) -> None:
         changed = {k: v for k, v in values.items() if self._applied.get(k) != v}

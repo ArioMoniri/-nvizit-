@@ -166,6 +166,7 @@ class RelayStats:
     finals: list[str] = field(default_factory=list)
     latencies_ms: list[float] = field(default_factory=list)
     failed_utterances: int = 0
+    last_failure: str = ""
 
 
 class SttRelay:
@@ -229,6 +230,10 @@ class SttRelay:
         finally:
             for task in (*tasks, *commits):
                 task.cancel()
+            if outcome == "ok" and stats.failed_utterances and not stats.finals:
+                # Every utterance of a buffered session failed: the provider was down for this patient
+                # (issue 15: the pod's STT burn is read from these records).
+                outcome = "connect_failed" if stats.last_failure == "unreachable" else "upstream_error"
             self.metrics.stt_sessions.labels(outcome=outcome).inc()
             latency = sum(stats.latencies_ms) / len(stats.latencies_ms) if stats.latencies_ms else 0.0
             # The record is written before the upstream is closed, and shielded: when the client has
@@ -324,6 +329,7 @@ class SttRelay:
             await session.commit()
         except AdapterError as exc:
             stats.failed_utterances += 1
+            stats.last_failure = exc.code
             stats.segment_bytes = 0
             await self._send(client, {"type": "error", "code": exc.code, "stt_run_id": run_id})
 

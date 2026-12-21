@@ -197,3 +197,4 @@
 118. (owner, 2026-12-21) The hover card leaves out what the appointment service passes (name, age, sex, appointment time: already in the EHR), and shows the patient's questions in Turkish: a session in another language gets a machine translation for the doctor, the patient's own words kept beside it.
 
 119. (owner, 2026-12-21) The pre-visit hover card leads with the reason for today's visit (the chief complaint in the patient's words with its onset) and what is red; then the patient's questions and must-know chips. Design: 'Calm health' with end-to-end banners.
+120. (owner, 2026-12-21, clinician role) Signed the N12 severity read-back line word for word (docs/review/signoff-r27-n12.md, Turkish with en/ar/ru): after a told verbal severity the 0–10 question confirms the told word and asks for the number. Switched on.

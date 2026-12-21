@@ -1,0 +1,191 @@
+/*
+ * RB-51: the answer options (allergies and every other one- or many-choice question) as soft clay tiles.
+ * CSS only, no library: each tile is lit from the top start corner (a warm white gradient, a highlight rim
+ * on its upper edge, a soft shade inside its lower edge) and stands off the tray on two layered shadows;
+ * its icon is lifted on its own small shadow. Pressing pushes the clay in (the outer shadow collapses into an
+ * inner one); a chosen tile is tinted accent clay, rises a little and shows the Önvizit check (main tiles) or
+ * a drawn check (the quiet "none of these" / "I do not know" capsules).
+ *
+ * Only the look changes here: sizes, grid and placement stay in stage.css (and the stage layout), so the
+ * tiles keep their ≥ 48 px targets and their places. Text stays ink on light clay (contrast > 12:1), the
+ * focus ring stays the stage's accent outline, Arabic mirrors the light, and reduced motion keeps the
+ * states with no movement.
+ */
+.stg .sg-opt {
+  --clay-hi: rgba(255, 255, 255, 0.95);
+  --clay-lo: rgba(29, 29, 31, 0.07);
+  --clay-drop: rgba(29, 29, 31, 0.16);
+  --clay-a: #ffffff;
+  --clay-b: #f0efec;
+  --clay-dir: 160deg;
+  background: linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
+  box-shadow:
+    inset 0 0.14rem 0.08rem -0.02rem var(--clay-hi),
+    inset 0 -0.3rem 0.6rem -0.1rem var(--clay-lo),
+    inset 0 0 0 0.5px rgba(29, 29, 31, 0.06),
+    0 0.12rem 0.25rem rgba(29, 29, 31, 0.06),
+    0 0.55rem 1.1rem -0.45rem var(--clay-drop);
+  transition:
+    background var(--d-quick),
+    color var(--d-quick),
+    box-shadow var(--d-move) var(--e-out),
+    transform var(--d-move) var(--sp-soft);
+}
+.stg[dir="rtl"] .sg-opt {
+  --clay-dir: 200deg;
+}
+/* the icon is a small clay piece of its own */
+.stg .sg-opt .sg-gl {
+  filter: drop-shadow(0 0.12rem 0.1rem rgba(29, 29, 31, 0.16));
+}
+.stg .sg-opt:not(.sg-opt--none) .sg-gl {
+  color: #3a3a3e;
+}
+/* a tile with no icon of its own (the fallback "dot" glyph): never a solid black disc that reads as a
+   missing picture; a small soft clay bead in the accent tint above the label (the label keeps its place) */
+.stg .sg-opt:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-block: 0.4rem;
+  color: #c3d6f6;
+  filter: drop-shadow(0 0.08rem 0.08rem rgba(26, 102, 224, 0.22)) drop-shadow(0 -0.04rem 0 rgba(255, 255, 255, 0.9));
+}
+.stg .sg-opt[aria-pressed="true"]:not(.sg-opt--none) .sg-gl[data-glyph="dot"] {
+  color: var(--sg-accent);
+}
+/* the quiet capsules: flatter, a step darker, still clay */
+.stg .sg-opt--none {
+  --clay-a: #f4f3f0;
+  --clay-b: #e6e5e1;
+  --clay-drop: rgba(29, 29, 31, 0.1);
+}
+/* pressed: the clay gives under the finger */
+.stg .sg-opt:active:not(:disabled) {
+  transform: translateY(0.08rem) scale(0.965);
+  box-shadow:
+    inset 0 0.2rem 0.45rem rgba(29, 29, 31, 0.14),
+    inset 0 -0.06rem 0.08rem var(--clay-hi),
+    inset 0 0 0 0.5px rgba(29, 29, 31, 0.08),
+    0 0.04rem 0.08rem rgba(29, 29, 31, 0.05);
+  transition-duration: var(--d-press);
+}
+/* chosen: accent clay, raised, ringed, with the check */
+.stg .sg-opt[aria-pressed="true"] {
+  --clay-a: #eef4ff;
+  --clay-b: #d2e2fc;
+  --clay-hi: rgba(255, 255, 255, 0.9);
+  --clay-lo: rgba(26, 102, 224, 0.14);
+  background: linear-gradient(var(--clay-dir), var(--clay-a) 0%, var(--clay-b) 100%);
+  transform: translateY(-0.1rem);
+  box-shadow:
+    inset 0 0 0 0.14rem var(--sg-accent),
+    inset 0 0.18rem 0.1rem -0.02rem var(--clay-hi),
+    inset 0 -0.35rem 0.7rem -0.1rem var(--clay-lo),
+    0 0.15rem 0.3rem rgba(26, 102, 224, 0.12),
+    0 0.8rem 1.4rem -0.55rem rgba(26, 102, 224, 0.42);
+}
+.stg .sg-opt[aria-pressed="true"] .sg-gl {
+  filter: drop-shadow(0 0.14rem 0.12rem rgba(26, 102, 224, 0.28));
+}
+.stg .sg-opt[aria-pressed="true"]:active:not(:disabled) {
+  transform: translateY(0.04rem) scale(0.97);
+}
+.stg .sg-opt .sg-mk {
+  filter: drop-shadow(0 0.1rem 0.12rem rgba(26, 102, 224, 0.35));
+}
+/* the quiet capsule's check: drawn in CSS at the inline end (no extra element, no image, no layout change):
+   a round accent disc (::after) and a white check over it (::before) */
+.stg .sg-opt--none {
+  --ck-end: 1.1rem;
+}
+.stg[dir="rtl"] .sg-opt--none {
+  --ck-end: 0.8rem;
+}
+.stg .sg-opt--none::after,
+.stg .sg-opt--none::before {
+  content: "";
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--d-quick),
+    transform var(--d-move) var(--sp-soft);
+}
+.stg .sg-opt--none::after {
+  inset-inline-end: var(--ck-end);
+  width: 1.5rem;
+  height: 1.5rem;
+  top: calc(50% - 0.75rem);
+  border-radius: 50%;
+  background: linear-gradient(160deg, #3d82f0, var(--sg-accent));
+  box-shadow:
+    inset 0 0.08rem 0.06rem rgba(255, 255, 255, 0.45),
+    0 0.1rem 0.25rem rgba(26, 102, 224, 0.35);
+  transform: scale(0.4);
+}
+.stg .sg-opt--none::before {
+  inset-inline-end: calc(var(--ck-end) + 0.49rem);
+  width: 0.36rem;
+  height: 0.7rem;
+  top: calc(50% - 0.5rem);
+  border: solid #fff;
+  border-width: 0 0.16rem 0.16rem 0;
+  z-index: 1;
+  transform: rotate(45deg) scale(0.4);
+}
+.stg .sg-opt--none[aria-pressed="true"]::after {
+  opacity: 1;
+  transform: none;
+}
+.stg .sg-opt--none[aria-pressed="true"]::before {
+  opacity: 1;
+  transform: rotate(45deg);
+}
+/* disabled while the answer is on its way: the clay stays, only flatter */
+.stg .sg-opt:disabled {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(29, 29, 31, 0.06),
+    0 0.1rem 0.2rem rgba(29, 29, 31, 0.05);
+}
+/* keyboard focus: the stage's accent ring, outside the clay shadow */
+.stg .sg-opt:focus-visible {
+  outline: 0.1875rem solid var(--sg-accent);
+  outline-offset: 0.2rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-opt,
+  .stg .sg-opt--none::before,
+  .stg .sg-opt--none::after {
+    transition: none;
+  }
+  .stg .sg-opt:active:not(:disabled),
+  .stg .sg-opt[aria-pressed="true"],
+  .stg .sg-opt[aria-pressed="true"]:active:not(:disabled) {
+    transform: none;
+  }
+}
+/* more contrast / less transparency: a plain tile with a real border, no soft shades */
+@media (prefers-contrast: more) {
+  .stg .sg-opt {
+    background: #fff;
+    box-shadow: inset 0 0 0 0.09rem var(--ink);
+  }
+  .stg .sg-opt[aria-pressed="true"] {
+    background: var(--sel);
+    box-shadow: inset 0 0 0 0.2rem var(--sg-accent);
+  }
+}
+@media (forced-colors: active) {
+  .stg .sg-opt {
+    outline: 1px solid ButtonText;
+  }
+  .stg .sg-opt[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
+/* the grid scrolls, so it clips: room inside it for the raised tiles' shadows, given back outside (net zero:
+   the grid's box and the tiles' places are unchanged) */
+.stg .sg-grid {
+  padding: 0.35rem 0.4rem 0.75rem;
+  margin: -0.35rem -0.4rem -0.75rem;
+}
