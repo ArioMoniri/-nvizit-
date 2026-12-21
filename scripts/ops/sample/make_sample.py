@@ -19,14 +19,6 @@ DAY = dt.date(2026, 12, 21)
 WRITTEN = dt.datetime(2026, 12, 21, 9, 42, 5, tzinfo=dt.UTC)
 APPROVED = dt.datetime(2026, 12, 21, 9, 41, 50, tzinfo=dt.UTC)
 IDENTIFIERS = ["Deneme Hasta-002", "P-000002"]
-HEADER = {
-    "name": "Deneme Hasta",
-    "age": "29",
-    "sex": "Kadın",
-    "department": "Kadın Hastalıkları ve Doğum",
-    "doctor": "Uzm. Dr. (örnek)",
-    "appointment_time": "10:15",
-}
 ANSWERS = {
     "chief_complaint": (
         "İki gündür kasıklarımda kramp gibi ağrı var, "
@@ -194,7 +186,6 @@ def main() -> None:
         texts=texts,
         visit_date=DAY,
         written_at=WRITTEN,
-        page_header=HEADER,
         requested_department="kadin_dogum",
         approved_at=APPROVED,
         followups=FOLLOWUPS,

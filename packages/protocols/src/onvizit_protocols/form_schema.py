@@ -227,6 +227,9 @@ EXTRAS_SCHEMA: dict[str, Any] = {
         },
         # Owner decision 106: the patient's questions for the doctor, first in the block; present only when
         # the patient asked any (a side question during the interview, or the closing question's answer).
+        # Owner decision 118: in a session not in Turkish each also says whether the model translated it
+        # (``machine_translated``) and, when it did, carries the Turkish (``text_tr``) beside the patient's
+        # own words (``text``); a translation is never there without its mark, nor the mark without one.
         "patient_questions": {
             "type": "array",
             "minItems": 1,
@@ -237,8 +240,21 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "source": {"enum": ["side", "closing"]},
                     "text": {"type": "string", "minLength": 1},
+                    "text_tr": {"type": "string", "minLength": 1},
+                    "machine_translated": {"type": "boolean"},
                     "at": _TIME,
                 },
+                "dependentSchemas": {
+                    "text_tr": {
+                        "required": ["machine_translated"],
+                        "properties": {"machine_translated": {"const": True}},
+                    }
+                },
+                "if": {
+                    "required": ["machine_translated"],
+                    "properties": {"machine_translated": {"const": True}},
+                },
+                "then": {"required": ["text_tr"]},
             },
         },
         # Owner decisions 98, 99: present only when the patient asked a side question or went off topic.
