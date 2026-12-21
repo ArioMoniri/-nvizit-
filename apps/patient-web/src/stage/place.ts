@@ -9,6 +9,11 @@
  * With no room above, it peeks from beside the cover; with no room there either, a small head goes to
  * the nearest free corner. Distances are CSS pixels; `x` is the centre of the character's square in
  * physical (left-to-right) coordinates.
+ *
+ * Buttons, fields, the answer tray, the patient's tile and the way out never lie over the character at all
+ * (owner decision 116, RB-49): they are a region of their own, and the character stands whole above them
+ * (or beside them), as large as the room between her words and them allows. Only a sheet (history,
+ * summary) still covers her; she peeks over that.
  */
 
 /** Landmarks of a figure inside its square clip, as fractions of the size from the top (`half`: half its head's width). */
@@ -19,6 +24,8 @@ export interface Anchors {
   shoulders: number;
   hands: number;
   half: number;
+  /** Half the width of the torso at its widest (her figure below the chin); absent: 1.7 times the head's. */
+  body?: number;
 }
 
 export interface Box {
@@ -36,8 +43,11 @@ export interface Spot {
   size: number;
 }
 
-/** `under`: lowered to hang under the words above it; `above` / `side` / `corner`: peeking past a cover. */
-export type PeekMode = "rest" | "under" | "above" | "side" | "corner";
+/**
+ * `under`: lowered to hang under the words above it; `above` / `side` / `corner`: peeking past a cover;
+ * `clear`: moved and scaled, whole, out of the controls' way.
+ */
+export type PeekMode = "rest" | "under" | "above" | "side" | "corner" | "clear";
 export interface Placement extends Spot {
   mode: PeekMode;
 }
@@ -48,14 +58,21 @@ export interface PlaceInput {
   viewport: { width: number; height: number };
   /** The lowest line the hair may reach: the header's bottom, or the bottom of the words above the character. */
   ceiling: number;
-  /** The union outline of what lies over the character, or null when nothing does. */
+  /** The union outline of what lies over the character, or null when nothing does (a sheet: she peeks over it). */
   cover: Box | null;
+  /** The union outline of the controls in her column (tray, tile, way out): she stands whole clear of it. */
+  controls?: Box | null;
 }
 
 /** A character is never drawn smaller than this (CSS pixels). */
 export const MIN_SIZE = 96;
 /** Clear space between the face and an edge it must not touch. */
 export const MARGIN = 6;
+/** Where her figure ends in the square (the clip fades out below this). */
+export const FOOT = 0.97;
+
+/** Half the width of her torso, as a fraction of the size. */
+export const bodyHalf = (a: Anchors): number => a.body ?? 1.7 * a.half;
 
 const round = (p: Spot, mode: PeekMode): Placement => ({ x: Math.round(p.x), y: Math.round(p.y), size: Math.round(p.size), mode });
 const hit = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -65,15 +82,28 @@ export function faceBox(p: Spot, a: Anchors): Box {
   return { left: p.x - a.half * p.size, right: p.x + a.half * p.size, top: p.y + a.head * p.size, bottom: p.y + a.chin * p.size };
 }
 
+/** Her whole figure as two boxes: the head (hair to chin) and the torso (chin to where the clip fades out). */
+export function figureBoxes(p: Spot, a: Anchors): [Box, Box] {
+  const b = bodyHalf(a) * p.size;
+  return [faceBox(p, a), { left: p.x - b, right: p.x + b, top: p.y + a.chin * p.size, bottom: p.y + FOOT * p.size }];
+}
+
+/** The column her torso takes: a control concerns the character only if it crosses this. */
+export function crossesBody(rest: Spot, a: Anchors, left: number, right: number): boolean {
+  const half = bodyHalf(a) * rest.size;
+  return left < rest.x + half && right > rest.x - half;
+}
+
 /** The column a body takes at rest: a cover or a caption concerns the character only if it crosses this. */
 export function crossesHer(rest: Spot, left: number, right: number): boolean {
   const half = 0.24 * rest.size;
   return left < rest.x + half && right > rest.x - half;
 }
 
-export function placeMascot({ rest, anchors: a, viewport, ceiling, cover }: PlaceInput): Placement {
+export function placeMascot({ rest, anchors: a, viewport, ceiling, cover, controls }: PlaceInput): Placement {
   const W = viewport.width;
   const H = viewport.height;
+  if (controls && crossesBody(rest, a, controls.left, controls.right)) return standClear(rest, a, viewport, ceiling, controls);
   const over = cover && crossesHer(rest, cover.left, cover.right) ? cover : null;
   // Nothing covers the character, or only what is below the shoulders: it stands where the layout puts it,
   // unless the words above reach down to its hair: then it hangs just under them, smaller if it must.
@@ -128,10 +158,46 @@ export function placeMascot({ rest, anchors: a, viewport, ceiling, cover }: Plac
 }
 
 /**
+ * The controls are in her column: she stands whole above them, her figure ending a margin over their top
+ * edge, as large as the room between the ceiling and that edge allows (never larger than at rest). With
+ * too little room above she stands whole beside them; with none there either, at the smallest size on
+ * their edge (her words scroll to leave her that room, see captionRoom).
+ */
+function standClear(rest: Spot, a: Anchors, viewport: { width: number; height: number }, ceiling: number, controls: Box): Placement {
+  const W = viewport.width;
+  const H = viewport.height;
+  const floor = Math.min(controls.top, H) - MARGIN;
+  const tall = FOOT - a.head;
+  const b = bodyHalf(a);
+  // Nothing is cut at the sides when the screen is wide enough for her torso.
+  const inside = (x: number, size: number) => (2 * b * size + 2 * MARGIN > W ? W / 2 : Math.min(Math.max(x, b * size + MARGIN), W - b * size - MARGIN));
+  if (rest.y + a.head * rest.size >= ceiling - 1 && rest.y + FOOT * rest.size <= floor + 1) return round(rest, "rest");
+
+  // 1. Above the controls, whole.
+  const size = Math.min(rest.size, (floor - ceiling) / tall);
+  if (size >= MIN_SIZE) return round({ x: inside(rest.x, size), y: floor - FOOT * size, size }, "clear");
+
+  // 2. Beside them, whole, in the wider free strip.
+  const strips = [
+    { from: MARGIN, to: controls.left - MARGIN },
+    { from: controls.right + MARGIN, to: W - MARGIN },
+  ].sort((p, q) => q.to - q.from - (p.to - p.from));
+  for (const s of strips) {
+    const side = Math.min(rest.size, (s.to - s.from) / (2 * b), (H - MARGIN - ceiling) / tall);
+    if (side < MIN_SIZE) continue;
+    return round({ x: (s.from + s.to) / 2, y: Math.max(ceiling - a.head * side, Math.min(H - MARGIN, controls.bottom) - FOOT * side), size: side }, "clear");
+  }
+
+  // 3. The smallest figure on their edge.
+  return round({ x: inside(rest.x, MIN_SIZE), y: floor - FOOT * MIN_SIZE, size: MIN_SIZE }, "clear");
+}
+
+/**
  * How tall the words may be (they scroll inside this): down to the nearest thing under them, and, when
  * the character stands under the words, leaving its head and shoulders room above the cover.
  */
 export function captionRoom(top: number, below: number, under: Anchors | null, floor = 56): number {
-  const reserve = under ? 1.6 * MIN_SIZE * (under.shoulders - under.head) + 2 * MARGIN : 0;
+  // Room for her smallest whole figure (she never stands behind a control).
+  const reserve = under ? Math.max(1.6 * MIN_SIZE * (under.shoulders - under.head), MIN_SIZE * (FOOT - under.head)) + 2 * MARGIN : 0;
   return Math.max(floor, Math.round(below - top - reserve - 8));
 }

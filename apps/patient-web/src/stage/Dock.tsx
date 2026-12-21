@@ -40,7 +40,7 @@ export interface Option {
 /**
  * Option tiles: one large filled icon over its name. Selected = accent tint and ring, the icon in the
  * accent, and the Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
- * a quiet row of their own.
+ * a quiet row of their own; `aside` (a small key) shares the last of those rows instead of a row alone.
  */
 export function Options({
   options,
@@ -49,6 +49,7 @@ export function Options({
   disabled,
   onPick,
   label,
+  aside,
 }: {
   options: readonly Option[];
   exclusive?: readonly Option[];
@@ -56,7 +57,15 @@ export function Options({
   disabled?: boolean;
   onPick: (o: Option) => void;
   label: string;
+  aside?: ReactNode;
 }) {
+  const quiet = (o: Option, n: number, grow = false) => (
+    <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
+      <Glyph name={o.glyph ?? "none"} />
+      <span>{o.label}</span>
+    </button>
+  );
+  const last = aside && exclusive.length ? exclusive.length - 1 : -1;
   return (
     <>
       <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
@@ -68,12 +77,16 @@ export function Options({
           </button>
         ))}
       </div>
-      {exclusive.map((o, n) => (
-        <button key={o.code} type="button" className="sg-opt sg-opt--none" style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-          <Glyph name={o.glyph ?? "none"} />
-          <span>{o.label}</span>
-        </button>
-      ))}
+      {exclusive.map((o, n) =>
+        n === last ? (
+          <div className="sg-row" key={o.code}>
+            {quiet(o, n, true)}
+            {aside}
+          </div>
+        ) : (
+          quiet(o, n)
+        ),
+      )}
     </>
   );
 }
