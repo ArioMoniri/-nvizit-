@@ -138,11 +138,16 @@ class _Writer:
 
 async def _open(svc: BoothService, db: AsyncSession, loaded: Loaded, *, create: bool) -> _Writer | None:
     group = await _group(svc, loaded.session_id)
-    query = select(ConversationTrace).where(ConversationTrace.group_hash == group).with_for_update()
-    row = (await db.execute(query)).scalar_one_or_none()
+    # Another request of the same session holding the trace (a poll while a reply is read) is never
+    # waited for: this call adds nothing, and the next one catches up from the cursor.
+    query = select(ConversationTrace).where(ConversationTrace.group_hash == group)
+    row = (await db.execute(query.with_for_update(skip_locked=True))).scalar_one_or_none()
     if row is None:
         if not create or loaded.closed:
             return None
+        held = select(ConversationTrace.id).where(ConversationTrace.group_hash == group)
+        if (await db.execute(held)).first():
+            return None  # it exists and is locked
         now = utcnow()
         row = ConversationTrace(
             id=uuid.uuid4(),
@@ -177,9 +182,9 @@ def _count(row: ConversationTrace, name: str) -> None:
 
 
 async def _guarded(svc: BoothService, db: AsyncSession, loaded: Loaded, fn: Any, *args: Any) -> None:
-    if not await enabled(svc):
-        return
     try:
+        if not await enabled(svc):
+            return
         async with db.begin_nested():
             await fn(svc, db, loaded, *args)
     except Exception as exc:  # noqa: BLE001 - a trace never costs the patient's turn
