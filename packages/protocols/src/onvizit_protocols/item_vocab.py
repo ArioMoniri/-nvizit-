@@ -247,6 +247,17 @@ R25_INJURY_VERBS = ("burk", "incin", "sakatlan", "carp")
 #: W5: {a two-part red-flag question's own word start: (its subject's word starts, the opposite's word
 #: start)}: "ağzı (da) ıslak" denies "ağzı çok kuru" (``child_dehydration``); "gözü ıslak" is not signed.
 R25_PART_OPPOSITES: dict[str, tuple[tuple[str, ...], str]] = {"kur": (("agz", "agiz"), "islak")}
+#: Sim review r28 R2: DRAFT reader words, NOT signed (docs/review/signoff-r28-ped.md, items L1 and L2).
+#: Nothing below is read while this is False; only the clinical owner's word-for-word sign-off may set it
+#: (and then the flag is removed, as revision 24 removed ``R25_WORDS_SIGNED``).
+R28_WORDS_SIGNED = False
+#: (a part's own word start, its subject (exact folded words), the opposite's verb word starts): L1 "su
+#: içiyor" denies the "ağzı çok kuru" part of ``child_dehydration``; L2 "gözyaşı geliyor" / "gözyaşı akıyor"
+#: denies its "ağlarken gözyaşı gelmiyor" part. A negated verb ("su içmiyor") never denies.
+R28_PART_OPPOSITES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
+    ("kur", frozenset({"su", "suyu", "suyunu", "sivi", "siviyi"}), ("iciy", "icio", "icebil")),
+    ("goz", frozenset({"gozyasi", "gozyaslari"}), ("geliy", "gelio", "akiy", "akio")),
+)
 
 
 def cue_stems(item_id: str) -> tuple[tuple[str, ...], ...]:

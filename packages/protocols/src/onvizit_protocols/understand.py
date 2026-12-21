@@ -128,6 +128,7 @@ from .item_vocab import term_word as _term_word
 from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, stem_said
 
 __all__ = [
+    "fall_only_denied",
     "partial_options",
     "ANSWER_WITH_INTENT",
     "INTENTS",
@@ -7593,6 +7594,13 @@ def _opposite_said(part: dict[str, bool], clause: Sequence[str]) -> bool | None:
             return not any(
                 w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
             )
+    if item_vocab.R28_WORDS_SIGNED:  # sim review r28 R2: draft words, read only once signed (L1, L2)
+        for stem, subject, verbs in item_vocab.R28_PART_OPPOSITES:
+            said = any(w in subject for w in clause) and any(w.startswith(verbs) for w in clause)
+            if stem in part and said:
+                return not any(
+                    w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
+                )
     return None
 
 
@@ -7630,7 +7638,15 @@ def _either_reading(item: ItemTerms, text: str) -> str | None:
                 return "yes"
     if any(_opposite_said(part, c) is False for c in clauses for part in parts):
         return "unread"
-    denied = [any(_part_hits(part, c) and _clause_denies(part, c) for c in clauses) for part in parts]
+    denied = [
+        any(
+            (_part_hits(part, c) and _clause_denies(part, c))
+            # Sim review r28 R2 (draft L1, read only once signed): "su içiyor" names none of the part's words.
+            or (item_vocab.R28_WORDS_SIGNED and _opposite_said(part, c) is True)
+            for c in clauses
+        )
+        for part in parts
+    ]
     return "no" if all(denied) and len(denied) == len(_EITHER.split(fold(item.question))) else None
 
 
@@ -7692,6 +7708,14 @@ def _fall_only_denied(item: ItemTerms, words: Sequence[str]) -> bool:
         and all((w.startswith("dus") and _TR_NEG_VERB(w)) or w in {"ki", "hic", "ben"} for w in rest)
         and any(w.startswith("dus") for w in rest)
     )
+
+
+def fall_only_denied(item_id: str, text: str) -> bool:
+    """Sim review r28 (N9 remainder): ``text`` to the recent-injury question is a bare fall denial
+    ("düşmedim", "yok düşmedim ki"): it denies a fall only, never a sprain or a blow the story told (the API
+    keeps that told injury and asks again)."""
+    words = [t for t in tokens(text) if t != "?"]
+    return _fall_only_denied(ItemTerms(item_id=item_id, kind="yes_no"), words)
 
 
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
