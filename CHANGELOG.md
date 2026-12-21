@@ -254,6 +254,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- RB-49 (owner decision 116): on the booth stage no button, field, answer tray, patient tile or way-out key lies over Viva or Vida any more. On the phone, tablet and portrait kiosk she stands whole above the controls, sized from her real figure (the clip manifest now gives each character's torso width) to fill the room between her words and the tray; on the landscape kiosk every tray stands in the column under her words, beside her. Sheets still cover her and she peeks over them (decisions 77, 78). Option tiles use two columns where two fit (three on the landscape kiosk, three options in one row); on the tablet and the portrait kiosk the answer trays take the screen's width; the keyboard key shares the last row instead of a row of its own; the appointment rows stay inside the screen; the round header controls are 52 px targets on the phone. `tests/e2e/mascotClear.spec.ts` fails on any overlap or target under 48 px on every booth screen (first screens, intro, department and its picker, story, check, yes/no, number, options, voice, history and summary, colleague, finish, child mode) at 1080x1920, 1920x1080, 820x1180 and 390x844, in Turkish and Arabic.
 - Pre-visit HTML redesigned in the booth's look: red banner and important items on top, story last; no level wording.
 - The research switch and its retention are read live on the pod.
 
