@@ -2,25 +2,25 @@
 
 The doctor sees it as a small hover window in the hospital's agenda (owner decision 115), so it is a
 brief card about 360 to 420 px wide that a typical visit fills without scrolling. It shows, in this
-order: the red alert with the labels of its sources (only when the row is red), one identity line
-(name, age, sex, appointment time), the questions the patient passed to the doctor ("Hastanın
-doktora soruları", first after the red alert and the identity: owner decision 106), the important
-items one line each (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a child
-reported: ``_onvizit.important``) and a one-line footer with the time it was written. A long list
-shows its first entries and "+N daha".
+order: the red alert with the labels of its sources (only when the row is red), the questions the
+patient passed to the doctor ("Hastanın doktora soruları", first after the red alert: owner decision
+106), the important items one line each (red-flag answers, blood thinner, allergies, medicines,
+pregnancy, what a child reported: ``_onvizit.important``) and a one-line footer with the time it was
+written. A long list shows its first entries and "+N daha". What the appointment service passes
+(name, age, sex, appointment time) is in the EHR already and is not on the card (owner decision 118).
 
 Everything else (the form's parts, the owed / told / unanswered lists, the ICD suggestions, the story)
 stays in ``content_json``, which this page does not change (owner decision 89), and in the admin
 panel's record view.
 
 One self-contained page: inline CSS, no script, no link, no image, no address, nothing that is loaded
-or followed. It is rendered from the row's ``content_json``, the field map that content names (the
-page refuses a content built with another map) and the row's identity columns. The TC number is never
-given to it. Every value shown is a value of the JSON and carries where it came from: ``data-rule``
-for a red source, ``data-kind`` and ``data-item`` for an important item, ``data-source`` for a
-patient question, ``data-header`` for an identity value and ``data-more`` for the number left out,
-so the page can be read back and compared with the JSON. The look is the booth's (the stage's ink,
-accent and red). Red or not red is the only mark: there is no colour code and no level.
+or followed. It is rendered from the row's ``content_json`` and the field map that content names (the
+page refuses a content built with another map); no identity is given to it, and never the TC number.
+Every value shown is a value of the JSON and carries where it came from: ``data-rule`` for a red
+source, ``data-kind`` and ``data-item`` for an important item, ``data-source`` for a patient question
+and ``data-more`` for the number left out, so the page can be read back and compared with the JSON.
+The look is the booth's (the stage's ink, accent and red). Red or not red is the only mark: there is
+no colour code and no level.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ from typing import Any
 from .form_map import EXTRAS_KEY, FieldMap
 
 __all__ = [
-    "HEADER",
     "IMPORTANT_SHOWN",
     "META_CONTENT",
     "META_MAP",
@@ -45,8 +44,6 @@ __all__ = [
 #: ``<meta name>`` of the hash of the content the page was rendered from, and of its map version.
 META_CONTENT = "onvizit-content-sha256"
 META_MAP = "onvizit-form-map"
-#: The identity values on the card's one line, in order (keys of ``header``); a missing one is a dash.
-HEADER = ("name", "age", "sex", "appointment_time")
 #: How many entries a list shows before "+N daha": red sources, important items of one kind, questions.
 RED_SHOWN = 4
 IMPORTANT_SHOWN = 3
@@ -73,11 +70,6 @@ _CSS = (
     '.red::before{content:"!";grid-row:span 2;width:28px;height:28px;border-radius:50%;background:var(--red);'
     "color:#fff;font-weight:800;font-size:16px;line-height:28px;text-align:center}"
     ".red h2{color:var(--red);margin:3px 0 2px}.red li{font-weight:650;color:#7d1530;font-size:15px}"
-    "header{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}"
-    ".name{font-size:17px;font-weight:700;letter-spacing:-.01em;margin-bottom:6px}"
-    ".chips{display:flex;flex-wrap:wrap;gap:6px}"
-    ".chip{background:var(--soft);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--ink-2);"
-    "font-weight:550}.chip.time{background:var(--accent-bg);color:var(--accent)}"
     ".q{background:var(--accent-bg);border-radius:14px;padding:10px 12px}.q h2{color:var(--accent)}"
     ".q ul{display:grid;gap:6px}"
     ".q li{white-space:pre-line;background:#fff;border-radius:4px 12px 12px 12px;padding:7px 10px;"
@@ -142,17 +134,6 @@ def _red(extras: Mapping[str, Any]) -> str:
     return f'<section class="red" data-red="true"><h2>KIRMIZI BULGU</h2><ul>{items}{more}</ul></section>'
 
 
-def _identity(header: Mapping[str, str]) -> str:
-    def value(key: str) -> str:
-        return f'<span data-header="{key}">{_e(header.get(key) or "—")}</span>'
-
-    return (
-        f'<header><div class="name">{value("name")}</div><div class="chips">'
-        f'<span class="chip">{value("age")} yaş</span><span class="chip">{value("sex")}</span>'
-        f'<span class="chip time">Randevu {value("appointment_time")}</span></div></header>'
-    )
-
-
 def _important(extras: Mapping[str, Any]) -> str:
     """One row per kind, in the kinds' order; under it one line per item, the first few of the kind."""
     entries = _entries(extras, "important")
@@ -214,14 +195,11 @@ def _footer(extras: Mapping[str, Any]) -> str:
     return f"<footer>{text}</footer>"
 
 
-def render(
-    content: Mapping[str, Any], field_map: FieldMap, header: Mapping[str, str], *, content_sha256: str
-) -> str:
+def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: str) -> str:
     """The card of ``content`` (a ``content_json``) built with ``field_map`` (the map it names).
 
-    ``header`` holds the row's identity columns; the card shows the keys of :data:`HEADER` (a missing
-    one shows a dash). ``content_sha256`` is the hash the row stores for this content: the page carries
-    it, so a page and a JSON that do not belong together can be told apart."""
+    ``content_sha256`` is the hash the row stores for this content: the page carries it, so a page and
+    a JSON that do not belong together can be told apart."""
     if content.get("form_map_version") != field_map.version:
         raise ValueError("the content was not built with this field map")
     extras = content.get(EXTRAS_KEY)
@@ -231,7 +209,7 @@ def render(
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_red(extras)}{_identity(header)}"
+        f"{_red(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import inspect
 import uuid
 from functools import cache
 from pathlib import Path
@@ -28,7 +29,6 @@ ROOT = Path(__file__).resolve().parents[3]
 DAY = dt.date(2026, 12, 19)
 WRITTEN = dt.datetime(2026, 12, 19, 9, 41, 10, tzinfo=dt.UTC)
 IDENTIFIERS = ["Deneme Hasta-001", "P-000001"]
-HEADER = {"name": "Deneme Hasta", "age": "47", "sex": "Kadın", "department": "Kardiyoloji"}
 ANSWERS: dict[str, Any] = {
     "chief_complaint": "Sol Göğsümde ağrı var, numaram 10000000146, protokol P-000001\nAlerjiler: yok",
     "onset": "few_days",
@@ -80,7 +80,6 @@ def made(department: str = "kardiyoloji", **changes: Any) -> tuple[previsit_outp
         "texts": texts,
         "visit_date": DAY,
         "written_at": WRITTEN,
-        "page_header": HEADER,
         "requested_department": department,
         "identifiers": IDENTIFIERS,
     }
@@ -226,7 +225,7 @@ def test_red_is_read_from_the_signed_rules_or_taken_as_recorded() -> None:
     red = out.content["_onvizit"]["red"]
     assert out.red is True and red["value"] is True
     assert [s["rule_id"] for s in red["sources"]] == ["r_severe_bleeding"]
-    assert out.html.index('data-red="true"') < out.html.index("<header>")
+    assert out.html.index('data-red="true"') < out.html.index("<main>")
     earlier = [{"kind": "rule", "rule_id": "r_severe_bleeding", "at": "2026-12-19T09:30:00+00:00"}]
     kept, _ = made(red=earlier)
     assert kept.content["_onvizit"]["red"] == {"value": True, "at": earlier[0]["at"], "sources": earlier}
@@ -251,37 +250,14 @@ def test_a_pregnant_patient_outside_obstetrics_gets_the_obstetric_fields_and_a_m
     assert "Gebelik öyküsü" in plain.content["frmnewcomplaint"]["9900_TC"]  # still in the story
 
 
-def test_the_header_comes_from_the_rows_identity_columns() -> None:
-    identifiers = {
-        "patient": {
-            "first_name": "Deneme",
-            "last_name": "Hasta",
-            "sex": "F",
-            "age_years": 47,
-            "patient_id": "P-1",
-        },
-        "extra": {"protocol_no": "PR-000001"},
-    }
-    assert previsit_output.header(
-        identifiers, department="Kardiyoloji", doctor="Dr. Deneme Hekim", appointment_time=dt.time(10, 30)
-    ) == {
-        "name": "Deneme Hasta",
-        "age": "47",
-        "sex": "Kadın",
-        "department": "Kardiyoloji",
-        "doctor": "Dr. Deneme Hekim",
-        "appointment_time": "10:30",
-    }
-    empty = previsit_output.header(None, department=None, doctor=None, appointment_time=None)
-    assert set(empty.values()) == {""}
-    odd = previsit_output.header(
-        {"patient": {"age_years": True, "sex": "X"}}, department=None, doctor=None, appointment_time=None
-    )
-    assert (odd["age"], odd["sex"]) == ("", "")
-    assert (
-        previsit_output.header({"patient": "x"}, department=None, doctor=None, appointment_time=None)["name"]
-        == ""
-    )
+def test_the_page_carries_no_identity_the_appointment_service_passes() -> None:
+    """Owner decision 118: name, age, sex and appointment time are in the EHR already; the build takes
+    none of them and the page shows none."""
+    assert "page_header" not in inspect.signature(previsit_output.build).parameters
+    assert not hasattr(previsit_output, "header")
+    out, _ = made()
+    assert "<header" not in out.html and "data-header" not in out.html
+    assert all(i not in out.html for i in IDENTIFIERS)
 
 
 def test_the_department_map_is_used_for_its_department() -> None:

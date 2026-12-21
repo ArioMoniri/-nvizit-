@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from previsit_synthetic import DEPARTMENTS, HEADER, HOSTILE, SHA, VISIT, Output, Page, maps, packs
+from previsit_synthetic import DEPARTMENTS, HOSTILE, SHA, VISIT, Output, Page, maps, packs
 
 from onvizit_protocols import form_maps, form_schema, previsit, previsit_html, triage
 from onvizit_protocols.story import NOTE_HEADINGS, sheet_lines
@@ -23,12 +23,12 @@ REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "docs" / "c
 SCHEMAS = REPO_ROOT / "docs" / "contracts" / "schemas"
 CASES = [(department, kind) for department in DEPARTMENTS for kind in ("pos", "neg")]
 ALLOWED_TAGS = {
-    "html", "head", "meta", "title", "style", "body", "header", "main", "section", "footer",
+    "html", "head", "meta", "title", "style", "body", "main", "section", "footer",
     "h2", "dl", "div", "dt", "dd", "p", "strong", "ul", "li", "span",
 }  # fmt: skip
 ALLOWED_ATTRS = {
     "lang", "dir", "charset", "name", "content", "class",
-    "data-red", "data-rule", "data-header", "data-block", "data-kind", "data-item", "data-source",
+    "data-red", "data-rule", "data-block", "data-kind", "data-item", "data-source",
     "data-more", "data-language",
 }  # fmt: skip
 HEADINGS = list(dict.fromkeys(NOTE_HEADINGS.values()))
@@ -155,7 +155,7 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
     run = output(department, kind)
     content = copy.deepcopy(run.content)
     content["_onvizit"]["patient_questions"] = [{"source": "closing", "text": HOSTILE, "at": "x"}]
-    html = previsit_html.render(content, run.map, HEADER, content_sha256=SHA)
+    html = previsit_html.render(content, run.map, content_sha256=SHA)
     page = Page(html)
     assert html.startswith('<!DOCTYPE html>\n<html lang="tr" dir="ltr">')
     assert set(page.tags) <= ALLOWED_TAGS, set(page.tags) - ALLOWED_TAGS
@@ -180,9 +180,9 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
             assert forbidden not in lowered.replace("&lt;script", "")
         else:
             assert forbidden not in lowered, forbidden
-    # The patient's words and the appointment service's name, escaped wherever they come from.
+    # The patient's words, escaped wherever they come from.
     assert "&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt; &amp; &lt;b&gt;kalın&lt;/b&gt;" in html
-    assert "Deneme Hasta-001 &lt;b&gt;" in html and "<script>" not in html and "<b>" not in html
+    assert "<script>" not in html and "<b>" not in html
     assert page.questions == [("closing", HOSTILE)]
     assert page.metas == {
         "onvizit-content-sha256": SHA,
@@ -192,13 +192,14 @@ def test_the_page_is_self_contained_and_escaped(department: str, kind: str) -> N
 
 @pytest.mark.parametrize(("department", "kind"), CASES)
 def test_the_card_shows_the_red_alert_and_the_important_items_of_the_json(department: str, kind: str) -> None:
-    """Owner decision 115: the hover card shows the red alert, one identity line and the important items,
-    each the JSON's own, the first few of a list and "+N daha" for the rest; the form stays in the JSON."""
+    """Owner decision 115: the hover card shows the red alert and the important items, each the JSON's
+    own, the first few of a list and "+N daha" for the rest; the form stays in the JSON. Owner decision
+    118: no identity line (the appointment service's details are in the EHR)."""
     run = output(department, kind)
     page = Page(run.html)
     extras = run.content["_onvizit"]
     red = extras["red"]
-    assert page.order == (["red"] if red["value"] else []) + ["header"] + (
+    assert page.order == (["red"] if red["value"] else []) + (
         ["important"] if extras["important"] else []
     ) + ["footer"]
     sources = red["sources"] if red["value"] else []
@@ -216,7 +217,7 @@ def test_the_card_shows_the_red_alert_and_the_important_items_of_the_json(depart
     assert list(page.important) == list(dict.fromkeys(e["kind"] for e in extras["important"]))
     if kind == "pos":
         assert "red_flag" in page.important and red["value"]
-    assert page.header == {key: HEADER[key] for key in previsit_html.HEADER}
+    assert "header" not in page.tags
     assert "data-field" not in run.html and "data-part" not in run.html  # the form stays in the JSON
     assert run.content["frmnewcomplaint"]["9900_TC"] not in run.html
     text = " ".join(page.text)

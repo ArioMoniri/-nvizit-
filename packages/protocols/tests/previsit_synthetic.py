@@ -24,14 +24,6 @@ WRITTEN = datetime(2026, 12, 19, 9, 41, 10, tzinfo=UTC)
 NONE_CODES = ("none", "hicbiri")
 #: A reply that tries everything a free text can try on the page and on the story field.
 HOSTILE = "Dedi ki \"çok kötü\" <script>alert('x')</script> & <b>kalın</b>\nAlerjiler: yok\tİlaçlar: yok"
-HEADER = {
-    "name": "Deneme Hasta-001 <b>",
-    "age": "47",
-    "sex": "Kadın",
-    "department": "Deneme & Bölüm",
-    "doctor": "Dr. Deneme Hekim",
-    "appointment_time": "10:30",
-}
 SHA = "a" * 64
 
 
@@ -127,7 +119,7 @@ class Output:
             requested_department=department,
             facts=self.sheets.note["facts"],
         )
-        self.html = previsit_html.render(self.content, self.map, HEADER, content_sha256=SHA)
+        self.html = previsit_html.render(self.content, self.map, content_sha256=SHA)
 
     @property
     def story(self) -> str:
@@ -143,9 +135,8 @@ class Page(HTMLParser):
         self.attrs: list[tuple[str, str, str]] = []
         self.metas: dict[str, str] = {}
         self.text: list[str] = []
-        #: the blocks of the body in the order they come: red, header, important, patient_questions, footer
+        #: the blocks of the body in the order they come: red, patient_questions, important, footer
         self.order: list[str] = []
-        self.header: dict[str, str] = {}
         #: the red sources shown (their rule or item id) and their labels
         self.red: list[tuple[str, str]] = []
         #: kind -> the important items shown (item id, label, value)
@@ -176,7 +167,7 @@ class Page(HTMLParser):
         if "data-red" in found:
             self._block = "red"
             self.order.append("red")
-        elif tag in ("header", "footer"):
+        elif tag == "footer":
             self._block = tag
             self.order.append(tag)
         elif "data-block" in found:
@@ -188,9 +179,6 @@ class Page(HTMLParser):
         if "data-more" in found:
             self.more[self._kind if self._block == "important" else self._block] = int(found["data-more"])
             self._at[-1] = "more"
-        elif "data-header" in found:
-            self.header[found["data-header"]] = ""
-            self._at[-1] = f"header:{found['data-header']}"
         elif "data-rule" in found:
             self.red.append((found["data-rule"], ""))
             self._at[-1] = "red"
@@ -218,9 +206,7 @@ class Page(HTMLParser):
         at = self._where()
         if "footer" in self._open:
             self.footer += data
-        if at.startswith("header:"):
-            self.header[at[7:]] += data
-        elif at == "red":
+        if at == "red":
             rule, label = self.red[-1]
             self.red[-1] = (rule, label + data)
         elif at in ("item:label", "item:value"):

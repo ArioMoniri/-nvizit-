@@ -490,12 +490,6 @@ class PrevisitFlow:
             sheets=m.sheets,
             visit_date=m.row.visit_date,
             written_at=written_at,
-            page_header=previsit_output.header(
-                m.row.identifiers,
-                department=m.row.department,
-                doctor=m.row.doctor,
-                appointment_time=m.row.appointment_time,
-            ),
             language=m.language,
             requested_department=str(start.get("requested_department") or ""),
             red=red,

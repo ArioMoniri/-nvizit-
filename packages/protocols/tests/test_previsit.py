@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import inspect
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from previsit_synthetic import HEADER, SHA, VISIT, WRITTEN, Output, Page, maps, packs
+from previsit_synthetic import SHA, VISIT, WRITTEN, Output, Page, maps, packs
 
 from onvizit_protocols import form_map, form_schema, previsit, previsit_html
 from onvizit_protocols.form_map import Problem
@@ -111,13 +112,12 @@ def test_unanswered_questions_and_told_facts_are_listed_for_the_doctor() -> None
     page = previsit_html.render(
         previsit.content(build, pack=pack, language="tr", written_at=WRITTEN, rows=sheets.rows),
         maps().general,
-        {},
         content_sha256=SHA,
     )
     # The lists stay in the JSON (above); the doctor's hover card does not carry them (decision 115).
     assert not {"unanswered", "told", "owed"} & set(Page(page).order)
     assert "(Sorulmadı)" not in page and "(Atlandı)" not in page
-    assert Page(page).header == dict.fromkeys(previsit_html.HEADER, "—")
+    assert "header" not in Page(page).tags  # no identity line (owner decision 118)
 
 
 def test_build_inputs_reads_how_an_answer_was_confirmed_and_the_patients_words_for_other() -> None:
@@ -283,12 +283,12 @@ def test_a_content_that_is_not_a_form_json_gets_the_form_problems_only() -> None
 def test_the_page_refuses_a_content_built_with_another_map() -> None:
     out = run()
     with pytest.raises(ValueError, match="field map"):
-        previsit_html.render(out.content, maps().select("gogus_hastaliklari"), HEADER, content_sha256=SHA)
+        previsit_html.render(out.content, maps().select("gogus_hastaliklari"), content_sha256=SHA)
 
 
 def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turkish() -> None:
     out = run()
-    plain = Page(previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA))
+    plain = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
     # Türkiye time (UTC+3), as the doctor reads it; the exact timestamp is in the JSON
     assert plain.footer == "Yazılma zamanı: 19.12.2026 12:41"
     assert plain.order[-1] == "footer"
@@ -301,7 +301,7 @@ def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turki
         approved_at=WRITTEN,
         story_sha256="c" * 64,
     )
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
     assert '<span data-language="ar">. Görüşme dili: Arapça.' in page
     # How the text was made and the story's approval stay in the JSON, off the hover card.
     assert (
@@ -314,18 +314,18 @@ def test_the_card_says_when_it_was_written_and_when_the_session_was_not_in_turki
 def test_the_card_survives_a_bare_content_and_red_sources_without_labels() -> None:
     out = run()
     bare = {"form_map_version": out.map.version, "frmnewcomplaint": "x", "_onvizit": []}
-    assert "<main></main>" in previsit_html.render(bare, out.map, {}, content_sha256=SHA)
+    assert "<main></main>" in previsit_html.render(bare, out.map, content_sha256=SHA)
     broken = {"form_map_version": out.map.version, "_onvizit": {"important": "x", "patient_questions": 3}}
-    assert "<main></main>" in previsit_html.render(broken, out.map, {}, content_sha256=SHA)
+    assert "<main></main>" in previsit_html.render(broken, out.map, content_sha256=SHA)
     red = copy.deepcopy(out.content)
     red["_onvizit"]["red"] = {
         "value": True,
         "at": RULE["at"],
         "sources": [RULE, "x", {"kind": "model_unconfirmed", "item_id": "fever"}],
     }
-    banner = previsit_html.render(red, out.map, HEADER, content_sha256=SHA)
+    banner = previsit_html.render(red, out.map, content_sha256=SHA)
     assert '<li data-rule="r_x">r_x</li><li data-rule="fever">fever</li>' in banner
-    assert banner.index('<body><section class="red" data-red="true">') < banner.index("<header>")
+    assert banner.index('<body><section class="red" data-red="true">') < banner.index("<main>")
 
 
 def _source(n: int) -> dict[str, str]:
@@ -347,8 +347,8 @@ def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_l
     extras["patient_questions"] = [
         {"source": "side", "text": f"Soru {n}?", "at": RULE["at"]} for n in range(4)
     ]
-    page = Page(previsit_html.render(content, out.map, HEADER, content_sha256=SHA))
-    assert page.order == ["red", "header", "patient_questions", "important", "footer"]
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
+    assert page.order == ["red", "patient_questions", "important", "footer"]
     assert page.red == [(f"r_{n}", f"Bulgu {n}") for n in range(previsit_html.RED_SHOWN)]
     assert page.more == {
         "red": 7 - previsit_html.RED_SHOWN,
@@ -368,17 +368,28 @@ def test_the_card_shows_the_first_entries_of_a_long_list_and_says_how_many_are_l
     extras["red"]["sources"] = extras["red"]["sources"][: previsit_html.RED_SHOWN]
     extras["important"] = extras["important"][-1:]
     extras["patient_questions"] = extras["patient_questions"][:1]
-    page = Page(previsit_html.render(content, out.map, HEADER, content_sha256=SHA))
+    page = Page(previsit_html.render(content, out.map, content_sha256=SHA))
     assert page.more == {} and "daha" not in "".join(page.text)
 
 
 def test_the_card_without_red_or_questions_shows_neither() -> None:
     out = run()
-    page = Page(previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA))
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
     assert out.content["_onvizit"]["red"]["value"] is False
     assert page.red == [] and page.questions == [] and "red" not in page.order
-    assert page.order[0] == "header" and "patient_questions" not in page.order
-    assert page.header == {key: HEADER[key] for key in previsit_html.HEADER}
+    assert "patient_questions" not in page.order
+
+
+def test_the_card_never_carries_what_the_appointment_service_passes() -> None:
+    """Owner decision 118: name, age, sex and appointment time are in the EHR already; the card takes
+    no identity at all, so none can reach it (and the TC never did)."""
+    takes = list(inspect.signature(previsit_html.render).parameters)
+    assert takes == ["content", "field_map", "content_sha256"]
+    out = run()
+    page = Page(previsit_html.render(out.content, out.map, content_sha256=SHA))
+    assert "header" not in page.tags and "data-header" not in {name for _, name, _ in page.attrs}
+    text = "".join(page.text)
+    assert page.order[-1] == "footer" and "yaş" not in text and "Randevu" not in text
 
 
 # ---------------------------------------------------------------- the schema
@@ -460,7 +471,7 @@ def test_the_patients_questions_open_the_record_and_follow_the_important_items_o
     (decision 115) after the red alert and the important items; omitted when there are none."""
     out = run()
     assert "patient_questions" not in out.content["_onvizit"]
-    page = previsit_html.render(out.content, out.map, HEADER, content_sha256=SHA)
+    page = previsit_html.render(out.content, out.map, content_sha256=SHA)
     assert 'data-block="patient_questions"' not in page
     content = previsit.content(
         out.build, pack=out.pack, language="tr", written_at=WRITTEN, patient_questions=QUESTIONS
@@ -469,7 +480,7 @@ def test_the_patients_questions_open_the_record_and_follow_the_important_items_o
     assert content["_onvizit"]["patient_questions"] == QUESTIONS
     schema = form_schema.EXTRAS_SCHEMA["properties"]["patient_questions"]
     assert list(Draft202012Validator(schema).iter_errors(content["_onvizit"]["patient_questions"])) == []
-    page = previsit_html.render(content, out.map, HEADER, content_sha256=SHA)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
     block = page.index('data-block="patient_questions"')
     assert page.index("<main>") < block < page.index("</main>")
     if 'data-block="important"' in page:

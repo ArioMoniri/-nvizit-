@@ -264,9 +264,9 @@ def test_the_card_has_the_red_alert_then_the_important_items_and_leaves_the_form
         important=previsit.important(facts),
     )
     before = copy.deepcopy(content)
-    html = previsit_html.render(content, cardio, {}, content_sha256="a" * 64)
+    html = previsit_html.render(content, cardio, content_sha256="a" * 64)
     assert content == before  # the JSON is not changed by its page
-    markers = ('data-red="true"', "<header>", 'data-block="important"', "<footer>")
+    markers = ('data-red="true"', 'data-block="important"', "<footer>")
     order = [html.index(marker) for marker in markers]
     assert order == sorted(order)
     start = html.index('data-block="important"')
@@ -283,10 +283,8 @@ def test_the_card_has_the_red_alert_then_the_important_items_and_leaves_the_form
 
 def test_without_red_there_is_no_banner() -> None:
     cardio = mapped("33")
-    html = previsit_html.render(
-        _content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, {}, content_sha256="a" * 64
-    )
-    assert "data-red" not in html and html.index("<body><header>") < html.index("<main>")
+    html = previsit_html.render(_content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, content_sha256="a" * 64)
+    assert "data-red" not in html and "<body><main>" in html and "<header" not in html
 
 
 def test_a_diagnosis_list_refuses_unknown_keys_and_rows_that_are_not_entries() -> None:

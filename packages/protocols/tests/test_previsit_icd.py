@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from previsit_synthetic import HEADER, SHA, VISIT, Output, Page
+from previsit_synthetic import SHA, VISIT, Output, Page
 
 from onvizit_protocols import previsit, previsit_html
 from onvizit_protocols.icd_import import WHO_CITATION, WHO_LICENCE_URL
@@ -59,7 +59,7 @@ def page_of(icd: dict[str, Any] | None) -> tuple[str, Output]:
     if icd is not None:
         content["_onvizit"]["icd_suggestions"] = icd
     assert previsit.problems(content, run.map, visit_date=VISIT, pack=run.pack) == []
-    return previsit_html.render(content, run.map, HEADER, content_sha256=SHA), run
+    return previsit_html.render(content, run.map, content_sha256=SHA), run
 
 
 def test_the_card_never_shows_the_suggestions_they_stay_in_the_json() -> None:
@@ -78,7 +78,7 @@ def test_the_card_never_shows_the_suggestions_they_stay_in_the_json() -> None:
         assert WHO_CITATION not in html and WHO_LICENCE_URL not in html
     content = copy.deepcopy(run.content)
     content["_onvizit"]["icd_suggestions"] = block(PAIRED)
-    previsit_html.render(content, run.map, HEADER, content_sha256=SHA)
+    previsit_html.render(content, run.map, content_sha256=SHA)
     assert content["_onvizit"]["icd_suggestions"] == block(PAIRED)  # rendering leaves the JSON as it is
 
 

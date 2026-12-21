@@ -13,7 +13,7 @@ The steps, in order:
 4. :func:`content`: the form JSON with the ``_onvizit`` block: red and why, the pack, the language,
    the time of writing, what was not answered;
 5. :func:`problems`: every reason the result may not be written; an empty list means it may;
-6. ``previsit_html.render``: the page, from that content, its map and the row's identity columns.
+6. ``previsit_html.render``: the page, from that content and its map (no identity, owner decision 118).
 """
 
 from __future__ import annotations

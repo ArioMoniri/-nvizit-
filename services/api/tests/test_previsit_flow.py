@@ -399,14 +399,15 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
     assert 'data-block="icd"' not in html and "data-code" not in html and WHO_CITATION not in html
     assert item["icd11"]["uri"] not in html and "://" not in html
     assert ('data-red="true"' in html) is red
-    # The page is of this content, shows who the patient is and never the TC.
+    # The page is of this content and never shows the TC, nor what the appointment service passes
+    # (name, age, sex, appointment time: in the EHR already, owner decision 118).
     assert previsit_output.page_content_sha256(html) == sha256_hex(canonical_json(content))
     assert (
-        one.person.last_name in html
+        one.person.last_name not in html
         and one.person.tc not in html
         and one.person.tc not in row["content_json"]
     )
-    assert f'<span data-header="age">{age}</span> yaş' in html
+    assert "data-header" not in html and "<header" not in html and " yaş<" not in html
 
     # The history: every revision whole, the head equal to the last one.
     revisions = await pod.revisions(one.person.tc)
