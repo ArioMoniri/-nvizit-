@@ -11,7 +11,6 @@ from onvizit_protocols.body_map_modes import (
     MODES_FILE,
     Switch,
     active,
-    approved_sha256,
     burns_record,
     kramer_record,
     kramer_zone,
