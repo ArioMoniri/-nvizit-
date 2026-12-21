@@ -695,6 +695,17 @@ _SPECS = (
         API,
         {"type": ["integer", "null"], "minimum": 30, "maximum": 36500, "default": None},
     ),
+    # RB-63: a pre-visit stopped before its end (finish early, left, timed out) is written with what was
+    # gathered, and the doctor's card says "Tamamlanmadı". Off until that wording is signed.
+    _spec(
+        "previsit.save_incomplete",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
     _spec(
         "followup.enabled",
         "boolean",

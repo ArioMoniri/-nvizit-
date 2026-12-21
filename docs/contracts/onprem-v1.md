@@ -63,8 +63,11 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
+| `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
 
-All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
+new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
+(NULL on a row or revision written before `0022`; no existing row or revision is updated). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -170,6 +173,8 @@ CREATE TABLE previsit_record (
   updated_at                timestamptz NOT NULL DEFAULT now(),
   written_on                date,
   written_at                timestamptz,
+  completion                text        CHECK (completion IN ('complete', 'incomplete')),
+  stopped_at                jsonb,
   CONSTRAINT previsit_one_per_appointment UNIQUE (tc, appointment_id),
   CONSTRAINT previsit_filled_has_content CHECK (
     status <> 'filled'
@@ -208,6 +213,8 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
+| `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
+| `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 
 The existing-row check at onboarding is `WHERE tc = $1 AND visit_date = $2`, run before the appointment service
 is called. A `filled` row is shown as already filled with `written_at` and its parts, and the patient chooses to
@@ -236,9 +243,12 @@ CREATE TABLE previsit_revision (
   content_sha256 char(64)    NOT NULL,
   written_on     date        NOT NULL,
   written_at     timestamptz NOT NULL,
+  completion     text        CHECK (completion IN ('complete', 'incomplete')),
   PRIMARY KEY (previsit_id, revision)
 );
 ```
+
+`completion` (migration `0022`, RB-63) is the completion of the content the revision holds, as on the head row.
 
 `changed_parts` lists the form parts that differ from the previous revision, so the already-filled screen and the
 admin panel can say what changed without showing content. `content_sha256` is the SHA-256 of the canonical JSON
@@ -434,7 +444,10 @@ it was just shown, then drops it; when they decline, the takes are dropped unsen
 takes of the old one.
 
 `POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
-`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the take is stored after the answer.
+`story_sha256`, `n` (the sentence number, 1–200), and optionally (RB-64) `stt_words` (JSON, at most 400: the STT
+relay's word times the booth received while the sentence was read, `[{"w", "start_ms", "end_ms"}]` from the
+start of the take) and `words_read` (how many of the sentence's words were read, when the patient stopped
+mid-sentence). `202 {"accepted": true}`; the take is stored after the answer.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -446,6 +459,56 @@ takes of the old one.
 | `409` | `story_changed` | `story_sha256` is no longer the story. |
 | `422` | `chunk_unknown` | The story has no sentence `n`. |
 | `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
+| `422` | `invalid_words` | `stt_words` is not a JSON list of at most 400 entries. |
+
+**Word times (RB-64).** A sentence's words are its text split on white space (`word_index` counts from 0);
+`GET /sessions/{id}/story` gives them as `sentences[].words`. With each kept take the api stores, in
+`research_word_timing`, the start and end of each word read (ms in the take): from `stt_words` matched to the
+sentence's words by their letters (`source: "stt"`; a word the STT missed is placed between its matched
+neighbours by its length), else the take's length shared out over the words by their length
+(`"proportional"`). For the booth's live highlight while a sentence is read,
+`POST /api/v1/sessions/{id}/research/story-align` `{"story_sha256", "n", "duration_ms", "stt_words"?, "words_read"?}`
+answers `{"n", "source", "words_read", "words": [{"word_index", "start_ms", "end_ms"}]}` by the same rule and
+stores nothing; it needs `research.enabled` and the research line ticked on the consent screen
+(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`.
+
+**Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
+per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it
+was read in, `completion` (`complete` when every sentence was read to its end) and `stopped_at_word` (the story
+word, counted from 0, at which the reading stopped: the words of the sentences read in order up to the first
+missing or partly read one). Both tables hold the research id only and go with the record: a withdrawal
+deletes everything (owner decision 96), as does the record's retention.
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE research_reading (
+  research_id               uuid        PRIMARY KEY REFERENCES research_records (research_id) ON DELETE CASCADE,
+  read_on                   date        NOT NULL,
+  department                varchar(64),
+  language                  varchar(8)  NOT NULL DEFAULT 'tr',
+  sentences_total           integer     NOT NULL CHECK (sentences_total >= 0),
+  words_total               integer     NOT NULL CHECK (words_total >= 0),
+  sentences_read            integer     NOT NULL DEFAULT 0 CHECK (sentences_read >= 0),
+  words_read                integer     NOT NULL DEFAULT 0 CHECK (words_read >= 0),
+  duration_ms               integer     NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+  completion                text        NOT NULL DEFAULT 'incomplete' CHECK (completion IN ('complete', 'incomplete')),
+  stopped_at_word           integer     CHECK (stopped_at_word >= 0)
+);
+```
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE research_word_timing (
+  research_id               uuid        NOT NULL REFERENCES research_records (research_id) ON DELETE CASCADE,
+  n                         integer     NOT NULL CHECK (n >= 1),
+  source                    varchar(16) NOT NULL CHECK (source IN ('stt', 'proportional')),
+  duration_ms               integer     NOT NULL CHECK (duration_ms >= 0),
+  words_total               integer     NOT NULL CHECK (words_total >= 0),
+  words_read                integer     NOT NULL CHECK (words_read >= 0),
+  words                     jsonb       NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (research_id, n)
+);
+```
 
 **The original voice is kept, on the pod.** No voice disguise runs on the pod: the owner holds its security and
 permissions (owner decision 96), so the api stores the take exactly as the booth recorded it and calls no voice
@@ -468,8 +531,10 @@ the only way from a person to it (`POST /api/v1/research/withdraw` deletes every
 name, then any dated folder older than that: when the api starts and every 6 hours after.
 
 **Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
-records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
-`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
+records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`, and RB-63's
+`completion`, `stopped_at_word`, `words_total`, `words_read`, null for a record from before the count;
+`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives the same counts and each sentence,
+whether it has audio and its `timing` (`{source, duration_ms, words_total, words_read, words}`, RB-64);
 `GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`).
 `POST /admin/v1/research/download` (owner decision 55) takes `{"research_ids": [...]}` (1–500) or
 `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (both days inclusive), never both, and answers one
@@ -1137,6 +1202,7 @@ and the database connection are needed before the table can be read.
 | `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
+| `previsit.save_incomplete` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
@@ -1203,6 +1269,10 @@ recordings is the hospital's to state. On the pod both keys are read live (at mo
 `research.enabled` on in Settings › Features offers research capture to the next patients (each still asked for
 consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
 until one is set, and capture follows its start settings.
+
+Stopped pre-visits (RB-63, section 10.6): `previsit.save_incomplete` is `false` until the card's new mark
+"Tamamlanmadı" is signed. On, a pre-visit stopped before its end is written with what was gathered and its card
+carries the mark; off, such a session writes nothing, as before. The `completion` column is written either way.
 
 Conversation traces (RB-50, section 16): `traces.enabled` is `true` by default, so the pod keeps an anonymised
 trace of each booth session for the admin panel's "Görüşme izleri" page; `traces.retention_days` (default `90`)
@@ -1332,6 +1402,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "lookup.rate_per_kiosk_per_hour": 60,
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
+  "previsit.save_incomplete": false,
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,
@@ -1751,6 +1822,7 @@ back and compared with the JSON:
 | Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` other than the two embedded `data:` URLs (see Order) and no `@import`. Nothing on the page is loaded or followed, and it carries no address. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
 | Order | Owner decision 119. First `<section class="why" data-block="reason">` ("Başvuru nedeni"): `<p class="cc" data-reason="chief_complaint" dir="auto">`, the value of the form field that `_onvizit.sources` says the booth item `chief_complaint` filled (the patient's words), cut after three lines with "…" by CSS (the whole text stays in the markup and prints); then, when the map's `onset` fields were filled, `<p class="onset" data-reason="onset">` "Başlangıç: N <unit> önce · <date>" (the count, the unit's option label and the start date, as the form holds them). Without a filled complaint there is no reason block. When the row is red, right after it `<section class="red" data-red="true">` ("KIRMIZI BULGU") with one `<li data-rule="…">` per source (its `label_tr`, else its rule or item id). Then `<main>`: `data-block="patient_questions"` ("Hastanın doktora soruları", `_onvizit.patient_questions`, owner decision 106) when there are any, with how many beside the title and one `<li data-source="side|closing">` each, the patient's words with their line breaks (CSS `pre-line`); in a session not in Turkish (owner decision 118) the `li` holds the Turkish `text_tr` first (`<span dir="auto">`), the patient's words small and muted below it (`<span class="orig" dir="auto">`) and "makine çevirisi" (`<span class="mt">`), or, without a translation, the patient's words and "Türkçe çevirisi yok"; then `data-block="important"` ("Önemli") when `_onvizit.important` has an item of a must-know kind (`previsit_html.CHIP_KINDS`: `blood_thinner`, `allergy`, `pregnancy`, `child_reported`, in that order): one chip `<div data-kind="…">` per kind with one `<p data-item="…">` (label and value), the kind's first item whose value says more than yes / no or a bare number (the allergy list, the drug), else its first item; the chip shows the kind and the value (a child's answer also its label). The red-flag answers (the red alert names them), the medicines and the kinds' other items stay in the JSON. Then a one-line `<footer>`: "Yazılma zamanı:" and `_onvizit.written_at` in Türkiye time (UTC+3) as `dd.mm.yyyy HH:MM` (the exact timestamp stays in the JSON). The look is "Calm health" with banners across the window (owner decision 119): a white band on top with the Vivax mark (the booth's logo, embedded as a `data:image/png` URL) beside "Vivax" and "Ön vizit", drawn by CSS (no markup), and the reason with the complaint large; the red alert as a solid red banner from edge to edge with an alert mark; then on a soft grey ground the questions as one white card with hairlines and the chips as white pills; one accent and red, no shadow, gradient or glass; the booth's font Inter embedded as two small `data:font/woff2` faces (Latin and Turkish letters); these two kinds of `data:` URL are the only `url(` in the page, nothing is loaded or followed. Printed, the banner is a red outline and nothing is cut. Red or not red is the only mark: no colour code, no level. |
+| Stopped | RB-63: when `_onvizit.completion` says `incomplete`, right after the reason (before the red alert) one slim strip `<p class="inc" data-completion="incomplete">Tamamlanmadı</p>` (doctor-facing wording awaiting sign-off; `_onvizit.completion` is written only while `previsit.save_incomplete` is on). Where it stopped stays in the JSON. |
 | Long lists | The red sources show the first `RED_SHOWN` (4), the questions their first `QUESTIONS_SHOWN` (2); the rest is one line `<… class="more" data-more="N">+N daha</…>`. A must-know kind is one chip. The entries left out are in the JSON. |
 | Text | Every text from a patient is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
 | Not shown | What the appointment service passes (name, age, sex, appointment time, department, doctor: in the EHR already, owner decision 118), the TC, the row id, the session id, the form's parts and fields, the story, the owed / told / unanswered lists, the ICD suggestions, the red-flag answers and medicines of `_onvizit.important` (the red alert names the red), `followups`, `side_replies`, the note mode, the story approval, `_onvizit.filler`, the council's tally. |
@@ -1827,8 +1899,18 @@ revision (section 3.2).
   20 times. `GET /healthz/profile` shows `form_map` (the version of the signed general map, or `missing`),
   `previsit_write` (`ok`, `none`, `pending`, `stuck`), `previsit_pending` (a count) and `previsit_last` (`ok` or
   the code of the last failure: `write_error`, `output_refused`, `form_map_unavailable`, a store code).
-- A session that ends before its questions are done wrote nothing; its row is `empty` again and free.
-- Metrics, with closed label values and no department, code or text: `onvizit_api_previsit_sessions_total`,
+- Every write sets `completion` (RB-63): `complete` for a whole interview, `incomplete` for one the patient
+  finished early themselves (`stopped_at.reason` `finish_early`, the question on screen when they asked; the
+  decision model settling the optional questions is no early finish).
+- A session that ends before its questions are done: with `previsit.save_incomplete` on, once the department
+  is set and one answer is recorded, it writes what was gathered: the signed template texts (no model call), no
+  ICD suggestions, `completion = incomplete` and `stopped_at` (`abandoned` when the patient left, `timeout` when
+  the API's retry loop finds it quiet past `ONVIZIT_IDLE_MINUTES`, 10). The block `_onvizit.completion`
+  (`{"status": "incomplete", "reason", "screen", "item_id", "minute", "asked", "answered"}`) is in the JSON and
+  the card carries its mark. The same session coming back and running to its end writes a `complete` revision.
+  With the switch off, or with nothing gathered, it wrote nothing and its row is `empty` again and free.
+- Metrics, with closed label values and no department, code or text (a stopped write counts as
+  `onvizit_api_previsit_writes_total{outcome="partial"}`): `onvizit_api_previsit_sessions_total`,
   `onvizit_api_previsit_writes_total`, `onvizit_api_previsit_texts_total`, `onvizit_api_previsit_icd_total`,
   `onvizit_api_previsit_red_total`, `onvizit_api_previsit_story_decisions_total`.
 
@@ -1843,8 +1925,10 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
   "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708",
   "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var. Şikâyetiniz 3 gün önce başladı.",
   "sentences": [
-    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"]},
-    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"]}
+    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"],
+     "words": ["Şikâyetinizi", "kendi", "sözlerinizle", "şöyle", "anlattınız:", "göğsümde", "ağrı", "var."]},
+    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"],
+     "words": ["Şikâyetiniz", "3", "gün", "önce", "başladı."]}
   ],
   "decision": null,
   "can_decide": true
@@ -2663,3 +2747,28 @@ CREATE TABLE line_report (
   handled_by                varchar(128)
 );
 ```
+
+### 16.2 Participation and drop-off (RB-65)
+
+The admin panel's **Katılım ve bırakma** page (`/katilim/`, `platform_operator` only) shows how far the pre-visit
+and the research read-aloud get and where patients stop. It is counted when asked from tables that hold no
+identity and no link to the visit, and records nothing new: the pre-visit from the conversation traces (this
+section), the read-aloud from `research_reading` (section 4.3). It lasts as long as its source
+(`traces.retention_days`, `research.retention_days`). Filters: `from`, `to` (ISO days, both inclusive; default the
+last 30 days) and `department` (the pack code); `422 invalid_filter` for a bad range.
+
+| Route | Answer |
+| --- | --- |
+| `GET /admin/v1/telemetry/previsit` | `{from, to, department, departments, sessions, completed, left, timed_out, in_progress, churn_rate, stopped: {minute_histogram, minute_p50, asked_mean, answered_mean, by_item: [{item_id, n, minute_p50, asked_mean, answered_mean, screens}], recent: [{trace_id, day, department, item_id, minute, asked, answered, outcome}]}, completion: {minute_histogram, minute_p50, minute_p90, asked_mean, answered_mean}, days}` |
+| `GET /admin/v1/telemetry/research` | `{from, to, department, departments, joined, participants, complete, stopped, churn_rate, recordings, minutes, words_read, words_total, words_per_minute, words_per_minute_p50, duration_p50_s, stop_words, stop_share, stop_word_p50, days}` |
+
+A trace is `completed` when it reached the story screen (`story`, `research` or `done`), `left` when its session
+closed before, `timed_out` when it was sealed (section 16) without either, and `in_progress` while it is still
+linked to a live session; the churn rate is (`left` + `timed_out`) / (`completed` + `left` + `timed_out`). A stop
+is placed at the last question put (`item_id`, null before the first) and the time of the trace's last event; the
+questions put and answered are counted until then. Minute buckets are `0-1`, `1-2`, `2-5`, `5-10`, `10-15`, `15+`.
+For the read-aloud a participant is a record with a reading; `joined` counts the records that joined the research
+in the range (with or without a reading; null under a department filter); the churn rate is the share of
+readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
+share of the story read (tenths).
+

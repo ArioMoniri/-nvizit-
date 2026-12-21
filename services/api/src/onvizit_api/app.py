@@ -51,6 +51,7 @@ from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
@@ -346,6 +347,7 @@ def create_app(
         app.include_router(admin_runtime_router)
         app.include_router(admin_research_router)
         app.include_router(admin_traces_router)
+        app.include_router(admin_telemetry_router)  # RB-65: participation and drop-off
         app.include_router(admin_reports_router)
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)

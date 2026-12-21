@@ -23,6 +23,8 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "arastirma", href: "/arastirma/", label: "nav.research", icon: "arastirma", roles: ["platform_operator"] },
   // Conversation traces (RB-50): anonymised, the admin role only (the API decides).
   { id: "izler", href: "/izler/", label: "nav.traces", icon: "izler", roles: ["platform_operator"] },
+  // Participation and drop-off (RB-65): anonymised counts, the admin role only (the API decides).
+  { id: "katilim", href: "/katilim/", label: "nav.telemetry", icon: "katilim", roles: ["platform_operator"] },
   // Line reports from the booth (RB-57): the admin role only (the API decides).
   { id: "bildirimler", href: "/bildirimler/", label: "nav.reports", icon: "hatalar", roles: ["platform_operator"] },
   // Acceptance test patients (owner decision 99): go-live identities with a same-day appointment.
