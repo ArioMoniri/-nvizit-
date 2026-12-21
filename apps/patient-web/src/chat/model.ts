@@ -74,7 +74,8 @@ export type Ask =
   | { kind: "facts" }
   | { kind: "factEdit"; fact: ExtractedFact }
   /** `plain`: a told-confirm question the patient answered "Hayır" to, now asked as itself (F7). */
-  | { kind: "question"; q: Question; picked: string[]; more: boolean; plain?: boolean }
+  /** `offer` (sim review r25 U1): the second unread reply to this question; the answer buttons are shown, also while typing. */
+  | { kind: "question"; q: Question; picked: string[]; more: boolean; plain?: boolean; offer?: boolean }
   | { kind: "choose"; q: Question; candidates: Candidate[]; check?: boolean; heard?: boolean }
   /** A list answer's medicines/allergies/conditions to confirm, correct or type (medicine capture). */
   | { kind: "entries"; q: Question; said: string; display: string; entries: ListEntry[]; voice: boolean; mode: Mode; settled?: EntryDraft[] }
@@ -129,6 +130,8 @@ export interface ChatState {
   carry?: Record<string, Carry>;
   /** A correction of the question's premise was apologised for and posted; the server's answer is awaited. */
   premise?: { item: string; restated?: boolean } | null;
+  /** Sim review r25 U1: the question whose replies went unread, and how many in a row. */
+  unread?: { item: string; n: number } | null;
 }
 
 export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
@@ -181,7 +184,8 @@ export type ChatEvent =
    * Owner decisions 98, 99, 103: a side question ("bu ciddi mi?") or an off-topic remark: Vela's reply (the
    * signed line, or the pod's checked variation), never an answer, then the same question again.
    */
-  | { type: "side"; q: Question; text: string; copy: Copy }
+  /** `candidate` (sim review r25 D4): the answer said beside the side question, read back to confirm. */
+  | { type: "side"; q: Question; text: string; copy: Copy; candidate?: Candidate }
   /** "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "Sizi tam anlayamadım"). */
   | { type: "restated"; q: Question; copy: Copy };
 
@@ -339,11 +343,15 @@ export function guideReply(st: ChatState, q: Question, g: Guide, copy: Copy): Ch
       s = questionBubble(s, q, plain);
       break;
     case "unclear": {
+      // Sim review r25 U1: from the second unread reply in a row the answer buttons are offered (the line
+      // below already says "Aşağıdan seçebilir …"); the stage dock shows them even while typing.
+      const n = st.unread?.item === q.item_id ? st.unread.n + 1 : 1;
       // "Biraz daha anlatır mısınız?" only where the patient's own words are the answer.
-      s = say(s, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
+      s = say({ ...s, unread: { item: q.item_id, n } }, q.kind === "free_text" ? p.clarify : label ? gd.unclear(label) : gd.unclearPlain);
       // Sim review r4 (R4-M1): a new wording (the signed clarify text) is asked; the same question word
       // for word never is: it is still on screen, and the line above offers its choices or typing.
       if (!sameQuestion(st.asked, q)) s = questionBubble(s, q, plain);
+      if (n >= 2 && q.kind !== "free_text") return { ...s, waiting: false, held: null, ask: { ...questionAsk(q, plain), offer: true } as Ask };
       break;
     }
   }
@@ -496,6 +504,8 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
     if (state.screen === "narrative") return narrativeMore(st, state, copy);
     return { ...st, waiting: false, held: null, ask: lastAsk(st, state, copy) };
   }
+  // A new turn: the unread count (sim review r25 U1) starts again.
+  if (st.unread) st = { ...st, unread: null };
   const prev = st.screen;
   const prevQ = st.asked;
   const corrected = !!st.premise;
@@ -694,8 +704,14 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
       const s = say(st, lines.join(" "));
       return { ...s, waiting: true, held: st.ask ?? st.held, ask: null, premise: { item: e.q.item_id, restated: !!e.restated } };
     }
-    case "side":
+    case "side": {
+      if (e.candidate) {
+        // Sim review r25 D4: "evet yanıyo, kanser mi bu?": Vela's line, then the answer read back to confirm.
+        const s = say(st, { text: e.text, by: "vela" }, readBack(e.q, e.candidate, e.copy));
+        return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
+      }
       return sayThenAsk(st, e.q, [{ text: e.text, by: "vela" }, e.copy.t.dialogue.side_return]);
+    }
     case "restated":
       return sayThenAsk(st, e.q, [e.copy.t.dialogue.restate_ack]);
     case "siteToggle": {

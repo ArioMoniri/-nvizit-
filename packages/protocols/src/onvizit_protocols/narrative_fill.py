@@ -60,8 +60,10 @@ from .engine import _FREE_TEXT_MAX
 from .item_vocab import (
     CONTACT_CODES,
     CUE_STEMS,
+    R25_CUE_STEMS,
     RED_FLAG_CUES,
     STORY_SYMPTOM_CONTEXT,
+    cue_stems,
     fever_simile_spans,
     term_word,
 )
@@ -1155,7 +1157,9 @@ STORY_CUE_ITEMS = (
     "fever_max",
     "chills",
 )
-CUE_ITEMS = tuple(CUE_STEMS) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
+CUE_ITEMS = (
+    tuple(dict.fromkeys([*CUE_STEMS, *R25_CUE_STEMS])) + ("pain_sites",) + DETAIL_CUE_ITEMS + STORY_CUE_ITEMS
+)
 #: The red flags the cue fill may name: their fact stays urgent, so they are still asked directly and
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 #: Sim review r21 C3: a cold sweat beside a told chest pain and a told chest pain of 20 minutes or more
@@ -1259,7 +1263,11 @@ def _child_named(words: list[str], context: Sequence[str] = ()) -> bool:
 
 #: Sim review r14 M5: the items a chest tightness in a breathing story never tells.
 _CHEST_ITEMS = frozenset({"chest_pain_present", "cp_trigger", "cp_relief_rest", "cp_radiation"})
-_SPLIT = re.compile(r"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b", re.IGNORECASE)
+#: Sim review r25 D5: a hedge on a cause ("maçta bağırdım ondan mı bilmem 3 gündür boğazım ağrıyor") ends
+#: its clause when more words follow: the symptom said after it is a clause of its own; the hedge keeps its
+#: words ("tansiyonum var mı bilmiyorum" stays one doubted clause).
+_HEDGE_END = "|".join(f"(?<=\\bm[ıiuü] bil{end})" for end in ("mem", "miyorum", "miyom", "emem"))
+_SPLIT = re.compile(rf"[.,;:!?\n]+|\b(?:ama|fakat|ancak|lakin)\b|(?:{_HEDGE_END})\s+(?=\w)", re.IGNORECASE)
 _PAST_SMOKER = re.compile(r"^(?:birak\w*|eskiden|eskden|onceden)$")
 # Pain words and the body words of ``pain_sites`` (a side is needed for an arm, a leg or a foot). The
 # foot options "Sağ ayak" / "Sol ayak" are signed (revision 8, round-4 C4); a foot is never "Sağ bacak".
@@ -1818,7 +1826,7 @@ def cue_facts_from_narrative(
             w.startswith(_ORTHOSTATIC_VERBS) and tr_negative_verb(w) for w in words
         ):
             return False  # "kalkınca başım dönmüyor"
-        return any(_has(words, stems) for stems in CUE_STEMS.get(item_id, ())) or (
+        return any(_has(words, stems) for stems in cue_stems(item_id)) or (
             item_id == _THIRST_ITEM and _drinks_a_lot(words)
         )
 
@@ -1827,7 +1835,7 @@ def cue_facts_from_narrative(
     deniable = {
         i
         for i, c in allowed.items()
-        if c.get("kind") == "yes_no" and not c.get("red_flag") and i not in CUE_RED_FLAGS and i in CUE_STEMS
+        if c.get("kind") == "yes_no" and not c.get("red_flag") and i not in CUE_RED_FLAGS and cue_stems(i)
     }
     denied: dict[str, tuple[str, Any, int, int]] = {}
     said_yes = {i for _, _, words in _clauses(before) if own(words) for i in deniable if told_yes(words, i)}
@@ -1841,7 +1849,7 @@ def cue_facts_from_narrative(
         if words and not other_voice(words):
             third_fever = not pediatric and _third_fever_only(words)  # "ateşi yok": someone else's
             for item_id in deniable - set(denied) - (_FEVER_ITEMS | {"ha_fever"} if third_fever else set()):
-                if any(_denied_cue(words, stems) for stems in CUE_STEMS[item_id]):
+                if any(_denied_cue(words, stems) for stems in cue_stems(item_id)):
                     denied[item_id] = (item_id, "no", start, end)
         if not own(words):
             # Sim review r24 S8: "sağ kalçam çok ağrıyo hiç basamıyorum": the step denied is the weight
@@ -4207,6 +4215,7 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
     symptom or event ("kulağını çekiştiriyor dün akşamdan beri", "bu sabah kolum uyuştu") is left out.
     Otherwise exactly one clause may say a start. A boundary or two readings are never guessed."""
     found: list[tuple[Duration, str | None, int, int, bool]] = []
+    named: list[bool] = []  # the clause of each ``found`` names a symptom
     phase = "before"  # the complaint clause not reached yet, then "in" it, then "after" it
     for whole in _CLAUSE.finditer(text):
         clause: re.Match[str] = _complaint_after_condition(whole) or whole
@@ -4230,12 +4239,22 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
         codes, boundary = onset_buckets(duration)
         if codes == ["months"] and _months_range(duration):
             boundary = False  # sim review r17 M5: "1-2 aydır artti" is months whichever end is meant
+        if len(codes) == 1 and not duration.is_range:
+            # Sim review r25 D5 (r24 S7): "bi haftadır", "1 haftadır" (exactly 7 days) is one bucket by
+            # ONSET_RULE ("Birkaç hafta önce"), as the reply reader reads it; a told fact is checked anyway.
+            boundary = False
         code = codes[0] if len(codes) == 1 and not boundary else None
         start = clause.start() + len(clause.group()) - len(clause.group().lstrip())
         end = clause.start() + len(clause.group().rstrip())
         found.append((duration, code, start, end, phase == "in"))
+        named.append(bool(_symptom_words(words)))
     own = [f for f in found if f[4]]
     chosen = own if own else found
+    if chosen and all(f[0].relative and not named[found.index(f)] for f in chosen):
+        # Sim review r25 D3: "dün derbi vardı …, … 3 gündür boğazım ağrıyor": a "since" start said in the
+        # clause that names the symptom, never the day of an event said in a clause that names none.
+        since = [f for f, said in zip(found, named, strict=True) if said and not f[0].relative]
+        chosen = since or chosen
     if any(not f[0].typo for f in chosen):
         # Sim review r17 M5: a misspelt reading ("gunduz merdiven": "gündüz", daytime, read as "gündür")
         # never outweighs a start said in so many words ("1-2 aydır artti") in the same story turn.

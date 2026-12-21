@@ -32,6 +32,11 @@ COPY --chown=root:root content/lexicon /app/content/lexicon
 COPY --chown=root:root content/interview /app/content/interview
 # Signed DDx weights (hidden differential, pack revision 11); without them the scorer stays off.
 COPY --chown=root:root content/ddx /app/content/ddx
+# Signed wording overlays: the open and RB-22 follow prompts, the ask-direct list, the child and parent
+# wordings. Sim review r25: without them every one of these was silently off in the image.
+COPY --chown=root:root content/overlays /app/content/overlays
+# Signed department form maps (the pre-visit row; ONVIZIT_FORMS_DIR empty = content/forms beside the packs).
+COPY --chown=root:root content/forms /app/content/forms
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8000

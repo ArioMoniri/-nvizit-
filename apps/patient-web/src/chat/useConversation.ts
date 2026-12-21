@@ -240,7 +240,9 @@ export function useConversation(
     const signed = (copy.t.dialogue as Record<string, unknown>)[side.phrase_id];
     const line = (lang === "tr" && side.text?.trim()) || (typeof signed === "string" ? signed : copy.t.dialogue.side_reply_1);
     dispatch({ type: "settled" });
-    dispatch({ type: "side", q, text: line, copy });
+    // Sim review r25 D4: an answer said beside the side question is read back to confirm, never dropped.
+    const [only] = r.intent === "side_question" && r.candidates.length === 1 ? r.candidates : [];
+    dispatch({ type: "side", q, text: line, copy, ...(only ? { candidate: candidateOf(only) } : {}) });
     return true;
   };
 
