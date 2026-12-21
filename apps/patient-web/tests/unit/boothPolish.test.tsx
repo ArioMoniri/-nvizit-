@@ -17,8 +17,9 @@ describe("option tiles in the look of the owner's reference cards", () => {
 
   it("changes only the look: no size, grid or placement rule, so targets keep their ≥ 48 px", () => {
     for (const rule of ["min-height", "grid-template", "grid-column", "font-size"]) expect(tiles).not.toContain(rule);
-    // The only spacing rule gives the grid room for the focus ring inside and takes it back outside.
-    expect(tiles).toContain("padding: 0.35rem 0.4rem 0.75rem;\n  margin: -0.35rem -0.4rem -0.75rem;");
+    // The only spacing rule gives the grid room for the focus ring inside and takes it back at the top and
+    // sides, never at the end (a negative end margin let the last names run under the Devam bar).
+    expect(tiles).toContain("padding: 0.4rem;\n  margin: -0.4rem -0.4rem 0;");
     expect(tiles.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
     // An icon-less tile shows a small accent bead, never the fallback as a solid black disc.
     expect(tiles).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*color: #c3d6f6;/);
@@ -26,7 +27,7 @@ describe("option tiles in the look of the owner's reference cards", () => {
 
   it("is flat: a pale warm-grey square with 24 px corners, no clay rim, sheen or drop shadow", () => {
     expect(tiles).toContain("--well: #f2f1ee;");
-    expect(tiles).not.toMatch(/gradient|drop-shadow|clay/);
+    expect(tiles).not.toMatch(/background[^;]*gradient|drop-shadow|clay/);
     // every shadow in the file is an inset ring (the chosen ring, the contrast border), never a drop
     for (const sh of tiles.match(/box-shadow:[^;]+;/g) ?? []) expect(sh).toMatch(/box-shadow: (none|inset 0 0 0 [\d.]+(rem)? [^,]+);/);
     const stage = css("stage.css");

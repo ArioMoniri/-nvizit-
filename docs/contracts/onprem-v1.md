@@ -1182,6 +1182,7 @@ and the database connection are needed before the table can be read.
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -1206,9 +1207,12 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+tapped (at most 400 ms, the picture only; never with reduced motion); only the movements the owner approved
+are drawn.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
 light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
@@ -1373,7 +1377,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
   "ui.mode": "stage",
-  "celebrations.level": "subtle"
+  "celebrations.level": "subtle",
+  "stage.icon_animations": false
 }
 ```
 

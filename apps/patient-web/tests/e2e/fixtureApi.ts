@@ -96,6 +96,7 @@ export const STAGE_PRESENTATION: Json = {
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
+  stage: { icon_animations: false },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };

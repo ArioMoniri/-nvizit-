@@ -305,6 +305,8 @@ export const SETTING_TEXT_TR = {
   "setting.celebrations.level=off": "Kapalı",
   "setting.celebrations.level=subtle": "Sade",
   "setting.celebrations.level=full": "Tam",
+  "setting.stage.icon_animations": "Seçenek simgelerinde hareket",
+  "setting.stage.icon_animations.help": "Açıkken bir seçeneğe dokunulduğunda resmi kısa bir hareket yapar (ör. kadeh tokuşturma). Hareketi azalt ayarı açık cihazlarda hiç hareket olmaz.",
 } as const;
 
 export type SettingTextKey = keyof typeof SETTING_TEXT_TR;
@@ -610,4 +612,6 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.celebrations.level=off": "Off",
   "setting.celebrations.level=subtle": "Subtle",
   "setting.celebrations.level=full": "Full",
+  "setting.stage.icon_animations": "Option icon movements",
+  "setting.stage.icon_animations.help": "When on, an answer tile's picture makes one short movement when tapped (for example glasses clinking). Never on devices set to reduce motion.",
 };

@@ -1,0 +1,93 @@
+import { expect, test, type Browser } from "@playwright/test";
+import type { Lang } from "../../src/i18n";
+import { ar } from "../../src/i18n/ar";
+import { tr } from "../../src/i18n/tr";
+import { FixtureApi } from "./fixtureApi";
+
+/**
+ * Option tiles in every viewport: no name is ever hidden. Each tile, scrolled into view inside the grid,
+ * shows its whole square and its whole name within the grid's visible box, and the point at the middle of
+ * both is the tile itself (nothing, such as the Devam bar, lies over it: every part of the tile takes the tap).
+ * The list is the signed allergy recall words (SIGNOFF.md), eight tiles, the longest names of the packs.
+ */
+const VIEWPORTS = [
+  { name: "landscape kiosk", width: 1366, height: 900 },
+  { name: "full HD landscape", width: 1920, height: 1080 },
+  { name: "portrait kiosk", width: 1080, height: 1920 },
+  { name: "tablet", width: 820, height: 1180 },
+  { name: "phone", width: 390, height: 844 },
+  { name: "small phone", width: 360, height: 640 },
+] as const;
+
+const WORDS: Record<"tr" | "ar", { text: string; words: [string, string][] }> = {
+  tr: {
+    text: "Neye alerjiniz var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz.",
+    words: [
+      ["penicillin", "Penisilin"],
+      ["painkillers", "Ağrı kesici"],
+      ["peanuts", "Yer fıstığı"],
+      ["pollen", "Polen"],
+      ["latex", "Lateks eldiven"],
+      ["nickel", "Nikel (takı, kemer tokası)"],
+      ["plaster", "Flaster"],
+      ["detergent", "Çamaşır deterjanı"],
+    ],
+  },
+  ar: {
+    text: "ممّ لديكم حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته.",
+    words: [
+      ["penicillin", "البنسلين"],
+      ["painkillers", "المسكّنات"],
+      ["peanuts", "الفول السوداني"],
+      ["pollen", "حبوب اللقاح"],
+      ["latex", "قفازات اللاتكس"],
+      ["nickel", "النيكل (الحُليّ، إبزيم الحزام)"],
+      ["plaster", "اللاصق الطبي"],
+      ["detergent", "منظّف الغسيل"],
+    ],
+  },
+};
+
+const base = { kind: "multi_choice", tier: "T1", allow_skip: false, allow_unknown: false, unit: null, group_id: null, clip_url: null, help_tr: null };
+
+async function check(browser: Browser, viewport: { width: number; height: number }, language: Lang): Promise<void> {
+  const w = WORDS[language as "tr" | "ar"];
+  const question = { ...base, item_id: "allergy_kinds", label_tr: "Alerjiler", text_tr: w.text, options: w.words.map(([code, text_tr]) => ({ code, text_tr })) };
+  const api = new FixtureApi({ resumeAt: "question_1", language, firstQuestion: question, presentation: {} });
+  const ctx = await browser.newContext({ viewport, hasTouch: true, locale: language === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
+  const page = await ctx.newPage();
+  await api.install(page);
+  await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
+  await page.goto("/");
+  await page.getByRole("button", { name: (language === "ar" ? ar : tr).stage.ready }).click({ timeout: 60_000 });
+  await expect(page.locator(".sg-grid .sg-opt")).toHaveCount(w.words.length, { timeout: 60_000 });
+  // let the tiles' entrance and the dock's morph settle
+  await page.waitForTimeout(1500);
+  for (const [code, label] of w.words) {
+    const tile = page.getByRole("button", { name: label });
+    await tile.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const r = await tile.evaluate((b) => {
+      const grid = b.closest(".sg-grid")!.getBoundingClientRect();
+      const box = (el: Element) => el.getBoundingClientRect();
+      const lb = box(b.querySelector(".sg-lb")!);
+      const well = box(b.querySelector(".sg-well")!);
+      const inside = (x: DOMRect) => x.top >= grid.top - 0.5 && x.bottom <= grid.bottom + 0.5 && x.left >= grid.left - 0.5 && x.right <= grid.right + 0.5;
+      const hit = (x: DOMRect) => b.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2));
+      const inView = (x: DOMRect) => x.top >= 0 && x.bottom <= window.innerHeight && x.left >= 0 && x.right <= window.innerWidth;
+      return { label: inside(lb) && inView(lb), well: inside(well) && inView(well), hitLabel: hit(lb), hitWell: hit(well), wellH: well.height };
+    });
+    expect(r, `${code}`).toEqual({ label: true, well: true, hitLabel: true, hitWell: true, wellH: r.wellH });
+    expect(r.wellH, `${code} target`).toBeGreaterThanOrEqual(48);
+  }
+  await ctx.close();
+}
+
+for (const v of VIEWPORTS) {
+  for (const lang of ["tr", "ar"] as const) {
+    test(`every option name can be seen and tapped, ${v.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      await check(browser, { width: v.width, height: v.height }, lang);
+    });
+  }
+}

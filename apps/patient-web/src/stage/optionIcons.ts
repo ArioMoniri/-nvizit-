@@ -1,7 +1,11 @@
 /**
- * Soft 3D object icons of the answer tiles (UI only: no signed text, code or option changes here). Each
- * signed option code that has an honest picture names one bundled file of `public/stage/icons/` (Microsoft
- * Fluent Emoji, "3D" style, MIT licence beside the files; 128 px WebP; nothing is fetched at run time).
+ * Object pictures of the answer tiles (UI only: no signed text, code or option changes here). Each signed
+ * option code that has an honest picture names one bundled file of `public/stage/icons/` (nothing is fetched
+ * at run time). Two kinds live there for now:
+ *  - stylised 3D renders between realism and clay (RENDERS.txt beside them: model, date, job ids, prompts;
+ *    256 px WebP), the look the owner chose (icon-plan: tablets, capsules, sick-bag, toilet-roll, prunes, gloves so far);
+ *  - Microsoft Fluent Emoji "3D" (MIT licence beside them; 128 px WebP), a TEMPORARY fallback for the codes
+ *    whose render does not exist yet; each goes when its render lands.
  *
  * A code is listed only where the object says what the option says (a pill for "Hap", a flame for "Yanıcı").
  * Everything else keeps the clean bead or its category glyph (`icons.tsx`): body sites wait for the body
@@ -13,15 +17,15 @@
  */
 const ICON_BY_CODE: Readonly<Record<string, string>> = {
   // medicines and treatments
-  hap: "pill",
+  hap: "tablets",
   drug: "pill",
   drugs: "pill",
   medicine: "pill",
   medicines: "pill",
   medication: "pill",
   drug_allergy: "pill",
-  penicillin: "pill",
-  antibiotic: "pill",
+  penicillin: "capsules",
+  antibiotic: "capsules",
   painkiller: "pill",
   painkillers: "pill",
   insulin: "syringe",
@@ -65,12 +69,12 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   chemicals: "testtube",
   // symptoms
   fever: "thermometer",
-  nausea: "nauseated",
+  nausea: "sick-bag",
   vomiting: "vomiting",
   kusma: "vomiting",
-  diarrhoea: "toilet",
-  ishal: "toilet",
-  constipation: "toilet",
+  diarrhoea: "toilet-roll",
+  ishal: "toilet-roll",
+  constipation: "prunes",
   dizziness: "dizzy",
   sweat: "sweat",
   sweating: "sweat",
@@ -101,7 +105,8 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   // habits
   current: "cigarette",
   smoking: "cigarette",
-  alcohol: "wine",
+  // `alcohol` is the CONTACT allergen of the allergen lexicon (ispirto, rubbing alcohol), never a drink: it
+  // waits for its own render (a plain bottle of rubbing alcohol) and keeps the bead until then
   ara_sira: "wine",
   haftada_birkac: "wine",
   her_gun: "wine",
@@ -132,6 +137,26 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
 /** The name of an option's bundled picture, by its signed code; null when no honest one exists (bead or glyph). */
 export function optionIcon(code: string): string | null {
   return ICON_BY_CODE[code.toLowerCase()] ?? null;
+}
+
+/**
+ * The short movement a tile's picture makes when tapped, with `stage.icon_animations` on (default off).
+ * Only movements the owner approved are listed (icon-animations.md holds the proposals): a glass that leans
+ * over to clink, and a glass that fills as the drink is poured in. CSS on the picture only, ≤ 400 ms, never
+ * with reduced motion, no sound.
+ */
+const ANIM_BY_CODE: Readonly<Record<string, IconAnimation>> = {
+  ara_sira: "clink", // an occasional glass: a toast
+  haftada_birkac: "pour",
+  her_gun: "pour",
+};
+export type IconAnimation = "clink" | "pour";
+/** How long each movement runs (the tile's answer waits for it, so a one-choice answer still shows it). */
+export const ICON_ANIMATION_MS: Readonly<Record<IconAnimation, number>> = { clink: 380, pour: 400 };
+
+/** The movement of an option's picture, by its signed code; null when it has none. */
+export function optionAnimation(code: string): IconAnimation | null {
+  return ANIM_BY_CODE[code.toLowerCase()] ?? null;
 }
 
 /** Where the bundle serves a picture (same origin, `img-src 'self'`). */

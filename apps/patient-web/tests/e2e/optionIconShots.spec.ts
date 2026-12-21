@@ -10,6 +10,8 @@ import { FixtureApi } from "./fixtureApi";
  * OPTION_ICON_SHOTS_DIR names a folder:  OPTION_ICON_SHOTS_DIR=/path pnpm e2e optionIconShots
  * With OPTION_ICON_PLACEHOLDER=1 every icon is one neutral placeholder object (a soft studio-lit sphere with
  * a contact shadow, drawn here as SVG), to review the tile itself before the renders exist; files get "v2-".
+ * OPTION_ICON_SHOTS_PREFIX names the files otherwise (e.g. "v3-" for the first realistic renders).
+ * OPTION_ICON_VIDEO=1 also records the two approved tap movements (stage.icon_animations on) as a WebM.
  *
  * The allergy list is free text in the packs (its question text is signed in tr and ar); its tiles here are
  * the signed recall words (SIGNOFF.md, "Allergen lexicon and allergy recall"), Turkish and Arabic, as a
@@ -17,6 +19,7 @@ import { FixtureApi } from "./fixtureApi";
  */
 const DIR = process.env.OPTION_ICON_SHOTS_DIR;
 const PLACEHOLDER = process.env.OPTION_ICON_PLACEHOLDER === "1";
+const PREFIX = PLACEHOLDER ? "v2-" : (process.env.OPTION_ICON_SHOTS_PREFIX ?? "");
 const PLACEHOLDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><radialGradient id="g" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#fcfbf9"/><stop offset=".55" stop-color="#dcd9d3"/><stop offset="1" stop-color="#a8a49d"/></radialGradient><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs><ellipse cx="134" cy="210" rx="66" ry="11" fill="#1d1d1f" opacity=".2" filter="url(#b)"/><ellipse cx="128" cy="128" rx="80" ry="78" fill="url(#g)"/></svg>`;
 test.skip(!DIR, "set OPTION_ICON_SHOTS_DIR to take the review screenshots");
 
@@ -68,7 +71,7 @@ async function shoot(browser: Browser, name: string, language: Lang, question: R
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
   await page.waitForTimeout(1400);
   mkdirSync(DIR!, { recursive: true });
-  await page.screenshot({ path: `${DIR}/${PLACEHOLDER ? "v2-" : ""}${name}.png`, animations: "disabled" });
+  await page.screenshot({ path: `${DIR}/${PREFIX}${name}.png`, animations: "disabled" });
   await ctx.close();
 }
 
@@ -96,4 +99,45 @@ test("symptom tiles with icons, tr", async ({ browser }) => {
     ["none", "Hiçbiri"],
   ].map(([code, text_tr]) => ({ code, text_tr }));
   await shoot(browser, "symptoms-tr", "tr", { ...base, item_id: "digestive_symptoms", label_tr: "Sindirim yakınmaları", text_tr: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz.", options }, "Bulantı");
+});
+
+test("medicine tiles with icons, tr", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const options = [
+    ["diyet", "Yalnızca diyet"],
+    ["hap", "Hap"],
+    ["insulin", "İnsülin"],
+    ["diger_igne", "İnsülin dışında bir iğne"],
+  ].map(([code, text_tr]) => ({ code, text_tr }));
+  await shoot(browser, "medicine-tr", "tr", { ...base, item_id: "diabetes_treatment", label_tr: "Şeker hastalığı için kullanılan", text_tr: "Şeker hastalığınız için bunlardan hangilerini kullanıyorsunuz? Birden fazlasını seçebilirsiniz.", options }, "Hap");
+});
+
+test("the two approved tap movements (clink, pour), as a WebM", async ({ browser }) => {
+  test.skip(process.env.OPTION_ICON_VIDEO !== "1", "set OPTION_ICON_VIDEO=1 to record the movements");
+  test.setTimeout(120_000);
+  // the signed `alcohol_use` options (common.yaml); many-choice here only so the tiles stay after each tap
+  const options = [
+    ["ara_sira", "Ara sıra"],
+    ["haftada_birkac", "Haftada birkaç kez"],
+    ["her_gun", "Her gün ya da hemen her gün"],
+  ].map(([code, text_tr]) => ({ code, text_tr }));
+  const question = { ...base, item_id: "alcohol_use", label_tr: "Alkol kullanımı", text_tr: "Alkol kullanıyor musunuz?", options };
+  const api = new FixtureApi({ resumeAt: "question_1", language: "tr", firstQuestion: question, presentation: { stage: { icon_animations: true } } });
+  const size = { width: 540, height: 960 };
+  const ctx = await browser.newContext({ viewport: size, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", recordVideo: { dir: `${DIR}/video-tmp`, size } });
+  const page = await ctx.newPage();
+  await api.install(page);
+  await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
+  await page.goto("/");
+  await page.getByRole("button", { name: tr.stage.ready }).click({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Ara sıra" })).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1200);
+  for (const { text_tr: label } of options) {
+    await page.getByRole("button", { name: label }).click();
+    await expect(page.getByRole("button", { name: label }).locator("img[data-anim]")).toBeAttached();
+    await page.waitForTimeout(900);
+  }
+  const video = page.video()!;
+  await ctx.close();
+  await video.saveAs(`${DIR}/${PREFIX}animations.webm`);
 });

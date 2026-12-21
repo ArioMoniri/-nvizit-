@@ -732,6 +732,10 @@
         "full"
       ],
       "default": "subtle"
+    },
+    "stage.icon_animations": {
+      "type": "boolean",
+      "default": false
     }
   },
   "additionalProperties": false

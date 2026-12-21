@@ -1,0 +1,27 @@
+Option-tile renders (the owner's chosen look, round 2: stylised 3D between realism and clay, as the
+Monogram app and the taco reference). Generated for this project; not stock, no licence terms beyond the
+project's own. Fluent Emoji files in this folder (LICENSE.txt) are a temporary fallback.
+
+Model: Higgsfield "auto", use_case product -> Nano Banana 3 (Google). 1:1, 1k (1024 px), PNG with a
+transparent background from the model; 1 image per object, no retouching. Generated 2026-12-21.
+Style reference: one image_references sheet of the owner's reference icons (no people, no brand marks).
+Post-processing: alpha trimmed, centred on a square with 4% margin, resized to 256 px (Lanczos), WebP
+(quality 72-84, the first under 11.5 KB; gloves 70 with alpha 60). Cost: 0.5 credits each, 3 credits (round 1, photo-real, replaced:
+3 credits).
+
+Shared style suffix (after each object line):
+  stylized 3D product icon in exactly the visual style of the reference sheet (match its look only, do not
+  copy its objects): simplified idealised rounded forms, smooth soft matte clay-like materials, gentle
+  rounded edges, no photographic texture, no surface noise, few details, a clean limited soft palette with
+  gentle gradients, soft even studio light from the top-left, a small soft contact shadow beneath, single
+  object centred, three-quarter view from slightly above, object fills about 70% of the square, minimal
+  modern Apple-style app icon look, not photorealistic, no text, no letters, no labels, no logos, no hands,
+  no outlines, no cartoon face, no emoji
+
+File             Job id                                Object line
+tablets.webp     5504acce-ab7e-4cff-bbfa-85718d49264f  Two plain white round tablets, one with a score line, side by side
+capsules.webp    9042f82d-8d42-4c53-abc6-b94955f59010  A small blister card of six two-tone capsules, soft white and pale blue halves, plain silver backing with no print
+sick-bag.webp    8df55ff4-22ac-4949-ad9f-9b0d1987014b  A plain white paper sick bag standing upright, top folded over once, no print
+toilet-roll.webp 1e7ba738-b70a-434c-b397-7b3d1ff0e3a9  A white toilet paper roll with a short tail of paper unrolled in a soft curve
+prunes.webp      4badc54d-9506-47a1-9d73-c6759ef5e8ee  A small round white bowl holding a few dried prunes shown as smooth stylised dark plum-purple oval shapes
+gloves.webp      a306cc7c-b6bc-4b73-abf6-ea87bfff4d65  A pair of empty pale cream latex examination gloves lying flat, one over the other

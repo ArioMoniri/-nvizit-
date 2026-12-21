@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
-import { iconSrc, optionIcon } from "./optionIcons";
+import { ICON_ANIMATION_MS, iconSrc, optionAnimation, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -54,6 +55,7 @@ export function Options({
   onPick,
   label,
   aside,
+  animate = false,
 }: {
   options: readonly Option[];
   exclusive?: readonly Option[];
@@ -62,7 +64,24 @@ export function Options({
   onPick: (o: Option) => void;
   label: string;
   aside?: ReactNode;
+  /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
+  animate?: boolean;
 }) {
+  const reduced = usePrefersReducedMotion();
+  // the tile whose picture is moving (n restarts the movement on a second tap); the answer waits for it
+  const [play, setPlay] = useState<{ code: string; n: number } | null>(null);
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  const pick = (o: Option, pic: boolean) => {
+    const anim = animate && !reduced && pic ? optionAnimation(o.code) : null;
+    if (!anim) return onPick(o);
+    if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
+    setPlay((p) => ({ code: o.code, n: (p?.n ?? 0) + 1 }));
+    wait.current = setTimeout(() => {
+      wait.current = null;
+      onPick(o);
+    }, ICON_ANIMATION_MS[anim]);
+  };
   const quiet = (o: Option, n: number, grow = false) => (
     <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
       <Glyph name={o.glyph ?? "none"} />
@@ -83,11 +102,22 @@ export function Options({
     <>
       <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
         {options.map((o, n) => (
-          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
+          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => pick(o, Boolean(pics[n]))}>
             <span className="sg-well">
               {pics[n] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
-                <img className="sg-gl sg-gl--obj" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={pics[n]!} />
+                <img
+                  key={play?.code === o.code ? play.n : 0}
+                  className="sg-gl sg-gl--obj"
+                  src={iconSrc(pics[n]!)}
+                  alt=""
+                  width={128}
+                  height={128}
+                  draggable={false}
+                  decoding="async"
+                  data-icon={pics[n]!}
+                  data-anim={play?.code === o.code ? (optionAnimation(o.code) ?? undefined) : undefined}
+                />
               ) : (
                 <Glyph name={glyph(o)} />
               )}

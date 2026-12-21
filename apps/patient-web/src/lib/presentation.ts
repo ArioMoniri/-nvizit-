@@ -25,6 +25,8 @@ const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volu
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
+/** A tapped answer tile's picture makes its short movement (owner's idea; off until approved). */
+const Stage = z.object({ icon_animations: z.boolean().catch(false).default(false) });
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
 
 export const Presentation = z.object({
@@ -37,6 +39,7 @@ export const Presentation = z.object({
   pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
+  stage: Stage.catch(Stage.parse({})).default(Stage.parse({})),
   research: Research.catch(Research.parse({})).default(Research.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
