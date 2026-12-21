@@ -106,7 +106,8 @@ _CSS = (
     "color:var(--ink-3)}"
     # A small report in liquid glass (owner, 2026-12-21): the Vivax mark and the title on top (CSS
     # only: no image, no extra markup), frosted translucent squircle cards over a soft tinted backdrop.
-    "body{display:grid;grid-template-columns:1fr auto;gap:10px 8px;align-content:start;padding:14px 14px 12px;"
+    "body{display:grid;grid-template-columns:1fr auto;gap:10px 8px;align-content:start;"
+    "padding:14px 14px 12px;"
     "background:linear-gradient(160deg,#eaf1fd 0%,#f4f0fb 55%,#eef5f1 100%)}"
     "body>*{grid-column:1/-1;margin:0}"
     'body::before{content:"Vivax";grid-row:1;grid-column:1;align-self:center;padding-left:25px;'
@@ -121,7 +122,8 @@ _CSS = (
     ".red,.q,.imp{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(18px) saturate(170%);"
     "backdrop-filter:blur(18px) saturate(170%);border:1px solid rgba(255,255,255,.8);border-radius:22px;"
     "corner-shape:squircle;padding:12px 14px;"
-    "box-shadow:0 10px 28px rgba(28,40,90,.09),0 1px 2px rgba(28,40,90,.06),inset 0 1px 0 rgba(255,255,255,.95)}"
+    "box-shadow:0 10px 28px rgba(28,40,90,.09),0 1px 2px rgba(28,40,90,.06),"
+    "inset 0 1px 0 rgba(255,255,255,.95)}"
     ".red{background:linear-gradient(135deg,rgba(253,232,237,.92),rgba(255,255,255,.6));"
     "border-color:rgba(194,42,74,.28)}"
     ".q{background:linear-gradient(135deg,rgba(232,241,254,.95),rgba(255,255,255,.6))}"
