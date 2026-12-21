@@ -2,7 +2,7 @@
 
 Owner request of 2026-12-21 (issues 249, 250, 251), the clarification that localisation covers every body
 part that needs a place, in every department, and owner decision 122 (anatomical regions; anatomical terms
-for the doctor, plain words for the patient). **Nothing below is signed.** Every line, reading word,
+for the doctor, plain words for the patient). **Signed** by the clinical owner in the clinician role on 2026-12-21 (owner decision 123), as one list, word for word; switched on (`localisation.enabled`, `localisation.body_map`, `localisation.ddx`). Hashes: localisation `1ac3dbc3…d8cd`, differentials `a45bb66b…9cb4`. Every line, reading word,
 region name, question set and differential row is a draft for the owner to approve as one list.
 
 ## BLUF

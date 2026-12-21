@@ -1,3 +1,5 @@
+# SIGNED by the clinical owner in the clinician role on 2026-12-21 (owner decision 123), word for word as in
+# docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-58 / RB-59: pain and complaint localisation (owner request 2026-12-21, issues 249 and 250).
 #
 # DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
@@ -20,10 +22,10 @@
 # - `ui`: the body map's patient-facing words and Viva's lines around it.
 overlay_version: 1
 language: tr
-localisation: {enabled: false}
-approved: false
-signoff: null
-approved_sha256: null
+localisation: {enabled: true}
+approved: true
+signoff: {role: clinician, at: "2026-12-21", decision: 123}
+approved_sha256: 1ac3dbc3c61ee2bb91033a947eb69c4962cf4e9f8fab2be9045b424cd47bd8cd
 record: {pain: 'Ağrı lokalizasyonu: {place}.', skin: 'Deri lezyonu lokalizasyonu: {place}.', eye: 'Etkilenen göz: {place}.', ear: 'Etkilenen kulak: {place}.', unilateral: tek taraflı, bilateral: bilateral,
   side_unknown: 'tek taraflı, taraf belirtilmedi', not_sure: hasta yeri tam gösteremedi}
 symptom_words:

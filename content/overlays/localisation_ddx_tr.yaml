@@ -1,3 +1,5 @@
+# SIGNED by the clinical owner in the clinician role on 2026-12-21 (owner decision 123), word for word as in
+# docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
 # RB-60: differentials and next questions driven by the place of a pain (owner request 2026-12-21, issue 251).
 #
 # DRAFT for the owner's sign-off (docs/review/signoff-r26-localisation-drafts.md): nothing here reaches a
@@ -21,10 +23,10 @@
 # - `needs_clinical_drafting`: places with no basis in the signed packs or content/ddx: not invented here.
 overlay_version: 1
 language: tr
-ddx: {enabled: false}
-approved: false
-signoff: null
-approved_sha256: null
+ddx: {enabled: true}
+approved: true
+signoff: {role: clinician, at: "2026-12-21", decision: 123}
+approved_sha256: a45bb66b0963b7dd12b2b3becf0b40ccde5412ea5c7489ca265569f599159cb4
 max_new_questions: 4
 stop_margin: 0.5
 stop_min_answers: 3
