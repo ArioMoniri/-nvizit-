@@ -193,3 +193,5 @@
 115. (owner, 2026-12-21) The pre-visit HTML saved in PostgreSQL (`previsit_record.html`; there is still no doctor page in Önvizit, only the booth and the admin panel) is shown by the hospital's own doctor agenda as a small hover window. So it is: in the booth's look, much briefer, covering only the red alert, the most important items and the questions the patient passed to the doctor (RB-48, issue 230). The JSON written to the database stays as it is (decision 89).
 
 116. (owner, 2026-12-21) The booth's buttons use the space better and never overlap the characters (RB-49, issue 231). This work stays off the earlier handoff session's branches.
+
+117. (owner, 2026-12-21, clinician role) Signed revision 25: the uncontrolled-colic rule (uroloji) also reads a 0–10 pain score of 8 or more; the urology decision table no longer covers the pain score by the severity, so it is asked after a told severity too (sim review r27, N11).
