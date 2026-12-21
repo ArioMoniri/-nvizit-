@@ -1158,3 +1158,20 @@ cases:
      tags: [kin, regression], expected: {values: [diabetes], confidence: needs_check}}
   - {id: s23-12, department: dahiliye, item_id: pregnancy, layer: rules, text: "menopozdayım",
      tags: [], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s24-01, department: uroloji, item_id: pain_frequency, layer: rules, text: "dalga dalga geliyo",
+     tags: [colloquial, regression], expected: {values: [aralikli], confidence: needs_check}}
+  - {id: s24-02, department: uroloji, item_id: pain_frequency, layer: rules, text: "dalga dalga gelmiyo, hep ayni",
+     tags: [ascii, deny], expected: {values: [surekli], confidence: needs_check}}
+  - {id: s24-03, department: ortopedi, item_id: recent_injury, layer: rules,
+     text: "yok düşmedim ki, sadece ayağım burkuldu. kafamı vurmadım", tags: [regression],
+     expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s24-04, department: ortopedi, item_id: recent_injury, layer: rules, text: "hayır, ayağım incindi",
+     tags: [], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s24-05, department: ortopedi, item_id: recent_injury, layer: rules, text: "macta sakatlandim",
+     tags: [ascii], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s24-06, department: ortopedi, item_id: recent_injury, layer: rules, text: "yok düşmedim, kapıya çarptım",
+     tags: [], expected: {values: ["yes"], confidence: needs_check}}
+  - {id: s24-07, department: pediatri, item_id: child_dehydration, layer: rules, text: "çişi normal, ağzı da ıslak",
+     tags: [red_flag], expected: {values: ["no"], confidence: needs_check}}
+  - {id: s24-08, department: pediatri, item_id: child_dehydration, layer: rules, text: "cisi normal agzi islak",
+     tags: [red_flag, ascii], expected: {values: ["no"], confidence: needs_check}}

@@ -3,6 +3,15 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-21 — sign-off revision 24 (the round-25 reading words W1 to W6, decision 114)
+
+`answers_tr.yaml`: `s24-01`–`s24-08`, the signed reply words: "dalga dalga geliyo" to the pain-frequency question is
+"Gelip gidiyor", checked (W3), and "dalga dalga gelmiyo, hep ayni" stays "Sürekli"; an affirmed "burkuldu",
+"incindi", "sakatlandım", "çarptım" to the recent-injury question is a checked yes (W4); "çişi normal, ağzı da
+ıslak" to the paediatric dehydration question is a checked no (W5). `localise_tr.yaml`: `s24l-01`–`s24l-04`, the
+story cues "başım dönüyo" (W1) and "midem ağrıyo" (W2) with the stomach as the abdomen's pain site (W6); a bare
+"dönüyo" (W7, not signed) and "midem bulanıyo" tell neither. No gold label changed.
+
 ## 2026-12-19 — pack revision 23 (sign-off items H1 to H9, P1 to P3)
 
 `answers_tr.yaml`: `s23-01`–`s23-12`, the replies to the new history items (sisters and brothers, children by sex, a
