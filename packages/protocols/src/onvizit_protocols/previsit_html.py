@@ -6,7 +6,8 @@ order: the red alert with the labels of its sources (only when the row is red), 
 (name, age, sex, appointment time), the questions the patient passed to the doctor ("Hastanın
 doktora soruları", first after the red alert and the identity: owner decision 106), the important
 items one line each (red-flag answers, blood thinner, allergies, medicines, pregnancy, what a child
-reported: ``_onvizit.important``) and a one-line footer with the time it was written. A long list shows its first entries and "+N daha".
+reported: ``_onvizit.important``) and a one-line footer with the time it was written. A long list
+shows its first entries and "+N daha".
 
 Everything else (the form's parts, the owed / told / unanswered lists, the ICD suggestions, the story)
 stays in ``content_json``, which this page does not change (owner decision 89), and in the admin
