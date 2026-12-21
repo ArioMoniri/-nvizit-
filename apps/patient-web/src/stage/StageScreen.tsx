@@ -618,8 +618,19 @@ export default function StageScreen({
     node: (
       <>
         {extra}
-        {heardDraft ? <p className="sg-heardnote">{s.heard}</p> : null}
-        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? dropDraftToSpeak : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+        {heardDraft ? <p className="sg-heardnote">{s.heardCheck}</p> : null}
+        <TypeTray
+          value={typed}
+          onChange={setTyped}
+          onSend={sendTyped}
+          onVoice={voiceAllowed ? dropDraftToSpeak : undefined}
+          osk={wide}
+          lang={lang}
+          busy={busy}
+          focusKey={focusKey}
+          sendLabel={heardDraft ? s.heardSend : undefined}
+          voiceLabel={heardDraft ? s.heardAgain : undefined}
+        />
       </>
     ),
   });

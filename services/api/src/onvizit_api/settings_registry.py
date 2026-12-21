@@ -185,8 +185,8 @@ _RB67 = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
     ),
-    # "What we heard": the stage shows the transcript for the patient to correct or send. Off until its
-    # words are signed (docs/review/rb67-strings.md).
+    # "What we heard": the stage shows the transcript for the patient to correct or send. Its words are
+    # signed and it is on at install (owner decision 127, docs/review/rb67-strings.md).
     _spec(
         "voice.confirm_heard",
         "boolean",
@@ -194,7 +194,7 @@ _RB67 = (
         "Settings › Voice",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "booth.idle_s",

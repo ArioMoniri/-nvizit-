@@ -1201,7 +1201,7 @@ and the database connection are needed before the table can be read.
 | `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
 | `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
-| `voice.confirm_heard` | boolean | true or false | `false` | Settings › Voice | live |
+| `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
@@ -1254,7 +1254,7 @@ screen never times out); `booth.done_reset_s` is the done screen's countdown bac
 `readback.lean_confirm` is the read-back's fewer confirmation taps (signed 2026-12-12; the cloud reads
 `ONVIZIT_LEAN_CONFIRM`). `options.icons` shows or hides the icon on an answer tile; the name always shows.
 
-What we heard (RB-67, `voice.confirm_heard`, off by default until its words are signed,
+What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed, owner decision 127,
 `docs/review/rb67-strings.md`): in the stage view, a spoken reply is not sent on the end-of-speech pause or on
 "Bitirdim". The transcript stands in the answer field for the patient to correct or send, and the text sent
 (`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
@@ -1428,7 +1428,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.speed": 0,
   "tts.language": "",
   "model.auth_header": "Authorization",
-  "voice.confirm_heard": false,
+  "voice.confirm_heard": true,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,

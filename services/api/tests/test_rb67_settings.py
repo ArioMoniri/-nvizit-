@@ -62,7 +62,7 @@ def test_booth_timers_and_switches():
     d = reg.defaults()
     # The values the booth has used so far: nothing changes until the administrator sets one.
     assert (d["booth.idle_s"], d["booth.idle_warn_s"], d["booth.done_reset_s"]) == (120, 30, 45)
-    assert d["voice.confirm_heard"] is False, "off until its words are signed"
+    assert d["voice.confirm_heard"] is True, "signed, on at install (owner decision 127)"
     assert d["readback.lean_confirm"] is False and d["options.icons"] is True
     for key in (*BOOTH_KEYS, "readback.lean_confirm", "options.icons"):
         assert reg.REGISTRY[key].applied_by == reg.BOOTH and reg.REGISTRY[key].takes_effect == reg.LIVE
@@ -73,10 +73,10 @@ def test_booth_timers_and_switches():
 
 
 def test_the_booth_reads_its_new_settings_and_no_endpoint_setting():
-    values = reg.defaults() | {"booth.idle_s": 300, "voice.confirm_heard": True, "options.icons": False}
+    values = reg.defaults() | {"booth.idle_s": 300, "voice.confirm_heard": False, "options.icons": False}
     shown = reg.presentation(values)
     assert shown["booth"] == {"idle_s": 300, "idle_warn_s": 30, "done_reset_s": 45}
-    assert shown["voice"]["confirm_heard"] is True
+    assert shown["voice"]["confirm_heard"] is False
     assert shown["readback"] == {"lean_confirm": False} and shown["options"] == {"icons": False}
     assert not set(ENDPOINT_KEYS) & reg.BOOTH_KEYS and "model.auth_header" not in reg.BOOTH_KEYS
 
@@ -100,7 +100,7 @@ async def test_set_in_the_panel_read_by_inference_and_the_booth(pod):
                 ("tts.speed", 1.1),
                 ("model.auth_header", "X-Api-Key"),
                 ("booth.idle_s", 240),
-                ("voice.confirm_heard", True),
+                ("voice.confirm_heard", False),
             )
         ):
             r = await _put(c, h, key, value, n)
@@ -118,7 +118,7 @@ async def test_set_in_the_panel_read_by_inference_and_the_booth(pod):
         "voice.confirm_heard",
     }
     assert pulled["values"]["stt.model"] == "stt-model" and pulled["values"]["tts.speed"] == 1.1
-    assert booth["booth"]["idle_s"] == 240 and booth["voice"]["confirm_heard"] is True
+    assert booth["booth"]["idle_s"] == 240 and booth["voice"]["confirm_heard"] is False
     assert "stt-model" not in str(booth) and "X-Api-Key" not in str(booth)
 
 

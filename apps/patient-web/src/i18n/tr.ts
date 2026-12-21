@@ -789,6 +789,10 @@ export const tr = {
     noted: "Not alındı",
     corrected: "Düzeltildi",
     heard: "Söyledikleriniz",
+    /** RB-67 "what we heard": the transcript in the field before it is sent. Signed (owner decision 127, 2026-12-21). */
+    heardCheck: "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin.",
+    heardSend: "Böyle gönderin",
+    heardAgain: "Yeniden söyleyin",
     sectionDone: (name: string) => `${name} tamam`,
     close: "Kapat",
     skipped: "Boş bırakıldı",

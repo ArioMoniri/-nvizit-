@@ -82,12 +82,12 @@ afterEach(() => {
 describe("the booth's settings from the panel", () => {
   it("defaults are what the booth has always used; values outside the bounds fall back", () => {
     expect(DEFAULT_PRESENTATION.booth).toEqual({ idle_s: 120, idle_warn_s: 30, done_reset_s: 45 });
-    expect(DEFAULT_PRESENTATION.voice.confirm_heard).toBe(false);
+    expect(DEFAULT_PRESENTATION.voice.confirm_heard).toBe(true);
     expect(DEFAULT_PRESENTATION.readback).toEqual({ lean_confirm: false });
     expect(DEFAULT_PRESENTATION.options).toEqual({ icons: true });
-    const p = Presentation.parse({ booth: { idle_s: 300, idle_warn_s: 5, done_reset_s: 20 }, readback: { lean_confirm: true }, options: { icons: false }, voice: { confirm_heard: true } });
+    const p = Presentation.parse({ booth: { idle_s: 300, idle_warn_s: 5, done_reset_s: 20 }, readback: { lean_confirm: true }, options: { icons: false }, voice: { confirm_heard: false } });
     expect(p.booth).toEqual({ idle_s: 300, idle_warn_s: 30, done_reset_s: 20 });
-    expect(p.voice.confirm_heard).toBe(true);
+    expect(p.voice.confirm_heard).toBe(false);
     // The pod's read-back takes its fewer taps from the panel.
     expect(podContext(p, SID).features).toEqual({ research_enabled: false, lean_confirm: true });
     expect(podContext(DEFAULT_PRESENTATION, SID).features.lean_confirm).toBe(false);
@@ -145,19 +145,21 @@ describe("what we heard", () => {
     const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: true } });
     const field = await screen.findByRole("textbox", { name: tr.stage.field }, { timeout: 15000 });
     expect(field).toHaveValue("sanırım üç gündür");
-    expect(screen.getByText(tr.stage.heard, { selector: ".sg-heardnote" })).toBeInTheDocument();
+    expect(screen.getByText(tr.stage.heardCheck, { selector: ".sg-heardnote" })).toBeInTheDocument();
+    // While the field holds what was heard, the keys say what they do with it (signed, decision 127).
+    expect(screen.getByRole("button", { name: tr.stage.heardAgain })).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST" && c.url.includes("/answers"))).toEqual([]);
     await userEvent.clear(field);
     await userEvent.type(field, "sanırım beş gündür");
-    await userEvent.click(screen.getByRole("button", { name: tr.stage.send }));
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.heardSend }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.includes("/answers"))).toBe(true));
     const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);
     expect(sent).toContain("sanırım beş gündür");
     expect(sent).not.toContain("sanırım üç gündür");
   }, 30_000);
 
-  it("with the setting off (the default), the spoken reply is sent after the pause, as before", async () => {
-    const calls = await speakAndPause(STAGE);
+  it("with the setting off, the spoken reply is sent after the pause, as before", async () => {
+    const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: false } });
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.includes("/answers"))).toBe(true), { timeout: 15000 });
     expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull();
     const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);

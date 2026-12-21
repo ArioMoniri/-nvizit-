@@ -1330,7 +1330,7 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "voice.confirm_heard",
       "last_probe": null,
@@ -2208,7 +2208,7 @@
     "ui.mode": "stage",
     "vela.name": "Vela",
     "voice.barge_in": true,
-    "voice.confirm_heard": false,
+    "voice.confirm_heard": true,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,

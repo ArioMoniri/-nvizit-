@@ -792,7 +792,7 @@
     },
     "voice.confirm_heard": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "booth.idle_s": {
       "type": "integer",

@@ -684,6 +684,10 @@ export const en: Dict = {
     noted: "Noted",
     corrected: "Corrected",
     heard: "What you said",
+    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    heardCheck: "This is what we understood. If it is right, send it; if not, correct it.",
+    heardSend: "Send as it is",
+    heardAgain: "Say it again",
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
     skipped: "Left empty",
