@@ -303,62 +303,6 @@
   "source_job": "a32e1f01-2a41-4f26-b2ed-953648f0edf1",
   "audio_track": false
  },
- "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39": {
-  "id": "localisation.head",
-  "file": "6972e9263e28c6d7b0ee40b00486bcb6484026f0b17cb7c708469896d3d25e39.mp4",
-  "duration": 4.24,
-  "audio_duration": 4.284,
-  "source_job": "424f0766-e835-4442-9026-fe9d51b80e59",
-  "audio_track": false
- },
- "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368": {
-  "id": "localisation.chest",
-  "file": "b18e07c750a7afa8f2caeb69c2314bcea9f3b477501b1a6187a33b82ece9b368.mp4",
-  "duration": 4.72,
-  "audio_duration": 4.754,
-  "source_job": "c1081a59-4233-414c-a035-0ba3f80d7432",
-  "audio_track": false
- },
- "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba": {
-  "id": "localisation.lower_back",
-  "file": "17d23058c64145bd8e5a9a95f07f957cad96746b3ac8becb68887a587042a6ba.mp4",
-  "duration": 6.24,
-  "audio_duration": 6.269,
-  "source_job": "95a363c9-ea34-4a52-94e1-218668bc1bf6",
-  "audio_track": false
- },
- "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81": {
-  "id": "localisation.abdomen",
-  "file": "1951381af3e1617705bb5c548024e583a2d48f70ed25ef60e9f1f335490caf81.mp4",
-  "duration": 4.16,
-  "audio_duration": 4.205,
-  "source_job": "da36c905-facc-4156-903b-1f29e65d7e73",
-  "audio_track": false
- },
- "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed": {
-  "id": "localisation.arm",
-  "file": "db0fa74757d28ba42b3a401b543428ed4703dab71691f585a9c3ab3c733d79ed.mp4",
-  "duration": 7.44,
-  "audio_duration": 7.471,
-  "source_job": "e5c0c389-a806-4cf1-b5c7-77c966c9c6a2",
-  "audio_track": false
- },
- "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f": {
-  "id": "localisation.leg",
-  "file": "33cc9c499b3c0e9bc08f369db3cf34a8e4944fd319f39013575246563dc1f93f.mp4",
-  "duration": 7.44,
-  "audio_duration": 7.471,
-  "source_job": "892f1a19-e67c-42db-93de-9dfc961c7216",
-  "audio_track": false
- },
- "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc": {
-  "id": "localisation.body",
-  "file": "bcd1fa9bc93f7dcf8cf50d807f5a03c8ab9b8b7d0f33739295e76212d40f39dc.mp4",
-  "duration": 5.28,
-  "audio_duration": 5.329,
-  "source_job": "7fa5f06a-d8cf-4e40-b385-824e9bf57f92",
-  "audio_track": false
- },
  "df8cfe502494335301839c167271525959e40fb40e7d5fa8d8e4bea75d667c4a": {
   "id": "localisation.ui.side_question",
   "file": "df8cfe502494335301839c167271525959e40fb40e7d5fa8d8e4bea75d667c4a.mp4",
@@ -383,14 +327,6 @@
   "source_job": "907d0789-23a9-456d-b614-e9b201ca6282",
   "audio_track": false
  },
- "ffd990cebe709ac8a2f6121ca98051c76ab3fcc1c52a4a9650fd8a357883eda5": {
-  "id": "localisation.face",
-  "file": "ffd990cebe709ac8a2f6121ca98051c76ab3fcc1c52a4a9650fd8a357883eda5.mp4",
-  "duration": 2.0,
-  "audio_duration": 2.037,
-  "source_job": "a005668a-900f-4b76-ac4c-c52ae160dd90",
-  "audio_track": false
- },
  "5e78c5c26cb4b0b83a6ab3eead2e82d69f00e292caadfaf55193967e140a7c53": {
   "id": "localisation.eye",
   "file": "5e78c5c26cb4b0b83a6ab3eead2e82d69f00e292caadfaf55193967e140a7c53.mp4",
@@ -405,54 +341,6 @@
   "duration": 5.52,
   "audio_duration": 5.564,
   "source_job": "4fd24e7d-f4e8-4374-8a49-2055faffb451",
-  "audio_track": false
- },
- "0a1f9e586ec2dcfce74dd419884e82c7cae49adfe7ba3050374abda534580fa4": {
-  "id": "localisation.neck",
-  "file": "0a1f9e586ec2dcfce74dd419884e82c7cae49adfe7ba3050374abda534580fa4.mp4",
-  "duration": 5.36,
-  "audio_duration": 5.407,
-  "source_job": "a1720736-66c7-46bf-8b3c-1c9b63a6568b",
-  "audio_track": false
- },
- "921ef1b3f3f94acbddfc7ce308a880b2ee3259c0960fcb57e532aba325b3f43f": {
-  "id": "localisation.upper_back",
-  "file": "921ef1b3f3f94acbddfc7ce308a880b2ee3259c0960fcb57e532aba325b3f43f.mp4",
-  "duration": 4.8,
-  "audio_duration": 4.832,
-  "source_job": "25d386c2-4846-4163-ab67-c862acf2e55c",
-  "audio_track": false
- },
- "10cfd1cef67d138644c1f5fca98edde29be26348f1757f7691cf85c8f74855b1": {
-  "id": "localisation.groin",
-  "file": "10cfd1cef67d138644c1f5fca98edde29be26348f1757f7691cf85c8f74855b1.mp4",
-  "duration": 4.56,
-  "audio_duration": 4.597,
-  "source_job": "2a84a918-c77d-46d7-9cf7-fccae76675a6",
-  "audio_track": false
- },
- "3bd85f0ed0edbb35ec1e38fc1c0616555dc97f11b8d9a9ad31b424c42a6b9066": {
-  "id": "localisation.hand",
-  "file": "3bd85f0ed0edbb35ec1e38fc1c0616555dc97f11b8d9a9ad31b424c42a6b9066.mp4",
-  "duration": 7.36,
-  "audio_duration": 7.392,
-  "source_job": "79c00137-08c8-41c4-838d-dc95615af2f4",
-  "audio_track": false
- },
- "5b21bc98624e7a15f6d8a8bf7fd3989a9fff02294c812b2aa077d0a105c2355b": {
-  "id": "localisation.foot",
-  "file": "5b21bc98624e7a15f6d8a8bf7fd3989a9fff02294c812b2aa077d0a105c2355b.mp4",
-  "duration": 7.44,
-  "audio_duration": 7.471,
-  "source_job": "62560f17-d6eb-401d-be8f-a9166e323f09",
-  "audio_track": false
- },
- "b132746334af6a4d1e691f8cbe96832a39d1e4c6670bfb0c47b07a7d7b6916eb": {
-  "id": "localisation.skin",
-  "file": "b132746334af6a4d1e691f8cbe96832a39d1e4c6670bfb0c47b07a7d7b6916eb.mp4",
-  "duration": 4.96,
-  "audio_duration": 4.989,
-  "source_job": "7323c8c7-ade7-413f-8f97-77fb3f11b9bd",
   "audio_track": false
  },
  "a9514aa1bd2e469b898432cfc8126458b108881dcc9a24ae36f6a2dc51d40c91": {
@@ -559,14 +447,6 @@
   "source_job": "79b59421-d4bc-417d-890b-7421f5fdb5c6",
   "audio_track": false
  },
- "eccb2c097d06fcc8284b8bbfc99f69f45b166e49e74f1ac5b61877661ae249f2": {
-  "id": "localisation_ddx.lq_bouts.check",
-  "file": "eccb2c097d06fcc8284b8bbfc99f69f45b166e49e74f1ac5b61877661ae249f2.mp4",
-  "duration": 4.16,
-  "audio_duration": 4.205,
-  "source_job": "9255bb45-d558-4429-a739-7ed836963e46",
-  "audio_track": false
- },
  "46e933559f2910ad16e41a25cbee30352c4048315e5b4795e333a46516cd6e35": {
   "id": "localisation_ddx.lq_alcohol",
   "file": "46e933559f2910ad16e41a25cbee30352c4048315e5b4795e333a46516cd6e35.mp4",
@@ -605,6 +485,126 @@
   "duration": 12.08,
   "audio_duration": 12.121,
   "source_job": "5ee5e0d4-aece-495b-a671-5d60d7399f44",
+  "audio_track": false
+ },
+ "83e7dca02bb318932af2e398e30acfe6b1eb45927608a5717bcb5b5ba8fd16f4": {
+  "id": "localisation.head",
+  "file": "83e7dca02bb318932af2e398e30acfe6b1eb45927608a5717bcb5b5ba8fd16f4.mp4",
+  "duration": 4.24,
+  "audio_duration": 4.284,
+  "source_job": "b3a1978d-5157-4dca-b4c5-cf8a5faea854",
+  "audio_track": false
+ },
+ "c471b630b1041527e8eca6feff172338edb3d9cd349edf69ea235df185f60f35": {
+  "id": "localisation.face",
+  "file": "c471b630b1041527e8eca6feff172338edb3d9cd349edf69ea235df185f60f35.mp4",
+  "duration": 2.16,
+  "audio_duration": 2.194,
+  "source_job": "08ba2bf9-6ced-4542-818e-4bb2c171c4f6",
+  "audio_track": false
+ },
+ "69dcc5b7b90dd276e46b46f350baae870892d28187f2e587c2548d0ac54a4be6": {
+  "id": "localisation.neck",
+  "file": "69dcc5b7b90dd276e46b46f350baae870892d28187f2e587c2548d0ac54a4be6.mp4",
+  "duration": 5.6,
+  "audio_duration": 5.642,
+  "source_job": "2703e5d9-a889-4348-bfb4-f6e2ee6ff816",
+  "audio_track": false
+ },
+ "0c604795eabf1febac5808f6f7d81f710f70dec7f35293f1428042ad64a5fa62": {
+  "id": "localisation.chest",
+  "file": "0c604795eabf1febac5808f6f7d81f710f70dec7f35293f1428042ad64a5fa62.mp4",
+  "duration": 4.96,
+  "audio_duration": 4.989,
+  "source_job": "260b2e56-d58d-42b3-97f0-db5d062d4150",
+  "audio_track": false
+ },
+ "bb9ce163b973496491899288f46b9d47afdf2b62fd303963fda409a5a8279742": {
+  "id": "localisation.upper_back",
+  "file": "bb9ce163b973496491899288f46b9d47afdf2b62fd303963fda409a5a8279742.mp4",
+  "duration": 5.04,
+  "audio_duration": 5.068,
+  "source_job": "4f58ba26-22f0-4ed5-b25e-bea64fc6c553",
+  "audio_track": false
+ },
+ "00c67f094eb7879a2ebc58f5521349318babc868daa1f9fd7b9ab560869f4621": {
+  "id": "localisation.lower_back",
+  "file": "00c67f094eb7879a2ebc58f5521349318babc868daa1f9fd7b9ab560869f4621.mp4",
+  "duration": 6.48,
+  "audio_duration": 6.53,
+  "source_job": "d689bcaa-b225-44ba-b6d4-4d16d79853ea",
+  "audio_track": false
+ },
+ "d3e3401ea8d46bf2eae23b7c297cfd8e803949f81b27df5299e6319f2d02341c": {
+  "id": "localisation.abdomen",
+  "file": "d3e3401ea8d46bf2eae23b7c297cfd8e803949f81b27df5299e6319f2d02341c.mp4",
+  "duration": 4.48,
+  "audio_duration": 4.519,
+  "source_job": "0a6dc78c-3d53-4abc-89fb-5c18ff834b4a",
+  "audio_track": false
+ },
+ "08feb82f2ed00e902500bc3f9bf6b6f12aa546918cb67239e7b19006fdd05abb": {
+  "id": "localisation.groin",
+  "file": "08feb82f2ed00e902500bc3f9bf6b6f12aa546918cb67239e7b19006fdd05abb.mp4",
+  "duration": 4.88,
+  "audio_duration": 4.911,
+  "source_job": "8fe13217-0100-4aeb-852c-6d0ead2386a5",
+  "audio_track": false
+ },
+ "b6b3e6be3c25fafcd98c62a299a04ab84d04b7ec99dc7bfaaacd94d3a9724ae7": {
+  "id": "localisation.arm",
+  "file": "b6b3e6be3c25fafcd98c62a299a04ab84d04b7ec99dc7bfaaacd94d3a9724ae7.mp4",
+  "duration": 7.44,
+  "audio_duration": 7.471,
+  "source_job": "9806ccab-e8fb-4954-ba89-143283cd18e5",
+  "audio_track": false
+ },
+ "cd86a060ff9d76362b2f4877fcec989617c05dd373e82c76e709db55c807e62c": {
+  "id": "localisation.hand",
+  "file": "cd86a060ff9d76362b2f4877fcec989617c05dd373e82c76e709db55c807e62c.mp4",
+  "duration": 7.68,
+  "audio_duration": 7.706,
+  "source_job": "fe6be9e7-1af8-4a8a-befb-a591dc9b320b",
+  "audio_track": false
+ },
+ "978ed09efdf1a6d893a231a277df346df1b885b8a43ce84434780f929b496696": {
+  "id": "localisation.leg",
+  "file": "978ed09efdf1a6d893a231a277df346df1b885b8a43ce84434780f929b496696.mp4",
+  "duration": 7.68,
+  "audio_duration": 7.706,
+  "source_job": "cd6a5ddf-f293-4fa0-aad5-e2f77c513d26",
+  "audio_track": false
+ },
+ "ec0c9eb86a253b292b95ee21893895c6f8c3bdc1536e103023044dccedb94bf5": {
+  "id": "localisation.foot",
+  "file": "ec0c9eb86a253b292b95ee21893895c6f8c3bdc1536e103023044dccedb94bf5.mp4",
+  "duration": 7.84,
+  "audio_duration": 7.889,
+  "source_job": "24b4a4d7-cd77-41a6-ada1-7ba0ac8983ca",
+  "audio_track": false
+ },
+ "2d50204003996787fd3c95036f1676c9e0c38bcc512ef1bd160bbf2ad81c4a36": {
+  "id": "localisation.skin",
+  "file": "2d50204003996787fd3c95036f1676c9e0c38bcc512ef1bd160bbf2ad81c4a36.mp4",
+  "duration": 5.28,
+  "audio_duration": 5.329,
+  "source_job": "6d692b1e-56ae-4ea2-8a3e-46c76da5ed38",
+  "audio_track": false
+ },
+ "1bd0a3c5e3ca16261255b9d50248cb3f41f84d682c1ae3b4d589244fa28c8f86": {
+  "id": "localisation.body",
+  "file": "1bd0a3c5e3ca16261255b9d50248cb3f41f84d682c1ae3b4d589244fa28c8f86.mp4",
+  "duration": 5.36,
+  "audio_duration": 5.407,
+  "source_job": "fe1e9dbe-39b4-46b1-a18f-51fa69181a16",
+  "audio_track": false
+ },
+ "aaedc7c26da3d25164bc5cc15114616f4d6bf1eb6ac0862747fe6e3cafb66278": {
+  "id": "localisation_ddx.lq_bouts.check",
+  "file": "aaedc7c26da3d25164bc5cc15114616f4d6bf1eb6ac0862747fe6e3cafb66278.mp4",
+  "duration": 4.32,
+  "audio_duration": 4.362,
+  "source_job": "554a87c1-2a47-4a36-a051-b62fc0fb0c48",
   "audio_track": false
  }
 }
