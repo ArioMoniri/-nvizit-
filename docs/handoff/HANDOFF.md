@@ -3,18 +3,22 @@
 Written 2026-12-20 so a new session can pick up where this one stopped. Read this file, then
 `owner-decisions.md` (decisions 1–106, the owner's word; it overrides everything else), then the open PRs.
 
-## Status board (updated 2026-12-21 13:30 UTC; keep this current)
+## Status board (updated 2026-12-21 15:00 UTC; keep this current)
 
-**State of main and the pod.** main = a8d180e (revision 24, #227). The cloud pod runs a8d180e, healthy. Every PR up to
-#227 is merged; **no PR is open**. Patient simulation round 26 had **0 unsafe findings**.
+**State of main and the pod.** main = 9df2320 (#229: the round-26 fixes and the handoff; #228 closed as
+included). The cloud pod runs 9df2320, healthy. Round 26 had **0 unsafe findings**; round 27 ran on 9df2320.
 
 **In progress (all pushed; nothing lives only on a machine)**
-- `claude/r26-fixes` (e85034d): the five round-26 fixes are done — N1 prompt 2 waits for every due red flag, N2 the
-  injury words answer only `recent_injury`, N3 a follow prompt's answer fills its own items, N4 "uykularım kaçtı"
-  stays in the complaint, D1 Vela's check at the first contradicting denial. No new words for sign-off.
-  Status: `docs/handoff/r26-fixes-status.md` on that branch. **Left:** API test shards 2–6 and `--combine`
-  (`scripts/ci/coverage_gates.sh api --shard K/6`, then `--combine`), then open the PR.
-- `claude/handoff` (this file and `scripts/ops/sim/`, the simulation harness): goes into main with the next PR.
+- #232 `claude/sim-r27`: sim server and CLI as plain files (`scripts/ops/sim/sim_server.py`, `sim_cli.py`, the
+  same code that `sim-install.ssm.json` carried base64-encoded) and `sim-install.sh` (run after every deploy);
+  round-27 personas; decisions 115–116; the UUID-safe TC check in the API tests.
+- Round 27 review: `docs/handoff/sim-review-r27.md` (being written).
+- Media pack built on the pod: `/opt/onvizit/media-pack/r20261221/dist/onvizit-media-df07fc0a0a17.tar`
+  (58 MB: 772 clips, 38 videos, 69 masters; installer check passed), second copy in `/root/onvizit-media-backup/`.
+  Attach it to the v1.0.0 release.
+- RB-48 (#230, decision 115): `claude/rb48-agenda-card`, the brief hover card; PR next.
+- RB-49 (#231, decision 116): booth buttons never overlap the characters; stopped, not started again.
+- Roadmap issues from `issue-audit.md` closed (14); #198 stays open (eval thresholds runner).
 
 **Remaining, in order**
 1. Finish `claude/r26-fixes`: run API shards 2–6 + combine; fix any red; open a draft PR; merge with

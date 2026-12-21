@@ -33,6 +33,15 @@ from tests.stubs import network
 pytestmark = pytest.mark.integration
 
 ELEVEN = re.compile(r"\d{11}")
+#: A random UUID can hold 11 digits in a row (its last group is 12 hex digits): taken out before the search.
+UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+
+
+def has_eleven(text: str) -> bool:
+    """An 11-digit number (the TC number's shape) anywhere in ``text`` outside a UUID."""
+    return ELEVEN.search(UUID.sub("", text)) is not None
+
+
 RED_ITEM = "blood_vomit_stool"  # a red-flag question every dahiliye interview asks
 
 
@@ -70,7 +79,7 @@ async def test_the_session_is_bound_to_the_chosen_appointment_and_asks_nothing_t
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["resumed"] is False and body["state"]["screen"] == "consent"
-    assert not ELEVEN.search(r.text) and one.person.last_name not in r.text
+    assert not has_eleven(r.text) and one.person.last_name not in r.text
     sid = body["session_id"]
     row = await pod.row(one.person.tc)
     assert (row["status"], row["revision"], str(row["session_id"])) == ("in_progress", 0, sid)
