@@ -1,4 +1,4 @@
-# The Turkish lines meant for Viva with no clip (catalogue banner, 2026-12-22): help/why/simple wordings and booth lines.
+# The Turkish help, why and simple wordings meant for Viva that had no clip (catalogue banner, 2026-12-22).
 - id: catalogue_00
   text_tr: Çişiniz çay rengi gibi koyulaştı mı, ya da kakanızın rengi açıldı mı?
 - id: catalogue_01
@@ -54,46 +54,34 @@
 - id: catalogue_26
   text_tr: Bazı hastalıklar ailede daha sık görülür, bu yüzden ailenizi de soruyoruz.
 - id: catalogue_27
-  text_tr: Çok yerinde bir soru; bunu doktorunuz size en doğru şekilde anlatacak, ben notunu aldım.
-- id: catalogue_28
-  text_tr: Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim.
-- id: catalogue_29
-  text_tr: Sorunuzu anlıyorum, doktorunuz bunu sizinle konuşacak; ben not ettim.
-- id: catalogue_30
-  text_tr: Sıranızla ilgili bilgiyi görevli arkadaşlarımız verecek; ben sorunuzu not aldım.
-- id: catalogue_31
-  text_tr: Sizi dinlemek güzel; şimdi sağlığınızla ilgili sorularımıza dönelim.
-- id: catalogue_32
-  text_tr: Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?
-- id: catalogue_33
   text_tr: Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?
-- id: catalogue_34
+- id: catalogue_28
   text_tr: Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?
-- id: catalogue_35
+- id: catalogue_29
   text_tr: Saman nezlesine bahar alerjisi de denir.
-- id: catalogue_36
+- id: catalogue_30
   text_tr: Örneğin temizlik, mutfak, kuaförlük ya da hastane işi.
-- id: catalogue_37
+- id: catalogue_31
   text_tr: Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz.
-- id: catalogue_38
+- id: catalogue_32
   text_tr: Kullanmıyorsanız sıfır deyin.
-- id: catalogue_39
+- id: catalogue_33
   text_tr: Hiç yapılmadıysa ya da hatırlamıyorsanız Bilmiyorum diyebilirsiniz.
-- id: catalogue_40
+- id: catalogue_34
   text_tr: Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz.
-- id: catalogue_41
+- id: catalogue_35
   text_tr: Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün.
-- id: catalogue_42
+- id: catalogue_36
   text_tr: Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür.
-- id: catalogue_43
+- id: catalogue_37
   text_tr: Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hiç basamıyorum ya da kullanamıyorum deyin.
-- id: catalogue_44
+- id: catalogue_38
   text_tr: Çocuğunuzu en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin.
-- id: catalogue_45
+- id: catalogue_39
   text_tr: Bunu, yapılacak tetkiklerin çocuğunuz için güvenli olması için soruyoruz.
-- id: catalogue_46
+- id: catalogue_40
   text_tr: Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için.
-- id: catalogue_47
+- id: catalogue_41
   text_tr: Ağabeylerini de sayın. Yoksa sıfır diyebilirsiniz.
-- id: catalogue_48
+- id: catalogue_42
   text_tr: Ablalarını da sayın. Yoksa sıfır diyebilirsiniz.
