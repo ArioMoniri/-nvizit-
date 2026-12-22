@@ -18,6 +18,7 @@ from .answerer import (
     active_wordings,
     load_overlay,
 )
+from .body_map_modes import MODES_FILE, BodyMapModesError, BodyMapModesFile, load_modes
 from .compiler import ClipText, CompiledPack, PackCompileError, UnsignedValue, compile_pack, load_pack_file
 from .dsl import PackSpec
 from .i18n import (
@@ -30,6 +31,8 @@ from .i18n import (
     localize,
     translation_problems,
 )
+from .localisation import LOCALISATION_FILE, LocalisationError, LocalisationFile, load_localisation
+from .localisation_ddx import DDX_FILE, LocalisationDdxError, LocalisationDdxFile, load_ddx
 from .open_prompts import (
     EMPTY_OPEN_PROMPTS,
     FOLLOW_PROMPTS_FILE,
@@ -93,6 +96,11 @@ class PackRegistry:
         self.answerer_wordings: AnswererWordings = EMPTY_WORDINGS
         #: RB-22: the approved open prompts and ask-direct list (``use_open_prompts``).
         self.open_prompts: ActiveOpenPrompts = EMPTY_OPEN_PROMPTS
+        #: RB-58/59/60: the localisation overlays as read (drafts until signed; see ``PackRegistry.load``).
+        self.localisation: LocalisationFile | None = None
+        self.localisation_ddx: LocalisationDdxFile | None = None
+        #: RB-59b: Kramer's rule and the burned surface area (draft until signed).
+        self.body_map_modes: BodyMapModesFile | None = None
 
     def use_answerer_overlay(self, overlay: AnswererOverlay | None) -> None:
         """Take ``overlay`` (``content/overlays``): nothing of it reaches a session unless it is approved
@@ -150,6 +158,14 @@ class PackRegistry:
                 load_follow_prompts(overlays_dir / FOLLOW_PROMPTS_FILE),
             )
         except OpenPromptsError as exc:
+            raise PackCompileError(str(exc)) from exc
+        try:
+            # RB-58/59/60: the localisation drafts. Kept as read; nothing of them is used unless they are
+            # switched on and signed (``localisation.active_localisation``, ``localisation_ddx.active``).
+            registry.localisation = load_localisation(overlays_dir / LOCALISATION_FILE)
+            registry.localisation_ddx = load_ddx(overlays_dir / DDX_FILE)
+            registry.body_map_modes = load_modes(overlays_dir / MODES_FILE)
+        except (LocalisationError, LocalisationDdxError, BodyMapModesError) as exc:
             raise PackCompileError(str(exc)) from exc
         return registry
 
