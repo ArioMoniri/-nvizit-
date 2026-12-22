@@ -109,8 +109,11 @@ class Endpoints:
         cloud_video: dict[str, str],
         make_adapter: Callable[[str, str], Any] | None = None,
         make_voice: Callable[[], Any] | None = None,
+        clips: Any = None,
     ) -> None:
         self.names, self.policy, self.registry = names, policy, registry
+        #: The clip cache (``voice/tts.py``): its adapter follows ``tts.adapter`` with the live speech one.
+        self.clips = clips
         self.relay, self.live, self.media, self.cloud_video = relay, live, media, cloud_video
         #: ``(side, kind)`` -> a new ``stt`` or ``tts`` adapter (``stt.adapter`` / ``tts.adapter`` changed in
         #: the panel); ``make_voice`` -> the on-prem voice provider of the media catalogue.
@@ -186,6 +189,8 @@ class Endpoints:
         if self.make_adapter is None or getattr(getattr(holder, "adapter", None), "name", None) == kind:
             return False
         holder.adapter = self.make_adapter(side, kind)
+        if side == "tts" and self.clips is not None and hasattr(self.clips, "set_adapter"):
+            self.clips.set_adapter(holder.adapter)  # the same object: addresses and shapes reach both
         if side == "tts" and kind == "http" and self.media is not None and self.make_voice is not None:
             self.media.voice.setdefault("on_prem", self.make_voice())
         log.info("speech_adapter_swapped", extra={"side": side, "kind": kind})

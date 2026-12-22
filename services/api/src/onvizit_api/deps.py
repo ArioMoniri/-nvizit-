@@ -189,6 +189,26 @@ async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | 
     return None
 
 
+async def booth_cookie_session(request: Request) -> uuid.UUID:
+    """The session of the booth cookie sent, checked as :func:`booth_guard` checks it (live, not idle).
+    For the booth's routes that carry no session id (``POST /api/v1/tts``, the clips on the pod)."""
+    token = request.cookies.get(COOKIE_NAME)
+    if not token:
+        raise unauthorized("booth_cookie_missing")
+    async with services(request).sessionmaker() as db:
+        found = (
+            await db.execute(
+                select(BoothCookie.session_id).where(
+                    BoothCookie.token_hash == sha256_hex(token.encode()), BoothCookie.destroyed_at.is_(None)
+                )
+            )
+        ).scalar_one_or_none()
+    if found is None:
+        raise unauthorized("booth_cookie_invalid")
+    await booth_guard(request, found)
+    return found
+
+
 async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
     """The booth cookie must belong to this session, be live and have been used in the last idle window."""
     code = await check_booth_cookie(services(request), session_id, request.cookies.get(COOKIE_NAME))

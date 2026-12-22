@@ -2,6 +2,11 @@
 started from a lookup ticket, the read-back and approval of the patient story, and the story read aloud
 for research.
 
+It also answers the two booth paths that the patient web server answers itself in the cloud and that the
+static booth on the pod sends to this api through the gateway: ``POST /api/v1/tts`` (speech of a text,
+for the session of the booth cookie) and ``GET /api/v1/clips/<sha>.mp3`` (the clip, from the speech
+service). Without them the booth on the pod hears nothing.
+
 This router is mounted in the on-prem profile and nowhere else, in front of the booth router. There
 ``POST /booth/sessions`` with a ``lookup_id`` starts a session from a lookup ticket; any other body is
 handed to the staff-started route unchanged (the fallback when the appointment service is down). In
@@ -10,21 +15,34 @@ the cloud profile this router does not exist and that path is the staff-started 
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Body, File, Form, Request, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
+from onvizit_obs import SafeError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from onvizit_api import research_story, research_timing
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
-from onvizit_api.deps import booth_guard, issue_cookie, kiosk_id, services, set_booth_cookie, tx
+from onvizit_api.deps import (
+    booth_cookie_session,
+    booth_guard,
+    issue_cookie,
+    kiosk_id,
+    services,
+    set_booth_cookie,
+    tx,
+)
 from onvizit_api.previsit_flow import PrevisitFlow
+from onvizit_api.routes_booth import booth
 from onvizit_api.routes_booth import start_session as staff_start_session
 from onvizit_api.schemas import (
     SessionState,
+    SpeechBody,
+    SpeechClip,
     StartSession,
     StoryDecisionBody,
     StoryView,
@@ -33,6 +51,39 @@ from onvizit_api.schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["booth"])
+
+_CLIP_FILE = re.compile(r"^[0-9a-f]{64}\.mp3$")
+#: Headers of the speech service's clip answer passed on to the booth (cache rules and validators).
+_CLIP_HEADERS = ("content-type", "content-length", "cache-control", "etag")
+
+
+@router.post("/tts", response_model=SpeechClip)
+async def post_booth_tts(body: SpeechBody, request: Request) -> dict[str, str]:
+    """Speech of a booth text for the session of the booth cookie: the cloud booth's web server route,
+    answered here on the pod. The same rules as ``POST /sessions/{id}/tts``: a signed static text is
+    spoken without the AI consent, any other text only with it."""
+    session_id = await booth_cookie_session(request)
+    async with tx(request) as db:
+        text, language = await booth(request).session_speech(db, session_id, body.text_tr)
+        return await booth(request).speak(db, session_id, text, language)
+
+
+@router.get("/clips/{file}")
+async def get_booth_clip(file: str, request: Request) -> Response:
+    """A clip of the speech service for a booth with a live session cookie (the cloud web server's clip
+    route, answered here on the pod)."""
+    if not _CLIP_FILE.match(file):
+        raise not_found()
+    await booth_cookie_session(request)
+    answer = await services(request).inference.clip(file, request.headers.get("if-none-match"))
+    if answer is None:
+        raise SafeError(
+            "voice_unavailable", "Ses dosyası şu anda alınamıyor.", status_code=503, retryable=True
+        )
+    if answer.status_code not in (200, 304):
+        raise not_found()
+    headers = {h: answer.headers[h] for h in _CLIP_HEADERS if h in answer.headers}
+    return Response(answer.content if answer.status_code == 200 else b"", answer.status_code, headers)
 
 
 def _flow(request: Request) -> PrevisitFlow:
