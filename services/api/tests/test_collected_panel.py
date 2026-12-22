@@ -46,8 +46,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # it is answered ("Hayır") instead of "Sorulmadı", and the answer event numbers after it shift by two.
 # Regenerated for pack revision 23 (2026-12-19, sign-off items H1 to H8): the family block is asked last (the
 # answers and summary rows after the department's questions are new).
-GOLDEN_SUMMARY_SHA256 = "4e9a2708f00f0c95a5afdb0149c29c455f5a66f1f1a829cd7799d81a7754f425"
-GOLDEN_DOCUMENT_HASH = "224e152782b621e6b8f4fef0410e14508ac0d9955f35c306e44d5508f20b6805"
+# Regenerated for pack revision 31 (2026-12-22, owner decisions 134/143): common items moved between tiers
+# (content/packs/common.yaml), so the answered rows of the cardiology visit change; the panel still matches.
+GOLDEN_SUMMARY_SHA256 = "3db56f051c9d5c633d574ff58e68363e5b34126f2fe6e4baa45083673986c8d6"
+GOLDEN_DOCUMENT_HASH = "31586a4c8929022162deeecb9fff36f124f1cd15c8a3dde0c77fded3ba257740"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
