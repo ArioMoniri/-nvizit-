@@ -1273,7 +1273,9 @@ backup_database() { # backup_database NAME RELEASE CONFIG: `onvizitctl db backup
   step "Database backup before the migrations"
   # The bundled database: the bundle's pg_dump; the operator's: the machine's (refused when missing).
   local out
-  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" 2>&1) || {
+  # Read back before anything changes (pg_restore --list must list table data): a dump that cannot be
+  # restored is no backup.
+  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" --verify 2>&1) || {
     log_line "$out"
     die "$EXIT_DATABASE" "the database backup failed; nothing was changed: ${out#onvizitctl: } (or run with --no-backup after taking a backup yourself)"
   }
@@ -1387,7 +1389,7 @@ do_uninstall() {
   step "Stopping the services"
   if [[ "$SERVICE_MANAGER" == systemd ]]; then
     systemctl disable --now onvizit.target >>"$LOG" 2>&1 || true
-    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR/onvizit.target"
+    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR"/onvizit-*.timer "$SYSTEMD_DIR/onvizit.target"
     systemctl daemon-reload || true
   elif [[ -x "$PREFIX/current/venv/bin/onvizitctl" ]]; then
     stop_services

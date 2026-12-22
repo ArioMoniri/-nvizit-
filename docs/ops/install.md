@@ -173,8 +173,8 @@ sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
-When the new version brings database migrations, `onvizitctl db backup` writes `var/backups/pre-<new>.dump`
-first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
+When the new version brings database migrations, `onvizitctl db backup --verify` writes (and reads back)
+`var/backups/pre-<new>.dump` first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,
 `current` switches atomically, and the services start. If they do not become ready, `current` switches
 back. Releases older than the previous one are removed.
@@ -274,8 +274,31 @@ onvizitctl db restore /backup/onvizit.dump --yes
 onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
 ```
 
-Copy the dumps, and `etc/` (keys and the two passwords), off the machine on the hospital's backup
-schedule. A later bundle with another PostgreSQL major version refuses to start on the old data directory
+**Scheduled backups** (`[backup]` in `etc/onvizit.toml`; on by default). Under `onvizitctl run` the
+supervisor looks every hour, under systemd `onvizit-backup.timer` runs `onvizitctl db backup --scheduled`
+hourly; a backup is taken when the last good one is `interval_hours` (24) old, or an hour after a failed
+one. Each one is read back (`pg_restore --list` must list table data; a dump that does not read back is
+deleted and the round counts as failed), gets a `.sha256` next to it, is copied to `copy_to` when set, and
+the oldest beyond `keep` (7) go, here and there. The two newest `pre-<version>.dump` of upgrades stay; drill
+dumps and anything else in the folder are never touched. `var/backups/last.json` says how the last round
+went and `onvizitctl health` has a `backup` line: `recent`, or a warning `none_yet`, `failed`, `stale`
+(no good one within the interval plus two hours: is the supervisor running?), `copy_failed` or
+`scheduling_off`.
+
+```sh
+onvizitctl db backup --scheduled        # the timer's call, by hand: "not due" or "ok onvizit-<time>.dump"
+onvizitctl db backup --to F --verify    # a backup now, read back
+onvizitctl db verify var/backups/onvizit-<time>.dump   # tables with data, and its sha256
+onvizitctl db drill --yes               # the full restore drill (commissioning; --force in production)
+```
+
+**Off the machine.** A dump on the same disk does not survive the disk. Set `copy_to` to an absolute folder
+on another disk or a mounted share (`copy_to = "/mnt/yedek/onvizit"`): every new dump and its checksum are
+copied there (under a temporary name, then renamed) and the same number is kept. Without one, copy
+`var/backups/onvizit-*.dump` and `etc/` (keys and the two passwords) off the machine yourself, for example
+from the laptop that reaches the pod: `scp -P <ssh port> root@<pod>:/opt/onvizit/var/backups/onvizit-*.dump .`.
+Keep `etc/keys/kek.bin` apart from the dumps (`onvizitctl keys export`): a dump is useless without it, and
+the two together are everything. A later bundle with another PostgreSQL major version refuses to start on the old data directory
 and says so: restore a dump into a fresh one instead.
 
 ## Container: ports and outside addresses

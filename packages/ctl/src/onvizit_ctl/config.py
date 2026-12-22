@@ -82,6 +82,36 @@ class Listener:
 
 
 @dataclass(frozen=True)
+class BackupPolicy:
+    """``[backup]``: the scheduled database backups (:mod:`onvizit_ctl.backups`)."""
+
+    enabled: bool = True
+    #: Hours between two good backups (1-168).
+    interval_hours: int = 24
+    #: Scheduled dumps kept in ``var/backups`` and in ``copy_to`` (1-365).
+    keep: int = 7
+    #: A folder off this disk (another disk, a mounted share) each new dump is copied to; None: none.
+    copy_to: Path | None = None
+
+
+def _backup_policy(table: Mapping[str, Any], prefix: Path) -> BackupPolicy:
+    enabled = table.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ConfigError("backup.enabled: true or false")
+    numbers = {}
+    for key, low, high, default in (("interval_hours", 1, 168, 24), ("keep", 1, 365, 7)):
+        value = table.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise ConfigError(f"backup.{key}: a whole number from {low} to {high}")
+        numbers[key] = value
+    copy_to = _text(table, "copy_to", "backup.copy_to", "").strip()
+    target = (prefix / copy_to) if copy_to else None
+    if target is not None and (target == prefix / "var" / "backups" or not Path(copy_to).is_absolute()):
+        raise ConfigError("backup.copy_to: an absolute folder outside var/backups (another disk or share)")
+    return BackupPolicy(enabled=enabled, copy_to=target, **numbers)
+
+
+@dataclass(frozen=True)
 class Endpoint:
     """An outside service the pod calls; ``adapter`` is ``http`` or ``fake`` (the model: always ``http``)."""
 
@@ -162,6 +192,8 @@ class Bootstrap:
     allowed_hosts: tuple[str, ...] = ()
     #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
     log_levels: str = "onvizit=INFO"
+    #: ``[backup]``: scheduled database backups (``onvizitctl db backup --scheduled``).
+    backup: BackupPolicy = BackupPolicy()
 
     @property
     def commissioning(self) -> bool:
@@ -453,6 +485,7 @@ def load(path: Path | str) -> Bootstrap:
             _text(access, "public_admin_url", "access.public_admin_url", ""), "access.public_admin_url"
         ),
         bind=bind_address(_text(_table(doc, "gateway"), "bind", "gateway.bind", ALL_INTERFACES)),
+        backup=_backup_policy(_table(doc, "backup"), prefix),
         booth_port=booth_port,
         admin_port=admin_port,
         api=api,

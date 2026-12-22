@@ -1,0 +1,15 @@
+[Unit]
+Description=Önvizit scheduled database backup
+After=network-online.target onvizit-api.service
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@PREFIX@
+ExecStart=@ONVIZITCTL@ --config @PREFIX@/etc/onvizit.toml db backup --scheduled
+UMask=0077
+NoNewPrivileges=true
+LimitCORE=0
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=@PREFIX@/var
