@@ -19,6 +19,7 @@ import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
+import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -368,7 +369,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -1062,6 +1063,98 @@ describe("ReportsScreen (RB-57)", () => {
     expect(await screen.findByRole("button", { name: "Yeniden aç" })).toBeTruthy();
     expect(calls.find((c) => c.key === `POST /line-reports/${RID}/handled`)?.body).toEqual({ handled: true });
     expect(screen.getByText("Ele alındı: 2026-12-21")).toBeTruthy();
+  });
+});
+
+describe("TelemetryScreen (RB-65)", () => {
+  const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
+  const hist = (n: number[]) => ["0-1", "1-2", "2-5", "5-10", "10-15", "15+"].map((bucket, i) => ({ bucket, n: n[i] ?? 0 }));
+  const PREVISIT_T = {
+    from: "2026-11-22",
+    to: "2026-12-21",
+    department: null,
+    departments: ["dahiliye", "kardiyoloji"],
+    sessions: 6,
+    completed: 2,
+    left: 1,
+    timed_out: 2,
+    in_progress: 1,
+    churn_rate: 0.6,
+    stopped: {
+      minute_histogram: hist([1, 0, 2]),
+      minute_p50: 2.5,
+      asked_mean: 1.3,
+      answered_mean: 0.7,
+      by_item: [{ item_id: "fever", n: 2, minute_p50: 2.9, asked_mean: 1.5, answered_mean: 1, screens: { question: 2 } }, { item_id: null, n: 1, minute_p50: 0.5, asked_mean: 0, answered_mean: 0, screens: { consent: 1 } }],
+      recent: [{ trace_id: TID, day: "2026-12-21", department: "dahiliye", item_id: "fever", minute: 2.5, asked: 2, answered: 1, outcome: "left" }],
+    },
+    completion: { minute_histogram: hist([0, 0, 1, 1]), minute_p50: 6, minute_p90: 7.6, asked_mean: 1, answered_mean: 1 },
+    days: [{ day: "2026-12-21", completed: 2, left: 1, timed_out: 1, in_progress: 1 }],
+  };
+  const RESEARCH_T = {
+    from: "2026-11-22",
+    to: "2026-12-21",
+    department: null,
+    departments: ["dahiliye"],
+    joined: 3,
+    participants: 3,
+    complete: 1,
+    stopped: 2,
+    churn_rate: 0.6667,
+    recordings: 5,
+    minutes: 0.5,
+    words_read: 52,
+    words_total: 120,
+    words_per_minute: 104,
+    words_per_minute_p50: 90,
+    duration_p50_s: 10,
+    stop_words: [{ bucket: "0-9", n: 1 }, { bucket: "10-19", n: 1 }],
+    stop_share: [{ bucket: "0-10%", n: 1 }, { bucket: "30-40%", n: 1 }],
+    stop_word_p50: 6,
+    days: [],
+  };
+  beforeEach(() => {
+    pathname = "/katilim/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/katilim/")?.id).toBe("katilim");
+    for (const role of ["records_viewer", "auditor", "content_author"]) expect(pagesFor([role]).map((p) => p.id)).not.toContain("katilim");
+  });
+
+  it("shows the pre-visit and research drop-off with the filters in the address", async () => {
+    search = "from=2026-11-22&department=dahiliye";
+    const calls = renderInShell(<TelemetryScreen />, {}, {
+      "GET /telemetry/previsit?from=2026-11-22&department=dahiliye": json(PREVISIT_T),
+      "GET /telemetry/research?from=2026-11-22&department=dahiliye": json(RESEARCH_T),
+    });
+    const table = await screen.findByRole("table", { name: "Bırakılan soru" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Soru", "Bırakan", "Dakika (ortanca)", "Sorulan (ort.)", "Yanıtlanan (ort.)"]);
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent));
+    expect(rows).toEqual([
+      ["fever", "2", "2.9", "1.5", "1"],
+      ["İlk sorudan önce", "1", "0.5", "0", "0"],
+    ]);
+    expect(screen.getByRole("link", { name: "fever" }).getAttribute("href")).toBe("/sorular/?item=fever");
+    expect(screen.getAllByText("%60").length).toBeGreaterThan(0);
+    expect(screen.getByText("Ortanca 6 dk · %90: 7.6 dk")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "İz 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
+    const research = screen.getByTestId("telemetry-research");
+    expect(within(research).getByText("52 / 120")).toBeTruthy();
+    expect(within(research).getByText("%67")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Okumanın bırakıldığı kelime" })).getAllByRole("listitem")).toHaveLength(2);
+    expect((screen.getByLabelText("Bölüm") as HTMLSelectElement).value).toBe("dahiliye");
+    expect(document.body.textContent).toMatch(/TC numarasına ya da ada bağlanmaz/);
+    expect(calls.map((c) => c.key)).toEqual(expect.arrayContaining(["GET /telemetry/previsit?from=2026-11-22&department=dahiliye", "GET /telemetry/research?from=2026-11-22&department=dahiliye"]));
+  });
+
+  it("says so when the range has nothing", async () => {
+    search = "";
+    renderInShell(<TelemetryScreen />, {}, {
+      "GET /telemetry/previsit": json({ ...PREVISIT_T, sessions: 0, stopped: { ...PREVISIT_T.stopped, by_item: [], recent: [] } }),
+      "GET /telemetry/research": json({ ...RESEARCH_T, participants: 0, joined: 0 }),
+    });
+    expect(await screen.findAllByText("Bu aralıkta veri yok.")).toHaveLength(2);
   });
 });
 

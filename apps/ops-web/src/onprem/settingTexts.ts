@@ -168,6 +168,8 @@ export const SETTING_TEXT_TR = {
   "setting.lookup.rate_global_per_min.help": "Tüm kabinlerin bir dakikada yapabileceği en fazla randevu sorgusu.",
   "setting.previsit.retention_days": "Ön vizit saklama süresi (gün)",
   "setting.previsit.retention_days.help": "Bu süreden eski ön vizit kayıtları silinir. Boş bırakılırsa kayıtlar saklanır.",
+  "setting.previsit.save_incomplete": "Yarım kalan ön vizitleri kaydet",
+  "setting.previsit.save_incomplete.help": "Açıkken erken bitirilen, bırakılan ya da zaman aşımına uğrayan bir ön vizit o ana kadar toplananlarla yazılır (tamamlanma: tamamlanmadı, nerede kaldığı ile) ve doktor kartında \"Tamamlanmadı\" işareti görünür. Kurulumda açık.",
 
   "setting.followup.enabled": "Ek sorular",
   "setting.followup.enabled.help": "Açıkken görüşmede ekip arkadaşı ek sorular sorar.",
@@ -507,6 +509,8 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.lookup.rate_global_per_min.help": "The most appointment lookups all booths together may make in a minute.",
   "setting.previsit.retention_days": "Pre-visit retention (days)",
   "setting.previsit.retention_days.help": "Pre-visit rows older than this are removed. Empty: the rows are kept.",
+  "setting.previsit.save_incomplete": "Save stopped pre-visits",
+  "setting.previsit.save_incomplete.help": "When on, a pre-visit finished early, left or timed out is written with what was gathered (completion: incomplete, with where it stopped) and the doctor's card shows a \"Tamamlanmadı\" mark. On at install.",
 
   "setting.followup.enabled": "Follow-up questions",
   "setting.followup.enabled.help": "When on, the colleague asks follow-up questions during the interview.",

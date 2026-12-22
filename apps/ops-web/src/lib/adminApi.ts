@@ -286,7 +286,18 @@ export type SettingSaved = { key: string; value: SettingValue; version: number }
 
 export type PrevisitStatus = "empty" | "in_progress" | "filled";
 /** One record of `GET /research`: its random id and date only, never a visit. */
-export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
+export type ResearchSummary = {
+  research_id: string;
+  created_at: string;
+  language: string;
+  chunks: number;
+  delete_after: string | null;
+  /** RB-63: how far the story was read aloud (null for a record from before the count). */
+  completion?: "complete" | "incomplete" | null;
+  stopped_at_word?: number | null;
+  words_total?: number | null;
+  words_read?: number | null;
+};
 export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
 /** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
 /** RB-50: one conversation trace of `GET /traces` (random id and day only, never a visit) and its counts. */
@@ -336,6 +347,48 @@ export type LineReport = {
   note: string | null;
   handled_at: string | null;
   handled_by: string | null;
+};
+/** RB-65: participation and drop-off (`GET /telemetry/previsit`, `/telemetry/research`), anonymised counts only. */
+export type TelemetryFilters = Partial<Record<"from" | "to" | "department", string>>;
+export type Bucket = { bucket: string; n: number };
+export type DropItem = { item_id: string | null; n: number; minute_p50: number | null; asked_mean: number | null; answered_mean: number | null; screens: Record<string, number> };
+export type StoppedTrace = { trace_id: string; day: string; department: string | null; item_id: string | null; minute: number; asked: number; answered: number; outcome: "left" | "timed_out" };
+export type PrevisitTelemetry = {
+  from: string;
+  to: string;
+  department: string | null;
+  departments: string[];
+  sessions: number;
+  completed: number;
+  left: number;
+  timed_out: number;
+  in_progress: number;
+  churn_rate: number | null;
+  stopped: { minute_histogram: Bucket[]; minute_p50: number | null; asked_mean: number | null; answered_mean: number | null; by_item: DropItem[]; recent: StoppedTrace[] };
+  completion: { minute_histogram: Bucket[]; minute_p50: number | null; minute_p90: number | null; asked_mean: number | null; answered_mean: number | null };
+  days: Array<{ day: string; completed: number; left: number; timed_out: number; in_progress: number }>;
+};
+export type ResearchTelemetry = {
+  from: string;
+  to: string;
+  department: string | null;
+  departments: string[];
+  joined: number | null;
+  participants: number;
+  complete: number;
+  stopped: number;
+  churn_rate: number | null;
+  recordings: number;
+  minutes: number;
+  words_read: number;
+  words_total: number;
+  words_per_minute: number | null;
+  words_per_minute_p50: number | null;
+  duration_p50_s: number | null;
+  stop_words: Bucket[];
+  stop_share: Bucket[];
+  stop_word_p50: number | null;
+  days: Array<{ day: string; participants: number; complete: number; minutes: number; words_read: number }>;
 };
 export type LineReportFilters = Partial<Record<"category" | "speaker" | "clip" | "language" | "from" | "to" | "handled", string>>;
 export type LineReportList = { items: LineReport[]; total: number; offset: number; limit: number; counts: Record<string, number> };
@@ -507,6 +560,18 @@ export const adminApi = {
     latency: (range: { from?: string; to?: string }, signal?: AbortSignal) => {
       const q = new URLSearchParams(Object.entries(range).filter((e): e is [string, string] => Boolean(e[1]))).toString();
       return adminRequest<Latency>("GET", `/traces/latency${q ? `?${q}` : ""}`, { signal });
+    },
+  },
+
+  /** RB-65: participation and drop-off of the pre-visit and the research read-aloud (`platform_operator` only). */
+  telemetry: {
+    previsit: (filters: TelemetryFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+      return adminRequest<PrevisitTelemetry>("GET", `/telemetry/previsit${q ? `?${q}` : ""}`, { signal });
+    },
+    research: (filters: TelemetryFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+      return adminRequest<ResearchTelemetry>("GET", `/telemetry/research${q ? `?${q}` : ""}`, { signal });
     },
   },
 

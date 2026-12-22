@@ -202,4 +202,6 @@
 
 121. (owner, 2026-12-21) Signed the booth's line-report texts (RB-57) in tr/en/ar/ru; the report control is on.
 
+126. (owner, 2026-12-21) Signed the doctor-card mark "Tamamlanmadı" for a pre-visit saved before its end (RB-63), and partial saves are on at install: `previsit.save_incomplete` defaults on.
+
 127. (owner, 2026-12-21) Signed the "what we heard" lines (RB-67, docs/review/rb67-strings.md): "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin." above the answer field, and the accessible names "Böyle gönderin" and "Yeniden söyleyin". A spoken reply waits in the field for the patient to correct or send, and exactly that text goes to the model. `voice.confirm_heard` is on at install.
