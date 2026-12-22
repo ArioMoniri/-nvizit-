@@ -160,6 +160,10 @@ KEYS: dict[str, Key] = {
     "model.timeout_ms.extraction": Key(1000, 120000),
     "model.timeout_ms.summary": Key(1000, 120000),
     "model.json_mode": Key(options=("json_schema", "json_object", "off")),
+    # Sim review r31: output token budgets per lane and whether the doctor's note asks the model.
+    "model.max_output.extraction": Key(64, 4096),
+    "model.max_output.summary": Key(64, 4096),
+    "model.note.model_text": Key(options=("on", "off", "auto")),
     "stt.model": Key(min_len=0, max_len=128, pattern=_NAME),
     "stt.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
     "stt.response_format": Key(min_len=0, max_len=32, pattern=_NAME),
@@ -273,6 +277,12 @@ def apply_settings(
         )
     if (mode := get("model.json_mode")) is not None and hasattr(gateway, "set_json_mode"):
         gateway.set_json_mode(mode)
+    if hasattr(gateway, "set_lane_tokens"):
+        gateway.set_lane_tokens(
+            extraction=get("model.max_output.extraction"), summary=get("model.max_output.summary")
+        )
+    if (note_text := get("model.note.model_text")) is not None and hasattr(gateway, "note_text"):
+        gateway.note_text.set_mode(note_text)
     failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
     if failures is not None or open_s is not None:
         breaker = gateway.breaker_limits

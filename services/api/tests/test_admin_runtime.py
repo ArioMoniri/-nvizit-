@@ -170,6 +170,31 @@ async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     assert body["inference_reachable"] is True
 
 
+async def test_telemetry_passes_on_the_model_endpoints_4xx_per_lane(pod):
+    """Sim review r31 F6: the panel's Bağlantılar page names a lane whose model endpoint keeps refusing."""
+    app, _ = pod
+    refused = {"extraction": {"window": 5, "window_s": 300, "total": 9, "last": "http_402", "warning": True}}
+    _inference(
+        app,
+        {
+            "/internal/telemetry": (
+                200,
+                {
+                    "endpoints": [],
+                    "model": {"client_errors": refused, "warnings": ["client_errors:extraction"]},
+                },
+            )
+        },
+    )
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        body = (await c.get("/admin/v1/telemetry/endpoints")).json()
+        assert body["model"] == {"client_errors": refused, "warnings": ["client_errors:extraction"]}
+        _inference(app, {"/internal/telemetry": (503, {})})
+        body = (await c.get("/admin/v1/telemetry/endpoints")).json()
+    assert body["model"] == {"client_errors": {}, "warnings": []}
+
+
 async def test_access_links_come_from_the_installer_file(pod):
     c, _ = await _operator(pod)
     async with aclosing(c):

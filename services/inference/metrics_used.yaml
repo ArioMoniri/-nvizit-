@@ -30,6 +30,10 @@ metrics:
     type: counter
     labels: [reason]
     help: Extracted free-text values replaced by the normalised patient quote
+  - name: onvizit_inference_extraction_truncated_total
+    type: counter
+    labels: [action]
+    help: Extraction answers cut at their output token budget, by what was done (partial, retry, empty)
   - name: onvizit_inference_pii_redactions_total
     type: counter
     labels: []

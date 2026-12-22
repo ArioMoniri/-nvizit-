@@ -25,6 +25,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import MediaRunner
 from onvizit_api.rank_planner import RankPlanner
+from onvizit_api.reply_extractions import ReplyExtractions
 from onvizit_api.secrets_store import LiveSecrets
 from onvizit_api.settings_store import LiveValues
 from onvizit_api.signing import Signer
@@ -58,6 +59,8 @@ class Services:
     decision: DecisionTables = field(default_factory=lambda: DecisionTables({}))
     ddx: DdxWeights = field(default_factory=lambda: DdxWeights(None))
     rank_plans: RankPlanner = field(default_factory=RankPlanner)
+    # Sim review r31 F1: the model's reading of a reply's words, run after the answer is stored.
+    reply_extractions: ReplyExtractions = field(default_factory=ReplyExtractions)
     # Write-only provider API keys in OpenBao KV; None without an OpenBao backend (panel shows 503).
     provider_keys: ProviderKeyStore | None = None
     # Daily audit checkpoints and their time-stamps; set by create_app, started in its lifespan.

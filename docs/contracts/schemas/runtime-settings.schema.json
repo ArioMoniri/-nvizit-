@@ -124,6 +124,26 @@
       ],
       "default": "json_schema"
     },
+    "model.max_output.extraction": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 4096,
+      "default": 256
+    },
+    "model.max_output.summary": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 4096,
+      "default": 1500
+    },
+    "model.note.model_text": {
+      "enum": [
+        "on",
+        "off",
+        "auto"
+      ],
+      "default": "auto"
+    },
     "model.retries.interactive": {
       "type": "integer",
       "minimum": 0,

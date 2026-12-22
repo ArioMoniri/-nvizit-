@@ -431,6 +431,37 @@ _SPECS = (
         INFERENCE,
         {"enum": ["json_schema", "json_object", "off"], "default": "json_schema"},
     ),
+    # Sim review r31 F2: output token budgets of the extraction lane (a reply: this many; the opening story:
+    # four times it, at most 1500) and of the note and story.
+    _spec(
+        "model.max_output.extraction",
+        "integer",
+        "64–4096",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 64, "maximum": 4096, "default": 256},
+    ),
+    _spec(
+        "model.max_output.summary",
+        "integer",
+        "64–4096",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 64, "maximum": 4096, "default": 1500},
+    ),
+    # Sim review r31 F3: whether the doctor's note asks the model; ``auto`` stops asking after three notes
+    # in a row kept under half of their model sentences (the next 20 notes are template only).
+    _spec(
+        "model.note.model_text",
+        "enum",
+        "one of `on`, `off`, `auto`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["on", "off", "auto"], "default": "auto"},
+    ),
     _spec(
         "model.retries.interactive",
         "integer",

@@ -223,6 +223,39 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "64–4096",
+      "default": 256,
+      "editable": true,
+      "key": "model.max_output.extraction",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "64–4096",
+      "default": 1500,
+      "editable": true,
+      "key": "model.max_output.summary",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `on`, `off`, `auto`",
+      "default": "auto",
+      "editable": true,
+      "key": "model.note.model_text",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "0–3",
       "default": 1,
       "editable": true,
@@ -1984,6 +2017,16 @@
         "off"
       ]
     },
+    "model.max_output.extraction": {
+      "maximum": 4096,
+      "minimum": 64,
+      "type": "integer"
+    },
+    "model.max_output.summary": {
+      "maximum": 4096,
+      "minimum": 64,
+      "type": "integer"
+    },
     "model.max_parallel": {
       "maximum": 256,
       "minimum": 1,
@@ -1993,6 +2036,13 @@
       "maxLength": 128,
       "minLength": 1,
       "type": "string"
+    },
+    "model.note.model_text": {
+      "enum": [
+        "on",
+        "off",
+        "auto"
+      ]
     },
     "model.queue_timeout_ms.background": {
       "maximum": 60000,
@@ -2430,8 +2480,11 @@
     "model.breaker.failures": 5,
     "model.breaker.open_s": 15,
     "model.json_mode": "json_schema",
+    "model.max_output.extraction": 256,
+    "model.max_output.summary": 1500,
     "model.max_parallel": 64,
     "model.name": "local-model",
+    "model.note.model_text": "auto",
     "model.queue_timeout_ms.background": 30000,
     "model.queue_timeout_ms.interactive": 1500,
     "model.retries.background": 2,

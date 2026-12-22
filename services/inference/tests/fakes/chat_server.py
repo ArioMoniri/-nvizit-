@@ -12,6 +12,8 @@ What it does, as the on-site team measured it on the pod:
 * Without a JSON mode the answer is wrapped in a ```json fence, as the model does on its own.
 * Every answer takes ``latency_s`` (6 s, the model's time on the pod; or a time per request), and with
   ``max_concurrent`` only that many are worked on at once (the rest wait their turn, as on the pod).
+* With ``honour_max_tokens`` an answer longer than the request's ``max_tokens`` (counted as four characters
+  a token) is cut there and ends with ``finish_reason: length``, as a server cuts a runaway answer.
 
 The test gives ``answer(body) -> object``: a dict or list (sent as JSON), or a string (a closed choice,
 sent as the bare word, or as ``{"answer": word}`` when the schema asks for that object).
@@ -102,6 +104,7 @@ class VllmLikeServer:
         latency_s: float | Callable[[dict[str, Any]], float] = 6.0,
         max_concurrent: int | None = None,
         unenforced: frozenset[str] = frozenset(),
+        honour_max_tokens: bool = False,
     ) -> None:
         self.answer = answer
         self.model = model
@@ -111,6 +114,7 @@ class VllmLikeServer:
         self._slots = threading.BoundedSemaphore(max_concurrent) if max_concurrent else None
         #: Schema keywords its guided decoding takes but does not hold (``maxLength`` on some backends).
         self.unenforced = unenforced
+        self.honour_max_tokens = honour_max_tokens
         self.requests: list[dict[str, Any]] = []
         self.statuses: list[int] = []
         self._lock = threading.Lock()
@@ -187,20 +191,29 @@ class VllmLikeServer:
             props = list(schema.get("properties") or {})
             if len(props) == 1:
                 value = {props[0]: value}
-        held = _without(schema, self.unenforced) if schema is not None else None
-        if held is not None and not Draft202012Validator(held).is_valid(value):
-            return error(500, "test answer does not satisfy the schema the request asked for")
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-        if mode in ("off", "text") and not isinstance(value, str):
+        budget = body.get("max_tokens")
+        cut = self.honour_max_tokens and isinstance(budget, int) and len(text) > 4 * budget
+        held = _without(schema, self.unenforced) if schema is not None else None
+        if held is not None and not cut and not Draft202012Validator(held).is_valid(value):
+            return error(500, "test answer does not satisfy the schema the request asked for")
+        if cut:
+            text = text[: 4 * budget]
+        if mode in ("off", "text") and not isinstance(value, str) and not cut:
             text = fence(text)
+        tokens = budget if cut else max(1, len(text) // 4)
         return 200, {
             "id": "cmpl-1",
             "object": "chat.completion",
             "model": self.model,
             "choices": [
-                {"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": "length" if cut else "stop",
+                }
             ],
-            "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            "usage": {"prompt_tokens": 100, "completion_tokens": tokens, "total_tokens": 100 + tokens},
         }
 
     @property

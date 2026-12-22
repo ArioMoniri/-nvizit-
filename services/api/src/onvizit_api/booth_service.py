@@ -43,7 +43,8 @@ from onvizit_protocols.decision_model import (
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
 from onvizit_protocols.frontier import active_modules, red_rule_inputs
-from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
+from onvizit_protocols.item_mentions import reply_fact_drop, term_score, told_own, told_positive
+from onvizit_protocols.item_mentions import tokens as mention_tokens
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
     LIST_OPENERS,
@@ -224,6 +225,7 @@ from onvizit_api.metrics import (
     READBACK_DROPPED,
     RED_CORE,
     RED_TRIGGERS,
+    REPLY_EXTRACTION,
     REPLY_FACTS_DROPPED,
     SESSION_DURATION,
     SESSIONS_ACTIVE,
@@ -236,6 +238,7 @@ from onvizit_api.metrics import (
 from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DDX_STOP, DECISION_STOP, get_projection, progress_of, project
 from onvizit_api.rank_planner import Plan, plan_applies
+from onvizit_api.reply_extractions import ReplyJob
 from onvizit_api.schemas import ConfirmedEntry
 from onvizit_api.vault import parse_text_ref, text_ref
 
@@ -255,6 +258,11 @@ RED_SCRIPT_PROXY = "red_script_proxy"
 #: Pack revision 22 (sign-off item SC2, sim review r24 S4): "*" is a reply to any other question; internal
 #: medicine's ``low_urine`` is told only when the reply names the urine ("çişi de az yapıyo").
 _ANY_QUESTION = "*"
+#: Sim review r31 F1: a reply that is only a yes, a no, a "don't know" or a number (folded): the rules read
+#: it in full, so the model is not asked.
+_BARE_REPLY = re.compile(
+    r"(?:evet|hayir|yok|var|bilmiyorum|bilmiyom|bilemiyorum|emin degilim|-?\d+(?:[.,]\d+)?)\s*[.!?]*"
+)
 _REPLY_RED_FLAGS = {
     ("urinary_retention", "uro_low_urine"): low_urine_said,
     (_ANY_QUESTION, "low_urine"): low_urine_named,
@@ -492,7 +500,12 @@ class BoothService:
 
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
         event = await eventstore.append(db, loaded.session_id, type_, payload)
-        loaded.events.append(event)
+        if loaded.events and event.seq != loaded.events[-1].seq + 1:
+            # Sim review r31 F1: a reply's late facts were added since this request read the log (under the
+            # lock :func:`eventstore.append` now holds): read it again, so the state is the log's.
+            loaded.events[:] = await eventstore.load(db, loaded.session_id)
+        else:
+            loaded.events.append(event)
         rejected_before = len(get(loaded.state, "rejected_events") or [])
         try:
             loaded.state = self.replay(loaded.events)
@@ -2069,6 +2082,9 @@ class BoothService:
     async def finish(
         self, db: AsyncSession, loaded: Loaded, triage_before: dict[str, Any], screen_before: Any
     ) -> dict[str, Any]:
+        if get(loaded.state, "screen") != "question":
+            # Sim review r31 F1: the questions are over; a reply's reading still running is in the end check.
+            await self.settle_reply_extractions(db, loaded)
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
         # The model's late reading of the story and the told-answer dedupe only spare questions:
@@ -2093,7 +2109,8 @@ class BoothService:
         if waiting is not None and loaded.outstanding_question() is None:
             # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story
             # opens again for the background follow prompt (the engine decides which and refuses a second
-            # time).
+            # time). A reply's reading still running is applied first (sim review r31 F1).
+            await self.settle_reply_extractions(db, loaded)
             await self.append(db, loaded, "narrative_reopened", {"follow_prompt": int(waiting)})
         await self.advance(db, loaded)
         await self.optional(db, loaded, "rank_plan", None, self.start_rank_plan, db, loaded)
@@ -3740,7 +3757,13 @@ class BoothService:
         return covered_by_items(words, others)
 
     async def _extract(
-        self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        origin: str = "narrative",
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
         """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason)."""
         session_id = loaded.session_id
@@ -3751,7 +3774,7 @@ class BoothService:
         dept = department_code(loaded.state) or ""
         idents = await self.known_identifiers(db, loaded)
         res = await self.s.inference.extract(
-            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
+            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded), origin
         )
         run_id = str(res.run_id)
         if not res.ok:
@@ -3766,13 +3789,22 @@ class BoothService:
         return facts, yellow, run_id, None
 
     async def _reply_facts(
-        self, db: AsyncSession, loaded: Loaded, answered: str, text: str, mode: str, any_item: bool = False
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        mode: str,
+        any_item: bool = False,
+        model: str = "now",
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
         batched check (P2). Red flags, the answered item and covered items are never offered.
         ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
-        session's active ones, so a finding named there is never lost."""
+        session's active ones, so a finding named there is never lost. ``model`` (sim review r31 F1,
+        :meth:`reply_model`): ``now`` reads the words with the model before the next question, ``skip``
+        with the rules only, ``later`` with the rules now and the model after the answer is stored."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -3807,7 +3839,15 @@ class BoothService:
         if not specs:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
-        facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+        REPLY_EXTRACTION.labels(mode=model).inc()
+        if model == "now":
+            facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref, "reply")
+        else:
+            # Sim review r31 F1: the rules read the words now; ``later``, the model reads them after the
+            # answer is stored (``_start_reply_extraction``), and the next question does not wait for it.
+            facts, yellow, run_id, skipped_reason = [], [], None, "not_awaited"
+            if model == "later":
+                await self._start_reply_extraction(db, loaded, answered, text, specs, ref, mode)
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
         by_id = {c["item_id"]: c for c in specs}
         facts = self._in_answer_scope(loaded, dept, answered, text, facts, by_id)
@@ -3874,6 +3914,194 @@ class BoothService:
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
+
+    def reply_model(
+        self, loaded: Loaded, item_id: str, question: Mapping[str, Any], residue: str | None, heard: str
+    ) -> str:
+        """Sim review r31 F1: how this answer waits for the model's reading of its words (``heard``).
+
+        ``skip``: the reader used every word (a closed answer: "hayır", "evet", "bilmiyorum", a number,
+        an option's words; ``residue`` is None), so the model has nothing to add; ``now``: the words name a
+        red flag of the department, so they are read before the next question (safety first); ``later``:
+        any other free text, read after the answer is stored. ``reply_extraction = always``: ``now``."""
+        if self.s.settings.reply_extraction == "always":
+            return "now"
+        if question.get("kind") != "free_text" and residue is None:
+            return "skip"
+        if _BARE_REPLY.fullmatch(fold(heard).strip()):
+            return "skip"
+        if self._names_red_flag(loaded, item_id, heard):
+            return "now"
+        return "later"
+
+    def _names_red_flag(self, loaded: Loaded, answered: str, text: str) -> bool:
+        """Do ``text``'s words name a red-flag item of the department (other than the one answered), or say
+        one of the reply red flags (``_REPLY_RED_FLAGS``)? Any mention counts, negated or not."""
+        if any(said(text) for said in _REPLY_RED_FLAGS.values()):
+            return True
+        dept = department_code(loaded.state)
+        if not dept:
+            return False
+        words = mention_tokens(text)
+        return any(
+            c.get("red_flag") and c["item_id"] != answered and term_score(item_terms_of(c), words) > 0
+            for c in catalogue(self.s.registry, dept, [])
+        )
+
+    async def _start_reply_extraction(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        answered: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        mode: str,
+    ) -> None:
+        """Sim review r31 F1: the model reads a reply's words while the patient goes on; its facts are
+        added when it answers (``_apply_later``), or by the request that ends the questions."""
+        session_id = loaded.session_id
+        if not specs or not await self.ai_allowed(db, session_id, "extraction"):
+            return
+        seq = next(
+            (
+                e.seq
+                for e in reversed(loaded.events)
+                if e.type == "answer_recorded" and e.payload.get("item_id") == answered
+            ),
+            None,
+        )
+        if seq is None:
+            return
+        dept = department_code(loaded.state) or ""
+        idents = await self.known_identifiers(db, loaded)
+        call = self.s.inference.extract(
+            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded), "reply"
+        )
+        job = ReplyJob(session_id, seq, answered, text, ref, mode, list(specs), asyncio.create_task(call))
+        self.s.reply_extractions.start(job, self._apply_later)
+
+    async def _apply_later(self, job: ReplyJob) -> None:
+        """The model answered: its facts are added in a transaction of their own, under the session's log
+        lock, to the log as it is now. Not when a request applied the job already."""
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, job.session_id)
+            if job.applied:
+                return
+            job.applied = True
+            loaded = await self.load(db, job.session_id)
+            await self._apply_reply_job(db, loaded, job, "applied")
+
+    async def settle_reply_extractions(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The questions end (or the story opens again): a reply's reading still running is waited for and
+        applied in this request, so its facts are in the end check. The wait is the lane's own deadline."""
+        jobs = self.s.reply_extractions.pending(loaded.session_id)
+        if not jobs:
+            return
+        last = await eventstore.lock(db, loaded.session_id)
+        if loaded.events and last != loaded.events[-1].seq:
+            loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            loaded.state = self.replay(loaded.events)
+        for job in jobs:
+            if job.applied:
+                continue
+            job.applied = True
+            try:
+                await asyncio.shield(job.model)
+            except Exception:  # noqa: BLE001 - a failed reading leaves the rules' facts, as before
+                REPLY_EXTRACTION.labels(mode="failed").inc()
+                continue
+            await self.optional(
+                db, loaded, "reply_late_facts", None, self._apply_reply_job, db, loaded, job, "taken"
+            )
+
+    async def _apply_reply_job(self, db: AsyncSession, loaded: Loaded, job: ReplyJob, how: str) -> None:
+        """A reply's model facts on the log as it is now: the same checks as a reading the answer waited
+        for, over the items still open now (not answered, asked, told or skipped since)."""
+        task = job.model
+        if not task.done() or task.cancelled() or task.exception() is not None:
+            REPLY_EXTRACTION.labels(mode="failed").inc()
+            return
+        res: LaneResult = task.result()
+        if not any(
+            e.seq == job.seq and e.type == "answer_recorded" and e.payload.get("item_id") == job.answered
+            for e in loaded.events
+        ):
+            REPLY_EXTRACTION.labels(mode="stale").inc()  # the answer was not stored
+            return
+        if not res.ok:
+            await self.medlog_lane(db, loaded, res, False, None)
+            REPLY_EXTRACTION.labels(mode="empty").inc()
+            return
+        session_id, state = loaded.session_id, loaded.state
+        facts, yellow, valid = await self._accept_facts(
+            db,
+            session_id,
+            res.body or {},
+            [c["item_id"] for c in job.specs],
+            job.ref,
+            str(res.run_id),
+            job.text,
+            job.specs,
+        )
+        await self.medlog_lane(
+            db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+        )
+        dept = department_code(state)
+        validate = getattr(self.s.engine, "validate_answer", None)
+        if (
+            not dept
+            or not callable(validate)
+            or get(state, "red") is not None
+            or get(state, "final_check")
+            or get(state, "screen") not in {"question", "confirm"}
+        ):
+            REPLY_EXTRACTION.labels(mode="stale").inc()
+            return
+        answers = to_plain(get(state, "answers")) or {}
+        skipped = set(to_plain(get(state, "skipped")) or [])
+        waiting = {str(f.get("item_id")) for f in to_plain(get(state, "pending_confirmations")) or []}
+        closed = set(answers) | skipped | waiting | {job.answered, loaded.outstanding_question()}
+        by_id = {c["item_id"]: c for c in job.specs if c["item_id"] not in closed}
+        facts = [f for f in facts if f["item_id"] in by_id and validate(state, f["item_id"], f["value"])]
+        facts = self._in_answer_scope(loaded, dept, job.answered, job.text, facts, by_id)
+        yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        took = (
+            (answers.get(job.answered) or {}).get("value")
+            if isinstance(answers.get(job.answered), dict)
+            else None
+        )
+        facts = [
+            f
+            for f in facts
+            if not (
+                by_id[f["item_id"]].get("kind") in {"number", "scale"} and answered_number(f["value"], took)
+            )
+        ]
+        facts = self._plausible(loaded, dept, facts)
+        if any(not_positive(f["value"]) for f in facts):
+            story = await self.narrative_text(db, loaded)
+            facts = [
+                f
+                for f in facts
+                if not (not_positive(f["value"]) and told_positive(item_terms_of(by_id[f["item_id"]]), story))
+            ]
+        if not (facts or yellow):
+            REPLY_EXTRACTION.labels(mode="empty").inc()
+            return
+        payload: dict[str, Any] = {
+            "run_id": str(res.run_id),
+            "facts": facts,
+            "yellow_review": yellow,
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": job.answered,
+            "text_ref": job.ref,
+            "source": "voice" if job.mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
+        await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        REPLY_EXTRACTION.labels(mode=how).inc()
 
     def _reply_red_flags(
         self,
@@ -4843,7 +5071,10 @@ class BoothService:
         # told item) is read with the answer's own words, as pending told facts (P2).
         heard = "\n".join(t.strip() for t in (earlier_text, said) if isinstance(t, str) and t.strip())
         if not skipped and heard and get(loaded.state, "red") is None:
-            await self._reply_facts(db, loaded, item_id, heard, mode)
+            # Sim review r31 F1: the answer waits for the model only where its reading can change what is
+            # asked next (``reply_model``).
+            how = self.reply_model(loaded, item_id, question, residue, heard)
+            await self._reply_facts(db, loaded, item_id, heard, mode, model=how)
         elif in_core and not skipped and stored == "yes" and isinstance(said, str):
             await self._core_told_list(db, loaded, item_id, said, mode)
         if in_core and not skipped and heard:

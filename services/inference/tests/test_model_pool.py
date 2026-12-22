@@ -365,6 +365,9 @@ async def test_gateway_queue_timeout_code_metric_and_usage_row():
             "queue": {"interactive": 1, "background": 0},
             "breaker": "closed",
             "max_parallel": 1,
+            "client_errors": {},
+            "warnings": [],
+            "note_text": {"mode": "on", "paused": 0, "seen": 0},
         }
         assert sample(metrics, "onvizit_inference_model_queue_depth", kind="interactive") == 1
         with pytest.raises(LlmError) as err:
@@ -547,6 +550,9 @@ def test_live_endpoint_reports_in_flight_queue_and_breaker(make_client):
         "queue": {"interactive": 0, "background": 0},
         "breaker": "closed",
         "max_parallel": 64,
+        "client_errors": {},
+        "warnings": [],
+        "note_text": {"mode": "on", "paused": 0, "seen": 0},
     }
     assert client.get("/internal/models/live", headers=AUTH).status_code == 200
 

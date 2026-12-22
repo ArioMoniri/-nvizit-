@@ -266,7 +266,16 @@ type EndpointRow = {
   error_rate_24h: number | null;
   recent: Call[];
 };
-type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
+/** Sim review r31 F6: the model endpoint's 4xx answers per lane (counts and the last status code only). */
+type ClientErrors = Record<
+  string,
+  { window: number; window_s: number; total: number; last: string; warning: boolean }
+>;
+type Telemetry = {
+  inference_reachable: boolean;
+  endpoints: EndpointRow[];
+  model?: { client_errors: ClientErrors; warnings: string[] };
+};
 
 const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
@@ -299,6 +308,16 @@ export function ConnectionsScreen() {
                 Konuşma ve model hizmetine ulaşılamadı; onun uç noktaları gösterilemiyor.
               </p>
             )}
+            {Object.entries(load.data.model?.client_errors ?? {})
+              .filter(([, row]) => row.warning)
+              .map(([lane, row]) => (
+                <p className="onp-alert" role="alert" key={`4xx-${lane}`}>
+                  Model sunucusu {lane} isteklerini art arda reddediyor ({row.last.replace("http_", "HTTP ")}, son{" "}
+                  {fmtNumber(Math.round(row.window_s / 60))} dakikada {fmtNumber(row.window)}, toplam{" "}
+                  {fmtNumber(row.total)}). Anahtarı, kotayı ve model adını denetleyin; bu sırada görüşmeler kurallarla
+                  sürüyor.
+                </p>
+              ))}
             <div className="ops-table-wrap">
               <table className="ops-table">
                 <caption className="ops-sr">Uç noktalar</caption>

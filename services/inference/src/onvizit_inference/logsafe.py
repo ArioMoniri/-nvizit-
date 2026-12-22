@@ -106,6 +106,11 @@ FIELDS = (
     "kind",
     "deleted",
     "visits",
+    "completion_tokens",
+    "finish_reason",
+    "max_tokens",
+    "count",
+    "window_s",
 )
 APP_LOGGER = "onvizit.inference"
 _MARK = "_onvizit_inference_handler"

@@ -82,6 +82,8 @@ class ModelResult:
     queue_ms: int
     upstream_ms: int
     attempts: int  # upstream HTTP calls made, retries and the repair call included
+    #: ``length`` when the answer was cut at the output token limit; None = not reported.
+    finish_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,8 @@ class Upstream:
     input_tokens: int | None = None
     output_tokens: int | None = None
     attempts: int = 1
+    #: ``length`` when the answer was cut at the output token limit; None = not reported.
+    finish_reason: str | None = None
 
 
 RetryHook = Callable[[str], None]

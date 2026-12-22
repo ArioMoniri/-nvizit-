@@ -367,6 +367,7 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
 
     yield make
     for app, net, wire, client in opened:
+        await app.state.services.reply_extractions.close()
         await app.state.services.previsit.drain()
         await client.aclose()
         await wire.aclose()

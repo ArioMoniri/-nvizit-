@@ -53,8 +53,8 @@ def test_note_keeps_grounded_model_sentences_and_templates_the_rest(client, rout
     resp = client.post("/internal/note", json=body(), headers=AUTH)
     assert resp.status_code == 200
     out = resp.json()
-    assert out["mode"] == "mixed" and out["prompt"] == "note.v1"
-    assert out["note"] == {"mode": "mixed", "prompt": "note.v1", "run_id": out["run_id"]}
+    assert out["mode"] == "mixed" and out["prompt"] == "note.v2"
+    assert out["note"] == {"mode": "mixed", "prompt": "note.v2", "run_id": out["run_id"]}
     assert out["yakinma"]["text"] == "Zonklayıcı baş şikâyeti" and out["yakinma"]["origin"] == "model"
     texts = [s["text"] for s in out["sentences"]]
     assert "Hasta baş dönmesi ve bulantı tarif ediyor." in texts
@@ -87,7 +87,10 @@ def test_note_keeps_grounded_model_sentences_and_templates_the_rest(client, rout
     assert ["fever_present", "no"] in out["fact_polarity"]
 
 
-def test_the_model_sees_confirmed_facts_with_the_fixed_ones_marked_and_no_identifier(client, router):
+def test_the_model_sees_only_the_facts_it_may_word_and_no_identifier(client, router):
+    """Sim review r31 F3: the fixed facts (a "no", a "don't know", a red flag, a medicine, an allergy, a
+    number) are not sent at all, so the model cannot write a sentence the guards replace by its template;
+    the wire schema lets it cite only the facts it was sent."""
     answers(router, GOOD)
     facts = [
         *FACTS,
@@ -96,21 +99,13 @@ def test_the_model_sees_confirmed_facts_with_the_fixed_ones_marked_and_no_identi
     client.post("/internal/note", json=body(facts=facts), headers=AUTH)
     sent = llm_bodies(router)[0]
     user = json.loads(sent["messages"][1]["content"])
-    assert [f["id"] for f in user["bilgiler"]] == [f["id"] for f in facts]
-    fixed = {f["id"] for f in user["bilgiler"] if f["sabit"]}
-    # (the extra fact holds a number, so it is fixed too)
-    assert fixed == {
-        "fever_present",
-        "vomiting",
-        "onset",
-        "medicine_list",
-        "allergy_list",
-        "worst_headache",
-        "note",
-    }
+    fixed = {"fever_present", "vomiting", "onset", "medicine_list", "allergy_list", "worst_headache", "note"}
+    wordable = [f["id"] for f in facts if f["id"] not in fixed]
+    assert [f["id"] for f in user["bilgiler"]] == wordable
+    assert all(set(f) == {"id", "baslik", "deger", "durum"} for f in user["bilgiler"])
     assert "Deneme" not in json.dumps(sent, ensure_ascii=False)
     enum = sent_schema(sent)["properties"]["sentences"]["items"]["properties"]["fact_ids"]
-    assert enum["items"]["enum"] == [f["id"] for f in facts]
+    assert enum["items"]["enum"] == wordable
 
 
 @pytest.mark.parametrize(
@@ -229,7 +224,7 @@ def test_medlog_holds_hashes_and_never_text(client, router):
     assert len(records) == 1
     dumped = json.dumps(records, ensure_ascii=False)
     assert "zonkl" not in dumped and "metformin" not in dumped and "Deneme" not in dumped
-    assert records[0]["outcome"] == "ok" and "prompt:note.v1" in records[0]["model_version"]
+    assert records[0]["outcome"] == "ok" and "prompt:note.v2" in records[0]["model_version"]
 
 
 def test_a_lane_switched_off_or_a_cold_managed_model_gives_the_template(client, make_client, router):

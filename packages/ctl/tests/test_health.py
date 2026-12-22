@@ -464,3 +464,34 @@ def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_p
     report = {"schema": health.SCHEMA_ID, "phase": "commissioning", "status": "warn",
               "generated_at": "2026-12-22T00:00:00Z", "checks": checks}  # fmt: skip
     jsonschema.validate(report, health.schema())
+
+
+def test_a_model_endpoint_that_keeps_refusing_is_a_warning(tree, serve) -> None:
+    """Sim review r31 F6: the inference service names the lanes whose model endpoint keeps answering 4xx
+    (a wrong key, no credit, a wrong model name) on its readiness answer; health warns, never fails."""
+    ports = {name: free_port() for name in ("api", "inference", "booth", "admin")}
+    path = tree(
+        scheme="http",
+        ports={
+            '"127.0.0.1:8000"': f'"127.0.0.1:{ports["api"]}"',
+            '"127.0.0.1:8001"': f'"127.0.0.1:{ports["inference"]}"',
+            "booth_port = 8443": f"booth_port = {ports['booth']}",
+            "admin_port = 8444": f"admin_port = {ports['admin']}",
+        },
+    )
+    cfg = config.load(path)
+    keys.init(cfg)
+    refusing = {"/readyz": (200, {}, b'{"status":"ready","model_client_errors":["extraction"]}')}
+    for name, port in ports.items():
+        serve(refusing if name == "inference" else READY, port)
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    check = by_name(report)["model.client_errors"]
+    assert (check["status"], check["code"], check["required"]) == ("warn", "repeated_4xx", False)
+    assert check["detail"]["lanes"] == "extraction"
+    assert health.exit_code(report) == 0
+
+
+def test_no_refusals_and_an_older_service_are_not_warnings(pod) -> None:
+    report = health.collect(pod(), database=False)
+    assert by_name(report)["model.client_errors"]["status"] == "skipped"  # READY names no lanes

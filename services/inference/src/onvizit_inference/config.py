@@ -149,6 +149,20 @@ class Settings:
     # how long it stays open.
     llm_breaker_failures: int = 0
     llm_breaker_open_s: int = 15
+    # Sim review r31 F6: 4xx answers of the model endpoint per lane; this many within the window puts the
+    # lane in the warning state (``onvizitctl health``, the panel) with one ERROR line per window.
+    llm_client_error_alert_after: int = 5
+    llm_client_error_window_s: int = 300
+    # Sim review r31 F2: output token budgets (``model.max_output.extraction`` / ``.summary``). A reply's
+    # extraction answer is a handful of facts (median 15 tokens on the pod's model); a runaway answer of
+    # 1,100–1,500 tokens took 20–70 s and caused every extraction timeout of the round.
+    llm_max_tokens_extraction: int = 256
+    llm_max_tokens_summary: int = 1500
+    # Sim review r31 F3: whether the doctor's note asks the model (``model.note.model_text``): ``on``,
+    # ``off`` (the signed template text, no model wait) or ``auto`` (the model while it keeps sentences:
+    # after NOTE_AUTO_SEEN notes on this process with under half of their model sentences kept, the next
+    # NOTE_AUTO_PAUSE notes are template only, then the model is tried again).
+    note_model_text: str = "on"
     # One usage row per model call to services/api (job, outcome, times, tokens; never text).
     llm_usage_rows: bool = False
     # ICD suggestion lane (lanes/icd.py). Defaults of the live settings icd.* that the caller sends
@@ -325,6 +339,7 @@ LLM_PROVIDERS = ("openai_compatible", "openai_responses")
 #: ``model.json_mode`` (llm.JSON_MODES; kept here so the settings need no import of the client).
 JSON_MODES = ("json_schema", "json_object", "off")
 DEPLOYMENTS = ("cloud", "onprem")
+NOTE_MODEL_TEXT = ("on", "off", "auto")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
 # ElevenLabs limits: seed is 0..4294967295; voice_settings.speed is honoured in 0.7..1.2.
@@ -381,6 +396,11 @@ def load_settings() -> Settings:
         ),
         llm_breaker_failures=int(_env_bounded("ONVIZIT_LLM_BREAKER_FAILURES", 5 if onprem else 0, 0, 50)),
         llm_breaker_open_s=int(_env_bounded("ONVIZIT_LLM_BREAKER_OPEN_S", 15, 1, 300)),
+        llm_client_error_alert_after=int(_env_bounded("ONVIZIT_LLM_CLIENT_ERROR_ALERT_AFTER", 5, 1, 1000)),
+        llm_client_error_window_s=int(_env_bounded("ONVIZIT_LLM_CLIENT_ERROR_WINDOW_S", 300, 10, 86400)),
+        llm_max_tokens_extraction=int(_env_bounded("ONVIZIT_LLM_MAX_TOKENS_EXTRACTION", 256, 64, 4096)),
+        llm_max_tokens_summary=int(_env_bounded("ONVIZIT_LLM_MAX_TOKENS_SUMMARY", 1500, 64, 4096)),
+        note_model_text=_env_choice("ONVIZIT_NOTE_MODEL_TEXT", "auto" if onprem else "on", NOTE_MODEL_TEXT),
         llm_usage_rows=_env_bool("ONVIZIT_LLM_USAGE_ROWS", onprem),
         ranker_enabled=_env_bool("ONVIZIT_RANKER_ENABLED", not onprem),
         icd_tables_dir=_env("ONVIZIT_ICD_TABLES_DIR"),

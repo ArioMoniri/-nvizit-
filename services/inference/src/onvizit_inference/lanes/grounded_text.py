@@ -129,8 +129,22 @@ def without_text_limits(schema: Any) -> Any:
     return out
 
 
-def model_input(req: TextRequest) -> dict[str, Any]:
-    """The user payload: every confirmed fact as data, the template-only ones marked ``sabit``."""
+def model_input(req: TextRequest, *, wordable_only: bool = False) -> dict[str, Any]:
+    """The user payload: every confirmed fact as data, the template-only ones marked ``sabit``. With
+    ``wordable_only`` (the note, sim review r31 F3) only the facts a model sentence may state are sent, so
+    it never writes a sentence the guards replace by its template (``template_only``)."""
+    if wordable_only:
+        return {
+            "bilgiler": [
+                {
+                    "id": f.id,
+                    "baslik": f.label_tr,
+                    "deger": scrub(f.value_tr, req.identifiers).text,
+                    "durum": _STATE[f.polarity],
+                }
+                for f in wordable(req)
+            ]
+        }
     return {
         "bilgiler": [
             {
@@ -145,6 +159,11 @@ def model_input(req: TextRequest) -> dict[str, Any]:
     }
 
 
+def wordable(req: TextRequest) -> list[GroundFact]:
+    """The confirmed facts a model sentence may state (no template-only class)."""
+    return [f for f in req.facts if template_only_reason(f) is None]
+
+
 async def draft(
     deps: LaneDeps,
     req: TextRequest,
@@ -153,9 +172,15 @@ async def draft(
     prompt: Prompt,
     schema: dict[str, Any],
     max_tokens: int = 1500,
+    wordable_only: bool = False,
+    use_model: bool = True,
+    check_schema: dict[str, Any] | None = None,
 ) -> Draft:
-    """One model call for the sentences; never raises for a model failure."""
-    if req.force_template:
+    """One model call for the sentences; never raises for a model failure. ``use_model`` False: the
+    template text without a model call (``model.note.model_text``), outcome ``forced``. ``check_schema``:
+    what our side checks, when wider than what is sent (a citation the wire schema leaves out is the
+    guards' to replace, sentence by sentence, not a reason to void the answer)."""
+    if req.force_template or not use_model:
         return Draft(None, "forced")
     if not any(template_only_reason(f) is None for f in req.facts):
         return Draft(None, "short_circuit")  # nothing a model may word
@@ -174,12 +199,12 @@ async def draft(
             ModelRequest(
                 job=job,
                 instructions=prompt.text,
-                input=json.dumps(model_input(req), ensure_ascii=False),
+                input=json.dumps(model_input(req, wordable_only=wordable_only), ensure_ascii=False),
                 schema=schema,
                 # Each sentence's length is checked by the guards (check_sentence): a sentence that is too
                 # long is dropped there, and the others stay.
-                check_schema=without_text_limits(schema),
-                max_output_tokens=max_tokens,
+                check_schema=without_text_limits(check_schema or schema),
+                max_output_tokens=deps.llm.max_tokens(REGISTRY_LANE, max_tokens),
                 priority="background",
             ),
         )

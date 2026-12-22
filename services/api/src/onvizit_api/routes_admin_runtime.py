@@ -135,7 +135,13 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
         empty = admin_runtime.EndpointTelemetry().report(admin_runtime.INFERENCE_ENDPOINTS)
         rows += [{"service": "inference"} | s for s in empty]
     _no_store(response)
-    return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+    # Sim review r31 F6: the model endpoint's 4xx answers per lane (counts and closed codes only).
+    model = remote.get("model") if remote else None
+    return {
+        "inference_reachable": isinstance(reported, list),
+        "endpoints": rows,
+        "model": model if isinstance(model, dict) else {"client_errors": {}, "warnings": []},
+    }
 
 
 @router.get("/telemetry/certificates")

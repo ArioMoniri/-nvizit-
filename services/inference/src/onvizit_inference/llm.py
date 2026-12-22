@@ -18,8 +18,9 @@ object (the first complete object is taken), and a choice is read from ``{"answe
 fenced word, any letter case.
 
 Retries only on connection failures and 502/503 (the request did not reach a model), never on timeouts.
-Every call is logged once (``model_call``): lane, mode, HTTP status, error class, latency and attempts,
-never prompt or answer text.
+Every call is logged once (``model_call``): lane, mode, HTTP status, error class, latency, attempts, the
+output tokens the server counted (``completion_tokens``) and why it stopped (``finish_reason``: ``length``
+means the answer was cut at ``max_tokens``), never prompt or answer text.
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ log = logging.getLogger("onvizit.inference.model")
 
 #: ``model.json_mode`` values, strongest first: the order an endpoint is stepped down in after a 400.
 JSON_MODES = ("json_schema", "json_object", "off")
+#: ``finish_reason`` values kept (a closed set: anything else is not logged).
+FINISH_REASONS = frozenset({"stop", "length", "content_filter", "tool_calls"})
 #: Output tokens a wrapped closed choice is given at least (``{"answer": ...}`` plus the choice itself).
 CHOICE_MIN_TOKENS = 32
 
@@ -54,6 +57,8 @@ class LlmResult:
     model: str
     # Output tokens as the server counted them (vLLM ``usage.completion_tokens``), when reported.
     completion_tokens: int | None = None
+    #: Why the server stopped (``stop``; ``length`` = cut at ``max_tokens``), when reported.
+    finish_reason: str | None = None
 
 
 def _name(job: str) -> str:
@@ -193,7 +198,7 @@ class LlmClient:
         except LlmError as exc:
             self._log(job, mode, status, exc.code, started, calls)
             raise
-        self._log(job, mode, status, None, started, calls)
+        self._log(job, mode, status, None, started, calls, result.completion_tokens, result.finish_reason)
         return result
 
     @staticmethod
@@ -207,12 +212,16 @@ class LlmClient:
             tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
             text = str(choice["message"]["content"] or "")
             model = str(data.get("model", lane.config.model))
+            finish = choice.get("finish_reason")
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise LlmError("bad_response") from exc
         text = strip_reasoning(text)
         choices = structured.get("choice") if structured else None
-        if structured and isinstance(structured.get("json"), dict):
-            obj = first_object(text)  # a ```json fence or prose around the object
+        cut = finish == "length"
+        if structured and isinstance(structured.get("json"), dict) and not cut:
+            # A ```json fence or prose around the object. Not for an answer cut at max_tokens: its first
+            # complete object is a fragment (one fact of the list); the lane reads the cut text itself.
+            obj = first_object(text)
             if obj is not None:
                 text = json.dumps(obj, ensure_ascii=False)
         elif isinstance(choices, list):
@@ -221,10 +230,20 @@ class LlmClient:
             text=text,
             model=model,
             completion_tokens=tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else None,
+            finish_reason=finish if finish in FINISH_REASONS else None,
         )
 
     @staticmethod
-    def _log(job: str, mode: str, status: int | None, error: str | None, started: float, calls: int) -> None:
+    def _log(
+        job: str,
+        mode: str,
+        status: int | None,
+        error: str | None,
+        started: float,
+        calls: int,
+        completion_tokens: int | None = None,
+        finish_reason: str | None = None,
+    ) -> None:
         extra = {
             "lane": job,
             "json_mode": mode,
@@ -232,6 +251,8 @@ class LlmClient:
             "error": error,
             "latency_ms": int((time.perf_counter() - started) * 1000),
             "attempts": calls,
+            "completion_tokens": completion_tokens,
+            "finish_reason": finish_reason,
         }
         if error is None:
             log.info("model_call", extra=extra)

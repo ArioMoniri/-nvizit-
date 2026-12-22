@@ -475,8 +475,8 @@ Every call is `POST <model.base_url>/v1/chat/completions` with OpenAI fields onl
 |---|---|---|---|
 | ranker | 24 (v1) / reasoned plan | `{"answer": <one eligible id>}` or the plan schema | its own deadline (0.8 s; static order after) |
 | planner | 256 | `{"add_items": [ids]}`, ids an enum of unplanned items | `model.timeout_ms.planner` (20000) |
-| extraction, interpret, list_name | 1500 (extraction) | facts with `item_id` enums and quotes | `model.timeout_ms.extraction` (25000) |
-| note, story, summary | 1500 | sentences that cite fact ids | `model.timeout_ms.summary` (45000) |
+| extraction, interpret, list_name | `model.max_output.extraction` (256 for a reply's words, four times it for the opening story, at most 1500) | facts with `item_id` enums and quotes, at most one per item shown (a reply: 6) | `model.timeout_ms.extraction` (25000) |
+| note, story, summary | `model.max_output.summary` (1500) | sentences that cite fact ids | `model.timeout_ms.summary` (45000) |
 | judge | 8 | `{"answer": "evet" \| "hayir"}` | `model.timeout_ms.summary` |
 
 How the schema is asked for is `model.json_mode`: `json_schema` (default; `response_format` `json_schema`,
@@ -489,10 +489,27 @@ server answers 400 to a `response_format`, that lane steps down one mode by itse
 for the note and the story: the draft and the judge), so the lane's own answer, or its fallback, arrives
 first.
 
+An extraction answer cut at its budget (`finish_reason=length` on its `model_call` line, with a
+`model_answer_truncated` line) keeps the complete facts written before the cut; with none it is asked once
+more for at most three short ones (`onvizit_inference_extraction_truncated_total{action}`). An answer waits for
+the model's reading of its words only when they name a red flag of the department: a reply the rules read in
+full ("hayır", "evet", "bilmiyorum", a number, an option's words) makes no extraction call, and any other free
+text is read after the answer is stored (`ONVIZIT_REPLY_EXTRACTION`, `auto` by default; `always` makes every
+typed reply wait). Whether the doctor's note asks the model is `model.note.model_text`: `auto` (default) stops
+asking after three notes in a row kept under half of their model sentences (the next 20 notes are the template
+text), `off` never asks, `on` always does.
+
+A model endpoint that keeps answering 4xx (a wrong key, no credit, a wrong model name, a quota) is counted per
+lane: after 5 within 5 minutes (`ONVIZIT_LLM_CLIENT_ERROR_ALERT_AFTER`, `ONVIZIT_LLM_CLIENT_ERROR_WINDOW_S`) one
+ERROR line `model_client_errors_repeated lane=... error=http_402 count=5 window_s=300` is written per window,
+`onvizitctl health` warns (`model.client_errors repeated_4xx lanes=extraction`) and the admin panel's
+Bağlantılar page says which lane. A 401, 402, 403, 404 or 429 counts against the breaker like a 5xx; a 400 the
+JSON-mode step-down handles does not. The booth goes on with the rules meanwhile.
+
 Every model call is one line in `var/log/inference.log`, with no prompt or answer text:
 
 ```
-... INFO onvizit.inference.model model_call lane=planner json_mode=json_schema http_status=200 latency_ms=6120 attempts=1
+... INFO onvizit.inference.model model_call lane=planner json_mode=json_schema http_status=200 latency_ms=6120 attempts=1 completion_tokens=41 finish_reason=stop
 ... WARNING onvizit.inference.model model_call lane=extraction json_mode=json_schema http_status=400 error=http_400 latency_ms=95 attempts=3
 ... WARNING onvizit.inference.model model_schema_invalid lane=note pointer=/sentences/2/fact_ids/0 keyword=enum
 ... WARNING onvizit.inference.text text_sentences_rejected lane=story outcome=rejected codes=term_not_in_facts:2,too_long:1 kept=0 total=3

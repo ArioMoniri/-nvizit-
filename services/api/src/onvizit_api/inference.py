@@ -304,9 +304,11 @@ class InferenceClient:
         catalogue: list[dict[str, Any]],
         identifiers: list[str],
         language: str = "tr",
+        origin: str = "narrative",
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
-        never part of the MEDLOG input hash or any log line."""
+        never part of the MEDLOG input hash or any log line. ``origin`` ``reply``: the words of one answer
+        (the lane asks for a few facts at most, sim review r31 F2)."""
         body = {
             "session_id": str(session_id),
             "text": text,
@@ -316,6 +318,8 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "language": language,
         }
+        if origin != "narrative":
+            body["origin"] = origin
         return await self.call(
             "extraction",
             "/internal/extract",
