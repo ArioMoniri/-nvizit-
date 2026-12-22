@@ -98,7 +98,7 @@ if [[ $bundle -eq 1 ]]; then
   version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
   rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
-  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
+  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"  # deltas too
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
@@ -123,12 +123,36 @@ for sum in ./*.sha256; do
 done
 [ "$checked" -ge 2 ] || { echo "install.sh: the kit's .sha256 files are missing" >&2; exit 11; }
 run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
-media=$(ls onvizit-media-*.tar | head -n 1)
+# The full media pack; media deltas (onvizit-media-delta-*.tar) are applied after the install.
+media=$(ls onvizit-media-*.tar | grep -v -- '-delta-' | head -n 1)
+prefix=/opt/onvizit
+prev=""
+for arg in "$@"; do
+  case "$arg" in --prefix=*) prefix=${arg#--prefix=} ;; esac
+  [ "$prev" = "--prefix" ] && prefix=$arg
+  prev=$arg
+done
 if [ "${1:-}" = "--upgrade" ]; then
   shift
-  exec sh "./$run" --upgrade --media "./$media" "$@"
+  sh "./$run" --upgrade --media "./$media" "$@"
+else
+  sh "./$run" --local-db --media "./$media" "$@"
 fi
-exec sh "./$run" --local-db --media "./$media" "$@"
+# Each delta adds the clips of a newer clip manifest to the pack, in the order they chain (from -> to); one
+# already applied, or for another pack, changes nothing.
+pending=$(ls onvizit-media-delta-*.tar 2>/dev/null || true)
+added=0
+for _pass in 1 2 3 4 5 6 7 8; do
+  [ -n "$pending" ] || break
+  left=""
+  for delta in $pending; do
+    if "$prefix/bin/onvizitctl" media apply-delta "./$delta" 2>/dev/null; then added=1; else left="$left $delta"; fi
+  done
+  [ "$left" = "$pending" ] && break
+  pending=$left
+done
+[ -z "$pending" ] || echo "install.sh: not applied (for another media pack):$pending" >&2
+[ "$added" -eq 0 ] || "$prefix/bin/onvizitctl" restart
 KIT
   chmod +x "$tmp/$kit/install.sh"
   find "$tmp/$kit" -name '._*' -exec rm -f {} +
