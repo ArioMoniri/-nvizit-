@@ -185,6 +185,8 @@ class MediaBackend(Protocol):
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None: ...
 
+    async def store(self, kind: str, clip_sha256: str, **fields: Any) -> Rendered: ...
+
 
 def parse_rendered(body: Any) -> Rendered:
     """The speech service's answer to a render as a closed result. Anything unexpected is a failure."""
@@ -255,6 +257,11 @@ class InferenceMedia:
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         return await self.inference.media_file(kind, clip_sha256)
+
+    async def store(self, kind: str, clip_sha256: str, **fields: Any) -> Rendered:
+        """A clip or video from an offline clip kit, stored where a render here would put it."""
+        body = await self.inference.media_import({"kind": kind, "clip_sha256": clip_sha256, **fields})
+        return Rendered.failed("unreachable") if body is None else parse_rendered(body)
 
     async def balances(self) -> dict[str, Any]:
         """What the providers say is left (owner decision 106): the voice provider's characters this
