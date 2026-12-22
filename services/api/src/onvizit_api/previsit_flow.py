@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import previsit
+from onvizit_protocols import localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.summary import told_from_pending
@@ -57,6 +57,7 @@ from onvizit_api import (
     followups,
     forms_admin,
     languages,
+    localise_booth,
     previsit_output,
     previsit_store,
     research_timing,
@@ -77,7 +78,14 @@ from onvizit_api.metrics import (
     PREVISIT_TEXTS,
     PREVISIT_WRITES,
 )
-from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_template, note_and_story
+from onvizit_api.model_text import (
+    KINDS,
+    MAX_COMPLAINT,
+    VaultTextStore,
+    for_record,
+    local_template,
+    note_and_story,
+)
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
@@ -251,7 +259,7 @@ class PrevisitFlow:
         appointment_id = str(choice["appointment_id"])
         department = doc.get("department") or {}
         requested = str(department.get("code") or department.get("name") or "")
-        pack_code = await self._resolve(db, department)
+        pack_code, routed_code = await self._resolve(db, department)
         if pack_code is None:
             raise _refused("department_unavailable", "Bu bölüm için ön görüşme yapılamıyor.", 422)
 
@@ -295,6 +303,8 @@ class PrevisitFlow:
             "language": language,
             "department_booked": pack_code,
             "requested_department": requested,
+            # The service code whose route matched (by id or code): it selects the department's form.
+            **({"service_code": routed_code} if routed_code and routed_code != requested else {}),
             "kiosk": kiosk,
             "has_context": binding.has_context,
             **previsit_store.start_event_payload(binding),
@@ -327,22 +337,24 @@ class PrevisitFlow:
         state = await svc.render_state(db, loaded, projection.progress_fraction)
         return session_id, projection.resume_until, state, False
 
-    async def _resolve(self, db: AsyncSession, department: Mapping[str, Any]) -> str | None:
+    async def _resolve(
+        self, db: AsyncSession, department: Mapping[str, Any]
+    ) -> tuple[str | None, str | None]:
         """The pack of the appointment's department (:mod:`onvizit_api.department_routes`): the panel's
-        route of its service code, an admin alias, or the pack whose code or name it is in another
-        spelling; else the general pack, and the code is counted as unmapped for the panel and health."""
+        route of its numeric id or its service code, an admin alias, or the pack whose code or name it
+        is in another spelling; else the general pack, and the code is counted as unmapped for the panel
+        and health. With it, the service code of the route that matched (None: no route)."""
         if getattr(self.s.registry, "resolve", None) is None:
-            return None
+            return None, None
         packs = {str(d["code"]): str(d["name_tr"]) for d in _departments(self.s.registry)}
-        code, name = department.get("code"), department.get("name")
-        found = await department_routes.resolve(
-            db, code if isinstance(code, str) else None, name if isinstance(name, str) else None, packs
+        code, name, ident = (
+            value if isinstance(value, str) else None
+            for value in (department.get("code"), department.get("name"), department.get("id"))
         )
-        if not found.matched and found.pack is not None and (code or name):
-            await department_routes.record_miss(
-                db, code if isinstance(code, str) else None, name if isinstance(name, str) else None
-            )
-        return found.pack
+        found = await department_routes.resolve(db, code, name, packs, service_id=ident)
+        if not found.matched and found.pack is not None and (code or name or ident):
+            await department_routes.record_miss(db, code or ident, name)
+        return found.pack, found.service_code
 
     async def _holder(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, kiosk: str
@@ -593,7 +605,8 @@ class PrevisitFlow:
         department = department_code(state)
         assert department is not None
         pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
-        service_code = str(loaded.events[0].payload.get("requested_department") or "")
+        start = loaded.events[0].payload
+        service_code = str(start.get("service_code") or start.get("requested_department") or "")
         try:
             choice = await self.forms.choose(db, service_code, department)
         except (FieldMapError, OSError) as exc:
@@ -628,6 +641,11 @@ class PrevisitFlow:
             identifiers,
             judge_votes=int(values.get("guard.judge_votes") or 0),
         )
+        lines, suffix = await localise_booth.note_additions(svc, db, loaded)
+        if lines or suffix:
+            # RB-58/RB-60 (settings localisation.*, signed drafts only): the place of the pain, and the
+            # answers to the questions it opened, in Öykü and Yakınma.
+            texts = {**texts, "note": localisation.apply_to_note(texts["note"], lines, suffix, MAX_COMPLAINT)}
         return _Materials(
             row,
             pack,

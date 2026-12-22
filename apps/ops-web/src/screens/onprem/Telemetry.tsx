@@ -108,7 +108,7 @@ export function TelemetryScreen() {
               </label>
             </div>
             <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary">
+              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
                 {t("traces.filter.apply")}
               </button>
               <a className="onp-link" href="/katilim/">

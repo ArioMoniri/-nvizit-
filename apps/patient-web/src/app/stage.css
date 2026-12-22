@@ -2299,6 +2299,247 @@ html:has(.stg) {
   gap: 0.6rem;
 }
 
+/* RB-59: the body map in the tray. Line art on an accurate outline: broken-line (SVG stroke-dasharray) region boundaries inside it, a solid
+   accent fill for the chosen regions, white space, a segmented "Ön | Arka" pill under the figure. Hit areas are
+   invisible and over 48 px at the smallest drawn width (--min). Motion: transform and opacity only. */
+.sg-bm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  gap: 0.5rem;
+  max-height: min(36vh, 32rem);
+  overflow-y: auto;
+  scrollbar-width: none;
+  justify-items: center;
+  padding: 0 0 0.25rem;
+}
+/* The way back and the Ön | Arka pill stay in sight while the figure scrolls under them. */
+.sg-bm-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding-block: 0.25rem;
+  background: linear-gradient(#fff 80%, rgba(255, 255, 255, 0));
+}
+.sg-bm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  justify-content: center;
+  width: 100%;
+}
+.sg-bm-tab {
+  min-height: 3rem;
+  min-width: 3rem;
+  padding-inline: 1rem;
+}
+.sg-bm-back {
+  transform: scaleX(-1);
+}
+.sg-bm-bar:dir(rtl) .sg-bm-back {
+  transform: none;
+}
+.sg-bm-sides {
+  display: flex;
+  justify-content: space-between;
+  width: min(100%, 22.5rem);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgba(29, 29, 31, 0.5);
+}
+.sg-bm-stage {
+  width: min(100%, 22.5rem);
+  min-width: min(100%, var(--min, 300px));
+  perspective: 900px;
+}
+.sg-bm-fig {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease-out;
+  will-change: transform, opacity;
+}
+/* The camera: zooming in leaves by growing from the tapped point and the detail arrives from smaller; zooming
+   out the reverse; turning the figure is a short flip. */
+.sg-bm-stage[data-motion="in"][data-phase="leaving"] .sg-bm-fig {
+  transform: scale(1.9);
+  opacity: 0;
+}
+.sg-bm-stage[data-motion="in"][data-phase="entering"] .sg-bm-fig {
+  animation: sg-bm-arrive-in 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sg-bm-stage[data-motion="out"][data-phase="leaving"] .sg-bm-fig {
+  transform: scale(0.6);
+  opacity: 0;
+}
+.sg-bm-stage[data-motion="out"][data-phase="entering"] .sg-bm-fig {
+  animation: sg-bm-arrive-out 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sg-bm-stage[data-motion="turn"][data-phase="leaving"] .sg-bm-fig {
+  transform: rotateY(88deg);
+  opacity: 0.2;
+  transition-duration: 0.16s;
+}
+.sg-bm-stage[data-motion="turn"][data-phase="entering"] .sg-bm-fig {
+  animation: sg-bm-arrive-turn 0.16s ease-out;
+}
+@keyframes sg-bm-arrive-in {
+  from {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+}
+@keyframes sg-bm-arrive-out {
+  from {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+@keyframes sg-bm-arrive-turn {
+  from {
+    transform: rotateY(-88deg);
+    opacity: 0.2;
+  }
+}
+.sg-bm-line path {
+  fill: #fff;
+  stroke: var(--sg-accent);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+}
+.sg-bm-area {
+  fill: var(--sg-accent);
+  fill-opacity: 0;
+  stroke: var(--sg-accent);
+  stroke-opacity: 0.7;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  transition: fill-opacity 0.15s ease-out, stroke-opacity 0.15s ease-out;
+}
+.sg-bm-zoom .sg-bm-area {
+  stroke-opacity: 0;
+}
+.sg-bm-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.sg-bm-r:hover .sg-bm-area,
+.sg-bm-zoom:hover .sg-bm-area {
+  fill-opacity: 0.08;
+}
+.sg-bm-r:focus,
+.sg-bm-zoom:focus {
+  outline: none;
+}
+.sg-bm-r:focus-visible .sg-bm-area,
+.sg-bm-zoom:focus-visible .sg-bm-area {
+  fill-opacity: 0.14;
+  stroke-opacity: 1;
+}
+.sg-bm-r.is-on .sg-bm-area {
+  fill-opacity: 0.9;
+  stroke-opacity: 0;
+}
+.sg-bm-lens {
+  fill: #fff;
+  stroke: var(--sg-accent);
+  stroke-width: 1.75;
+  pointer-events: none;
+}
+.sg-bm-plus {
+  stroke: var(--sg-accent);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+/* The segmented pill: the chosen segment dark, its thumb sliding under the words. */
+.sg-bm-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 16rem);
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: #efeff1;
+}
+.sg-bm .sg-bm-seg > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  min-height: 3rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: var(--ink);
+  transition: color 0.2s ease;
+}
+.sg-bm .sg-bm-seg > button[aria-pressed="true"] {
+  color: #fff;
+}
+.sg-bm-thumb {
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0.25rem;
+  width: calc(50% - 0.25rem);
+  border-radius: 999px;
+  background: #1d1d1f;
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sg-bm-seg[data-on="back"] .sg-bm-thumb {
+  transform: translateX(100%);
+}
+.sg-bm-seg[data-on="back"]:dir(rtl) .sg-bm-thumb {
+  transform: translateX(-100%);
+}
+.sg-bm-loose {
+  width: 100%;
+}
+.sg-bm-whole[aria-checked="true"],
+.sg-bm-whole[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 0.14rem var(--sg-accent);
+  color: var(--sg-accent);
+}
+.sg-bm-said {
+  margin: 0;
+  min-height: 1.4em;
+  font-weight: 650;
+  text-align: center;
+  color: var(--sg-accent);
+  animation: sg-bm-said 0.32s ease-out;
+}
+@keyframes sg-bm-said {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-bm-fig,
+  .sg-bm-area,
+  .sg-bm-thumb,
+  .sg-bm .sg-bm-seg > button {
+    transition: none;
+  }
+  .sg-bm-stage .sg-bm-fig,
+  .sg-bm-stage[data-phase] .sg-bm-fig {
+    transform: none;
+    animation: none;
+  }
+  .sg-bm-said {
+    animation: none;
+  }
+}
+
 /* RB-57: "report a problem" with the line just spoken. The control is one more round button of the top band;
    the sheet lists the four kinds as large rows; the thank-you is a quiet line that fades by itself. */
 .sg-flag > button svg {

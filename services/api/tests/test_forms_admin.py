@@ -228,6 +228,37 @@ async def test_an_interview_writes_the_row_as_the_departments_form_takes_it(pod_
     assert not [m for m in SOURCE_MARKERS if m in row["content_json"] + html]
 
 
+async def test_a_department_of_the_service_list_writes_with_the_form_linked_to_it(pod_factory) -> None:
+    """The appointment service's department list links service B9 to the form of service 35 (by its
+    medical service id): a B9 appointment is written with form-35-1."""
+    from onvizit_api import department_services as ds
+
+    gen = IdentityGenerator(seed=1913)
+    one = SyntheticCase(
+        scenario="single",
+        person=person(gen, age=52, sex="M"),
+        appointments=(appointment(gen, "B9", "Örnek Bölüm"),),
+    )
+    pod = pod_factory(one, inference=PodInference(texts="lane"))
+    flow = pod.services.previsit
+    packs = {"kardiyoloji": "Kardiyoloji", "dahiliye": "Dahiliye (İç Hastalıkları)", "genel": "Genel"}
+    listing = b"SERVISKODU,ID,SERVISADI,AKTIF,pack\nB9,911,\xc3\x96rnek B\xc3\xb6l\xc3\xbcm,1,dahiliye\n"
+    async with pod.services.sessionmaker() as db, db.begin():
+        await forms_admin.import_export(
+            db, OPERATOR, EXPORT, base=flow.maps().general, packs=packs, fallback="genel", activate_all=True
+        )
+        planned = await ds.plan(db, ds.read(listing, ds.parse_columns(""), "pack"), packs, listing)
+        assert [(x.form, x.form_by) for x in planned.lines] == [("35", "id")]
+        await ds.apply(db, planned, actor_sub="installer", actor_realm="local-cli")
+
+    _sid, state = await pod.interview(one.person.tc)
+    assert state["screen"] == "story"
+    await pod.settle()
+    row = await pod.row(one.person.tc)
+    assert row["department_code"] == "dahiliye"
+    assert json.loads(row["content_json"])["form_map_version"] == "form-35-1"
+
+
 @pytest.mark.parametrize("where", ["cloud", "on_prem"])
 async def test_activating_a_form_plans_the_missing_clips_without_spending(
     pod_factory, raw_dsn, where

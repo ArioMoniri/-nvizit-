@@ -77,14 +77,14 @@ function BatchDownload({ selected }: { selected: string[] }) {
         {t("research.download.title")}
       </h2>
       <p className="onp-audit">{t("research.download.note")}</p>
-      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy || selected.length === 0} onClick={() => void save({ research_ids: selected })}>
+      <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={busy || selected.length === 0} onClick={() => void save({ research_ids: selected })}>
         {t("research.download.selected", { n: selected.length })}
       </button>
       <label htmlFor={`${ids}-from`}>{t("research.download.from")}</label>
       <input id={`${ids}-from`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
       <label htmlFor={`${ids}-to`}>{t("research.download.to")}</label>
       <input id={`${ids}-to`} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy || !from || !to} onClick={() => void save({ from, to })}>
+      <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={busy || !from || !to} onClick={() => void save({ from, to })}>
         {t("research.download.range")}
       </button>
       {error ? <InlineError title={t("research.download.title")} reason={error} /> : null}
@@ -225,7 +225,7 @@ function Player({ researchId, n }: { researchId: string; n: number }) {
   if (url) return <audio controls autoPlay src={url} aria-label={t("research.chunk", { n })} />;
   return (
     <>
-      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" onClick={() => void play()}>
+      <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" onClick={() => void play()}>
         {t("research.play")}
       </button>
       {error ? <InlineError title={t("research.play")} reason={error} /> : null}
