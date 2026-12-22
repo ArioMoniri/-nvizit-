@@ -34,6 +34,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "sorular", href: "/sorular/", label: "nav.questions", icon: "sorular", roles: [] },
   // Code tables (ICD): every signed-in admin may read them; only `platform_operator` changes them (the API decides).
   { id: "icd", href: "/icd/", label: "nav.icd", icon: "icd", roles: [] },
+  // Department forms and routing (owner decisions 88-91): which question pack each department of the
+  // appointment service gets. Every signed-in admin may read it; only `platform_operator` changes it.
+  { id: "formlar", href: "/formlar/", label: "nav.forms", icon: "formlar", roles: [] },
   // Connections (RB-38): endpoint telemetry, access links, prompt versions. Every signed-in admin may
   // read them; only `platform_operator` changes prompts (the API decides).
   { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "izleme", roles: [] },

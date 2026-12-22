@@ -2,14 +2,17 @@
 # Önvizit installer: moves the whole product onto one Linux x86-64 machine, with the operator's
 # PostgreSQL or the one the bundle carries (--local-db).
 #
-#   sudo ./install.sh                          install, asking for what it needs (database, first admin)
-#   sudo ./install.sh --local-db -y            install with the bundled PostgreSQL, no questions
-#   sudo ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
-#   sudo ./install.sh --rollback               switch back to the previous version
-#   sudo ./install.sh --media FILE             add or refresh the voices and videos (a media pack); also with --upgrade
-#   sudo ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
-#   sudo ./install.sh --uninstall --purge-data      also delete the bundled database's data
-#   sudo ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings, backups and data
+#   ./install.sh                          install, asking for what it needs (database, first admin)
+#   ./install.sh --local-db -y            install with the bundled PostgreSQL, no questions
+#   ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
+#   ./install.sh --rollback               switch back to the previous version
+#   ./install.sh --media FILE             add or refresh the voices and videos (a media pack); also with --upgrade
+#   ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
+#   ./install.sh --uninstall --purge-data      also delete the bundled database's data
+#   ./install.sh --uninstall --purge --purge   also delete keys, secrets, recordings, backups and data
+#
+# Run it as root: logged in as root (a container with no sudo) as it is, otherwise with sudo in front.
+# Nothing in it calls sudo.
 #
 # Run it again with the same bundle and nothing changes. Speech, appointment, model and voice/video
 # provider addresses and keys are not asked here: they are entered later in the admin panel.
@@ -21,6 +24,7 @@ BUNDLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly BUNDLE_DIR
 readonly MIN_RAM_MB=2048 GOOD_RAM_MB=8192
 readonly EXIT_FAIL=1 EXIT_USAGE=2 EXIT_PREFLIGHT=10 EXIT_BUNDLE=11 EXIT_DATABASE=12 EXIT_HEALTH=13
+readonly PROFILE_HOOK=onvizit-boot.sh
 
 MODE=install
 PREFIX=""
@@ -49,6 +53,11 @@ PURGE_DATA=0
 LOCAL_DB=0
 LOCAL_DB_STARTED=""
 BOOT_HOOK=auto
+BOOT_HOOK_ASKED=""
+PROFILE_DIR=""
+PUBLIC_BOOTH_URL=""
+PUBLIC_ADMIN_URL=""
+CRON_RUNNING=""
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
 MEDIA_PACK=""
@@ -73,9 +82,13 @@ Where and as whom:
   --systemd-dir DIR         where unit files go (default /etc/systemd/system)
   --bin-dir DIR             where the `onvizitctl` command is linked (root: /usr/local/bin)
   --python PATH             Python 3.12 to use when the bundle carries no runtime
-  --boot-hook cron|none     without systemd: start the pod when the machine (container) starts, through an
-                            `@reboot PREFIX/bin/onvizitctl boot` line in the crontab of the account running
-                            install.sh (default: cron when there is no systemd and crontab exists)
+  --boot-hook cron|profile|none
+                            without systemd: how the pod starts when the machine (container) starts.
+                            cron: an `@reboot PREFIX/bin/onvizitctl boot` line in the crontab of the account
+                            running install.sh (default when there is no systemd and a cron daemon runs);
+                            profile: /etc/profile.d/onvizit-boot.sh, which runs `boot` at the first root
+                            login after a start (for a container where only sshd runs); none: nothing
+  --profile-dir DIR         where --boot-hook profile writes onvizit-boot.sh (default /etc/profile.d)
 
 Database (the operator's PostgreSQL, or the one in the bundle):
   --local-db                                   the bundled PostgreSQL 16: created under PREFIX/var/pgdata,
@@ -92,6 +105,10 @@ Database (the operator's PostgreSQL, or the one in the bundle):
 Access (the installer picks free ports and prints the links):
   --scheme https|http       default https with a certificate made here
   --public-host ADDRESS     the address shown in the links (default: every interface address)
+  --public-booth-url URL    the booth's address as seen from outside, as https://<address>:<port>, when the
+                            platform maps the booth port to another address or port (a container); shown
+                            in the links and kept in etc/onvizit.toml; the panel still listens inside
+  --public-admin-url URL    the same for the admin panel
   --booth-port N, --admin-port N   force these ports
   --tls-cert FILE --tls-key FILE   use the hospital's certificate instead of a generated one
 
@@ -161,7 +178,10 @@ parse_args() {
       --purge) PURGE=$((PURGE + 1)) ;;
       --purge-data) PURGE_DATA=1 ;;
       --local-db) LOCAL_DB=1 ;;
-      --boot-hook) need_value "$@"; BOOT_HOOK="$2"; shift ;;
+      --boot-hook) need_value "$@"; BOOT_HOOK="$2"; BOOT_HOOK_ASKED="$2"; shift ;;
+      --profile-dir) need_value "$@"; PROFILE_DIR="$2"; shift ;;
+      --public-booth-url) need_value "$@"; PUBLIC_BOOTH_URL="$2"; shift ;;
+      --public-admin-url) need_value "$@"; PUBLIC_ADMIN_URL="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
@@ -193,7 +213,12 @@ parse_args() {
   done
   case "$SERVICE_MANAGER" in auto | systemd | none) ;; *) die "$EXIT_USAGE" "--service-manager: auto, systemd or none" ;; esac
   case "$SCHEME" in "" | https | http) ;; *) die "$EXIT_USAGE" "--scheme: https or http" ;; esac
-  case "$BOOT_HOOK" in auto | cron | none) ;; *) die "$EXIT_USAGE" "--boot-hook: cron or none" ;; esac
+  case "$BOOT_HOOK" in auto | cron | profile | none) ;; *) die "$EXIT_USAGE" "--boot-hook: cron, profile or none" ;; esac
+  [[ -z "$PROFILE_DIR" || "$PROFILE_DIR" == /* ]] || die "$EXIT_USAGE" "--profile-dir must be an absolute path"
+  for url in "$PUBLIC_BOOTH_URL" "$PUBLIC_ADMIN_URL"; do
+    [[ -z "$url" || "$url" =~ ^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?$ ]] ||
+      die "$EXIT_USAGE" "a public URL looks like https://<address>:<port> (an address or host name, an optional port, no path): $url"
+  done
   if [[ $LOCAL_DB -eq 1 && -n "$DB_DSN$DB_ADMIN_DSN" ]]; then
     die "$EXIT_USAGE" "--local-db and --db-dsn/--db-admin-dsn exclude each other"
   fi
@@ -229,6 +254,21 @@ version_ge() { # version_ge A B: A >= B (dotted numbers)
 }
 
 is_root() { [[ "$(id -u)" -eq 0 ]]; }
+# A command as shown to the operator: as it is for root (a container may have no sudo), else after sudo.
+as_root_hint() { if is_root; then printf '%s' "$1"; else printf 'sudo %s' "$1"; fi; }
+
+# True when a cron daemon runs now: an @reboot line fires only if one runs when the machine starts.
+cron_daemon_running() {
+  if [[ -z "$CRON_RUNNING" ]]; then
+    CRON_RUNNING=0
+    local comm name
+    for comm in "${ONVIZIT_PROC_ROOT:-/proc}"/[0-9]*/comm; do
+      { IFS= read -r name <"$comm"; } 2>/dev/null || continue
+      case "$name" in cron | crond | cronie | fcron | dcron) CRON_RUNNING=1 && break ;; esac
+    done
+  fi
+  [[ "$CRON_RUNNING" == 1 ]]
+}
 
 readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 as_svc() { # run as the service user, with a clean environment and a fixed home inside the prefix
@@ -340,14 +380,30 @@ settle_defaults() {
   # An installed pod with the bundled database keeps it; one with the operator's keeps that.
   if [[ -f "$PREFIX/etc/onvizit.toml" ]] && grep -qx 'bundled = true' "$PREFIX/etc/onvizit.toml"; then LOCAL_DB=1; fi
   if [[ "$BOOT_HOOK" == auto && -f "$PREFIX/var/install-state" ]]; then
-    BOOT_HOOK=$(sed -n 's/^boot_hook=\(cron\|none\)$/\1/p' "$PREFIX/var/install-state" | head -n 1)
+    BOOT_HOOK=$(sed -n 's/^boot_hook=\(cron\|profile\|none\)$/\1/p' "$PREFIX/var/install-state" | head -n 1)
     BOOT_HOOK=${BOOT_HOOK:-auto}
   fi
-  if [[ "$BOOT_HOOK" == auto ]]; then
-    if [[ "$SERVICE_MANAGER" == none ]] && command -v crontab >/dev/null; then BOOT_HOOK=cron; else BOOT_HOOK=none; fi
+  if [[ -z "$PROFILE_DIR" && -f "$PREFIX/var/install-state" ]]; then
+    PROFILE_DIR=$(sed -n 's#^profile_dir=\(/.*\)$#\1#p' "$PREFIX/var/install-state" | head -n 1)
   fi
-  if [[ "$BOOT_HOOK" == cron && "$SERVICE_MANAGER" == systemd ]]; then
-    die "$EXIT_USAGE" "--boot-hook cron is for a machine without systemd; systemd starts the pod itself"
+  PROFILE_DIR=${PROFILE_DIR:-/etc/profile.d}
+  if [[ "$BOOT_HOOK" == auto ]]; then
+    # An @reboot line helps only where a cron daemon runs: without one it never fires, so none is
+    # installed and the summary says so (boot_hook_warning).
+    if [[ "$SERVICE_MANAGER" == none ]] && command -v crontab >/dev/null && cron_daemon_running; then
+      BOOT_HOOK=cron
+    else
+      BOOT_HOOK=none
+    fi
+  fi
+  if [[ "$BOOT_HOOK" != none && "$SERVICE_MANAGER" == systemd ]]; then
+    die "$EXIT_USAGE" "--boot-hook $BOOT_HOOK is for a machine without systemd; systemd starts the pod itself"
+  fi
+  if [[ "$BOOT_HOOK_ASKED" == cron ]] && ! command -v crontab >/dev/null; then
+    die "$EXIT_USAGE" "--boot-hook cron: this machine has no crontab command (--boot-hook profile is the fallback)"
+  fi
+  if [[ "$BOOT_HOOK" == profile && ! -w "$PROFILE_DIR" ]] && ! is_root; then
+    die "$EXIT_USAGE" "--boot-hook profile writes $PROFILE_DIR/onvizit-boot.sh: run as root"
   fi
   if [[ "$INTERACTIVE" == auto ]]; then
     if [[ -t 0 && -t 1 ]] && { : </dev/tty; } 2>/dev/null; then INTERACTIVE=1; else INTERACTIVE=0; fi
@@ -477,9 +533,12 @@ preflight() {
   fi
   if [[ "$BOOT_HOOK" == cron ]]; then
     note "start at boot: an @reboot line in the crontab of $(id -un) (--boot-hook none to leave it out)"
+  elif [[ "$BOOT_HOOK" == profile ]]; then
+    note "start at boot: $PROFILE_DIR/$PROFILE_HOOK runs $PREFIX/bin/onvizitctl boot at the first root login after a start"
   elif [[ "$SERVICE_MANAGER" == none ]]; then
     note "start at boot: nothing installed; have the platform run $PREFIX/bin/onvizitctl boot at start (docs/ops/install.md)"
   fi
+  boot_hook_warning
 
   if [[ $PREFLIGHT_FAIL -ne 0 ]]; then die "$EXIT_PREFLIGHT" "preflight refused the machine; nothing was changed"; fi
 }
@@ -642,14 +701,20 @@ prepare_folders() {
   mkdir -p "$PREFIX/etc" "$PREFIX/var/run" "$PREFIX/var/log" "$PREFIX/var/objects" "$PREFIX/var/backups" "$PREFIX/bin"
   chmod 0700 "$PREFIX/etc" "$PREFIX/var/objects" "$PREFIX/var/backups"
   if is_root; then chown -R "$SERVICE_USER:" "$PREFIX/etc" "$PREFIX/var"; fi
+  write_command
+}
+
+write_command() { # bin/onvizitctl: also rewritten by --upgrade, so an older pod gets the current wrapper
+  mkdir -p "$PREFIX/bin"
   cat >"$PREFIX/bin/onvizitctl.new" <<EOF
 #!/bin/sh
 # onvizitctl for this machine (written by install.sh): the current release, this bootstrap file, the
 # service account. Every onvizitctl command works through it, for example: onvizitctl health
 ctl='$PREFIX/current/venv/bin/onvizitctl'
+# Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
-    "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+    ONVIZIT_INVOKED_AS_ROOT=1 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
 exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 EOF
@@ -860,6 +925,8 @@ assign_ports() { # sets CONFIG_CHANGED=1 when a port, the scheme or the public h
   [[ -n "$ADMIN_PORT" ]] && args+=(--admin-port "$ADMIN_PORT")
   [[ -n "$SCHEME" ]] && args+=(--scheme "$SCHEME")
   [[ -n "$PUBLIC_HOST" ]] && args+=(--public-host "$PUBLIC_HOST")
+  [[ -n "$PUBLIC_BOOTH_URL" ]] && args+=(--public-booth-url "$PUBLIC_BOOTH_URL")
+  [[ -n "$PUBLIC_ADMIN_URL" ]] && args+=(--public-admin-url "$PUBLIC_ADMIN_URL")
   local before after
   before=$(sha256sum "$PREFIX/etc/onvizit.toml")
   ctl "${args[@]}" >>"$LOG" 2>"$LOG.err" || {
@@ -904,14 +971,14 @@ first_admin() {
   say ""
   if [[ "$INTERACTIVE" != 1 ]]; then
     say "First admin account (run once, in a terminal that is not recorded):"
-    say "    sudo onvizitctl admin create-first --username yonetici-1"
+    say "    $(as_root_hint "onvizitctl admin create-first --username yonetici-1")"
     say "It prints a one-time password; the panel then asks for a new password and sets up the code app."
     return 0
   fi
   local answer name=${FIRST_ADMIN:-yonetici-1}
   ask answer "Create the first admin account now? (y/n)" y
   if [[ "$answer" != [yYeE]* ]]; then
-    say "Later: sudo onvizitctl admin create-first --username yonetici-1"
+    say "Later: $(as_root_hint "onvizitctl admin create-first --username yonetici-1")"
     return 0
   fi
   [[ -n "$FIRST_ADMIN" ]] || ask name "Work alias (not a person's name)" "$name"
@@ -920,7 +987,7 @@ first_admin() {
   if ctl admin create-first --username "$name" >/dev/tty 2>&1; then
     say "First admin $name created. Sign in on the admin panel link with the one-time password shown above."
   else
-    say "No new account (one may exist already). Lost access: sudo onvizitctl admin reset --username <alias>"
+    say "No new account (one may exist already). Lost access: $(as_root_hint "onvizitctl admin reset --username <alias>")"
   fi
 }
 
@@ -935,8 +1002,15 @@ print_links() {
   say "Kiosk browser   : Chrome; the full command and certificate steps are in docs/ops/install.md"
   if [[ "$BOOT_HOOK" == cron ]]; then
     say "Start at boot   : $(boot_line | cut -d'#' -f1)(crontab of $(id -un))"
+  elif [[ "$BOOT_HOOK" == profile ]]; then
+    say "Start at boot   : $PROFILE_DIR/$PROFILE_HOOK (the first root login after a container start runs boot)"
   elif [[ "$SERVICE_MANAGER" == none ]]; then
     say "Start at boot   : have the machine run '$PREFIX/bin/onvizitctl boot' when it starts (docs/ops/install.md)"
+  fi
+  boot_hook_warning
+  if [[ "$SERVICE_MANAGER" == none && -z "$(public_url_set)" ]]; then
+    say "Outside access  : in a container only the ports the platform maps are reachable: have it map the"
+    say "                  booth and admin ports above, then run again with --public-booth-url/--public-admin-url"
   fi
   if [[ $LOCAL_DB -eq 1 ]]; then
     say "Database        : bundled PostgreSQL, data in $PREFIX/var/pgdata; backup: onvizitctl db backup"
@@ -947,10 +1021,78 @@ print_links() {
 
 # ── start at boot without systemd ───────────────────────────────────────────────────────────────────
 
+public_url_set() { # prints a public URL when one is given now or kept in the bootstrap file
+  if [[ -n "$PUBLIC_BOOTH_URL$PUBLIC_ADMIN_URL" ]]; then
+    printf '%s\n' "$PUBLIC_BOOTH_URL$PUBLIC_ADMIN_URL"
+    return 0
+  fi
+  sed -n 's/^public_\(booth\|admin\)_url = "\(..*\)".*/\2/p' "$PREFIX/etc/onvizit.toml" 2>/dev/null | head -n 1
+}
+
+# A clear warning where the pod would silently not start after a restart: no cron daemon runs.
+boot_hook_warning() {
+  [[ "$SERVICE_MANAGER" == none ]] || return 0
+  cron_daemon_running && return 0
+  if [[ "$BOOT_HOOK" == cron ]]; then
+    warn "no cron daemon runs on this machine: the @reboot line fires only if cron runs when the container starts. Use --boot-hook profile (a login hook), have the platform run $PREFIX/bin/onvizitctl boot at start, or run it yourself after each restart"
+  elif [[ "$BOOT_HOOK" == none && -z "$BOOT_HOOK_ASKED" ]]; then
+    warn "no cron daemon runs on this machine, so no @reboot line is installed and nothing starts the pod after a container restart: run $PREFIX/bin/onvizitctl boot after each restart, have the platform run it at start, or run install.sh again with --boot-hook profile (boot at the first root login)"
+  fi
+}
+
 boot_line() { printf '@reboot %s/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook (%s)\n' "$PREFIX" "$PREFIX"; }
 
-install_boot_hook() { # idempotent: one @reboot line for this prefix in the installing account's crontab
-  [[ "$BOOT_HOOK" == cron ]] || return 0
+# The hook's own $(id -u) is for the login shell, so the single quotes are intended.
+# shellcheck disable=SC2016
+profile_hook() { # the login hook of docs/ops/install.md, for this prefix
+  printf '# onvizit boot hook (%s), written by install.sh --boot-hook profile; removed by --uninstall.\n' "$PREFIX"
+  printf '# Start Önvizit once per container start, at the first login (fallback: prefer the platform'"'"'s start command).\n'
+  printf 'if [ ! -e /run/onvizit-boot.done ] && [ -x %s/bin/onvizitctl ]; then\n' "$PREFIX"
+  printf '  if [ "$(id -u)" = 0 ]; then touch /run/onvizit-boot.done; %s/bin/onvizitctl boot >/dev/null 2>&1; fi\n' "$PREFIX"
+  printf 'fi\n'
+}
+
+install_profile_hook() { # idempotent; never replaces the hook of another prefix
+  local target=$PROFILE_DIR/$PROFILE_HOOK
+  if [[ -f "$target" ]] && ! grep -qF "# onvizit boot hook ($PREFIX)," "$target"; then
+    # A hook written by hand from docs/ops/install.md for this prefix is ours: kept as .bak, then managed.
+    if grep -qE "(^|[[:space:];])$(printf '%s' "$PREFIX" | sed 's/[][\\.^$*+?(){}|]/\\&/g')/bin/onvizitctl boot([[:space:];>]|$)" "$target"; then
+      cp -p "$target" "$target.bak" || die "$EXIT_FAIL" "$target could not be kept as $target.bak"
+      say "    $target was written by hand for $PREFIX: kept as $target.bak, replaced by the managed hook"
+    else
+      warn "$target holds another boot hook (not of $PREFIX) and is left as it is: run $PREFIX/bin/onvizitctl boot after each restart"
+      return 0
+    fi
+  fi
+  if ! profile_hook | cmp -s - "$target"; then
+    mkdir -p "$PROFILE_DIR"
+    { profile_hook >"$target.new" && chmod 0644 "$target.new" && mv -f "$target.new" "$target"; } ||
+      die "$EXIT_FAIL" "$target could not be written (--boot-hook none to leave it out)"
+  fi
+  say "    start at boot: $target (the first root login after a container start runs $PREFIX/bin/onvizitctl boot)"
+}
+
+remove_profile_hook() {
+  local target=$PROFILE_DIR/$PROFILE_HOOK
+  [[ -f "$target" ]] && grep -qF "# onvizit boot hook ($PREFIX)," "$target" || return 0
+  rm -f "$target" || { warn "$target could not be removed"; return 0; }
+  say "    removed $target"
+}
+
+install_boot_hook() { # idempotent: the chosen hook for this prefix, and not the other kind
+  case "$BOOT_HOOK" in
+    cron) remove_profile_hook; install_cron_hook ;;
+    profile) remove_cron_hook; install_profile_hook ;;
+  esac
+  return 0
+}
+
+remove_boot_hook() {
+  remove_cron_hook
+  remove_profile_hook
+}
+
+install_cron_hook() { # one @reboot line for this prefix in the installing account's crontab
   local line current
   line=$(boot_line)
   current=$(crontab -l 2>/dev/null || true)
@@ -961,7 +1103,7 @@ install_boot_hook() { # idempotent: one @reboot line for this prefix in the inst
   say "    start at boot: $line"
 }
 
-remove_boot_hook() {
+remove_cron_hook() {
   command -v crontab >/dev/null || return 0
   local current
   current=$(crontab -l 2>/dev/null) || return 0
@@ -972,8 +1114,8 @@ remove_boot_hook() {
 }
 
 record_state() {
-  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\nboot_hook=%s\nlocal_db=%s\ntime=%s\n' \
-    "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$BOOT_HOOK" "$LOCAL_DB" \
+  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\nboot_hook=%s\nprofile_dir=%s\nlocal_db=%s\ntime=%s\n' \
+    "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$BOOT_HOOK" "$PROFILE_DIR" "$LOCAL_DB" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$PREFIX/var/install-state"
 }
 
@@ -1116,6 +1258,7 @@ do_upgrade() {
   COMMITTED=1
   switch_link previous "$installed"
   switch_link current "$VERSION"
+  write_command
   step "Switched: current is $VERSION, previous is $installed"
   import_media warn
   start_services 1
@@ -1138,6 +1281,7 @@ do_upgrade() {
     case "$entry" in "$VERSION" | "$installed" | etc | var | bin) ;; *) [[ -f "$PREFIX/$entry/.complete" ]] && rm -rf "${PREFIX:?}/$entry" ;; esac
   done
   report_health
+  install_boot_hook
   record_state
   print_links
 }

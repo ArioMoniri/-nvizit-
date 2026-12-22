@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } 
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { adminApi, isAdminApiError } from "@/lib/adminApi";
-import { formsSentence, mediaLine, versionLine, type FormService, type FormsPage, type ImportResult, type MediaPlan } from "@/lib/forms";
+import { formsSentence, mediaLine, versionLine, type FormService, type FormsPage, type ImportResult, type MediaPlan, type Unmapped } from "@/lib/forms";
 import { metaLine } from "@/lib/meta";
 import { RefreshContext, type OpsError, type OpsState } from "@/lib/useOps";
 
@@ -96,6 +96,7 @@ export function FormsScreen() {
         <>
           {d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
           {media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
+          {d ? <RoutingCard page={d} onDone={page.reload} /> : null}
           <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
             {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
           </DataCard>
@@ -173,6 +174,117 @@ function MediaCard({ plans, onDone }: { plans: MediaPlan[]; onDone: (rest: Media
           </li>
         ))}
       </ul>
+      <Message note={note} />
+    </Card>
+  );
+}
+
+/**
+ * Departments as the appointment service sends them: the codes and names that reached the general pack in
+ * the last 7 days (with counts), and the admin's aliases (a code or a name -> a pack). Matching already
+ * ignores capitals and Turkish letters, "Polikliniği"/"Kliniği"/"Bölümü" and a numeric code's leading zeros.
+ */
+function RoutingCard({ page, onDone }: { page: FormsPage; onDone: () => void }) {
+  const [note, setNote] = useState<Note | null>(null);
+  const [label, setLabel] = useState("");
+  const [pack, setPack] = useState(page.packs[0]?.code ?? "");
+  const unmapped = page.unmapped ?? [];
+  const aliases = page.aliases ?? [];
+  const run = async (work: () => Promise<Note>) => {
+    setNote(null);
+    try {
+      setNote(await work());
+      onDone();
+    } catch (e) {
+      setNote(failed(e));
+    }
+  };
+  const map = (text: string, department: string) =>
+    run(async () => {
+      await adminApi.put("/forms/aliases", { label: text, department });
+      return { ok: true, text: `${text} artık ${department} soru setiyle görüşülür.` };
+    });
+  const remove = (text: string) =>
+    run(async () => {
+      await adminApi.post("/forms/aliases/remove", { label: text });
+      return { ok: true, text: `${text} eşlemesi kaldırıldı.` };
+    });
+  const missLabel = (m: Unmapped) => (m.code ? `${m.code}${m.name ? ` (${m.name})` : ""}` : m.name);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (label.trim() && pack) void map(label.trim(), pack).then(() => setLabel(""));
+  };
+  return (
+    <Card as="section" aria-labelledby="form-eslemeler" className="ops-card glass-thick">
+      <CardHeader
+        label={<span role="heading" aria-level={3} id="form-eslemeler">Randevu servisinden gelen bölümler</span>}
+        icon="info"
+        tone="neutral"
+        meta="Büyük/küçük harf, Türkçe harfler, Polikliniği/Kliniği/Bölümü ve baştaki sıfırlar eşleşmede yok sayılır"
+      />
+      {unmapped.length ? (
+        <div className="onp-warning" role="note" aria-label="Eşlenmemiş bölümler">
+          <p>Son 7 günde eşlenemeyen ve genel soru setiyle görüşülen bölümler:</p>
+          <ul>
+            {unmapped.map((m) => (
+              <li key={m.match_key}>
+                {missLabel(m)}: {fmtNumber(m.count)} kez{" "}
+                <select aria-label={`${missLabel(m)} soru seti`} defaultValue="" onChange={(e) => e.currentTarget.value && map(m.code || m.name, e.currentTarget.value)}>
+                  <option value="">Soru seti seçin</option>
+                  {page.packs.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="ops-sub">Son 7 günde eşlenemeyen bölüm yok.</p>
+      )}
+      <table className="ops-table" aria-label="Bölüm eşlemeleri">
+        <thead>
+          <tr>
+            <th scope="col">Kod ya da ad</th>
+            <th scope="col">Soru seti</th>
+            <th scope="col">İşlem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {aliases.map((a) => (
+            <tr key={a.match_key}>
+              <td>{a.label}</td>
+              <td>{page.packs.find((p) => p.code === a.department)?.name ?? a.department}</td>
+              <td className="ops-actions">
+                <Button variant="secondary" onClick={() => remove(a.label)}>
+                  Kaldır
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <form className="ops-form" onSubmit={submit}>
+        <label>
+          Kod ya da ad
+          <input value={label} maxLength={160} onChange={(e) => setLabel(e.currentTarget.value)} />
+        </label>
+        <label>
+          Soru seti
+          <select value={pack} onChange={(e) => setPack(e.currentTarget.value)}>
+            {page.packs.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit" variant="primary" disabled={!label.trim()}>
+          Eşle
+        </Button>
+      </form>
       <Message note={note} />
     </Card>
   );

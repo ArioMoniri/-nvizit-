@@ -208,7 +208,12 @@ def tls(cfg: Any, hosts: list[str]) -> dict[str, Any]:
 
     if cfg.scheme != "https":
         return {"tls": "plain_http"}
-    names = [h for h in dict.fromkeys([*hosts, cfg.public_host, "localhost", "127.0.0.1"]) if h]
+    outside = [
+        urlsplit(url).hostname or ""
+        for url in (getattr(cfg, "public_booth_url", ""), getattr(cfg, "public_admin_url", ""))
+        if url
+    ]
+    names = [h for h in dict.fromkeys([*hosts, cfg.public_host, *outside, "localhost", "127.0.0.1"]) if h]
     try:
         made = ensure_certificate(cfg.tls_cert, cfg.tls_key, hosts=names, valid_days=825)
     except TlsError:

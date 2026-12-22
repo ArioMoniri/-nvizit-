@@ -6,6 +6,11 @@ no Node, no Python and no PostgreSQL of its own: the bundle carries PostgreSQL 1
 (speech, appointment and model services and their keys, voice and video provider keys, ICD tables,
 department forms) is entered later in the admin panel, not here.
 
+**Run every command as root.** The commands below are shown as root types them: logged in as root (a
+container often has no `sudo` at all), drop `sudo` and type them as shown; an operator who is not root puts
+`sudo` in front. Nothing in the installer calls `sudo`, and the commands it prints carry no `sudo` when root
+ran it.
+
 ## The move in five commands
 
 The bundle is built by CI (`.github/workflows/bundle.yml`): download `onvizit-<v>-linux-x86_64.run` and its
@@ -25,11 +30,17 @@ On the server, with the one-file kit (it needs no network; checked by installing
 with no outside network):
 
 ```sh
-cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar -xf onvizit-kit-<v>.tar
-cd onvizit-kit-<v> && sudo sh install.sh               # checks every file, bundled PostgreSQL, voices, videos
-sudo onvizitctl admin create-first --username <alias>  # first admin: prints a one-time password
-# later kits: sudo sh install.sh --upgrade
+cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar --no-same-owner -xf onvizit-kit-<v>.tar
+cd onvizit-kit-<v> && sh install.sh                    # as root: checks every file, bundled PostgreSQL, voices, videos
+onvizitctl admin create-first --username <alias>       # first admin: prints a one-time password
+# later kits: sh install.sh --upgrade
+# another place for the pod, for example a data disk: sh install.sh --prefix /data/onvizit
 ```
+
+`--no-same-owner` makes the extracted files root's whoever packed the kit (the kit is packed with owner
+and group 0 anyway). A kit made on a Mac carries no AppleDouble (`._*`) files or extended attributes, and
+its `install.sh` skips any `._*` file a copy may still add. Without `sha256sum` (macOS), the move kit and
+the kit's `install.sh` use `shasum -a 256`.
 
 Or by hand, on a computer that can reach the server (`<server>` is its address, `<v>` the version):
 
@@ -44,7 +55,7 @@ On the server:
 # 2. check the copies
 cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256 onvizit-media-<sha>.tar.sha256
 # 3. install with the bundled PostgreSQL and the media pack; asks for the first admin, prints the two links
-sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-<sha>.tar
+sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-<sha>.tar
 ```
 
 In a browser:
@@ -55,7 +66,7 @@ In a browser:
 5. **Addresses, forms, test patients.** In *Ayarlar*, enter each service's address and key (speech-to-text,
    text-to-speech, appointment service, model), press *Bağlantıyı dene*, then *Bunu kullan*. Add each
    department's examination form and the ICD-10 / ICD-11 lists. Add the test patients on *Test hastaları*
-   and run `sudo onvizitctl acceptance` (see *Acceptance*).
+   and run `onvizitctl acceptance` (see *Acceptance*).
 
 **After any container restart** run `/opt/onvizit/bin/onvizitctl boot` (owner decision 109; see *Container
 without systemd*).
@@ -79,12 +90,12 @@ machine and never printed.
 
 ```sh
 # a server without PostgreSQL: the bundled one
-sudo sh onvizit-<v>-linux-x86_64.run --non-interactive --local-db
+sh onvizit-<v>-linux-x86_64.run --non-interactive --local-db
 # the hospital's PostgreSQL, creating the login and the database:
-sudo sh onvizit-<v>-linux-x86_64.run --non-interactive \
+sh onvizit-<v>-linux-x86_64.run --non-interactive \
   --db-admin-dsn postgresql://postgres@127.0.0.1:5432/postgres --db-admin-password-file /root/pg-admin.txt
 # or, for a database and login that exist already:
-sudo sh onvizit-<v>-linux-x86_64.run --non-interactive \
+sh onvizit-<v>-linux-x86_64.run --non-interactive \
   --db-dsn postgresql://onvizit@127.0.0.1:5432/onvizit --db-password-file /root/onvizit-db.txt
 ```
 
@@ -92,14 +103,15 @@ A password is never an argument: it is read from a file (or a prompt). Without a
 does not create the first admin; it prints the command instead:
 
 ```sh
-sudo onvizitctl admin create-first --username yonetici-1
+onvizitctl admin create-first --username yonetici-1
 ```
 
-Other options: `--prefix` (default `/opt/onvizit`), `--service-user` (default `onvizit`, created when
-missing), `--service-manager auto|systemd|none`, `--scheme https|http`, `--public-host`, `--booth-port`,
-`--admin-port`, `--tls-cert FILE --tls-key FILE` (the hospital's certificate), `--verify-key`,
-`--health-timeout`, `--boot-hook cron|none` (see *Container without systemd*), `--media FILE` (see *Voices
-and videos*).
+Other options: `--prefix` (default `/opt/onvizit`; for example `--prefix /data/onvizit` on a data disk),
+`--service-user` (default `onvizit`, created when missing), `--service-manager auto|systemd|none`,
+`--scheme https|http`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
+ports and outside addresses*), `--booth-port`, `--admin-port`, `--tls-cert FILE --tls-key FILE` (the
+hospital's certificate), `--verify-key`, `--health-timeout`, `--boot-hook cron|profile|none` and
+`--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*).
 `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
 The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
 with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
@@ -153,7 +165,7 @@ not restarted.
 ## Upgrade and rollback
 
 ```sh
-sudo sh onvizit-<new>-linux-x86_64.run --upgrade
+sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
@@ -164,7 +176,7 @@ backup was taken another way). Then the services stop, the migrations run,
 back. Releases older than the previous one are removed.
 
 ```sh
-sudo /opt/onvizit/current/install.sh --rollback
+/opt/onvizit/current/install.sh --rollback
 ```
 
 switches back to the previous release. An imported media pack is kept across both; it is used while it
@@ -176,9 +188,9 @@ because the older code expects the older schema. Upgrade and rollback never touc
 ## Uninstall
 
 ```sh
-sudo /opt/onvizit/current/install.sh --uninstall                    # programs gone; etc/ and var/ stay
-sudo /opt/onvizit/current/install.sh --uninstall --purge-data       # also the bundled database (var/pgdata)
-sudo /opt/onvizit/current/install.sh --uninstall --purge --purge    # also keys, secrets, recordings, backups
+/opt/onvizit/current/install.sh --uninstall                    # programs gone; etc/ and var/ stay
+/opt/onvizit/current/install.sh --uninstall --purge-data       # also the bundled database (var/pgdata)
+/opt/onvizit/current/install.sh --uninstall --purge --purge    # also keys, secrets, recordings, backups
 ```
 
 The hospital's database is never dropped by the installer; it prints the two SQL statements for a
@@ -191,8 +203,8 @@ The voice clips and the lip-synced line videos are not in git, so the CI bundle 
 adds them to an installed pod, without a reinstall:
 
 ```sh
-sudo sh onvizit-<v>-linux-x86_64.run --media onvizit-media-<sha>.tar   # with the installed version's bundle
-sudo onvizitctl media import - < onvizit-media-<sha>.tar && sudo onvizitctl restart   # without it
+sh onvizit-<v>-linux-x86_64.run --media onvizit-media-<sha>.tar   # with the installed version's bundle
+onvizitctl media import - < onvizit-media-<sha>.tar && onvizitctl restart   # without it
 onvizitctl media status                                                  # what the booth uses
 ```
 
@@ -247,16 +259,105 @@ the same way). Left out, the pack carries clips only and the stage plays its gen
 Backup and restore use the bundle's `pg_dump` and `pg_restore`:
 
 ```sh
-sudo onvizitctl db backup                         # var/backups/onvizit-<time>.dump, owner-only
-sudo onvizitctl db backup --to /backup/onvizit.dump
-sudo onvizitctl stop                              # restore needs the services stopped
-sudo onvizitctl db restore /backup/onvizit.dump --yes
-sudo onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
+onvizitctl db backup                         # var/backups/onvizit-<time>.dump, owner-only
+onvizitctl db backup --to /backup/onvizit.dump
+onvizitctl stop                              # restore needs the services stopped
+onvizitctl db restore /backup/onvizit.dump --yes
+onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
 ```
 
 Copy the dumps, and `etc/` (keys and the two passwords), off the machine on the hospital's backup
 schedule. A later bundle with another PostgreSQL major version refuses to start on the old data directory
 and says so: restore a dump into a fresh one instead.
+
+## Container: ports and outside addresses
+
+In a container only the ports the platform maps are reachable from the hospital network; often that is the
+SSH port alone. The panels listen inside the container on the booth port (default 8443) and the admin port
+(default 8444), on every address, but the printed links work from other machines only once the platform
+maps both:
+
+1. Ask the platform team to map the booth port and the admin port into the container, each to an outside
+   address and port they choose.
+2. Give those outside addresses to the installer (any run; they are kept in `etc/onvizit.toml` as
+   `access.public_booth_url` and `access.public_admin_url`, and later runs keep them):
+
+   ```sh
+   sh install.sh --upgrade --public-booth-url https://<outside address>:<port> \
+     --public-admin-url https://<outside address>:<port>
+   ```
+
+   `onvizitctl access links`, the summary and `var/access-links.txt` then show the outside addresses, with
+   the inner ones (`... (iç)`) beside them for use on the machine itself. A certificate made by the
+   installer names the outside host when it is made; an existing one is kept, so to have it name a new
+   outside host move `etc/tls/server.crt` and `server.key` away and run the installer again (then trust the
+   new certificate on each kiosk).
+3. Until the ports are mapped, test through an SSH tunnel from a computer that can reach the SSH port:
+   `ssh -L 8443:127.0.0.1:8443 -L 8444:127.0.0.1:8444 <operator>@<server>`, then open
+   `https://127.0.0.1:8443` and `https://127.0.0.1:8444` there. This is for testing only: kiosks need the
+   mapped addresses.
+
+## Clock behind and no NTP yet
+
+The admin sign-in's one-time codes allow 30 seconds either way. A server whose clock is minutes off (a
+container shares its host's clock, and setting it needs the platform team) refuses every code with
+"Kullanıcı adı, şifre ya da kod hatalı". The admin panel shows a note on the sign-in page and in the
+panel when this computer's clock and the server's differ by more than a minute, and the API log says why
+a step failed, without the code: `totp_rejected step=login reason=no_match nearest_drift_steps=-21`
+(the code belongs to 21 steps of 30 s, about ten minutes, before the server's time), `password_rejected`,
+`otp_expired` (the one-time password is past its 72 hours), `enrol_pending` (the account has not set its
+password and code yet), `account_locked`.
+
+The fix is the clock: ask the platform team to run NTP from the hospital's time server. Until then, root
+can set a bounded offset that is added to the server's clock for one-time codes only (the window stays
+one step either way; nothing else uses it):
+
+```sh
+onvizitctl auth clock-offset --from-browser   # prints a one-time link to the sign-in page
+# open it once on a computer whose clock is right; the command shows the measured offset and asks:
+#   Apply 630 s for one-time codes? Type yes to confirm:
+onvizitctl auth clock-offset 630              # or give the seconds yourself (-3600 to 3600)
+onvizitctl auth clock-offset 0                # once the clock is right
+```
+
+It is written to `etc/onvizit.toml` (`[auth] totp_clock_offset_s`) and the API restarts with it (the built-in
+supervisor reads the bootstrap file again at every start of a process, so a restart takes the new value).
+`onvizitctl health` compares it with the offset the running API reports (`GET /admin/v1/auth/info`) and fails
+with `offset_not_applied` when they differ (then `onvizitctl restart api`). The
+measured value is never applied without the typed `yes`. While it is not 0, `onvizitctl health` shows
+`clock_offset offset_in_use ... note=clock offset in use; fix NTP`, and every sign-in audit row records
+`offset_s`. Only root may set it (`onvizitctl` on the machine runs as the service account and tells it
+that root called it).
+
+**Finishing the enrolment at the terminal.** When the panel's first sign-in does not finish, root can do it on
+the server, with the same checks (password rules, the code at this clock plus the offset, the lock after
+repeated failures), audited as the panel's first sign-in (`via: terminal`):
+
+```sh
+onvizitctl admin enrol --username <alias>    # new password twice (hidden), then the key/address for the app, then one code
+onvizitctl admin disable --username <alias>  # close an account (a throw-away one, for example); its sessions end
+```
+
+The authenticator secret of an unfinished enrolment is made once and shown again on every visit (a reload, a
+second tab and the terminal show the same QR code and key), so the code already added to the app keeps
+working; the panel's *Yeni kare kod oluştur* (or `admin enrol --new-code`) makes a new one.
+
+**Why a step failed** is in `var/log/api.log` (`totp_rejected ... nearest_drift_steps=...`, `password_rejected`,
+`otp_expired`, `enrol_pending`; never a code, password or secret). The api's application log level is
+`onvizit=INFO`; `onvizitctl log-level onvizit.local_auth DEBUG` changes one (`[logging] levels`) and restarts the
+api, `onvizitctl log-level` lists them.
+
+**Restarting an account's enrolment.** When the first admin could not finish (codes refused, phone lost,
+the one-time password expired):
+
+```sh
+onvizitctl admin reset --username <alias>
+```
+
+prints a new one-time password, drops the account's code secret and ends its sessions; the next sign-in
+starts the enrolment again (new password, new QR code). Ten wrong attempts lock the account for 15 minutes
+(the reset unlocks it); the per-address throttle of five attempts in 15 minutes ends with that window or
+with `onvizitctl restart api`.
 
 ## Container without systemd
 
@@ -275,17 +376,23 @@ runs):
 That is the exact line the container platform should run at start. With another `--prefix`, it is
 `<prefix>/bin/onvizitctl boot`. As root it switches to the service account itself.
 
-- **cron (optional; installed by default where `crontab` exists).** The installer adds one line to the crontab of the account
-  that ran it, once, prints it in its summary, and removes it on uninstall (`--boot-hook none` leaves it
-  out):
+- **cron (optional; installed by default where `crontab` exists and a cron daemon runs).** The installer
+  adds one line to the crontab of the account that ran it, once, prints it in its summary, and removes it
+  on uninstall (`--boot-hook none` leaves it out):
 
   ```
   @reboot /opt/onvizit/bin/onvizitctl boot >/dev/null 2>&1 # onvizit boot hook (/opt/onvizit)
   ```
 
-  `@reboot` fires only if a cron daemon runs when the container starts; otherwise run `boot` by hand.
-- **Only sshd runs (fallback, not installed by default).** A login hook starts the pod the first time
-  someone logs in after the container started. Put this in `/etc/profile.d/onvizit-boot.sh` yourself:
+  `@reboot` fires only if a cron daemon runs when the container starts. **No cron daemon:** where none runs
+  (a container whose first process is `sshd`), the installer installs no `@reboot` line, since it would
+  never fire, and says so in a warning: run `boot` by hand after each restart, have the platform run it,
+  or use the login hook below. `--boot-hook cron` given anyway adds the line, with the same warning.
+- **Only sshd runs (fallback: `--boot-hook profile`).** A login hook starts the pod the first time root logs
+  in after the container started. `--boot-hook profile` writes it as `/etc/profile.d/onvizit-boot.sh`
+  (another folder with `--profile-dir DIR`) for the prefix in use, removes the `@reboot` line of the same
+  prefix, never replaces another prefix's hook, and is undone by `--uninstall`. Written by hand it is,
+  for the default prefix:
 
   ```sh
   # Start Önvizit once per container start, at the first login (fallback: prefer the platform's start command).
@@ -295,7 +402,7 @@ That is the exact line the container platform should run at start. With another 
   ```
 
   `/run` is emptied when the container starts, so the guard lets it run once per start; logins by other
-  accounts skip it. An sshd `ForceCommand` can call the same `boot` command before the login shell.
+  accounts skip it. With `--prefix /data/onvizit` both paths read `/data/onvizit/bin/onvizitctl`. An sshd `ForceCommand` can call the same `boot` command before the login shell.
 
 ## Kiosk browser (Chrome)
 
@@ -403,10 +510,38 @@ write `SHA256SUMS.sig`, for example a script that runs
 `openssl dgst -sha256 -sign <private key> -out SHA256SUMS.sig SHA256SUMS` on a signing machine. On the
 server, `--verify-key <public key>` makes the installer refuse a bundle whose signature does not verify.
 
+## Test patients and department routing from the shell
+
+While the panel cannot be signed into (see *Clock behind and no NTP yet*), both can be set as root:
+
+```sh
+# acceptance test patients (owner decision 99): the booth answers them itself, never the appointment service
+onvizitctl acceptance-patient add --label kabul-1 --department kardiyoloji --time 10:30 --tc-file - < /root/tc-1.txt
+onvizitctl acceptance-patient list          # T.C. masked: the last two digits only
+onvizitctl acceptance-patient remove --label kabul-1
+```
+
+The T.C. number comes from a file (`-` reads standard input; the root shell opens the file, so it may stay
+root's own), never as an argument, and must pass the checksum, on a test pod too. `--department` is a question
+pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`.
+
+The appointment service sends its own department code and name. They are matched to a question pack whatever the
+capitals or Turkish letters ("KARDİYOLOJİ" = "kardiyoloji"), without "Polikliniği", "Kliniği", "Bölümü" and the
+like, and a numeric code without its leading zeros. A department that matches nothing is interviewed with the
+general pack (the requested code stays in the record), and `onvizitctl health` and the panel's *Bölüm formları*
+page list those of the last 7 days with counts. Map them there or here:
+
+```sh
+onvizitctl department-route list                                         # aliases, routes, unmapped (7 days)
+onvizitctl department-route set --match "KALP DAMAR POLİKLİNİĞİ" --pack kardiyoloji
+onvizitctl department-route set --match 0731 --pack dahiliye             # a numeric service code
+onvizitctl department-route remove --match 0731
+```
+
 ## Acceptance (go-live check)
 
 ```sh
-sudo onvizitctl acceptance --identities /root/acceptance-ids.json
+onvizitctl acceptance --identities /root/acceptance-ids.json
 ```
 
 One pass/fail table: every health check, both panels and the admin sign-in, one scripted interview per entry
@@ -446,6 +581,9 @@ to the server with the bundle and run them with the bundle's Python (`/opt/onviz
 - `glibc X, but the bundle's compiled parts need glibc Y`: build the bundle with `--glibc-ceiling X`.
 - `port N ... in use by another program`: leave out `--booth-port`/`--admin-port` and let the installer
   pick, or free the port.
-- The links show an address the kiosks cannot reach: run again with `--public-host <address>`.
+- The links show an address the kiosks cannot reach: run again with `--public-host <address>`, or, in a
+  container whose ports the platform maps elsewhere, with `--public-booth-url`/`--public-admin-url` (see
+  *Container: ports and outside addresses*).
+- Every one-time code is refused: see *Clock behind and no NTP yet*.
 - `onvizitctl status`, `onvizitctl restart`, `onvizitctl health` work as root through the wrapper; they run
   as the service account.

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from onvizit_ctl import health
-from onvizit_ctl.config import Bootstrap, ConfigError
+from onvizit_ctl.config import Bootstrap, ConfigError, public_url
 
 #: Listener → (preferred port, address it binds, setting it is stored under).
 LISTENERS: dict[str, tuple[int, str, str]] = {
@@ -115,9 +115,12 @@ def _toml_value(value: int | str) -> str:
     return f'"{value}"'
 
 
-def update_file(path: Path, values: Mapping[tuple[str, str], int | str]) -> None:
+def update_file(
+    path: Path, values: Mapping[tuple[str, str], int | str], *, add_sections: bool = False
+) -> None:
     """Sets ``[section] key = value`` lines in a TOML file, keeping comments and layout; a key the
-    section lacks is added under its header. The file is replaced atomically with the same mode."""
+    section lacks is added under its header (a missing section is added at the end with
+    ``add_sections``). The file is replaced atomically with the same mode."""
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     pending = dict(values)
     section = ""
@@ -136,6 +139,11 @@ def update_file(path: Path, values: Mapping[tuple[str, str], int | str]) -> None
                 comment = "   #" + rest.split("#", 1)[1].rstrip("\n")
             lines[index] = f"{line.split('=', 1)[0].rstrip()} = {value}{comment}\n"
     for (section, key), value in pending.items():
+        if section not in headers and add_sections:
+            if lines and not lines[-1].endswith("\n"):
+                lines[-1] += "\n"
+            lines += ["\n", f"[{section}]\n"]
+            headers[section] = len(lines) - 1
         if section not in headers:
             raise ConfigError(f"[{section}]: the bootstrap file has no such section")
         lines.insert(headers[section] + 1, f"{key} = {_toml_value(value)}\n")
@@ -146,7 +154,15 @@ def update_file(path: Path, values: Mapping[tuple[str, str], int | str]) -> None
     os.replace(tmp, path)
 
 
-def write(cfg: Bootstrap, assignment: Assignment, *, scheme: str = "", public_host: str = "") -> None:
+def write(
+    cfg: Bootstrap,
+    assignment: Assignment,
+    *,
+    scheme: str = "",
+    public_host: str = "",
+    public_booth_url: str = "",
+    public_admin_url: str = "",
+) -> None:
     ports = assignment.ports
     api, inference = f"127.0.0.1:{ports['api']}", f"127.0.0.1:{ports['inference']}"
     values: dict[tuple[str, str], int | str] = {
@@ -163,4 +179,7 @@ def write(cfg: Bootstrap, assignment: Assignment, *, scheme: str = "", public_ho
         if not _HOST.match(public_host):
             raise ConfigError("access.public_host: an IPv4 address or a host name, at most 253 characters")
         values[("access", "public_host")] = public_host
+    for key, url in (("public_booth_url", public_booth_url), ("public_admin_url", public_admin_url)):
+        if url:
+            values[("access", key)] = public_url(url, f"access.{key}")
     update_file(cfg.path, values)
