@@ -1274,37 +1274,26 @@ html:has(.stg) {
 .sg-dock[data-d="opts"] {
   --dw: 24rem;
 }
-/* two columns where two fit (phone, tablet, portrait kiosk), three beside her on the landscape kiosk; three
-   options stand in one row; an odd last tile takes the whole row */
+/* one predictable grid (RB-68 round 9): two columns on a phone, a tablet and the portrait kiosk; three or four
+   beside her on the landscape kiosk (tiles.css). Every card of a question is the same size: equal columns,
+   equal rows. An odd last card stays in its column at the start of the row; nothing is centred on its own. */
 .sg-grid {
+  --cols: 2;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.7rem 0.6rem;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.6rem;
+}
+/* the grid scrolls in its own box: a grid with a max-height of its own would squeeze its equal rows to fit it
+   (CSS Grid, "find the size of an fr") instead of scrolling, so the box around it holds the limit */
+.sg-scroll {
   max-height: 46vh;
   overflow-y: auto;
   scrollbar-width: none;
 }
-.sg-grid[data-n="3"] {
-  grid-template-columns: repeat(3, 1fr);
-}
-.sg-grid:not([data-n="3"]) > .sg-opt:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-@media (min-aspect-ratio: 1/1) {
-  .sg-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .sg-grid:not([data-n="3"]) > .sg-opt:last-child:nth-child(odd) {
-    grid-column: auto;
-  }
-  .sg-grid[data-n="2"],
-  .sg-grid[data-n="4"] {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
 /* a tile (the owner's reference cards): the whole button is the target; on top a pale rounded square (the
    well) with the object large and centred in it, below it the name in semibold ink and an optional grey line.
-   The quiet "none of these" capsules have no well. */
+   tiles.css gives every answer the same card (RB-68 round 9). */
 /* no min-height on the tile itself: a grid row in a scrolling grid of fixed height would stop at it and let the
    name spill over the next tile; the well carries the ≥ 48 px minimum and the row grows with its name */
 .sg-opt {
@@ -1398,22 +1387,6 @@ html:has(.stg) {
 .sg-opt:active {
   transform: scale(0.955);
 }
-.sg-opt--none {
-  min-height: 3.5rem;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.6rem;
-  border-radius: 999px;
-  padding: 0 1.1rem 0 0.8rem;
-  background: var(--key-q);
-  box-shadow: none;
-  text-align: start;
-}
-.sg-opt--none .sg-gl {
-  width: 1.7rem;
-  height: 1.7rem;
-}
 @media (min-aspect-ratio: 1/1) {
   .sg-dock[data-d="opts"] {
     --dw: 29rem;
@@ -1462,7 +1435,7 @@ html:has(.stg) {
   .sg-dock[data-d="card"] .sg-card {
     max-height: 50vh;
   }
-  .sg-dock[data-d="opts"] .sg-grid {
+  .sg-dock[data-d="opts"] .sg-scroll {
     max-height: 34vh;
   }
 }

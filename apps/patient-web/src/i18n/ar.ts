@@ -216,8 +216,6 @@ export const ar: Dict = {
     label: "تكبير النص",
     smaller: "تصغير النص",
     group: "حجم النص",
-    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
-    pictures: { group: "حجم الصور", smaller: "تصغير الصور", larger: "تكبير الصور" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

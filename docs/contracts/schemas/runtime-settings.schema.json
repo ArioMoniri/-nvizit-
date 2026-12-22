@@ -771,10 +771,6 @@
       ],
       "default": "normal"
     },
-    "stage.icon_size_control": {
-      "type": "boolean",
-      "default": false
-    },
     "stt.model": {
       "type": "string",
       "maxLength": 128,

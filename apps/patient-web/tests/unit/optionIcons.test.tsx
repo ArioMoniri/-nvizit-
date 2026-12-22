@@ -73,7 +73,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(screen.getByRole("button", { name: "Yok" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "none");
   });
 
-  it("a tile is one button: the square holds the picture and the check, the name (and an optional quiet line) sits below", () => {
+  it("a card is one button: the picture area on top, the name (and an optional quiet line) below it, the check in the card", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="Belirtiler" picked={["nausea"]} options={[{ code: "nausea", label: "Bulantı", note: "Mide bulantısı" }, { code: "vomiting", label: "Kusma" }]} onPick={() => undefined} />
@@ -82,7 +82,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     const tile = screen.getByRole("button", { name: "Bulantı Mide bulantısı" });
     const well = tile.querySelector(".sg-well")!;
     expect(well.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
-    expect(well.querySelector('[data-mark="onvizit"]')).not.toBeNull();
+    expect(tile.querySelector(':scope > [data-mark="onvizit"]')).not.toBeNull();
     expect(tile.querySelector(".sg-lb")).toHaveTextContent("Bulantı");
     expect(tile.querySelector(".sg-lb .sg-sub")).toHaveTextContent("Mide bulantısı");
     expect(well.compareDocumentPosition(tile.querySelector(".sg-lb")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

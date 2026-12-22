@@ -2,12 +2,12 @@ import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "@/i18n/context";
 import { Presentation } from "@/lib/presentation";
-import { ICON_SIZE_KEY, TEXT_SIZE_KEY, configureSizes, iconLevel, setLargeText, stepIconLevel, stepTextLevel, textLevel } from "@/lib/textSize";
+import { TEXT_SIZE_KEY, configureSizes, iconLevel, setLargeText, stepTextLevel, textLevel } from "@/lib/textSize";
 import { StageRoot } from "@/stage/StageRoot";
 
 /**
- * The patient's own sizes (RB-68): text in three stops, the answer pictures following it unless set on their
- * own; for this session only (sessionStorage, wiped by resetBooth, RB-66); the booth's defaults until then.
+ * The patient's own size (RB-68): ONE control, text in three stops and the answer pictures with it; for this
+ * session only (sessionStorage, wiped by resetBooth, RB-66); the booth's defaults until then.
  */
 describe("patient sizes (textSize.ts)", () => {
   afterEach(() => {
@@ -32,19 +32,19 @@ describe("patient sizes (textSize.ts)", () => {
     expect(window.sessionStorage.getItem(TEXT_SIZE_KEY)).toBe("large");
   });
 
-  it("pictures set on their own stay where the patient put them; a reset wipes both", () => {
-    stepIconLevel(1);
-    stepIconLevel(1);
+  it("one control: the pictures always move with the text (no separate picture pick); a reset wipes it", () => {
     stepTextLevel(1);
-    expect([textLevel(), iconLevel()]).toEqual([1, 2]);
-    expect(window.sessionStorage.getItem(ICON_SIZE_KEY)).toBe("larger");
+    expect([textLevel(), iconLevel()]).toEqual([1, 1]);
+    // an old separate picture pick of an earlier build is no longer read
+    window.sessionStorage.setItem("onvizit.icon_size", "normal");
+    expect(iconLevel()).toBe(1);
     window.sessionStorage.clear(); // what resetBooth() does (lib/reset.ts)
     expect([textLevel(), iconLevel()]).toEqual([0, 0]);
   });
 
   it("the booth's defaults apply until the patient picks; the picture default is a floor under the text", () => {
     const stage = Presentation.parse({ stage: { text_size_default: "large", icon_size_default: "larger" } }).stage;
-    expect(stage).toMatchObject({ text_size_default: "large", icon_size_default: "larger", icon_size_control: false });
+    expect(stage).toEqual({ icon_animations: false, text_size_default: "large", icon_size_default: "larger" });
     configureSizes(stage);
     expect([textLevel(), iconLevel()]).toEqual([1, 2]);
     stepTextLevel(-1);

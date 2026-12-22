@@ -321,12 +321,10 @@ export const SETTING_TEXT_TR = {
   "setting.stage.text_size_default=large": "Büyük",
   "setting.stage.text_size_default=larger": "Daha büyük",
   "setting.stage.icon_size_default": "Seçenek resimleri boyutu (başlangıç)",
-  "setting.stage.icon_size_default.help": "Seçenek kartlarındaki resimlerin en küçük boyutu. Resimler yazı boyutuyla birlikte büyür; Daha büyük, dikey ekranda her satırda tek kart gösterir.",
+  "setting.stage.icon_size_default.help": "Seçenek kartlarındaki resimlerin en küçük boyutu. Resimler yazı boyutuyla birlikte büyür: hastanın tek Yazı boyutu düğmesi ikisini birlikte değiştirir.",
   "setting.stage.icon_size_default=normal": "Normal",
   "setting.stage.icon_size_default=large": "Büyük",
   "setting.stage.icon_size_default=larger": "Daha büyük",
-  "setting.stage.icon_size_control": "Hastaya ayrı resim boyutu düğmesi",
-  "setting.stage.icon_size_control.help": "Açıkken özet panelinde yazıdan ayrı bir Resim boyutu düğmesi de görünür. Sözcükleri henüz onaylanmadı (RB-68); onaylanana dek kapalı bırakın.",
 
   // RB-67: the rest of each endpoint's request, and the booth's timers and switches.
   "setting.stt.model": "Konuşma tanıma modeli",
@@ -676,12 +674,10 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.stage.text_size_default=large": "Large",
   "setting.stage.text_size_default=larger": "Larger",
   "setting.stage.icon_size_default": "Answer picture size (starting point)",
-  "setting.stage.icon_size_default.help": "The smallest size of the pictures on the answer cards. The pictures grow with the text size; Larger shows one card per row on a portrait screen.",
+  "setting.stage.icon_size_default.help": "The smallest size of the pictures on the answer cards. The pictures grow with the text size: the patient's one Text size control changes both together.",
   "setting.stage.icon_size_default=normal": "Normal",
   "setting.stage.icon_size_default=large": "Large",
   "setting.stage.icon_size_default=larger": "Larger",
-  "setting.stage.icon_size_control": "Separate picture size control for the patient",
-  "setting.stage.icon_size_control.help": "When on, the summary panel also shows a Picture size control, apart from the text. Its words are not signed yet (RB-68); keep it off until they are.",
 
   "setting.stt.model": "Speech-to-text model",
   "setting.stt.model.help": "The model name sent as the model field of every request (OpenAI-style /v1/audio/transcriptions services ask for it). Empty: not sent.",

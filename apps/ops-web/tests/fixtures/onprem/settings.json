@@ -1295,17 +1295,6 @@
       "type": "enum"
     },
     {
-      "applied_by": "booth",
-      "bounds": "true or false",
-      "default": false,
-      "editable": true,
-      "key": "stage.icon_size_control",
-      "last_probe": null,
-      "page": "Settings › Mascot and sound",
-      "takes_effect": "live",
-      "type": "boolean"
-    },
-    {
       "applied_by": "inference",
       "bounds": "≤ 128 chars, no spaces; sent as `model`; empty = not sent",
       "default": "",
@@ -1893,9 +1882,6 @@
     "stage.icon_animations": {
       "type": "boolean"
     },
-    "stage.icon_size_control": {
-      "type": "boolean"
-    },
     "stage.icon_size_default": {
       "enum": [
         "normal",
@@ -2248,7 +2234,6 @@
     "research.enabled": false,
     "research.retention_days": 3650,
     "stage.icon_animations": false,
-    "stage.icon_size_control": false,
     "stage.icon_size_default": "normal",
     "stage.text_size_default": "normal",
     "stt.adapter": "fake",

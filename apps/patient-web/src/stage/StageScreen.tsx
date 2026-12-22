@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
-import { configureSizes, stepIconLevel, stepTextLevel, useIconLevel, useTextLevel } from "@/lib/textSize";
+import { configureSizes, stepTextLevel, useTextLevel } from "@/lib/textSize";
 import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
@@ -99,7 +99,6 @@ export default function StageScreen({
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
   const textLv = useTextLevel();
-  const iconLv = useIconLevel();
   const rate = useSpeechRate();
 
   // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
@@ -754,7 +753,6 @@ export default function StageScreen({
       const exclusive: Option[] = chips.filter((c) => c.quiet).map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
       const picked = multi ? a.picked : fixingThis ? main.filter((c) => c.label === old).map((c) => String(c.value ?? c.key)) : [];
       const labels = main.filter((c) => a.picked.includes(String(c.value))).map((c) => c.label).join(", ");
-      const lone = !multi && !voiceAllowed && exclusive.length > 0;
       const pickOne = (o: Option) => {
         const c = chips.find((x) => String(x.value ?? x.key) === o.code);
         if (!c) return;
@@ -766,20 +764,18 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            {/* With nothing beside it, the keyboard key joins the quiet row instead of a row of its own. */}
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} animate={presentation.stage.icon_animations} item={q.item_id} />
-            {lone ? null : (
-              <div className="sg-row">
-                {kbKey(options.length + exclusive.length)}
-                {multi ? (
-                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
-                    {s.next}
-                  </Key>
-                ) : voiceAllowed ? (
-                  listening
-                ) : null}
-              </div>
-            )}
+            {/* every answer one card of the grid, "I do not know" included; the keyboard and Devam below */}
+            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} animate={presentation.stage.icon_animations} item={q.item_id} />
+            <div className="sg-row">
+              {kbKey(options.length + exclusive.length)}
+              {multi ? (
+                <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                  {s.next}
+                </Key>
+              ) : voiceAllowed ? (
+                listening
+              ) : null}
+            </div>
           </>
         ),
       };
@@ -1126,32 +1122,24 @@ export default function StageScreen({
                         </Key>
                       </div>
                     ) : null}
-                    {/* the patient's text size, the pictures with it (textSize.ts; kept for this session only) */}
-                    <div className="sg-row" role="group" aria-label={t.textSize.group} data-size="text">
+                    {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this
+                        session only). The row names it with the signed "Yazı boyutu"; the stop names come later. */}
+                    <div className="sg-row sg-size" role="group" aria-label={t.textSize.group} data-size="text" data-level={textLv}>
                       <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
                         <Ico name="minus" />
                       </Key>
-                      <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                        {t.textSize.group}
+                      <span className="sg-live sg-grow sg-size__name">
+                        <span>{t.textSize.group}</span>
+                        <span className="sg-size__pips" aria-hidden="true">
+                          {[0, 1, 2].map((n) => (
+                            <i key={n} data-on={n <= textLv ? "" : undefined} />
+                          ))}
+                        </span>
                       </span>
                       <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
                         <Ico name="plus" />
                       </Key>
                     </div>
-                    {presentation.stage.icon_size_control ? (
-                      // the pictures on their own: words awaiting sign-off (RB-68), so behind a setting that is off
-                      <div className="sg-row" role="group" aria-label={t.textSize.pictures.group} data-size="icons">
-                        <Key kind="quiet" sq aria-label={t.textSize.pictures.smaller} disabled={iconLv === 0} onClick={() => stepIconLevel(-1)}>
-                          <Ico name="minus" />
-                        </Key>
-                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                          {t.textSize.pictures.group}
-                        </span>
-                        <Key kind="quiet" sq aria-label={t.textSize.pictures.larger} disabled={iconLv === 2} onClick={() => stepIconLevel(1)}>
-                          <Ico name="plus" />
-                        </Key>
-                      </div>
-                    ) : null}
                     {state.can_finish_early ? (
                       <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
                         {s.summary.tired}

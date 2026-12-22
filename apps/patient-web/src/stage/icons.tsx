@@ -107,6 +107,14 @@ const GLYPH: Record<string, ReactNode> = {
       <path className="w" style={{ stroke: "currentColor", strokeWidth: 2.2 }} d="m7.6 16.4 8.800-8.800" />
     </>
   ),
+  // "I do not know": a quiet question mark in the same ring as "none"
+  unknown: (
+    <>
+      <circle className="l" cx="12" cy="12" r="9.5" />
+      <path className="w" style={{ stroke: "currentColor", strokeWidth: 2.2 }} d="M9.400 9.300a2.700 2.700 0 0 1 5.200.9c0 1.800-2.600 2.300-2.600 4" />
+      <circle cx="12" cy="17.200" r="1.250" />
+    </>
+  ),
   time: (
     <>
       <circle className="l" cx="12" cy="12" r="9.5" />
@@ -143,7 +151,7 @@ export type GlyphName = keyof typeof GLYPH;
  */
 const CODE_HINTS: readonly [string, readonly string[]][] = [
   ["none", ["none", "no", "yok", "never", "hicbiri"]],
-  ["other", ["other", "baska", "else"]],
+  ["other", ["other", "baska", "diger", "else"]],
   ["medicine", ["drug", "drugs", "medicine", "medicines", "medication", "ilac", "pill", "tablet", "penicillin", "antibiotic", "aspirin"]],
   ["food", ["food", "gida", "yiyecek", "nut", "nuts", "milk", "egg", "fish", "meal"]],
   ["plant", ["pollen", "polen", "plant", "grass", "tree", "dust", "mold", "flower"]],

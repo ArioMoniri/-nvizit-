@@ -1337,7 +1337,7 @@ _SPECS = (
     ),
     # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
     # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
-    # never below their own default. The separate picture-size control waits for its words to be signed.
+    # never below their own default: ONE control ("Yazı boyutu" −/+) moves both (RB-68 round 9).
     _spec(
         "stage.text_size_default",
         "enum",
@@ -1355,15 +1355,6 @@ _SPECS = (
         "live",
         BOOTH,
         {"enum": ["normal", "large", "larger"], "default": "normal"},
-    ),
-    _spec(
-        "stage.icon_size_control",
-        "boolean",
-        "true or false",
-        "Settings › Mascot and sound",
-        "live",
-        BOOTH,
-        {"type": "boolean", "default": False},
     ),
     *_RB67,
 )

@@ -30,14 +30,12 @@ const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Size = z.enum(["normal", "large", "larger"]).catch("normal").default("normal");
 /**
  * The stage's answer tiles: the tap clips (owner's idea; off until approved), and the patient's sizes. The
- * defaults apply until the patient picks (textSize.ts); the separate picture-size control shows only when
- * switched on, its words waiting for sign-off (docs/review/rb68-strings.md).
+ * defaults apply until the patient picks (textSize.ts): one control moves the text and the pictures together.
  */
 const Stage = z.object({
   icon_animations: z.boolean().catch(false).default(false),
   text_size_default: Size,
   icon_size_default: Size,
-  icon_size_control: z.boolean().catch(false).default(false),
 });
 /** RB-57: the "report a problem" control of the stage view (on by default in the registry, owner decision 121);
  * a booth that cannot read the field keeps it off. */
