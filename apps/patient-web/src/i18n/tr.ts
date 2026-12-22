@@ -313,12 +313,13 @@ export const tr = {
    * cloud, `GET /booth/presentation` on the pod), never from anything the patient chooses: `legalFor(t, d)` in
    * src/i18n/legal.ts. LEGAL_FACTS there says what each profile does, with the code that does it, and
    * tests/unit/legal.test.ts checks every shown text against it.
-   * DRAFT, pending the owner's sign-off (`signoff` empty in both variants; issue #271 items 4 and 5).
+   * Signed by the owner, as drafted: owner decision 149 (2026-12-22; issue #271 items 4 and 5, PR #322). On the pod the AI consent
+   * gates the model only; speech is the hospital's own (`speechAllowed`, `consent.speech_needs_ai`).
    */
   legal: {
     cloud: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "" },
       consent: {
         short: [
           "Yanıtlarınızla bir özet hazırlanır. Özet Önvizit'te saklanır; size ve hastanenin görevlilerine gösterilir, başka bir sisteme gönderilmez.",
@@ -354,8 +355,8 @@ export const tr = {
       },
     },
     onprem: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "" },
       consent: {
         short: [
           "Yanıtlarınızla bir ön görüşme özeti hazırlanır ve doktorunuza iletilir.",
@@ -372,7 +373,7 @@ export const tr = {
           "Onaylarınızı istediğiniz zaman geri alabilirsiniz. Bunun ve KVKK'nın 11. maddesindeki haklarınız için hastanenin hasta hakları birimine başvurabilirsiniz.",
         ],
         scopeHealthHint: "Yanıtlarınızla bir özet hazırlanır. Özet hastanenin sunucusunda saklanır ve doktorunuza iletilir. Ön görüşmeye devam etmek için bu onay gerekli.",
-        scopeAiHint: "Yapay zekâ hastanenin kendi sunucusunda çalışır; adınız ve sizi tanıtan bilgiler metinden çıkarılır. Sesli yanıt için bu onay da gerekir. Onay vermezseniz ön görüşme akıllı asistan olmadan aynı şekilde devam eder.",
+        scopeAiHint: "Yapay zekâ hastanenin kendi sunucusunda çalışır; adınız ve sizi tanıtan bilgiler metinden çıkarılır. Onay vermezseniz ön görüşme akıllı asistan olmadan aynı şekilde devam eder.",
         scopeVoiceHint: "İsteğe bağlı. Sesiniz hastanenin sunucusunda yazıya çevrilir. Ses kaydınız yalnızca araştırmaya katılırsanız saklanır; katılmazsanız en geç 24 saat içinde silinir. Onay vermezseniz dokunarak ve yazarak devam edersiniz.",
         scopeNames: {
           health_data_processing: "Sağlık bilgilerinin ön görüşme özeti için işlenmesi",
@@ -853,8 +854,8 @@ export const tr = {
     thinking: "Notlarıma bakıyorum…",
     thinkingLong: "Biraz uzun sürdü, kusura bakmayın. Hâlâ buradayım.",
     headStart: "Kimliğiniz ve randevunuz tamam",
-    // DRAFT pending the owner's sign-off (issue #271 item 5): the pod keeps the voice as recorded (owner decision 96),
-    // so the invitation no longer says the identity is hidden; it says the recording is not linked to it.
+    // Signed: owner decision 149 (2026-12-22). The pod keeps the voice as recorded (owner decision 96), so the
+    // invitation no longer says the identity is hidden; it says the recording is not linked to it.
     researchInvite: "Ses kaydınız, kimliğinizle ilişkilendirilmeden, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur. Katılmak tamamen sizin tercihiniz; katılmasanız da muayeneniz aynı şekilde sürer.",
     summary: {
       title: "Görüşme özeti",

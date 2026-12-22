@@ -81,7 +81,7 @@ test("Arabic session: staff screens Turkish, patient screens Arabic and right-to
   await expectNoAxeViolations(page, "P2 Onay (ar)");
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: ar.consent.accept }).click();
-  await expect.poll(() => (api.posts("/consent")[0] as { terms_version?: string } | undefined)?.terms_version).toBe("kvkk-aydinlatma-v1:ar");
+  await expect.poll(() => (api.posts("/consent")[0] as { terms_version?: string } | undefined)?.terms_version).toBe("kvkk-aydinlatma-v2:ar");
 
   // The conversation, in Arabic: the booked department with the api's Arabic name.
   await expect(said(page, ar.chat.phrases.greeting)).toBeVisible();

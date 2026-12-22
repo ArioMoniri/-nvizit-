@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { speechAllowed } from "@/i18n/legal";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
@@ -95,9 +96,10 @@ export default function StageScreen({
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, 0);
   const { chat, dispatch, copy, holding } = convo;
 
-  // The host's voice: only with the AI / abroad consent, as in the chat view (owner decision, G14).
-  const speechAllowed = consents.includes("ai_processing_cross_border");
-  const speech = useSpeech(speechAllowed, lang, false);
+  // The host's voice: in the cloud only with the AI / abroad consent (owner decision, G14); on the pod the voice
+  // is the hospital's own and needs none (src/i18n/legal.ts).
+  const maySpeak = speechAllowed(consents, booth.deployment);
+  const speech = useSpeech(maySpeak, lang, false);
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   const rate = useSpeechRate();
@@ -259,7 +261,7 @@ export default function StageScreen({
     const { line } = step;
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
-    if (speechAllowed) speak({ id: line.id, text: line.text, clip: line.clip ?? null });
+    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();
@@ -267,7 +269,7 @@ export default function StageScreen({
       setSaid({ at: stepAt, f });
     }, 80);
     // Without a voice the line stays for its reading time; with one, this is only the safety net.
-    const cap = window.setTimeout(done, speechAllowed ? read + 12_000 : read);
+    const cap = window.setTimeout(done, maySpeak ? read + 12_000 : read);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(cap);
@@ -1014,7 +1016,7 @@ export default function StageScreen({
 
   const summaryTools = (
     <>
-      {speechAllowed ? (
+      {maySpeak ? (
         <div className="sg-row" role="group" aria-label={t.speechRate.group}>
           <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
@@ -1034,7 +1036,7 @@ export default function StageScreen({
       ) : null}
     </>
   );
-  const hasTools = speechAllowed || !!state.can_finish_early;
+  const hasTools = maySpeak || !!state.can_finish_early;
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody

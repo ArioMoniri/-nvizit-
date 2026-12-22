@@ -252,11 +252,11 @@ export const ru: Dict = {
     start: "Начнём",
     skip: "Начать сразу",
   },
-  /** Legal texts by deployment (see tr.ts `legal`). AI translation, to be reviewed by a native speaker; pending the owner's sign-off. */
+  /** Legal texts by deployment (see tr.ts `legal`). AI translation, signed on that basis (owner decision 149, 2026-12-22; native review pending). */
   legal: {
     cloud: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
       consent: {
         short: [
           "По Вашим ответам готовится сводка. Сводка хранится в Önvizit и показывается Вам и сотрудникам больницы. Она не передаётся в другие системы.",
@@ -292,8 +292,8 @@ export const ru: Dict = {
       },
     },
     onprem: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
       consent: {
         short: [
           "По Вашим ответам готовится сводка предварительной беседы, и она передаётся Вашему врачу.",
@@ -310,7 +310,7 @@ export const ru: Dict = {
           "Вы можете в любое время отозвать свои согласия. По этому вопросу и по Вашим правам по статье 11 KVKK Вы можете обратиться в отдел прав пациентов больницы.",
         ],
         scopeHealthHint: "По Вашим ответам готовится сводка. Сводка хранится на сервере больницы и передаётся Вашему врачу. Это согласие нужно, чтобы продолжить предварительную беседу.",
-        scopeAiHint: "Искусственный интеллект работает на собственном сервере больницы; Ваше имя и сведения, по которым Вас можно узнать, удаляются из текста. Для ответа голосом тоже нужно это согласие. Если Вы не дадите согласия, предварительная беседа продолжится так же, но без умного помощника.",
+        scopeAiHint: "Искусственный интеллект работает на собственном сервере больницы; Ваше имя и сведения, по которым Вас можно узнать, удаляются из текста. Если Вы не дадите согласия, предварительная беседа продолжится так же, но без умного помощника.",
         scopeVoiceHint: "По желанию. Ваш голос преобразуется в текст на сервере больницы. Запись голоса сохраняется, только если Вы участвуете в исследовании; если нет, она удаляется не позднее чем через 24 часа. Если Вы не дадите согласия, Вы продолжите, нажимая и печатая.",
         scopeNames: {
           health_data_processing: "Обработка данных о здоровье для сводки предварительной беседы",
@@ -746,7 +746,7 @@ export const ru: Dict = {
     thinking: "Смотрю свои записи…",
     thinkingLong: "Это заняло немного времени, извините. Я всё ещё здесь.",
     headStart: "Личность и запись подтверждены",
-    // DRAFT pending the owner's sign-off; AI translation, to be reviewed by a native speaker (tr.ts).
+    // Signed on the AI-draft basis: owner decision 149 (2026-12-22); native review pending (tr.ts).
     researchInvite: "Ваша голосовая запись, не связанная с вашей личностью, помогает сделать такие беседы лучше для следующих пациентов. Участие полностью на ваше усмотрение; приём пройдёт так же, если вы откажетесь.",
     summary: {
       title: "Сводка беседы",

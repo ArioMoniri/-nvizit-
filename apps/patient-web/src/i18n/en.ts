@@ -247,11 +247,11 @@ export const en: Dict = {
     start: "Let's start",
     skip: "Start now",
   },
-  /** Legal texts by deployment (see tr.ts `legal`). AI translation, to be reviewed by a native speaker; pending the owner's sign-off. */
+  /** Legal texts by deployment (see tr.ts `legal`). AI translation, signed on that basis (owner decision 149, 2026-12-22; native review pending). */
   legal: {
     cloud: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
       consent: {
         short: [
           "A summary is prepared from your answers. The summary is stored in Önvizit and shown to you and to hospital staff. It is not sent to any other system.",
@@ -287,8 +287,8 @@ export const en: Dict = {
       },
     },
     onprem: {
-      // The owner's sign-off of this variant, as in the packs: empty = draft, not final.
-      signoff: { by: "", role: "", at: "" },
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
       consent: {
         short: [
           "A pre-visit summary is prepared from your answers and passed on to your doctor.",
@@ -305,7 +305,7 @@ export const en: Dict = {
           "You can take back your consents at any time. For this and for your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
         ],
         scopeHealthHint: "A summary is prepared from your answers. The summary is stored on the hospital's server and passed on to your doctor. This consent is needed to continue the pre-visit talk.",
-        scopeAiHint: "The artificial intelligence runs on the hospital's own server; your name and information that identifies you are removed from the text. Answering by voice also needs this consent. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
+        scopeAiHint: "The artificial intelligence runs on the hospital's own server; your name and information that identifies you are removed from the text. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
         scopeVoiceHint: "Optional. Your voice is turned into text on the hospital's server. Your voice recording is kept only if you take part in research; if you do not, it is deleted within 24 hours at the latest. If you do not agree, you continue by tapping and typing.",
         scopeNames: {
           health_data_processing: "Processing of health information for the pre-visit summary",
@@ -741,7 +741,7 @@ export const en: Dict = {
     thinking: "I am looking at my notes…",
     thinkingLong: "This took a little long, I am sorry. I am still here.",
     headStart: "Your identity and appointment are done",
-    // DRAFT pending the owner's sign-off; AI translation, to be reviewed by a native speaker (tr.ts).
+    // Signed on the AI-draft basis: owner decision 149 (2026-12-22); native review pending (tr.ts).
     researchInvite: "Your voice recording, not linked to your identity, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
     summary: {
       title: "Summary of our talk",

@@ -157,7 +157,7 @@ describe("SessionRunner renders by SessionState.screen", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Sesli yanıt vermek/ }));
     await userEvent.click(go);
     expect(calls.find((c) => c.url.endsWith("/consent"))?.body).toEqual({
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       scopes: ["health_data_processing", "voice_recording"],
       text_sha256: {
         health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -179,7 +179,7 @@ describe("SessionRunner renders by SessionState.screen", () => {
     await userEvent.click(tick);
     await userEvent.click(go);
     expect(calls.find((c) => c.url.endsWith("/consent"))?.body).toEqual({
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       scopes: ["health_data_processing"],
       text_sha256: { health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/) },
       research_interest: true,
@@ -255,7 +255,7 @@ describe("the cloud summary goes to no other system: the patient and staff see i
     expect(await screen.findByText("ABCD-EFGH-IJKL")).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({
       consent: true,
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });

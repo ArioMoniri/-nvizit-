@@ -92,8 +92,8 @@ describe("consent text hashing follows the displayed language", () => {
     expect(new Set(hashes).size).toBe(LANGS.length);
     expect(consentText("health_data_processing", "cloud")).toBe(consentText("health_data_processing", "cloud", tr));
     expect(researchText("cloud", DICTS.en)).toContain(DICTS.en.legal.cloud.research.consent);
-    expect(termsVersionFor("kvkk-aydinlatma-v1", "tr")).toBe("kvkk-aydinlatma-v1");
-    expect(termsVersionFor("kvkk-aydinlatma-v1", "ar")).toBe("kvkk-aydinlatma-v1:ar");
+    expect(termsVersionFor("kvkk-aydinlatma-v2", "tr")).toBe("kvkk-aydinlatma-v2");
+    expect(termsVersionFor("kvkk-aydinlatma-v2", "ar")).toBe("kvkk-aydinlatma-v2:ar");
   });
 
   it("an English session posts the English text hash and a versioned terms id", async () => {
@@ -107,7 +107,7 @@ describe("consent text hashing follows the displayed language", () => {
     await userEvent.click(screen.getByRole("button", { name: DICTS.en.consent.accept }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/consent"))).toBe(true));
     const body = calls.find((c) => c.url.endsWith("/consent"))!.body as { terms_version: string; text_sha256: Record<string, string> };
-    expect(body.terms_version).toBe("kvkk-aydinlatma-v1:en");
+    expect(body.terms_version).toBe("kvkk-aydinlatma-v2:en");
     expect(body.text_sha256.health_data_processing).toBe(await sha256Hex(consentText("health_data_processing", "cloud", DICTS.en)));
   });
 });

@@ -179,6 +179,37 @@ def test_stt_requires_cookie_and_consent(db_url, tmp_path, issuer):
         assert exc.value.code == 4401
 
 
+def test_stt_needs_the_ai_consent_in_the_cloud_only(db_url, tmp_path, issuer):
+    """Issue #271 (site report: "Mikrofona ulaşamadım"): on the pod speech to text is the hospital's own,
+    so the relay takes health + voice; the cloud still needs the AI / cross-border consent too (owner
+    decision 149)."""
+    upstream = UpstreamDouble()
+    app = _ws_app(db_url, tmp_path, issuer, upstream)
+    with TestClient(app, base_url="https://testserver") as tc:
+        sid = _sync_session(tc, issuer, ["health_data_processing", "voice_recording"])
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            tc.websocket_connect(f"/api/v1/sessions/{sid}/stt", headers=_cookie(tc)) as ws,
+        ):
+            ws.receive_json()
+        assert exc.value.code == 4403  # cloud: unchanged
+        svc = app.state.services
+        svc.settings = svc.settings.model_copy(update={"deployment": "onprem"})
+        with tc.websocket_connect(f"/api/v1/sessions/{sid}/stt", headers=_cookie(tc)) as ws:
+            ws.send_bytes(b"\x00\x01" * 160)
+            assert ws.receive_json()["type"] == "final"
+            ws.send_text(json.dumps({"type": "end"}))
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        only_health = _sync_session(tc, issuer, ["health_data_processing"])
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            tc.websocket_connect(f"/api/v1/sessions/{only_health}/stt", headers=_cookie(tc)) as ws,
+        ):
+            ws.receive_json()
+        assert exc.value.code == 4403  # the voice consent is still needed on the pod
+
+
 def test_stt_upstream_failure(db_url, tmp_path, issuer):
     with TestClient(_ws_app(db_url, tmp_path, issuer, None, fail=True), base_url="https://testserver") as tc:
         sid = _sync_session(
