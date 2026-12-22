@@ -492,7 +492,22 @@ Every model call is one line in `var/log/inference.log`, with no prompt or answe
 ... INFO onvizit.inference.model model_call lane=planner json_mode=json_schema http_status=200 latency_ms=6120 attempts=1
 ... WARNING onvizit.inference.model model_call lane=extraction json_mode=json_schema http_status=400 error=http_400 latency_ms=95 attempts=3
 ... WARNING onvizit.inference.model model_schema_invalid lane=note pointer=/sentences/2/fact_ids/0 keyword=enum
+... WARNING onvizit.inference.text text_sentences_rejected lane=story outcome=rejected codes=term_not_in_facts:2,too_long:1 kept=0 total=3
+... WARNING onvizit.inference.extraction extraction_chunks_late lane=extraction late=1 chunks=3
 ```
+
+The api logs every lane call and every note and story text it was given in `var/log/api.log`, with no text:
+
+```
+... INFO onvizit.api.inference inference_call lane=extraction path=/internal/extract deadline_ms=28000 outcome=responded detail=ok latency_ms=8104 degraded=no
+... WARNING onvizit.api.model_text model_text lane=note outcome=invalid mode=mixed pointer=/sentences/0 keyword=line rejected=-
+```
+
+A note or story whose every model sentence the guards replaced is the MEDLOG outcome `rejected` with
+`schema_valid` true (the answer fitted its schema; `text_sentences_rejected` names the guards' codes). When more
+than 30 % of the model's sentences fail a grounding guard, all of them are replaced; a sentence that is only too
+long is replaced alone. Extraction reads a long catalogue in chunks of 60 at once; each chunk has the extraction
+timeout, so a server that works on a few calls at a time is waited for.
 
 ## Connecting the hospital's local services
 

@@ -83,7 +83,7 @@ def finish(
     deps.metrics.lane_calls.labels(lane=metric, schema_valid=str(schema_valid).lower()).inc()
     if outcome == "degraded":
         deps.metrics.degraded.labels(lane=metric).inc()
-    if outcome in {"degraded", "timeout", "error", "invalid", "disabled", "no_consent"}:
+    if outcome in {"degraded", "timeout", "error", "invalid", "rejected", "disabled", "no_consent"}:
         deps.metrics.fallback.labels(lane=metric, reason=outcome).inc()
     record = MedlogRecord(
         run_id=run_id,

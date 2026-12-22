@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
@@ -16,6 +17,7 @@ from onvizit_api.ids import uuid7
 from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
 
 ACTOR_ROLE = "api"
+log = logging.getLogger("onvizit.api.inference")
 VOICE_TIMEOUT_S = 120.0
 
 
@@ -145,6 +147,21 @@ class InferenceClient:
             outcome = "error"
         latency_ms = int((time.perf_counter() - started) * 1000)
         INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()
+        # One line per lane call in var/log/api.log: what the api waited for and what came back. A
+        # lane's own verdict (its MEDLOG outcome) is in the inference log; never any text here.
+        said = (data or {}).get("degraded")
+        verdict = {"ok": "responded", "deadline": "timeout", "invalid_body": "invalid"}.get(outcome, "error")
+        log.log(
+            logging.INFO if verdict == "responded" and not said else logging.WARNING,
+            "inference_call lane=%s path=%s deadline_ms=%d outcome=%s detail=%s latency_ms=%d degraded=%s",
+            metric_lane or lane,
+            path,
+            deadline_ms,
+            verdict,
+            outcome,
+            latency_ms,
+            "yes" if said else "no",
+        )
         INFERENCE_LATENCY.labels(lane=metric_lane or lane).observe(latency_ms / 1000)
         rid = run_id
         remote = False

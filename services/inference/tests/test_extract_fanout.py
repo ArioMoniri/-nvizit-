@@ -238,7 +238,9 @@ def test_fanout_is_off_in_the_cloud_profile_and_on_in_the_onprem_profile(monkeyp
         assert settings.extract_fanout_items == 0 and settings.extract_fanout_deadline_ms == 0
     monkeypatch.setenv("ONVIZIT_DEPLOYMENT", "onprem")
     onprem = load_settings()
-    assert onprem.extract_fanout_items == 60 and onprem.extract_fanout_deadline_ms == 7000
+    # No fixed fan-out deadline on the pod either: each chunk has the extraction timeout (the api waits for
+    # it), so a model that serves a few calls at a time is never cut at 7 s.
+    assert onprem.extract_fanout_items == 60 and onprem.extract_fanout_deadline_ms == 0
     monkeypatch.setenv("ONVIZIT_EXTRACT_FANOUT_ITEMS", "0")
     assert load_settings().extract_fanout_items == 0
     monkeypatch.setenv("ONVIZIT_EXTRACT_FANOUT_ITEMS", "9000")

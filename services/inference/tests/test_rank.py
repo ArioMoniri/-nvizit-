@@ -168,7 +168,7 @@ def test_ranker_v1_rollback_uses_guided_choice(client, router, monkeypatch):
     assert resp.json()["item_id"] == "chest_pain_radiation"
     sent = llm_bodies(router)[0]
     assert sent_choices(sent) == ELIGIBLE and "structured_outputs" not in sent
-    assert sent["max_tokens"] <= 32
+    assert sent["max_tokens"] <= 64, 'one id in {"answer": ...}: a short budget'
     assert "+prompt:ranker.v1:" in medlog_bodies(router)[0]["model_version"]
 
 

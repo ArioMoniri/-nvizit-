@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Self
 
@@ -38,7 +39,22 @@ JUDGE_YES, JUDGE_NO = "evet", "hayir"
 MAX_FACTS = 300
 _STATE = {"yes": "evet", "no": "hayır", "unknown": "bilmiyor", "value": "değer"}
 #: Outcomes after which the answer is marked degraded (the model was wanted and did not help).
-DEGRADED = frozenset({"degraded", "disabled", "no_consent", "timeout", "error", "invalid"})
+DEGRADED = frozenset({"degraded", "disabled", "no_consent", "timeout", "error", "invalid", "rejected"})
+log = logging.getLogger("onvizit.inference.text")
+
+
+def log_rejections(job: str, outcome: str, rejected: dict[str, int], kept: int, total: int) -> None:
+    """Why model sentences were replaced by templates: the guards' codes and counts, never the text.
+    ``kept`` model sentences of ``total`` survived; above the share limit every one is dropped."""
+    if not rejected and outcome == "ok":
+        return
+    codes = ",".join(f"{code}:{n}" for code, n in sorted(rejected.items())) or "-"
+    level = logging.WARNING if outcome in {"rejected", "invalid"} else logging.INFO
+    log.log(
+        level,
+        "text_sentences_rejected",
+        extra={"lane": job, "outcome": outcome, "codes": codes, "kept": kept, "total": total},
+    )
 
 
 class TextRequest(BaseModel):

@@ -284,7 +284,10 @@ class Settings:
     # Extraction fan-out: a catalogue longer than this many items is read in parallel chunks of at
     # most this size against the same text (0 = one call, as in the cloud profile; on-prem 60).
     extract_fanout_items: int = 0
-    # Chunks that have not answered by then are left out (0 = each call's own timeout only).
+    # Chunks that have not answered by then are left out (0 = each call's own timeout only, which is
+    # ``model.timeout_ms.extraction``: the api waits that long plus 3 s, so nothing is cut before it).
+    # On-prem this was 7000: with a ~4 s model that serves a few calls at a time, the later chunks were
+    # cut at 7 s and the visit got a "partial" answer the api never saw as one.
     extract_fanout_deadline_ms: int = 0
     # Red check and context flags: the longest either lane waits for the model before it answers
     # with an empty result. Nobody at the booth waits for these.
@@ -475,9 +478,7 @@ def load_settings() -> Settings:
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
         extract_fanout_items=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_ITEMS", 60 if onprem else 0, 0, 500)),
-        extract_fanout_deadline_ms=int(
-            _env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 7000 if onprem else 0, 0, 60000)
-        ),
+        extract_fanout_deadline_ms=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 0, 0, 120000)),
         sweep_deadline_ms=int(_env_bounded("ONVIZIT_SWEEP_DEADLINE_MS", 6000, 100, 60000)),
         openbao_addr=_env("ONVIZIT_OPENBAO_ADDR"),
         openbao_token_file=_env("ONVIZIT_OPENBAO_TOKEN_FILE"),

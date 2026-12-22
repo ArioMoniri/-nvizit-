@@ -499,3 +499,19 @@ def test_the_closed_word_lists_are_the_ones_the_clinician_role_approved() -> Non
     assert digest == "8e8533f2959cb5e6505add7d23aa3efa7d2f81a7fed4fe86aad8a529cd5a5df4"
     record = Path(__file__).resolve().parents[3] / "docs" / "review" / "onprem-signoff-2026-12-19.md"
     assert digest in record.read_text(encoding="utf-8")
+
+
+def test_a_sentence_that_is_only_too_long_does_not_void_the_others():
+    """One of three sentences over the length (a backend that does not hold ``maxLength``): it alone is
+    replaced by its template; before, it counted towards the 30 % share and voided all three."""
+    from onvizit_inference.lanes.grounding import ModelSentence, assemble
+
+    model = [
+        ModelSentence(text="Başım zonkluyor.", fact_ids=["chief_complaint"]),
+        ModelSentence(text="Başım dönüyor ve bulantım var.", fact_ids=["dizziness", "nausea"]),
+        ModelSentence(text="Başım zonkluyor " * 20 + ".", fact_ids=["chief_complaint"]),
+    ]
+    built = assemble(
+        model, facts(), [TemplateLine(**t) for t in TEMPLATES], "patient", identifiers=IDENTIFIERS
+    )
+    assert built.rejected == {"too_long": 1} and built.mode == "mixed" and built.model_sentences == 2

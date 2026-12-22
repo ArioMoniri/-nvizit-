@@ -269,9 +269,11 @@ class ModelGateway:
         return self._chat.json_mode
 
     def default_timeout_s(self, job: str, priority: str) -> float | None:
-        """A call's timeout when it names none: its lane's set in the panel, else its priority class's set in
-        the panel, else its lane's start value, else None (the lane registry's own)."""
-        return self.job_timeout_s.get(job) or self.call_timeout_s.get(priority) or self.job_default_s.get(job)
+        """A call's timeout when it names none: its lane's (``model.timeout_ms.<lane>`` set in the panel, else
+        its start value), else its priority class's set in the panel, else None (the lane registry's own).
+        A lane with a key of its own always takes it: the api waits for the lane by that key, so a shorter
+        class timeout would cut a call the api still waits for."""
+        return self.job_timeout_s.get(job) or self.job_default_s.get(job) or self.call_timeout_s.get(priority)
 
     @property
     def breaker_limits(self) -> tuple[int, int]:

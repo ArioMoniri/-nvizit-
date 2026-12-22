@@ -289,3 +289,42 @@ async def test_a_callers_own_short_deadline_does_not_open_the_endpoint_breaker(m
         assert deps.llm.live()["breaker"] == "closed"
         planned = await plan(deps, plan_request())
     assert planned.record.outcome == "ok"
+
+
+async def test_an_answer_the_guards_replace_entirely_is_rejected_not_schema_invalid(make_server, caplog):
+    """The site saw ``schema_valid=false`` for the note and the story with no schema failure logged: the
+    answers fitted the schema and the guards replaced every sentence. That is now the outcome ``rejected``
+    (schema_valid stays true), and the guards' codes are logged, never the text."""
+
+    def ungrounded(body: dict[str, Any]) -> Any:
+        value = answer(body)
+        if isinstance(value, dict) and "yakinma" in value:
+            invented = {
+                "text": "Hasta şiddetli migren atakları tarif ediyor.",
+                "fact_ids": ["chief_complaint"],
+            }
+            return {"yakinma": invented, "sentences": [invented, invented]}
+        return value
+
+    server = make_server(latency_s=0.0, answer=ungrounded)
+    caplog.set_level(logging.INFO, logger="onvizit.inference")
+    async with httpx.AsyncClient() as client:
+        noted = await note(deps_for(server, client), note_request(judge_votes=0))
+    assert noted.record.outcome == "rejected" and noted.record.schema_valid is True
+    assert noted.body["mode"] == "template" and noted.body["degraded"] is True
+    (line,) = [r for r in caplog.records if r.getMessage() == "text_sentences_rejected"]
+    assert line.lane == "note" and line.outcome == "rejected" and "term_not_in_facts" in line.codes
+    assert "migren" not in json.dumps([vars(r) for r in caplog.records], default=str)
+
+
+async def test_a_lane_key_beats_a_shorter_interactive_timeout_set_in_the_panel(make_server):
+    """On site ``model.timeout_ms.interactive`` was 8000: extraction keeps its own 25 s, which the api
+    waits for (plus 3 s); 8 s would cut a chunk that waited for a slot on the server."""
+    server = make_server(latency_s=0.0)
+    async with httpx.AsyncClient() as client:
+        deps = deps_for(server, client)
+        apply_settings(
+            {"model.timeout_ms.interactive": 8000}, gateway=deps.llm, relay=object(), live=object()
+        )
+        assert deps.llm.default_timeout_s("extraction", "interactive") == 25.0
+        assert deps.llm.default_timeout_s("followup", "interactive") == 8.0

@@ -74,3 +74,45 @@ async def test_extraction_calls_wait_for_the_extraction_timeout(lane: str):
     else:
         await client.list_name(sid, "kelime", "medicine", [], "tr", [])
     assert seen == [(30000 + LANE_MARGIN_MS) / 1000]
+
+
+def test_a_partial_extraction_and_a_rejected_text_are_responses_in_medlog():
+    """A ``partial`` extraction (some chunk late) carries facts the visit uses; a ``rejected`` note or
+    story fitted its schema and was replaced by templates. Both responded; before, ``partial`` stopped
+    at ``requested`` (the site's extraction rows at ~7002 ms)."""
+    from onvizit_api.routes_internal import _medlog_stages
+    from onvizit_api.schemas import MedlogBody
+
+    def stages(outcome: str) -> list[str]:
+        return _medlog_stages(
+            MedlogBody(
+                run_id="r", lane="extraction", outcome=outcome, model_id="m", model_version="v", input_ref="i"
+            )
+        )
+
+    assert stages("partial") == stages("rejected") == ["requested", "responded", "validated"]
+    assert stages("timeout") == stages("error") == ["requested"]
+
+
+async def test_each_lane_call_is_one_log_line_with_its_deadline_and_outcome(caplog):
+    import logging
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/extract"):
+            return httpx.Response(504, json={"error": {"code": "timeout"}})
+        return httpx.Response(200, json={"run_id": json.loads(request.content)["run_id"], "add_items": []})
+
+    client = _client(handler)
+    caplog.set_level(logging.INFO, logger="onvizit.api.inference")
+    sid = uuid.uuid4()
+    await client.plan(sid, "dahiliye", [], [], {})
+    await client.extract(sid, "metin canary", "dahiliye", [], [])
+    lines = [r.getMessage() for r in caplog.records]
+    assert any(
+        m.startswith("inference_call lane=planner path=/internal/plan deadline_ms=23000 outcome=responded")
+        for m in lines
+    )
+    assert any(
+        "lane=extraction" in m and "deadline_ms=28000 outcome=timeout detail=deadline" in m for m in lines
+    )
+    assert "canary" not in " ".join(lines)

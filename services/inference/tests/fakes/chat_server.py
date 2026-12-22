@@ -10,7 +10,8 @@ What it does, as the on-site team measured it on the pod:
   refused with 400. In ``json_schema`` mode the answer is the bare JSON and must satisfy the schema (guided
   decoding guarantees that; a test answer that does not is a mistake in the test, answered with 500).
 * Without a JSON mode the answer is wrapped in a ```json fence, as the model does on its own.
-* Every answer takes ``latency_s`` (6 s, the model's time on the pod).
+* Every answer takes ``latency_s`` (6 s, the model's time on the pod; or a time per request), and with
+  ``max_concurrent`` only that many are worked on at once (the rest wait their turn, as on the pod).
 
 The test gives ``answer(body) -> object``: a dict or list (sent as JSON), or a string (a closed choice,
 sent as the bare word, or as ``{"answer": word}`` when the schema asks for that object).
@@ -74,6 +75,20 @@ def _keywords(schema: Any) -> set[str]:
     return found
 
 
+def _without(schema: Any, keywords: frozenset[str]) -> Any:
+    if isinstance(schema, list):
+        return [_without(item, keywords) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {name: _without(sub, keywords) for name, sub in value.items()}
+        elif key not in keywords:
+            out[key] = _without(value, keywords)
+    return out
+
+
 def fence(text: str) -> str:
     return f"```json\n{text}\n```"
 
@@ -84,11 +99,18 @@ class VllmLikeServer:
         answer: Callable[[dict[str, Any]], Any],
         *,
         model: str = "served-model",
-        latency_s: float = 6.0,
+        latency_s: float | Callable[[dict[str, Any]], float] = 6.0,
+        max_concurrent: int | None = None,
+        unenforced: frozenset[str] = frozenset(),
     ) -> None:
         self.answer = answer
         self.model = model
+        #: Seconds per answer, or a function of the request (a lane's own time).
         self.latency_s = latency_s
+        #: Answers worked on at once (a server with few slots queues the rest), None = no limit.
+        self._slots = threading.BoundedSemaphore(max_concurrent) if max_concurrent else None
+        #: Schema keywords its guided decoding takes but does not hold (``maxLength`` on some backends).
+        self.unenforced = unenforced
         self.requests: list[dict[str, Any]] = []
         self.statuses: list[int] = []
         self._lock = threading.Lock()
@@ -154,13 +176,19 @@ class VllmLikeServer:
                     return error(400, "The provided JSON schema contains features not supported by xgrammar.")
             elif mode not in ("json_object", "text"):
                 return error(400, "unknown response_format type")
-        time.sleep(self.latency_s)
+        delay = self.latency_s(body) if callable(self.latency_s) else self.latency_s
+        if self._slots is not None:
+            with self._slots:
+                time.sleep(delay)
+        else:
+            time.sleep(delay)
         value = self.answer(body)
         if schema is not None and isinstance(value, str):
             props = list(schema.get("properties") or {})
             if len(props) == 1:
                 value = {props[0]: value}
-        if schema is not None and not Draft202012Validator(schema).is_valid(value):
+        held = _without(schema, self.unenforced) if schema is not None else None
+        if held is not None and not Draft202012Validator(held).is_valid(value):
             return error(500, "test answer does not satisfy the schema the request asked for")
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
         if mode in ("off", "text") and not isinstance(value, str):

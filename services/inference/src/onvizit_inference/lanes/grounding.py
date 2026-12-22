@@ -74,6 +74,8 @@ FactClass = Literal[
 MAX_SENTENCE = 240
 #: Above this share of rejected model sentences the whole text is the template text.
 MAX_REJECT_SHARE = 0.30
+#: Reject codes that drop one sentence and say nothing about whether the rest is grounded.
+FORM_CODES = frozenset({"template_only", "too_long"})
 REJECT_CODES = (
     "no_citation",
     "unknown_fact",
@@ -804,8 +806,9 @@ def assemble(
                 said.update(sentence.fact_ids)
             continue
         rejected.update(codes)
-        # A template-only replacement is a class rule, not a sign of an ungrounded text.
-        failed += codes != ["template_only"]
+        # A template-only replacement is a class rule, and a sentence that is only too long is a matter of
+        # form: neither is a sign of an ungrounded text, so neither voids the other sentences.
+        failed += not set(codes) <= FORM_CODES
     total = len(model or ())
     if not total or failed / total > MAX_REJECT_SHARE:
         kept = []

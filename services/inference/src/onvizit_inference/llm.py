@@ -38,6 +38,8 @@ log = logging.getLogger("onvizit.inference.model")
 
 #: ``model.json_mode`` values, strongest first: the order an endpoint is stepped down in after a 400.
 JSON_MODES = ("json_schema", "json_object", "off")
+#: Output tokens a wrapped closed choice is given at least (``{"answer": ...}`` plus the choice itself).
+CHOICE_MIN_TOKENS = 32
 
 
 class LlmError(Exception):
@@ -112,6 +114,10 @@ class LlmClient:
             )
         if wire is None:
             return body
+        if isinstance(choices, list) and mode != "off":
+            # The choice comes wrapped ({"answer": "..."}): room for the braces, the key and any spaces
+            # guided decoding allows, so a short budget (the judge's 8) never cuts it off.
+            body["max_tokens"] = max(max_tokens, CHOICE_MIN_TOKENS + max(len(str(c)) for c in choices) // 2)
         if mode == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",

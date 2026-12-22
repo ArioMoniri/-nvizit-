@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
 from collections.abc import Callable, Sequence
@@ -89,6 +90,9 @@ class ExtractRequest(BaseModel):
     ai_processing_cross_border: bool = False
     # Session language of the narrative. Values stay codes; free text gets a Turkish machine translation.
     language: Literal["tr", "en", "ar", "ru"] = "tr"
+
+
+log = logging.getLogger("onvizit.inference.extraction")
 
 
 def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
@@ -612,6 +616,10 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
         task.cancel()
     if late:
         await asyncio.gather(*late, return_exceptions=True)
+    if late:
+        log.warning(
+            "extraction_chunks_late", extra={"lane": "extraction", "late": len(late), "chunks": len(tasks)}
+        )
     outputs: list[tuple[list[CatalogueItem], dict[str, Any] | None]] = []
     codes: list[str] = ["timeout"] * len(late)
     for chunk, task in zip(chunks, tasks, strict=True):

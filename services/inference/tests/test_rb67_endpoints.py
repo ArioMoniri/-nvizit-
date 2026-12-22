@@ -241,7 +241,7 @@ async def test_a_model_call_carries_the_header_and_the_class_timeout(provider: s
             live=t.live,
         )
         lane = ResolvedLane(
-            LaneConfig("planner", provider, "http://127.0.0.1:9/v1", "m", 20000),
+            LaneConfig("followup", provider, "http://127.0.0.1:9/v1", "m", 20000),
             "http://127.0.0.1:9/v1",
             "secret-value",
             False,
