@@ -220,6 +220,8 @@ export const ru: Dict = {
     label: "Крупный текст",
     smaller: "Мельче текст",
     group: "Размер текста",
+    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
+    pictures: { group: "Размер картинок", smaller: "Мельче картинки", larger: "Крупнее картинки" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

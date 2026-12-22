@@ -215,6 +215,8 @@ export const en: Dict = {
     label: "Larger text",
     smaller: "Smaller text",
     group: "Text size",
+    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
+    pictures: { group: "Picture size", smaller: "Smaller pictures", larger: "Larger pictures" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

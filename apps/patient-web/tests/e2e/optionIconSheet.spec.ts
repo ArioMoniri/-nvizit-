@@ -409,28 +409,54 @@ const QUESTIONS: { item: string; kind: string; tr: Side; ar: Side }[] = [
 ];
 type Side = { label: string; text: string; options: string[][] };
 
-for (const q of QUESTIONS) {
+// OPTION_ICON_VIEWS (e.g. "390x844,1080x1920"), OPTION_ICON_TEXTS ("normal,large,larger": the patient's text
+// size, set as she would, textSize.ts) and OPTION_ICON_ITEMS (item ids) widen the sheet; by default the phone,
+// as designed, every key question.
+const VIEWS = (process.env.OPTION_ICON_VIEWS ?? "430x932").split(",").map((v) => v.split("x").map(Number) as [number, number]);
+const TEXTS = (process.env.OPTION_ICON_TEXTS ?? "normal").split(",");
+const ITEMS = process.env.OPTION_ICON_ITEMS?.split(",");
+const SHEET = process.env.OPTION_ICON_SHEET ?? "v5";
+const plain = VIEWS.length === 1 && VIEWS[0]![0] === 430 && TEXTS.length === 1 && TEXTS[0] === "normal";
+
+for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
   for (const lang of ["tr", "ar"] as const) {
-    test(`key question ${q.item}, ${lang}`, async ({ browser }) => {
-      test.setTimeout(120_000);
-      const side = q[lang];
-      const question = { kind: q.kind, tier: "T1", allow_skip: false, allow_unknown: false, unit: null, group_id: null, clip_url: null, help_tr: null, item_id: q.item, label_tr: side.label, text_tr: side.text, options: side.options.map(([code, text_tr]) => ({ code, text_tr })) };
-      const api = new FixtureApi({ resumeAt: "question_1", language: lang, firstQuestion: question, presentation: {} });
-      const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
-      const page = await ctx.newPage();
-      await api.install(page);
-      await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
-      await page.goto("/");
-      await page.getByRole("button", { name: (lang === "ar" ? ar : tr).stage.ready }).click({ timeout: 60_000 });
-      await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
-      await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
-      await page.waitForTimeout(1400);
-      await expect(page.locator(".sg-line")).toContainText(side.text.slice(0, 8), { timeout: 30_000 });
-      const top = (await page.locator(".sg-line").boundingBox())!;
-      const dock = (await page.locator(".sg-dock").boundingBox())!;
-      mkdirSync(`${DIR}/${process.env.OPTION_ICON_SHEET ?? "v5"}-parts`, { recursive: true });
-      await page.screenshot({ path: `${DIR}/${process.env.OPTION_ICON_SHEET ?? "v5"}-parts/${q.item}-${lang}.png`, clip: { x: 0, y: Math.max(0, top.y - 8), width: 430, height: Math.min(932, dock.y + dock.height + 8) - Math.max(0, top.y - 8) }, animations: "disabled" });
-      await ctx.close();
-    });
+    for (const [width, height] of VIEWS) {
+      for (const text of TEXTS) {
+        const name = plain ? `${q.item}-${lang}` : `${q.item}-${lang}-${width}x${height}-${text}`;
+        test(`key question ${name}`, async ({ browser }) => {
+          test.setTimeout(120_000);
+          const side = q[lang];
+          const question = { kind: q.kind, tier: "T1", allow_skip: false, allow_unknown: false, unit: null, group_id: null, clip_url: null, help_tr: null, item_id: q.item, label_tr: side.label, text_tr: side.text, options: side.options.map(([code, text_tr]) => ({ code, text_tr })) };
+          const api = new FixtureApi({ resumeAt: "question_1", language: lang, firstQuestion: question, presentation: {} });
+          const phone = width <= 540;
+          const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: phone ? 2 : 1, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
+          const page = await ctx.newPage();
+          await api.install(page);
+          await page.addInitScript((text) => {
+            window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"]));
+            if (text !== "normal") window.sessionStorage.setItem("onvizit.text_size", text);
+          }, text);
+          await page.goto("/");
+          await page.getByRole("button", { name: (lang === "ar" ? ar : tr).stage.ready }).click({ timeout: 60_000 });
+          await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
+          await page.waitForTimeout(1400);
+          await expect(page.locator(".sg-line")).toContainText(side.text.slice(0, 8), { timeout: 30_000 });
+          mkdirSync(`${DIR}/${SHEET}-parts`, { recursive: true });
+          const path = `${DIR}/${SHEET}-parts/${name}.png`;
+          if (width === 430 || phone) {
+            const top = (await page.locator(".sg-line").boundingBox())!;
+            const dock = (await page.locator(".sg-dock").boundingBox())!;
+            await page.screenshot({ path, clip: { x: 0, y: Math.max(0, top.y - 8), width, height: Math.min(height, dock.y + dock.height + 8) - Math.max(0, top.y - 8) }, animations: "disabled" });
+          } else {
+            await page.screenshot({ path, animations: "disabled" });
+          }
+          // the cards are the targets: none smaller than 48 px, none clipped sideways
+          for (const box of await page.locator(".sg-grid .sg-opt").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect)))
+            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+          await ctx.close();
+        });
+      }
+    }
   }
 }

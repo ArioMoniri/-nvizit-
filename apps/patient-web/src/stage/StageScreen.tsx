@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
+import { configureSizes, stepIconLevel, stepTextLevel, useIconLevel, useTextLevel } from "@/lib/textSize";
 import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
@@ -93,6 +94,9 @@ export default function StageScreen({
   const speech = useSpeech(speechAllowed, lang, false);
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
+  const textLv = useTextLevel();
+  const iconLv = useIconLevel();
   const rate = useSpeechRate();
 
   // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
@@ -1062,6 +1066,32 @@ export default function StageScreen({
                           {t.speechRate.group}
                         </span>
                         <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
+                          <Ico name="plus" />
+                        </Key>
+                      </div>
+                    ) : null}
+                    {/* the patient's text size, the pictures with it (textSize.ts; kept for this session only) */}
+                    <div className="sg-row" role="group" aria-label={t.textSize.group} data-size="text">
+                      <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
+                        <Ico name="minus" />
+                      </Key>
+                      <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+                        {t.textSize.group}
+                      </span>
+                      <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
+                        <Ico name="plus" />
+                      </Key>
+                    </div>
+                    {presentation.stage.icon_size_control ? (
+                      // the pictures on their own: words awaiting sign-off (RB-68), so behind a setting that is off
+                      <div className="sg-row" role="group" aria-label={t.textSize.pictures.group} data-size="icons">
+                        <Key kind="quiet" sq aria-label={t.textSize.pictures.smaller} disabled={iconLv === 0} onClick={() => stepIconLevel(-1)}>
+                          <Ico name="minus" />
+                        </Key>
+                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+                          {t.textSize.pictures.group}
+                        </span>
+                        <Key kind="quiet" sq aria-label={t.textSize.pictures.larger} disabled={iconLv === 2} onClick={() => stepIconLevel(1)}>
                           <Ico name="plus" />
                         </Key>
                       </div>

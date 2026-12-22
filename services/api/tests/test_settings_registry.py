@@ -253,8 +253,15 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     with pytest.raises(reg.SettingRefused):
         reg.validate("celebrations.level", "loud")
     # Answer-tile picture movements: off until the owner approves them.
-    assert shown["stage"] == {"icon_animations": False}
-    assert reg.presentation(values | {"stage.icon_animations": True})["stage"] == {"icon_animations": True}
+    sizes = {"text_size_default": "normal", "icon_size_default": "normal", "icon_size_control": False}
+    assert shown["stage"] == {"icon_animations": False} | sizes
+    assert reg.presentation(values | {"stage.icon_animations": True})["stage"] == {"icon_animations": True} | sizes
+    # The patient's sizes (RB-68): the booth's starting point; the picture control off until signed.
+    assert reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]["text_size_default"] == "larger"
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("stage.text_size_default", "huge")
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("stage.icon_size_control", "on")
     with pytest.raises(reg.SettingRefused):
         reg.validate("stage.icon_animations", "yes")
     # Research capture: the switch only (owner decision 86 item 5), off by default.

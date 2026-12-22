@@ -243,6 +243,8 @@ export const tr = {
     label: "Yazıyı büyüt",
     smaller: "Yazıyı küçült",
     group: "Yazı boyutu",
+    // RB-68: TASLAK, imza bekliyor (docs/review/rb68-strings.md); stage.icon_size_control açılana dek gösterilmez.
+    pictures: { group: "Resim boyutu", smaller: "Resimleri küçült", larger: "Resimleri büyüt" },
   },
   // Konuşma hızı (RB-31): beş kademe, en yavaştan en hızlıya; ortadaki varsayılan (1,2x).
   speechRate: {

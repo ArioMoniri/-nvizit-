@@ -6,6 +6,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { StoryView } from "@/lib/schemas";
 import { useSpeech } from "@/chat/useSpeech";
+import { configureSizes } from "@/lib/textSize";
 import { configureSpeechRate } from "@/lib/speechRate";
 import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
 import { usePcmRecorder } from "@/hooks/usePcmRecorder";
@@ -44,6 +45,7 @@ export default function StageStory({ sessionId, state, act, consents, presentati
   const readAloud = presentation.research.enabled && consents.includes("research");
   const rec = usePcmRecorder();
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
 
   /** The story, waiting while it is written; null when it cannot be read. */
   const fetchStory = useCallback(async (): Promise<StoryView | null> => {

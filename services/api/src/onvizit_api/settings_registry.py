@@ -1164,6 +1164,36 @@ _SPECS = (
         BOOTH,
         {"type": "boolean", "default": False},
     ),
+    # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
+    # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
+    # never below their own default. The separate picture-size control waits for its words to be signed.
+    _spec(
+        "stage.text_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
+    _spec(
+        "stage.icon_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
+    _spec(
+        "stage.icon_size_control",
+        "boolean",
+        "true or false",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": False},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.

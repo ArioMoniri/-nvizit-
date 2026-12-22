@@ -15,21 +15,30 @@ const css = (f: string) => readFileSync(resolve(app, f), "utf8");
 describe("option tiles in the look of the owner's reference cards", () => {
   const tiles = css("tiles.css");
 
-  it("changes only the look: no size, grid or placement rule, so targets keep their ≥ 48 px", () => {
-    for (const rule of ["min-height", "grid-template", "grid-column", "font-size"]) expect(tiles).not.toContain(rule);
-    // The only spacing rule gives the grid room for the focus ring inside and takes it back at the top and
-    // sides, never at the end (a negative end margin let the last names run under the Devam bar).
+  it("a set with pictures shows soft cards: near square, the object filling them, bigger by fewer per row, scrolling, never shrinking", () => {
+    // the card is as wide as its column and almost square; the object fills it but for a small margin
+    expect(tiles).toMatch(/\.sg-grid\[data-pics\] \.sg-well \{[^}]*aspect-ratio: 1 \/ 0\.9;[^}]*padding: 6%;/);
+    expect(tiles).toMatch(/\.sg-grid\[data-pics\] \.sg-well \.sg-gl--obj \{\s*width: 100%;\s*height: 100%;/);
+    // three options on a portrait screen: two per row and the third centred, so no card gets small
+    expect(tiles).toMatch(/\[data-pics\]\[data-n="3"\] \{\s*grid-template-columns: repeat\(2, 1fr\);/);
+    // the grid scrolls in the tray (stage.css) instead of shrinking the cards; larger text gives room back
+    expect(css("stage.css")).toMatch(/\.sg-grid \{[^}]*overflow-y: auto;/);
+    expect(tiles).toMatch(/\.stg\[data-tz="2"\] \.sg-dock\[data-d="opts"\] \.sg-grid\[data-pics\] \{\s*max-height: 36vh;/);
+    // the patient's picture size: one card per row at the largest stop on a portrait screen
+    expect(tiles).toMatch(/\.stg\[data-iz="2"\] \.sg-grid\[data-pics\] \{\s*grid-template-columns: 1fr;/);
+    // the grid keeps room for the focus ring inside and takes it back at the top and sides, never at the end
     expect(tiles).toContain("padding: 0.4rem;\n  margin: -0.4rem -0.4rem 0;");
-    expect(tiles.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
     // An icon-less tile shows a small accent bead, never the fallback as a solid black disc.
     expect(tiles).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*color: #c3d6f6;/);
   });
 
-  it("is flat: a pale warm-grey square with 24 px corners, no clay rim, sheen or drop shadow", () => {
+  it("the card has no outline: a warm surface lit from above with a gentle shadow under it; no clay rim", () => {
     expect(tiles).toContain("--well: #f2f1ee;");
-    expect(tiles).not.toMatch(/background[^;]*gradient|drop-shadow|clay/);
-    // every shadow in the file is an inset ring (the chosen ring, the contrast border), never a drop
-    for (const sh of tiles.match(/box-shadow:[^;]+;/g) ?? []) expect(sh).toMatch(/box-shadow: (none|inset 0 0 0 [\d.]+(rem)? [^,]+);/);
+    expect(tiles).not.toMatch(/drop-shadow|clay/);
+    expect(tiles).not.toMatch(/\[data-pics\][^{]*\{[^}]*(outline|border):/);
+    expect(tiles).toMatch(/\.sg-grid\[data-pics\] \.sg-well \{[^}]*background: linear-gradient\(180deg, #f7f6f3 0%, #efeee9 100%\);[^}]*inset 0 1px 0 rgba\(255, 255, 255, 0\.95\)/);
+    // the chosen card: an accent wash, a 3 px ring and a soft halo
+    expect(tiles).toMatch(/\.sg-grid\[data-pics\] \.sg-opt\[aria-pressed="true"\] \.sg-well \{[^}]*inset 0 0 0 0\.19rem var\(--sg-accent\),\s*0 0 0 0\.3rem rgba\(26, 102, 224, 0\.13\)/);
     const stage = css("stage.css");
     expect(stage).toMatch(/\.sg-well \{[^}]*min-height: 6\.25rem;[^}]*border-radius: var\(--r-in\);/);
     expect(stage).toContain("--r-in: 1.5rem;");

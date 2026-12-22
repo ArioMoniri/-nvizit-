@@ -26,7 +26,18 @@ const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("cha
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
 /** A tapped answer tile's picture makes its short movement (owner's idea; off until approved). */
-const Stage = z.object({ icon_animations: z.boolean().catch(false).default(false) });
+const Size = z.enum(["normal", "large", "larger"]).catch("normal").default("normal");
+/**
+ * The stage's answer tiles: the tap clips (owner's idea; off until approved), and the patient's sizes. The
+ * defaults apply until the patient picks (textSize.ts); the separate picture-size control shows only when
+ * switched on, its words waiting for sign-off (docs/review/rb68-strings.md).
+ */
+const Stage = z.object({
+  icon_animations: z.boolean().catch(false).default(false),
+  text_size_default: Size,
+  icon_size_default: Size,
+  icon_size_control: z.boolean().catch(false).default(false),
+});
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
 
 export const Presentation = z.object({

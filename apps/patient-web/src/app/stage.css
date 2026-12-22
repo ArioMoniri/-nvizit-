@@ -40,11 +40,12 @@ html:has(.stg) {
   --key: #fff;
   --key-q: #ecece9;
   --sel: #deeafc;
-  /* type: four sizes */
-  --t-s: 0.9375rem;
-  --t-b: 1.0625rem;
-  --t-m: 1.0625rem;
-  --t-d: 1.625rem;
+  /* type: four sizes, times the patient's text size (textSize.ts: data-tz 1 and 2, below) */
+  --tz: 1;
+  --t-s: calc(0.9375rem * var(--tz));
+  --t-b: calc(1.0625rem * var(--tz));
+  --t-m: calc(1.0625rem * var(--tz));
+  --t-d: calc(1.625rem * var(--tz));
   --t-xl: 3.25rem;
   /* shape */
   --r-sheet: 2rem;
@@ -127,6 +128,13 @@ html:has(.stg) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* the patient's text size ("Yazı boyutu", RB-68): one or two stops larger; the layout reflows, nothing clips */
+.stg[data-tz="1"] {
+  --tz: 1.15;
+}
+.stg[data-tz="2"] {
+  --tz: 1.3;
+}
 .sg-ico {
   width: 1.4em;
   height: 1.4em;
@@ -140,8 +148,8 @@ html:has(.stg) {
 
 @media (min-aspect-ratio: 1/1) {
   .stg {
-    --t-m: 1.3rem;
-    --t-d: 2rem;
+    --t-m: calc(1.3rem * var(--tz));
+    --t-d: calc(2rem * var(--tz));
     --t-xl: 4rem;
     --as: 86vh;
     --ax: 25vw;

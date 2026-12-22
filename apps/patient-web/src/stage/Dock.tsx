@@ -121,7 +121,7 @@ export function Options({
   };
   return (
     <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-motion={moving ? "" : undefined}>
+      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-pics={mixed ? "" : undefined} data-motion={moving ? "" : undefined}>
         {options.map((o, n) => (
           <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={(e) => pick(o, e.currentTarget, pics[n] ?? null)}>
             <span className="sg-well">
