@@ -6,7 +6,7 @@ import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
 import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { columnsFor, fitPicture, initialOf, pictureFloor, rowsBox, wholeRows } from "./optionFit";
+import { cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
@@ -51,8 +51,8 @@ export interface Option {
  * question is the same card, the picture above and the name below INSIDE it, the whole card the button. One grid
  * holds them all, "Hiçbiri", "Bilmiyorum" and "Diğer" (`exclusive` too) as cards of the same shape with a neutral
  * mark at the pictures' size. The layout follows fixed rules (optionFit.ts): the columns from the screen alone (two
- * in portrait, three or four beside her in landscape), one picture height per screen and size step (it grows with
- * the text), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
+ * or three in portrait, four beside her on the landscape kiosk), one card height per screen and size step (sized from a
+ * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
  * leaves the end of the last row empty. Rows that do not fit: the pictures give way first (four answers or fewer
  * always show whole); past that a box of WHOLE rows (never half a card) with a labelled bar under it
  * ("Diğer seçenekler").
@@ -330,8 +330,11 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   const tz = parseFloat(own.getPropertyValue("--tz")) || 1;
   const given = parseFloat(own.getPropertyValue("--opt-room"));
   const room = Number.isFinite(given) && given > 0 ? given : window.innerHeight * 0.5;
+  // the room a question of the reference height leaves (useStageLayout.ts): the screen's one card comes from it
+  const givenRef = parseFloat(own.getPropertyValue("--opt-ref"));
+  const ref = Number.isFinite(givenRef) && givenRef > 0 ? givenRef : room;
   const width = Math.round(g.clientWidth);
-  const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}`;
+  const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}`;
   if (stamp === since) return null;
   g.dataset.fit = "";
   sc.style.maxHeight = "none";
@@ -339,10 +342,14 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   g.style.setProperty("--cols", String(cols));
   // the names: at most two lines; a longer one sets this question's names a little smaller, never cut
   const labels = [...g.querySelectorAll<HTMLElement>(".sg-lb")];
+  // the lines of the name itself (its text's height: the box keeps two lines' room at the full size, tiles.css)
   const lines = (lb: HTMLElement) => {
     const lh = parseFloat(getComputedStyle(lb).lineHeight) || 20;
     const sub = lb.querySelector<HTMLElement>(".sg-sub")?.offsetHeight ?? 0;
-    return Math.round((lb.offsetHeight - sub) / lh);
+    const text = document.createRange();
+    text.selectNodeContents(lb);
+    const h = typeof text.getBoundingClientRect === "function" ? text.getBoundingClientRect().height : lb.offsetHeight;
+    return Math.round((h - sub) / lh);
   };
   const wide = (lb: HTMLElement) => lb.scrollWidth > lb.clientWidth + 1;
   const setLbs = (v: number) => g.style.setProperty("--lbs", String(v));
@@ -353,30 +360,40 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
     setLbs(lbs);
   }
   const brk = labels.some(wide);
-  // the rows: all of them, the pictures giving way first (pictureFloor); else whole rows only, with the bar
+  // the screen's card: the tallest that shows two whole rows in the reference room (cardCap), the pictures giving
+  // way where the designed card is taller; then, for a question longer than the reference, four answers or fewer
+  // still all shown (the pictures give way further, pictureFloor); else whole rows only, with the bar
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
   const pad = (parseFloat(own.paddingTop) || 0) + (parseFloat(own.paddingBottom) || 0);
   const inner = sc.parentElement?.parentElement;
   const dockGap = inner ? parseFloat(getComputedStyle(inner).rowGap) || 0 : 0;
   const keys = foot ? foot.offsetHeight + dockGap : 0;
   const avail = room - keys - pad;
+  const refAvail = ref - keys - pad;
   // the bar under the box (tiles.css .sg-more: its height and its gap)
   const bar = 2.75 * rem * tz + 0.5 * rem;
+  const first = () => g.firstElementChild as HTMLElement | null;
+  const wellOf = () => g.querySelector<HTMLElement>(".sg-well");
   const cardAt = (v: number) => {
     g.style.setProperty("--pf", String(v));
-    return { all: g.offsetHeight, card: (g.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0 };
+    return { all: g.offsetHeight, card: first()?.offsetHeight ?? 0 };
   };
-  const floor = pictureFloor(p.count);
-  let pf = 1;
   let at = cardAt(1);
-  if (at.all > avail + 1 && at.card > 0) {
-    // the largest picture at which every card fits; failing that, the pictures as they were and whole rows
-    for (let v = 0.95; v >= floor - 1e-6; v = Math.round((v - 0.05) * 100) / 100) {
-      if (cardAt(v).all <= avail + 1) {
-        pf = v;
-        break;
-      }
-    }
+  const w1 = wellOf();
+  const well1 = w1?.offsetHeight ?? 0;
+  const minWell = 3 * rem; // tiles.css .sg-well min-height
+  // four answers in the reference room (one row beside her in landscape, with the bar's room under it; two rows in
+  // portrait), and a picture area never taller than wide
+  const sized = sizedRows(cols);
+  const square = w1 ? at.card - well1 + w1.clientWidth : Infinity;
+  let pf = pictureShare(at.card, well1, Math.min(square, cardCap(refAvail, gap, sized, sized === 1 ? bar : 0)), 0, minWell);
+  at = cardAt(pf);
+  const rows = Math.ceil(p.count / Math.max(1, cols));
+  if (at.all > avail + 1 && at.card > 0 && pictureFloor(p.count) < 1) {
+    // a question longer than the reference: its rows still all show (four answers or fewer)
+    const need = (avail - (rows - 1) * gap) / Math.max(1, rows);
+    pf = Math.min(pf, pictureShare(at.card, wellOf()?.offsetHeight ?? 0, need, 0, minWell) * pf);
+    pf = Math.max(pf, pictureFloor(p.count));
     at = cardAt(pf);
   }
   // the picture's free width: the area less the check's corner at each side

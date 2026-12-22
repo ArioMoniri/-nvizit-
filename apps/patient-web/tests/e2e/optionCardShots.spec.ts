@@ -122,6 +122,9 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
               const lb = e.querySelector<HTMLElement>(".sg-lb")!;
               const well = e.querySelector<HTMLElement>(".sg-well")!.getBoundingClientRect();
               const lh = parseFloat(getComputedStyle(lb).lineHeight);
+              // the name's own lines: its text's height (the box keeps two lines' room at the full size)
+              const text = document.createRange();
+              text.selectNodeContents(lb);
               const shown = b.top >= sc.top - 1 && b.bottom <= sc.bottom + 1 && b.bottom <= window.innerHeight;
               const half = b.bottom > sc.top + 1 && b.top < sc.bottom - 1 && !shown;
               const mid = document.elementFromPoint(b.left + b.width / 2, b.top + b.height * 0.75);
@@ -129,7 +132,7 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
                 w: Math.round(b.width),
                 h: Math.round(b.height),
                 wellH: Math.round(well.height),
-                lines: Math.round(lb.offsetHeight / lh),
+                lines: Math.round(text.getBoundingClientRect().height / lh),
                 ink: getComputedStyle(lb).color,
                 cut: lb.scrollHeight > lb.clientHeight + 1 || lb.scrollWidth > lb.clientWidth + 1,
                 shown,
@@ -222,6 +225,16 @@ for (const lang of ["tr", "ar"] as const) {
           });
         });
         expect(edge.filter((x) => x !== "ok"), "the -/+ keys inside the sheet").toEqual([]);
+        // the question stays whole and in sight above the sheet (not cut to one line, not under the sheet)
+        const said = await page.evaluate(() => {
+          const line = document.querySelector<HTMLElement>(".sg-say .sg-line")!;
+          const sh = document.querySelector<HTMLElement>(".sg-sheet")!;
+          const l = line.getBoundingClientRect();
+          const s = sh.getBoundingClientRect();
+          const beside = l.right <= s.left + 1 || l.left >= s.right - 1;
+          return { whole: line.scrollWidth <= line.clientWidth + 1, clear: beside || l.bottom <= s.top + 1 };
+        });
+        expect(said, "the question whole above the sheet").toEqual({ whole: true, clear: true });
       }
       await expect(group.getByRole("button", { name: t.textSize.both.larger })).toBeDisabled();
       await page.getByRole("button", { name: t.stage.close }).click();

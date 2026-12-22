@@ -902,6 +902,13 @@ html:has(.stg) {
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
     --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
   }
+  /* the size key (RB-68) makes three, the microphone four */
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 11.25rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 15rem);
+  }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
   }
@@ -1314,7 +1321,7 @@ html:has(.stg) {
 }
 /* the grid scrolls in its own box: a grid with a max-height of its own would squeeze its equal rows to fit it
    (CSS Grid, "find the size of an fr") instead of scrolling, so the box around it holds the limit */
-.sg-scroll {
+.sg-optwrap > .sg-scroll {
   max-height: 46vh;
   overflow-y: auto;
   scrollbar-width: none;
@@ -1463,7 +1470,7 @@ html:has(.stg) {
   .sg-dock[data-d="card"] .sg-card {
     max-height: 50vh;
   }
-  .sg-dock[data-d="opts"] .sg-scroll {
+  .sg-dock[data-d="opts"] .sg-optwrap > .sg-scroll {
     max-height: 34vh;
   }
 }

@@ -20,13 +20,13 @@ describe("option cards: one shape for every answer, picture and name inside (RB-
     expect(stage).toMatch(/\.sg-grid \{[^}]*--cols: 2;[^}]*grid-template-columns: repeat\(var\(--cols\), minmax\(0, 1fr\)\);[^}]*grid-auto-rows: 1fr;/);
     expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--cols, 2\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
     // the box around the grid scrolls; the grid itself has no height limit, which would squeeze its equal rows
-    expect(tiles).toMatch(/\.stg \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.55rem;\s*margin: -0\.55rem -0\.55rem 0;/);
+    expect(tiles).toMatch(/\.stg \.sg-optwrap > \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.55rem;\s*margin: -0\.55rem -0\.55rem 0;/);
     expect(stage + tiles).not.toMatch(/\.sg-grid(\[[^\]]*\])* \{[^}]*max-height/);
     // columns are the layout's (Dock.tsx, optionFit.ts), never a stylesheet guess per screen
     expect(tiles).not.toMatch(/--cols: [0-9]/);
     // more below: a labelled bar of its own; no card is faded
     expect(tiles).not.toMatch(/mask-image/);
-    expect(tiles).toMatch(/\.stg \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-key\);[^}]*background: var\(--card\);/);
+    expect(tiles).toMatch(/\.stg \.sg-optwrap > \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-key\);[^}]*background: var\(--card\);/);
     // no orphan is centred or stretched over a row, no card lies on its side, none goes one per row
     for (const css of [stage, tiles]) {
       expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1/);

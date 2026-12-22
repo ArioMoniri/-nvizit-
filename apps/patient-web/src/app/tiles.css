@@ -8,8 +8,8 @@
  *    card with a neutral mark at the pictures' size; every name is ink at full strength.
  *  - The picture area has one height per screen (`--pic0`, in rem, so it follows the kiosk's scale) times the
  *    size step (`--pz`, the text's own factor): a larger setting makes the pictures larger, never smaller.
- *  - ONE predictable grid (Dock.tsx `Options`, optionFit.ts): two columns in portrait, three (four on a very wide
- *    screen) beside her in landscape, equal rows as tall as the tallest card. An odd count leaves the end of the last
+ *  - ONE predictable grid (Dock.tsx `Options`, optionFit.ts): two or three columns in portrait, four beside her on
+ *    the landscape kiosk (round 13), equal rows as tall as the tallest card. An odd count leaves the end of the last
  *    row empty, nothing is centred on its own. Rows that do not fit scroll in a box of whole rows, with a labelled
  *    bar under it; no card is faded (the next row shows its top as it is).
  *  - The name: at most two balanced lines (text-wrap: balance), top-aligned under the picture so the names of a row
@@ -41,10 +41,23 @@
 .stg[data-iz="2"] {
   --pz: 1.3;
 }
+/* landscape: the designed picture is larger than the room allows, so the card is always the room's own (one row of
+   four under the question with the bar's room, its picture area as tall as it is wide at most; optionFit.ts) */
 @media (min-aspect-ratio: 1/1) {
   .stg {
-    --pic0: 6.25rem;
+    --pic0: 16rem;
   }
+}
+/* the reference question the cards' room is measured from (useStageLayout.ts): a lead line and two lines of the
+   question, as .sg-pre and .sg-line set them; never shown */
+.stg .sg-sayref {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: calc(var(--t-m) * 1.34 + 0.9rem + var(--t-d) * 1.16 * 2);
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* ── no tray around the cards: they stand on the page ─────────────────────────────────────────────────── */
@@ -95,7 +108,8 @@
   flex: none;
   width: 100%;
   height: calc(var(--pic) * var(--pf, 1));
-  min-height: 2.75rem;
+  /* never under a 48 px target, however small the screen's card */
+  min-height: 3rem;
   padding: 0;
   border-radius: calc(var(--r-tile) - 0.5rem);
   background: none;
@@ -161,9 +175,9 @@
 .stg .sg-lb {
   display: block;
   flex: 1 0 auto;
-  /* two lines always kept, at the Arabic size (the larger), so a card is as tall on every question and in both
-     scripts on one screen and step */
-  min-height: calc(var(--t-b) * 1.06 * 1.12 * var(--lbs, 1) * 1.2 * 2);
+  /* two lines always kept, at the Arabic size (the larger) and at the full name size (not the question's smaller
+     names, --lbs), so a card is as tall on every question and in both scripts on one screen and step */
+  min-height: calc(var(--t-b) * 1.06 * 1.12 * 1.2 * 2);
   padding-inline: 0.15rem;
   font-size: calc(var(--t-b) * 1.06 * var(--lbs, 1));
   font-weight: 600;
@@ -236,7 +250,7 @@
 /* the box around the grid scrolls (a grid with a height limit of its own would squeeze its equal rows); its
    height is whole rows, set by the fit. Room inside it for the focus ring, the check over the corner and the
    cards' edge, given back outside at the top and the sides. */
-.stg .sg-scroll {
+.stg .sg-optwrap > .sg-scroll {
   max-height: none;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -244,7 +258,7 @@
   padding: 0.55rem;
   margin: -0.55rem -0.55rem 0;
 }
-.stg .sg-scroll::-webkit-scrollbar {
+.stg .sg-optwrap > .sg-scroll::-webkit-scrollbar {
   display: none;
 }
 .stg .sg-optwrap {
@@ -253,7 +267,7 @@
 }
 /* more below: a labelled bar of its own under the box ("Diğer seçenekler" and a chevron), as wide as the grid;
    it never lies over a card and no card is faded. At the end the chevron turns up (back to the first row). */
-.stg .sg-more {
+.stg .sg-optwrap > .sg-more {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -270,16 +284,16 @@
   font-size: var(--t-b);
   cursor: pointer;
 }
-.stg .sg-more .sg-ico {
+.stg .sg-optwrap > .sg-more .sg-ico {
   width: 1.4em;
   height: 1.4em;
   stroke-width: 2.4;
   transition: rotate var(--d-quick);
 }
-.stg .sg-more[data-dir="up"] .sg-ico {
+.stg .sg-optwrap > .sg-more[data-dir="up"] .sg-ico {
   rotate: 180deg;
 }
-.stg .sg-more:active {
+.stg .sg-optwrap > .sg-more:active {
   background: var(--card-press);
 }
 /* RB-67 `options.icons` off: the card holds its name only */
@@ -336,16 +350,18 @@
   box-shadow: 0 10px 22px -14px rgba(26, 102, 224, 0.6);
 }
 
-/* ── the landscape kiosk: she steps aside a little while the cards are up, so they get a wider column ──── */
+/* ── the landscape kiosk (RB-68 round 13): while the cards are up she stands smaller at the inline start, whole
+   beside them (her torso, 0.29 of her clip each side, clear of the column), and the column takes the rest of the
+   screen: the question at its top under the top band, the cards under it, the keys at its bottom ──────────── */
 @media (min-aspect-ratio: 1/1) {
   .stg[data-stage="call"]:not([data-kb]):not([data-sheet]):has(.sg-dock[data-d="opts"]:not(.is-gone)) {
-    --as: 96vh;
-    --ax: 22vw;
-    --ay: 6vh;
-    --sl: 43.5vw;
-    --sw: 53.5vw;
-    --st: 11vh;
-    --db: 1.5rem;
+    --as: 78vh;
+    --ax: calc(var(--as) * 0.22);
+    --ay: calc(100vh - var(--as) * 0.97);
+    --sl: calc(var(--ax) + var(--as) * 0.29 + 1.5rem);
+    --sw: calc(100vw - var(--sl) - 1.25rem);
+    --st: 5rem;
+    --db: 1.25rem;
     --dl: var(--sl);
   }
 }
@@ -450,6 +466,16 @@
   font-weight: 600;
   line-height: 1.2;
 }
+/* the size sheet leaves the question whole above it (RB-68 round 13): a pull-up sheet otherwise cuts her words to
+   one line; this one is short, so the question keeps its lines (her caption room, useStageLayout.ts, ends at the
+   sheet's top) and the patient sees what the size is for */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet="size"] .sg-say .sg-line {
+    white-space: normal;
+    overflow: visible;
+    text-wrap: balance;
+  }
+}
 /* the size sheet holds only the two controls: as tall as they are, no empty space under them */
 .stg[data-sheet="size"] .sg-sheet {
   height: auto;
@@ -524,7 +550,7 @@
 @media (prefers-reduced-motion: reduce) {
   .stg .sg-opt,
   .stg .sg-size__steps i,
-  .stg .sg-more .sg-ico {
+  .stg .sg-optwrap > .sg-more .sg-ico {
     transition: none;
   }
   .stg .sg-opt:active:not(:disabled) {
@@ -536,7 +562,7 @@
   .stg .sg-opt,
   .stg .sg-dock[data-d="opts"] .sg-key--quiet,
   .stg .sg-dock[data-d="opts"] .sg-live,
-  .stg .sg-more,
+  .stg .sg-optwrap > .sg-more,
   .stg .sg-size__card,
   .stg .sg-sizebody .sg-key--sq {
     background: #fff;
@@ -556,7 +582,7 @@
 }
 @media (forced-colors: active) {
   .stg .sg-opt,
-  .stg .sg-more {
+  .stg .sg-optwrap > .sg-more {
     outline: 1px solid ButtonText;
   }
   .stg .sg-opt[aria-pressed="true"] {

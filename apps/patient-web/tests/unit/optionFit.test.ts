@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ICON_BOX } from "@/stage/iconBoxes";
 import { OPTION_ICON_FILES } from "@/stage/optionIcons";
-import { PICTURE_STEP, columnsFor, fitPicture, holes, initialOf, pictureFloor, rowsBox, wholeRows } from "@/stage/optionFit";
+import { PICTURE_STEP, cardCap, columnsFor, sizedRows, fitPicture, holes, initialOf, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
 
 describe("the answer cards' layout (RB-68 round 11)", () => {
   it("columns come from the screen and step alone: two on a phone, three on a tablet, kiosk and landscape, never more at a larger step", () => {
@@ -14,13 +14,12 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
       expect(columnsFor(false, 707, 25.5, tz)).toBe(2);
       expect(columnsFor(false, 926, 33.5, tz)).toBe(2);
     }
-    // landscape 16:9 (the root size follows the height): three at every step
+    // landscape: a narrow column three, the kiosk's column beside her four, at every step (the root size follows the height)
     expect(columnsFor(true, 731, 17.5, 1)).toBe(3);
-    expect(columnsFor(true, 1027, 24.6, 1)).toBe(3);
-    expect(columnsFor(true, 1027, 24.6, 1.3)).toBe(3);
-    // a very wide landscape screen: four at the designed size, three at the largest
-    expect(columnsFor(true, 800, 17.5, 1)).toBe(4);
-    expect(columnsFor(true, 800, 17.5, 1.3)).toBe(3);
+    for (const tz of [1, 1.15, 1.3]) {
+      expect(columnsFor(true, 1012, 17.5, tz)).toBe(4);
+      expect(columnsFor(true, 1423, 24.6, tz)).toBe(4);
+    }
     for (const w of [700, 900, 1100, 1400]) for (const rem of [16, 20, 24]) {
       const at = [1, 1.15, 1.3].map((tz) => columnsFor(true, w, rem, tz));
       expect(at[1]!).toBeLessThanOrEqual(at[0]!);
@@ -39,7 +38,26 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
   it("the pictures give way before any card is hidden: four answers or fewer always show whole", () => {
     expect(pictureFloor(3)).toBeLessThan(pictureFloor(5));
     expect(pictureFloor(4)).toBeLessThanOrEqual(0.4);
-    expect(pictureFloor(8)).toBeGreaterThanOrEqual(0.5);
+    // a longer question keeps the screen's card (whole rows and the bar), so the cards of a screen keep one size
+    expect(pictureFloor(5)).toBe(1);
+    expect(pictureFloor(8)).toBe(1);
+  });
+
+  it("one card per screen and step: two whole rows in the reference room, the pictures giving way", () => {
+    // four answers: one row of four in landscape, two rows of two or three in portrait
+    expect([4, 3, 2].map(sizedRows)).toEqual([1, 2, 2]);
+    // 600 px of room and a 10 px gap: a card of at most 295 for two rows; one row keeps the bar's room
+    expect(cardCap(600, 10)).toBe(295);
+    expect(cardCap(600, 10, 1, 52)).toBe(548);
+    // a designed card of 350 (its picture 200) comes down to 295 by its picture alone: share (295 - 150) / 200
+    expect(pictureShare(350, 200, 295)).toBe(0.725);
+    // one that fits keeps its picture whole; a floor and a smallest well hold
+    expect(pictureShare(250, 120, 295)).toBe(1);
+    expect(pictureShare(350, 200, 100, 0.35)).toBe(0.35);
+    expect(pictureShare(350, 200, 100, 0, 44)).toBe(0.22);
+    // the same inputs give the same share (rounded down, so a card never ends a hair over its room)
+    const v = pictureShare(347.3, 191.7, 288.9);
+    expect(347.3 - 191.7 + 191.7 * v).toBeLessThanOrEqual(288.9);
   });
 
   it("a box that cannot hold every row shows whole rows only, at least one", () => {

@@ -1090,6 +1090,7 @@ export default function StageScreen({
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
 
+  // the summary sheet: the one size control (with the speech rate) and the way to finish early
   const summaryTools = (
     <>
       {sizeTools}
@@ -1100,6 +1101,31 @@ export default function StageScreen({
       ) : null}
     </>
   );
+  // under her notepad (RB-62): only the reading speed and the way to finish early, so the page keeps its room (the
+  // size control has its own key in the top band)
+  const padTools = (
+    <>
+      {speechAllowed ? (
+        <div className="sg-row" role="group" aria-label={t.speechRate.group}>
+          <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
+            <Ico name="minus" />
+          </Key>
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+            {t.speechRate.group}
+          </span>
+          <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
+            <Ico name="plus" />
+          </Key>
+        </div>
+      ) : null}
+      {state.can_finish_early ? (
+        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+          {s.summary.tired}
+        </Key>
+      ) : null}
+    </>
+  );
+  const hasPadTools = speechAllowed || !!state.can_finish_early;
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody
@@ -1254,7 +1280,7 @@ export default function StageScreen({
               onClose={closeSheet}
               onHidden={padHidden}
               onStall={() => setPadStall(true)}
-              tools={summaryTools}
+              tools={hasPadTools ? padTools : undefined}
             >
               {summaryBody}
             </Notepad>

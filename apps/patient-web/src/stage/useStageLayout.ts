@@ -25,6 +25,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const measure = useRef<() => void>(() => undefined);
   const lastHair = useRef<number | null>(null);
   const lastRoom = useRef<number | null>(null);
+  const lastRef = useRef<number | null>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -74,6 +75,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const b = box(n);
         if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) ceiling = Math.max(ceiling, b.bottom + 4);
       }
+      // the top band alone, before her words: where a question of the reference height starts its room
+      const bandCeiling = ceiling;
       if (say) {
         const s0 = box(say);
         const under = crossesHer(rest, s0.left, s0.right);
@@ -97,27 +100,39 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const pads = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingBottom) || 0);
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         let top = ceiling;
+        // The same room for a question of the reference height (a lead line and two lines of the question, the
+        // probe .sg-sayref): the cards take their one size per screen and step from it, whatever this question's length.
+        let refTop = bandCeiling;
         if (say) {
           const s0 = box(say);
           const turn = say.querySelector<HTMLElement>(".sg-say__turn");
           const natural = s0.bottom - s0.top + (turn ? Math.max(0, turn.scrollHeight - turn.clientHeight) : 0);
-          if (d.left < s0.right && d.right > s0.left) top = Math.max(top, s0.top + natural + 1.25 * rem);
+          const ref = el.querySelector<HTMLElement>(".sg-sayref")?.offsetHeight ?? natural;
+          if (d.left < s0.right && d.right > s0.left) {
+            top = Math.max(top, s0.top + natural + 1.25 * rem);
+            refTop = Math.max(refTop, s0.top + ref + 1.25 * rem);
+          }
         }
         const under = crossesBody(rest, anchors, d.left, d.right);
         const step = Math.max(0, Math.min(2, Number(el.dataset.tz) || 0));
         const figure = under ? Math.max(figureReserve(anchors), FIGURE_SHARE[step]! * H) : 0;
         const room = Math.max(120, Math.floor(d.bottom - top - pads - figure));
+        const refRoom = Math.max(120, Math.floor(d.bottom - refTop - pads - figure));
         inner.style.minHeight = `${room + pads}px`;
-        if (room !== lastRoom.current) {
+        if (room !== lastRoom.current || refRoom !== lastRef.current) {
           lastRoom.current = room;
+          lastRef.current = refRoom;
           el.style.setProperty("--opt-room", `${room}px`);
+          el.style.setProperty("--opt-ref", `${refRoom}px`);
           el.dispatchEvent(new Event("sg:room"));
         }
       } else {
         for (const n of el.querySelectorAll<HTMLElement>(".sg-dock > .sg-in")) n.style.removeProperty("min-height");
         if (lastRoom.current !== null) {
           lastRoom.current = null;
+          lastRef.current = null;
           el.style.removeProperty("--opt-room");
+          el.style.removeProperty("--opt-ref");
         }
       }
 

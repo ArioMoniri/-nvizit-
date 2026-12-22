@@ -10,15 +10,19 @@
  *    factor as the text (`PICTURE_STEP`), so a larger setting never shrinks a picture.
  *  - An odd count leaves the last row short at its end (the start column first): nothing is centred on its own,
  *    nothing stretches over a row.
- *  - When the rows do not all fit, the pictures give way first (`pictureFloor`): four answers or fewer always show
- *    whole. Past that the box shows WHOLE rows only (never half a card) and a labelled bar under it says there are
- *    more ("Diğer seçenekler").
+ *  - ONE card height per screen and size step, on every question and in both scripts (RB-68 round 13): the names
+ *    keep two lines' room at the Arabic size, and the card is the tallest that shows four answers (`sizedRows`: one
+ *    row of four in landscape, two rows in portrait) in the room a question of the reference height leaves
+ *    (`cardCap`), its picture area never taller than wide; where that is less than the designed card, the pictures
+ *    give way (`pictureShare`). A question longer than the reference with four answers or fewer still shows them all
+ *    (the pictures give way further, `pictureFloor`). Past that the box shows WHOLE rows only (never half a card)
+ *    and a labelled bar under it says there are more ("Diğer seçenekler").
  */
 
 /** The picture area's height per size step, times the screen's base (tiles.css `--pz`): the text's factor, 1 / 1.15 / 1.3. */
 export const PICTURE_STEP = [1, 1.15, 1.3] as const;
 
-/** The narrowest card on the landscape kiosk, in rem at the designed size (times the text step). */
+/** The narrowest card on the landscape kiosk, in rem (at every size step). */
 export const LANDSCAPE_CARD_REM = 11;
 
 /** A portrait grid at least this many root ems wide (times the text step) takes three columns: the tablet and the
@@ -27,12 +31,14 @@ export const PORTRAIT_THREE_REM = 26;
 
 /**
  * Columns for a grid `gridW` CSS pixels wide. Portrait: two on a phone, three on a tablet and the portrait kiosk
- * at the designed size (a grid of `PORTRAIT_THREE_REM` times the text step or more), so five answers fit there. Landscape: three, four
- * when four cards of `LANDSCAPE_CARD_REM` (scaled by the text step) fit side by side. Never more at a larger step.
+ * at the designed size (a grid of `PORTRAIT_THREE_REM` times the text step or more), so five answers fit there. Landscape: four
+ * where four cards of `LANDSCAPE_CARD_REM` fit side by side (the kiosk's column beside her), else three. Never more at a larger step.
  */
 export function columnsFor(landscape: boolean, gridW: number, rem: number, tz: number): number {
   if (!landscape) return gridW >= PORTRAIT_THREE_REM * rem * Math.max(1, tz) ? 3 : 2;
-  const fit = Math.floor(gridW / (LANDSCAPE_CARD_REM * rem * Math.max(1, tz)));
+  // four answers side by side at every step where four cards of the designed width fit (the names keep two lines
+  // by their own smaller size, --lbs), so a short question never needs a second row beside her
+  const fit = Math.floor(gridW / (LANDSCAPE_CARD_REM * rem));
   return Math.max(3, Math.min(4, fit));
 }
 
@@ -40,12 +46,35 @@ export function columnsFor(landscape: boolean, gridW: number, rem: number, tz: n
 export const holes = (n: number, cols: number): number => (cols - (n % cols)) % cols;
 
 /**
- * How far the picture area may shrink (a share of its height, `--pf` in tiles.css) so that every card fits before
- * any row is hidden: a question of four answers or fewer always shows them all (the pictures give way first);
- * a longer one gives a little only where that brings every card in, else keeps its pictures and shows whole rows
- * with the labelled bar (so the cards of one screen keep one size wherever they can).
+ * How far the picture area may shrink below the screen's card (a share of its height, `--pf` in tiles.css), only
+ * for a question longer than the reference: four answers or fewer always show them all (the pictures give way);
+ * a longer one keeps the screen's card and shows whole rows with the labelled bar.
  */
-export const pictureFloor = (n: number): number => (n <= 4 ? 0.35 : 0.6);
+export const pictureFloor = (n: number): number => (n <= 4 ? 0.35 : 1);
+
+/** Rows every screen's card is sized to show at once: four answers on any grid (one row of four in landscape,
+ * two rows of two or three in portrait). */
+export const sizedRows = (cols: number): number => Math.ceil(4 / Math.max(1, cols));
+
+/**
+ * The tallest card of a screen and size step: `rows` rows (with their gaps) in the reference room, the room a
+ * question of the reference height leaves (useStageLayout.ts `--opt-ref`), less `reserve` (the "Diğer seçenekler"
+ * bar where one row is all the screen shows). It does not depend on the question, so every question of the screen
+ * and step gets the same card.
+ */
+export const cardCap = (refRoom: number, gap: number, rows = 2, reserve = 0): number => Math.max(0, (refRoom - reserve - (rows - 1) * gap) / Math.max(1, rows));
+
+/**
+ * The picture area's share (`--pf`) that brings a card of natural height `card` (its picture area `well` tall at
+ * share 1) down to `cap`, never under `floor` nor a well of `minWell`; 1 when it already fits. Rounded down to
+ * 1/200, so equal inputs give one size.
+ */
+export function pictureShare(card: number, well: number, cap: number, floor = 0, minWell = 0): number {
+  if (card <= cap || well <= 0) return 1;
+  const v = (cap - (card - well)) / well;
+  const least = Math.max(floor, minWell / well);
+  return Math.max(Math.min(1, least), Math.min(1, Math.floor(v * 200) / 200));
+}
 
 /** Whole rows that fit in `room` CSS pixels (cards `card` tall, `gap` between rows), never fewer than one. */
 export function wholeRows(room: number, card: number, gap: number): number {

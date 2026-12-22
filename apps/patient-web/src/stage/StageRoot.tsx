@@ -80,6 +80,8 @@ export function StageRoot({
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
+      {/* the room a question is given above the answer cards (a lead line and two lines of the question), measured by the view */}
+      <div className="sg-sayref" aria-hidden="true" />
       {children({ lens: !low, still: low })}
       <div className="sg-foot">
         {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
