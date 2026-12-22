@@ -51,3 +51,12 @@ def test_find_by_name() -> None:
     assert processes.find(cfg, "api").name == "api"
     with pytest.raises(config.ConfigError, match="unknown process"):
         processes.find(cfg, "metrics")
+
+
+def test_liveness_is_healthz_and_a_stand_in_s_own_address(tree) -> None:
+    specs = {s.name: s for s in processes.table(config.load(tree()), "/py")}
+    assert specs["api"].live_url == "http://127.0.0.1:8000/healthz"
+    assert specs["gateway-booth"].live_url.endswith(":8443/healthz")
+    for name, spec in specs.items():
+        if spec.stand_in:
+            assert spec.live_path == "/_stub", name

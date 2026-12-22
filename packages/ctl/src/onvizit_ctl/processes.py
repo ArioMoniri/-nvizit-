@@ -30,10 +30,17 @@ class ProcessSpec:
     ready_command: tuple[str, ...] | None = None
     #: What stops it in an orderly way (PostgreSQL: SIGINT, the fast shutdown).
     stop_signal: int = signal.SIGTERM
+    #: The liveness address once ready (the supervisor restarts a process that stops answering it):
+    #: ``/healthz`` answers without the database, so an outage of the database restarts nothing.
+    live_path: str = "/healthz"
 
     @property
     def ready_url(self) -> str:
         return f"{self.scheme}://{self.host}:{self.port}{self.ready_path}"
+
+    @property
+    def live_url(self) -> str:
+        return f"{self.scheme}://{self.host}:{self.port}{self.live_path}"
 
 
 def _uvicorn(python: str, target: str, host: str, port: int, *, factory: bool = False) -> tuple[str, ...]:
@@ -93,6 +100,7 @@ def table(cfg: Bootstrap, python: str = sys.executable) -> tuple[ProcessSpec, ..
             port=port,
             scheme="http",
             ready_path="/_stub",
+            live_path="/_stub",
             stand_in=True,
         )
         for kind, port in ((k, cfg.stub_ports[k]) for k in STUB_KINDS if k in cfg.stubs)
