@@ -33,6 +33,7 @@ import {
 } from "@/lib/catalogue";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { QuoteDialog } from "@/screens/QuoteDialog";
+import { SignStep } from "@/screens/questionAdmin/SignStep";
 import { roleLabel } from "@/lib/labels";
 import { useCatalogue, type Load } from "@/lib/useCatalogue";
 
@@ -290,9 +291,10 @@ export function QuestionsScreen() {
                 return "Taslak silindi.";
               })
             }
-            onApprove={(t) =>
+            onApprove={(t, redFlagAcknowledged) =>
               act(async () => {
-                await changeCatalogue("POST", `drafts/${t.draft!.id}/approve`, { text_sha256: t.draft!.text_sha256 });
+                const ack = redFlagAcknowledged ? { red_flag_acknowledged: true } : {};
+                await changeCatalogue("POST", `drafts/${t.draft!.id}/approve`, { text_sha256: t.draft!.text_sha256, ...ack });
                 return "Metin onaylandı ve yürürlüğe girdi. Ses kaydı yenilenene kadar canlı seslendirilir.";
               })
             }
@@ -380,7 +382,7 @@ type DetailProps = {
   busy: boolean;
   onSave: (t: TextEntry, text: string) => Promise<void>;
   onDiscard: (t: TextEntry) => Promise<void>;
-  onApprove: (t: TextEntry) => Promise<void>;
+  onApprove: (t: TextEntry, redFlagAcknowledged: boolean) => Promise<void>;
   onRollback: (t: TextEntry) => Promise<void>;
   onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void;
   onFollowups: (allowed: boolean) => Promise<void>;
@@ -389,7 +391,7 @@ type DetailProps = {
 function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, onFollowups }: DetailProps) {
   const { item, texts, followups } = detail;
   const [main, ...others] = [...texts].sort((a, b) => Number(b.field === "text") - Number(a.field === "text"));
-  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate };
+  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag: item.red_flag };
   return (
     <div className="ops-catalogue__detail">
       <p className="ops-sub">
@@ -456,10 +458,11 @@ function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove,
   );
 }
 
-type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry };
+type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry; redFlag: boolean };
 
-function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate }: EditorProps) {
+function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag }: EditorProps) {
   const [text, setText] = useState(entry.draft?.text ?? entry.text);
+  const [signing, setSigning] = useState(false);
   const changed = text.trim() !== "" && text !== entry.text && text !== entry.draft?.text;
   const name = fieldTr(entry);
   return (
@@ -500,7 +503,7 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
           </Button>
         ) : null}
         {entry.draft && can.approve(roles) ? (
-          <Button variant="accent" disabled={busy || entry.draft.stale} onClick={() => void onApprove(entry)}>
+          <Button variant="accent" disabled={busy || entry.draft.stale || signing} onClick={() => setSigning(true)}>
             Taslağı onayla
           </Button>
         ) : null}
@@ -510,6 +513,33 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
           </Button>
         ) : null}
       </div>
+      {signing && entry.draft ? (
+        <SignStep
+          title={`İmza adımı: ${name}`}
+          role={roleLabel("clinical_approver")}
+          sha256={entry.draft.text_sha256}
+          redFlag={redFlag}
+          busy={busy}
+          facts={[
+            { label: "Taslağı yazan", value: `${roleLabel(entry.draft.author_role)} · ${fmtDateTime(entry.draft.updated_at)}` },
+            { label: "İmzalı metnin özeti", value: <code>{entry.signed_sha256}</code> },
+          ]}
+          onCancel={() => setSigning(false)}
+          onSign={(ack) => {
+            setSigning(false);
+            void onApprove(entry, ack);
+          }}
+        >
+          <ul className="ops-diff">
+            <li>
+              <del>{entry.text}</del>
+            </li>
+            <li>
+              <ins>{entry.draft.text}</ins>
+            </li>
+          </ul>
+        </SignStep>
+      ) : null}
       <MediaBlock entry={entry} canRegenerate={can.regenerate(roles)} busy={busy} onRegenerate={onRegenerate} />
     </section>
   );

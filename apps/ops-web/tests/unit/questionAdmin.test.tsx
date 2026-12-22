@@ -35,6 +35,9 @@ function serve(over: Partial<World> = {}) {
       if (path === "auth/session") return world.session ? json({ roles: world.roles, csrf_token: "csrf-1" }) : refused("not_found", 404);
       if (path === "catalogue/departments") return json(fixture("departments"));
       if (/^catalogue\/departments\/[a-z_]+\/tree$/.test(path)) return json(fixture("tree"));
+      if (path === "catalogue/departments/dahiliye/structure") return json(fixture("structure_dahiliye"));
+      if (/^catalogue\/departments\/[a-z_]+\/structure$/.test(path)) return json(fixture("structure"));
+      if (method !== "GET") return json({ ok: true });
       return refused("not_found", 404);
     }),
   );
@@ -69,9 +72,9 @@ describe("Soru yönetimi", () => {
     expect(within(head).getByText(/Revizyon özeti/)).toBeTruthy();
     const warning = screen.getByRole("region", { name: "Bölüm: Önemli belirtiler" });
     expect(within(warning).getAllByText("Kırmızı bayrak").length).toBeGreaterThan(0);
-    const module = screen.getByRole("region", { name: /^Modül: / });
-    expect(within(module).getByText(/^Açan kural:/).textContent).toContain("t_chest_pain");
-    expect(within(module).getAllByText("Kırmızı bayrak").length).toBeGreaterThanOrEqual(3);
+    const packModule = screen.getByRole("region", { name: /^Modül: / });
+    expect(within(packModule).getByText(/^Açan kural:/).textContent).toContain("t_chest_pain");
+    expect(within(packModule).getAllByText("Kırmızı bayrak").length).toBeGreaterThanOrEqual(3);
     // A question switched off by a signed panel revision, a wording changed in the panel with its clip out of date.
     expect(screen.getByText("Kapalı (panel revizyonu)")).toBeTruthy();
     expect(screen.getAllByText(/Klip güncel değil/).length).toBeGreaterThan(0);
@@ -105,6 +108,58 @@ describe("Soru yönetimi", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Kırmızı bayrak" }));
     expect(screen.queryByText("Kapalı (panel revizyonu)")).toBeNull();
     expect(screen.queryByRole("region", { name: "Bölüm: Sağlık bilgileriniz" })).toBeNull();
+  });
+
+  it("an author saves a structure draft; switching off is offered only for what may be switched off", async () => {
+    serve();
+    render(<QuestionAdminScreen />);
+    await screen.findByRole("region", { name: "Paket" });
+    fireEvent.click(screen.getByRole("radio", { name: "Değişiklikler ve imza" }));
+    const edit = await screen.findByRole("region", { name: "Yapıyı düzenle" });
+    // Red flags and locked follow-ups are not in the editor at all.
+    expect(within(edit).queryByText(/Bayılma/)).toBeNull();
+    expect(within(edit).queryByText("t_chest_pain")).toBeNull();
+    expect(screen.queryByRole("button", { name: "İmzaya geç" })).toBeNull(); // an author cannot sign
+    const smoking = within(edit).getByRole("checkbox", { name: /^Sigara/ }) as HTMLInputElement;
+    expect(smoking.checked).toBe(true);
+    fireEvent.click(smoking);
+    fireEvent.click(within(edit).getByRole("button", { name: "Taslağı kaydet" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/structure/draft"))).toBe(true));
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect((put.body as { changes: { deactivate_items: string[] } }).changes.deactivate_items).toEqual(["alcohol_use", "high_cholesterol", "smoking"]);
+    expect(put.csrf).toBe("csrf-1");
+  });
+
+  it("a clinical approver signs exactly the change set shown, after the sign step, and can roll back", async () => {
+    serve({ roles: ["clinical_approver"] });
+    render(<QuestionAdminScreen />);
+    await screen.findByRole("region", { name: "Paket" });
+    fireEvent.click(screen.getByRole("radio", { name: "Değişiklikler ve imza" }));
+    const draft = await screen.findByRole("region", { name: "Taslak" });
+    expect(within(draft).getByText("Protokol denetimleri geçti")).toBeTruthy();
+    fireEvent.click(within(draft).getByRole("button", { name: "İmzaya geç" }));
+    const step = within(draft).getByRole("group", { name: /İmza adımı/ });
+    const sha = (fixture("structure") as { draft: { revision_sha256: string } }).draft.revision_sha256;
+    expect(step.textContent).toContain(sha);
+    expect(step.textContent).toContain("Klinik onaylayıcı");
+    expect(step.textContent).toContain("Soru kapatılıyor: Yüksek kolesterol");
+    fireEvent.click(within(step).getByRole("checkbox", { name: /Farkı okudum/ }));
+    fireEvent.click(within(step).getByRole("button", { name: "İmzala" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/structure/sign"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/structure/sign"))!.body).toEqual({ revision_sha256: sha });
+    fireEvent.click(await screen.findByRole("button", { name: "Önceki imzalı revizyona dön" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Geri alma onayı" })).getByRole("button", { name: "Geri al" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/structure/rollback"))).toBe(true));
+  });
+
+  it("a draft that fails P10 shows why and cannot be signed", async () => {
+    serve({ roles: ["clinical_approver"] });
+    window.history.replaceState(null, "", "/soru-yonetimi/?department=dahiliye&view=changes");
+    render(<QuestionAdminScreen />);
+    const draft = await screen.findByRole("region", { name: "Taslak" });
+    expect(within(draft).getByRole("alert").textContent).toContain("P10: bu kırmızı bayrak artık sorulamaz (coughing_blood)");
+    expect((within(draft).getByRole("button", { name: "İmzaya geç" }) as HTMLButtonElement).disabled).toBe(true);
+    window.history.replaceState(null, "", "/");
   });
 
   it("names problems and toggles a change set", () => {

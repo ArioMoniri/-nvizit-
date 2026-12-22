@@ -3,14 +3,19 @@ import { Button, Card, CardHeader, EmptyState, InlineError, PageHeader, Segmente
 import { fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
-import { codeOf, messageOf, type Departments } from "@/lib/catalogue";
+import { changeCatalogue, codeOf, messageOf, type Departments } from "@/lib/catalogue";
 import { roleLabel } from "@/lib/labels";
-import type { Tree } from "@/lib/questionAdmin";
+import type { Changes, Structure, Tree } from "@/lib/questionAdmin";
 import { useCatalogue, type Load } from "@/lib/useCatalogue";
+import { ChangesView } from "./ChangesView";
 import { TreeView } from "./TreeView";
 
-type View = "tree";
-const VIEWS = [{ value: "tree" as const, label: "Soru ağacı" }];
+type View = "tree" | "changes";
+type Notice = { ok: boolean; text: string } | null;
+const VIEWS = [
+  { value: "tree" as const, label: "Soru ağacı" },
+  { value: "changes" as const, label: "Değişiklikler ve imza" },
+];
 
 /** Soru yönetimi: every department's questions and follow-ups as a tree, with their signed status, hashes
  * and clip status. Signed content is never edited in place: a change is a draft that a clinician signs. */
@@ -21,6 +26,8 @@ export function QuestionAdminScreen() {
   const [search, setSearch] = useState("");
   const [view, setView] = useState<View>("tree");
   const [nonce, setNonce] = useState(0);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
@@ -30,6 +37,7 @@ export function QuestionAdminScreen() {
         setSession(data ? { status: "ready", data } : { status: "error", message: "Oturum yok.", code: "no_session" });
         const here = new URLSearchParams(window.location.search);
         if (here.get("department")) setDepartment(here.get("department"));
+        if (here.get("view") === "changes") setView("changes");
       })
       .catch((e: unknown) => setSession({ status: "error", message: messageOf(e), code: codeOf(e) }));
   }, []);
@@ -37,7 +45,8 @@ export function QuestionAdminScreen() {
   const signedIn = session.status === "ready";
   const departments = useCatalogue<Departments>(signedIn ? "departments" : null, {}, nonce);
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
-  const tree = useCatalogue<Tree>(current && view === "tree" ? `departments/${current}/tree` : null, { language, q: search }, nonce);
+  const tree = useCatalogue<Tree>(current ? `departments/${current}/tree` : null, { language, q: view === "tree" ? search : undefined }, nonce);
+  const structure = useCatalogue<Structure>(current && view === "changes" ? `departments/${current}/structure` : null, {}, nonce);
 
   if (session.status !== "ready") {
     return (
@@ -52,6 +61,19 @@ export function QuestionAdminScreen() {
     );
   }
   const { roles } = session.data;
+  const act = async (work: () => Promise<string>) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      setNotice({ ok: true, text: await work() });
+      reload();
+    } catch (e) {
+      setNotice({ ok: false, text: messageOf(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const base = current ? `departments/${current}/structure` : "";
   const languages = departments.status === "ready" ? departments.data.languages : ["tr"];
 
   return (
@@ -68,6 +90,11 @@ export function QuestionAdminScreen() {
           </Button>
         }
       />
+      {notice ? (
+        <p role={notice.ok ? "status" : "alert"} className={notice.ok ? "ops-note ops-note--ok" : "ops-note ops-note--warn"}>
+          {notice.text}
+        </p>
+      ) : null}
       <div className="ops-catalogue">
         <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
           <CardHeader label="Bölümler" icon="hospital" tone="accent" />
@@ -96,7 +123,40 @@ export function QuestionAdminScreen() {
         </Card>
         <div className="ops-catalogue__main">
           <SegmentedControl<View> label="Görünüm" options={VIEWS} value={view} onChange={setView} />
-          {current ? (
+          {current && view === "changes" ? (
+            <ChangesView
+              structure={structure}
+              tree={tree}
+              roles={roles}
+              busy={busy}
+              onRetry={reload}
+              onSave={(changes: Changes) =>
+                act(async () => {
+                  await changeCatalogue("PUT", `${base}/draft`, { changes });
+                  return "Taslak kaydedildi. Klinisyen imzalayana kadar hastaya ulaşmaz.";
+                })
+              }
+              onDiscard={() =>
+                act(async () => {
+                  await changeCatalogue("DELETE", `${base}/draft`);
+                  return "Taslak silindi.";
+                })
+              }
+              onSign={(sha) =>
+                act(async () => {
+                  await changeCatalogue("POST", `${base}/sign`, { revision_sha256: sha });
+                  return "Revizyon imzalandı ve yürürlüğe girdi.";
+                })
+              }
+              onRollback={() =>
+                act(async () => {
+                  await changeCatalogue("POST", `${base}/rollback`);
+                  return "Önceki imzalı revizyona dönüldü.";
+                })
+              }
+            />
+          ) : null}
+          {current && view === "tree" ? (
             <TreeView
               key={current}
               tree={tree}

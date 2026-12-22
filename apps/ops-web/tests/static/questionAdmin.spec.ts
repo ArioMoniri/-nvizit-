@@ -101,3 +101,31 @@ test("the question tree: sections, modules, red flags, signed status, hashes and
   expect(sent.every((s) => s.method === "GET")).toBe(true);
   expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
 });
+
+test("the edit and sign step: a structure draft with its diff, checks, role, time and hash", async ({ page }) => {
+  await signIn(page, "onayci-a", ["clinical_approver"]);
+  const sent = await questionRoutes(page, { "GET departments/dahiliye/structure": fixture("structure_dahiliye") });
+  await page.goto(`${server.origin}/soru-yonetimi/?department=kardiyoloji&view=changes`);
+  const draft = page.getByRole("region", { name: "Taslak" });
+  await expect(draft.getByText("Protokol denetimleri geçti")).toBeVisible();
+  await draft.getByRole("button", { name: "İmzaya geç" }).click();
+  const step = draft.getByRole("group", { name: /İmza adımı/ });
+  await expect(step).toContainText("Klinik onaylayıcı");
+  await step.getByRole("checkbox", { name: /Farkı okudum/ }).check();
+  await axe(page);
+  await step.scrollIntoViewIfNeeded();
+  await shot(page, "qa-03-sign-step");
+  await step.getByRole("button", { name: "İmzala" }).click();
+  await expect.poll(() => sent.filter((s) => s.method === "POST" && s.path.endsWith("/structure/sign")).length).toBe(1);
+  const sign = sent.find((s) => s.path.endsWith("/structure/sign"))!;
+  expect(sign.csrf).toBeTruthy();
+  expect(sign.body).toEqual({ revision_sha256: (fixture("structure") as { draft: { revision_sha256: string } }).draft.revision_sha256 });
+
+  // A draft that would hide a red flag (P10) is shown with its failing check and cannot be signed.
+  await page.goto(`${server.origin}/soru-yonetimi/?department=dahiliye&view=changes`);
+  const failing = page.getByRole("region", { name: "Taslak" });
+  await expect(failing.getByRole("alert")).toContainText("P10: bu kırmızı bayrak artık sorulamaz (coughing_blood)");
+  await expect(failing.getByRole("button", { name: "İmzaya geç" })).toBeDisabled();
+  await axe(page);
+  await shot(page, "qa-04-p10-refused");
+});
