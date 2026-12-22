@@ -186,6 +186,19 @@ async def drive(
             continue
         if state["screen"] != "question":
             break
+        place = state.get("localise")
+        if place:
+            # RB-58/59/60 (signed, on): the place question, answered as a patient taps the first offered
+            # region (or confirms a told one); a question the place opened is answered "no".
+            body: dict[str, Any] = {"area": place["area"], "question_id": place["question_id"]}
+            if place["kind"] == "question":
+                body["value"] = "no"
+            else:
+                body["codes"] = place["preset"] or [place["regions"][0]["code"]]
+            r = await client.post(f"/api/v1/sessions/{sid}/localise", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+            continue
         question = state["question"]
         if question["item_id"] == until:
             break
@@ -341,7 +354,17 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
     opened: list[Any] = []
     registry = PackRegistry.load(PACKS)
 
-    def make(*cases: Any, inference: PodInference | None = None, **overrides: Any) -> Pod:
+    # The shipped, signed localisation (tests/conftest.py loads it off for every other suite).
+    from onvizit_protocols.localisation import LOCALISATION_FILE, load_localisation
+
+    signed_place = load_localisation(PACKS.parent / "overlays" / LOCALISATION_FILE)
+
+    def make(
+        *cases: Any, inference: PodInference | None = None, localise: bool = False, **overrides: Any
+    ) -> Pod:
+        """``localise``: keep the signed localisation (RB-58/59/60, on by default on the pod); the other
+        suites test their own steps without the place question in between."""
+        registry.localisation = signed_place if localise else None
         double = inference or PodInference()
         net = network(issuer, double)
         overrides.setdefault("deployment", "onprem")

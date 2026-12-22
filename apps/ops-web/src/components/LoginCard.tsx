@@ -18,7 +18,7 @@ export function LoginCard({ reason, back }: { reason: string | undefined; back: 
         ) : (
           <p className="ops-login__text">Güvenlik anahtarınızla giriş yapın. Hasta içeriği bu konsolda gösterilmez.</p>
         )}
-        <a className="ov-btn ov-btn--primary ov-btn--md ops-primary ops-login__btn" href={apiUrl(`/bff/auth/login?geri=${encodeURIComponent(back)}`)}>
+        <a className="ops-btn ops-btn--primary ops-btn--lg ops-btn--full" href={apiUrl(`/bff/auth/login?geri=${encodeURIComponent(back)}`)}>
           Güvenlik anahtarıyla giriş yap
         </a>
       </Card>

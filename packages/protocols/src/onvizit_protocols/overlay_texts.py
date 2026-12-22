@@ -9,7 +9,15 @@ source is never listed:
 * the parent and child wordings of the paediatric questions and the child option labels (RB-47,
   ``registry.answerer_wordings``: ``content/overlays/answerer_wording_tr.yaml``);
 * the fixed lines of the previous-visit context questions (RB-46,
-  ``content/phrases/context_questions_tr.yaml``) that have no slot to fill: only from a signed file.
+  ``content/phrases/context_questions_tr.yaml``) that have no slot to fill: only from a signed file;
+* RB-58/59 (owner decision 123, ``localisation.active_localisation``:
+  ``content/overlays/localisation_tr.yaml``): each area's place question and the spoken lines around
+  the body map (the side question, the map invitation, the thanks); the told-place check carries
+  ``{place}`` and stays live;
+* RB-60 (decision 123, ``localisation_ddx.active``, only with the localisation active): each new question
+  and its told check;
+* the N12 severity read-back (decision 120, ``severity_readback.signed``: ``severity_readback_tr.yaml``),
+  filled with each of the file's own words (never the patient's), one line per told severity.
 
 Vela's lines (``dialogue.VELA_PHRASES``) are never here: none of these sources holds one.
 """
@@ -19,9 +27,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import context_questions as cq
+from . import localisation as loc
+from . import localisation_ddx as lddx
+from . import severity_readback as readback
 from .registry import PackRegistry
 
-__all__ = ["signed_overlay_texts"]
+__all__ = ["LOCALISATION_LINES", "signed_overlay_texts"]
+
+#: The body map's spoken lines without a slot (``ui.told_check`` carries the told place: live).
+LOCALISATION_LINES = ("side_question", "map_invite", "thanks")
 
 
 def _add(out: dict[str, list[str]], text: str | None, source: str) -> None:
@@ -54,4 +68,26 @@ def signed_overlay_texts(registry: PackRegistry, phrases_dir: Path | None = None
                 if not cq.has_slots(text):
                     _add(out, text, f"overlay:context_questions.{key}")
             _add(out, frames.why, "overlay:context_questions.why")
+    _localisation(out, registry)
+    if registry.phrases_dir is not None:
+        doc = readback.signed(readback.load(registry.phrases_dir.parent / "overlays" / readback.FILE))
+        if doc is not None:
+            for code, text in readback.filled_lines(doc, "tr").items():
+                _add(out, text, f"overlay:severity_readback.{code}")
     return out
+
+
+def _localisation(out: dict[str, list[str]], registry: PackRegistry) -> None:
+    doc = loc.active_localisation(registry.localisation)
+    if doc is None:
+        return
+    for area in doc.areas:
+        _add(out, area.question["tr"], f"overlay:localisation.{area.id}")
+    for key in LOCALISATION_LINES:
+        _add(out, doc.ui[key]["tr"], f"overlay:localisation.ui.{key}")
+    ddx = lddx.active(registry.localisation_ddx)
+    if ddx is None:
+        return
+    for q in ddx.questions:
+        _add(out, q.text["tr"], f"overlay:localisation_ddx.{q.id}")
+        _add(out, q.check["tr"], f"overlay:localisation_ddx.{q.id}.check")

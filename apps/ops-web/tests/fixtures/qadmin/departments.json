@@ -1,0 +1,71 @@
+{
+ "departments": [
+  {
+   "code": "beyin_cerrahisi",
+   "name": "Beyin ve Sinir Cerrahisi",
+   "questions": 125,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "dahiliye",
+   "name": "Dahiliye (İç Hastalıkları)",
+   "questions": 146,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "dermatoloji",
+   "name": "Dermatoloji",
+   "questions": 132,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "dis_hekimligi",
+   "name": "Diş Hekimliği / Ağız ve Diş Sağlığı",
+   "questions": 124,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "endokrinoloji",
+   "name": "Endokrinoloji ve Metabolizma",
+   "questions": 134,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "enfeksiyon_hastaliklari",
+   "name": "Enfeksiyon Hastalıkları",
+   "questions": 126,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "fiziksel_tip_rehabilitasyon",
+   "name": "Fiziksel Tıp ve Rehabilitasyon",
+   "questions": 126,
+   "drafts_pending": 0,
+   "overlays": 0
+  },
+  {
+   "code": "gastroenteroloji",
+   "name": "Gastroenteroloji",
+   "questions": 125,
+   "drafts_pending": 0,
+   "overlays": 0
+  }
+ ],
+ "languages": [
+  "tr",
+  "en",
+  "ar",
+  "ru"
+ ],
+ "filters": [
+  "stale_media",
+  "drafts_pending",
+  "no_video"
+ ]
+}

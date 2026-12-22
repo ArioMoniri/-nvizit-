@@ -1,0 +1,187 @@
+/*
+ * Components of src/components/ui: button, field, one-time code, card, inline message.
+ * Every value comes from src/app/tokens.css.
+ */
+
+/* ---------- Button ---------- */
+.ops-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ops-sp-2);
+  box-sizing: border-box;
+  min-height: var(--ops-h-md);
+  padding: 0 var(--ops-sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--ops-r-md);
+  font: var(--ops-t-button);
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--ops-dur) var(--ops-ease), border-color var(--ops-dur) var(--ops-ease), color var(--ops-dur) var(--ops-ease), box-shadow var(--ops-dur) var(--ops-ease);
+}
+.ops-btn:focus-visible { outline: none; box-shadow: var(--ops-focus-ring); }
+.ops-btn:disabled, .ops-btn[aria-disabled="true"] { cursor: not-allowed; }
+.ops-btn.is-loading { cursor: progress; }
+.ops-btn__icon { display: inline-flex; flex: none; }
+.ops-btn__icon svg { width: 18px; height: 18px; }
+.ops-btn__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ops-btn__spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: ops-spin 0.8s linear infinite;
+}
+@keyframes ops-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ops-btn__spinner { animation-duration: 2.4s; } }
+
+.ops-btn--sm { min-height: var(--ops-h-sm); padding: 0 var(--ops-sp-3); font: var(--ops-t-label); border-radius: var(--ops-r-sm); }
+/* The drawn button is 34 px; its hit area is still 44 px. */
+.ops-btn--sm::after { content: ""; position: absolute; inset: -5px 0; }
+.ops-btn--lg { min-height: var(--ops-h-lg); padding: 0 var(--ops-sp-6); }
+.ops-btn--full { width: 100%; }
+
+.ops-btn--primary { background: var(--ops-brand); color: var(--ops-brand-on); box-shadow: var(--ops-elev-control), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.ops-btn--primary:hover:not(:disabled) { background: var(--ops-brand-hover); }
+.ops-btn--primary:active:not(:disabled) { background: var(--ops-brand-press); }
+.ops-btn--primary:focus-visible { box-shadow: var(--ops-focus-ring); }
+
+.ops-btn--secondary { background: var(--ops-n-0); color: var(--ops-n-900); border-color: var(--ops-n-300); box-shadow: var(--ops-elev-control); }
+.ops-btn--secondary:hover:not(:disabled) { background: var(--ops-n-50); border-color: var(--ops-n-400); }
+.ops-btn--secondary:active:not(:disabled) { background: var(--ops-n-100); }
+
+.ops-btn--tertiary { background: transparent; color: var(--ops-brand-fg); padding-inline: var(--ops-sp-2); }
+.ops-btn--tertiary:hover:not(:disabled) { background: var(--ops-brand-bg); }
+.ops-btn--tertiary:active:not(:disabled) { background: color-mix(in srgb, var(--ops-brand-bg) 80%, var(--ops-brand) 8%); }
+
+.ops-btn--danger { background: var(--ops-danger-bg); color: var(--ops-danger-fg); border-color: color-mix(in srgb, var(--ops-danger) 28%, transparent); }
+.ops-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--ops-danger-bg) 80%, var(--ops-danger) 12%); border-color: color-mix(in srgb, var(--ops-danger) 45%, transparent); }
+
+/* Disabled: one look for every variant, legible but plainly off. */
+.ops-btn:disabled:not(.is-loading), .ops-btn[aria-disabled="true"] {
+  background: var(--ops-n-100);
+  color: var(--ops-n-600);
+  border-color: transparent;
+  box-shadow: none;
+}
+.ops-btn--tertiary:disabled:not(.is-loading), .ops-btn--tertiary[aria-disabled="true"] { background: transparent; }
+
+/* ---------- Field ---------- */
+.ops-field { display: grid; gap: 6px; min-width: 0; }
+.ops-field__label { font: var(--ops-t-label); color: var(--ops-n-900); }
+.ops-field__hint { margin: 0; font: var(--ops-t-small); color: var(--ops-n-700); }
+.ops-field__error { margin: 0; font: var(--ops-t-small); font-weight: 600; color: var(--ops-danger-fg); }
+
+.ops-input,
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) :is(input:not([type="checkbox"], [type="radio"], [type="file"], .ops-otp__input), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ops-h-md);
+  padding: 0 var(--ops-sp-3);
+  border-radius: var(--ops-r-md);
+  border: 1px solid var(--ops-n-300);
+  background: var(--ops-n-0);
+  color: var(--ops-n-900);
+  font: var(--ops-t-body);
+  box-shadow: var(--ops-elev-control);
+  transition: border-color var(--ops-dur) var(--ops-ease), box-shadow var(--ops-dur) var(--ops-ease);
+}
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) textarea { padding: 10px var(--ops-sp-3); line-height: 1.5; }
+.ops-input:hover,
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) :is(input:not([type="checkbox"], [type="radio"], [type="file"], .ops-otp__input), select, textarea):hover:not(:disabled) { border-color: var(--ops-n-400); }
+.ops-input:focus-visible,
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) :is(input:not([type="checkbox"], [type="radio"], [type="file"], .ops-otp__input), select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--ops-focus);
+  box-shadow: var(--ops-focus-field);
+}
+.ops-input[aria-invalid="true"],
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) [aria-invalid="true"]:is(input, select, textarea) { border-color: var(--ops-danger); }
+.ops-input:disabled,
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) :is(input, select, textarea):disabled { background: var(--ops-n-50); color: var(--ops-n-700); box-shadow: none; }
+:is(.ops-app, .ops-login) input[type="checkbox"], :is(.ops-app, .ops-login) input[type="radio"] { accent-color: var(--ops-brand); }
+
+/* ---------- One-time code: six boxes over one input ---------- */
+.ops-otp { position: relative; display: inline-block; width: max-content; max-width: 100%; }
+.ops-otp__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  letter-spacing: 0;
+  opacity: 1;
+  outline: none;
+  cursor: text;
+}
+.ops-otp__input::selection { background: transparent; color: transparent; }
+.ops-otp__cells { display: grid; grid-template-columns: repeat(3, 48px) 12px repeat(3, 48px); gap: var(--ops-sp-2); }
+.ops-otp__cell {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  border-radius: var(--ops-r-md);
+  border: 1px solid var(--ops-n-300);
+  background: var(--ops-n-0);
+  box-shadow: var(--ops-elev-control);
+  font: 600 24px/1 var(--ops-mono);
+  color: var(--ops-n-900);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--ops-dur) var(--ops-ease), box-shadow var(--ops-dur) var(--ops-ease);
+}
+/* A short dash between the third and fourth box, as authenticator apps show the code. */
+.ops-otp__cell:nth-child(3) { grid-column: 3; }
+.ops-otp__cell:nth-child(4) { grid-column: 5; }
+.ops-otp__cells::before { content: ""; grid-row: 1; grid-column: 4; align-self: center; justify-self: center; width: 8px; height: 2px; border-radius: 1px; background: var(--ops-n-400); }
+.ops-otp:hover .ops-otp__cell { border-color: var(--ops-n-400); }
+.ops-otp__cell.is-filled { border-color: var(--ops-n-400); }
+.ops-otp__cell.is-active { border-color: var(--ops-focus); box-shadow: var(--ops-focus-field); }
+.ops-otp__cell.is-active:not(.is-filled)::after { content: ""; width: 2px; height: 26px; border-radius: 1px; background: var(--ops-focus); animation: ops-caret 1.1s steps(1) infinite; }
+@keyframes ops-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ops-otp__cell.is-active::after { animation: none; } }
+.ops-otp:has(.ops-otp__input[aria-invalid="true"]) .ops-otp__cell { border-color: var(--ops-danger); }
+.ops-otp:has(.ops-otp__input:disabled) .ops-otp__cell { background: var(--ops-n-50); color: var(--ops-n-700); box-shadow: none; }
+@media (max-width: 420px) {
+  .ops-otp__cells { grid-template-columns: repeat(3, 40px) 8px repeat(3, 40px); gap: 6px; }
+  .ops-otp__cell { height: 50px; font-size: 21px; }
+}
+@media (forced-colors: active) {
+  .ops-otp__input { color: CanvasText; caret-color: CanvasText; }
+  .ops-otp__cells { visibility: hidden; }
+}
+
+/* ---------- Inline message: one shape for every notice, tone by modifier ---------- */
+.ops-msg {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--ops-r-md);
+  font: var(--ops-t-small);
+  color: var(--ops-n-900);
+  background: var(--ops-n-50);
+}
+.ops-msg:empty { display: none; }
+.ops-msg::before { content: ""; grid-column: 1; width: 16px; height: 16px; margin-top: 1px; background: currentColor; -webkit-mask: var(--ops-msg-icon) center / contain no-repeat; mask: var(--ops-msg-icon) center / contain no-repeat; }
+.ops-msg--danger { background: var(--ops-danger-bg); color: var(--ops-danger-fg); font-weight: 550; --ops-msg-icon: var(--ops-icon-danger); }
+.ops-msg--warning { background: var(--ops-warning-bg); --ops-msg-icon: var(--ops-icon-warning); }
+.ops-msg--warning::before { color: var(--ops-warning-fg); }
+.ops-msg--success { background: var(--ops-success-bg); color: var(--ops-success-fg); font-weight: 550; --ops-msg-icon: var(--ops-icon-success); }
+.ops-msg--info { background: var(--ops-n-50); box-shadow: inset 0 0 0 1px var(--ops-n-200); color: var(--ops-n-700); --ops-msg-icon: var(--ops-icon-info); }
+.ops-msg:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+@media (forced-colors: active) { .ops-msg { border: 1px solid CanvasText; } }

@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -12,12 +13,14 @@ import {
   mediaLine,
   newDepartments,
   seenLine,
+  serviceLine,
   suggestionText,
   versionLine,
   type FormService,
   type FormsPage,
   type ImportResult,
   type MediaPlan,
+  type ServiceLine,
   type Unmapped,
 } from "@/lib/forms";
 import { metaLine } from "@/lib/meta";
@@ -111,6 +114,7 @@ export function FormsScreen() {
           {d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
           {media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
           {d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
+          {d ? <ServiceImportCard page={d} /> : null}
           {d ? <RoutingCard page={d} onDone={page.reload} /> : null}
           <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
             {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
@@ -190,6 +194,65 @@ function MediaCard({ plans, onDone }: { plans: MediaPlan[]; onDone: (rest: Media
         ))}
       </ul>
       <Message note={note} />
+    </Card>
+  );
+}
+
+/**
+ * The appointment service's department list as the last `onvizitctl department-route import` placed it:
+ * the departments that found their examination form, those without a form and those without a question pack
+ * (they are interviewed with the general pack), and the imported forms no department of the list names.
+ */
+function ServiceImportCard({ page }: { page: FormsPage }) {
+  const last = page.service_import;
+  const list = (title: string, lines: ServiceLine[], label: string) =>
+    lines.length ? (
+      <details>
+        <summary>
+          {title}: {fmtNumber(lines.length)}
+        </summary>
+        <ul aria-label={label}>
+          {lines.map((l) => (
+            <li key={l.code}>{serviceLine(l, page.packs)}</li>
+          ))}
+        </ul>
+      </details>
+    ) : (
+      <p className="ops-sub">
+        {title}: yok
+      </p>
+    );
+  return (
+    <Card as="section" aria-labelledby="form-servisler" className="ops-card glass-thick">
+      <CardHeader
+        label={<span role="heading" aria-level={3} id="form-servisler">Randevu servisinin bölüm listesi</span>}
+        icon="inbox"
+        tone="neutral"
+        meta={last ? `Son içe aktarım ${fmtDateTime(last.at)} (${last.by})` : "onvizitctl department-route import ile yüklenir"}
+      />
+      {last ? (
+        <>
+          <p>
+            {fmtNumber(last.summary.rows)} bölümden {fmtNumber(last.summary.rows - last.summary.inactive)} tanesi kullanımda; {fmtNumber(last.summary.routes)} yönlendirme,{" "}
+            {fmtNumber(last.summary.aliases)} ad eşlemesi yazıldı.
+          </p>
+          {last.summary.id_overlaps ? (
+            <p className="onp-warning" role="note">
+              Bölüm numaraları servis kodlarıyla çakışıyor: randevu servisinin numara alanını <code>appointments[].department.id</code> alanına eşleyin, kod alanına değil.
+            </p>
+          ) : null}
+          {list("Formu bulunan", last.summary.matched, "Formu bulunan bölümler")}
+          {list("Formu olmayan (genel muayene formu)", last.summary.without_form, "Formu olmayan bölümler")}
+          {list("Soru seti olmayan (genel soru seti)", last.summary.without_pack, "Soru seti olmayan bölümler")}
+          {last.summary.forms_without_service.length ? (
+            <p className="ops-sub">
+              Listede adı geçmeyen formlar: {last.summary.forms_without_service.map((f) => `${f.code}${f.name ? ` ${f.name}` : ""}`).join(", ")}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="ops-sub">Bölüm listesi henüz içe aktarılmadı. Sunucuda: onvizitctl department-route import LISTE.csv --dry-run</p>
+      )}
     </Card>
   );
 }
@@ -446,8 +509,14 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
               const active = s.versions.find((v) => v.version === s.active);
               return (
                 <tr key={s.service_code}>
-                  <td>{s.service_code}</td>
-                  <td>{s.service_name}</td>
+                  <td>
+                    {s.service_code}
+                    {s.service_id ? <span className="ops-sub"> / {s.service_id}</span> : null}
+                  </td>
+                  <td>
+                    {s.service_name}
+                    {s.form_code && s.form_code !== s.service_code ? <span className="ops-sub"> (form {s.form_code})</span> : null}
+                  </td>
                   <td>
                     <select aria-label={`${s.service_code} soru seti`} value={s.department ?? ""} onChange={(e) => route(s, e.currentTarget.value)}>
                       {page.packs.map((p) => (

@@ -1,0 +1,404 @@
+# SIGNED by the clinical owner in the clinician role on 2026-12-21 (owner decision 123), word for word as in
+# docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
+# RB-60: differentials and next questions driven by the place of a pain (owner request 2026-12-21, issue 251).
+#
+# The code reads it only when the runtime setting `localisation.ddx` is on, the RB-58 file
+# (localisation_tr.yaml) is active and this file is signed: `ddx.enabled: true`, `approved: true`, a
+# `signoff` (role, date, owner decision; never a person's name) and `approved_sha256` equal to
+# onvizit_protocols.localisation_ddx.approved_sha256. Never sign on someone's behalf.
+#
+# - `paths`: once the place is answered (pseudo items `loc_<area>_side` one|both, `loc_<area>_region` and
+#   `loc_<area>_zone`: region codes with and without the side), a path whose `applies_when` holds orders
+#   its `ask` list: signed pack items (asked only when the engine has them eligible: red flags, the signed
+#   order of decision 111 and the question budget always win) and the new questions below. Paths with
+#   `differentials`/`features` (ddx.v0 rows, basis expert, draft weights) score them; paths with
+#   `signed_set` score with the signed weights (content/ddx/weights.yaml), the place read as the set's
+#   location item (`inject`). The differential is never shown to the patient or to staff, never stored,
+#   never logged (as the signed scorer); no diagnosis and no advice reach the patient (decision 99).
+# - `questions`: new yes/no questions (patient-facing, tr/en/ar/ru; at most `max_new_questions` per
+#   session), their check wording when the story already told them (told facts are checked, never asked
+#   cold again), the Turkish record sentence and the story reading words. `answered_by`: a signed item
+#   whose answer already says it (never asked then).
+# - `needs_clinical_drafting`: places with no basis in the signed packs or content/ddx: not invented here.
+overlay_version: 1
+language: tr
+ddx: {enabled: true}
+approved: true
+signoff: {role: clinician, at: "2026-12-21", decision: 125}
+approved_sha256: ea27119f4227fdbe11508b97507483c2cc654d3f9c38f727924e6efd5c566bfd
+max_new_questions: 4
+stop_margin: 0.5
+stop_min_answers: 3
+questions:
+- id: lq_photophobia
+  text: {tr: 'Baş ağrınız sırasında ışık sizi rahatsız ediyor mu?', en: 'During your headache, does light bother you?', ar: أثناء الصداع، هل يزعجك الضوء؟, ru: 'Во время головной боли вас беспокоит свет?'}
+  check: {tr: 'Baş ağrınız sırasında ışığın sizi rahatsız ettiğini söylediniz; doğru mu?', en: 'You said that light bothers you during your headache; is that right?', ar: ذكرت أن الضوء يزعجك أثناء الصداع؛
+      هل هذا صحيح؟, ru: 'Вы сказали, что во время головной боли вас беспокоит свет; верно?'}
+  record_tr: {'yes': Ağrı sırasında ışıktan rahatsız oluyor., 'no': Ağrı sırasında ışıktan rahatsız olmuyor.}
+  words:
+  - [isik]
+  - [isig]
+  answered_by:
+  - {item: headache_features, contains: light}
+- id: lq_aura
+  text: {tr: 'Baş ağrınızdan önce ya da sırasında gözünüzde zikzak ışıklar ya da geçici bir görme değişikliği oluyor mu?', en: 'Before or during your headache, do you see zigzag lights or have a short-lived
+      change in your vision?', ar: قبل الصداع أو أثناءه، هل ترى أضواء متعرجة أو يحدث تغير مؤقت في الرؤية؟, ru: 'Перед головной болью или во время неё бывают ли зигзаги света или кратковременные изменения
+      зрения?'}
+  check: {tr: 'Baş ağrınızla birlikte gözünüzde ışıklar ya da geçici görme değişikliği olduğunu söylediniz; doğru mu?', en: 'You said that you see lights or have a short change in vision with your headache;
+      is that right?', ar: ذكرت أنك ترى أضواء أو يحدث تغير مؤقت في الرؤية مع الصداع؛ هل هذا صحيح؟, ru: 'Вы сказали, что вместе с головной болью видите вспышки или зрение ненадолго меняется; верно?'}
+  record_tr: {'yes': Ağrıdan önce ya da sırasında zikzak ışıklar ya da geçici görme değişikliği oluyor., 'no': Ağrıyla birlikte zikzak ışık ya da geçici görme değişikliği olmuyor.}
+  words:
+  - [zikzak]
+  - [isik, cak]
+  - [parlak, isik]
+  answered_by:
+  - {item: aura_present, eq: 'yes'}
+  - {item: aura_present, eq: 'no'}
+- id: lq_nasal
+  text: {tr: 'Ağrı sırasında ağrıyan taraftaki burun deliğiniz tıkanıyor mu?', en: 'During the pain, does the nostril on the painful side get blocked?', ar: أثناء الألم، هل تنسد فتحة الأنف في جهة الألم؟,
+    ru: 'Во время боли закладывает ли ноздрю на стороне боли?'}
+  check: {tr: 'Ağrı sırasında burnunuzun tıkandığını söylediniz; doğru mu?', en: 'You said that your nose gets blocked during the pain; is that right?', ar: ذكرت أن أنفك ينسد أثناء الألم؛ هل هذا صحيح؟,
+    ru: 'Вы сказали, что во время боли закладывает нос; верно?'}
+  record_tr: {'yes': Ağrı sırasında aynı taraf burun tıkanıyor., 'no': Ağrı sırasında burun tıkanıklığı olmuyor.}
+  words:
+  - [burn, tika]
+  - [burun, tika]
+  answered_by: []
+- id: lq_eyelid
+  text: {tr: 'Ağrı sırasında ağrıyan taraftaki göz kapağınız düşüyor ya da şişiyor mu?', en: 'During the pain, does the eyelid on the painful side droop or swell?', ar: أثناء الألم، هل يتدلى جفن العين في
+      جهة الألم أو ينتفخ؟, ru: 'Во время боли опускается или отекает ли веко на стороне боли?'}
+  check: {tr: 'Ağrı sırasında göz kapağınızın düştüğünü ya da şiştiğini söylediniz; doğru mu?', en: 'You said that your eyelid droops or swells during the pain; is that right?', ar: ذكرت أن جفنك يتدلى أو
+      ينتفخ أثناء الألم؛ هل هذا صحيح؟, ru: 'Вы сказали, что во время боли веко опускается или отекает; верно?'}
+  record_tr: {'yes': Ağrı sırasında aynı taraf göz kapağı düşüyor ya da şişiyor., 'no': Ağrı sırasında göz kapağında düşme ya da şişme olmuyor.}
+  words:
+  - [goz, kapag]
+  - [gozkapag]
+  answered_by: []
+- id: lq_restless
+  text: {tr: 'Ağrı sırasında yerinizde duramayıp dolaşıyor ya da çok huzursuz oluyor musunuz?', en: 'During the pain, are you unable to keep still, pacing about or very restless?', ar: أثناء الألم، هل لا
+      تستطيع البقاء ساكنًا فتتحرك أو تشعر بقلق شديد؟, ru: 'Во время боли вы не можете усидеть на месте, ходите или сильно беспокоитесь?'}
+  check: {tr: 'Ağrı sırasında yerinizde duramadığınızı söylediniz; doğru mu?', en: 'You said that you cannot keep still during the pain; is that right?', ar: ذكرت أنك لا تستطيع البقاء ساكنًا أثناء الألم؛
+      هل هذا صحيح؟, ru: 'Вы сказали, что во время боли не можете усидеть на месте; верно?'}
+  record_tr: {'yes': 'Ağrı sırasında yerinde duramıyor, huzursuz oluyor.', 'no': Ağrı sırasında huzursuzluk olmuyor.}
+  words:
+  - [yerimde, duram]
+  - [huzursuz]
+  answered_by: []
+- id: lq_same_time
+  text: {tr: 'Ağrılarınız her gün aynı saatlerde, örneğin gece uykudan bir iki saat sonra mı başlıyor?', en: 'Does the pain start at the same times each day, for example one or two hours after you fall
+      asleep?', ar: هل يبدأ الألم في الأوقات نفسها كل يوم، مثلًا بعد ساعة أو ساعتين من النوم؟, ru: 'Начинается ли боль каждый день в одно и то же время, например через час-два после засыпания?'}
+  check: {tr: 'Ağrılarınızın her gün aynı saatlerde başladığını söylediniz; doğru mu?', en: 'You said that the pain starts at the same times each day; is that right?', ar: ذكرت أن الألم يبدأ في الأوقات
+      نفسها كل يوم؛ هل هذا صحيح؟, ru: 'Вы сказали, что боль начинается каждый день в одно и то же время; верно?'}
+  record_tr: {'yes': Ağrılar her gün aynı saatlerde başlıyor., 'no': Ağrıların belirli bir saati yok.}
+  words:
+  - [ayni, saat]
+  - [her, gece, ayni]
+  answered_by: []
+- id: lq_bouts
+  text: {tr: 'Ağrılar birkaç hafta ya da ay süren dönemler hâlinde gelip, sonra uzun süre hiç olmuyor mu?', en: 'Does the pain come in spells lasting a few weeks or months, and then stay away for a long
+      time?', ar: هل يأتي الألم في نوبات تستمر بضعة أسابيع أو أشهر ثم يختفي لفترة طويلة؟, ru: 'Приходит ли боль периодами по несколько недель или месяцев, а потом долго не возвращается?'}
+  check: {tr: 'Ağrılarınızın dönemler hâlinde gelip gittiğini söylediniz; doğru mu?', en: 'You said that the pain comes in spells and then goes away; is that right?', ar: ذكرت أن الألم يأتي في نوبات ثم يختفي؛
+      هل هذا صحيح؟, ru: 'Вы сказали, что боль приходит периодами, а потом проходит; верно?'}
+  record_tr: {'yes': 'Ağrılar haftalar ya da aylar süren dönemler hâlinde geliyor, arada uzun süre olmuyor.', 'no': Ağrılar dönemler hâlinde gelmiyor.}
+  words:
+  - [donem, donem]
+  - [mevsim]
+  answered_by: []
+- id: lq_alcohol
+  text: {tr: 'Alkol aldıktan kısa süre sonra ağrınızın başladığı oluyor mu?', en: 'Has the pain ever started shortly after drinking alcohol?', ar: هل يحدث أن يبدأ الألم بعد وقت قصير من تناول الكحول؟, ru: 'Бывает
+      ли, что боль начинается вскоре после употребления алкоголя?'}
+  check: {tr: 'Alkol aldıktan sonra ağrınızın başladığını söylediniz; doğru mu?', en: 'You said that the pain starts after drinking alcohol; is that right?', ar: ذكرت أن الألم يبدأ بعد تناول الكحول؛ هل
+      هذا صحيح؟, ru: 'Вы сказали, что боль начинается после алкоголя; верно?'}
+  record_tr: {'yes': Alkol aldıktan kısa süre sonra ağrı başlayabiliyor., 'no': Ağrının alkolle ilişkisi yok.}
+  words:
+  - [alkol]
+  - [icki]
+  answered_by: []
+paths:
+- id: head_one_side
+  area: head
+  title_en: 'one-sided headache: migraine vs cluster headache vs other causes'
+  applies_when: {item: loc_head_side, eq: one}
+  ask: [ha_nausea, lq_photophobia, ha_sound, aura_present, lq_aura, ha_duration, ha_eye_autonomic, lq_restless, lq_nasal, lq_eyelid, lq_same_time, lq_bouts, lq_alcohol, ha_activity_worse, ha_wakes_from_sleep]
+  differentials:
+  - {id: migraine, name: migraine, cant_miss: false, prior: -0.9}
+  - {id: cluster, name: cluster headache / trigeminal autonomic cephalalgia, cant_miss: false, prior: -4.0}
+  - {id: tension_type, name: tension-type headache, cant_miss: false, prior: -0.7}
+  - {id: secondary, name: other or secondary causes (for the doctor), cant_miss: true, prior: -4.0}
+  sources: &id001 ['International Headache Society. The International Classification of Headache Disorders, 3rd edition (ICHD-3). Cephalalgia 2018;38:1-211', '[JAMA2006-HA] Does this patient with headache
+      have a migraine or need neuroimaging? JAMA 2006;296:1274-83', 'NICE CG150. Headaches in over 12s: diagnosis and management (2012, last updated 2021)']
+  features:
+  - id: lf_one_side
+    when: {item: loc_head_side, eq: one}
+    weights: {migraine: 0.5, cluster: 1.5, tension_type: -1.0}
+    basis: expert
+    source: ICHD-3 1.1 C1 (unilateral), 3.1 B (strictly unilateral), 2.1 C1 (bilateral)
+  - id: lf_eye_area
+    when: {item: loc_head_zone, contains: goz}
+    weights: {cluster: 1.5, migraine: 0.2}
+    basis: expert
+    source: ICHD-3 3.1 B (orbital, supraorbital and/or temporal)
+  - id: lf_temple
+    when: {item: loc_head_zone, contains: bas_sakak}
+    weights: {cluster: 0.5, migraine: 0.3, secondary: 0.3}
+    basis: expert
+    source: ICHD-3 3.1 B (temporal); JAMA2002-GCA (temporal headache)
+  - id: lf_nausea
+    when: {item: ha_nausea, eq: 'yes'}
+    weights: {migraine: 1.0, tension_type: -0.7}
+    basis: expert
+    source: 'ICHD-3 1.1 D1; JAMA2006-HA (POUND: nausea)'
+  - id: lf_photophobia
+    when: {item: lq_photophobia, eq: 'yes'}
+    weights: {migraine: 1.0, tension_type: -0.3}
+    basis: expert
+    source: ICHD-3 1.1 D2
+  - id: lf_photophobia_told
+    when: {item: headache_features, contains: light}
+    weights: {migraine: 1.0, tension_type: -0.3}
+    basis: expert
+    source: ICHD-3 1.1 D2
+  - id: lf_phonophobia
+    when: {item: ha_sound, eq: 'yes'}
+    weights: {migraine: 0.7, tension_type: -0.3}
+    basis: expert
+    source: ICHD-3 1.1 D2
+  - id: lf_aura
+    when: {item: aura_present, eq: 'yes'}
+    weights: {migraine: 1.2}
+    basis: expert
+    source: ICHD-3 1.2 migraine with aura
+  - id: lf_aura_new
+    when: {item: lq_aura, eq: 'yes'}
+    weights: {migraine: 1.2}
+    basis: expert
+    source: ICHD-3 1.2 migraine with aura
+  - id: lf_short
+    when: {item: ha_duration, eq: dakikalar}
+    weights: {cluster: 1.5, migraine: -1.0}
+    basis: expert
+    source: ICHD-3 3.1 C (15-180 min); 1.1 B (4-72 h); same weights as the signed headache set
+  - id: lf_hours
+    when: {item: ha_duration, eq: saatler_gunler}
+    weights: {migraine: 1.0, cluster: -1.5}
+    basis: expert
+    source: ICHD-3 1.1 B; same weights as the signed headache set
+  - id: lf_autonomic
+    when: {item: ha_eye_autonomic, eq: 'yes'}
+    weights: {cluster: 2.0, migraine: -0.3}
+    basis: expert
+    source: ICHD-3 3.1 C1 (lacrimation, conjunctival injection, rhinorrhoea)
+  - id: lf_nasal
+    when: {item: lq_nasal, eq: 'yes'}
+    weights: {cluster: 1.2}
+    basis: expert
+    source: ICHD-3 3.1 C1 (nasal congestion)
+  - id: lf_eyelid
+    when: {item: lq_eyelid, eq: 'yes'}
+    weights: {cluster: 1.2}
+    basis: expert
+    source: ICHD-3 3.1 C1 (eyelid oedema, ptosis)
+  - id: lf_restless
+    when: {item: lq_restless, eq: 'yes'}
+    weights: {cluster: 1.5, migraine: -0.7}
+    basis: expert
+    source: ICHD-3 3.1 C2 (restlessness or agitation)
+  - id: lf_same_time
+    when: {item: lq_same_time, eq: 'yes'}
+    weights: {cluster: 1.2}
+    basis: expert
+    source: ICHD-3 3.1 comment (circadian regularity)
+  - id: lf_bouts
+    when: {item: lq_bouts, eq: 'yes'}
+    weights: {cluster: 1.2}
+    basis: expert
+    source: ICHD-3 3.1.1 episodic cluster headache (bouts)
+  - id: lf_alcohol
+    when: {item: lq_alcohol, eq: 'yes'}
+    weights: {cluster: 1.0, migraine: 0.3}
+    basis: expert
+    source: ICHD-3 3.1 comment (alcohol during bouts); 1.1 triggers
+  - id: lf_activity
+    when: {item: ha_activity_worse, eq: 'yes'}
+    weights: {migraine: 0.7, tension_type: -0.7}
+    basis: expert
+    source: ICHD-3 1.1 C4, 2.1 C4
+  - id: lf_wakes
+    when: {item: ha_wakes_from_sleep, eq: 'yes'}
+    weights: {cluster: 0.8, secondary: 0.4}
+    basis: expert
+    source: ICHD-3 3.1 (nocturnal attacks); SNNOOP10
+- id: head_both_sides
+  area: head
+  title_en: 'headache on both sides: tension-type vs migraine vs other causes'
+  applies_when: {item: loc_head_side, eq: both}
+  ask: [ha_pressing_band, ha_activity_worse, ha_nausea, lq_photophobia, ha_sound, ha_duration]
+  differentials:
+  - {id: tension_type, name: tension-type headache, cant_miss: false, prior: -0.7}
+  - {id: migraine, name: migraine, cant_miss: false, prior: -0.9}
+  - {id: medication_overuse, name: medication-overuse headache, cant_miss: false, prior: -2.5}
+  - {id: secondary, name: other or secondary causes (for the doctor), cant_miss: true, prior: -4.0}
+  sources: *id001
+  features:
+  - id: lf_both_sides
+    when: {item: loc_head_side, eq: both}
+    weights: {tension_type: 0.7, migraine: -0.3}
+    basis: expert
+    source: ICHD-3 2.1 C1, 1.1 C1
+  - id: lf_band
+    when: {item: ha_pressing_band, eq: 'yes'}
+    weights: {tension_type: 1.0, migraine: -0.5}
+    basis: expert
+    source: ICHD-3 2.1 C2 (pressing or tightening)
+  - id: lf_activity
+    when: {item: ha_activity_worse, eq: 'yes'}
+    weights: {migraine: 0.7, tension_type: -0.7}
+    basis: expert
+    source: ICHD-3 1.1 C4, 2.1 C4
+  - id: lf_nausea
+    when: {item: ha_nausea, eq: 'yes'}
+    weights: {migraine: 1.0, tension_type: -0.7}
+    basis: expert
+    source: ICHD-3 1.1 D1, 2.1 D1
+  - id: lf_photophobia
+    when: {item: lq_photophobia, eq: 'yes'}
+    weights: {migraine: 1.0, tension_type: -0.3}
+    basis: expert
+    source: ICHD-3 1.1 D2
+  - id: lf_phonophobia
+    when: {item: ha_sound, eq: 'yes'}
+    weights: {migraine: 0.7, tension_type: -0.2}
+    basis: expert
+    source: ICHD-3 1.1 D2, 2.1 D2
+  - id: lf_continuous
+    when: {item: ha_duration, eq: surekli}
+    weights: {medication_overuse: 0.5, tension_type: 0.3, migraine: -0.5, secondary: 0.3}
+    basis: expert
+    source: ICHD-3 8.2, 2.3; same direction as the signed headache set
+- id: head_temple
+  area: head
+  title_en: 'headache at the temple: giant cell arteritis questions (asked only where the signed pack asks them, over 50)'
+  applies_when: {item: loc_head_zone, contains: bas_sakak}
+  first: true
+  ask: [ha_jaw_claudication, ha_scalp_tenderness, ha_visual]
+  differentials:
+  - {id: gca, name: giant cell arteritis, cant_miss: true, prior: -5.0}
+  - {id: primary, name: primary headache, cant_miss: false, prior: -0.5}
+  sources: ['[JAMA2002-GCA] Does this patient have temporal arteritis? JAMA 2002;287:92-101', '[ARD2022-GCA] 2022 ACR/EULAR classification criteria for giant cell arteritis. Ann Rheum Dis 2022;81:1647-53']
+  features:
+  - id: lf_jaw
+    when: {item: ha_jaw_claudication, eq: 'yes'}
+    weights: {gca: 2.0}
+    basis: expert
+    source: JAMA2002-GCA (jaw claudication); ARD2022-GCA
+  - id: lf_scalp
+    when: {item: ha_scalp_tenderness, eq: 'yes'}
+    weights: {gca: 1.5}
+    basis: expert
+    source: ARD2022-GCA (scalp tenderness)
+  - id: lf_visual
+    when: {item: ha_visual, eq: 'yes'}
+    weights: {gca: 1.0}
+    basis: expert
+    source: ARD2022-GCA (visual loss)
+- id: abd_right_upper
+  area: abdomen
+  title_en: 'right upper abdomen: biliary and liver questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_ust_sag}
+  ask: [abd_after_fatty_meal, abd_radiation, abd_jaundice, abd_dark_urine, abd_vomiting, abd_food_relief]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_epigastric
+  area: abdomen
+  title_en: 'pit of the stomach: ulcer, reflux and pancreas questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_mide_ustu}
+  ask: [abd_food_relief, abd_after_fatty_meal, abd_radiation, abd_vomiting]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_right_lower
+  area: abdomen
+  title_en: 'right lower abdomen: appendicitis questions first (and the gynaecology ones where the signed pack asks them)'
+  applies_when: {item: loc_abdomen_region, contains: karin_alt_sag}
+  ask: [abd_migration, abd_anorexia, abd_vomiting, abd_period_late, abd_vaginal_bleeding]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_left_lower
+  area: abdomen
+  title_en: 'left lower abdomen: bowel questions first (and the gynaecology ones where the signed pack asks them)'
+  applies_when: {item: loc_abdomen_region, contains: karin_alt_sol}
+  ask: [abd_diarrhoea, abd_vomiting, abd_period_late, abd_vaginal_bleeding]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_umbilical
+  area: abdomen
+  title_en: 'around the belly button: early appendicitis and obstruction questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_gobek}
+  ask: [abd_migration, abd_no_stool_gas, abd_distension, abd_vomiting, abd_diarrhoea]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_lower_middle
+  area: abdomen
+  title_en: 'lower middle abdomen: urinary and gynaecology questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_kasik_ortasi}
+  ask: [abd_red_urine, abd_period_late, abd_vaginal_bleeding]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_flank_right
+  area: abdomen
+  title_en: 'side of the abdomen: kidney stone questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_yan_sag}
+  ask: [abd_red_urine, abd_radiation, abd_vomiting]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: abd_flank_left
+  area: abdomen
+  title_en: 'side of the abdomen: kidney stone questions first'
+  applies_when: {item: loc_abdomen_region, contains: karin_yan_sol}
+  ask: [abd_red_urine, abd_radiation, abd_vomiting]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: back_flank_right
+  area: lower_back
+  title_en: 'flank: kidney stone questions first'
+  applies_when: {item: loc_lower_back_region, contains: yan_sag}
+  ask: [abd_red_urine, abd_radiation, abd_vomiting]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: back_flank_left
+  area: lower_back
+  title_en: 'flank: kidney stone questions first'
+  applies_when: {item: loc_lower_back_region, contains: yan_sol}
+  ask: [abd_red_urine, abd_radiation, abd_vomiting]
+  signed_set: abdominal_pain
+  inject: abd_location
+- id: chest_side
+  area: chest
+  title_en: 'one side of the chest: chest-wall and pleura questions first'
+  applies_when:
+    any:
+    - {item: loc_chest_region, contains: gogus_sag}
+    - {item: loc_chest_region, contains: gogus_sol}
+  ask: [cp_palpation, cp_movement, cp_pleuritic, cp_fever_cough]
+  signed_set: chest_pain
+  inject: null
+- id: chest_centre
+  area: chest
+  title_en: 'centre of the chest: reflux and pericardium questions after the signed red flags'
+  applies_when: {item: loc_chest_region, contains: gogus_orta}
+  ask: [cp_reflux, cp_meal_related, cp_pleuritic, cp_positional]
+  signed_set: chest_pain
+  inject: null
+needs_clinical_drafting:
+- {area: face, note: 'Face, jaw and teeth: the signed packs have no face-pain discriminators (dental, sinus, trigeminal neuralgia, temporomandibular).'}
+- {area: eye, note: 'Which eye: recorded only; the eye clinic''s red flags stay first. Discriminators for a painful red eye beyond the signed red flag need drafting.'}
+- {area: ear, note: 'Which ear: fills the signed paediatric side item; adult ear-pain discriminators (otitis externa vs media, referred pain) need drafting.'}
+- {area: neck, note: 'Neck: no signed region-specific set (radicular vs mechanical vs meningism beyond the signed headache red flag).'}
+- {area: upper_back, note: 'Upper back: no signed set (musculoskeletal vs referred chest or abdominal causes).'}
+- {area: lower_back, note: 'Middle of the lower back: the signed back-pain red flags only; mechanical vs radicular discriminators need drafting (the flank path above uses the signed abdominal set).'}
+- {area: groin, note: 'Groin: hernia, hip and testicular discriminators are not in the signed packs.'}
+- {area: arm, note: 'Arm, shoulder and elbow: ortopedi asks the signed joint items; region-specific discriminators need drafting.'}
+- {area: hand, note: 'Hand and wrist: carpal tunnel, trigger finger and joint inflammation discriminators need drafting.'}
+- {area: leg, note: 'Hip, thigh, knee and calf: ortopedi''s signed items only; a one-leg swelling path (clot) is signed only on the chest-pain set.'}
+- {area: foot, note: 'Foot, ankle and heel: plantar fasciitis, gout and injury discriminators need drafting.'}
+- {area: skin, note: 'Skin: dermatology asks its signed items; the place only fills skin_sites.'}
+- {area: body, note: 'Whole body or several places: no set; the place is recorded and the signed questions go on.'}
