@@ -12,6 +12,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { StaffCall } from "@/components/StaffCall";
+import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -24,8 +25,10 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
+import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
+import { ReportLine } from "./ReportLine";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
@@ -134,8 +137,20 @@ export default function StageScreen({
   const [weak] = useState(lowPower);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
+  // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
+  // with the field: closed any other way than by sending, the field's words are the patient's own.
+  const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
+  if (!kb && heardDraft) setHeardDraft(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
+  const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    bindLineTiming(sessionId);
+    return () => bindLineTiming(null);
+  }, [sessionId]);
+  const questionId = state.question?.item_id ?? null;
+  useEffect(() => setLineItem(questionId), [questionId]);
   const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
@@ -147,7 +162,7 @@ export default function StageScreen({
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
   const stt = useStt(sessionId, { record: convo.recordIntake });
-  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null;
+  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null && !reporting;
   const { start: sttStart, stop: sttStop, reset: sttReset, status: sttStatus } = stt;
   useEffect(() => {
     if (micWanted && sttStatus === "idle") void sttStart();
@@ -317,7 +332,14 @@ export default function StageScreen({
     setIntroDone(true);
   }, [hush, sessionId]);
 
-  // ── the patient's spoken words, sent after a pause or on "Bitirdim" ──
+  /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
+  const holdInField = (draft: HeardDraft) => {
+    setHeardDraft(draft);
+    setTyped(draft.text);
+    setKb(true);
+    setFocusKey((n) => n + 1);
+  };
+  // ── the patient's spoken words, sent after a pause or on "Bitirdim" (or held in the field, RB-67) ──
   const { onSend } = convo;
   const outbox = turn.outbox;
   useEffect(() => {
@@ -337,6 +359,14 @@ export default function StageScreen({
     }
     // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
     if (convo.recordIntake) markRecorded(sessionId);
+    // What we heard (RB-67): with the setting on, the transcript stands in the field, not sent yet.
+    if (presentation.voice.confirm_heard && !(chat.ask?.kind === "question" && chat.ask.offer)) {
+      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words };
+      send({ type: "settled" });
+      // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
+      window.setTimeout(() => holdInField(draft), 0);
+      return;
+    }
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
   }, [outbox]);
@@ -356,7 +386,14 @@ export default function StageScreen({
     setTyped("");
     setKb(false);
     send({ type: "sent" });
-    void onSend({ text, via: "typed", sttRunId: null, audio: [] });
+    setHeardDraft(null);
+    void onSend(sentFromField(text, heardDraft));
+  };
+  /** Back to the microphone: a transcript waiting in the field is dropped, the patient says it again. */
+  const dropDraftToSpeak = () => {
+    if (heardDraft) setTyped("");
+    setHeardDraft(null);
+    setKb(false);
   };
   const openKb = () => {
     hush();
@@ -611,7 +648,19 @@ export default function StageScreen({
     node: (
       <>
         {extra}
-        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+        {heardDraft ? <p className="sg-heardnote">{s.heardCheck}</p> : null}
+        <TypeTray
+          value={typed}
+          onChange={setTyped}
+          onSend={sendTyped}
+          onVoice={voiceAllowed ? dropDraftToSpeak : undefined}
+          osk={wide}
+          lang={lang}
+          busy={busy}
+          focusKey={focusKey}
+          sendLabel={heardDraft ? s.heardSend : undefined}
+          voiceLabel={heardDraft ? s.heardAgain : undefined}
+        />
       </>
     ),
   });
@@ -1008,7 +1057,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, notepad: padMode ?? undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? undefined }}
     >
       {({ lens, still }) => (
         <>
@@ -1076,6 +1125,13 @@ export default function StageScreen({
             <Glass lens={lens} className="sg-hist sg-mic">
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
                 <Ico name={turn.muted ? "micOff" : "mic"} />
+              </button>
+            </Glass>
+          ) : null}
+          {presentation.reports.enabled ? (
+            <Glass lens={lens} className="sg-hist sg-flag">
+              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
+                <Ico name="flag" />
               </button>
             </Glass>
           ) : null}
@@ -1155,6 +1211,7 @@ export default function StageScreen({
             </div>
           ) : null}
           {children}
+          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">

@@ -180,6 +180,7 @@ from onvizit_api import (
     site_localise,
     staff_view,
     static_speech,
+    traces,
     voice_identity,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
@@ -582,6 +583,7 @@ class BoothService:
     async def medlog_lane(
         self, db: AsyncSession, loaded: Loaded, res: LaneResult, valid: bool, output_ref: str | None
     ) -> None:
+        await traces.model_call(self, db, loaded, res, "valid" if valid else "invalid")
         if res.remote_run:
             return
         base = dict(
@@ -2108,6 +2110,8 @@ class BoothService:
         premise_check.offer(loaded, out)
         severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
+        # RB-50: the anonymised conversation trace (pod only; never changes the state shown).
+        await traces.observe(self, db, loaded, out)
         return out
 
     async def render_collected(
@@ -5728,7 +5732,7 @@ class BoothService:
             if topic is None
             else await side_replies.reply(self, db, loaded, item_id, spec, question, topic, text)
         )
-        return {
+        result = {
             "item_id": item_id,
             "language": language,
             "candidates": out,
@@ -5765,6 +5769,9 @@ class BoothService:
             # Yes plus the entries the reply named (``list_capture.list_reply``); None for any other reply.
             "list_reply": reply,
         }
+        # RB-50: the reply, de-identified, and how it was read (pod only; records nothing for the booth).
+        await traces.reading(self, db, loaded, item_id, text, result)
+        return result
 
     def site_shown(self, item_id: str, question: Mapping[str, Any], value: Any, text: str, shown: str) -> str:
         """Sim review r11b m1: "Yani: Diğer" means nothing to the patient. With ONVIZIT_SITE_ASK (the

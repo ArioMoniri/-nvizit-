@@ -289,6 +289,7 @@ def content(
     facts: Iterable[Mapping[str, Any]] = (),
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
+    completion: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -299,7 +300,9 @@ def content(
     is not the pack's own, i.e. when the department had no pack and the fallback pack was used.
     ``facts`` are the note sheet's facts (:func:`important` is made from them); ``selectors`` the
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
-    ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list."""
+    ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
+    (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
     rows = list(rows)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
@@ -341,6 +344,8 @@ def content(
         }
     if note is not None:
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
+    if completion is not None:
+        extras["completion"] = dict(completion)
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}
@@ -370,6 +375,29 @@ def _questions_ok(found: Any) -> bool:
         return ("text_tr" not in q or has_turkish) and (marked is True) == has_turkish
 
     return isinstance(found, list) and all(ok(q) for q in found)
+
+
+#: RB-63: why a pre-visit stopped before its end.
+STOP_REASONS = ("finish_early", "abandoned", "timeout")
+
+
+def _completion_ok(found: Any) -> bool:
+    """RB-63: an ``incomplete`` mark with a closed reason; the screen and item are ids, the counts whole."""
+    if not isinstance(found, Mapping) or found.get("status") != "incomplete":
+        return False
+    if found.get("reason") not in STOP_REASONS:
+        return False
+    for key in ("screen", "item_id"):
+        if found.get(key) is not None and not isinstance(found.get(key), str):
+            return False
+    for key in ("asked", "answered"):
+        value = found.get(key)
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+            return False
+    minute = found.get("minute")
+    return minute is None or (
+        isinstance(minute, int | float) and not isinstance(minute, bool) and minute >= 0
+    )
 
 
 def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
@@ -519,4 +547,6 @@ def problems(
         out.append(Problem("bad_language", f"{EXTRAS_KEY}.language"))
     if "patient_questions" in extras and not _questions_ok(extras["patient_questions"]):
         out.append(Problem("bad_patient_questions", f"{EXTRAS_KEY}.patient_questions"))
+    if "completion" in extras and not _completion_ok(extras["completion"]):
+        out.append(Problem("bad_completion", f"{EXTRAS_KEY}.completion"))
     return out + _text_problems(body, field_map)

@@ -93,11 +93,12 @@ export const STAGE_PRESENTATION: Json = {
     ],
   },
   colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
-  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true },
+  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
+  reports: { enabled: true },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };
@@ -442,6 +443,9 @@ export class FixtureApi {
       if (this.scenario.redOnCorrectionYes && b.value === "yes") this.current = "red_core";
       return this.json(route, this.state());
     }
+    // RB-57: line timings and line reports (ids only), like services/api.
+    if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
+    if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
     if (method === "POST" && sub === "staff-call") {
       if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
       if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)

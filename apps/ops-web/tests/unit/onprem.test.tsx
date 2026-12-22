@@ -17,6 +17,9 @@ import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
+import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
+import { ReportsScreen } from "@/screens/onprem/Reports";
+import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -366,7 +369,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "test-hastalari", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
@@ -939,6 +942,219 @@ describe("TestPatientsScreen", () => {
     expect(sent).toMatchObject({ label: "kabul-2", tc: "10000000146", department_code: "kardiyoloji", sex: null, age_years: null, appointment_time: null });
     fireEvent.click(screen.getByRole("button", { name: "kabul-1 test hastasını sil" }));
     await waitFor(() => expect(calls.some((c) => c.key === `DELETE /acceptance-patients/${P.id}`)).toBe(true));
+  });
+});
+
+describe("TracesScreen (RB-50)", () => {
+  const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
+  const ROW = { trace_id: TID, started_on: "2026-12-21", department: "dahiliye", language: "tr", red: true, closed: true, open: false, end_reason: "done", questions: 12, replies: 14, unread: 2, reasks: 1, premise_denials: 1, side_questions: 0, model_calls: 9, model_errors: 1 };
+  const LIST = { items: [ROW], total: 1, offset: 0, limit: 50, enabled: true, retention_days: 90, departments: ["dahiliye"] };
+  const STATS = { traces: 1, red: 1, counts: {}, most_unread: [{ item_id: "chest_pain_present", n: 2 }], most_reasked: [], most_premise_denied: [] };
+  const EVENTS = [
+    { seq: 1, kind: "screen", t_ms: 0, item_id: null, wording_id: null, speaker: null, data: { screen: "question" } },
+    { seq: 2, kind: "question", t_ms: 1200, item_id: "chest_pain_present", wording_id: "7b8d42d9d4ab357e", speaker: "viva", data: { text: "Göğsünüzde ağrı oluyor mu?", source: "pack" } },
+    { seq: 3, kind: "reply", t_ms: 5400, item_id: "chest_pain_present", wording_id: null, speaker: null, data: { text: "Ben [AD], numaram [KİMLİK]. hmm", source: "none", candidates: [], unread: true } },
+    { seq: 4, kind: "model_call", t_ms: 5600, item_id: null, wording_id: null, speaker: null, data: { lane: "extraction", ok: false, outcome: "deadline", latency_ms: 2500 } },
+    { seq: 5, kind: "reply", t_ms: 9100, item_id: "chest_pain_present", wording_id: null, speaker: null, data: { text: "evet sıkışıyor", source: "rules", candidates: [{ value: "yes", confidence: "confident" }], reask: true } },
+    { seq: 6, kind: "answer", t_ms: 9800, item_id: "chest_pain_present", wording_id: null, speaker: null, data: { value: "yes", mode: "voice" } },
+    { seq: 7, kind: "premise_check", t_ms: 12000, item_id: "pc-1", wording_id: "aa", speaker: "vela", data: { text: "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?", source: "dialogue" } },
+  ];
+  beforeEach(() => {
+    pathname = "/izler/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/izler/")?.id).toBe("izler");
+    for (const role of ["records_viewer", "auditor"]) expect(pagesFor([role]).map((p) => p.id)).not.toContain("izler");
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toContain("izler");
+  });
+
+  it("lists traces with what went wrong, the summary and the filters in the address", async () => {
+    search = "red=true&unread=1";
+    const LATENCY = { from: "2026-12-08", to: "2026-12-21", days: [{ day: "2026-12-21", route: "clip", n: 5, p50: 300, p95: 4140, max: 5000 }, { day: "2026-12-21", route: "model:extraction", n: 1, p50: 800, p95: 800, max: 800 }], slowest: [{ day: "2026-12-21", route: "live_tts", ms: 5000, item_id: "onset", wording_id: null, speaker: "vela", trace_id: TID }] };
+    const calls = renderInShell(<TracesScreen />, {}, { "GET /traces?red=true&unread=1": json(LIST), "GET /traces/summary?red=true&unread=1": json(STATS), "GET /traces/latency": json(LATENCY) });
+    const table = await screen.findByRole("table", { name: "Görüşme izleri" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["İz", "Tarih", "Bölüm", "Kırmızı", "Soru", "Okunamayan", "Yeniden", "Öncül reddi", "Model hatası"]);
+    const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["0193d2c4", "2026-12-21", "dahiliye", "Evet", "12", "2", "1", "1", "1"]);
+    expect(screen.getByRole("link", { name: "Aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
+    expect((screen.getByRole("checkbox", { name: "Okunamayan yanıt var" }) as HTMLInputElement).checked).toBe(true);
+    expect(await screen.findByText("chest_pain_present")).toBeTruthy();
+    expect(screen.getByText(/Saklama süresi: 90 gün/)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/TC numarasına ya da ada bağlanmaz/);
+    expect(calls.map((c) => c.key)).toContain("GET /traces/summary?red=true&unread=1");
+    // RB-57: latency per day and route, and the slowest lines with their trace.
+    const lat = await screen.findByRole("table", { name: "Gecikmeler" });
+    expect(within(lat).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent))).toEqual([
+      ["2026-12-21", "Hazır ses", "5", "300", "4140", "5000"],
+      ["2026-12-21", "model:extraction", "1", "800", "800", "800"],
+    ]);
+    expect(within(screen.getByRole("list", { name: "En yavaş satırlar" })).getByText(/Canlı ses \(Vela\)/)).toBeTruthy();
+  });
+
+  it("downloads the filtered traces as JSON Lines", async () => {
+    search = "department=dahiliye";
+    const created: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (created.push(b), "blob:j");
+        static override revokeObjectURL = () => undefined;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const calls = renderInShell(<TracesScreen />, {}, {
+      "GET /traces?department=dahiliye": json(LIST),
+      "GET /traces/summary?department=dahiliye": json(STATS),
+      "POST /traces/export": new Response('{"schema":"onvizit.conversation_trace.v1"}\n', { status: 200, headers: { "Content-Type": "application/x-ndjson" } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Süzülen izleri indir (JSONL)" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(calls.find((c) => c.key === "POST /traces/export")?.body).toEqual({ department: "dahiliye" });
+    click.mockRestore();
+  });
+
+  it("opens one trace as the conversation's flow: each question with the replies and how they were read", async () => {
+    search = `id=${TID}`;
+    renderInShell(<TracesScreen />, {}, { [`GET /traces/${TID}`]: json({ ...ROW, events: EVENTS }) });
+    expect(await screen.findByText("Göğsünüzde ağrı oluyor mu?")).toBeTruthy();
+    expect(screen.getByText("Ben [AD], numaram [KİMLİK]. hmm")).toBeTruthy();
+    expect(screen.getByText("okunamadı")).toBeTruthy();
+    expect(screen.getByText("yeniden yanıt")).toBeTruthy();
+    expect(screen.getByText(/Okunan: yes \(confident\)/)).toBeTruthy();
+    expect(screen.getByText(/extraction · yanıt yok \(deadline\)/)).toBeTruthy();
+    expect(screen.getByText(/Vela · Öncül kontrolü/)).toBeTruthy();
+    expect(screen.getByText(/12 soru · 14 yanıt · 2 okunamayan · 1 yeniden · 9 model çağrısı, 1 hata/)).toBeTruthy();
+    const turns = turnsOf(EVENTS as Parameters<typeof turnsOf>[0]);
+    expect(turns.map((t) => [t.head?.item_id ?? null, t.rest.map((e) => e.seq)])).toEqual([
+      [null, [1]],
+      ["chest_pain_present", [3, 4, 5, 6]],
+      ["pc-1", []],
+    ]);
+  });
+});
+
+describe("ReportsScreen (RB-57)", () => {
+  const RID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0e";
+  const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
+  const R = { id: RID, trace_id: TID, reported_on: "2026-12-21", category: "pronunciation", department: "dahiliye", item_id: "chest_pain_present", wording_id: "7b8d42d9d4ab357e", clip_id: "a".repeat(64), live: false, speaker: "viva", language: "tr", note: "[AD] ses bozuk", handled_at: null, handled_by: null };
+  beforeEach(() => {
+    pathname = "/bildirimler/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/bildirimler/")?.id).toBe("bildirimler");
+    for (const role of ["records_viewer", "auditor"]) expect(pagesFor([role]).map((p) => p.id)).not.toContain("bildirimler");
+  });
+
+  it("lists reports with the filters in the address, links the line to the catalogue and marks one handled", async () => {
+    search = "category=pronunciation&clip=clip";
+    const calls = renderInShell(<ReportsScreen />, {}, {
+      "GET /line-reports?category=pronunciation&clip=clip": json({ items: [R], total: 1, offset: 0, limit: 50, counts: { pronunciation: 1 } }),
+      [`POST /line-reports/${RID}/handled`]: json({ ...R, handled_at: "2026-12-21T10:00:00Z", handled_by: "yonetici-a" }),
+    });
+    const table = await screen.findByRole("table", { name: "Satır bildirimleri" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Tarih", "Tür", "Satır", "Konuşan", "Ses", "Not", "Durum"]);
+    expect(screen.getByText("[AD] ses bozuk")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Katalogda aç" }).getAttribute("href")).toBe("/sorular/?department=dahiliye&item=chest_pain_present");
+    expect(screen.getByRole("link", { name: "İzi aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
+    expect((screen.getByLabelText("Tür") as HTMLSelectElement).value).toBe("pronunciation");
+    fireEvent.click(screen.getByRole("button", { name: "Ele alındı" }));
+    expect(await screen.findByRole("button", { name: "Yeniden aç" })).toBeTruthy();
+    expect(calls.find((c) => c.key === `POST /line-reports/${RID}/handled`)?.body).toEqual({ handled: true });
+    expect(screen.getByText("Ele alındı: 2026-12-21")).toBeTruthy();
+  });
+});
+
+describe("TelemetryScreen (RB-65)", () => {
+  const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
+  const hist = (n: number[]) => ["0-1", "1-2", "2-5", "5-10", "10-15", "15+"].map((bucket, i) => ({ bucket, n: n[i] ?? 0 }));
+  const PREVISIT_T = {
+    from: "2026-11-22",
+    to: "2026-12-21",
+    department: null,
+    departments: ["dahiliye", "kardiyoloji"],
+    sessions: 6,
+    completed: 2,
+    left: 1,
+    timed_out: 2,
+    in_progress: 1,
+    churn_rate: 0.6,
+    stopped: {
+      minute_histogram: hist([1, 0, 2]),
+      minute_p50: 2.5,
+      asked_mean: 1.3,
+      answered_mean: 0.7,
+      by_item: [{ item_id: "fever", n: 2, minute_p50: 2.9, asked_mean: 1.5, answered_mean: 1, screens: { question: 2 } }, { item_id: null, n: 1, minute_p50: 0.5, asked_mean: 0, answered_mean: 0, screens: { consent: 1 } }],
+      recent: [{ trace_id: TID, day: "2026-12-21", department: "dahiliye", item_id: "fever", minute: 2.5, asked: 2, answered: 1, outcome: "left" }],
+    },
+    completion: { minute_histogram: hist([0, 0, 1, 1]), minute_p50: 6, minute_p90: 7.6, asked_mean: 1, answered_mean: 1 },
+    days: [{ day: "2026-12-21", completed: 2, left: 1, timed_out: 1, in_progress: 1 }],
+  };
+  const RESEARCH_T = {
+    from: "2026-11-22",
+    to: "2026-12-21",
+    department: null,
+    departments: ["dahiliye"],
+    joined: 3,
+    participants: 3,
+    complete: 1,
+    stopped: 2,
+    churn_rate: 0.6667,
+    recordings: 5,
+    minutes: 0.5,
+    words_read: 52,
+    words_total: 120,
+    words_per_minute: 104,
+    words_per_minute_p50: 90,
+    duration_p50_s: 10,
+    stop_words: [{ bucket: "0-9", n: 1 }, { bucket: "10-19", n: 1 }],
+    stop_share: [{ bucket: "0-10%", n: 1 }, { bucket: "30-40%", n: 1 }],
+    stop_word_p50: 6,
+    days: [],
+  };
+  beforeEach(() => {
+    pathname = "/katilim/";
+  });
+
+  it("is the admin role's page only", () => {
+    expect(pageAt("/katilim/")?.id).toBe("katilim");
+    for (const role of ["records_viewer", "auditor", "content_author"]) expect(pagesFor([role]).map((p) => p.id)).not.toContain("katilim");
+  });
+
+  it("shows the pre-visit and research drop-off with the filters in the address", async () => {
+    search = "from=2026-11-22&department=dahiliye";
+    const calls = renderInShell(<TelemetryScreen />, {}, {
+      "GET /telemetry/previsit?from=2026-11-22&department=dahiliye": json(PREVISIT_T),
+      "GET /telemetry/research?from=2026-11-22&department=dahiliye": json(RESEARCH_T),
+    });
+    const table = await screen.findByRole("table", { name: "Bırakılan soru" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Soru", "Bırakan", "Dakika (ortanca)", "Sorulan (ort.)", "Yanıtlanan (ort.)"]);
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent));
+    expect(rows).toEqual([
+      ["fever", "2", "2.9", "1.5", "1"],
+      ["İlk sorudan önce", "1", "0.5", "0", "0"],
+    ]);
+    expect(screen.getByRole("link", { name: "fever" }).getAttribute("href")).toBe("/sorular/?item=fever");
+    expect(screen.getAllByText("%60").length).toBeGreaterThan(0);
+    expect(screen.getByText("Ortanca 6 dk · %90: 7.6 dk")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "İz 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
+    const research = screen.getByTestId("telemetry-research");
+    expect(within(research).getByText("52 / 120")).toBeTruthy();
+    expect(within(research).getByText("%67")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Okumanın bırakıldığı kelime" })).getAllByRole("listitem")).toHaveLength(2);
+    expect((screen.getByLabelText("Bölüm") as HTMLSelectElement).value).toBe("dahiliye");
+    expect(document.body.textContent).toMatch(/TC numarasına ya da ada bağlanmaz/);
+    expect(calls.map((c) => c.key)).toEqual(expect.arrayContaining(["GET /telemetry/previsit?from=2026-11-22&department=dahiliye", "GET /telemetry/research?from=2026-11-22&department=dahiliye"]));
+  });
+
+  it("says so when the range has nothing", async () => {
+    search = "";
+    renderInShell(<TelemetryScreen />, {}, {
+      "GET /telemetry/previsit": json({ ...PREVISIT_T, sessions: 0, stopped: { ...PREVISIT_T.stopped, by_item: [], recent: [] } }),
+      "GET /telemetry/research": json({ ...RESEARCH_T, participants: 0, joined: 0 }),
+    });
+    expect(await screen.findAllByText("Bu aralıkta veri yok.")).toHaveLength(2);
   });
 });
 

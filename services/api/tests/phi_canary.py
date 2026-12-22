@@ -58,7 +58,7 @@ SURFACES = (
     "database",
 )
 
-# The closed list (docs/contracts/onprem-v1.md, sections 3 and 4). A column that is not here may hold
+# The closed list (docs/contracts/onprem-v1.md, sections 3, 4 and 16). A column that is not here may hold
 # none of the three values. Changing this list needs a change of the contract first; the TC number has
 # exactly two homes.
 ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
@@ -73,6 +73,8 @@ ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
     ("previsit_revision", "patient_story"): frozenset({"phrase"}),
     ("lookup_ticket", "tc"): frozenset({"tc"}),
     ("lookup_ticket", "result"): frozenset({"name"}),
+    # RB-50 (section 16): the patient's clinical words, de-identified, in a trace with no link to the visit.
+    ("conversation_trace_event", "data"): frozenset({"phrase"}),
 }
 
 # Today's flow (flow 1) seals the name, the protocol number and the patient's words (vault and sealed

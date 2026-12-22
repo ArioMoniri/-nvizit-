@@ -176,7 +176,8 @@ for (const size of SIZES) {
 
     test(`no control over a character: the visit, ${size.name}, ${lang}`, async ({ browser }) => {
       test.setTimeout(300_000);
-      const page = await open(browser, size, { resumeAt: "department", presentation: {}, collected: true, language: lang });
+      // RB-57: with the "report a problem" control shown, so it is checked on every screen too.
+      const page = await open(browser, size, { resumeAt: "department", presentation: { reports: { enabled: true } }, collected: true, language: lang });
       await expect(page.locator(".sg-line")).toBeVisible({ timeout: 60_000 });
       await expect(dock(page).locator(".sg-key--pri")).toBeVisible({ timeout: 60_000 });
       await check(page, k("intro"));

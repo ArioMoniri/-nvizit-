@@ -13,10 +13,14 @@
 # the urine (`abd_red_urine`), nausea or vomiting (`uro_nausea`) and a past stone (`kidney_stone_history`), so
 # they are picked before the shared questions. Orders questions only. No prior, other likelihood, cue, alert or
 # dedupe rule changed.
+# 0.1.4 (2026-12-21, pack revision 25, owner decision 117, sim review r27 N11): the M4 cover of the 0-10 pain
+# score by the severity is removed. The uncontrolled-colic rule now reads `pain_score`, and an item a triage
+# rule reads is never covered, so urology asks the pain score after a told severity too. No prior, likelihood,
+# cue, alert or other dedupe rule changed.
 department: uroloji
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-21", revision: 25}
 sources:
   - "EAU 2024 Guidelines on the Management of Non-neurogenic Male LUTS"
   - "EAU 2024 Guidelines on Urological Infections"
@@ -128,9 +132,5 @@ likelihoods:
 dedupe:
   # m1: the universal bleeding screen comes after the department's red flags.
   order_last: [severe_bleeding]
-  covers:
-    # M4: once the complaint's severity is answered and the complaint is pain, the 0-10 pain score
-    # is the same question.
-    - item: pain_score
-      by: [severity]
-      cues: ["agri", "agriy", "sanci", "sizl", "zonk", "sikis", "batiy", "yaniy"]
+  # M4 (the 0-10 pain score covered by the severity) removed in 0.1.4: `pain_score` is a triage input now.
+  covers: []

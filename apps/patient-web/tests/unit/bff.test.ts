@@ -47,6 +47,8 @@ interface Seen {
   headers: IncomingMessage["headers"];
 }
 const apiSeen: Seen[] = [];
+/** Booth tokens services/api has ended (`POST /booth/reset`). */
+const ended = new Set<string>();
 const infSeen: Seen[] = [];
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}) {
@@ -79,11 +81,17 @@ function api(req: IncomingMessage, res: ServerResponse) {
       "set-cookie": `__Host-onvizit_booth=${API_TOKEN}; HttpOnly; Max-Age=600; Path=/; SameSite=strict; Secure`,
     });
   }
+  if (req.method === "POST" && path === "/api/v1/booth/reset") {
+    // RB-66: the session of the cookie sent ends; that token is refused from now on.
+    const sent = boothCookieOf(req.headers);
+    if (sent) ended.add(sent);
+    return send(res, 200, { ok: true }, { "set-cookie": "__Host-onvizit_booth=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=strict" });
+  }
   const m = /^\/api\/v1\/sessions\/([^/]+)\/(.+)$/.exec(path);
   if (!m) return send(res, 404, { error: { code: "not_found" } });
   const cookie = boothCookieOf(req.headers);
   if (!cookie) return send(res, 401, { error: { code: "booth_cookie_missing" } });
-  if (cookie !== API_TOKEN || m[1] !== SID) return send(res, 401, { error: { code: "booth_cookie_invalid" } });
+  if (cookie !== API_TOKEN || m[1] !== SID || ended.has(cookie)) return send(res, 401, { error: { code: "booth_cookie_invalid" } });
   if (m[2] === "state") return send(res, 200, startSession.state);
   if (m[2] === "tts" && req.method === "POST") return send(res, 200, { clip_url: "/api/v1/clips/" + "e".repeat(64) + ".mp3" });
   if (m[2] === "red/acknowledge" && req.method === "POST") {
@@ -149,6 +157,7 @@ beforeEach(async () => {
   jar.clear();
   apiSeen.length = 0;
   infSeen.length = 0;
+  ended.clear();
 });
 
 const ctx = <T>(params: T) => ({ params: Promise.resolve(params) });
@@ -250,6 +259,38 @@ describe("finding 4: the booth BFF relays the API booth cookie", () => {
   });
 });
 
+describe("RB-66: a reset ends the session upstream, so nothing earlier can be replayed", () => {
+  it("POST /bff/reset ends the API session, clears every cookie, and a replayed sealed cookie is refused", async () => {
+    await startPatientSession();
+    const { BOOTH_COOKIE, API_BOOTH_COOKIE, STAFF_COOKIE } = await import("@/server/cookies");
+    const sealed = jar.get(BOOTH_COOKIE)!.value;
+    const { POST } = await import("@/app/bff/reset/route");
+    const res = await POST();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const reset = apiSeen.find((s) => s.path === "/api/v1/booth/reset");
+    expect(reset?.method).toBe("POST");
+    expect(boothCookieOf(reset!.headers)).toBe(API_TOKEN);
+    for (const name of [BOOTH_COOKIE, API_BOOTH_COOKIE, STAFF_COOKIE]) expect(jar.has(name)).toBe(false);
+
+    const route = await import("@/app/api/v1/sessions/[id]/[...rest]/route");
+    const state = () => route.GET(new Request(`https://onvizit.test/api/v1/sessions/${SID}/state`), ctx({ id: SID, rest: ["state"] }));
+    // The browser has no cookie any more: the BFF refuses.
+    expect((await state()).status).toBe(401);
+    // A copy of the old sealed cookie put back: the BFF forwards it, services/api refuses it.
+    jar.set(BOOTH_COOKIE, { value: sealed, opts: {} });
+    const replayed = await state();
+    expect(replayed.status).toBe(401);
+    expect((await replayed.json()).error.code).toBe("booth_cookie_invalid");
+  });
+
+  it("POST /bff/reset without a session still answers ok and calls nothing upstream", async () => {
+    const { POST } = await import("@/app/bff/reset/route");
+    expect((await POST()).status).toBe(200);
+    expect(apiSeen).toHaveLength(0);
+  });
+});
+
 describe("finding 5: staff sign-in on a RED takeover records red/acknowledge", () => {
   it("calls POST /sessions/{id}/red/acknowledge with the staff token and booth cookie, then ends the booth session", async () => {
     await startPatientSession();
@@ -259,7 +300,10 @@ describe("finding 5: staff sign-in on a RED takeover records red/acknowledge", (
     const res = await GET(new NextRequest("https://onvizit.test/bff/auth/callback?code=c&state=s"));
     await Promise.all(deferred);
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("https://onvizit.test/");
+    // RB-66: the booth runs resetBooth on arrival; staff stays signed in for the next patient's T.C.
+    expect(res.headers.get("location")).toBe("https://onvizit.test/?ended=1");
+    expect(apiSeen.some((s) => s.path === "/api/v1/booth/reset" && boothCookieOf(s.headers) === API_TOKEN)).toBe(true);
+    expect(jar.has("__Host-onvizit_staff")).toBe(true);
     const ack = apiSeen.find((s) => s.path.endsWith("/red/acknowledge"));
     expect(ack?.method).toBe("POST");
     expect(ack?.path).toBe(`/api/v1/sessions/${SID}/red/acknowledge`);

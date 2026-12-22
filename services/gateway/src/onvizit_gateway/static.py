@@ -12,11 +12,13 @@ from pathlib import Path
 from starlette.requests import Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
-# Build output with a content hash in the name never changes; everything else is checked on each use
-# (ETag), so a new release is seen at once on a kiosk that is never restarted.
+# Build output with a content hash in the name never changes; everything else but a page is checked on
+# each use (ETag), so a new release is seen at once on a kiosk that is never restarted.
 IMMUTABLE_PREFIX = "_next/static/"
 IMMUTABLE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
+# A page is never stored (RB-66): Back, the back/forward cache or a disk copy never show an earlier patient.
+PAGE = "no-store"
 _PRIVATE = {"csp.json"}
 
 
@@ -64,6 +66,8 @@ def serve(request: Request, root: Path, path: str, *, not_found_page: bool = Tru
         if not_found_page and page.is_file():
             return FileResponse(page, status_code=404, headers={"Cache-Control": "no-store"})
         return PlainTextResponse("Not Found", status_code=404, headers={"Cache-Control": "no-store"})
+    if found.suffix == ".html":
+        return FileResponse(found, stat_result=found.stat(), headers={"Cache-Control": PAGE})
     cache = IMMUTABLE if path.lstrip("/").startswith(IMMUTABLE_PREFIX) and not_found_page else REVALIDATE
     response = FileResponse(found, stat_result=found.stat(), headers={"Cache-Control": cache})
     etag = response.headers.get("etag")

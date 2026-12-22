@@ -38,3 +38,12 @@ export function acknowledgeRed(booth: BoothCookie, staffAccessToken: string): Pr
     boothToken: booth.api_token,
   });
 }
+
+/**
+ * End of a patient's turn (RB-66): services/api destroys every booth cookie of the session
+ * (`POST /booth/reset`), so a replayed request, even with a copy of the sealed cookie, is refused there.
+ * Best effort: the BFF clears its own cookies whatever the answer.
+ */
+export async function endBooth(booth: BoothCookie): Promise<void> {
+  await callApi("/booth/reset", { method: "POST", boothToken: booth.api_token, timeoutMs: 5_000 });
+}

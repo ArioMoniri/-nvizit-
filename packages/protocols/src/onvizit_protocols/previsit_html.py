@@ -17,6 +17,9 @@ scrolling, and it shows, in this order:
    child reported): the kind and the value of one item, the first that says more than yes / no;
 5. a one-line footer with the time it was written.
 
+A pre-visit stopped before its end (``_onvizit.completion``, RB-63) carries a small "Tamamlanmadı" mark
+under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON.
+
 A long list shows its first entries and "+N daha". The red-flag answers (the red alert names them), the
 medicines and the other important items stay in ``content_json``, as does everything else (the form's
 parts, the owed / told / unanswered lists, the ICD suggestions, the story), which this page does not
@@ -50,6 +53,7 @@ from .form_map import EXTRAS_KEY, FieldMap
 
 __all__ = [
     "CHIP_KINDS",
+    "INCOMPLETE",
     "META_CONTENT",
     "META_MAP",
     "QUESTIONS_SHOWN",
@@ -137,6 +141,11 @@ _CSS = (
     ".imp dd,.imp p{display:inline;min-width:0}.imp strong{display:none}"
     ".imp p span{font-size:13.5px;overflow-wrap:anywhere}"
     ".k-child_reported strong{display:inline;color:var(--ink-3);margin-right:5px}"
+    # RB-63: a slim strip under the reason when the pre-visit stopped before its end
+    ".inc{padding:5px 16px 6px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;"
+    "font-weight:650;color:var(--ink-2)}"
+    '.inc::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;'
+    "border:1.5px solid var(--ink-3);vertical-align:1px}"
     "footer{margin:12px 18px 0;font-size:12px;color:var(--ink-3)}"
     "@media print{body{max-width:none;padding:0;background:#fff}"
     ".why,.q ul,.imp div{border:1px solid var(--line)}"
@@ -303,6 +312,17 @@ def _patient_questions(extras: Mapping[str, Any]) -> str:
     )
 
 
+#: RB-63: the doctor's mark of a pre-visit stopped before its end (new wording, listed for sign-off).
+INCOMPLETE = "Tamamlanmadı"
+
+
+def _completion(extras: Mapping[str, Any]) -> str:
+    found = extras.get("completion")
+    if not (isinstance(found, Mapping) and found.get("status") == "incomplete"):
+        return ""
+    return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
+
+
 def _when(written_at: Any) -> str:
     """The time the row was written, as the doctor reads it: Türkiye time (UTC+3, no daylight saving).
     The exact timestamp stays in ``_onvizit.written_at``."""
@@ -341,7 +361,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_reason(content, field_map, extras)}{_red(extras)}"
+        f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )
