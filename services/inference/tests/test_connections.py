@@ -247,3 +247,20 @@ def test_the_second_voice_server_is_a_standby_until_it_is_used(make_client):
     rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
     assert rows["tts_secondary"]["availability"] == {"mode": "standby", "reason": "secondary_fallback"}
     assert rows["tts_secondary"]["state"] == "unknown" and "availability" not in rows["tts"]
+
+
+def test_on_prem_what_is_off_on_purpose_or_not_set_says_so(make_client):
+    """Site N5: on the on-prem profile the paid cloud services are off_onprem, an address nobody set is
+    not_configured (with a closed reason), and the managed GPU of the cloud deployment is not listed."""
+    client = make_client(deployment="onprem")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    modes = {name: (row.get("availability") or {}).get("mode") for name, row in rows.items()}
+    assert modes["elevenlabs"] == modes["higgsfield"] == "off_onprem"
+    assert rows["elevenlabs"]["availability"]["reason"] == "paid_cloud"
+    for name in ("mascot_generator", "object_store", "openbao", "tts_secondary"):
+        assert modes[name] == "not_configured", name
+    assert "lambda" not in rows
+    assert modes.get("model") is None  # its calls say it all
+    cloud = make_client()
+    rows = {r["endpoint"]: r for r in cloud.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "lambda" in rows and "availability" not in rows["elevenlabs"]

@@ -246,6 +246,27 @@ async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     assert body["inference_reachable"] is True
 
 
+async def test_what_is_off_on_this_install_says_so_on_the_api_rows(pod):
+    """Site N5: the WHO map with ICD off, a time-stamping service never set and de-identification off
+    are marked with a closed reason, never left as "Çağrı yok"."""
+    _inference(pod[0], {"/internal/telemetry": (200, {"endpoints": []})})
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        notes = {e["endpoint"]: e.get("availability") for e in rows if e["service"] == "api"}
+        assert notes["who_map"] == {"mode": "off", "reason": "icd_disabled"}
+        assert notes["tsa"] == {"mode": "not_configured", "reason": "tsa_not_set"}
+        assert notes["deid"] == {"mode": "off", "reason": "deid_off"}
+        assert notes["appointments"] is None and notes["database"] is None
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        assert (
+            await _put(c, h, "research.deid_url", "http://127.0.0.1:8095/deid", version)
+        ).status_code == 200
+        assert (await _put(c, h, "research.deid_mode", "json", version + 1)).status_code == 200
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    assert next(e for e in rows if e["endpoint"] == "deid").get("availability") is None
+
+
 async def test_access_links_come_from_the_installer_file(pod):
     c, _ = await _operator(pod)
     async with aclosing(c):
