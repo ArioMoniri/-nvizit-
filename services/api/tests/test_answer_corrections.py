@@ -1,4 +1,4 @@
-"""Patient staff call (non-RED alert, rate limited) and mid-interview answer corrections (RED latched)."""
+"""Mid-interview answer corrections (RED latched); there is no patient staff call (owner decision)."""
 
 from __future__ import annotations
 
@@ -54,39 +54,17 @@ async def answer(client, sid: str, item_id: str, value: Any, ts: str) -> Any:
     )
 
 
-def staff_calls(outcome: str) -> float:
-    return REGISTRY.get_sample_value("onvizit_api_staff_calls_total", {"outcome": outcome}) or 0.0
-
-
-async def test_staff_call_is_accepted_rate_limited_and_reaches_the_safety_view(app, staff_headers):
-    async with client_for(app) as client:
-        sid, state = await to_questions(client, staff_headers)
-        raised, limited = staff_calls("raised"), staff_calls("rate_limited")
-        url = f"/api/v1/sessions/{sid}/staff-call"
-        r = await client.post(url, json={"reason": "patient_request"})
-        assert r.status_code == 202, r.text
-        assert r.json()["status"] == "accepted"
-        again = await client.post(url, json={"reason": "patient_request"})
-        assert again.status_code == 429 and again.json()["error"]["code"] == "rate_limited"
-        assert staff_calls("raised") == raised + 1 and staff_calls("rate_limited") == limited + 1
-        assert (await client.post(url, json={"reason": "other"})).status_code == 422
-        after = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
-        assert after["staff_call"]["reason"] == "patient_request"
-        # The interview itself is untouched: same screen and question, triage not raised.
-        assert after["screen"] == state["screen"] and after["question"] == state["question"]
-        assert after["red"] is None
-        safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
-        calls = safety["staff_calls_today"]
-        assert [c["session_id"] for c in calls] == [sid] and calls[0]["severity"] == "staff_call"
-        assert safety["red_events_today"] == []
-
-
-async def test_staff_call_needs_the_booth_cookie(app, staff_headers):
+async def test_there_is_no_staff_call(app, staff_headers):
+    """Owner decision: the hospital has no staff-call feature. No route, no state field, no metric."""
     async with client_for(app) as client:
         sid, _ = await to_questions(client, staff_headers)
-        client.cookies.clear()
         r = await client.post(f"/api/v1/sessions/{sid}/staff-call", json={"reason": "patient_request"})
-        assert r.status_code == 401
+        assert r.status_code in (404, 405)
+        after = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        assert "staff_call" not in after
+        safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
+        assert "staff_calls_today" not in safety
+    assert REGISTRY.get_sample_value("onvizit_api_staff_calls_total", {"outcome": "raised"}) is None
 
 
 async def test_correcting_a_confirmed_answer_reruns_triage(app, staff_headers):

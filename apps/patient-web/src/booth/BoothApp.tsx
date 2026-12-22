@@ -12,7 +12,6 @@ import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
 import { lockHistory, resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
-import { StaffCall } from "@/components/StaffCall";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
 import { createPresenceStore } from "@/components/presence";
@@ -25,7 +24,7 @@ import { usePhrases } from "@/chat/usePhrases";
 import { usePresentation } from "@/hooks/usePresentation";
 import { DEFAULT_TERMS_VERSION } from "@/lib/localize";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
-import { errorText, needsStaff } from "./errors";
+import { errorText, notRetryable } from "./errors";
 import type { ScreenProps } from "./types";
 import type { Presentation } from "@/lib/presentation";
 
@@ -203,9 +202,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
-  // An unexpected server error the api marks not retryable (sim review r11, M1): the toast offers the
-  // staff call instead of "Tekrar dene".
-  const [actStaff, setActStaff] = useState(false);
+  // An unexpected server error the api marks not retryable (sim review r11, M1): no "Tekrar dene".
+  const [actFinal, setActFinal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [granted, setGranted] = useState<ConsentScope[]>(() => (typeof window === "undefined" ? [] : (readConsents() ?? [])));
   const [retry, setRetry] = useState<(() => Promise<boolean>) | null>(null);
@@ -230,7 +228,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       void resetBooth();
       return;
     }
-    setActStaff(needsStaff(e));
+    setActFinal(notRetryable(e));
     setActError(errorText(e, tRef.current));
   }, []);
 
@@ -344,8 +342,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       {actError ? (
         // One message, one live region (InlineError is the role="alert").
         <div className="pw-toast">
-          <InlineError title={actError} onRetry={retry && !actStaff ? () => void retry() : undefined} retryLabel={t.common.retry} />
-          {actStaff ? <StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} variant="inline" /> : null}
+          <InlineError title={actError} onRetry={retry && !actFinal ? () => void retry() : undefined} retryLabel={t.common.retry} />
         </div>
       ) : null}
       <IdleWarning idle={idle} />
@@ -355,7 +352,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   // RB-47: in a paediatric visit the first step is who answers (the server says when: `answerer.required`).
   if (state.answerer?.required) {
     return (
-      <Shell right={<StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} />} textToggle>
+      <Shell textToggle>
         <div className="pw-screen" data-screen="answerer">
           <AnswererChoice options={state.answerer.options} busy={busy} onChoose={(who) => void act((a) => a.answerer(sessionId, who, "start"))} />
         </div>
@@ -382,15 +379,11 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const Current = SCREENS[screen as keyof typeof SCREENS];
   if (screen === "red") return <Current {...props} />;
 
-  const right = (
-    <>
-      {screen === "consent" ? (
-        // Shown, not changeable: the language was chosen by staff when the session started.
-        <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
-      ) : null}
-      <StaffCall sessionId={sessionId} called={state.staff_call} screen={screen} />
-    </>
-  );
+  const right =
+    screen === "consent" ? (
+      // Shown, not changeable: the language was chosen by staff when the session started.
+      <LanguageSelect languages={[{ code: lang, name: AUTONYMS[lang], dir: dirOf(lang) }]} value={lang} label={t.language.label} />
+    ) : null;
 
   // On the stage the host introduces herself when the call opens; the "how it works" steps are the chat view's.
   if (screen === "consent" && !introDone && !stage) {

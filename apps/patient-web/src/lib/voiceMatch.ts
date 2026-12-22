@@ -26,14 +26,13 @@ const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (lang: Lang, ws: readonly string[]) =>
   new RegExp(`(?:^|\\s)(?:${ws.map((w) => escape(fold(w, lang))).join("|")})(?=\\s|$)`);
 
-export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "remaining";
+export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "stop" | "remaining";
 
 /** Meta replies (mirrors the server's deterministic reader: tr incl. ASCII, en, ru, ar basics). */
 const META: [MetaIntent, readonly string[]][] = [
   ["why_asked", ["ne alakası var", "ne alaka", "alakası yok", "ne ilgisi var", "ilgisi yok", "neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "niye soruyorsun", "niye soruyosun", "neden sordunuz", "why are you asking", "why do you ask", "what does that have to do", "зачем вы спрашиваете", "при чем тут", "причем тут", "لماذا تسأل", "ما علاقة"]],
   ["not_understood", ["anlamadım", "anlayamadım", "anlamıyorum", "ne demek", "nasıl yani", "hangisi ne", "what do you mean", "i don't understand", "don't understand", "не понимаю", "не понял", "не поняла", "لم أفهم", "لا أفهم"]],
   ["repeat", ["tekrar eder misiniz", "tekrar eder misin", "bir daha söyler misiniz", "ne dediniz", "say that again", "повторите", "ещё раз"]],
-  ["call_staff", ["görevli", "yardım istiyorum", "yardım edin", "i need help", "call staff", "позовите", "помогите", "ساعدني"]],
   ["stop", ["yoruldum", "bitirmek istiyorum", "i want to stop", "хватит", "تعبت"]],
   // Pack revision 15 (sign-off item 18): "how many questions are left?", answered with the estimate.
   ["remaining", ["kaç soru kaldı", "daha kaç soru var", "daha çok soru var mı", "daha soru var mı", "çok soru kaldı mı", "how many questions are left", "how many more questions", "сколько вопросов осталось", "كم سؤالا بقي", "كم سؤالًا بقي"]],
@@ -41,8 +40,8 @@ const META: [MetaIntent, readonly string[]][] = [
 const META_RE: [MetaIntent, RegExp][] = META.map(([k, ws]) => [k, words("tr", ws)]);
 
 /**
- * A reply about the conversation ("why are you asking this?", "what does that mean?", "repeat", "call
- * staff", "stop"): never an answer and never a yes to a read-back. A lone "?" is not understood.
+ * A reply about the conversation ("why are you asking this?", "what does that mean?", "repeat",
+ * "stop"): never an answer and never a yes to a read-back. A lone "?" is not understood.
  */
 export function metaIntent(spoken: string, lang: Lang = "tr"): MetaIntent | null {
   if (/[?¿؟]/.test(spoken) && /^[\s?¿؟]+$/.test(spoken)) return "not_understood";

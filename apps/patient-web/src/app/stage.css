@@ -1888,14 +1888,6 @@ html:has(.stg) {
   text-overflow: ellipsis;
   max-width: 16rem;
 }
-.sg-toast {
-  position: absolute;
-  inset-inline: 0.75rem;
-  top: 4.5rem;
-  z-index: 9;
-  display: grid;
-  justify-items: center;
-}
 
 /* the stage before the call: hide the journey */
 .stg[data-stage="pip"] .sg-top,

@@ -105,10 +105,10 @@ describe("intro before consent: how the pre-visit talk works", () => {
     await waitFor(() => expect(h).toHaveFocus());
   });
 
-  it("keeps 'Görevli çağır' and 'Yazıyı büyüt' in reach; dots are decoration", async () => {
+  it("keeps 'Yazıyı büyüt' in reach (no staff-call button); dots are decoration", async () => {
     const { view } = await renderIntro();
     await screen.findByText("Adım 1 / 3");
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Yazıyı büyüt" })).toBeInTheDocument();
     const dots = view.container.querySelector(".pw-intro__dots");
     expect(dots).toHaveAttribute("aria-hidden", "true");
@@ -184,8 +184,8 @@ describe("intro copy", () => {
     for (const s of all) if (s.toLocaleLowerCase(lang) !== s.toLocaleUpperCase(lang)) expect(s).not.toBe(s.toLocaleUpperCase(lang));
     expect(d.step(2, 3)).toMatch(/2/);
     expect(d.step(2, 3)).toMatch(/3/);
-    // The help button is named by its own label, not by where it is (which flips in Arabic).
-    expect(d.s3.body).toContain(DICTS[lang].common.callStaff);
+    // There is no staff-call button (owner decision): the steps never point to one, nor to a place on screen.
+    expect(d.s3.body).not.toMatch(/görevli çağır|call staff|استدعاء موظف|позвать сотрудника/i);
     expect(d.s3.body).not.toMatch(/sağ üst|top right|أعلى|справа/i);
   });
 

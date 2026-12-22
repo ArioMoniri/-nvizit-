@@ -120,9 +120,7 @@ def load_summary(path: Path = DATASETS / "summary_tr.yaml") -> list[SummaryCase]
 
 # ``premise_denied`` (live booth 2026-12-12): the patient corrects the question's premise ("basim agriyo
 # dedim belim degil" to "Bel ağrınızla birlikte …"); read by the rules only.
-ANSWER_INTENTS = frozenset(
-    {"why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied"}
-)
+ANSWER_INTENTS = frozenset({"why_asked", "not_understood", "repeat", "stop", "off_topic", "premise_denied"})
 # Why the deterministic reader deliberately gives no answer (``onvizit_protocols.understand.Abstain``):
 # the booth asks again; neither the model lane nor the keyword reader may answer instead.
 ANSWER_ABSTAINS = frozenset(

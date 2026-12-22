@@ -28,12 +28,6 @@ export const tr = {
     errorGeneric: "Küçük bir aksaklık oldu. Merak etmeyin, bilgileriniz kaybolmadı.",
     errorNetwork: "Bağlantı koptu. Merak etmeyin, bilgileriniz kaybolmadı.",
     sessionExpired: "Görüşmenin süresi doldu. Lütfen görevliye haber verin.",
-    callStaff: "Görevli çağır",
-    callStaffTitle: "Bir görevliye haber verin",
-    callStaffBody: "Lütfen elinizi kaldırın ya da yakındaki bir görevliye seslenin. Bu ekranı gören görevli size yardım edecek.",
-    callStaffBack: "Tamam, devam edelim",
-    callStaffSent: "Görevliye haber verdik, birazdan yanınızda olacak.",
-    callStaffAlready: "Görevliye zaten haber verdik, birazdan yanınızda olacak.",
   },
   language: {
     label: "Dil",
@@ -298,7 +292,7 @@ export const tr = {
     },
     s3: {
       title: "Sonunda birlikte kontrol edeceğiz.",
-      body: "Özetinizi okuyup onaylayacak, sonra imzalayacaksınız. Takılırsanız “Görevli çağır” düğmesine dokunun. Bilgileriniz görüşme bitince bu ekrandan silinir.",
+      body: "Özetinizi okuyup onaylayacak, sonra imzalayacaksınız. Bilgileriniz görüşme bitince bu ekrandan silinir.",
     },
     listen: "Dinle",
     stopListen: "Sesi durdur",
@@ -529,7 +523,7 @@ export const tr = {
     reset: (s: number) => `Bu ekran ${s} saniye sonra kapanacak.`,
     finish: "Kapat",
   },
-  /** Readback/sign, Done and the staff-call sheet (finish flow). */
+  /** Readback/sign and Done (finish flow). */
   finish: {
     answersTitle: "Yanıtlarınız",
     skipped: "Atlandı",
@@ -540,17 +534,11 @@ export const tr = {
     signedButton: "İmzalandı",
     confirmed: "Teşekkürler. Şimdi kutuları işaretleyip imzalayabilirsiniz.",
     fixTitle: "Birlikte düzeltelim",
-    fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz. Bir görevli gelsin, birlikte düzeltin.",
-    fixCall: "Görevliyi yanıma çağır",
+    fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz.",
     fixBack: "Vazgeçtim, bilgiler doğru",
     signHint: "Adınızı kutuya imzalayın.",
     undo: "Geri al",
     legal: "İmzanız, özeti okuyup onayladığınızı gösterir ve özetle birlikte güvenle saklanır.",
-    staffConfirmTitle: "Bir görevli çağrılsın mı?",
-    staffConfirmBody: "Görevliye haber veririz, yanınıza gelir. Beklerken devam edebilirsiniz.",
-    staffConfirmYes: "Evet, çağır",
-    staffComing: "Görevli geliyor",
-    staffAgain: "Bir daha haber ver",
     doneEyebrow: "Her şey tamam",
     doneLead: (department: string) => `${department} ön görüşmeniz tamamlandı. Özetinizi aşağıda okuyabilirsiniz.`,
     nextTitle: "Sıradaki adım",
@@ -634,7 +622,6 @@ export const tr = {
         why: ["neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "ne alakası var", "ne alaka", "bunun ne ilgisi var"],
         notUnderstood: ["ne demek", "ne demek bu", "ne demek istiyorsunuz", "anlamadım", "nasıl yani"],
         repeat: ["tekrar", "tekrar eder misiniz", "bir daha söyler misiniz", "tekrar söyle"],
-        staff: ["görevli çağır", "görevli çağırın", "yardım edin"],
         stop: ["yoruldum", "bitir", "bitirelim", "durmak istiyorum"],
       },
     },
@@ -898,7 +885,6 @@ export const tr = {
       staff_arrived: "Görevli devraldı.",
       time_limit: "Süre doldu.",
     },
-    helpWanted: "Hasta yardım istiyor",
   },
 } as const;
 
