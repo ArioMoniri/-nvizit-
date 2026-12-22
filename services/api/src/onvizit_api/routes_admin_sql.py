@@ -40,7 +40,7 @@ def _no_store(response: Response) -> None:
 async def schema(request: Request, response: Response) -> dict[str, Any]:
     await admin_principal(request, *sx.READERS)
     svc = services(request)
-    found = await sx.schema(svc.db_engine, svc.settings.sql_explorer_timeout_s)
+    found = await sx.schema(svc.explorer_engine, svc.settings.sql_explorer_timeout_s)
     _no_store(response)
     return {
         **found,
@@ -57,7 +57,7 @@ async def query(body: QueryBody, request: Request) -> JSONResponse:
     cap = svc.settings.sql_explorer_row_limit
     limit = min(body.limit or cap, cap)
     outcome = await sx.execute(
-        svc.db_engine, body.sql, limit=limit, timeout_s=svc.settings.sql_explorer_timeout_s
+        svc.explorer_engine, body.sql, limit=limit, timeout_s=svc.settings.sql_explorer_timeout_s
     )
     # The audit row first: without it, no row leaves the api.
     async with tx(request) as db:

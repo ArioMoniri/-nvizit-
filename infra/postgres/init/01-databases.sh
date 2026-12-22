@@ -18,12 +18,8 @@ create keycloak  keycloak  "$KEYCLOAK_DB_PASSWORD"
 create unleash   unleash   "$UNLEASH_DB_PASSWORD"
 create glitchtip glitchtip "$GLITCHTIP_DB_PASSWORD"
 
-# The application schema is owned by onvizit; the public schema is locked down. onvizit_readonly is the
-# reader role of the admin panel's SQL explorer (migration 0027): NOLOGIN, granted to the app login, which
-# switches to it for each explorer query; the migration grants it SELECT on the masked views only.
+# The application schema is owned by onvizit; the public schema is locked down.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname onvizit <<'SQL'
-CREATE ROLE onvizit_readonly NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
-GRANT onvizit_readonly TO onvizit;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT ALL ON SCHEMA public TO onvizit;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;

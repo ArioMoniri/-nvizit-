@@ -1040,7 +1040,7 @@ class ResearchWordTiming(Base):
 
 
 class ExplorerSavedQuery(Base):
-    """An admin's saved query of the SQL explorer (migration 0027): a name and the text, by account."""
+    """An admin's saved query of the SQL explorer (migration 0030): a name and the text, by account."""
 
     __tablename__ = "explorer_saved_query"
     __table_args__ = (UniqueConstraint("owner_sub", "name", name="explorer_saved_query_one_name"),)

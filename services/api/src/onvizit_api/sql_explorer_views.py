@@ -225,7 +225,7 @@ def drop(connection: Connection) -> None:
 
 def rebuild(connection: Connection) -> list[str]:
     """Makes the views again for the tables this revision has. Nothing when the schema is not there yet
-    (a revision before 0027). Returns the names of the views made."""
+    (a revision before 0030). Returns the names of the views made."""
     if connection.execute(text("SELECT to_regnamespace(:s)"), {"s": SCHEMA}).scalar() is None:
         return []
     drop(connection)

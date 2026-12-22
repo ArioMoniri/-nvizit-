@@ -9,9 +9,12 @@ A query is held to three layers, each enough on its own for the guarantee it giv
 
 1. :mod:`onvizit_api.sql_gate`: one SELECT/WITH/VALUES/TABLE statement, no word that writes or locks, only
    functions from a closed list of pure built-ins;
-2. the database: a READ ONLY transaction, ``SET LOCAL ROLE onvizit_readonly`` (SELECT on the explorer views
-   and nothing else), ``statement_timeout``, ``search_path = explorer``, and the extended protocol, which
-   takes one statement only;
+2. the database: the explorer's own login ``onvizit_explorer_login`` on its own pool (NOINHERIT, a member of
+   ``onvizit_readonly`` and of nothing else, not a superuser), so no statement can step back to the main
+   login: ``SET ROLE``, ``set_config('role', ...)``, ``RESET ROLE`` and ``SET SESSION AUTHORIZATION`` reach
+   at most that login, which can read nothing. Each query runs in a READ ONLY transaction as
+   ``onvizit_readonly`` (SELECT on the explorer views and nothing else), with ``statement_timeout``,
+   ``search_path = explorer`` and the extended protocol, which takes one statement only;
 3. the views (:mod:`onvizit_api.sql_explorer_views`): no raw TC number, phone, name or patient text.
 
 At most ``sql_explorer_row_limit`` rows come back (the statement is wrapped in ``LIMIT n + 1``, so the
@@ -75,10 +78,18 @@ REASONS = {
 def unavailable() -> SafeError:
     return SafeError(
         "sql_explorer_unavailable",
-        "SQL gezgini hazır değil: veritabanında onvizit_readonly rolü yok ya da uygulamaya verilmemiş. "
-        "Veritabanı yöneticisi scripts/sql/explorer_role.sql betiğini çalıştırmalı.",
+        "SQL gezgini hazır değil: gezginin veritabanı girişi (onvizit_explorer_login) ya da okuma rolü "
+        "(onvizit_readonly) yok. Kurulum bunları kendisi yapar; elle kurulan veritabanında yönetici "
+        "scripts/sql/explorer_role.sql betiğini çalıştırmalı.",
         status_code=503,
     )
+
+
+def _engine(engine: AsyncEngine | None) -> AsyncEngine:
+    """The explorer's own pool; never the main one."""
+    if engine is None:
+        raise unavailable()
+    return engine
 
 
 def _not_found() -> SafeError:
@@ -206,9 +217,9 @@ async def _driver(conn: Any) -> asyncpg.Connection:
     return raw.driver_connection
 
 
-async def schema(engine: AsyncEngine, timeout_s: float) -> dict[str, Any]:
+async def schema(engine: AsyncEngine | None, timeout_s: float) -> dict[str, Any]:
     """The views the reader role may read, with their columns, types and masking notes."""
-    async with engine.connect() as conn:
+    async with _engine(engine).connect() as conn:
         pg = await _driver(conn)
         tr = pg.transaction(readonly=True)
         await tr.start()
@@ -231,7 +242,9 @@ async def schema(engine: AsyncEngine, timeout_s: float) -> dict[str, Any]:
     return {"schema": SCHEMA, "views": list(views.values())}
 
 
-async def available(engine: AsyncEngine) -> bool:
+async def available(engine: AsyncEngine | None) -> bool:
+    if engine is None:
+        return False
     async with engine.connect() as conn:
         pg = await _driver(conn)
         tr = pg.transaction(readonly=True)
@@ -248,7 +261,7 @@ async def available(engine: AsyncEngine) -> bool:
 # --- one query ------------------------------------------------------------------------------------------
 
 
-async def execute(engine: AsyncEngine, sql: str, *, limit: int, timeout_s: float) -> Outcome:
+async def execute(engine: AsyncEngine | None, sql: str, *, limit: int, timeout_s: float) -> Outcome:
     """Runs ``sql`` under the three layers. Never raises for the query itself: a refusal, a database error
     and a timeout are outcomes (they are audited like a result). Raises :func:`unavailable` when the reader
     role cannot be taken."""
@@ -264,7 +277,7 @@ async def execute(engine: AsyncEngine, sql: str, *, limit: int, timeout_s: float
     # On its own lines, so a trailing line comment in the text cannot reach the wrapper.
     # The text is the admin's own query, passed by the gate; the database's role decides what it may read.
     wrapped = f"SELECT * FROM (\n{statement}\n) AS explorer_query LIMIT {int(limit) + 1}"  # noqa: S608
-    async with engine.connect() as conn:
+    async with _engine(engine).connect() as conn:
         pg = await _driver(conn)
         tr = pg.transaction(readonly=True)
         await tr.start()

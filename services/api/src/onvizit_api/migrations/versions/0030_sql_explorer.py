@@ -3,24 +3,26 @@ the saved queries.
 
 ``explorer``: a schema of masked views, one per table (``onvizit_api.sql_explorer_views``; made again after
 every migration run by ``migrations/env.py``, so this revision only makes the empty schema).
-``onvizit_readonly``: a NOLOGIN role with USAGE on ``explorer`` and SELECT on its views, nothing else. The api
-switches to it (``SET LOCAL ROLE``) for each explorer query, inside a READ ONLY transaction. The role is made
-here when the login running the migration may make roles (the bundled database, a database created by the
-installer, the development stack); otherwise this revision makes everything else, says so in a NOTICE, and
-the explorer answers "unavailable" until a database administrator runs ``scripts/sql/explorer_role.sql``.
-A role belongs to the whole server: a downgrade leaves it in place.
+``onvizit_readonly``: a NOLOGIN role with USAGE on ``explorer`` and SELECT on its views, nothing else.
+The explorer connects as its own login ``onvizit_explorer_login`` (NOINHERIT, a member of this role only;
+made with its password by the installer or ``onvizitctl db init-local``, never by a migration) and
+switches to it (``SET LOCAL ROLE``) for each query, inside a READ ONLY transaction. The role is made here
+when the login running the migration may make roles; otherwise the installer's administrator connection has
+made it
+already, or a database administrator runs ``scripts/sql/explorer_role.sql``. The main login is not a member.
+Roles belong to the whole server: a downgrade leaves them in place.
 ``explorer.ref(text)``: a 16-hex keyed pseudonym (sha-256 over a random key and the value) for the TC number
 and the appointment id in the views. SECURITY DEFINER, so the key in ``explorer_key`` stays unreadable to the
 role. ``explorer_saved_query``: an admin's saved queries (name and text), by account. No patient data.
 
-Revision ID: 0027_sql_explorer
+Revision ID: 0030_sql_explorer
 Revises: 0026_department_services
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
-revision = "0027_sql_explorer"
+revision = "0030_sql_explorer"
 down_revision = "0026_department_services"
 branch_labels = None
 depends_on = None
@@ -64,7 +66,6 @@ ROLE_BLOCK = """
 DO $role$
 DECLARE
     may_create boolean;
-    may_grant boolean;
 BEGIN
     SELECT rolsuper OR rolcreaterole INTO may_create FROM pg_roles WHERE rolname = current_user;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'onvizit_readonly') THEN
@@ -82,16 +83,6 @@ BEGIN
     END IF;
     GRANT USAGE ON SCHEMA explorer TO onvizit_readonly;
     GRANT EXECUTE ON FUNCTION explorer.ref(text) TO onvizit_readonly;
-    SELECT rolsuper INTO may_grant FROM pg_roles WHERE rolname = current_user;
-    IF NOT coalesce(may_grant, false) THEN
-        may_grant := pg_has_role(current_user, 'onvizit_readonly', 'MEMBER WITH ADMIN OPTION');
-    END IF;
-    IF coalesce(may_grant, false) THEN
-        EXECUTE format('GRANT onvizit_readonly TO %I', current_user);
-    ELSIF NOT pg_has_role(current_user, 'onvizit_readonly', 'MEMBER') THEN
-        RAISE NOTICE 'sql explorer: user "%" is not a member of onvizit_readonly; the explorer stays '
-            'unavailable. Ask a database administrator to run scripts/sql/explorer_role.sql.', current_user;
-    END IF;
 END
 $role$
 """

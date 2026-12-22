@@ -154,13 +154,14 @@ async def db_create(cfg: Any, admin_dsn: str, admin_password: str, name: str, us
             created.append("login")
         else:
             await admin.execute(f'ALTER ROLE "{user}" LOGIN PASSWORD {literal}')
-        # The reader role of the admin panel's SQL explorer (the api's migration 0027), granted to the login.
-        await localdb.ensure_explorer_role(admin, user)
         if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
             await admin.execute(
                 f'CREATE DATABASE "{name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0'
             )
             created.append("database")
+        # The SQL explorer's reader role and its own login (the api's migration 0030); the login's password
+        # goes to the secrets file like the pod's own.
+        await localdb.ensure_explorer_roles(admin, name, localdb.explorer_password(cfg))
     except Stop:
         raise
     except Exception as exc:  # asyncpg raises many classes; the name is enough and holds no value

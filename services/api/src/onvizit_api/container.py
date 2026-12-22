@@ -74,3 +74,5 @@ class Services:
     secrets: LiveSecrets | None = None
     # On the pod: the panel's settings this process applies itself (research capture).
     live: LiveValues | None = None
+    # The SQL explorer's own pool, on its own login (onvizit_api.sql_explorer); None without its password.
+    explorer_engine: AsyncEngine | None = None

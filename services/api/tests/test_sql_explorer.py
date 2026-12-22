@@ -29,6 +29,27 @@ from tests.test_local_auth import ORIGIN, Clock, _onprem_app, _rows, _session
 
 PHONE = "0532 418 27 63"
 DAY = dt.date(2026, 12, 19)
+EXPLORER_LOGIN = "onvizit_explorer_login"
+#: The explorer login's password on the test server only (made up; on a pod: random, in the secrets file).
+EXPLORER_PASSWORD = "gezgin-deneme-parolasi"  # noqa: S105
+
+
+async def _explorer_login(db: str) -> None:
+    """What the installer does with its administrator connection (onvizit_ctl.localdb)."""
+    from onvizit_ctl import localdb
+
+    from tests.conftest import ADMIN_DSN
+
+    conn = await asyncpg.connect(ADMIN_DSN)
+    try:
+        await localdb.ensure_explorer_roles(conn, db, EXPLORER_PASSWORD)
+    finally:
+        await conn.close()
+
+
+def _explorer_dsn(raw_dsn: str) -> str:
+    host = raw_dsn.split("@", 1)[1]
+    return f"postgresql://{EXPLORER_LOGIN}:{EXPLORER_PASSWORD}@{host}"
 
 
 # --- the gate, without a database --------------------------------------------------------------------
@@ -192,9 +213,14 @@ async def test_the_reader_role_reads_the_views_and_nothing_else(raw_dsn: str) ->
 # --- through the api ----------------------------------------------------------------------------------
 
 
+async def _pod(app_factory, db_name: str, **overrides: Any):
+    await _explorer_login(db_name)
+    return _onprem_app(app_factory, sql_explorer_database_password=EXPLORER_PASSWORD, **overrides)
+
+
 @pytest.fixture
-def pod(app_factory):
-    yield _onprem_app(app_factory)
+async def pod(app_factory, db_name):
+    yield await _pod(app_factory, db_name)
     _OPERATORS.clear()
 
 
@@ -380,7 +406,7 @@ async def test_the_database_refuses_a_write_that_got_past_the_gate(pod, monkeypa
     (A role-switching function such as ``set_config('role', ...)`` is kept out by the gate's closed list.)"""
     app, _ = pod
     monkeypatch.setattr(sql_gate, "check", lambda sql: sql)
-    engine = app.state.services.db_engine
+    engine = app.state.services.explorer_engine
     outcome = await sql_explorer.execute(
         engine, "SELECT 1 FROM (SELECT nextval('audit_log_id_seq')) AS q", limit=10, timeout_s=5
     )
@@ -396,8 +422,8 @@ async def test_the_database_refuses_a_write_that_got_past_the_gate(pod, monkeypa
 
 
 @pytest.mark.integration
-async def test_a_long_query_is_stopped_by_the_timeout(app_factory) -> None:
-    app, clock = _onprem_app(app_factory, sql_explorer_timeout_s=0.5)
+async def test_a_long_query_is_stopped_by_the_timeout(app_factory, db_name) -> None:
+    app, clock = await _pod(app_factory, db_name, sql_explorer_timeout_s=0.5)
     c, h = await _signed_in(app, clock)
     async with aclosing(c):
         r = await _query(c, h, "SELECT count(*) FROM generate_series(1, 2000000000)")
@@ -406,8 +432,8 @@ async def test_a_long_query_is_stopped_by_the_timeout(app_factory) -> None:
 
 
 @pytest.mark.integration
-async def test_rows_stop_at_the_limit_and_the_query_is_audited(app_factory, raw_dsn) -> None:
-    app, clock = _onprem_app(app_factory, sql_explorer_row_limit=250)
+async def test_rows_stop_at_the_limit_and_the_query_is_audited(app_factory, raw_dsn, db_name) -> None:
+    app, clock = await _pod(app_factory, db_name, sql_explorer_row_limit=250)
     c, h = await _signed_in(app, clock)
     async with aclosing(c):
         r = await _query(c, h, "SELECT g AS n, g * 2 AS twice FROM generate_series(1, 5000) AS g ORDER BY g")
@@ -516,10 +542,81 @@ async def test_without_the_reader_role_the_explorer_says_it_is_unavailable(pod, 
 
 
 @pytest.mark.integration
+async def test_without_its_own_login_the_explorer_never_uses_the_main_pool(app_factory) -> None:
+    app, clock = _onprem_app(app_factory)
+    assert app.state.services.explorer_engine is None
+    c, h, _ = await _operator(app, clock)
+    async with aclosing(c):
+        r = await c.get("/admin/v1/sql/schema")
+        assert r.status_code == 503 and r.json()["error"]["code"] == "sql_explorer_unavailable"
+        assert (await _query(c, h, "SELECT 1")).status_code == 503
+
+
+@pytest.mark.integration
+async def test_the_explorer_login_cannot_reach_the_main_logins_privileges(pod, raw_dsn, monkeypatch) -> None:
+    """Escapes from a role, sent straight to the explorer's pool (no gate): none reaches the main login."""
+    app, _ = pod
+    services = app.state.services
+    main_login = (await _rows(raw_dsn, "SELECT current_user AS u"))[0]["u"]
+    engine = services.explorer_engine
+    assert engine is not None and engine is not services.db_engine
+    async with engine.connect() as sa:
+        pg = (await sa.get_raw_connection()).driver_connection
+        assert await pg.fetchval("SELECT session_user") == EXPLORER_LOGIN
+        assert await pg.fetchval("SELECT current_setting('default_transaction_read_only')") == "on"
+        for escape in (
+            f'SET ROLE "{main_login}"',
+            "SET ROLE postgres",
+            f"SELECT set_config('role', '{main_login}', false)",
+            "SELECT set_config('session_authorization', 'postgres', false)",
+            f'SET SESSION AUTHORIZATION "{main_login}"',
+            "SET SESSION AUTHORIZATION postgres",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await pg.execute(escape)
+            assert await pg.fetchval("SELECT current_user") == EXPLORER_LOGIN
+        # RESET ROLE lands on the login itself, which reads nothing: not the tables, not even the views.
+        await pg.execute(f"SET ROLE {READONLY_ROLE}")
+        assert await pg.fetchval("SELECT count(*) FROM explorer.previsit_record") == 0
+        await pg.execute("RESET ROLE")
+        assert await pg.fetchval("SELECT current_user") == EXPLORER_LOGIN
+        for sql in (
+            "SELECT count(*) FROM public.previsit_record",
+            "SELECT count(*) FROM explorer.previsit_record",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await pg.fetchval(sql)
+        with pytest.raises(asyncpg.ReadOnlySQLTransactionError):
+            await pg.execute("CREATE TEMP TABLE t (x int)")
+    # The same through the explorer with the gate switched off.
+    monkeypatch.setattr(sql_gate, "check", lambda sql: sql)
+    for sql in (
+        f"SELECT set_config('role', '{main_login}', true)",
+        "SELECT set_config('role', 'none', true),"
+        " query_to_xml('SELECT count(*) FROM public.previsit_record', true, false, '')",
+        "SELECT query_to_xml('SELECT count(*) FROM public.previsit_record', true, false, '')",
+    ):
+        outcome = await sql_explorer.execute(engine, sql, limit=10, timeout_s=5)
+        assert outcome.status == "error" and outcome.code == "permission_denied", (sql, outcome)
+    # And the login itself: NOINHERIT, no attribute, a member of the reader role and of nothing else.
+    row = (
+        await _rows(
+            raw_dsn,
+            "SELECT r.rolinherit, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolbypassrls,"
+            " ARRAY(SELECT g.rolname FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid"
+            " WHERE m.member = r.oid) AS member_of FROM pg_roles r WHERE r.rolname = $1",
+            EXPLORER_LOGIN,
+        )
+    )[0]
+    assert not any(row[k] for k in ("rolinherit", "rolsuper", "rolcreaterole", "rolcreatedb", "rolbypassrls"))
+    assert list(row["member_of"]) == [READONLY_ROLE]
+
+
+@pytest.mark.integration
 async def test_a_login_that_may_not_make_roles_gets_the_role_from_the_dba_script() -> None:
-    """Production shape on a database handed over with a plain login: the migration makes everything but the
-    membership, the explorer stays unavailable, and scripts/sql/explorer_role.sql (run by an administrator)
-    finishes it."""
+    """Production shape on a database handed over with a plain login: the migration makes the schema and the
+    views; scripts/sql/explorer_role.sql (run by an administrator, after the login was made) lets the
+    explorer's login in. The main login never becomes a member of the reader role."""
     import asyncio
     from pathlib import Path
 
@@ -544,13 +641,15 @@ async def test_a_login_that_may_not_make_roles_gets_the_role_from_the_dba_script
                 await conn.execute(f"SET ROLE {READONLY_ROLE}")
         finally:
             await conn.close()
+        await _explorer_login("postgres")  # the login exists on the server (step 1 of the script's header)
+        await _admin(f"REVOKE CONNECT ON DATABASE {db} FROM PUBLIC")
         admin = await asyncpg.connect(ADMIN_DSN.rsplit("/", 1)[0] + f"/{db}")
         try:
             await admin.execute(script)
             await admin.execute(script)  # safe to run again
         finally:
             await admin.close()
-        conn = await asyncpg.connect(dsn)
+        conn = await asyncpg.connect(_explorer_dsn(dsn))
         try:
             async with conn.transaction():
                 await conn.execute(f"SET LOCAL ROLE {READONLY_ROLE}")
@@ -561,5 +660,4 @@ async def test_a_login_that_may_not_make_roles_gets_the_role_from_the_dba_script
             await conn.close()
     finally:
         await _admin(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)")
-        await _admin(f"REVOKE {READONLY_ROLE} FROM {role}")
         await _admin(f"DROP ROLE IF EXISTS {role}")

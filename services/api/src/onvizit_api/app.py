@@ -34,7 +34,7 @@ from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
-from onvizit_api.db import make_engine, make_sessionmaker, ping
+from onvizit_api.db import make_engine, make_explorer_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.deps import booth_device_guard
 from onvizit_api.disk import data_dir_encryption
@@ -241,9 +241,11 @@ def create_app(
     )
     pii_keys = key_provider or build_key_provider(settings, openbao)
     sessionmaker = make_sessionmaker(db_engine)
+    explorer_url = settings.sql_explorer_database_url
     services = Services(
         settings=settings,
         db_engine=db_engine,
+        explorer_engine=make_explorer_engine(explorer_url) if explorer_url else None,
         sessionmaker=sessionmaker,
         lookup=LookupService(
             sessionmaker,
@@ -340,6 +342,8 @@ def create_app(
                 await openbao.stop()
             await services.rank_plans.close()
             await db_engine.dispose()
+            if services.explorer_engine is not None:
+                await services.explorer_engine.dispose()
             if http_client is None:
                 await http.aclose()
             if handles is not None:
