@@ -161,6 +161,8 @@ def _feeds(field: Field, field_map: FieldMap) -> list[str]:
         return []
     if source.rule == "flags":
         return list(source.options)
+    if source.rule == "facts":
+        return list(source.items)
     if source.rule != "onset":
         return [source.item] if source.item else []
     onset = field_map.onset

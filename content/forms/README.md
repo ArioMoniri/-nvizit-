@@ -8,6 +8,10 @@ never copied into the repository.
 A map in this directory is `status: signed`; CI (`scripts/ci/check_field_map.py`) fails on a draft. A
 changed map is a new `version` and a new entry below.
 
+Awaiting sign-off: `content/forms-draft/muayene.yaml`, version `muayene-2` (draft, never loaded by the booth;
+docs/review/signoff-r31-forms.md). Signing it moves it here as `muayene.yaml`, `status: signed`, with an
+entry below.
+
 ## Sign-off record
 
 Recorded by role only, as for the question packs (`content/packs/SIGNOFF.md`).

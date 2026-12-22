@@ -82,6 +82,7 @@ If the new form is a new extract (another file, other names), add its fingerprin
      | `number` | text or single | a whole number up to `max`. |
      | `text` | text | `values: {<option code>: <text to write>}`, or `free_text: true` for the patient's reply on one line. |
      | `date` | date | a date the patient gave; never one after the visit. |
+     | `facts` | text | `items: [...]`: the story's sentences of these items (allergies, medicines, operations, smoking, alcohol), the story keeping them. From the general map `muayene-2` on (draft); the panel's import sets it for a history field of one of these topics. |
      | `days_ago` | date | the visit date minus a number of days, up to `max`. |
 
    Only items of that department's pack can be named. A negative that would lower the doctor's vigilance is not
@@ -116,6 +117,10 @@ department's map. `scripts/form_map_report.py --schema <pack code>` prints the J
 Rows written before the map was added keep the version they were written with.
 
 ## Changing a map later
+
+The next version of a signed map, while it awaits the owner, is kept under `content/forms-draft/` (checked by
+`check_field_map.py` like every map, never loaded by the booth); `muayene-2` is there now
+(docs/review/signoff-r31-forms.md).
 
 A changed map is a new `version` in the same file: a directory holds one map per department, so the new version
 replaces the old one. Rows written with the old version keep it in `form_map_version` and keep the page that was

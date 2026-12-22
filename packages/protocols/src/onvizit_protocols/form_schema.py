@@ -528,6 +528,25 @@ def _field_schema(field: Field, field_map: FieldMap) -> dict[str, Any]:
     return out
 
 
+def _extras(field_map: FieldMap) -> dict[str, Any]:
+    """``_onvizit``; with a map that has history topics (``muayene-2`` on), also ``history``: one line of
+    the story's sentences per topic."""
+    if field_map.history is None:
+        return EXTRAS_SCHEMA
+    topics = [topic.id for topic in field_map.history.topics]
+    history = {
+        "type": "object",
+        "required": topics,
+        "additionalProperties": False,
+        "properties": {topic: {"type": "string", "pattern": "^[^\\n]*$"} for topic in topics},
+    }
+    return {
+        **EXTRAS_SCHEMA,
+        "required": [*EXTRAS_SCHEMA["required"], "history"],
+        "properties": {**EXTRAS_SCHEMA["properties"], "history": history},
+    }
+
+
 def content_schema(field_map: FieldMap) -> dict[str, Any]:
     """The schema a ``content_json`` built with ``field_map`` satisfies: every part and field of the
     map is present, a never-fill field is empty, a choice is one of the options the booth may write."""
@@ -566,7 +585,7 @@ def content_schema(field_map: FieldMap) -> dict[str, Any]:
         "schema": {"const": SCHEMA_ID},
         "form_map_version": {"const": field_map.version},
         **parts,
-        EXTRAS_KEY: EXTRAS_SCHEMA,
+        EXTRAS_KEY: _extras(field_map),
     }
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

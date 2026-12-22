@@ -2016,6 +2016,25 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
 - The decision event holds the decision and the hash, nothing of the text.
 - `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
 
+### 10.7 Draft general map `muayene-2` (awaiting sign-off)
+
+`content/forms-draft/muayene.yaml` (`muayene-2`, `status: draft`) is the next general map. It is never loaded
+by the booth: every row keeps `muayene-1` and the rules above until the owner signs it
+(docs/review/signoff-r31-forms.md). What it changes, read only by a map that has the rule:
+
+- `_onvizit.history`: `{allergies, medicines, surgeries, smoking, alcohol}`, each one line of the story's
+  sentences of its items (`""` when none); the general form has no field for them. The story keeps them. A
+  department form imported on `muayene-2` fills its own history field of one of these topics with the same
+  sentences (rule `facts`, `items`); a field for a whole sub-heading keeps rule `section`.
+- `4231_LM`: `999` is ticked whenever `4231_LM_D` holds words (`other_value`); a content with words in
+  `4231_LM_D` and no `999` is refused (`other_without_option`). The body-map regions the patient tapped
+  (RB-59) are read through the map's region table (`regions`): the region's option, or `999` with the region's
+  plain name.
+- `281008_LS`: `1` Evet for a positive answer, `2` Hayır for "Hiçbiri", empty otherwise.
+- `9900_TC`: each answered follow-up question is `Ek soru: <question> <answer>.` under the heading of the fact
+  it followed from, else "Eşlik eden belirtiler" (`followups`).
+- On import, a general field takes the department page's own option values for the same labels.
+
 ## 11 ICD suggestion block
 
 `_onvizit.icd_suggestions`. Parallel ICD-10 and ICD-11 suggestions for the doctor, written to the row in the form

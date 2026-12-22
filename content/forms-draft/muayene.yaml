@@ -1,0 +1,539 @@
+# Neutral field map of the Muayene Formu: the general map, used by every department.
+# DRAFT muayene-2 (docs/review/signoff-r31-forms.md), NOT IN USE: the booth writes with the signed map
+# content/forms/muayene.yaml (muayene-1) until the owner signs this one. Signing is the owner's act: the
+# signed change moves this file to content/forms/muayene.yaml with `status: signed` and records it in
+# content/forms/README.md. It is muayene-1 with exactly the rule changes of r31 (a test keeps the diff):
+#   F1 the history topics as values of their own and the department fields that take them (`history`),
+#   F2 "Diğer" (999) ticked whenever the pain-site description holds words, and the body-map regions,
+#   F3 the fall-risk negative written ("Hayır"), F4 the follow-up answers in the story (`followups`).
+# It holds field ids, labels, option values, the booth item that feeds each field, option translations
+# and the fill policy. Nothing else from the form may be written here. A change is a new version and a
+# new sign-off; the draft it was signed from stays under packages/protocols/tests/fixtures/ for the tests.
+version: muayene-2
+status: draft
+
+parts:
+  - id: frmnewcomplaint
+    label: Yakınma / Öykü
+    fields:
+      - id: complaintdefination
+        label: Yakınma (Şikayet)
+        kind: text
+        max_length: 200
+        fill: always
+        required: true
+        source: {rule: complaint, item: chief_complaint}
+      - id: checkIsSecretComplaint
+        label: Yakınmayı Gizle
+        kind: text
+        fill: never
+      - id: calcDate
+        label: "Yakınma başlangıcı: kaç (sayı) önce"
+        kind: text
+        fill: always
+        source: {rule: onset, slot: count}
+      - id: chkTime
+        label: Yakınma başlangıcı birimi
+        kind: single
+        fill: always
+        options:
+          - {value: G, label: Gün}
+          - {value: W, label: Hafta}
+          - {value: M, label: Ay}
+          - {value: "Y", label: Yıl}
+        source: {rule: onset, slot: unit}
+      - id: dtStartTime
+        label: Yakınma Başlangıç Tarihi
+        kind: date
+        fill: always
+        required: true
+        source: {rule: onset, slot: date}
+      - id: 9900_TC
+        label: Öykü (Hikaye)
+        kind: text
+        fill: always
+        source: {rule: story}
+
+  - id: ExaminationNoteForm
+    label: Muayene Bulguları
+    fields:
+      - id: 281008_LS
+        label: Düşme riski var mı?
+        kind: single
+        fill: always
+        required: true
+        options:
+          - {value: "1", label: Evet}
+          - {value: "2", label: Hayır}
+        # r31 F3: "Hiçbiri" is written as "Hayır"; a "don't know", no answer or a positive with "Hiçbiri"
+        # (a contradiction) leaves it empty: not established.
+        writable: ["1", "2"]
+        source:
+          rule: choice
+          item: fall_risk
+          values: {yurume_guclugu: "1", gorme_guclugu: "1", yardimci_cihaz: "1", dusme_oykusu: "1", hicbiri: "2"}
+      - id: 633_LS
+        label: Ağrısı var mı?
+        kind: single
+        fill: always
+        required: true
+        options:
+          - {value: "1", label: Evet}
+          - {value: "2", label: Hayır}
+        source: {rule: choice, item: pain_present, values: {"yes": "1", "no": "2"}}
+      - id: 4229_LS
+        label: Ağrı skoru
+        kind: single
+        fill: always
+        required: true
+        only_if: {field: 633_LS, value: "1"}
+        options:
+          - {value: "0", label: "0"}
+          - {value: "1", label: "1"}
+          - {value: "2", label: "2"}
+          - {value: "3", label: "3"}
+          - {value: "4", label: "4"}
+          - {value: "5", label: "5"}
+          - {value: "6", label: "6"}
+          - {value: "7", label: "7"}
+          - {value: "8", label: "8"}
+          - {value: "9", label: "9"}
+          - {value: "10", label: "10"}
+        source: {rule: number, item: pain_score, max: 10}
+      - id: 4232_LS
+        label: Ağrı sıklığı
+        kind: single
+        fill: always
+        only_if: {field: 633_LS, value: "1"}
+        options:
+          - {value: "1", label: Aralıklı}
+          - {value: "2", label: Sürekli}
+        source: {rule: choice, item: pain_frequency, values: {aralikli: "1", surekli: "2"}}
+      - id: 4231_LM
+        label: Ağrı yeri
+        kind: multi
+        fill: always
+        only_if: {field: 633_LS, value: "1"}
+        options:
+          - {value: "1", label: Ameliyat yeri}
+          - {value: "2", label: Baş}
+          - {value: "3", label: Boyun}
+          - {value: "4", label: Sırt}
+          - {value: "5", label: Göğüs}
+          - {value: "6", label: Bel}
+          - {value: "7", label: Karın}
+          - {value: "8", label: Sağ Kol}
+          - {value: "9", label: Sol Kol}
+          - {value: "10", label: Sağ Bacak}
+          - {value: "11", label: Sol Bacak}
+          - {value: "12", label: Tüm Vücut}
+          - {value: "999", label: Diğer}
+        source:
+          rule: multi
+          item: pain_sites
+          other_field: 4231_LM_D
+          # r31 F2: words in 4231_LM_D are never written without "Diğer".
+          other_value: "999"
+          options:
+            ameliyat_yeri: {value: "1"}
+            bas: {value: "2"}
+            boyun: {value: "3"}
+            sirt: {value: "4"}
+            gogus: {value: "5"}
+            bel: {value: "6"}
+            karin: {value: "7"}
+            sag_kol: {value: "8"}
+            sol_kol: {value: "9"}
+            sag_bacak: {value: "10"}
+            sol_bacak: {value: "11"}
+            tum_vucut: {value: "12"}
+            diger: {value: "999"}
+            # A more exact site inside a form option: the parent value plus the site's own label as text.
+            alt_karin: {value: "7", text: Alt karın}
+            sag_el: {value: "8", text: Sağ el ya da el bileği}
+            sol_el: {value: "9", text: Sol el ya da el bileği}
+            sag_diz: {value: "10", text: Sağ diz}
+            sag_ayak: {value: "10", text: Sağ ayak}
+            sol_diz: {value: "11", text: Sol diz}
+            sol_ayak: {value: "11", text: Sol ayak}
+            # No form option: "Diğer" plus the site's own label as text.
+            bogaz: {value: "999", text: Boğaz}
+            sag_yan: {value: "999", text: Sağ yan (böğür)}
+            sol_yan: {value: "999", text: Sol yan (böğür)}
+            kasik_sag: {value: "999", text: Sağ kasık}
+            kasik_sol: {value: "999", text: Sol kasık}
+            sag_omuz: {value: "999", text: Sağ omuz}
+            sol_omuz: {value: "999", text: Sol omuz}
+            sag_kalca: {value: "999", text: Sağ kalça}
+            sol_kalca: {value: "999", text: Sol kalça}
+          # r31 F2: the body-map regions (RB-59) the patient tapped for the pain: the option of the region's
+          # pain site, or "Diğer" with the region's plain name where the form has no option.
+          regions:
+            bas_sakak_sag: {value: "2"}
+            bas_sakak_sol: {value: "2"}
+            bas_yan_sag: {value: "2"}
+            bas_yan_sol: {value: "2"}
+            goz_sag: {value: "2"}
+            goz_sol: {value: "2"}
+            kulak_sag: {value: "999", text: Sağ kulak}
+            kulak_sol: {value: "999", text: Sol kulak}
+            yanak_sag: {value: "999", text: Sağ yanak}
+            yanak_sol: {value: "999", text: Sol yanak}
+            cene_sag: {value: "999", text: Çenenin sağı}
+            cene_sol: {value: "999", text: Çenenin solu}
+            boyun_yan_sag: {value: "3"}
+            boyun_yan_sol: {value: "3"}
+            gogus_sag: {value: "5"}
+            gogus_sol: {value: "5"}
+            sirt_sag: {value: "4"}
+            sirt_sol: {value: "4"}
+            bel_sag: {value: "6"}
+            bel_sol: {value: "6"}
+            yan_sag: {value: "999", text: Sağ yan (böğür)}
+            yan_sol: {value: "999", text: Sol yan (böğür)}
+            karin_ust_sag: {value: "7"}
+            karin_ust_sol: {value: "7"}
+            karin_yan_sag: {value: "7"}
+            karin_yan_sol: {value: "7"}
+            karin_alt_sag: {value: "7"}
+            karin_alt_sol: {value: "7"}
+            kasik_sag: {value: "999", text: Sağ kasık}
+            kasik_sol: {value: "999", text: Sol kasık}
+            omuz_sag: {value: "999", text: Sağ omuz}
+            omuz_sol: {value: "999", text: Sol omuz}
+            kol_ust_sag: {value: "8"}
+            kol_ust_sol: {value: "9"}
+            dirsek_sag: {value: "8"}
+            dirsek_sol: {value: "9"}
+            onkol_sag: {value: "8"}
+            onkol_sol: {value: "9"}
+            el_bilegi_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_bilegi_sol: {value: "9", text: Sol el ya da el bileği}
+            el_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_sol: {value: "9", text: Sol el ya da el bileği}
+            el_avuc_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_avuc_sol: {value: "9", text: Sol el ya da el bileği}
+            el_ustu_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_ustu_sol: {value: "9", text: Sol el ya da el bileği}
+            basparmak_sag: {value: "8", text: Sağ el ya da el bileği}
+            basparmak_sol: {value: "9", text: Sol el ya da el bileği}
+            parmaklar_sag: {value: "8", text: Sağ el ya da el bileği}
+            parmaklar_sol: {value: "9", text: Sol el ya da el bileği}
+            kalca_sag: {value: "999", text: Sağ kalça}
+            kalca_sol: {value: "999", text: Sol kalça}
+            uyluk_sag: {value: "10"}
+            uyluk_sol: {value: "11"}
+            diz_sag: {value: "10", text: Sağ diz}
+            diz_sol: {value: "11", text: Sol diz}
+            baldir_sag: {value: "10"}
+            baldir_sol: {value: "11"}
+            ayak_bilegi_sag: {value: "10", text: Sağ ayak}
+            ayak_bilegi_sol: {value: "11", text: Sol ayak}
+            ayak_sag: {value: "10", text: Sağ ayak}
+            ayak_sol: {value: "11", text: Sol ayak}
+            ayak_ustu_sag: {value: "10", text: Sağ ayak}
+            ayak_ustu_sol: {value: "11", text: Sol ayak}
+            ayak_parmak_sag: {value: "10", text: Sağ ayak}
+            ayak_parmak_sol: {value: "11", text: Sol ayak}
+            taban_sag: {value: "10", text: Sağ ayak}
+            taban_sol: {value: "11", text: Sol ayak}
+            topuk_sag: {value: "10", text: Sağ ayak}
+            topuk_sol: {value: "11", text: Sol ayak}
+            bas_alin: {value: "2"}
+            bas_tepe: {value: "2"}
+            bas_ense: {value: "2"}
+            bas_tum: {value: "2"}
+            burun: {value: "999", text: Burun}
+            agiz: {value: "999", text: Ağız ve dişler}
+            boyun_on: {value: "3"}
+            boyun_arka: {value: "3"}
+            gogus_orta: {value: "5"}
+            sirt_orta: {value: "4"}
+            bel_orta: {value: "6"}
+            karin_mide_ustu: {value: "7"}
+            karin_gobek: {value: "7"}
+            karin_kasik_ortasi: {value: "7", text: Alt karın}
+            karin_tum: {value: "7"}
+            cinsel_bolge: {value: "999", text: Cinsel bölge}
+            tum_vucut: {value: "12"}
+      - id: 4231_LM_D
+        label: "Ağrı yeri: Diğer açıklama"
+        kind: text
+        fill: always
+        only_if: {field: 633_LS, value: "1"}
+      - id: 4233_LM
+        label: Ağrı karakteri
+        kind: multi
+        fill: always
+        only_if: {field: 633_LS, value: "1"}
+        options:
+          - {value: "1", label: Künt}
+          - {value: "2", label: Yanıcı}
+          - {value: "3", label: Batıcı}
+          - {value: "4", label: Derin}
+          - {value: "5", label: Keskin}
+          - {value: "6", label: Yayılan}
+          - {value: "7", label: Hassasiyet}
+          - {value: "8", label: Dolgunluk}
+          - {value: "9", label: Zonklayıcı}
+          - {value: "10", label: Saplanıcı}
+          - {value: "11", label: Sıkıştırıcı}
+          - {value: "999", label: Diğer}
+        source:
+          rule: multi
+          item: pain_qualities
+          options:
+            kunt: {value: "1"}
+            yanici: {value: "2"}
+            batici: {value: "3"}
+            derin: {value: "4"}
+            keskin: {value: "5"}
+            yayilan: {value: "6"}
+            hassasiyet: {value: "7"}
+            dolgunluk: {value: "8"}
+            zonklayici: {value: "9"}
+            saplanici: {value: "10"}
+            sikistirici: {value: "11"}
+            diger: {value: "999"}
+            # No form option and no "other" text for this field: the word goes into the story text.
+            sizlayici: {value: "999", text: Sızlayıcı}
+      - id: 6000110_LS
+        label: Diyabet hastası mı?
+        kind: single
+        fill: always
+        required: true
+        # Inverted on the form: 2 is Evet, 1 is Hayır.
+        options:
+          - {value: "2", label: Evet}
+          - {value: "1", label: Hayır}
+        source: {rule: choice, item: diabetes, values: {"yes": "2", "no": "1"}}
+      - id: 201870_TC
+        label: Gravida
+        kind: text
+        max_length: 2
+        fill: obstetric
+        source: {rule: number, item: gravida, max: 99, heading: past}
+      - id: 201871_LS
+        label: Parite
+        kind: single
+        fill: obstetric
+        options: &count_0_15
+          - {value: "0", label: "0"}
+          - {value: "1", label: "1"}
+          - {value: "2", label: "2"}
+          - {value: "3", label: "3"}
+          - {value: "4", label: "4"}
+          - {value: "5", label: "5"}
+          - {value: "6", label: "6"}
+          - {value: "7", label: "7"}
+          - {value: "8", label: "8"}
+          - {value: "9", label: "9"}
+          - {value: "10", label: "10"}
+          - {value: "11", label: "11"}
+          - {value: "12", label: "12"}
+          - {value: "13", label: "13"}
+          - {value: "14", label: "14"}
+          - {value: "15", label: "15"}
+        source: {rule: number, item: parite, max: 15, heading: past}
+      - id: 8317_LS
+        label: Abortus
+        kind: single
+        fill: obstetric
+        options: *count_0_15
+        source: {rule: number, item: abortus, max: 15, heading: past}
+      - id: 5432_LS
+        label: D/C (Küretaj)
+        kind: single
+        fill: obstetric
+        options: *count_0_15
+        source: {rule: number, item: dc_count, max: 15, heading: past}
+      - id: 8319_LS
+        label: Ektopik
+        kind: single
+        fill: obstetric
+        options: *count_0_15
+        source: {rule: number, item: ectopic_count, max: 15, heading: past}
+      - id: 4552_LS
+        label: Yaşayan Sayısı
+        kind: single
+        fill: obstetric
+        options: *count_0_15
+        source: {rule: number, item: living_children, max: 15, heading: past}
+      - id: 2663_TC
+        label: Son adet tarihi (SAT)
+        kind: date
+        fill: obstetric
+        source: {rule: days_ago, item: lmp_days_ago, max: 320}
+      - id: 300188_LS
+        label: İndirekt Coombs Testi
+        kind: single
+        fill: never
+        options:
+          - {value: "1", label: Evet}
+          - {value: "2", label: Hayır}
+      - id: 47_TC
+        label: Ateş (°C)
+        kind: text
+        fill: never
+      - id: 4225_LS
+        label: Ateş ölçüm yeri
+        kind: single
+        fill: never
+        options:
+          - {value: "1", label: Rektal}
+          - {value: "2", label: Aksiller}
+          - {value: "3", label: Oral}
+          - {value: "4", label: Timpanik}
+          - {value: "5", label: Mesane}
+          - {value: "6", label: Alın}
+          - {value: "7", label: Isı Probu}
+      - id: 6533_TC
+        label: Bel Çevresi (cm)
+        kind: text
+        fill: never
+      - id: 5997_TC
+        label: SPO2 (%)
+        kind: text
+        fill: never
+      - id: 49_TC
+        label: Solunum sayısı (/dk)
+        kind: text
+        fill: never
+      - id: 174_TC
+        label: Nabız (/dk)
+        kind: text
+        fill: never
+      - id: 4328_LS
+        label: Nabız ritmi
+        kind: single
+        fill: never
+        options:
+          - {value: "1", label: Ritmik}
+          - {value: "2", label: Aritmik}
+      - id: 173_TC
+        label: Kan Basıncı Sistolik (mmHg)
+        kind: text
+        fill: never
+      - id: 354_TC
+        label: Kan Basıncı Diastolik (mmHg)
+        kind: text
+        fill: never
+      - id: 51_TC
+        label: Boy (cm)
+        kind: text
+        fill: never
+      - id: 209_TC
+        label: Kilo
+        kind: text
+        fill: never
+      - id: 6000040_LS
+        label: Kilo birimi
+        kind: single
+        fill: never
+        options:
+          - {value: "1", label: kg}
+          - {value: "2", label: gr}
+      - id: 201478_TC
+        label: BMI
+        kind: text
+        fill: never
+      - id: 337_TC
+        label: Muayene Notu (Fizik muayene)
+        kind: text
+        fill: never
+        required: true
+
+  - id: other
+    label: Form dışı alanlar
+    fields:
+      - id: momBlood
+        label: Beyan edilen kan grubu (anne)
+        kind: single
+        fill: obstetric
+        options: &blood_groups
+          - {value: "1", label: AB Rh Pozitif}
+          - {value: "2", label: AB Rh Negatif}
+          - {value: "3", label: A Rh Pozitif}
+          - {value: "4", label: A Rh Negatif}
+          - {value: "5", label: B Rh Pozitif}
+          - {value: "6", label: B Rh Negatif}
+          - {value: "7", label: 0 Rh Pozitif}
+          - {value: "8", label: 0 Rh Negatif}
+          - {value: "9", label: Bilinmiyor}
+        source:
+          rule: choice
+          item: blood_group
+          values: &blood_values
+            ab_rh_pozitif: "1"
+            ab_rh_negatif: "2"
+            a_rh_pozitif: "3"
+            a_rh_negatif: "4"
+            b_rh_pozitif: "5"
+            b_rh_negatif: "6"
+            sifir_rh_pozitif: "7"
+            sifir_rh_negatif: "8"
+            bilmiyorum: "9"
+      - id: dadBlood
+        label: Baba Kan Grubu
+        kind: single
+        fill: obstetric
+        options: *blood_groups
+        source: {rule: choice, item: father_blood_group, values: *blood_values}
+
+# How the onset answers become the count, the unit and the start date. A start date is never invented:
+# an onset with no count leaves all three empty and the patient's phrase goes into the story text.
+onset:
+  amount_item: onset_amount
+  unit_item: onset_unit
+  units: {gun: G, hafta: W, ay: M, yil: "Y"}
+  count_items: {onset_days_count: G, onset_weeks_count: W, onset_months_count: M}
+  limits: {G: 36500, W: 5200, M: 1200, "Y": 100}
+  steps: {G: day, W: week, M: month, "Y": year}
+  category_item: onset
+  note_label: Yakınma başlangıcı
+  categories:
+    today: {count: 0}
+    yesterday: {count: 1, unit: G}
+    few_days: {text: Birkaç gün önce}
+    weeks: {text: Birkaç hafta önce}
+    months: {text: Birkaç ay önce ya da daha da önce}
+
+# The diagnosis block. The booth never writes a diagnosis row and never a diagnosis code.
+diagnosis:
+  part: diagnosisPopup_TaniEkle
+  version_field: icdVersion
+  versions: ["10", "11"]
+  rows_field: rows
+  code_field: hdnPatientDiagnosisCode
+
+# What the patient declared goes into the story text as declared, never into a measured field.
+declared:
+  heading: Beyan edilen ölçümler
+  suffix: (beyan)
+  items:
+    - {item: height_cm, label: Boy, unit: cm}
+    - {item: weight_kg, label: kilo, unit: kg}
+
+# When the "obstetric visits only" fields are filled: in the obstetrics department, or when the patient
+# confirmed a pregnancy in any department; never for a patient recorded as male.
+obstetric:
+  departments: [kadin_dogum]
+  when: {pregnancy: ["yes"]}
+  never: {sex: [erkek]}
+
+# r31 F1: the history topics, each a value of its own beside the story (`_onvizit.history`; the general
+# form has no field for them), from the story's sentences of their items; the story keeps them. A
+# department form's own field for a topic takes the same text on import (rule `facts`).
+history:
+  topics:
+    - {id: allergies, items: [allergies, allergy_list, allergy_more, allergy_drug_reaction]}
+    - {id: medicines, items: [current_medicines, medicine_list]}
+    - {id: surgeries, items: [previous_surgery, surgery_list]}
+    - {id: smoking, items: [smoking, smoking_years, smoking_per_day]}
+    - {id: alcohol, items: [alcohol_use]}
+
+# r31 F4: the answer to a follow-up question ("ek soru") is a sentence of the story text,
+# "<label>: <question> <answer>.", under the heading of the fact it followed from, else under `heading`.
+followups:
+  label: Ek soru
+  heading: symptoms
