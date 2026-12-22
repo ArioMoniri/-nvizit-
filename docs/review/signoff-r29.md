@@ -1,6 +1,6 @@
 # Sign-off draft: sim round 29 (S1, S2, L1)
 
-**Status: draft, not signed. Nothing below is active.** The shipped signed packs, reader words and the
+**Status: signed 2026-12-22 by the clinical owner (clinician role), revision 29, decision 130: S1 and S2 (the shorter line "Yanıtlanmadı: {yanitlar}"). L1 and the optional read-back line not signed.** (Historical draft text follows.) The shipped signed packs, reader words and the
 booth's signed gating stay in use until the clinical owner signs. `content/packs/SIGNOFF.md` is left for the
 owner: no row, no hash and no signature is recorded here. The revision number is given when it is signed.
 

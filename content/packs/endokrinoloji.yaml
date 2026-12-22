@@ -3,10 +3,12 @@
 # question for a relative who types (sign-off item 7).
 # Pack revision 20 (clinical owner approval of 2026-12-19, all 11 items): the relative's wording is shown in
 # a relative's session (item 7; comments only, the pack and its version are unchanged).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: endokrinoloji
-version: "0.1.6"
+version: "0.1.7"
 department: {code: endokrinoloji, name_tr: "Endokrinoloji ve Metabolizma"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -114,6 +116,9 @@ red_rules:
     script_id: s_red_endokrinoloji
 yellow_rules:
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: rapid_breathing, eq: "unknown"}

@@ -152,7 +152,7 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28))  # 23: the later list
+    assert any(f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29))  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -222,9 +222,11 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     repo: PackRegistry, name: str, version: str
 ) -> None:
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), and pack revision 25
-    # uroloji (decision 117; test_signoff_r25).
-    later = {"common": "0.1.13", "uroloji": "0.1.11"}
+    # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), pack revision 25
+    # uroloji (decision 117; test_signoff_r25), and pack revision 29 all five (decision 130, the S2 staff
+    # line; test_signoff_r29).
+    later = {"common": "0.1.14", "dahiliye": "0.1.10", "kardiyoloji": "0.1.11", "ortopedi": "0.1.12"}
+    later["uroloji"] = "0.1.12"
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 22" in raw
     section = _section()

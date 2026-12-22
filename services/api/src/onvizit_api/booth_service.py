@@ -1240,6 +1240,50 @@ class BoothService:
         value = next(iter(values))
         return value if isinstance(value, str) and value in codes else None
 
+    def verbal_label(self, loaded: Loaded, code: str, language: str) -> str | None:
+        """Sim review r29 (N12): the signed option label of the verbal severity ``code`` ("Orta") in
+        ``language`` (Turkish when that language has none); None in a pack without the verbal item."""
+        dept = department_code(loaded.state) or ""
+        localized = getattr(self.s.registry, "localized", None)
+        for lang in dict.fromkeys((language, "tr")):
+            try:
+                loc = localized(dept, lang) if callable(localized) else None
+            except (KeyError, ValueError):
+                continue
+            label = loc.options.get(SEVERITY_VERBAL_ITEM, {}).get(code) if loc is not None else None
+            if label:
+                return str(label)
+        try:
+            spec = self.item_spec(loaded, SEVERITY_VERBAL_ITEM)
+        except SafeError:
+            return None
+        return next(
+            (
+                str(o["text_tr"])
+                for o in spec.get("options") or []
+                if o.get("code") == code and o.get("text_tr")
+            ),
+            None,
+        )
+
+    def verbal_shown(self, loaded: Loaded) -> dict[str, str]:
+        """Sim review r29 (N12): the 0-10 items whose answer is the "Bilmiyorum" a verbal severity word
+        was recorded as (``answer_recorded`` ``verbal``), with that word's code; only while the answer
+        is still that unknown (an end-check edit to a number shows the number)."""
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        last: dict[str, Any] = {}
+        for e in loaded.events:
+            if e.type == "answer_recorded" and e.payload.get("item_id") in _ZERO_TO_TEN:
+                p = e.payload
+                last[str(p["item_id"])] = p.get("verbal") if p.get("value") == "unknown" else None
+        out: dict[str, str] = {}
+        for item_id, code in last.items():
+            a = answers.get(item_id)
+            value = a.get("value") if isinstance(a, Mapping) else a
+            if isinstance(code, str) and value == "unknown":
+                out[item_id] = code
+        return out
+
     async def _verbal_severity_fact(
         self, db: AsyncSession, loaded: Loaded, answered: str, code: str, text: str, mode: str
     ) -> None:
@@ -1280,10 +1324,11 @@ class BoothService:
     async def _told_injury_kept(
         self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None, earlier_text: str | None
     ) -> bool:
-        """Sim review r29 S1 (``R29_TOLD_INJURY_KEPT``, off until the owner signs it): an "I don't know" to
-        the recent-injury told-check, after a bare "düşmedim" there was not read and the check was asked again
-        (``earlier_text``), keeps the sprain or blow the story told (``_injury_verb_told``) as the answer,
-        unless a reply denies the injury itself with a signed verb ("burkmadım", ``injury_denied``)."""
+        """Sim review r29 S1 (``R29_TOLD_INJURY_KEPT``, signed in revision 29, decision 130): an "I don't
+        know" to the recent-injury told-check, after a bare "düşmedim" there was not read and the check was
+        asked again (``earlier_text``), keeps the sprain or blow the story told (``_injury_verb_told``) as
+        the answer, unless a reply denies the injury itself with a signed verb ("burkmadım",
+        ``injury_denied``)."""
         if not R29_TOLD_INJURY_KEPT or item_id != _INJURY_ITEM:
             return False
         told = to_plain(get(loaded.state, "pending_confirmations")) or []
@@ -4652,7 +4697,7 @@ class BoothService:
             and await self._told_injury_kept(db, loaded, item_id, text, earlier_text)
         )
         if told_kept:
-            # Sim review r29 S1 (behind R29_TOLD_INJURY_KEPT, off until signed): after "düşmedim" was asked
+            # Sim review r29 S1 (R29_TOLD_INJURY_KEPT, signed in revision 29): after "düşmedim" was asked
             # again, the told sprain or blow stays the answer; checked again at the end.
             stored = "yes"
         payload: dict[str, Any] = {
@@ -4669,6 +4714,10 @@ class BoothService:
             if not skipped and stored == "unknown" and item_id in _ZERO_TO_TEN and isinstance(text, str)
             else None
         )
+        if verbal is not None:
+            # Display only (the stored answer stays the signed "Bilmiyorum", triage reads it as that): the
+            # end check and the summary show the told verbal word ("Orta") for it (``verbal_shown``).
+            payload["verbal"] = verbal
         if isinstance(verbatim, str) and verbatim != value:
             payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
         if (
@@ -5838,12 +5887,15 @@ class BoothService:
             and item_id in _ZERO_TO_TEN
             and spec.get("allow_unknown")
         ):
-            if self._verbal_severity(loaded, text) is not None and (
+            if (verbal := self._verbal_severity(loaded, text)) is not None and (
                 shown := render_value(spec, question, "unknown")
             ):
                 # Sim review r29 (N12): "orta" / "hafif" to a 0-10 question, read with the signed words of
                 # the verbal severity: no number is given, so the reply is the signed "Bilmiyorum" (it opens
                 # the verbal question, t_severity_verbal), the words go with it; never asked in a loop.
+                # The receipt shows the told word, the signed option label ("Orta"), not "Bilmiyorum":
+                # display only, the code stays "unknown".
+                shown = self.verbal_label(loaded, verbal, self.language_of(loaded)) or shown
                 out = [
                     {
                         "code": "unknown",
@@ -6598,6 +6650,14 @@ class BoothService:
         rows = [i for sec in base["sections"] for i in sec.get("items") or [] if isinstance(i, dict)]
         if language == "tr":
             self.list_rows_shown(rows)
+        verbal = self.verbal_shown(loaded)
+        for row in rows:
+            code = verbal.get(str(row.get("item_id")))
+            if code is not None and row.get("status") == "unknown":
+                # Sim review r29 (N12): "orta" said to a 0-10 question is stored as the signed
+                # "Bilmiyorum"; the patient reads the word they said, the signed option label of the
+                # verbal severity ("Orta"). Display only: the stored answer and triage are unchanged.
+                row["value_tr"] = self.verbal_label(loaded, code, language) or row.get("value_tr")
         for section in base["sections"]:
             for item in section.get("items") or []:
                 notes = [
@@ -7985,9 +8045,11 @@ _ZERO_TO_TEN = frozenset({"severity", "severity_worst", "pain_score"})
 #: Sim review r28 (N9 remainder): the recent-injury question, whose bare "düşmedim" denies a fall only.
 _INJURY_ITEM = "recent_injury"
 #: Sim review r29 S1: an "I don't know" after a re-asked "düşmedim" keeps the told sprain or blow as the
-#: answer (``BoothService._told_injury_kept``). Off: it records a value the patient did not confirm, which
-#: a YELLOW rule reads (ortopedi ``y_injury_blood_thinner``); docs/review/signoff-r29.md, item S1.
-R29_TOLD_INJURY_KEPT = False
+#: answer (``BoothService._told_injury_kept``). It records a value the patient did not confirm at that
+#: question, which a YELLOW rule reads (ortopedi ``y_injury_blood_thinner``), so it needed the owner: signed
+#: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
+#: only.
+R29_TOLD_INJURY_KEPT = True
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

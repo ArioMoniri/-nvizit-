@@ -181,7 +181,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28)
+        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29)
     )  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
@@ -223,8 +223,9 @@ def test_changed_packs_carry_their_revision_20_version(name: str, version: str) 
 
 @pytest.mark.parametrize(("name", "version"), sorted(COMMENT_ONLY.items()))
 def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
-    # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22).
-    assert _raw(name)["version"] == ("0.1.9" if name == "dahiliye" else version)
+    # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
+    # (decision 130, the S2 staff line; test_signoff_r29).
+    assert _raw(name)["version"] == {"dahiliye": "0.1.10", "endokrinoloji": "0.1.7"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -610,7 +611,8 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
     # The signed marks are the earlier ones: the number was not signed again.
     assert signed["r_reliever_failing_severe"][0]["signoff"]["at"] == "2026-12-16"
     assert signed["y_reliever_failing"][0]["signoff"]["at"] == "2026-12-15"
-    assert _raw("gogus_hastaliklari")["version"] == "0.1.8"
+    # 0.1.9: pack revision 29 (decision 130), the S2 staff line only (test_signoff_r29).
+    assert _raw("gogus_hastaliklari")["version"] in ("0.1.8", "0.1.9")
     failing = {"reliever_failing": "yes"}
     assert _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 84})[0] == "RED"
     level, fired = _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 83})
