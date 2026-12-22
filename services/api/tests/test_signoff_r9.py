@@ -47,7 +47,7 @@ def test_the_staff_texts_are_the_signed_wording() -> None:
 
 def test_a13_note_of_a_fired_yellow_rule(repo) -> None:
     got = _notes(repo, "dahiliye", {}, fired=["y_hyperglycaemia_pattern"], level="YELLOW")
-    assert got == [{"code": "yellow_note", "text_tr": "Kapiller kan şekeri"}]
+    assert got == [{"code": "rule_note", "text_tr": "Kapiller kan şekeri"}]
     assert _notes(repo, "dahiliye", {}, fired=["y_high_fever"], level="YELLOW") == []
 
 

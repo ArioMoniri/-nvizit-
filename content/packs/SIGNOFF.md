@@ -2246,3 +2246,16 @@ Turkish only. The overlay is outside the signed packs and changes no pack hash: 
 option code or order. Record: `signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-19"}` in the
 overlay, and per entry `approved_sha256`, the hash of exactly the words signed; an entry edited later, or whose
 signed pack text changed (`source_sha256`), is not used until it is signed again.
+
+## A told red flag, then denied (owner decision 148, 2026-12-22)
+
+Signed by the clinician (role only) on 2026-12-22 on the clinical owner's instruction (owner decision 148, site
+retest k1/k2b): when the complaint tells a red-flag finding ("kan kustum", "öksürürken kan geliyor") and the
+patient then answers "Hayır" to that red-flag question, the visit stays non-red (clinical severity, owner decision
+145) and staff read both sides in the staff line `"Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır."`, `{bulgu}` being the
+item's signed label: in the staff view, `_onvizit.staff_lines` (its own id `told_denied_<item_id>`) and the doctor's
+note, with an audit entry `_onvizit.told_denied` (`kind: told_denied`, the item id). Every yes/no red flag of every
+department. The template is outside the signed packs and changes no pack hash: no rule, red flag, threshold or
+order. Record: `TOLD_DENIED_SIGNOFF` in `onvizit_protocols.previsit` (`by: "Vivax Teknoloji"`, `role: "clinician"`,
+`at: "2026-12-22"`, `decision: "148"`) with `approved_sha256` `63b119b43e50b0ac659d74405edb6217f55cf8937dedeba4e2e1d87be00a0150`, the hash of exactly the
+words signed; a changed template is refused by its test until it is signed again here.

@@ -300,7 +300,7 @@ async def test_c3_staff_never_see_green_while_no_red_flag_was_asked(
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers, "noroloji")
         body = await staff(client, sid, staff_headers)
-        assert body["triage"]["level"] == "YELLOW" and body["triage"]["red_flags_not_asked"] is True
+        assert body["triage"]["level"] != "YELLOW" and body["triage"]["red_flags_not_asked"] is True
         assert body["handoff"]["level"] == "YELLOW"
         inference.extract_facts = []
         state = await narrative(client, sid, text="iki gundur basim agriyor", done=True)

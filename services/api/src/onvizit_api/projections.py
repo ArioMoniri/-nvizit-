@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
@@ -55,19 +56,36 @@ def progress_of(state: Any) -> tuple[int, int, float]:
 UNKNOWN_RED_FLAG = "triage.unknown_red_flag"
 
 
-async def unknown_red_flag_is_red(db: AsyncSession) -> bool:
-    """Whether the site counts a red flag left unknown as red (``triage.unknown_red_flag = red``)."""
+#: The runtime setting that decides whether a red flag the story told and the patient then denied makes
+#: the visit red (owner, site retest 2026-12-22: non-red, with a staff line). ``non_red`` by default.
+TOLD_THEN_DENIED = "triage.told_then_denied"
+
+
+@dataclass(frozen=True)
+class RedSwitches:
+    """What the site counts as red beside the signed RED rules (runtime settings, both ``non_red`` by
+    default): a red flag left unknown, a told red flag the patient then denied."""
+
+    unknown: bool = False
+    told_then_denied: bool = False
+
+
+async def red_switches(db: AsyncSession) -> RedSwitches:
     from onvizit_api import settings_store
 
-    return (await settings_store.snapshot(db)).values.get(UNKNOWN_RED_FLAG) == "red"
+    values = (await settings_store.snapshot(db)).values
+    return RedSwitches(values.get(UNKNOWN_RED_FLAG) == "red", values.get(TOLD_THEN_DENIED) == "red")
 
 
-def clinical_red(state: Any, unknown_is_red: bool) -> bool:
+def clinical_red(state: Any, switches: RedSwitches) -> bool:
     """The pod's clinical severity is red: a signed RED rule held (``red_marks``), or, where the site
-    counts it, a red flag was left unknown (``unknown_marks``). Latched by the caller."""
+    counts them, a red flag was left unknown (``unknown_marks``) or told and then denied
+    (``told_denied_marks``). Latched by the caller."""
     if to_plain(get(state, "red_marks")):
         return True
-    return unknown_is_red and bool(to_plain(get(state, "unknown_marks")))
+    if switches.unknown and to_plain(get(state, "unknown_marks")):
+        return True
+    return switches.told_then_denied and bool(to_plain(get(state, "told_denied_marks")))
 
 
 def build_row(
@@ -76,7 +94,7 @@ def build_row(
     state: Any,
     previous: SessionProjection | None,
     resume_days: int,
-    unknown_is_red: bool = False,
+    switches: RedSwitches | None = None,
 ) -> dict[str, Any]:
     first = events[0]
     last = events[-1]
@@ -89,7 +107,7 @@ def build_row(
     red = (
         bool(get(state, "red"))
         or (not pod and triage["level"] == "RED")
-        or clinical_red(state, unknown_is_red)
+        or clinical_red(state, switches or RedSwitches())
         or bool(previous and previous.red)
     )
     furthest = screen
@@ -156,8 +174,8 @@ async def project(
     db: AsyncSession, session_id: uuid.UUID, events: list[StoredEvent], state: Any, resume_days: int
 ) -> SessionProjection:
     previous = await get_projection(db, session_id)
-    unknown_is_red = await unknown_red_flag_is_red(db)
-    await upsert(db, build_row(session_id, events, state, previous, resume_days, unknown_is_red))
+    switches = await red_switches(db)
+    await upsert(db, build_row(session_id, events, state, previous, resume_days, switches))
     await db.flush()
     projection = await get_projection(db, session_id)
     assert projection is not None
@@ -173,11 +191,11 @@ async def rebuild_session(
     await db.execute(delete(SessionProjection).where(SessionProjection.session_id == session_id))
     previous: SessionProjection | None = None
     row: dict[str, Any] = {}
-    unknown_is_red = await unknown_red_flag_is_red(db)
+    switches = await red_switches(db)
     for n in range(1, len(events) + 1):
         prefix = events[:n]
         state = engine.replay([e.as_engine_dict() for e in prefix])
-        row = build_row(session_id, prefix, state, previous, resume_days, unknown_is_red)
+        row = build_row(session_id, prefix, state, previous, resume_days, switches)
         previous = SessionProjection(**row)
     if row:
         await upsert(db, row)

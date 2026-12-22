@@ -54,7 +54,7 @@ def test_item_7_the_reliever_line(repo) -> None:
     got = _notes(
         repo, "gogus_hastaliklari", {"reliever_failing": {"value": "yes"}}, ["y_reliever_failing"], "YELLOW"
     )
-    assert got == [{"code": "yellow_note", "text_tr": RELIEVER_NOTE}]
+    assert got == [{"code": "rule_note", "text_tr": RELIEVER_NOTE}]
 
 
 # --------------------------------------------------------------------------- item 1: round-20 P4

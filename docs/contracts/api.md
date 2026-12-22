@@ -267,7 +267,7 @@ shows it in the Turkish staff block of the RED takeover; the same object is `han
 ```
 `prompts` (pack SIGNOFF.md revision 8, round-4 row A14 (a); absent on older servers): static staff prompts.
 `orthostatic`: on a RED whose session department pack is `dahiliye` or `gastroenteroloji`, the signed line
-"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Revision 9 adds `yellow_note` (the `staff_note_tr`
+"Ayağa kalkınca baş dönmesi ya da bayılma: hastaya sorun". Revision 9 adds `rule_note` (the `staff_note_tr`
 of a fired YELLOW rule, e.g. "Kapiller kan şekeri"), `glucose` ("Ev şeker ölçümü: {value} mg/dL — hastaya
 sorun" when `known_glucose` is below 70 or 300 and above), `pack_years` ("Paket-yıl (hastanın
 yanıtlarından): {value}") and, on a RED, `bleeding_risk` ("Kanama riskini artırabilecek ilaç

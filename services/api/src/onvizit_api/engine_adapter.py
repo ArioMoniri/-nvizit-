@@ -75,7 +75,8 @@ def eligible_ids(state: Any) -> list[str]:
 def triage_of(state: Any) -> dict[str, Any]:
     t = to_plain(get(state, "triage")) or {}
     return {
-        "level": t.get("level", "GREEN"),
+        # None when the engine gave none (the pod's flow 2 has no level: owner decision 145).
+        "level": t.get("level"),
         "rules_fired": list(t.get("rules_fired") or []),
         "yellow_review": t.get("yellow_review", False),
     }

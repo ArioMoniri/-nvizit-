@@ -166,10 +166,15 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                         "required": ["kind", "at"],
                         "additionalProperties": False,
                         "properties": {
-                            "kind": {"enum": ["rule", "model_unconfirmed", "unknown_red_flag"]},
+                            "kind": {
+                                "enum": ["rule", "model_unconfirmed", "unknown_red_flag", "told_denied"]
+                            },
                             "rule_id": {"type": "string", "minLength": 1},
                             "item_id": {"type": "string", "minLength": 1},
                             "label_tr": {"type": "string", "minLength": 1},
+                            # Site retest 2026-12-22: the reason in signed words, and the answer given.
+                            "label": {"type": "string", "minLength": 1},
+                            "answer": {"type": "string", "minLength": 1},
                             "at": _TIME,
                         },
                     },
@@ -288,11 +293,30 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "minItems": 1,
             "items": {
                 "type": "object",
-                "required": ["rule_id", "text_tr"],
+                "required": ["item_ids", "text_tr"],
                 "additionalProperties": False,
                 "properties": {
-                    "rule_id": {"type": "string", "minLength": 1},
+                    # A line's own id where it has one (``told_denied_<item_id>``); never a level.
+                    "rule_id": {"type": "string", "pattern": "^told_denied_[a-z0-9_]+$"},
+                    "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
+        # Site retest 2026-12-22 (owner): each red flag the story told and the patient then denied.
+        "told_denied": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["kind", "item_id", "label", "answer", "at"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "told_denied"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "answer": {"type": "string", "minLength": 1},
+                    "at": _TIME,
                 },
             },
         },

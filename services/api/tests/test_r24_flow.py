@@ -165,7 +165,7 @@ async def test_f4_p3_the_red_core_closing_reply_is_in_the_staff_red_text_verbati
         s = await staff(client, sid, staff_headers)
         # No new clinical rule: the staff lines are those of the confirmed answers, as before.
         assert s["handoff"]["prompts"] == [
-            {"code": "yellow_note", "text_tr": "Kurtarıcı inhaler sık ve yanıtsız"}
+            {"code": "rule_note", "text_tr": "Kurtarıcı inhaler sık ve yanıtsız"}
         ]
 
 
