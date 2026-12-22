@@ -140,6 +140,14 @@ class Settings(BaseSettings):
     ai_status_cache_s: float = Field(default=5.0, ge=0.0, le=60.0)
     ai_warm_interval_s: float = Field(default=30.0, ge=0.0, le=600.0)
     ai_typical_eta_s: int = Field(default=510, ge=0, le=3600)
+    # Site P0 2026-12-22 (a long complaint ended in ``no_body``: the booth stops waiting after 30 s): the most
+    # seconds one request waits for the extraction model (ONVIZIT_EXTRACT_REQUEST_DEADLINE_S; 0: the lane's
+    # own timeout). Past it the request goes on with the rules' reading and the turn is read again later.
+    extract_request_deadline_s: float = Field(default=18.0, ge=0.0, le=120.0)
+    # Site P0 2026-12-22 (two kiosks queueing on one model server): the most extraction calls this api
+    # process has on the model server at once (ONVIZIT_EXTRACT_MAX_CONCURRENT; 0: no cap), first come, first
+    # served; the wait counts against the deadline above. One visit never has two calls at once.
+    extract_max_concurrent: int = Field(default=2, ge=0, le=64)
     lane_timeout_ms: int = 8000
     # Site retest 2026-12-22 (finding 5: 36 extraction calls of up to 13.7 s in one visit): the model reads
     # at most this many question-phase replies per visit (ONVIZIT_EXTRACT_MAX_REPLY_READS; 0: none, the
