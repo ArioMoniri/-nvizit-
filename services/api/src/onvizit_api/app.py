@@ -20,6 +20,7 @@ from onvizit_obs import (
     setup_telemetry,
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
+from onvizit_obs.tlspin import PinnedTransport
 
 from onvizit_api import __version__, errors_i18n, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
@@ -212,8 +213,13 @@ def create_app(
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
     endpoint_telemetry = EndpointTelemetry()
+    # An outside endpoint whose certificate has expired is used only with the key the admin pinned
+    # (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
+    pins: dict[str, str] = {}
     http = http_client or httpx.AsyncClient(
-        transport=TelemetryTransport(httpx.AsyncHTTPTransport(), endpoint_telemetry, outbound_names(settings))
+        transport=TelemetryTransport(
+            PinnedTransport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+        )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
     record_database_calls(db_engine, endpoint_telemetry)
@@ -238,7 +244,11 @@ def create_app(
         db_engine=db_engine,
         sessionmaker=sessionmaker,
         lookup=LookupService(
-            sessionmaker, settings, build_lookup(settings, http), packs=partial(_pack_names, registry)
+            sessionmaker,
+            settings,
+            build_lookup(settings, http),
+            packs=partial(_pack_names, registry),
+            pins=pins,
         ),
         engine=engine,
         registry=registry,

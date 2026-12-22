@@ -467,6 +467,18 @@ Keys for any of them go under *Anahtarlar*; *Anahtar başlığı* says which hea
 `deid`). Use only services the hospital assigned to Önvizit; never point Önvizit at a service set aside for
 something else.
 
+### Certificates of the hospital's HTTPS endpoints
+
+The hospital renews its certificates on its own schedule. `onvizitctl health` (`certificate.<endpoint>`) and
+the *Bağlantılar* page (*Uç nokta sertifikaları*) read each https endpoint's certificate (model, speech to
+text, text to speech, appointment service) and warn 21, 7 and 1 days before it expires. An expired
+certificate is refused (fail closed): speech to text then fails and the booth says so and lets the patient
+type. To keep using the service until the hospital renews it, an admin pins the key it still presents:
+copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayarlar* → the endpoint's
+*Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
+every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
+are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
 ## What the bundle holds
 
 | Part | Notes |
