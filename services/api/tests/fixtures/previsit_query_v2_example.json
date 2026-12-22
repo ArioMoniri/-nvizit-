@@ -18,6 +18,7 @@
       "writtenAt": "2026-12-21T12:42:05+03:00",
       "revision": 1,
       "verified": true,
+      "clinicalSeverity": "red",
       "form": {
         "formMapVersion": "muayene-2",
         "frmnewcomplaint": {
@@ -77,12 +78,9 @@
         }
       },
       "summary": {
-        "triage": {
-          "level": "KIRMIZI",
-          "reasons": [
-            "Gebelikte vajinal kanama"
-          ]
-        },
+        "redReasons": [
+          "Gebelikte vajinal kanama"
+        ],
         "storyApprovedAt": "2026-12-21T12:41:50+03:00",
         "completion": "tamamlandı",
         "respondent": "hasta",

@@ -111,6 +111,9 @@ _LEG_SWELLING: tuple[tuple[str, ...], ...] = (
     ("ayakkabi", "sigam"),
 )
 
+#: Site test 2026-12-22, finding 3: coughing blood in the patient's words (folded word starts, one clause).
+_COUGHING_BLOOD: tuple[tuple[str, ...], ...] = (("kan", "balgam"), ("kan", "tukur"), ("oksur", "kan"))
+
 # Extra word stems (folded, matched as word starts) that name an item, keyed by item id (booth packs
 # and the eval catalogues). All stems of one entry must occur.
 ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
@@ -123,6 +126,10 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "cp_cold_sweat": (("terl",), ("terlem",)),
     "chest_pain_exertional": (("merdiven",), ("yuru",), ("efor",), ("yokus",), ("kos",), ("hareket",)),
     "hemoptysis": (("kan", "balgam"), ("kan", "tukur"), ("kanli",)),
+    # Site test 2026-12-22, finding 3: the signed coughing-blood red flag ("Öksürükle kan gelmesi") said as
+    # blood in the sputum ("balgamımda kan var", "kanlı balgam"), spat ("kan tükürüyorum") or with the
+    # cough ("öksürünce kan geliyor"). The model's told "yes" was dropped for naming no term of the label.
+    "coughing_blood": _COUGHING_BLOOD,
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
@@ -336,6 +343,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # name (``narrative_fill.CUE_RED_FLAGS``): its fact stays urgent and is asked directly, as a check.
     "abd_faint": tuple(("kalk", verb) for verb in ("don", "karar", "bayil", "bayila")),
     "leg_swelling": _LEG_SWELLING,
+    # Site test 2026-12-22, finding 3: coughing blood told in the story is a told red flag
+    # (``narrative_fill.CUE_RED_FLAGS``): asked directly and first as a check, never an answer (P2).
+    "coughing_blood": _COUGHING_BLOOD,
 }
 
 #: Red-flag mentions the reply reader (``understand``) takes as the patient affirming the flag, beside

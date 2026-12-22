@@ -193,6 +193,7 @@ def _summary(row: PrevisitRecord) -> dict[str, Any]:
         "department_code": row.department_code,
         "status": row.status,
         "red": bool(row.red),
+        "clinicalSeverity": "red" if row.red else (row.clinical_severity or "non_red"),
         "revision": row.revision,
         "updated_at": iso(row.updated_at),
         "story_approved": row.patient_story_approved_at is not None,

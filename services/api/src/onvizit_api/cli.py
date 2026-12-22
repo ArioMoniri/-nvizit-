@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import sys
 import uuid
@@ -327,7 +328,11 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             }
             if args.time:
                 body["appointment_time"] = args.time
+            if args.sex:
+                body["sex"] = args.sex
             try:
+                if (age := _age_years(args.age, args.birth_date)) is not None:
+                    body["age_years"] = age
                 fields = ap.clean(body)
                 row = await ap.create(db, fields, local_auth.CLI_REALM)
             except SafeError as exc:
@@ -343,6 +348,32 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             ]
     finally:
         await engine.dispose()
+
+
+def _bad_birth_date() -> Exception:
+    from onvizit_obs import SafeError
+
+    return SafeError(
+        "invalid_field", "Geçersiz alan: birth_date.", status_code=422, ids={"field": "birth_date"}
+    )
+
+
+def _age_years(age: int | None, birth_date: str | None) -> int | None:
+    """The test patient's age in whole years: ``--age``, or ``--birth-date`` (YYYY-MM-DD) as of today in
+    Turkey. A child's age makes the visit a child's (a parent answers, the child wording). Raises
+    ``SafeError`` for a birth date that is not a date or lies in the future."""
+    from onvizit_api import previsit_store
+
+    if birth_date is None:
+        return age
+    try:
+        born = dt.date.fromisoformat(birth_date)
+    except ValueError:
+        raise _bad_birth_date() from None
+    today = dt.datetime.now(previsit_store.TZ).date()
+    if born > today:
+        raise _bad_birth_date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
 
 def _pack_names() -> dict[str, str]:
@@ -650,6 +681,10 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--first-name", default="Deneme")
     p.add_argument("--last-name", default="Kabuloğlu")
     p.add_argument("--doctor", default="Test Hekim")
+    p.add_argument("--sex", choices=["F", "M"], help="the patient's sex (default: none, the booth asks)")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument("--age", type=int, help="age in years (a child under 18 runs a child's visit)")
+    when.add_argument("--birth-date", help="YYYY-MM-DD; the age in years is taken as of today")
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")
     p.add_argument("--label", required=True)

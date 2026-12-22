@@ -76,10 +76,6 @@ KIND_TR = {
     "pregnancy": "Gebelik",
     "child_reported": "Çocuğun kendi beyanı",
 }
-#: The must-know kinds that make a record ``SARI`` when no red rule holds.
-YELLOW_KINDS = ("blood_thinner", "allergy", "pregnancy", "child_reported")
-INCOMPLETE_TR = "Görüşme yarım kaldı"
-RED, YELLOW, GREEN = "KIRMIZI", "SARI", "YEŞİL"
 QUESTION_SOURCE_TR = {"side": "görüşme sırasında", "closing": "sonda"}
 UNANSWERED_TR = {
     "skipped": "atlandı",
@@ -432,8 +428,6 @@ class QueryService:
         for hit in sorted(hits, key=lambda h: self._identity(h)["time"]):
             row, who = hit.row, self._identity(hit)
             content = _map(row.content_json)
-            important = _list(_map(content.get(EXTRAS)).get("important"))
-            yellow = [e for e in important if _map(e).get("kind") in YELLOW_KINDS]
             items.append(
                 {
                     "appointment_id": who["appointment_id"],
@@ -444,12 +438,8 @@ class QueryService:
                     "appointment_time": who["time"],
                     "branch_code": who["branch_code"],
                     "verified": hit.verified,
-                    "triage": {
-                        "level": "red" if row.red else "yellow" if yellow else "none",
-                        "red": row.red,
-                        "red_at": _iso(row.red_at),
-                        "yellow": yellow,
-                    },
+                    "clinical_severity": row.clinical_severity,
+                    "red_at": _iso(row.red_at),
                     "revision": row.revision,
                     "written_at": _iso(row.written_at),
                     "story_approved_at": _iso(row.patient_story_approved_at),
@@ -486,6 +476,7 @@ class QueryService:
             "writtenAt": _iso(row.written_at),
             "revision": row.revision,
             "verified": hit.verified,
+            "clinicalSeverity": row.clinical_severity,
             "form": form,
             "summary": self._summary(row, extras, version),
             "icd": _icd(extras, content),
@@ -495,7 +486,7 @@ class QueryService:
     def _summary(self, row: PrevisitRow, extras: Mapping[str, Any], version: str) -> dict[str, Any]:
         important = [_map(e) for e in _list(extras.get("important"))]
         return {
-            "triage": _triage(row, extras, important),
+            "redReasons": _red_reasons(row, extras),
             "storyApprovedAt": _iso(row.patient_story_approved_at),
             "completion": COMPLETION_TR.get(row.completion or "complete", "tamamlandı"),
             "respondent": RESPONDENT_TR.get(str(_map(extras.get("respondent")).get("kind")), "hasta"),
@@ -556,21 +547,14 @@ class QueryService:
         return [labels.get(str(i), str(i)) for i in ids]
 
 
-def _triage(row: PrevisitRow, extras: Mapping[str, Any], important: list[dict[str, Any]]) -> dict[str, Any]:
-    """KIRMIZI: a signed red rule held (the rules' Turkish labels); SARI: a must-know item (a blood
-    thinner, an allergy, a pregnancy, a child's own answer) or a visit that stopped before its end;
-    YEŞİL otherwise. A display priority of what the row holds, not a clinical triage."""
-    if row.red:
-        sources = [_map(s) for s in _list(_map(extras.get("red")).get("sources"))]
-        reasons = list(dict.fromkeys(str(s["label_tr"]) for s in sources if s.get("label_tr")))
-        return {"level": RED, "reasons": reasons or [KIND_TR["red_flag"]]}
-    kinds = {
-        _kind(e) for e in important if not _nothing(str(e.get("item_id") or ""), str(e.get("value_tr") or ""))
-    }
-    reasons = [KIND_TR[k] for k in YELLOW_KINDS if k in kinds]
-    if row.completion == "incomplete":
-        reasons.append(INCOMPLETE_TR)
-    return {"level": YELLOW if reasons else GREEN, "reasons": reasons}
+def _red_reasons(row: PrevisitRow, extras: Mapping[str, Any]) -> list[str]:
+    """Why the visit is red: the labels of the red sources (the signed rules' answers); empty when
+    the clinical severity is ``non_red``. Severity has two values only (owner decision 145)."""
+    if row.clinical_severity != "red":
+        return []
+    sources = [_map(source) for source in _list(_map(extras.get("red")).get("sources"))]
+    reasons = list(dict.fromkeys(str(s["label_tr"]) for s in sources if s.get("label_tr")))
+    return reasons or [KIND_TR["red_flag"]]
 
 
 #: The history topics a map writes as values of their own (``_onvizit.history``, form map muayene-2):

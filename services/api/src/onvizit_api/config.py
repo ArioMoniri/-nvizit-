@@ -20,6 +20,9 @@ DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
 #: Owner decision 69: on the pod research recordings are kept for 10 years. The same number is the default
 #: of the runtime setting ``research.retention_days``; a test keeps the two equal.
 ONPREM_RESEARCH_RETENTION_DAYS = 3650
+#: Site test 2026-12-22: the on-site note lane answers in ~15 s at p95 and 3 of 9 visits fell back to the
+#: template at 12 s. The on-prem wait for the note and story texts; the cloud default stays 12 s.
+ONPREM_PREVISIT_TEXT_DEADLINE_S = 20.0
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -284,7 +287,8 @@ class Settings(BaseSettings):
     forms_dir: str = ""
     # How long the end of an interview waits for the model-written doctor note and patient story
     # (ONVIZIT_PREVISIT_TEXT_DEADLINE_S) before both are the signed template texts. The patient is
-    # never kept waiting longer than this for their story.
+    # never kept waiting longer than this for their story. The on-prem profile uses
+    # ONPREM_PREVISIT_TEXT_DEADLINE_S when it is not given (the site's note lane answers in ~15 s at p95).
     previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
@@ -389,6 +393,8 @@ class Settings(BaseSettings):
             self.storage_backend = "filesystem"
         if "research_retention_days" not in given:
             self.research_retention_days = ONPREM_RESEARCH_RETENTION_DAYS
+        if "previsit_text_deadline_s" not in given:
+            self.previsit_text_deadline_s = ONPREM_PREVISIT_TEXT_DEADLINE_S
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"

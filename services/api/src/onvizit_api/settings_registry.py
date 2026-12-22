@@ -1416,6 +1416,18 @@ _SPECS = (
             "default": [],
         },
     ),
+    # Owner (site retest 2026-12-22): severity is red or non-red ("clinical severity"). Whether a red
+    # flag left unknown ("Bilmiyorum") makes the visit red: one switch; the signed staff line is written
+    # either way.
+    _spec(
+        "triage.unknown_red_flag",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
+    ),
     _spec(
         "child.mode_enabled",
         "boolean",

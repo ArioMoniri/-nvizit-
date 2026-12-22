@@ -547,6 +547,16 @@ names, list them in the bootstrap file and restart:
 allowed_hosts = ["<speech service name>", "<appointment service name>"]   # exact names; empty: any private name
 ```
 
+The end of a visit waits up to 20 seconds for the model's doctor note and story, then writes the signed
+template texts instead (the patient is never kept waiting longer). A slower model needs more: set it in the
+bootstrap file (`[api]`, 0.1 to 120 seconds; the variable `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` is the same
+setting) and restart the API:
+
+```toml
+[api]
+previsit_text_deadline_s = 25
+```
+
 1. **Model** (*Ayarlar → Model*): the OpenAI-style endpoint chosen for Önvizit, `http://127.0.0.1:<port>`, its
    API style and model name; its key, if any, under *Anahtarlar*.
 2. **Speech to text** (*Ayarlar → Konuşmadan metne*): adapter `http`, address
@@ -715,13 +725,17 @@ While the panel cannot be signed into (see *Clock behind and no NTP yet*), both 
 ```sh
 # acceptance test patients (owner decision 99): the booth answers them itself, never the appointment service
 onvizitctl acceptance-patient add --label kabul-1 --department kardiyoloji --time 10:30 --tc-file - < /root/tc-1.txt
+# a child's visit (a parent answers, the child's wording): give the age or the birth date, and the sex
+onvizitctl acceptance-patient add --label kabul-cocuk --department pediatri --age 6 --sex F --tc-file - < /root/tc-2.txt
 onvizitctl acceptance-patient list          # T.C. masked: the last two digits only
 onvizitctl acceptance-patient remove --label kabul-1
 ```
 
 The T.C. number comes from a file (`-` reads standard input; the root shell opens the file, so it may stay
 root's own), never as an argument, and must pass the checksum, on a test pod too. `--department` is a question
-pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`.
+pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`,
+`--sex F|M` and `--age N` or `--birth-date YYYY-MM-DD` (without them the booth asks the age and sex, as for an
+adult; a paediatric test visit needs the child's age).
 
 The appointment service sends its own department code and name. They are matched to a question pack whatever the
 capitals or Turkish letters ("KARDİYOLOJİ" = "kardiyoloji"), without "Polikliniği", "Kliniği", "Bölümü" and the

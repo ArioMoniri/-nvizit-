@@ -233,6 +233,8 @@ class PrevisitRow:
     branch_code: str | None = None
     link_cancelled_at: datetime | None = None
     is_test: bool = False
+    #: Migration 0027 (owner decision 145): ``red`` or ``non_red``, latched with ``red``.
+    clinical_severity: str = "non_red"
 
 
 @dataclass(frozen=True)
@@ -331,6 +333,7 @@ def _as_row(row: PrevisitRecord) -> PrevisitRow:
         branch_code=row.branch_code,
         link_cancelled_at=row.link_cancelled_at,
         is_test=row.is_test,
+        clinical_severity=row.clinical_severity,
     )
 
 
@@ -666,7 +669,7 @@ async def rows_of_patient(
     db: AsyncSession, patient_number: str, around: date, days: int
 ) -> list[PrevisitRow]:
     """The query API's candidates (contract section 17): the rows of one patient number whose visit date
-    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0027
+    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0028
     has the number in its identifiers only, and is found there."""
     legacy = PrevisitRecord.patient_number.is_(None) & (
         PrevisitRecord.identifiers["patient"]["patient_id"].astext == patient_number

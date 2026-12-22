@@ -41,9 +41,8 @@ that branch). A row written today with `muayene-1` does not have them.
   yok.") as kind `medicine` ("İlaç"), most likely because the item sits in the `medications` section of
   `common.yaml`. In the answer it shows as `{"type": "İlaç", "label": "Başka alerjiler", "value": "Ek bilgim
   yok."}`. Proposed: `allergy_more` counts as an allergy, and a "nothing more" reply is not a chip.
-- **F-b** `summary.triage` is a display priority (`KIRMIZI` a signed red rule held; `SARI` a blood thinner, an
-  allergy, a pregnancy, a child's own answer, or a visit stopped before its end; `YEŞİL` otherwise). The owner
-  decides whether an allergy alone should make a record `SARI`.
+- **F-b** Settled by owner decision 145: the answer carries `clinicalSeverity` (`red` / `non_red`, the column
+  `clinical_severity`) and `summary.redReasons`; there is no triage level, no yellow and no green.
 - **F-c** The answer keeps `important` entries whose value is only "Evet" next to the entry with the details
   ("Alerji: Evet" and "Alerjiler: penisilin …"). Proposed: leave out a yes-only chip when a chip of the same
   kind with the details follows it.

@@ -278,6 +278,10 @@ export const SETTING_TEXT_TR = {
   "setting.followup.blocked_items": "Ek soru sorulmayacak sorular",
   "setting.followup.blocked_items.help": "Bu sorulardan sonra model kendi ek sorusunu üretmez. Her satır bölüm/soru kimliği biçimindedir; Sorular sayfasındaki anahtar bu listeyi değiştirir.",
 
+  "setting.triage.unknown_red_flag": "Bilinmeyen alarm bulgusunun klinik önemi",
+  "setting.triage.unknown_red_flag=non_red": "Kırmızı değil",
+  "setting.triage.unknown_red_flag=red": "Kırmızı",
+  "setting.triage.unknown_red_flag.help": "\"Bilmiyorum\" yanıtlanan bir alarm bulgusu görüşmeyi kırmızı yapar mı? Varsayılan: kırmızı değil. \"Yanıtlanmadı\" satırı her durumda yazılır.",
   "setting.child.mode_enabled": "Çocuk modu",
   "setting.child.mode_enabled.help": "Açıkken çocuk bölümlerindeki görüşme, soruları kimin yanıtlayacağını sorarak başlar (ebeveyn ya da çocuk). Kurallar ve soru sırası değişmez, yalnızca ifade değişir.",
   "setting.child.min_age": "Çocuğun kendisi yanıtlayabileceği en küçük yaş",
@@ -658,6 +662,10 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.followup.blocked_items": "Questions without a model follow-up",
   "setting.followup.blocked_items.help": "After these questions the model phrases no follow-up of its own. One department/question id per line; the switch on the Questions page edits this list.",
 
+  "setting.triage.unknown_red_flag": "Clinical severity of an unknown red flag",
+  "setting.triage.unknown_red_flag=non_red": "Not red",
+  "setting.triage.unknown_red_flag=red": "Red",
+  "setting.triage.unknown_red_flag.help": "Does a red flag answered \"I don't know\" make the visit red? Default: not red. The \"Yanıtlanmadı\" line is written either way.",
   "setting.child.mode_enabled": "Child mode",
   "setting.child.mode_enabled.help": "When on, a visit in a children's department starts by asking who answers (a parent or the child). Rules and question order stay the same; only the wording changes.",
   "setting.child.min_age": "Youngest age a child answers",

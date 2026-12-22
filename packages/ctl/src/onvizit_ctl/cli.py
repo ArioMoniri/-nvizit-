@@ -49,7 +49,8 @@
                                          [--pack-column P]
                                          the appointment service's department list (CSV): a route per
                                          department in use, its pack, its numeric id and its form
-    onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
+    onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM]
+        [--sex F|M] [--age N | --birth-date YYYY-MM-DD] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
                                          number (- reads it from standard input)
     onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
@@ -645,9 +646,11 @@ def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
         raise ConfigError("acceptance-patient add needs --tc-file and --department")
     number = _read_tc_file(args.tc_file)
     argv += ["--department", args.department]
-    for option in ("time", "first_name", "last_name", "doctor", "department_name"):
+    for option in ("time", "first_name", "last_name", "doctor", "department_name", "sex", "birth_date"):
         if getattr(args, option):
             argv += [f"--{option.replace('_', '-')}", getattr(args, option)]
+    if args.age is not None:
+        argv += ["--age", str(args.age)]
     env = _process_env(cfg, "api", config.read_secrets(cfg))
     done = subprocess.run(argv, env=env, input=number + "\n", text=True, check=False)  # noqa: S603
     return done.returncode
@@ -1089,6 +1092,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--first-name", help="add: default Deneme")
     p.add_argument("--last-name", help="add: default Kabuloğlu (not a word a note uses, such as Hasta)")
     p.add_argument("--doctor", help="add: default Test Hekim")
+    p.add_argument("--sex", choices=["F", "M"], help="add: the patient's sex (default: none, the booth asks)")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument(
+        "--age", type=int, help="add: age in years (under 18: a child's visit, a parent answers)"
+    )
+    when.add_argument("--birth-date", help="add: YYYY-MM-DD; the age in years as of today")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
     p.add_argument("action", choices=["set", "list", "discovered", "remove", "import"])
     p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")

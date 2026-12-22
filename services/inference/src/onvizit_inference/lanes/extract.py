@@ -38,7 +38,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from onvizit_protocols.answer_support import supports
+from onvizit_protocols import item_vocab as _vocab
+from onvizit_protocols.answer_support import Support, supports
 from onvizit_protocols.narrative_fill import (
     is_medicine_item,
     medicine_clauses,
@@ -68,7 +69,7 @@ from onvizit_inference.lanes.guards import (
     weight_change,
     yes_cue_missing,
 )
-from onvizit_inference.lanes.polarity import has_negation, polarity_drop_reason
+from onvizit_inference.lanes.polarity import has_negation, has_uncertainty, polarity_drop_reason
 from onvizit_inference.model import LlmError, parse_json_object
 from onvizit_inference.pii import ScrubResult, scrub, tr_lower
 from onvizit_inference.prompts import Prompt, load_prompt
@@ -395,6 +396,20 @@ def merge_chunks(outputs: Sequence[tuple[list[CatalogueItem], dict[str, Any] | N
     return Merged({"facts": facts, "yellow_review_candidates": review}, dropped, schema_valid)
 
 
+def _red_flag_named(item: CatalogueItem, value: Any, quote: str, language: str) -> bool:
+    """A told "yes" on a yes/no red flag whose quote says the red flag itself in the reader's own cue words
+    (``item_vocab.RED_FLAG_CUES`` and the story cue stems, every stem a word start: "balgamımda kan var"),
+    neither denied nor doubted ("balgamımda kan yok" is no "yes"). Never a word that only names the
+    complaint a red flag belongs to ("başım ağrıyor" says no sudden headache)."""
+    if not (item.red_flag and item.kind == "yes_no" and value == "yes"):
+        return False
+    if has_negation(quote, language) or has_uncertainty(quote, language):
+        return False
+    words = tokens(quote)
+    entries = (*_vocab.RED_FLAG_CUES.get(item.item_id, ()), *_vocab.cue_stems(item.item_id))
+    return any(all(any(w.startswith(stem) for w in words) for stem in entry) for entry in entries)
+
+
 def validate_output(
     parsed: dict[str, Any] | None,
     catalogue: list[CatalogueItem],
@@ -439,6 +454,11 @@ def validate_output(
             drop("value_invalid")
             continue
         support = supports(item.terms(), norm[0], str(raw.get("quote")), scrubbed.text)
+        if support is None and _red_flag_named(item, norm[0], quote, language):
+            # Site test 2026-12-22, finding 3: a red flag the whole one-clause story names in the reader's
+            # words ("Kanlı balgam çıkarıyorum." for "Öksürükle kan gelmesi") is kept as a told "yes"
+            # to check with the patient, never dropped: the booth asks it first (P6/P9), never answers it.
+            support = Support(confirm_explicitly=True)
         if support is None:
             drop("value_unsupported")
             continue

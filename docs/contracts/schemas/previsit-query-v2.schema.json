@@ -117,6 +117,13 @@
         "verified": {
           "type": "boolean"
         },
+        "clinicalSeverity": {
+          "description": "owner decision 145: red or non_red only, the column clinical_severity",
+          "enum": [
+            "red",
+            "non_red"
+          ]
+        },
         "form": {
           "type": "object",
           "properties": {
@@ -161,28 +168,12 @@
         "summary": {
           "type": "object",
           "properties": {
-            "triage": {
-              "type": "object",
-              "properties": {
-                "level": {
-                  "enum": [
-                    "KIRMIZI",
-                    "SARI",
-                    "YEŞİL"
-                  ]
-                },
-                "reasons": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "level",
-                "reasons"
-              ],
-              "additionalProperties": false
+            "redReasons": {
+              "description": "why the visit is red (the red sources' labels); empty when non_red",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "storyApprovedAt": {
               "type": "string",
@@ -346,7 +337,7 @@
             }
           },
           "required": [
-            "triage",
+            "redReasons",
             "storyApprovedAt",
             "completion",
             "respondent",
@@ -457,6 +448,7 @@
         "writtenAt",
         "revision",
         "verified",
+        "clinicalSeverity",
         "form",
         "summary",
         "icd",

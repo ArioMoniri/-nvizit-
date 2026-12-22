@@ -214,6 +214,8 @@ def test_the_row_has_plain_readable_columns(raw_dsn):
         "patient_story_approved_at": "timestamptz",
         "red": "bool",
         "red_at": "timestamptz",
+        # Migration 0027 (owner, site retest 2026-12-22): red / non_red.
+        "clinical_severity": "text",
         "research_refs": "jsonb",
         # Migration 0017 (owner decision 99): an acceptance test patient's row.
         "is_test": "bool",
@@ -224,7 +226,7 @@ def test_the_row_has_plain_readable_columns(raw_dsn):
         # Migration 0022 (RB-63): complete / incomplete, and where a stopped pre-visit ended.
         "completion": "text",
         "stopped_at": "jsonb",
-        # Migration 0027 (the query API): the appointment's identity, and a cancelled appointment.
+        # Migration 0028 (the query API): the appointment's identity, and a cancelled appointment.
         "patient_number": "text",
         "doctor_code": "text",
         "branch_code": "text",
@@ -317,6 +319,42 @@ def test_red_is_latched_and_red_at_is_kept(raw_dsn):
         )
         row = await conn.fetchrow("SELECT red, red_at, status FROM previsit_record WHERE id = $1", row_id)
         assert (row["red"], row["red_at"], row["status"]) == (True, first, "in_progress")
+
+    _run(raw_dsn, work)
+
+
+def test_clinical_severity_has_two_values_follows_red_and_is_latched(raw_dsn):
+    """Migration 0027: ``non_red`` by default, ``red`` with ``red``, never back to ``non_red``; nothing but
+    the two values (no green, no yellow)."""
+    case = _case()
+
+    async def work(conn: asyncpg.Connection) -> None:
+        row_id = await _empty_row(conn, case)
+        sev = "SELECT clinical_severity FROM previsit_record WHERE id = $1"
+        assert await conn.fetchval(sev, row_id) == "non_red"
+        for level in ("YELLOW", "GREEN", "yellow", ""):
+            with pytest.raises(asyncpg.PostgresError):
+                await conn.execute(
+                    "UPDATE previsit_record SET clinical_severity = $2 WHERE id = $1", row_id, level
+                )
+        first = dt.datetime(2026, 12, 19, 9, 0, tzinfo=dt.UTC)
+        await conn.execute("UPDATE previsit_record SET red = true, red_at = $2 WHERE id = $1", row_id, first)
+        assert await conn.fetchval(sev, row_id) == "red"
+        with pytest.raises(asyncpg.PostgresError, match="clinical_severity is latched"):
+            await conn.execute(
+                "UPDATE previsit_record SET clinical_severity = 'non_red' WHERE id = $1", row_id
+            )
+        other = await _empty_row(conn, _case(seed=18))
+        await conn.execute("UPDATE previsit_record SET clinical_severity = 'red' WHERE id = $1", other)
+        with pytest.raises(asyncpg.PostgresError, match="clinical_severity is latched"):
+            await conn.execute(
+                "UPDATE previsit_record SET clinical_severity = 'non_red' WHERE id = $1", other
+            )
+        projection = await conn.fetchval(
+            "SELECT data_type FROM information_schema.columns"
+            " WHERE table_name = 'session_projection' AND column_name = 'clinical_severity'"
+        )
+        assert projection == "text"
 
     _run(raw_dsn, work)
 

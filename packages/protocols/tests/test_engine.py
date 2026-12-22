@@ -367,8 +367,13 @@ def test_summary_projection_and_approval_flow(engine: SessionEngine) -> None:
     assert "document_hash" not in summary
     assert all("clip_url" not in sec for sec in summary["sections"])
     items = {i["item_id"]: i for sec in summary["sections"] for i in sec["items"]}
-    assert items["cp_radiation"]["status"] == "not_asked"
-    assert items["cp_radiation"]["value_tr"] == "Sorulmadı"
+    # Site retest v4: the planner's chest-pain item is not open once chest pain is answered "no" (its
+    # module is shut), so it is neither asked nor listed as "not asked".
+    if s.answers.get("chest_pain_present", {}).get("value") == "no":
+        assert "cp_radiation" not in items
+    else:
+        assert items["cp_radiation"]["status"] == "not_asked"
+        assert items["cp_radiation"]["value_tr"] == "Sorulmadı"
     assert items["exercise_tolerance"]["status"] == "not_asked"
     assert items["severe_bleeding"] == {
         "item_id": "severe_bleeding",

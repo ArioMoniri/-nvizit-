@@ -806,6 +806,13 @@
       },
       "default": []
     },
+    "triage.unknown_red_flag": {
+      "enum": [
+        "non_red",
+        "red"
+      ],
+      "default": "non_red"
+    },
     "child.mode_enabled": {
       "type": "boolean",
       "default": false

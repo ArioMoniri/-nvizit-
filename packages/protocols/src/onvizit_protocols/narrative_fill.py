@@ -1314,7 +1314,10 @@ CUE_ITEMS = (
 #: first (P6, P9); the question shows the told fact as a check (sim review r3 M6).
 #: Sim review r21 C3: a cold sweat beside a told chest pain and a told chest pain of 20 minutes or more
 #: (``_r21_story_cues``), only ever a told "yes".
-CUE_RED_FLAGS = frozenset({"sudden_one_side_weakness", "abd_faint", "cp_cold_sweat", "cp_rest_20min"})
+#: Site test 2026-12-22, finding 3: coughing blood told in the story ("balgamımda kan var").
+CUE_RED_FLAGS = frozenset(
+    {"sudden_one_side_weakness", "abd_faint", "cp_cold_sweat", "cp_rest_20min", "coughing_blood"}
+)
 #: Condition items an objection's "var" ("ne alakası var kolesterolle") never tells (r16 M4, r17 M5).
 _IDIOM_ITEMS = frozenset({"hypertension", "high_cholesterol"})
 #: Verbs whose negative form is the symptom itself ("tutamadı": could not hold), never a denial.

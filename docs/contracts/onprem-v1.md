@@ -67,12 +67,13 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
 | `0023_department_aliases` | `department_route_aliases`, `department_route_misses`: the admin's department aliases and the unmapped codes seen | department routing |
 | `0024_department_discovery` | `department_discovered` and `department_route_aliases.source`: the departments seen in the service's answers and where an alias came from | department discovery |
-| `0027_previsit_query` (after `0025_question_admin` and `0026_department_services`) | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
+| `0027_clinical_severity` | `previsit_record.clinical_severity` and `session_projection.clinical_severity` (`red` / `non_red`, default `non_red`, latched with `red`; existing red rows take `red`) | owner, site retest 2026-12-22 |
+| `0028_previsit_query` | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
 (NULL on a row or revision written before `0022`; no existing row or revision is updated), and the nullable
-columns of `0027` (NULL on a row written before it; the query finds such a row by `identifiers`). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+columns of `0028` (NULL on a row written before it; the query finds such a row by `identifiers`). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -172,6 +173,8 @@ CREATE TABLE previsit_record (
   patient_story_approved_at timestamptz,
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
+  clinical_severity         text        NOT NULL DEFAULT 'non_red'
+                            CHECK (clinical_severity IN ('red', 'non_red')),
   research_refs             jsonb,
   is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
@@ -218,13 +221,14 @@ CREATE INDEX previsit_by_patient_day ON previsit_record (patient_number, visit_d
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
+| `clinical_severity` | booth (a trigger keeps it with `red`) | The visit's clinical severity, two values only (owner, site retest 2026-12-22): `red` when `red` is true, `non_red` otherwise; green and yellow are no levels. Latched like `red`. A red flag left unknown is `non_red` unless the runtime setting `triage.unknown_red_flag` is `red` (then it makes the row red, with an `unknown_red_flag` source). Migration `0027`. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
 | `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
-| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0027`); NULL when it sent none. Copies of values in `identifiers`. |
+| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0028`); NULL when it sent none. Copies of values in `identifiers`. |
 | `link_cancelled_at` | the query API | When a query found the appointment no longer in the service's answer (section 17): the row is not answered again; cleared when the service lists it again. |
 | `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 
@@ -314,12 +318,19 @@ column. The owner grants these roles to the login the service uses.
 
 ### 3.5 SQL for the owner's service
 
+The hospital's systems read a pre-visit either with the query API (section 17, `GET /api/v1/previsit`, the
+approved record of one patient, doctor and day, with `clinicalSeverity`) or with SQL on this table (the column
+`clinical_severity`). Both carry the same two values, `red` and `non_red`; neither has a yellow or a green level.
+The API also follows a moved or cancelled appointment and answers only approved stories; with SQL that is the
+reader's own filter (`patient_story_approved_at IS NOT NULL AND link_cancelled_at IS NULL`).
+
 Read today's rows for one department:
 
 <!-- sql: reader -->
 ```sql
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
-       content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
+       content_json, html, previous_context, red, red_at, clinical_severity, revision, written_on, written_at,
+       research_refs
 FROM previsit_record
 WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
@@ -1354,6 +1365,7 @@ and the database connection are needed before the table can be read.
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `triage.unknown_red_flag` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
@@ -1606,6 +1618,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.voice.quality": "studio",
   "media.video.quality": "original",
   "followup.blocked_items": [],
+  "triage.unknown_red_flag": "non_red",
   "child.mode_enabled": false,
   "child.min_age": 6,
   "child.playful_max_age": 12,
@@ -1854,7 +1867,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, or `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
+| `clinicalSeverity` | `red` or `non_red`, as the column `clinical_severity`: `red` exactly when `red.value` is true. A content where they differ is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
@@ -1862,7 +1876,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
-| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
+| `staff_lines` | Present only when a red flag was left unknown: the signed staff line of each YELLOW rule with the `{yanitlar}` slot that the answers satisfy (clinical sign-off revision 29 S2, decision 130: `y_red_flag_unknown`, `y_child_red_flag_unknown`, ...), with `rule_id` and `text_tr`, e.g. "Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)". Staff only, Turkish; read from the signed rules alone, whatever the booth's flags. It is not a level and never makes the row red. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
@@ -2092,7 +2107,7 @@ revision (section 3.2).
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
-  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
+  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (20 s on the pod) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the
   write.
 - `_onvizit.red.sources` lists every signed rule that held at some point in the session, from the event it first
@@ -2385,6 +2400,7 @@ rows still reach the doctor's side only through the owner's own SQL.
       "department_code": "dahiliye",
       "status": "filled",
       "red": true,
+      "clinicalSeverity": "red",
       "revision": 3,
       "updated_at": "2026-12-21T06:58:31Z",
       "story_approved": true,
@@ -3072,14 +3088,16 @@ The hospital's form blocks come exactly as the row holds them, under `form`, key
 identity block is on top: `appointmentNo` (PAS no, or the synthesised `OV1-` id: `appointmentNoSource` says
 `PAS` or `Önvizit`), `patientNo` (Cerebral), `doctorCode`, `date` (`DD.MM.YYYY`), `time` (`HH:MM`),
 `branchCode` (şube kodu, empty when the service sends none), `department` (the question pack's code and the
-department name as the service sent it), `writtenAt`, `revision` and `verified`. `html` is the doctor's hover
+department name as the service sent it), `writtenAt`, `revision`, `verified` and `clinicalSeverity`: `red` or
+`non_red`, the column `clinical_severity` (owner decision 145: two values only, no triage level, no yellow or
+green anywhere in the answer). `html` is the doctor's hover
 card (section 10.4).
 
 `summary` is for the doctor, English keys and Turkish values:
 
 | Key | Content |
 | --- | --- |
-| `triage` | `level` `KIRMIZI` when a signed red rule held (`reasons`: the rules' labels); `SARI` when the row holds a must-know item, a blood thinner, an allergy, a pregnancy or a child's own answer, or the visit stopped before its end; `YEŞİL` otherwise. A display priority of what the row holds, not a clinical triage. |
+| `redReasons` | Why the visit is red: the labels of the red sources (the signed rules' answers); empty when `clinicalSeverity` is `non_red`. |
 | `storyApprovedAt` | When the patient approved the story. |
 | `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
 | `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
@@ -3119,6 +3137,7 @@ replies, the language and the `_onvizit` block itself. The whole committed examp
       "writtenAt": "2026-12-21T12:42:05+03:00",
       "revision": 1,
       "verified": true,
+      "clinicalSeverity": "red",
       "form": {
         "formMapVersion": "muayene-2",
         "frmnewcomplaint": {
@@ -3157,12 +3176,9 @@ replies, the language and the `_onvizit` block itself. The whole committed examp
         }
       },
       "summary": {
-        "triage": {
-          "level": "KIRMIZI",
-          "reasons": [
-            "Gebelikte vajinal kanama"
-          ]
-        },
+        "redReasons": [
+          "Gebelikte vajinal kanama"
+        ],
         "storyApprovedAt": "2026-12-21T12:41:50+03:00",
         "completion": "tamamlandı",
         "respondent": "hasta",
@@ -3261,5 +3277,5 @@ No record:
 
 `?schema=1` answers the first shape, `onvizit.previsit-query/1`: `{schema, status, verified, items: [{appointment_id,
 appointment_id_source (service | synthesized), patient_number, doctor_code, appointment_date (YYYY-MM-DD),
-appointment_time, branch_code, verified, triage {level red | yellow | none, red, red_at, yellow}, revision,
+appointment_time, branch_code, verified, clinical_severity (red | non_red), red_at, revision,
 written_at, story_approved_at, content_json, html}]}`, the row's `content_json` as it is stored.

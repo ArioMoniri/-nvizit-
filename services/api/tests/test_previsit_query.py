@@ -374,6 +374,8 @@ async def test_several_appointments_of_the_day_are_answered_one_by_one(pod, site
         ("PAS-2", "PAS", "14:00"),
     ]
     assert {r["doctorCode"] for r in body["records"]} == {"123"}
+    assert {r["clinicalSeverity"] for r in body["records"]} == {"non_red"}
+    assert all(r["summary"]["redReasons"] == [] for r in body["records"])
 
 
 async def test_only_the_latest_form_of_an_appointment_is_answered(pod, site) -> None:
@@ -501,7 +503,8 @@ async def test_the_first_shape_stays_available(pod, site) -> None:
     body = (await query(pod, day, schema="1")).json()
     (one,) = body["items"]
     assert one["appointment_id"] == "PAS-60" and one["appointment_id_source"] == "service"
-    assert one["triage"]["level"] == "red" and one["content_json"]["_onvizit"]["red"]["value"] is True
+    assert one["clinical_severity"] == "red" and "triage" not in one
+    assert one["content_json"]["_onvizit"]["red"]["value"] is True
     assert one["html"] == "<html></html>" and one["patient_number"] == "TEST-0001"
 
 
@@ -610,7 +613,9 @@ async def test_an_obstetric_visit_from_the_booth_is_answered_in_the_second_shape
         assert internal not in text, internal
     summary = record["summary"]
     assert summary["storyApprovedAt"] is not None and summary["respondent"] == "hasta"
-    assert summary["triage"]["level"] in ("KIRMIZI", "SARI", "YEŞİL")
+    assert record["clinicalSeverity"] == row["clinical_severity"] and "triage" not in summary
+    assert (summary["redReasons"] != []) == (row["clinical_severity"] == "red")
+    assert not {"SARI", "YEŞİL", "yellow", "green"} & set(json.dumps(record, ensure_ascii=False).split('"'))
     assert all(set(e) == {"type", "label", "value"} for e in summary["important"])
     out = os.environ.get("ONVIZIT_QUERY_EXAMPLE_OUT")
     if out:  # the example the owner asked for: the actual answer of this run
