@@ -601,8 +601,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--department", required=True, help="the question pack's code")
     p.add_argument("--department-name", default="", help="default: the pack's Turkish name")
     p.add_argument("--time", default="", help="HH:MM of the appointment (default: none)")
-    p.add_argument("--first-name", default="Test")
-    p.add_argument("--last-name", default="Hasta")
+    # Not words a note uses ("Hasta" is how the note names the patient; the record masks a name as written).
+    p.add_argument("--first-name", default="Deneme")
+    p.add_argument("--last-name", default="Kabuloğlu")
     p.add_argument("--doctor", default="Test Hekim")
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")

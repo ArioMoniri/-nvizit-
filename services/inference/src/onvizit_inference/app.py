@@ -481,6 +481,11 @@ def build_media(
     )
 
 
+#: Lane outcomes that answer 503 by design, not as a failure: the lane is switched off (the ranker on the
+#: pod), or the visit gave no consent. Not logged as ``lane_failed``.
+DELIBERATE = frozenset({"disabled", "no_consent"})
+
+
 def content_self_check() -> list[Any]:
     """Load the lexicons (and the packs, when ``ONVIZIT_PACKS_DIR`` is set) once at start, as the lanes
     load them; each file that cannot be read is logged at ERROR (its name and the error class), so a
@@ -576,7 +581,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     def respond(outcome: LaneOutcome, background: BackgroundTasks) -> JSONResponse:
         background.add_task(svc.medlog.write, outcome.record)
-        if outcome.status_code >= 500:
+        if outcome.status_code >= 500 and outcome.record.outcome not in DELIBERATE:
             # A lane's own 5xx (a model refusal, an open breaker, a deadline): its closed code, never text.
             error = outcome.body.get("error") if isinstance(outcome.body.get("error"), dict) else {}
             log.error(

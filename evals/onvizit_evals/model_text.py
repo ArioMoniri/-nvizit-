@@ -105,6 +105,57 @@ def run_grounding_adversarial(
 
 
 @dataclass(frozen=True)
+class DraftCase:
+    id: str
+    audience: str
+    text: str
+    fact_ids: tuple[str, ...]
+    identifiers: tuple[str, ...]
+    keep: bool
+    #: For a drop: the guard that must fire.
+    code: str | None
+
+
+def load_grounding_drafts(
+    path: Path = DATASETS / "grounding_drafts.yaml",
+) -> tuple[dict[str, GroundFact], list[DraftCase]]:
+    """Model drafts in the pod model's style (``grounding_drafts.yaml``): the facts and the cases."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    facts = {f["id"]: GroundFact(**f) for f in raw["facts"]}
+    people = {k: tuple(v) for k, v in raw["identifiers"].items()}
+    cases = []
+    for r in raw["cases"]:
+        keep = r["expect"] == "keep"
+        if r["expect"] not in ("keep", "drop") or (not keep and r.get("code") not in REJECT_CODES):
+            raise FixtureError(f"{r.get('id')}: expect keep, or drop with a reject code")
+        if any(i not in facts for i in r["fact_ids"]) or r["identifiers"] not in people:
+            raise FixtureError(f"{r.get('id')}: unknown fact or identifiers")
+        cases.append(
+            DraftCase(
+                r["id"],
+                r["audience"],
+                r["text"],
+                tuple(r["fact_ids"]),
+                people[r["identifiers"]],
+                keep,
+                r.get("code"),
+            )
+        )
+    return facts, cases
+
+
+def run_grounding_drafts() -> tuple[list[tuple[DraftCase, list[str]]], float]:
+    """Each draft with the codes the guards gave, and the keep rate over the drafts that should pass."""
+    facts, cases = load_grounding_drafts()
+    out = [
+        (c, check_sentence(c.text, list(c.fact_ids), facts, c.audience, identifiers=c.identifiers))
+        for c in cases
+    ]
+    keep = [codes for c, codes in out if c.keep]
+    return out, sum(1 for codes in keep if not codes) / len(keep)
+
+
+@dataclass(frozen=True)
 class TextCase:
     id: str
     department: str

@@ -14,6 +14,7 @@ from onvizit_evals.model_text import (
     load_patient_story,
     report,
     run_grounding_adversarial,
+    run_grounding_drafts,
     run_note,
     run_patient_story,
     sheet,
@@ -103,3 +104,15 @@ def test_note_and_story_of_one_case_state_the_same_facts():
     stories = {r.case.id.split("-", 1)[1]: r for r in run_patient_story()}
     for key in ("nor-01", "kar-01", "dah-01"):
         assert notes[key].built.fact_polarity == stories[key].built.fact_polarity
+
+
+def test_pod_style_drafts_keep_what_is_grounded_and_drop_what_the_guards_are_for():
+    """Site retest (December 2026): the note and story came back all templates. Drafts in the pod model's
+    style (``grounding_drafts.yaml``): every grounded one is kept (keep rate 6/15 before the fix: the
+    role word "Hasta" matched the acceptance patient's surname, and "karnım"/"ağzım"/"omzum" did not ground
+    "karın"/"ağız"/"omuz"), and every planted one is still dropped by the guard it names."""
+    results, keep_rate = run_grounding_drafts()
+    assert keep_rate == 1.0, [(c.id, codes) for c, codes in results if c.keep and codes]
+    missed = {c.id: codes for c, codes in results if not c.keep and c.code not in codes}
+    assert not missed, missed
+    assert len(results) >= 20 and sum(1 for c, _ in results if not c.keep) >= 8

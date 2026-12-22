@@ -521,11 +521,19 @@ async def test_icd_off_or_unavailable_is_no_section_and_no_error(pod_factory, mo
 # ── 3. texts within the deadline, retries ───────────────────────────────────────────────────────────
 
 
-async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factory) -> None:
+async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factory, caplog) -> None:
+    import logging
+
     one = case(gen(), "dahiliye")
     slow = PodInference(texts="slow", text_delay_s=5.0)
     pod = pod_factory(one, inference=slow, previsit_text_deadline_s=0.2)
-    sid, state = await pod.interview(one.person.tc)
+    with caplog.at_level(logging.INFO, logger="onvizit.api.inference"):
+        sid, state = await pod.interview(one.person.tc)
+    # The cut call is in api.log (site retest: 3 of 9 visits had no line for the note, cut here).
+    cut = [r.getMessage() for r in caplog.records if "detail=previsit_deadline" in r.getMessage()]
+    assert {m.split()[1] for m in cut} == {"lane=note", "lane=story"} and all(
+        "deadline_ms=200" in m for m in cut
+    )
     assert state["screen"] == "story"
     note = content_of(await pod.row(one.person.tc))["_onvizit"]["note"]
     assert (note["mode"], note["prompt"]) == ("template", "none")

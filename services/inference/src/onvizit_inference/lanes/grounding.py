@@ -231,6 +231,20 @@ CLINICAL_STEMS = (
     "eklem",
 )
 _STEM_RES = tuple((stem, re.compile(_START + re.escape(stem))) for stem in CLINICAL_STEMS)
+#: Stems whose second vowel drops before a vowel-initial ending ("karın" → "karnım", "omuz" → "omzum",
+#: "göğüs" → "göğsüm", "boyun" → "boynum"): the facts hold the patient's form, the sentence the plain
+#: word. The same word, so it grounds it. Morphology only.
+_DROPPED_FORMS: Mapping[str, str] = {"karın": "karn", "omuz": "omz", "göğüs": "göğs", "boyun": "boyn"}
+
+
+def stem_in(stem: str, cited_low: str) -> bool:
+    """Whether the cited facts (lower-cased) hold the clinical ``stem``, in its plain or its vowel-dropped
+    form."""
+    dropped = _DROPPED_FORMS.get(stem)
+    return stem in cited_low or (
+        dropped is not None and re.search(_START + re.escape(dropped), cited_low) is not None
+    )
+
 
 # ---- the closed list of words that change what a finding means. Each is a pattern on folded text
 # (lower case, no Turkish letters); a pattern found in a sentence must be found in its cited facts.
@@ -405,15 +419,44 @@ _REPORTING_WORDS = frozenset(fold(w) for w in (*REPORTING_WORDS, *_NUMBER_WORDS)
 _REPORTING_STEMS = tuple(fold(w) for w in REPORTING_STEMS)
 
 
+#: Turkish nouns that drop their second vowel before a vowel-initial ending ("ağız" → "ağzım", "alın" →
+#: "alnı", "omuz" → "omzu", "oğul" → "oğlu"), folded: the dropped form's
+#: start → the word's own first letters. Morphology, not synonyms: the same word in another case. Only the
+#: ones whose first three letters change are listed ("burun" → "burnu" keeps "bur").
+_VOWEL_DROP: Mapping[str, str] = {
+    "agz": "agi",
+    "aln": "ali",
+    "omz": "omu",
+    "ogl": "ogu",
+    "akl": "aki",
+    "ism": "isi",
+}
+
+
+def word_key(word: str) -> str:
+    """The first letters a (folded) word is compared by: its first three, with a dropped vowel restored."""
+    head = word[:_COMMON_PREFIX]
+    return _VOWEL_DROP.get(head, head)
+
+
+def identifying_tokens(identifiers: Iterable[str], cited: Sequence[GroundFact]) -> list[str]:
+    """The name and number tokens a model sentence must not hold, without the ones that are a word of the
+    sentence's own vocabulary: the reporting words the prompts ask for ("Hasta … tarif ediyor") and the
+    words of the cited facts' signed labels ("Ateş" for a patient whose surname is Ateş). The model never
+    sees an identifier (every fact value is scrubbed before it is sent), so such a word in its sentence is
+    the clinical or reporting word. Numbers, dates, e-mail addresses and the like are checked as before."""
+    vocabulary = set(_REPORTING_WORDS) | {w for f in cited for w in _FOLDED_WORD.findall(fold(f.label_tr))}
+    tokens = {t for ident in identifiers for t in re.split(r"\s+", ident) if t}
+    return [t for t in tokens if any(c.isdigit() for c in t) or fold(t) not in vocabulary]
+
+
 def novel_words(folded: str, cited_folded: str) -> list[str]:
     """Words of a (folded) sentence that neither the cited facts nor the reporting vocabulary hold."""
-    cited = {w[:_COMMON_PREFIX] for w in _FOLDED_LETTERS.findall(cited_folded)}
+    cited = {word_key(w) for w in _FOLDED_LETTERS.findall(cited_folded)}
     return [
         w
         for w in _FOLDED_LETTERS.findall(folded)
-        if w not in _REPORTING_WORDS
-        and not w.startswith(_REPORTING_STEMS)
-        and w[:_COMMON_PREFIX] not in cited
+        if w not in _REPORTING_WORDS and not w.startswith(_REPORTING_STEMS) and word_key(w) not in cited
     ]
 
 
@@ -504,19 +547,19 @@ def dropped_qualifiers(folded: str, fact: GroundFact, cited: Sequence[GroundFact
     """Label words of ``fact`` that a (folded) sentence citing it must hold and does not. ``cited``:
     every fact the sentence cites (a list fact among them states its gate)."""
     words = set(_FOLDED_WORD.findall(folded))
-    said = {w[:_COMMON_PREFIX] for w in words if len(w) >= _COMMON_PREFIX}
+    said = {word_key(w) for w in words if len(w) >= _COMMON_PREFIX}
     said.update(w for w, same in _SAME_WORD.items() if words & set(same))
     if fact.polarity != "value" and not _FAMILY.search(fold(fact.label_tr)):
         for other in cited:
             if other.id != fact.id and other.polarity == "value":
-                said.update(w[:_COMMON_PREFIX] for w in _label_words(other.label_tr))
+                said.update(word_key(w) for w in _label_words(other.label_tr))
     outside = _label_words(_BRACKETS.sub(" ", fact.label_tr))
     inside = _label_words(" ".join(_BRACKETS.findall(fact.label_tr)))
     if fact.polarity == "value":
         outside = [w for w in outside if w.startswith(_WHO_WHEN)]
         inside = []
-    missing = [w for w in outside if w[:_COMMON_PREFIX] not in said]
-    if missing and inside and all(w[:_COMMON_PREFIX] in said for w in inside):
+    missing = [w for w in outside if word_key(w) not in said]
+    if missing and inside and all(word_key(w) in said for w in inside):
         # the bracketed wording was used; the who-and-when words outside it still stay
         missing = [w for w in missing if w.startswith(_WHO_WHEN)]
     return missing
@@ -674,7 +717,7 @@ def check_sentence(
 
     index = lexicon_index()
     if (
-        any(p.search(low) and stem not in cited_low for stem, p in _STEM_RES)
+        any(p.search(low) and not stem_in(stem, cited_low) for stem, p in _STEM_RES)
         or not (index.found(text) <= index.found(cited_text))
         or novel_words(folded, cited_folded)
         or derived_words(folded, cited_folded)
@@ -702,7 +745,7 @@ def check_sentence(
     if forbidden:
         found.append("forbidden_wording")
 
-    if scrub(text, identifiers).redaction_count:
+    if scrub(text, identifying_tokens(identifiers, cited)).redaction_count:
         found.append("identifier")
 
     if any(m.group(0) not in cited_low for m in _DIAGNOSIS_RE.finditer(low)):
