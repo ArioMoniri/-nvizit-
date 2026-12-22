@@ -483,6 +483,50 @@ async def test_a_red_flag_told_in_the_story_is_asked_at_once_and_red_on_yes(
     assert await projection(pod, sid) == {"triage_level": "RED" if want else "GREEN", "red": want}
 
 
+# ── v4 of the site retest: the first option of every choice, and the planner's additions ─────────────────
+
+
+def first_option(seen: list[str]) -> acceptance.Answer:
+    """The retest's answer policy: "no" to every yes/no, the first option of every choice, the lowest
+    number."""
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        seen.append(q["item_id"])
+        if skip:
+            return {**body_of(q, None), "skipped": True}
+        if q["kind"] == "yes_no":
+            return body_of(q, "no")
+        if q["kind"] in ("single_choice", "multi_choice"):
+            code = q["options"][0]["code"]
+            return body_of(q, [code] if q["kind"] == "multi_choice" else code)
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    return answer
+
+
+@pytest.mark.parametrize("planner", [True, False])
+async def test_v4_no_chest_pain_question_after_a_no(pod_factory, planner: bool) -> None:
+    """Visit v4: kardiyoloji, "no" to chest pain, the first option of every choice. The planner (the
+    model) had added the chest pain's timing, character and relief; they were asked after the "no", and
+    the timing's first option ("Yürürken ya da merdiven çıkarken") raised ``y_chest_pain_exertion``: the
+    projection was YELLOW with nothing in the row. A planner item whose module the confirmed answers shut
+    (directly, or through an opener that is shut itself) is never asked."""
+    inference = PodInference(rank_status=503, rank_plan_status=503)
+    if planner:
+        inference.plan_items = ["cp_trigger", "cp_character", "cp_relief_rest"]
+    one = case(IdentityGenerator(seed=40404 if planner else 40406), "kardiyoloji", age=55, sex="M")
+    pod = pod_factory(one, inference=inference)
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, first_option(seen), complaint="İki gündür göğsümde ağrı var.")
+    assert code == "done" and sid is not None, code
+    assert "chest_pain_present" in seen, seen
+    assert not {"cp_trigger", "cp_character", "cp_relief_rest"} & set(seen), seen
+    assert await projection(pod, sid) == {"triage_level": "GREEN", "red": False}
+    row = await pod.row(one.person.tc)
+    assert row["red"] is False and "staff_lines" not in extras(row)
+
+
 # ── 4. A child's acceptance patient ─────────────────────────────────────────────────────────────────────
 
 

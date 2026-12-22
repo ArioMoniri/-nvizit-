@@ -335,12 +335,43 @@ def _ratio(done: int, total: int) -> float:
     return 1.0 if total == 0 else done / total
 
 
+def module_shut(
+    pack: CompiledPack, answers: Mapping[str, Any], item_id: str, _seen: frozenset[str] = frozenset()
+) -> bool:
+    """``item_id`` belongs to a module (or is opened by a trigger) that the confirmed ``answers`` keep
+    shut for good: no opening trigger can hold any more, its items answered, or unanswered and shut
+    themselves ("Dinlenince geçen göğüs ağrısı" opens on the chest pain's timing, which a "no" to chest
+    pain shuts). False for an item no trigger opens."""
+    item = pack.items.get(item_id)
+    if item is None or item_id in _seen:
+        return False
+    opening = [
+        t
+        for t in pack.triggers
+        if item_id in t.activate_items or (item.module is not None and item.module in t.activate_modules)
+    ]
+    if not opening:
+        return False
+    seen = _seen | {item_id}
+
+    def still_open(i: str) -> bool:
+        return i not in answers and not module_shut(pack, answers, i, seen)
+
+    return all(
+        may_hold(t.when, answers, {i for i in predicate_items(t.when) if still_open(i)}) is False
+        for t in opening
+    )
+
+
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     modules, trigger_items = active_modules(pack, {**inp.provisional, **inp.answers})
     sure_modules, sure_items = (
         active_modules(pack, inp.answers) if inp.provisional else (modules, trigger_items)
     )
-    planned = set(inp.planner_added)
+    # Site retest 2026-12-22 (v4): a planner-added item whose module the confirmed answers have shut for
+    # good (every trigger that opens it reads only answered items and none holds: "no" to chest pain) is
+    # never asked: the chest pain's timing after a "no" to chest pain. The planner still only adds (P5).
+    planned = {i for i in inp.planner_added if not module_shut(pack, inp.answers, i)}
     # Derived items are never asked: never active, so never askable, eligible or "not asked".
     active = tuple(
         i

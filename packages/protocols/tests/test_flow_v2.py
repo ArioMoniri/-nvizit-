@@ -245,3 +245,31 @@ def test_no_event_of_flow_2_holds_an_identifier() -> None:
     finish(log)
     for event in log.events:
         assert not {"tc", "first_name", "last_name", "appointment_id", "doctor"} & set(event)
+
+
+def test_a_planner_item_of_a_module_the_answers_shut_is_never_active() -> None:
+    """Site retest 2026-12-22 (v4): kardiyoloji, "no" to chest pain; the planner's chest-pain timing is
+    not asked (its module's only opener answered "no"), while a planner item no trigger opens still is."""
+    from pathlib import Path
+
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.frontier import module_shut
+
+    pack = PackRegistry.load(Path(__file__).resolve().parents[3] / "content" / "packs").pack("kardiyoloji")
+    assert module_shut(pack, {"chest_pain_present": "no"}, "cp_trigger")
+    assert not module_shut(pack, {}, "cp_trigger")  # the opener is still to be asked
+    assert not module_shut(pack, {"chest_pain_present": "yes"}, "cp_trigger")
+    assert not module_shut(pack, {"chest_pain_present": "no"}, "smoking")  # no trigger opens it
+
+
+def test_a_planner_item_opened_only_by_a_shut_item_is_shut_too() -> None:
+    from pathlib import Path
+
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.frontier import module_shut
+
+    pack = PackRegistry.load(Path(__file__).resolve().parents[3] / "content" / "packs").pack("kardiyoloji")
+    assert module_shut(pack, {"chest_pain_present": "no"}, "cp_relief_rest")
+    assert not module_shut(pack, {"chest_pain_present": "yes"}, "cp_relief_rest")
+    assert not module_shut(pack, {"chest_pain_present": "yes", "cp_trigger": "exertion"}, "cp_relief_rest")
+    assert module_shut(pack, {"chest_pain_present": "yes", "cp_trigger": "rest"}, "cp_relief_rest")
