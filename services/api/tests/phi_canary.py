@@ -158,7 +158,20 @@ def _base64_fragments(raw: bytes) -> set[str]:
 
 
 def _token(rng: random.Random, length: int = 12) -> str:
-    return "".join(rng.choice(_CONSONANTS) for _ in range(length))
+    """Random consonants, never one letter three times in a row.
+
+    The booth writes the patient's words in their standard form (``normalise_tr``, the story and the
+    staff quote): a letter typed three times is a stretch and is shortened ("evettt" → "evet",
+    ``collapse_repeats``). A token with such a run ("…vbbbd", about 1 seed in 27) is written as another
+    token ("…vbbd"), so the scan would not see it where it belongs, nor where it leaks. Every token is
+    one the normaliser keeps as it is (``test_canary_tokens_are_kept_by_the_patient_text_normaliser``).
+    """
+    out: list[str] = []
+    while len(out) < length:
+        letter = rng.choice(_CONSONANTS)
+        if out[-2:] != [letter, letter]:
+            out.append(letter)
+    return "".join(out)
 
 
 def make_canary(seed: int | None = None) -> Canary:
