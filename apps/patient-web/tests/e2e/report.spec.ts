@@ -161,7 +161,10 @@ test("Sorun bildir: Escape closes it, sends nothing and gives focus back to the 
   await expect(sheet(page)).toHaveCount(0);
   expect(api.posts("/line-reports")).toHaveLength(0);
 
-  // "Önceki cümle": the line before is quoted and reported instead.
+  // "Önceki cümle": the line before is quoted and reported instead. The switch is there only once a second
+  // line has been on screen, so wait until her first introduction line has given way to the next (a fast machine
+  // opens the sheet while the first one is still the only line said).
+  await expect(line(page)).not.toContainText("Merhaba, hoş geldiniz! Ben Viva.", { timeout: 30_000 });
   await entry(page).click();
   const sw = sheet(page).getByRole("switch");
   await expect(sw).toHaveAttribute("aria-checked", "false");
