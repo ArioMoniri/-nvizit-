@@ -7713,7 +7713,8 @@ def fall_only_denied(item_id: str, text: str) -> bool:
 def injury_denied(text: str) -> bool:
     """Sim review r29 S1: ``text`` denies the injury itself with a signed recent-injury verb (revision 24 W4,
     ``item_vocab.R25_INJURY_VERBS``) in the signed negative ("burkmadım", "incinmedi", "çarpmadım",
-    "sakatlanmadım", "incitmedim"), never a fall ("düşmedim" denies the fall only, :func:`fall_only_denied`)."""
+    "sakatlanmadım", "incitmedim"), never a fall ("düşmedim" denies the fall only,
+    :func:`fall_only_denied`)."""
     words = [t for t in tokens(text) if t != "?"]
     return any(w.startswith(item_vocab.R25_INJURY_VERBS) and _TR_NEG_VERB(w) for w in words)
 
