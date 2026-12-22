@@ -48,6 +48,11 @@ const Options = z.object({ icons: z.boolean().catch(true).default(true) });
 export const Presentation = z.object({
   version: z.number().optional(),
   host: z.object({ intro_lines: z.array(z.string()).catch([]).default([]) }).catch({ intro_lines: [] }).default({ intro_lines: [] }),
+  /** The host's and the colleague's lines in each other booth language (owner decision 144); `hostLines` picks. */
+  languages: z
+    .record(z.string(), z.object({ intro_lines: z.array(z.string()).default([]), handover_line: z.string().optional(), return_line: z.string().optional() }))
+    .catch({})
+    .default({}),
   colleague: Colleague.catch(Colleague.parse({})).default(Colleague.parse({})),
   voice: Voice.catch(Voice.parse({})).default(Voice.parse({})),
   vela: Vela.catch(Vela.parse({})).default(Vela.parse({})),
@@ -69,3 +74,14 @@ export type Presentation = z.infer<typeof Presentation>;
  * defaults of the settings registry for everything else.
  */
 export const DEFAULT_PRESENTATION: Presentation = Presentation.parse({});
+
+/**
+ * The host's intro and the colleague's two lines in the session language: Turkish from the settings, en/ar/ru
+ * from their signed translations (the api sends the signed default's translation for a rewritten colleague
+ * line, and leaves out an intro line it has none for): an en/ar/ru patient never hears the Turkish lines.
+ */
+export function hostLines(p: Presentation, lang: string): { intro_lines: string[]; handover_line: string; return_line: string } {
+  if (lang === "tr") return { intro_lines: p.host.intro_lines, handover_line: p.colleague.handover_line, return_line: p.colleague.return_line };
+  const own = p.languages[lang];
+  return { intro_lines: own?.intro_lines ?? [], handover_line: own?.handover_line ?? "", return_line: own?.return_line ?? "" };
+}

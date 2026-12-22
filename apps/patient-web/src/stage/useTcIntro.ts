@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "@onvizit/ui/runtime";
+import { api } from "@/lib/api";
+import type { Lang } from "@/i18n";
 import { textKey } from "./lineVideos";
 
 /** sessionStorage: the intro line Viva already said on the T.C. screen (the stage intro then skips it). */
@@ -26,16 +28,27 @@ function markSaid(text: string): void {
 }
 
 /**
- * Viva introduces herself on the T.C. screen: `text` (her first signed intro line, `host.intro_lines[0]`) in
- * its pre-rendered voice clip (`/api/v1/clips/<sha256 of the text>.mp3`, the clip store's key), once. It
- * waits for the patient's first touch or key on the page (no autoplay before a gesture); a clip that is
- * missing or refused leaves her silent (`done` at once). `stop()` cuts it (the screen moved on). Nothing is
- * sent anywhere: the text is a fixed, signed line.
+ * The clip store's key of a line (services/inference `hashing.clip_key`): NFC, whitespace collapsed; Turkish
+ * keys are sha256(text), other languages sha256("<lang>:" + text).
  */
-export function useTcIntro(text: string | null, enabled: boolean): { phase: TcIntroPhase; voiced: boolean; stop: () => void } {
+export function introClipKey(text: string, lang: Lang): Promise<string> {
+  const spoken = text.normalize("NFC").split(/\s+/).filter(Boolean).join(" ");
+  return textKey(lang === "tr" ? spoken : `${lang}:${spoken}`);
+}
+
+/**
+ * Viva introduces herself on the T.C. screen: `text`, her first intro line in the patient's language
+ * (`hostLines(presentation, lang).intro_lines[0]`: Turkish from the settings, en/ar/ru from their signed
+ * translations; none, no intro: never the Turkish line to another language), once. Its pre-rendered clip
+ * (`/api/v1/clips/<clip key>.mp3`) plays when the pod has it; otherwise the line is spoken live (`POST /tts`,
+ * the on-prem voice for a fixed booth text); neither, she stays silent (`done`). It waits for the patient's
+ * first touch or key on the page (no autoplay before a gesture). `stop()` cuts it (the screen moved on).
+ * `clip`: the address that is sounding, for her lip-synced video of that line.
+ */
+export function useTcIntro(text: string | null, lang: Lang, enabled: boolean): { phase: TcIntroPhase; voiced: boolean; clip: string | null; stop: () => void } {
   const [phase, setPhase] = useState<TcIntroPhase>(() => (enabled && text && tcIntroSaid() !== text ? "waiting" : "done"));
-  /** Her voice is sounding (her lips move only from then on). */
-  const [voiced, setVoiced] = useState(false);
+  /** Her voice is sounding (her lips move only from then on), and from which clip. */
+  const [voiced, setVoiced] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const phaseRef = useRef(phase);
   useEffect(() => {
@@ -63,20 +76,38 @@ export function useTcIntro(text: string | null, enabled: boolean): { phase: TcIn
       phaseRef.current = "speaking";
       setPhase("speaking");
       markSaid(text);
-      const fail = () => {
+      const done = () => {
         phaseRef.current = "done";
         if (mounted.current) setPhase("done");
       };
-      if (typeof crypto === "undefined" || !crypto.subtle || typeof Audio === "undefined") return fail();
-      void textKey(text).then((key) => {
-        if (!mounted.current || phaseRef.current !== "speaking") return;
-        const a = new Audio(apiUrl(`/api/v1/clips/${key}.mp3`));
+      const live = () => phaseRef.current === "speaking" && mounted.current;
+      /** Plays one address; `onFail` when it cannot. */
+      const play = (url: string, onFail: () => void) => {
+        if (!live()) return;
+        const a = new Audio(url);
         audio.current = a;
-        a.addEventListener("playing", () => mounted.current && setVoiced(true));
-        a.addEventListener("ended", fail);
+        let failed = false;
+        const fail = () => {
+          if (failed || audio.current !== a) return;
+          failed = true;
+          onFail();
+        };
+        a.addEventListener("playing", () => mounted.current && audio.current === a && setVoiced(url));
+        a.addEventListener("ended", () => audio.current === a && done());
         a.addEventListener("error", fail);
         void (a.play() as Promise<void> | undefined)?.catch(fail);
-      }, fail);
+      };
+      /** No rendered clip here: the line spoken live in its language, or silence. */
+      const spoken = () => {
+        if (!live()) return;
+        api.tts(text, lang).then(
+          (r) => play(r.clip_url, done),
+          () => done(),
+        );
+      };
+      if (typeof Audio === "undefined") return done();
+      if (typeof crypto === "undefined" || !crypto.subtle) return spoken();
+      introClipKey(text, lang).then((key) => play(apiUrl(`/api/v1/clips/${key}.mp3`), spoken), spoken);
     };
     window.addEventListener("pointerdown", start, true);
     window.addEventListener("keydown", start, true);
@@ -84,7 +115,7 @@ export function useTcIntro(text: string | null, enabled: boolean): { phase: TcIn
       window.removeEventListener("pointerdown", start, true);
       window.removeEventListener("keydown", start, true);
     };
-  }, [phase, text]);
+  }, [phase, text, lang]);
 
   useEffect(() => {
     mounted.current = true;
@@ -94,5 +125,6 @@ export function useTcIntro(text: string | null, enabled: boolean): { phase: TcIn
       audio.current = null;
     };
   }, []);
-  return { phase, voiced: voiced && phase === "speaking", stop };
+  const sounding = phase === "speaking" ? voiced : null;
+  return { phase, voiced: !!sounding, clip: sounding, stop };
 }

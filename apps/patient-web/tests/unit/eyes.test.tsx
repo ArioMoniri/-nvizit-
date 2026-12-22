@@ -6,7 +6,8 @@ import { EYES_RETURN_MS, eyesFrame, eyesPreload, eyesReducer, eyesSource, type E
 import { MANIFEST, frame, initialMascot, type Manifest } from "@/stage/mascot";
 import { textKey } from "@/stage/lineVideos";
 import { useEyes } from "@/stage/useEyes";
-import { tcIntroSaid, useTcIntro } from "@/stage/useTcIntro";
+import { introClipKey, tcIntroSaid, useTcIntro } from "@/stage/useTcIntro";
+import { Presentation, hostLines } from "@/lib/presentation";
 
 const on = { clips: true, penSound: false, penVolume: 0, rate: 1 };
 const base = frame(initialMascot, on);
@@ -160,8 +161,11 @@ describe("Viva introduces herself on the T.C. screen", () => {
   const LINE = "Merhaba, hoş geldiniz! Ben Viva.";
   /** The audio elements made, and their listeners. */
   let made: { src: string; on: Record<string, () => void>; paused: boolean }[] = [];
+  /** What `POST /api/v1/tts` was asked to say (the live voice), and in which language. */
+  let spoken: { text: string; language: string }[] = [];
   beforeEach(() => {
     made = [];
+    spoken = [];
     window.sessionStorage.clear();
     vi.stubGlobal(
       "Audio",
@@ -183,56 +187,103 @@ describe("Viva introduces herself on the T.C. screen", () => {
         removeAttribute() {}
       },
     );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { text_tr: string; language: string };
+      if (!String(input).endsWith("/api/v1/tts")) return new Response("{}", { status: 404 });
+      spoken.push({ text: body.text_tr, language: body.language });
+      return new Response(JSON.stringify({ clip_url: "/api/v1/clips/live.mp3" }), { status: 200, headers: { "content-type": "application/json" } });
+    });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const touch = async (n: number, kind = "pointerdown") => {
+    await act(async () => {
+      window.dispatchEvent(new Event(kind));
+      await vi.waitFor(() => expect(made).toHaveLength(n));
+    });
+  };
 
   it("waits for the patient's first touch, then says her signed line once, in its pre-rendered clip", async () => {
-    const { result } = renderHook(() => useTcIntro(LINE, true));
+    const { result } = renderHook(() => useTcIntro(LINE, "tr", true));
     expect(result.current.phase).toBe("waiting");
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(made).toHaveLength(0);
-    await act(async () => {
-      window.dispatchEvent(new Event("pointerdown"));
-      await vi.waitFor(() => expect(made).toHaveLength(1));
-    });
+    await touch(1);
     expect(result.current.phase).toBe("speaking");
-    expect(made[0]!.src).toMatch(/\/api\/v1\/clips\/[0-9a-f]{64}\.mp3$/);
-    expect(made[0]!.src).toContain(await textKey(LINE));
+    expect(made[0]!.src).toMatch(new RegExp(`/api/v1/clips/${await textKey(LINE)}\\.mp3$`));
     expect(tcIntroSaid()).toBe(LINE);
     act(() => made[0]!.on.playing!());
     expect(result.current.voiced).toBe(true);
+    expect(result.current.clip).toBe(made[0]!.src);
     act(() => made[0]!.on.ended!());
     expect(result.current.phase).toBe("done");
     expect(result.current.voiced).toBe(false);
     // A second touch says nothing more; nor does the screen shown again for the same patient.
     act(() => void window.dispatchEvent(new Event("pointerdown")));
     expect(made).toHaveLength(1);
-    expect(renderHook(() => useTcIntro(LINE, true)).result.current.phase).toBe("done");
+    expect(spoken).toEqual([]);
+    expect(renderHook(() => useTcIntro(LINE, "tr", true)).result.current.phase).toBe("done");
   });
 
-  it("a clip that is missing leaves her silent; stop() cuts her short; no line or off: nothing", async () => {
-    const { result } = renderHook(() => useTcIntro(LINE, true));
-    await act(async () => {
-      window.dispatchEvent(new Event("keydown"));
-      await vi.waitFor(() => expect(made).toHaveLength(1));
-    });
-    act(() => made[0]!.on.error!());
-    expect(result.current.phase).toBe("done");
-
-    window.sessionStorage.clear();
-    const b = renderHook(() => useTcIntro(LINE, true));
-    await act(async () => {
-      window.dispatchEvent(new Event("pointerdown"));
-      await vi.waitFor(() => expect(made).toHaveLength(2));
-    });
+  it("stop() cuts her short; no line or off: nothing", async () => {
+    const b = renderHook(() => useTcIntro(LINE, "tr", true));
+    await touch(1, "keydown");
     act(() => b.result.current.stop());
     expect(b.result.current.phase).toBe("done");
-    expect(made[1]!.paused).toBe(true);
-
-    expect(renderHook(() => useTcIntro(null, true)).result.current.phase).toBe("done");
+    expect(made[0]!.paused).toBe(true);
+    expect(renderHook(() => useTcIntro(null, "tr", true)).result.current.phase).toBe("done");
     window.sessionStorage.clear();
-    expect(renderHook(() => useTcIntro(LINE, false)).result.current.phase).toBe("done");
+    expect(renderHook(() => useTcIntro(LINE, "tr", false)).result.current.phase).toBe("done");
+  });
+
+  /** The settings as the api sends them: Turkish lines, and the signed translations of each other language. */
+  const P = Presentation.parse({
+    host: { intro_lines: [LINE, "Doktorunuz sizi çağırana kadar…"] },
+    languages: {
+      en: { intro_lines: ["Hello, welcome! I'm Viva."] },
+      ar: { intro_lines: ["مرحباً، أهلاً وسهلاً! أنا فيفا."] },
+      ru: { intro_lines: ["Здравствуйте, добро пожаловать! Я Вива."] },
+    },
+  });
+
+  for (const lang of ["tr", "en", "ar", "ru"] as const) {
+    it(`${lang}: her line in the patient's language, its own clip (keyed as the clip store keys it), else the live voice; never the Turkish line to another language`, async () => {
+      const text = hostLines(P, lang).intro_lines[0]!;
+      if (lang === "tr") expect(text).toBe(LINE);
+      else expect(text).not.toBe(LINE);
+      const { result } = renderHook(() => useTcIntro(text, lang, true));
+      await touch(1);
+      const key = await textKey(lang === "tr" ? text : `${lang}:${text}`);
+      expect(key).toBe(await introClipKey(`  ${text.replace(" ", "   ")} `, lang));
+      expect(made[0]!.src).toMatch(new RegExp(`/api/v1/clips/${key}\\.mp3$`));
+      // Not rendered here: spoken live, in the patient's language.
+      act(() => made[0]!.on.error!());
+      await vi.waitFor(() => expect(made).toHaveLength(2));
+      expect(spoken).toEqual([{ text, language: lang }]);
+      expect(made[1]!.src).toMatch(/\/api\/v1\/clips\/live\.mp3$/);
+      act(() => made[1]!.on.ended!());
+      expect(result.current.phase).toBe("done");
+      if (lang !== "tr") expect(spoken.map((s) => s.text)).not.toContain(LINE);
+    });
+  }
+
+  it("a language with no signed intro line: no intro at all (the Turkish line is never the fallback)", () => {
+    const none = Presentation.parse({ host: { intro_lines: [LINE] }, languages: { en: { intro_lines: ["Hello, welcome! I'm Viva."] } } });
+    expect(hostLines(none, "ru").intro_lines).toEqual([]);
+    expect(hostLines(none, "ar").intro_lines).toEqual([]);
+    expect(renderHook(() => useTcIntro(hostLines(none, "ru").intro_lines[0] ?? null, "ru", true)).result.current.phase).toBe("done");
+  });
+
+  it("neither a clip nor the live voice: she stays silent and the gesture goes on", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 503 }));
+    const { result } = renderHook(() => useTcIntro("Hello, welcome! I'm Viva.", "en", true));
+    await touch(1);
+    act(() => made[0]!.on.error!());
+    await vi.waitFor(() => expect(result.current.phase).toBe("done"));
+    expect(made).toHaveLength(1);
   });
 });

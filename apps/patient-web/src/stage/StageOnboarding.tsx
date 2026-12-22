@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
-import type { Presentation } from "@/lib/presentation";
+import { hostLines, type Presentation } from "@/lib/presentation";
 import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { Key, Keypad } from "./Dock";
 import { eyesFrame, eyesPreload } from "./eyes";
@@ -35,7 +35,7 @@ const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_
  * to redo a pre-visit already filled); its refusals are said here in plain words.
  */
 export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,10 +48,11 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   /** Mascot clips that would not play here (the gesture then swaps her pose without the turn). */
   const [failed, setFailed] = useState<readonly string[]>([]);
   const reduced = usePrefersReducedMotion();
-  // She introduces herself once, in her first signed intro line (owner decision 45), after the first touch.
-  const introText = presentation.host.intro_lines[0]?.trim() || null;
-  const intro = useTcIntro(introText, true);
-  const introVideo = useLineVideos(introText ? [introText] : []).videoFor(introText ?? "");
+  // She introduces herself once, after the first touch, in her first signed intro line (owner decision 45) in the
+  // patient's language (none in that language: no intro, never the Turkish line).
+  const introText = hostLines(presentation, lang).intro_lines[0]?.trim() || null;
+  const intro = useTcIntro(introText, lang, true);
+  const introVideo = useLineVideos(introText ? [introText] : []).videoFor(introText ?? "", intro.clip);
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
