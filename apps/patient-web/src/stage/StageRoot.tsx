@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { dirOf } from "@/i18n";
 import { useI18n } from "@/i18n/context";
+import { useIconLevel, useTextLevel } from "@/lib/textSize";
 
 /** A weak device (few cores or little memory) or a reduced-motion setting: plain blur, short fades, no lens. */
 export function lowPower(): boolean {
@@ -53,6 +54,9 @@ export function StageRoot({
   const reduced = usePrefersReducedMotion();
   const [weak] = useState(lowPower);
   const low = weak || reduced;
+  // the patient's own sizes for this session (textSize.ts): the text and the answer pictures
+  const tz = useTextLevel();
+  const iz = useIconLevel();
   return (
     <div
       ref={rootRef}
@@ -69,11 +73,15 @@ export function StageRoot({
       data-alt={alt ? "" : undefined}
       data-col={col ? "" : undefined}
       data-power={low ? "low" : undefined}
+      data-tz={tz || undefined}
+      data-iz={iz || undefined}
       {...Object.fromEntries(Object.entries(flags ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       style={{ "--lv": level.toFixed(3), ...vars } as CSSProperties}
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
+      {/* the room a question is given above the answer cards (a lead line and two lines of the question), measured by the view */}
+      <div className="sg-sayref" aria-hidden="true" />
       {children({ lens: !low, still: low })}
       <div className="sg-foot">
         {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}

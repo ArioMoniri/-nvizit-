@@ -7,6 +7,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { StoryView } from "@/lib/schemas";
 import { useSpeech } from "@/chat/useSpeech";
+import { configureSizes } from "@/lib/textSize";
 import { configureSpeechRate } from "@/lib/speechRate";
 import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
 import { usePcmRecorder } from "@/hooks/usePcmRecorder";
@@ -70,6 +71,7 @@ export default function StageStory({
   const table = readAloud && state.screen === "research";
   const rec = usePcmRecorder();
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
   const reduced = usePrefersReducedMotion();
   const [weak] = useState(lowPower);
   const still = reduced || weak;

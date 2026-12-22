@@ -40,11 +40,12 @@ html:has(.stg) {
   --key: #fff;
   --key-q: #ecece9;
   --sel: #deeafc;
-  /* type: four sizes */
-  --t-s: 0.9375rem;
-  --t-b: 1.0625rem;
-  --t-m: 1.0625rem;
-  --t-d: 1.625rem;
+  /* type: four sizes, times the patient's text size (textSize.ts: data-tz 1 and 2, below) */
+  --tz: 1;
+  --t-s: calc(0.9375rem * var(--tz));
+  --t-b: calc(1.0625rem * var(--tz));
+  --t-m: calc(1.0625rem * var(--tz));
+  --t-d: calc(1.625rem * var(--tz));
   --t-xl: 3.25rem;
   /* shape */
   --r-sheet: 2rem;
@@ -127,6 +128,13 @@ html:has(.stg) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* the patient's text size ("Yazı boyutu", RB-68): one or two stops larger; the layout reflows, nothing clips */
+.stg[data-tz="1"] {
+  --tz: 1.15;
+}
+.stg[data-tz="2"] {
+  --tz: 1.3;
+}
 .sg-ico {
   width: 1.4em;
   height: 1.4em;
@@ -140,8 +148,8 @@ html:has(.stg) {
 
 @media (min-aspect-ratio: 1/1) {
   .stg {
-    --t-m: 1.3rem;
-    --t-d: 2rem;
+    --t-m: calc(1.3rem * var(--tz));
+    --t-d: calc(2rem * var(--tz));
     --t-xl: 4rem;
     --as: 86vh;
     --ax: 25vw;
@@ -894,6 +902,13 @@ html:has(.stg) {
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
     --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
   }
+  /* the size key (RB-68) makes three, the microphone four */
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 11.25rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 15rem);
+  }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
   }
@@ -1294,45 +1309,38 @@ html:has(.stg) {
 .sg-dock[data-d="opts"] {
   --dw: 24rem;
 }
-/* two columns where two fit (phone, tablet, portrait kiosk), three beside her on the landscape kiosk; three
-   options stand in one row; an odd last tile takes the whole row */
+/* one predictable grid (RB-68 round 9): two columns on a phone, a tablet and the portrait kiosk; three or four
+   beside her on the landscape kiosk (tiles.css). Every card of a question is the same size: equal columns,
+   equal rows. An odd last card stays in its column at the start of the row; nothing is centred on its own. */
 .sg-grid {
+  --cols: 2;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.5rem;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.6rem;
+}
+/* the grid scrolls in its own box: a grid with a max-height of its own would squeeze its equal rows to fit it
+   (CSS Grid, "find the size of an fr") instead of scrolling, so the box around it holds the limit */
+.sg-optwrap > .sg-scroll {
   max-height: 46vh;
   overflow-y: auto;
   scrollbar-width: none;
 }
-.sg-grid[data-n="3"] {
-  grid-template-columns: repeat(3, 1fr);
-}
-.sg-grid:not([data-n="3"]) > .sg-opt:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-@media (min-aspect-ratio: 1/1) {
-  .sg-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .sg-grid:not([data-n="3"]) > .sg-opt:last-child:nth-child(odd) {
-    grid-column: auto;
-  }
-  .sg-grid[data-n="2"],
-  .sg-grid[data-n="4"] {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
+/* a tile (the owner's reference cards): the whole button is the target; on top a pale rounded square (the
+   well) with the object large and centred in it, below it the name in semibold ink and an optional grey line.
+   tiles.css gives every answer the same card (RB-68 round 9). */
+/* no min-height on the tile itself: a grid row in a scrolling grid of fixed height would stop at it and let the
+   name spill over the next tile; the well carries the ≥ 48 px minimum and the row grows with its name */
 .sg-opt {
-  min-height: 4.6rem;
   border-radius: var(--r-in);
   background: var(--key);
   box-shadow: 0 0.5px 0 rgba(29, 29, 31, 0.16);
-  padding: 0.7rem 0.4rem 0.6rem;
+  padding: 0 0 0.3rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0.35rem;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0.45rem;
   position: relative;
   font-weight: 600;
   line-height: 1.15;
@@ -1345,6 +1353,24 @@ html:has(.stg) {
     transform var(--d-quick) var(--e-out);
   animation: sg-keyin var(--d-move) var(--e-emph) both;
   animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.sg-well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 6.25rem;
+  padding: 0.5rem;
+  border-radius: var(--r-in);
+}
+.sg-lb {
+  padding-inline: 0.3rem;
+}
+.sg-sub {
+  display: block;
+  margin-top: 0.15rem;
+  font-weight: 400;
+  font-size: var(--t-s);
+  color: var(--ink-3);
 }
 .sg-gl {
   width: 2.5rem;
@@ -1368,14 +1394,18 @@ html:has(.stg) {
 .sg-gl .wf {
   fill: #fff;
 }
+.sg-well .sg-gl {
+  width: 4.6rem;
+  height: 4.6rem;
+}
 .sg-opt .sg-mk {
   position: absolute;
   inset-inline-end: 0.45rem;
   top: 0.45rem;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
   opacity: 0;
-  transform: scale(0.4) rotate(-20deg);
+  transform: scale(0.4);
   transition: all var(--d-move) var(--sp-soft);
 }
 .sg-opt[aria-pressed="true"] {
@@ -1388,46 +1418,29 @@ html:has(.stg) {
 }
 .sg-opt[aria-pressed="true"] .sg-gl {
   color: var(--sg-accent);
-  transform: scale(1.06);
 }
 .sg-opt:active {
   transform: scale(0.955);
-}
-.sg-opt--none {
-  min-height: 3.5rem;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.6rem;
-  border-radius: 999px;
-  padding: 0 1.1rem 0 0.8rem;
-  background: var(--key-q);
-  box-shadow: none;
-  text-align: start;
-}
-.sg-opt--none .sg-gl {
-  width: 1.7rem;
-  height: 1.7rem;
 }
 @media (min-aspect-ratio: 1/1) {
   .sg-dock[data-d="opts"] {
     --dw: 29rem;
   }
-  .sg-opt:not(.sg-opt--none) {
-    min-height: 6.2rem;
+  .sg-well {
+    min-height: 6.4rem;
   }
-  .sg-opt:not(.sg-opt--none) .sg-gl {
-    width: 3.4rem;
-    height: 3.4rem;
+  .sg-well .sg-gl {
+    width: 4.9rem;
+    height: 4.9rem;
   }
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 700px) {
-  .sg-opt:not(.sg-opt--none) {
-    min-height: 5.6rem;
+  .sg-well {
+    min-height: 6.6rem;
   }
-  .sg-opt:not(.sg-opt--none) .sg-gl {
-    width: 3rem;
-    height: 3rem;
+  .sg-well .sg-gl {
+    width: 5rem;
+    height: 5rem;
   }
 }
 /* the other answer controls (lists, facts to check, steppers, the department list): one solid card in the tray */
@@ -1457,7 +1470,7 @@ html:has(.stg) {
   .sg-dock[data-d="card"] .sg-card {
     max-height: 50vh;
   }
-  .sg-dock[data-d="opts"] .sg-grid {
+  .sg-dock[data-d="opts"] .sg-optwrap > .sg-scroll {
     max-height: 34vh;
   }
 }

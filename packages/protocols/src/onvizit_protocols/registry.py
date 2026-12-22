@@ -46,6 +46,7 @@ from .open_prompts import (
     load_open_prompts,
 )
 from .overlay import Overlay, apply_overlays
+from .revision import SignedRevision, applicable, revised_pack
 
 __all__ = ["FALLBACK_DEPARTMENT", "DepartmentInfo", "PackRegistry"]
 
@@ -77,6 +78,9 @@ class PackRegistry:
         translations: dict[str, dict[str, PackTranslation]] | None = None,
     ) -> None:
         self._packs = dict(sorted(packs.items()))
+        #: The signed packs as loaded; ``_packs`` holds them with the signed structure revisions applied.
+        self._signed_packs = dict(self._packs)
+        self._revisions: dict[str, SignedRevision] = {}
         self._specs = dict(specs or {})
         found = translations or {}
         self._translations = {lang: dict(found.get(lang, {})) for lang in TRANSLATED_LANGUAGES}
@@ -189,6 +193,38 @@ class PackRegistry:
 
     def pack_hash(self, department: str) -> str:
         return self._packs[department].hash
+
+    def signed_pack(self, department: str) -> CompiledPack:
+        """The signed pack of ``department`` with no structure revision (what SIGNOFF.md lists)."""
+        return self._signed_packs[department]
+
+    def signed_pack_hash(self, department: str) -> str:
+        return self._signed_packs[department].hash
+
+    def specs(self) -> dict[str, PackSpec]:
+        """The pack sources by pack id (read-only use: a revision is checked against them)."""
+        return dict(self._specs)
+
+    def set_revisions(self, revisions: Iterable[SignedRevision]) -> None:
+        """Replace the signed structure revisions (``onvizit_protocols.revision``). A revision is used only
+        while it was signed for exactly its change set on the signed pack loaded now, and still compiles;
+        anything else leaves that department on its signed pack. Wording overlays are not touched."""
+        packs = dict(self._signed_packs)
+        used: dict[str, SignedRevision] = {}
+        for department, rev in applicable(revisions, self._signed_packs).items():
+            if rev.changes.empty or self._signed_packs[department].pack_id not in self._specs:
+                continue
+            try:
+                packs[department] = revised_pack(self._specs, self._signed_packs[department], rev.changes)
+            except (PackCompileError, ValidationError, ValueError):
+                continue
+            used[department] = rev
+        self._packs, self._revisions = packs, used
+        self._signed_localized, self._localized = {}, {}
+
+    def revision(self, department: str) -> SignedRevision | None:
+        """The signed structure revision ``department`` runs on, or None (the signed pack)."""
+        return self._revisions.get(department)
 
     def unsigned_values(self) -> list[UnsignedValue]:
         return [u for p in self._packs.values() for u in p.unsigned_values()]

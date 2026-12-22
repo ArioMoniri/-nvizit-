@@ -32,6 +32,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   // Question catalogue (decision 72): every signed-in admin may read it; editing, approving and media
   // regeneration are offered by role on the page (the API decides).
   { id: "sorular", href: "/sorular/", label: "nav.questions", icon: "sorular", roles: [] },
+  // Question management: the tree of every department, structure revisions signed by a clinician, clip kits
+  // and alerts. Every signed-in admin may read it; drafts, signing and kits are offered by role (the API decides).
+  { id: "soru-yonetimi", href: "/soru-yonetimi/", label: "nav.questionAdmin", icon: "icerik", roles: [] },
   // Code tables (ICD): every signed-in admin may read them; only `platform_operator` changes them (the API decides).
   { id: "icd", href: "/icd/", label: "nav.icd", icon: "icd", roles: [] },
   // Department forms and routing (owner decisions 88-91): which question pack each department of the

@@ -22,6 +22,9 @@
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl release list | prune [--keep N] | rollback [--to V]
+                                         the installed releases; prune removes the old ones (default: keep
+                                         1 previous for rollback), audited in var/log/release-audit.jsonl
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
@@ -35,6 +38,10 @@
     onvizitctl department-route set --match CODE|NAME --pack P | list | discovered | remove --match CODE|NAME
                                          department routing from the appointment service, and the
                                          departments that reached the general pack in the last 7 days
+    onvizitctl department-route import FILE [--dry-run] [--columns code=C,id=I,name=N,active=A]
+                                         [--pack-column P]
+                                         the appointment service's department list (CSV): a route per
+                                         department in use, its pack, its numeric id and its form
     onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
                                          number (- reads it from standard input)
@@ -79,6 +86,7 @@ from onvizit_ctl import (
     media,
     ports,
     processes,
+    releases,
     supervisor,
     systemd,
     verify,
@@ -637,8 +645,24 @@ def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
-    """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack."""
+    """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack;
+    ``import FILE``: the service's whole department list (read here and passed on standard input, so the
+    service account needs no access to the file)."""
     argv = [sys.executable, "-c", _ADMIN_TOOL, "department-route", args.action]
+    if args.action == "import":
+        if not args.file:
+            raise ConfigError("department-route import needs the CSV file (- for standard input)")
+        try:
+            data = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
+        except OSError:
+            raise ConfigError("the department list cannot be read; give it as `import - < FILE`") from None
+        if args.dry_run:
+            argv.append("--dry-run")
+        for option in ("columns", "pack_column"):
+            if getattr(args, option):
+                argv += [f"--{option.replace('_', '-')}", getattr(args, option)]
+        env = _process_env(cfg, "api", config.read_secrets(cfg))
+        return subprocess.run(argv, env=env, input=data, check=False).returncode  # noqa: S603
     if args.action in ("set", "remove"):
         if not args.match or (args.action == "set" and not args.pack):
             raise ConfigError("department-route set needs --match and --pack; remove needs --match")
@@ -938,6 +962,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
     p.add_argument("--keep-dump", action="store_true", help="drill: keep the drill's dump")
+    p = add("release", releases.command, "the installed releases: list, prune old ones, roll back")
+    p.add_argument("action", choices=["list", "prune", "rollback"])
+    p.add_argument("--keep", type=int, default=1, help="prune: previous releases to keep (default 1)")
+    p.add_argument("--dry-run", action="store_true", help="prune: only show what would go")
+    p.add_argument("--to", help="rollback: an installed version other than the previous one")
+    p.add_argument("--json", action="store_true")
     p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
@@ -973,7 +1003,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--last-name", help="add: default Hasta")
     p.add_argument("--doctor", help="add: default Test Hekim")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
-    p.add_argument("action", choices=["set", "list", "discovered", "remove"])
+    p.add_argument("action", choices=["set", "list", "discovered", "remove", "import"])
+    p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")
+    p.add_argument("--dry-run", action="store_true", help="import: print the table, change nothing")
+    p.add_argument(
+        "--columns", help="import: code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF (the default)"
+    )
+    p.add_argument("--pack-column", help="import: a column holding each department's pack")
     p.add_argument(
         "--match", help="set, remove: the department code or name as the appointment service sends it"
     )

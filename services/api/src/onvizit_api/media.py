@@ -185,6 +185,8 @@ class MediaBackend(Protocol):
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None: ...
 
+    async def store(self, kind: str, clip_sha256: str, **fields: Any) -> Rendered: ...
+
 
 def parse_rendered(body: Any) -> Rendered:
     """The speech service's answer to a render as a closed result. Anything unexpected is a failure."""
@@ -255,6 +257,11 @@ class InferenceMedia:
 
     async def fetch(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         return await self.inference.media_file(kind, clip_sha256)
+
+    async def store(self, kind: str, clip_sha256: str, **fields: Any) -> Rendered:
+        """A clip or video from an offline clip kit, stored where a render here would put it."""
+        body = await self.inference.media_import({"kind": kind, "clip_sha256": clip_sha256, **fields})
+        return Rendered.failed("unreachable") if body is None else parse_rendered(body)
 
     async def balances(self) -> dict[str, Any]:
         """What the providers say is left (owner decision 106): the voice provider's characters this
@@ -369,8 +376,9 @@ async def plan_items(
 
 
 def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
-    """The booth's own Turkish lines meant for Viva: the signed phrases spoken as clips (not templates) and
-    her intro, hand-over and return lines from the settings (owner decision 106)."""
+    """The booth's own Turkish lines meant for Viva: the signed phrases spoken as clips (not templates, not
+    Vela's) and her intro, hand-over and return lines from the settings (owner decision 106)."""
+    from onvizit_protocols.dialogue import VELA_PHRASES
     from onvizit_protocols.phrases import PhraseFileError, cached_phrases
 
     from onvizit_api.settings_registry import presentation
@@ -379,7 +387,9 @@ def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
     directory = getattr(cat.registry, "phrases_dir", None)
     if directory is not None:
         try:
-            texts += [p.text for p in cached_phrases(Path(directory), "tr").phrases if not p.template]
+            # Vela's phrases (owner decisions 103-105) are never Viva's clips: not counted as missing.
+            phrases = cached_phrases(Path(directory), "tr").phrases
+            texts += [p.text for p in phrases if not p.template and p.id not in VELA_PHRASES]
         except PhraseFileError:
             logger.info("booth_phrases_unreadable")  # the phrase gate reports this file; count the rest
     if values:

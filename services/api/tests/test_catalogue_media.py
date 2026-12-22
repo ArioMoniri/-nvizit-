@@ -772,3 +772,18 @@ async def test_every_department_can_be_upgraded_at_once_and_only_with_upgrade(po
         assert r.status_code == 200, r.text
         assert quote["upgrade"] and quote["quality"] == "studio" and quote["item_count"] >= 1
         assert quote["item_count"] <= media.MAX_ITEMS and quote["more"] >= 0
+
+
+def test_the_banner_never_counts_vela_s_phrases_as_viva_s_missing_clips():
+    """Owner decisions 103-105: Vela's phrases are said live in her voice and never get a clip of Viva's,
+    so the banner must not list them as missing (it never could be cleared: P11 refuses such a clip)."""
+    from onvizit_protocols.dialogue import LINES_TR, VELA_PHRASES
+    from onvizit_protocols.registry import PackRegistry
+
+    from onvizit_api.catalogue import Catalogue
+
+    root = Path(__file__).resolve().parents[3]
+    cat = Catalogue(PackRegistry.load(root / "content" / "packs"), None, "")
+    lines = set(media.booth_lines(cat, {}))
+    vela = {LINES_TR[p].strip() for p in VELA_PHRASES if p in LINES_TR}
+    assert vela and lines and not (lines & vela)

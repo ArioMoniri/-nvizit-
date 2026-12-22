@@ -607,8 +607,10 @@ Field map keys (`onvizit_api.appointments.CANONICAL_FIELDS`): `patient.first_nam
 `patient.sex`, `patient.age_years`, `patient.birth_date`, `patient.patient_id`, `appointments` (where the list
 is), and inside each list element `appointments[].appointment_id`, `appointments[].date`, `appointments[].time`,
 `appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
-`appointments[].department.name`, `appointments[].department.code`, `appointments[].doctor.name`,
-`appointments[].doctor.id` and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+`appointments[].department.name`, `appointments[].department.code`, `appointments[].department.id` (the
+service's numeric department id, when it sends one beside or in place of the service code; it is kept apart
+from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`
+and `appointments[].identifiers`. A value is the service's dotted path; a key that is
 left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
 `DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
 `onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
@@ -1268,6 +1270,9 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
+| `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
+| `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
 | `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1314,10 +1319,20 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations, text_size_default, icon_size_default}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
 done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
+opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
+makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
+`stage.text_size_default` and `stage.icon_size_default` (default `normal`) are the sizes the stage starts with
+until the patient changes the text size herself ("Yazı boyutu" −/+ in the summary sheet, RB-68; her pick lasts
+her session only and is wiped at reset): `large` and `larger` are one and two stops up. The answer pictures
+follow the text size, never below their own default: the one control moves both. Every answer card of a
+question has the same size and shape (picture above, name below, inside the card); a larger stop gives
+taller cards, and fewer per row on a landscape screen, never one per row on a portrait one.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
 light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
@@ -1508,6 +1523,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
+  "stage.icon_animations": false,
+  "stage.text_size_default": "normal",
+  "stage.icon_size_default": "normal",
   "stt.model": "",
   "stt.language": "",
   "stt.response_format": "",
@@ -1933,16 +1951,42 @@ appointment's department code is the service code: it selects the active form, a
 (`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
 general pack and the general map. Department matching (`onvizit_api.department_routes`) folds case
 Turkish-aware ("KARDİYOLOJİ" = "kardiyoloji"), leaves out unit words ("Polikliniği", "Kliniği", "Bölümü",
-"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route of the
-exact service code, a route whose code folds the same, the admin aliases (`department_route_aliases`: a code or
+"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route whose
+numeric id is the appointment's `department.id`, the route of the exact service code, a route whose code folds
+the same, the admin aliases (`department_route_aliases`: a code or
 a name and its pack; `PUT /admin/v1/forms/aliases {label, department}`, `POST /admin/v1/forms/aliases/remove
 {label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same.
+A route of the imported department list (below) always wins over an automatic alias of discovery: it is
+matched first, the import replaces any automatic alias of the same name with its own, marks the discovered
+departments it routes `routed`, and discovery never adds an alias for a department a route already matches
+(by its id or its code). The route that matched also selects the form: the active form of
+its `form_code` when the department list linked one, else of its own service code.
 No match: the general pack, the requested code kept in `_onvizit.pack.requested`, and one count per day in
 `department_route_misses` (code and name as sent, no patient data); `GET /admin/v1/forms` lists the last 7 days
 as `unmapped` (`{match_key, code, name, count, last_seen}`) with the `aliases`, and `onvizitctl health` warns
 (`department_routes unmapped_codes`). Mapping a code or name (alias or route) clears its counts. Activating a form plans the voice clips and videos its pack still lacks with
 the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
 one.
+
+**The appointment service's department list.** `onvizitctl department-route import FILE [--dry-run]
+[--columns code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF] [--pack-column COLUMN]` reads the service's list
+of departments (CSV, comma, semicolon or tab, UTF-8 or Windows-1254; at most 1 MiB and 5000 rows) and, for each
+department in use (a row whose active column is `0`, `hayır` or `pasif` is skipped): chooses its pack (the pack
+column's value, `general` for the general pack, empty or `none` for no decision; else `exact`, the pack whose
+code or Turkish name its name is; `alias`, an admin alias or a part of a pack name; `partial`, the default a
+form import would give it); finds its imported form (the form of the same service code, else the one whose
+`medicalServiceId` is its id, else the one form of the same folded name); and writes its route
+(`department_form_routes` with `service_id` and `form_code`, migration `0026_department_services`) and an alias
+of its name. A department with a form but no pack is routed to the general pack; one with neither gets no
+route. An automatic pack never changes a route's pack set in the panel; the pack column does. A code or an id
+listed twice, or an unknown pack, refuses the whole file. The dry run prints one line per department (code,
+id, name, pack, how, form, action) and the counts and changes nothing; the real run writes one
+`admin_audit.v1` row `forms.service_import` (counts and the file's hash) and one `department_service_imports`
+row, whose summary `GET /admin/v1/forms` returns as `service_import` (`{at, by, summary: {rows, inactive,
+routes, aliases, id_overlaps, by_pack, matched, without_form, without_pack, forms_without_service}}`) and the
+panel's "Bölüm formları" page shows. The file is never kept. Codes and ids of one list overlap (code "33" and
+id 33 are two departments), so the id is matched only from `appointments[].department.id`, never from
+`department.code`; the dry run counts the overlaps.
 
 ### 10.6 When the row is written, and the story read-back
 

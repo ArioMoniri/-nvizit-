@@ -54,7 +54,7 @@ test("the body map, every view (phone, tr)", async ({ browser }) => {
     ["05-phone-tr-chest", "chest", "front", "sag", "gogus_orta"],
     ["06-phone-tr-upper-back", "chest", "back", "sag", "sirt_orta"],
     ["07-phone-tr-abdomen", "abd", "front", "sag", "karin_alt_sag"],
-    ["08-phone-tr-low-back", "abd", "back", "sag", "bel_orta"],
+    ["08-phone-tr-low-back", "abd", "back", "sag", "bel_sag"],
     ["09-phone-tr-arm", "arm", "front", "sag", "dirsek_sag"],
     ["10-phone-tr-hand-palm", "hand", "hpalm", "sag", "basparmak_sag"],
     ["11-phone-tr-hand-back", "hand", "hback", "sol"],
