@@ -24,6 +24,11 @@ version per row, roll back, and change which question pack a service code is int
 and the hospital's ICD-10 export, are uploaded on the "ICD tabloları" page (json). The file itself is never kept.
 Contract: `docs/contracts/onprem-v1.md`, section 10.5.
 
+The appointment service's own department list (service code, numeric id, name, in use) links each department
+to its form and its pack in one go: `onvizitctl department-route import <csv> --dry-run`, then without
+`--dry-run` (contract section 10.5, `docs/ops/install.md`). Like the form export, the list names the hospital:
+it stays outside the repository, and so does any mapping made from it.
+
 `scripts/form_to_field_map.py <export> --service <code> --department <pack> ...` writes the same map as a draft
 file, for a department whose map is to be signed into `content/forms/`.
 

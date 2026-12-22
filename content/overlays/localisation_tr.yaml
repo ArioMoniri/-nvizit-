@@ -1,0 +1,1570 @@
+# SIGNED by the clinical owner in the clinician role on 2026-12-21 (owner decision 123), word for word as in
+# docs/review/signoff-r26-localisation.md; any change to the words changes approved_sha256 and needs a new sign-off.
+# RB-58 / RB-59: pain and complaint localisation (owner request 2026-12-21, issues 249 and 250).
+#
+# The code reads it only when the runtime setting `localisation.enabled` is on and this file is
+# signed: `localisation.enabled: true`, `approved: true`, a `signoff` (role, date, owner decision; never a
+# person's name) and `approved_sha256` equal to onvizit_protocols.localisation.approved_sha256 (exactly the
+# words signed). Never sign on someone's behalf.
+#
+# - `areas`: when a told or answered pain or complaint needs a place (`triggers`: an item value, or a
+#   department; or a story word in `words`), the booth asks `question` (impersonal wording, so it fits a
+#   patient and a parent alike) before the department's other questions, never before a due red flag
+#   (owner decision 111 order kept). `zones` and `sides` are the reading words of a spoken or typed answer
+#   (folded, each word a prefix of a token). `default_zone`: a side said alone ("sağ tarafta").
+# - `regions` (owner decision 122: one anatomical region model, two vocabularies): the body-map regions
+#   (RB-59) with the patient's plain names in tr/en/ar/ru (`label`: booth, Viva/Vela, read-backs), the
+#   doctor's anatomical Turkish name (`anat_tr`: JSON, Öykü, Yakınma, the pre-visit card), and `fills`:
+#   per complaint kind, the pack items and values the answer gives as told facts (checked at the end, P2), used only where the department's pack has the item and it is still
+#   open; the form map then writes them wherever the department's examination form has the field.
+#   Every answer is also written as text in Öykü and Yakınma (`record`).
+# - `ui`: the body map's patient-facing words and Viva's lines around it.
+overlay_version: 1
+language: tr
+localisation: {enabled: true}
+approved: true
+signoff: {role: clinician, at: "2026-12-21", decision: 125}
+approved_sha256: 12fe43e15e145d27385fe844466b080c2fffba53fc40dfdee09c9d491a935058
+record: {pain: 'Ağrı lokalizasyonu: {place}.', skin: 'Deri lezyonu lokalizasyonu: {place}.', eye: 'Etkilenen göz: {place}.', ear: 'Etkilenen kulak: {place}.', unilateral: tek taraflı, bilateral: bilateral,
+  side_unknown: 'tek taraflı, taraf belirtilmedi', not_sure: hasta yeri tam gösteremedi}
+symptom_words:
+  pain:
+  - [agri]
+  - [agriy]
+  - [sizl]
+  - [sanci]
+  - [aci]
+  - [zonk]
+  - [bat]
+  - [kramp]
+  skin:
+  - [kasin]
+  - [dokun]
+  - [kizar]
+  - [leke]
+  - [sivilce]
+  - [yara]
+  - [kabarc]
+  eye: []
+  ear: []
+sides:
+  sag:
+  - [sag]
+  sol:
+  - [sol]
+  both:
+  - [iki, taraf]
+  - [iki, yan]
+  - [her, iki]
+  - [ikisi]
+  - [iki, goz]
+  - [iki, kulak]
+  one:
+  - [tek, taraf]
+  - [bir, taraf]
+  - [yarim]
+  not_sure:
+  - [bilmiyorum]
+  - [emin, degil]
+  - [tam, bilmiyorum]
+  - [her, yer, degisiyor]
+ui:
+  map_invite: {tr: Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz., en: You can also show the place on the picture. You can touch more than one place., ar: يمكنك أيضًا أن
+      تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان., ru: Место можно показать и на рисунке. Можно коснуться нескольких мест.}
+  told_check: {tr: 'Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.', en: 'From what you told me, the place is: {place}. Is that right? You can correct it on the
+      picture.', ar: 'حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.', ru: 'Судя по вашему рассказу, место: {place}. Верно? При необходимости поправьте на рисунке.'}
+  side_question: {tr: 'Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?', en: 'Which side is it on: the right, the left or both?', ar: 'في أي جهة: اليمنى أم اليسرى أم الجهتين؟', ru: 'С какой
+      стороны: справа, слева или с обеих сторон?'}
+  thanks: {tr: 'Teşekkürler, yerini not aldım.', en: 'Thank you, I have noted the place.', ar: شكرًا، دوّنتُ المكان., ru: 'Спасибо, я записала место.'}
+  front: {tr: Ön, en: Front, ar: الأمام, ru: Спереди}
+  back: {tr: Arka, en: Back, ar: الخلف, ru: Сзади}
+  your_right: {tr: Sağınız, en: Your right, ar: يمينك, ru: Справа от вас}
+  your_left: {tr: Solunuz, en: Your left, ar: يسارك, ru: Слева от вас}
+  view_head: {tr: Baş ve yüz, en: Head and face, ar: الرأس والوجه, ru: Голова и лицо}
+  view_abdomen: {tr: Karın, en: Abdomen, ar: البطن, ru: Живот}
+  view_arm: {tr: Kol, en: Arm, ar: الذراع, ru: Рука}
+  view_leg: {tr: Bacak, en: Leg, ar: الساق, ru: Нога}
+  view_hand: {tr: El, en: Hand, ar: اليد, ru: Кисть}
+  view_foot: {tr: Ayak, en: Foot, ar: القدم, ru: Стопа}
+  whole_figure: {tr: Bütün vücut resmi, en: Whole body picture, ar: صورة الجسم كاملًا, ru: Рисунок всего тела}
+  picked: {tr: '{region} seçildi', en: '{region} chosen', ar: 'تم اختيار {region}', ru: 'Выбрано: {region}'}
+  unpicked: {tr: '{region} kaldırıldı', en: '{region} removed', ar: 'تمت إزالة {region}', ru: 'Убрано: {region}'}
+  confirm: {tr: 'Tamam, burası', en: 'Done, it is here', ar: تم، هنا, ru: 'Готово, здесь'}
+  not_sure: {tr: Tam yerini bilmiyorum, en: I am not sure where exactly, ar: لست متأكدًا من المكان بالضبط, ru: Не знаю точно где}
+  none_yet: {tr: Henüz bir yer seçmediniz., en: You have not chosen a place yet., ar: لم تختر مكانًا بعد., ru: Вы ещё не выбрали место.}
+  side_right: {tr: Sağ tarafta, en: On the right, ar: في الجهة اليمنى, ru: Справа}
+  side_left: {tr: Sol tarafta, en: On the left, ar: في الجهة اليسرى, ru: Слева}
+  side_both: {tr: İki tarafta da, en: On both sides, ar: في الجهتين, ru: С обеих сторон}
+  map_label: {tr: Vücut resmi, en: Body picture, ar: صورة الجسم, ru: Рисунок тела}
+areas:
+- id: head
+  kind: pain
+  view: head
+  laterality_text: true
+  question: {tr: 'Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?', en: 'Where in the head is the pain? Is it on one side or on both sides?', ar: أين يقع الألم في الرأس؟ هل هو في جهة واحدة أم في الجهتين؟,
+    ru: 'В какой части головы боль? С одной стороны или с обеих?'}
+  question_child: {"tr": "Ağrı çocuğunuzun başının neresinde? Tek tarafta mı, iki tarafta mı?", "en": "Where in your child's head is the pain? Is it on one side or on both sides?", "ar": "أين يقع الألم في رأس طفلك؟ هل هو في جهة واحدة أم في الجهتين؟", "ru": "В какой части головы у ребёнка боль? С одной стороны или с обеих?"}
+  question_relative: {"tr": "Ağrı yakınınızın başının neresinde? Tek tarafta mı, iki tarafta mı?", "en": "Where in your relative's head is the pain? Is it on one side or on both sides?", "ar": "أين يقع الألم في رأس قريبك؟ هل هو في جهة واحدة أم في الجهتين؟", "ru": "В какой части головы у вашего близкого боль? С одной стороны или с обеих?"}
+  triggers:
+  - {item: headache_present, eq: 'yes'}
+  - {item: pain_sites, contains: bas}
+  words:
+  - [bas]
+  - [kafa]
+  - [sakak]
+  - [alin]
+  - [aln]
+  default_zone: yan
+  side_item: {item: headache_side, one: 'yes', both: 'no'}
+  zones:
+    sakak:
+      words:
+      - [sakak]
+      sag: bas_sakak_sag
+      sol: bas_sakak_sol
+    goz:
+      words:
+      - [goz]
+      sag: goz_sag
+      sol: goz_sol
+    yan:
+      words:
+      - [yan]
+      sag: bas_yan_sag
+      sol: bas_yan_sol
+    alin:
+      words:
+      - [alin]
+      - [aln]
+      - ['on', taraf]
+      orta: bas_alin
+    tepe:
+      words:
+      - [tepe]
+      orta: bas_tepe
+    ense:
+      words:
+      - [ense]
+      - [arka]
+      orta: bas_ense
+    tum:
+      words:
+      - [butun]
+      - [her, yer]
+      - [tamami]
+      - [heps]
+      orta: bas_tum
+  regions: [bas_sakak_sag, bas_sakak_sol, bas_yan_sag, bas_yan_sol, goz_sag, goz_sol, bas_alin, bas_tepe, bas_ense, bas_tum]
+- id: face
+  kind: pain
+  view: head
+  question: {tr: 'Ağrı yüzünüzün neresinde?', en: 'Where on the face is the pain?', ar: أين يقع الألم في الوجه؟, ru: 'В какой части лица боль?'}
+  question_child: {"tr": "Ağrı çocuğunuzun yüzünün neresinde?", "en": "Where on your child's face is the pain?", "ar": "أين يقع الألم في وجه طفلك؟", "ru": "В какой части лица у ребёнка боль?"}
+  question_relative: {"tr": "Ağrı yakınınızın yüzünün neresinde?", "en": "Where on your relative's face is the pain?", "ar": "أين يقع الألم في وجه قريبك؟", "ru": "В какой части лица у вашего близкого боль?"}
+  triggers: []
+  words:
+  - [yuz]
+  - [yanak]
+  - [cene]
+  - [disim]
+  - [disler]
+  default_zone: yanak
+  zones:
+    yanak:
+      words:
+      - [yanak]
+      - [elmacik]
+      sag: yanak_sag
+      sol: yanak_sol
+    cene:
+      words:
+      - [cene]
+      sag: cene_sag
+      sol: cene_sol
+    goz:
+      words:
+      - [goz]
+      sag: goz_sag
+      sol: goz_sol
+    kulak:
+      words:
+      - [kulak]
+      sag: kulak_sag
+      sol: kulak_sol
+    burun:
+      words:
+      - [burun]
+      - [burn]
+      orta: burun
+    agiz:
+      words:
+      - [agiz]
+      - [agz]
+      - [disim]
+      - [disler]
+      orta: agiz
+  regions: [yanak_sag, yanak_sol, cene_sag, cene_sol, goz_sag, goz_sol, kulak_sag, kulak_sol, burun, agiz]
+- id: eye
+  kind: eye
+  view: head
+  question: {tr: 'Şikâyet hangi gözde? Sağ gözde mi, sol gözde mi, yoksa ikisinde de mi?', en: 'Which eye is it: the right eye, the left eye or both?', ar: 'في أي عين: اليمنى أم اليسرى أم كلتيهما؟', ru: 'Какой
+      глаз: правый, левый или оба?'}
+  question_child: {"tr": "Şikâyet çocuğunuzun hangi gözünde? Sağ gözünde mi, sol gözünde mi, yoksa ikisinde de mi?", "en": "Which of your child's eyes is it: the right eye, the left eye or both?", "ar": "في أي عين لدى طفلك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какой глаз у ребёнка: правый, левый или оба?"}
+  question_relative: {"tr": "Şikâyet yakınınızın hangi gözünde? Sağ gözünde mi, sol gözünde mi, yoksa ikisinde de mi?", "en": "Which of your relative's eyes is it: the right eye, the left eye or both?", "ar": "في أي عين لدى قريبك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какой глаз у вашего близкого: правый, левый или оба?"}
+  triggers:
+  - {department: goz_hastaliklari}
+  words:
+  - [goz]
+  default_zone: goz
+  zones:
+    goz:
+      words:
+      - [goz]
+      sag: goz_sag
+      sol: goz_sol
+  regions: [goz_sag, goz_sol]
+- id: ear
+  kind: ear
+  view: head
+  question: {tr: 'Şikâyet hangi kulakta? Sağda mı, solda mı, yoksa ikisinde de mi?', en: 'Which ear is it: the right, the left or both?', ar: 'في أي أذن: اليمنى أم اليسرى أم كلتيهما؟', ru: 'Какое ухо: правое,
+      левое или оба?'}
+  question_child: {"tr": "Şikâyet çocuğunuzun hangi kulağında? Sağda mı, solda mı, yoksa ikisinde de mi?", "en": "Which of your child's ears is it: the right, the left or both?", "ar": "في أي أذن لدى طفلك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какое ухо у ребёнка: правое, левое или оба?"}
+  question_relative: {"tr": "Şikâyet yakınınızın hangi kulağında? Sağda mı, solda mı, yoksa ikisinde de mi?", "en": "Which of your relative's ears is it: the right, the left or both?", "ar": "في أي أذن لدى قريبك: اليمنى أم اليسرى أم كلتيهما؟", "ru": "Какое ухо у вашего близкого: правое, левое или оба?"}
+  triggers:
+  - {item: ear_pain, eq: 'yes'}
+  words:
+  - [kulak]
+  default_zone: kulak
+  settled_by: [ear_side]
+  side_item: {item: ear_side, sag: sag, sol: sol, both: iki}
+  zones:
+    kulak:
+      words:
+      - [kulak]
+      sag: kulak_sag
+      sol: kulak_sol
+  regions: [kulak_sag, kulak_sol]
+- id: neck
+  kind: pain
+  view: front
+  question: {tr: 'Ağrı boynunuzun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?', en: 'Where in the neck is the pain: at the front, at the back or on one side?', ar: 'أين يقع الألم في الرقبة: في الأمام
+      أم في الخلف أم في أحد الجانبين؟', ru: 'Где в области шеи боль: спереди, сзади или сбоку?'}
+  question_child: {"tr": "Ağrı çocuğunuzun boynunun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?", "en": "Where in your child's neck is the pain: at the front, at the back or on one side?", "ar": "أين يقع الألم في رقبة طفلك: في الأمام أم في الخلف أم في أحد الجانبين؟", "ru": "Где в области шеи у ребёнка боль: спереди, сзади или сбоку?"}
+  question_relative: {"tr": "Ağrı yakınınızın boynunun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?", "en": "Where in your relative's neck is the pain: at the front, at the back or on one side?", "ar": "أين يقع الألم في رقبة قريبك: في الأمام أم في الخلف أم في أحد الجانبين؟", "ru": "Где в области шеи у вашего близкого боль: спереди, сзади или сбоку?"}
+  triggers:
+  - {item: pain_sites, contains: boyun}
+  words:
+  - [boyun]
+  - [boyn]
+  - [ense]
+  default_zone: yan
+  zones:
+    yan:
+      words:
+      - [yan]
+      sag: boyun_yan_sag
+      sol: boyun_yan_sol
+    'on':
+      words:
+      - ['on']
+      - [girtlak]
+      orta: boyun_on
+    arka:
+      words:
+      - [arka]
+      - [ense]
+      orta: boyun_arka
+  regions: [boyun_on, boyun_arka, boyun_yan_sag, boyun_yan_sol]
+- id: chest
+  kind: pain
+  view: front
+  question: {tr: 'Ağrı göğsünüzün neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the chest is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في الصدر: في الوسط أم في اليمين
+      أم في اليسار؟', ru: 'Где в груди боль: посередине, справа или слева?'}
+  question_child: {"tr": "Ağrı çocuğunuzun göğsünün neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your child's chest is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في صدر طفلك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в груди у ребёнка боль: посередине, справа или слева?"}
+  question_relative: {"tr": "Ağrı yakınınızın göğsünün neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your relative's chest is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في صدر قريبك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в груди у вашего близкого боль: посередине, справа или слева?"}
+  triggers:
+  - {item: chest_pain_present, eq: 'yes'}
+  - {item: pain_sites, contains: gogus}
+  words:
+  - [gogus]
+  - [gogs]
+  default_zone: yan
+  zones:
+    yan:
+      words:
+      - [yan]
+      sag: gogus_sag
+      sol: gogus_sol
+    orta:
+      words:
+      - [orta]
+      - [iman, tahta]
+      - [gogus, kemig]
+      orta: gogus_orta
+  regions: [gogus_orta, gogus_sag, gogus_sol]
+- id: upper_back
+  kind: pain
+  view: back
+  question: {tr: 'Ağrı sırtınızın neresinde? Ortada mı, sağda mı, solda mı?', en: 'Where in the upper back is the pain: in the middle, on the right or on the left?', ar: 'أين يقع الألم في أعلى الظهر: في الوسط
+      أم في اليمين أم في اليسار؟', ru: 'Где в верхней части спины боль: посередине, справа или слева?'}
+  question_child: {"tr": "Ağrı çocuğunuzun sırtının neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your child's upper back is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في أعلى ظهر طفلك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в верхней части спины у ребёнка боль: посередине, справа или слева?"}
+  question_relative: {"tr": "Ağrı yakınınızın sırtının neresinde? Ortada mı, sağda mı, solda mı?", "en": "Where in your relative's upper back is the pain: in the middle, on the right or on the left?", "ar": "أين يقع الألم في أعلى ظهر قريبك: في الوسط أم في اليمين أم في اليسار؟", "ru": "Где в верхней части спины у вашего близкого боль: посередине, справа или слева?"}
+  triggers:
+  - {item: pain_sites, contains: sirt}
+  words:
+  - [sirt]
+  - [kurek]
+  default_zone: yan
+  zones:
+    yan:
+      words:
+      - [yan]
+      - [kurek]
+      sag: sirt_sag
+      sol: sirt_sol
+    orta:
+      words:
+      - [orta]
+      orta: sirt_orta
+  regions: [sirt_orta, sirt_sag, sirt_sol]
+- id: lower_back
+  kind: pain
+  view: back
+  question: {tr: 'Ağrı belinizin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrünüze doğru mu?', en: 'Where in the lower back is the pain: in the middle, on one side, or out towards the flank?', ar: 'أين
+      يقع الألم في أسفل الظهر: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟', ru: 'Где в пояснице боль: посередине, с одной стороны или ближе к боку?'}
+  question_child: {"tr": "Ağrı çocuğunuzun belinin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrüne doğru mu?", "en": "Where in your child's lower back is the pain: in the middle, on one side, or out towards the flank?", "ar": "أين يقع الألم في أسفل ظهر طفلك: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟", "ru": "Где в пояснице у ребёнка боль: посередине, с одной стороны или ближе к боку?"}
+  question_relative: {"tr": "Ağrı yakınınızın belinin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrüne doğru mu?", "en": "Where in your relative's lower back is the pain: in the middle, on one side, or out towards the flank?", "ar": "أين يقع الألم في أسفل ظهر قريبك: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟", "ru": "Где в пояснице у вашего близкого боль: посередине, с одной стороны или ближе к боку?"}
+  triggers:
+  - {item: pain_sites, contains: bel}
+  words:
+  - [bel]
+  default_zone: yan
+  zones:
+    yan:
+      words:
+      - [yan]
+      sag: bel_sag
+      sol: bel_sol
+    bogur:
+      words:
+      - [bogur]
+      - [bogr]
+      - [bobrek]
+      sag: yan_sag
+      sol: yan_sol
+    orta:
+      words:
+      - [orta]
+      orta: bel_orta
+  regions: [bel_orta, bel_sag, bel_sol, yan_sag, yan_sol]
+- id: abdomen
+  kind: pain
+  view: abdomen
+  question: {tr: 'Ağrı karnınızın neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where in the abdomen is the pain? You can choose more than one place.', ar: أين يقع الألم في البطن؟ يمكنك اختيار أكثر من
+      مكان., ru: 'В какой части живота боль? Можно выбрать несколько мест.'}
+  question_child: {"tr": "Ağrı çocuğunuzun karnının neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where in your child's abdomen is the pain? You can choose more than one place.", "ar": "أين يقع الألم في بطن طفلك؟ يمكنك اختيار أكثر من مكان.", "ru": "В какой части живота у ребёнка боль? Можно выбрать несколько мест."}
+  question_relative: {"tr": "Ağrı yakınınızın karnının neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where in your relative's abdomen is the pain? You can choose more than one place.", "ar": "أين يقع الألم في بطن قريبك؟ يمكنك اختيار أكثر من مكان.", "ru": "В какой части живота у вашего близкого боль? Можно выбрать несколько мест."}
+  triggers:
+  - {item: abdominal_pain, eq: 'yes'}
+  - {item: pain_sites, contains: karin}
+  - {item: pain_sites, contains: alt_karin}
+  words:
+  - [karin]
+  - [karn]
+  - [mide]
+  - [gobek]
+  default_zone: yan
+  settled_by: [abd_location]
+  zones:
+    ust:
+      words:
+      - [ust]
+      - [yukari]
+      - [kaburga, alt]
+      - [kaburga]
+      sag: karin_ust_sag
+      sol: karin_ust_sol
+      orta: karin_mide_ustu
+    alt:
+      words:
+      - [alt]
+      - [asagi]
+      sag: karin_alt_sag
+      sol: karin_alt_sol
+      orta: karin_kasik_ortasi
+    yan:
+      words:
+      - [yan]
+      sag: karin_yan_sag
+      sol: karin_yan_sol
+    mide:
+      words:
+      - [mide, cukur]
+      - [mide, agz]
+      - [mide]
+      orta: karin_mide_ustu
+    gobek:
+      words:
+      - [gobeg, etraf]
+      - [gobeg, cevre]
+      - [gobek]
+      - [gobeg]
+      orta: karin_gobek
+    kasik:
+      words:
+      - [kasik]
+      - [kasig]
+      sag: kasik_sag
+      sol: kasik_sol
+      orta: karin_kasik_ortasi
+    tum:
+      words:
+      - [butun]
+      - [her, yer]
+      - [tamami]
+      - [heps]
+      orta: karin_tum
+  regions: [karin_ust_sag, karin_ust_sol, karin_mide_ustu, karin_yan_sag, karin_yan_sol, karin_gobek, karin_alt_sag, karin_alt_sol, karin_kasik_ortasi, karin_tum, kasik_sag, kasik_sol]
+- id: groin
+  kind: pain
+  view: abdomen
+  question: {tr: 'Ağrı kasığınızın neresinde? Sağda mı, solda mı, ortada mı?', en: 'Where in the groin is the pain: on the right, on the left or in the middle?', ar: 'أين يقع الألم في منطقة الأربية: في اليمين
+      أم في اليسار أم في الوسط؟', ru: 'Где в паху боль: справа, слева или посередине?'}
+  question_child: {"tr": "Ağrı çocuğunuzun kasığının neresinde? Sağda mı, solda mı, ortada mı?", "en": "Where in your child's groin is the pain: on the right, on the left or in the middle?", "ar": "أين يقع الألم في أربية طفلك: في اليمين أم في اليسار أم في الوسط؟", "ru": "Где в паху у ребёнка боль: справа, слева или посередине?"}
+  question_relative: {"tr": "Ağrı yakınınızın kasığının neresinde? Sağda mı, solda mı, ortada mı?", "en": "Where in your relative's groin is the pain: on the right, on the left or in the middle?", "ar": "أين يقع الألم في أربية قريبك: في اليمين أم في اليسار أم في الوسط؟", "ru": "Где в паху у вашего близкого боль: справа, слева или посередине?"}
+  triggers: []
+  words:
+  - [kasik]
+  - [kasig]
+  default_zone: kasik
+  zones:
+    kasik:
+      words:
+      - [kasik]
+      - [yan]
+      sag: kasik_sag
+      sol: kasik_sol
+      orta: karin_kasik_ortasi
+  regions: [kasik_sag, kasik_sol, karin_kasik_ortasi]
+- id: arm
+  kind: pain
+  view: arm
+  question: {tr: 'Ağrı kolunuzun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.', en: 'Where in the arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.', ar: أين
+      يقع الألم في الذراع؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد., ru: 'Где в руке боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть.'}
+  question_child: {"tr": "Ağrı çocuğunuzun kolunun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.", "en": "Where in your child's arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.", "ar": "أين يقع الألم في ذراع طفلك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد.", "ru": "Где в руке у ребёнка боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть."}
+  question_relative: {"tr": "Ağrı yakınınızın kolunun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.", "en": "Where in your relative's arm is the pain? It may be the shoulder, upper arm, elbow, forearm, wrist or hand.", "ar": "أين يقع الألم في ذراع قريبك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد.", "ru": "Где в руке у вашего близкого боль? Это может быть плечо, верхняя часть руки, локоть, предплечье, запястье или кисть."}
+  triggers:
+  - {item: pain_sites, contains: sag_kol, side: sag}
+  - {item: pain_sites, contains: sol_kol, side: sol}
+  words:
+  - [kol]
+  - [dirseg]
+  - [dirsek]
+  - [omuz]
+  - [omz]
+  zones:
+    omuz:
+      words:
+      - [omuz]
+      - [omz]
+      sag: omuz_sag
+      sol: omuz_sol
+    kol_ust:
+      words:
+      - [ust, kol]
+      - [pazu]
+      sag: kol_ust_sag
+      sol: kol_ust_sol
+    dirsek:
+      words:
+      - [dirsek]
+      - [dirseg]
+      sag: dirsek_sag
+      sol: dirsek_sol
+    onkol:
+      words:
+      - ['on', kol]
+      - [onkol]
+      sag: onkol_sag
+      sol: onkol_sol
+    bilek:
+      words:
+      - [bilek]
+      - [bileg]
+      sag: el_bilegi_sag
+      sol: el_bilegi_sol
+    el:
+      words:
+      - [el]
+      - [parmak]
+      sag: el_sag
+      sol: el_sol
+  regions: [omuz_sag, omuz_sol, kol_ust_sag, kol_ust_sol, dirsek_sag, dirsek_sol, onkol_sag, onkol_sol, el_bilegi_sag, el_bilegi_sol, el_sag, el_sol]
+- id: hand
+  kind: pain
+  view: hand
+  question: {tr: 'Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.', en: 'Where in the hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.',
+    ar: أين يقع الألم في اليد؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع., ru: 'Где в кисти боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы.'}
+  question_child: {"tr": "Ağrı çocuğunuzun elinin neresinde? Bilek, avuç içi, elinin üstü, başparmak ya da parmaklar olabilir.", "en": "Where in your child's hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.", "ar": "أين يقع الألم في يد طفلك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.", "ru": "Где в кисти у ребёнка боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы."}
+  question_relative: {"tr": "Ağrı yakınınızın elinin neresinde? Bilek, avuç içi, elinin üstü, başparmak ya da parmaklar olabilir.", "en": "Where in your relative's hand is the pain? It may be the wrist, palm, back of the hand, thumb or fingers.", "ar": "أين يقع الألم في يد قريبك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.", "ru": "Где в кисти у вашего близкого боль? Это может быть запястье, ладонь, тыльная сторона кисти, большой палец или пальцы."}
+  triggers:
+  - {item: pain_sites, contains: sag_el, side: sag}
+  - {item: pain_sites, contains: sol_el, side: sol}
+  words:
+  - [el]
+  - [parmak]
+  - [bilek]
+  - [bileg]
+  - [avuc]
+  zones:
+    bilek:
+      words:
+      - [bilek]
+      - [bileg]
+      sag: el_bilegi_sag
+      sol: el_bilegi_sol
+    avuc:
+      words:
+      - [avuc]
+      sag: el_avuc_sag
+      sol: el_avuc_sol
+    ust:
+      words:
+      - [el, ust]
+      - [elin, ust]
+      sag: el_ustu_sag
+      sol: el_ustu_sol
+    basparmak:
+      words:
+      - [basparmak]
+      - [bas, parmak]
+      sag: basparmak_sag
+      sol: basparmak_sol
+    parmak:
+      words:
+      - [parmak]
+      sag: parmaklar_sag
+      sol: parmaklar_sol
+  regions: [el_bilegi_sag, el_bilegi_sol, el_avuc_sag, el_avuc_sol, el_ustu_sag, el_ustu_sol, basparmak_sag, basparmak_sol, parmaklar_sag, parmaklar_sol]
+- id: leg
+  kind: pain
+  view: leg
+  question: {tr: 'Ağrı bacağınızın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.', en: 'Where in the leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.', ar: أين
+      يقع الألم في الساق؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم., ru: 'Где в ноге боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа.'}
+  question_child: {"tr": "Ağrı çocuğunuzun bacağının neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.", "en": "Where in your child's leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.", "ar": "أين يقع الألم في ساق طفلك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم.", "ru": "Где в ноге у ребёнка боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа."}
+  question_relative: {"tr": "Ağrı yakınınızın bacağının neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.", "en": "Where in your relative's leg is the pain? It may be the hip, thigh, knee, calf, ankle or foot.", "ar": "أين يقع الألم في ساق قريبك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم.", "ru": "Где в ноге у вашего близкого боль? Это может быть тазобедренный сустав, бедро, колено, голень, лодыжка или стопа."}
+  triggers:
+  - {item: pain_sites, contains: sag_bacak, side: sag}
+  - {item: pain_sites, contains: sol_bacak, side: sol}
+  words:
+  - [bacak]
+  - [bacag]
+  - [uyluk]
+  - [baldir]
+  - [diz]
+  - [kalca]
+  zones:
+    kalca:
+      words:
+      - [kalca]
+      sag: kalca_sag
+      sol: kalca_sol
+    uyluk:
+      words:
+      - [uyluk]
+      - [but]
+      sag: uyluk_sag
+      sol: uyluk_sol
+    diz:
+      words:
+      - [diz]
+      sag: diz_sag
+      sol: diz_sol
+    baldir:
+      words:
+      - [baldir]
+      - [kaval]
+      - [incik]
+      sag: baldir_sag
+      sol: baldir_sol
+    bilek:
+      words:
+      - [ayak, bileg]
+      - [ayak, bilek]
+      - [bilek]
+      - [bileg]
+      sag: ayak_bilegi_sag
+      sol: ayak_bilegi_sol
+    ayak:
+      words:
+      - [ayak]
+      - [ayag]
+      sag: ayak_sag
+      sol: ayak_sol
+  regions: [kalca_sag, kalca_sol, uyluk_sag, uyluk_sol, diz_sag, diz_sol, baldir_sag, baldir_sol, ayak_bilegi_sag, ayak_bilegi_sol, ayak_sag, ayak_sol]
+- id: foot
+  kind: pain
+  view: foot
+  question: {tr: 'Ağrı ayağınızın neresinde? Ayak bileği, ayağınızın üstü, taban, topuk ya da parmaklar olabilir.', en: 'Where in the foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.',
+    ar: أين يقع الألم في القدم؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع., ru: 'Где в стопе боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы.'}
+  question_child: {"tr": "Ağrı çocuğunuzun ayağının neresinde? Ayak bileği, ayağının üstü, taban, topuk ya da parmaklar olabilir.", "en": "Where in your child's foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.", "ar": "أين يقع الألم في قدم طفلك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع.", "ru": "Где в стопе у ребёнка боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы."}
+  question_relative: {"tr": "Ağrı yakınınızın ayağının neresinde? Ayak bileği, ayağının üstü, taban, topuk ya da parmaklar olabilir.", "en": "Where in your relative's foot is the pain? It may be the ankle, top of the foot, sole, heel or toes.", "ar": "أين يقع الألم في قدم قريبك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع.", "ru": "Где в стопе у вашего близкого боль? Это может быть лодыжка, тыльная сторона стопы, подошва, пятка или пальцы."}
+  triggers:
+  - {item: pain_sites, contains: sag_ayak, side: sag}
+  - {item: pain_sites, contains: sol_ayak, side: sol}
+  words:
+  - [ayak]
+  - [ayag]
+  - [topuk]
+  - [topug]
+  - [taban]
+  zones:
+    bilek:
+      words:
+      - [bilek]
+      - [bileg]
+      sag: ayak_bilegi_sag
+      sol: ayak_bilegi_sol
+    ust:
+      words:
+      - [ayag, ust]
+      - [ayak, ust]
+      - [ust]
+      sag: ayak_ustu_sag
+      sol: ayak_ustu_sol
+    taban:
+      words:
+      - [taban]
+      sag: taban_sag
+      sol: taban_sol
+    topuk:
+      words:
+      - [topuk]
+      - [topug]
+      sag: topuk_sag
+      sol: topuk_sol
+    parmak:
+      words:
+      - [parmak]
+      sag: ayak_parmak_sag
+      sol: ayak_parmak_sol
+  regions: [ayak_bilegi_sag, ayak_bilegi_sol, ayak_ustu_sag, ayak_ustu_sol, taban_sag, taban_sol, topuk_sag, topuk_sol, ayak_parmak_sag, ayak_parmak_sol]
+- id: skin
+  kind: skin
+  view: front
+  question: {tr: 'Deri şikâyetiniz vücudunuzun neresinde? Birden fazla yer seçebilirsiniz.', en: 'Where on the body is the skin problem? You can choose more than one place.', ar: أين توجد مشكلة الجلد في الجسم؟
+      يمكنك اختيار أكثر من مكان., ru: 'Где на теле проблема с кожей? Можно выбрать несколько мест.'}
+  question_child: {"tr": "Deri şikâyeti çocuğunuzun vücudunun neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where on your child's body is the skin problem? You can choose more than one place.", "ar": "أين توجد مشكلة الجلد في جسم طفلك؟ يمكنك اختيار أكثر من مكان.", "ru": "Где на теле у ребёнка проблема с кожей? Можно выбрать несколько мест."}
+  question_relative: {"tr": "Deri şikâyeti yakınınızın vücudunun neresinde? Birden fazla yer seçebilirsiniz.", "en": "Where on your relative's body is the skin problem? You can choose more than one place.", "ar": "أين توجد مشكلة الجلد في جسم قريبك؟ يمكنك اختيار أكثر من مكان.", "ru": "Где на теле у вашего близкого проблема с кожей? Можно выбрать несколько мест."}
+  triggers:
+  - {department: dermatoloji}
+  settled_by: [skin_sites]
+  words: []
+  zones: {}
+  regions: [bas_alin, bas_tepe, boyun_on, boyun_arka, gogus_orta, gogus_sag, gogus_sol, karin_gobek, sirt_orta, bel_orta, kol_ust_sag, kol_ust_sol, onkol_sag, onkol_sol, el_sag, el_sol, uyluk_sag, uyluk_sol,
+    baldir_sag, baldir_sol, ayak_sag, ayak_sol, cinsel_bolge, tum_vucut]
+- id: body
+  kind: pain
+  view: front
+  question: {tr: 'Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.', en: 'Where on the body is the pain? You can show it on the picture or tell me.', ar: أين يقع الألم في الجسم؟ يمكنك
+      أن تشير إليه في الصورة أو أن تخبرني., ru: 'Где на теле боль? Можно показать на рисунке или сказать.'}
+  question_child: {"tr": "Ağrı çocuğunuzun vücudunun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.", "en": "Where on your child's body is the pain? You can show it on the picture or tell me.", "ar": "أين يقع الألم في جسم طفلك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.", "ru": "Где на теле у ребёнка боль? Можно показать на рисунке или сказать."}
+  question_relative: {"tr": "Ağrı yakınınızın vücudunun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.", "en": "Where on your relative's body is the pain? You can show it on the picture or tell me.", "ar": "أين يقع الألم في جسم قريبك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.", "ru": "Где на теле у вашего близкого боль? Можно показать на рисунке или сказать."}
+  triggers:
+  - {item: pain_present, eq: 'yes', unless_known: pain_sites}
+  words: []
+  zones: {}
+  regions: [bas_tum, boyun_on, gogus_orta, gogus_sag, gogus_sol, karin_tum, karin_kasik_ortasi, kasik_sag, kasik_sol, boyun_arka, sirt_orta, bel_orta, sirt_sag, sirt_sol, bel_sag, bel_sol, yan_sag, yan_sol,
+    omuz_sag, omuz_sol, kol_ust_sag, kol_ust_sol, dirsek_sag, dirsek_sol, onkol_sag, onkol_sol, el_sag, el_sol, kalca_sag, kalca_sol, uyluk_sag, uyluk_sol, diz_sag, diz_sol, baldir_sag, baldir_sol, ayak_bilegi_sag,
+    ayak_bilegi_sol, ayak_sag, ayak_sol, tum_vucut]
+regions:
+- code: bas_sakak_sag
+  view: head
+  side: sag
+  label: {tr: Sağ şakak, en: Right temple, ar: الصدغ الأيمن, ru: Правый висок}
+  anat_tr: Sağ temporal bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: bas_sakak_sol
+  view: head
+  side: sol
+  label: {tr: Sol şakak, en: Left temple, ar: الصدغ الأيسر, ru: Левый висок}
+  anat_tr: Sol temporal bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: bas_yan_sag
+  view: head
+  side: sag
+  label: {tr: Başın sağ yanı, en: Right side of the head, ar: الجانب الأيمن من الرأس, ru: Правая сторона головы}
+  anat_tr: Sağ parietal bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: bas_yan_sol
+  view: head
+  side: sol
+  label: {tr: Başın sol yanı, en: Left side of the head, ar: الجانب الأيسر من الرأس, ru: Левая сторона головы}
+  anat_tr: Sol parietal bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: goz_sag
+  view: head
+  side: sag
+  label: {tr: Sağ göz ve çevresi, en: Right eye and around it, ar: العين اليمنى وما حولها, ru: Правый глаз и вокруг него}
+  anat_tr: Sağ periorbital bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: goz_sol
+  view: head
+  side: sol
+  label: {tr: Sol göz ve çevresi, en: Left eye and around it, ar: العين اليسرى وما حولها, ru: Левый глаз и вокруг него}
+  anat_tr: Sol periorbital bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+- code: kulak_sag
+  view: head
+  side: sag
+  label: {tr: Sağ kulak, en: Right ear, ar: الأذن اليمنى, ru: Правое ухо}
+  anat_tr: Sağ kulak (aurikuler bölge)
+  fills: {}
+- code: kulak_sol
+  view: head
+  side: sol
+  label: {tr: Sol kulak, en: Left ear, ar: الأذن اليسرى, ru: Левое ухо}
+  anat_tr: Sol kulak (aurikuler bölge)
+  fills: {}
+- code: yanak_sag
+  view: head
+  side: sag
+  label: {tr: Sağ yanak, en: Right cheek, ar: الخد الأيمن, ru: Правая щека}
+  anat_tr: Sağ maksiller bölge (yanak)
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: yanak_sol
+  view: head
+  side: sol
+  label: {tr: Sol yanak, en: Left cheek, ar: الخد الأيسر, ru: Левая щека}
+  anat_tr: Sol maksiller bölge (yanak)
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: cene_sag
+  view: head
+  side: sag
+  label: {tr: Çenenin sağı, en: Right jaw, ar: الفك الأيمن, ru: Правая сторона челюсти}
+  anat_tr: Sağ mandibular bölge
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: cene_sol
+  view: head
+  side: sol
+  label: {tr: Çenenin solu, en: Left jaw, ar: الفك الأيسر, ru: Левая сторона челюсти}
+  anat_tr: Sol mandibular bölge
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: boyun_yan_sag
+  view: front
+  side: sag
+  label: {tr: Boynun sağ yanı, en: Right side of the neck, ar: الجانب الأيمن من الرقبة, ru: Правая сторона шеи}
+  anat_tr: Boyun sağ lateral bölge
+  fills:
+    pain:
+      pain_sites: [boyun]
+      pain_location: neck
+    skin:
+      skin_sites: [boyun]
+- code: boyun_yan_sol
+  view: front
+  side: sol
+  label: {tr: Boynun sol yanı, en: Left side of the neck, ar: الجانب الأيسر من الرقبة, ru: Левая сторона шеи}
+  anat_tr: Boyun sol lateral bölge
+  fills:
+    pain:
+      pain_sites: [boyun]
+      pain_location: neck
+    skin:
+      skin_sites: [boyun]
+- code: gogus_sag
+  view: front
+  side: sag
+  label: {tr: Göğsün sağı, en: Right side of the chest, ar: الجانب الأيمن من الصدر, ru: Правая сторона груди}
+  anat_tr: Sağ hemitoraks (göğüs sağ lateral)
+  fills:
+    pain:
+      pain_sites: [gogus]
+    skin:
+      skin_sites: [govde]
+- code: gogus_sol
+  view: front
+  side: sol
+  label: {tr: Göğsün solu, en: Left side of the chest, ar: الجانب الأيسر من الصدر, ru: Левая сторона груди}
+  anat_tr: Sol hemitoraks (göğüs sol lateral)
+  fills:
+    pain:
+      pain_sites: [gogus]
+    skin:
+      skin_sites: [govde]
+- code: sirt_sag
+  view: back
+  side: sag
+  label: {tr: Sırtın sağı (kürek kemiği), en: Right upper back (shoulder blade), ar: الجانب الأيمن من أعلى الظهر, ru: Правая сторона верхней части спины}
+  anat_tr: Sağ skapular bölge
+  fills:
+    pain:
+      pain_sites: [sirt]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: sirt_sol
+  view: back
+  side: sol
+  label: {tr: Sırtın solu (kürek kemiği), en: Left upper back (shoulder blade), ar: الجانب الأيسر من أعلى الظهر, ru: Левая сторона верхней части спины}
+  anat_tr: Sol skapular bölge
+  fills:
+    pain:
+      pain_sites: [sirt]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: bel_sag
+  view: back
+  side: sag
+  label: {tr: Belin sağı, en: Right lower back, ar: الجانب الأيمن من أسفل الظهر, ru: Правая сторона поясницы}
+  anat_tr: Lomber bölge, sağ paravertebral
+  fills:
+    pain:
+      pain_sites: [bel]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: bel_sol
+  view: back
+  side: sol
+  label: {tr: Belin solu, en: Left lower back, ar: الجانب الأيسر من أسفل الظهر, ru: Левая сторона поясницы}
+  anat_tr: Lomber bölge, sol paravertebral
+  fills:
+    pain:
+      pain_sites: [bel]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: yan_sag
+  view: back
+  side: sag
+  label: {tr: Sağ yan (böğür), en: Right flank, ar: الخاصرة اليمنى, ru: Правый бок}
+  anat_tr: Sağ flank bölgesi
+  fills:
+    pain:
+      pain_sites: [sag_yan]
+      abd_location: [yan_bel]
+    skin:
+      skin_sites: [govde]
+- code: yan_sol
+  view: back
+  side: sol
+  label: {tr: Sol yan (böğür), en: Left flank, ar: الخاصرة اليسرى, ru: Левый бок}
+  anat_tr: Sol flank bölgesi
+  fills:
+    pain:
+      pain_sites: [sol_yan]
+      abd_location: [yan_bel]
+    skin:
+      skin_sites: [govde]
+- code: karin_ust_sag
+  view: abdomen
+  side: sag
+  label: {tr: Sağ üst karın (kaburgaların altı), en: Right upper abdomen, ar: أعلى البطن من اليمين, ru: Правая верхняя часть живота}
+  anat_tr: Sağ hipokondriyak bölge (sağ üst kadran)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [sag_ust]
+    skin:
+      skin_sites: [govde]
+- code: karin_ust_sol
+  view: abdomen
+  side: sol
+  label: {tr: Sol üst karın (kaburgaların altı), en: Left upper abdomen, ar: أعلى البطن من اليسار, ru: Левая верхняя часть живота}
+  anat_tr: Sol hipokondriyak bölge (sol üst kadran)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [sol_ust]
+    skin:
+      skin_sites: [govde]
+- code: karin_yan_sag
+  view: abdomen
+  side: sag
+  label: {tr: Karnın sağ yanı, en: Right side of the abdomen, ar: الجانب الأيمن من البطن, ru: Правая боковая часть живота}
+  anat_tr: Sağ lomber bölge (karın)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [yan_bel]
+    skin:
+      skin_sites: [govde]
+- code: karin_yan_sol
+  view: abdomen
+  side: sol
+  label: {tr: Karnın sol yanı, en: Left side of the abdomen, ar: الجانب الأيسر من البطن, ru: Левая боковая часть живота}
+  anat_tr: Sol lomber bölge (karın)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [yan_bel]
+    skin:
+      skin_sites: [govde]
+- code: karin_alt_sag
+  view: abdomen
+  side: sag
+  label: {tr: Sağ alt karın, en: Right lower abdomen, ar: أسفل البطن من اليمين, ru: Правая нижняя часть живота}
+  anat_tr: Sağ iliak bölge (sağ alt kadran)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [sag_alt]
+    skin:
+      skin_sites: [govde]
+- code: karin_alt_sol
+  view: abdomen
+  side: sol
+  label: {tr: Sol alt karın, en: Left lower abdomen, ar: أسفل البطن من اليسار, ru: Левая нижняя часть живота}
+  anat_tr: Sol iliak bölge (sol alt kadran)
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [sol_alt]
+    skin:
+      skin_sites: [govde]
+- code: kasik_sag
+  view: abdomen
+  side: sag
+  label: {tr: Sağ kasık, en: Right groin, ar: الأربية اليمنى, ru: Правый пах}
+  anat_tr: Sağ inguinal bölge
+  fills:
+    pain:
+      pain_sites: [kasik_sag]
+    skin:
+      skin_sites: [govde]
+- code: kasik_sol
+  view: abdomen
+  side: sol
+  label: {tr: Sol kasık, en: Left groin, ar: الأربية اليسرى, ru: Левый пах}
+  anat_tr: Sol inguinal bölge
+  fills:
+    pain:
+      pain_sites: [kasik_sol]
+    skin:
+      skin_sites: [govde]
+- code: omuz_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ omuz, en: Right shoulder, ar: الكتف الأيمن, ru: Правое плечо}
+  anat_tr: Sağ omuz
+  fills:
+    pain:
+      pain_sites: [sag_omuz]
+      pain_location: shoulder
+    skin:
+      skin_sites: [sag_kol]
+- code: omuz_sol
+  view: arm
+  side: sol
+  label: {tr: Sol omuz, en: Left shoulder, ar: الكتف الأيسر, ru: Левое плечо}
+  anat_tr: Sol omuz
+  fills:
+    pain:
+      pain_sites: [sol_omuz]
+      pain_location: shoulder
+    skin:
+      skin_sites: [sol_kol]
+- code: kol_ust_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ üst kol, en: Right upper arm, ar: العضد الأيمن, ru: Правая верхняя часть руки}
+  anat_tr: Sağ brakiyal bölge (üst kol)
+  fills:
+    pain:
+      pain_sites: [sag_kol]
+    skin:
+      skin_sites: [sag_kol]
+- code: kol_ust_sol
+  view: arm
+  side: sol
+  label: {tr: Sol üst kol, en: Left upper arm, ar: العضد الأيسر, ru: Левая верхняя часть руки}
+  anat_tr: Sol brakiyal bölge (üst kol)
+  fills:
+    pain:
+      pain_sites: [sol_kol]
+    skin:
+      skin_sites: [sol_kol]
+- code: dirsek_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ dirsek, en: Right elbow, ar: المرفق الأيمن, ru: Правый локоть}
+  anat_tr: Sağ dirsek (kubital bölge)
+  fills:
+    pain:
+      pain_sites: [sag_kol]
+      pain_location: other
+    skin:
+      skin_sites: [sag_kol]
+- code: dirsek_sol
+  view: arm
+  side: sol
+  label: {tr: Sol dirsek, en: Left elbow, ar: المرفق الأيسر, ru: Левый локоть}
+  anat_tr: Sol dirsek (kubital bölge)
+  fills:
+    pain:
+      pain_sites: [sol_kol]
+      pain_location: other
+    skin:
+      skin_sites: [sol_kol]
+- code: onkol_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ ön kol, en: Right forearm, ar: الساعد الأيمن, ru: Правое предплечье}
+  anat_tr: Sağ antebrakiyal bölge (ön kol)
+  fills:
+    pain:
+      pain_sites: [sag_kol]
+    skin:
+      skin_sites: [sag_kol]
+- code: onkol_sol
+  view: arm
+  side: sol
+  label: {tr: Sol ön kol, en: Left forearm, ar: الساعد الأيسر, ru: Левое предплечье}
+  anat_tr: Sol antebrakiyal bölge (ön kol)
+  fills:
+    pain:
+      pain_sites: [sol_kol]
+    skin:
+      skin_sites: [sol_kol]
+- code: el_bilegi_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ el bileği, en: Right wrist, ar: الرسغ الأيمن, ru: Правое запястье}
+  anat_tr: Sağ el bileği (karpal bölge)
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: el_bilegi_sol
+  view: arm
+  side: sol
+  label: {tr: Sol el bileği, en: Left wrist, ar: الرسغ الأيسر, ru: Левое запястье}
+  anat_tr: Sol el bileği (karpal bölge)
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: el_sag
+  view: arm
+  side: sag
+  label: {tr: Sağ el, en: Right hand, ar: اليد اليمنى, ru: Правая кисть}
+  anat_tr: Sağ el
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: el_sol
+  view: arm
+  side: sol
+  label: {tr: Sol el, en: Left hand, ar: اليد اليسرى, ru: Левая кисть}
+  anat_tr: Sol el
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: el_avuc_sag
+  view: hand
+  side: sag
+  label: {tr: Sağ avuç içi, en: Right palm, ar: راحة اليد اليمنى, ru: Правая ладонь}
+  anat_tr: Sağ el palmar yüzü
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: el_avuc_sol
+  view: hand
+  side: sol
+  label: {tr: Sol avuç içi, en: Left palm, ar: راحة اليد اليسرى, ru: Левая ладонь}
+  anat_tr: Sol el palmar yüzü
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: el_ustu_sag
+  view: hand
+  side: sag
+  label: {tr: Sağ elin üstü, en: Right back of the hand, ar: ظهر اليد اليمنى, ru: Тыльная сторона правой кисти}
+  anat_tr: Sağ el dorsumu
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: el_ustu_sol
+  view: hand
+  side: sol
+  label: {tr: Sol elin üstü, en: Left back of the hand, ar: ظهر اليد اليسرى, ru: Тыльная сторона левой кисти}
+  anat_tr: Sol el dorsumu
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: basparmak_sag
+  view: hand
+  side: sag
+  label: {tr: Sağ başparmak, en: Right thumb, ar: إبهام اليد اليمنى, ru: Большой палец правой руки}
+  anat_tr: Sağ el 1. parmak
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: basparmak_sol
+  view: hand
+  side: sol
+  label: {tr: Sol başparmak, en: Left thumb, ar: إبهام اليد اليسرى, ru: Большой палец левой руки}
+  anat_tr: Sol el 1. parmak
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: parmaklar_sag
+  view: hand
+  side: sag
+  label: {tr: Sağ elin parmakları, en: Right fingers, ar: أصابع اليد اليمنى, ru: Пальцы правой руки}
+  anat_tr: Sağ el parmakları
+  fills:
+    pain:
+      pain_sites: [sag_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sag_el]
+- code: parmaklar_sol
+  view: hand
+  side: sol
+  label: {tr: Sol elin parmakları, en: Left fingers, ar: أصابع اليد اليسرى, ru: Пальцы левой руки}
+  anat_tr: Sol el parmakları
+  fills:
+    pain:
+      pain_sites: [sol_el]
+      pain_location: hand_wrist
+    skin:
+      skin_sites: [sol_el]
+- code: kalca_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ kalça, en: Right hip, ar: الورك الأيمن, ru: Правый тазобедренный сустав}
+  anat_tr: Sağ kalça (koksofemoral bölge)
+  fills:
+    pain:
+      pain_sites: [sag_kalca]
+      pain_location: hip
+    skin:
+      skin_sites: [sag_bacak]
+- code: kalca_sol
+  view: leg
+  side: sol
+  label: {tr: Sol kalça, en: Left hip, ar: الورك الأيسر, ru: Левый тазобедренный сустав}
+  anat_tr: Sol kalça (koksofemoral bölge)
+  fills:
+    pain:
+      pain_sites: [sol_kalca]
+      pain_location: hip
+    skin:
+      skin_sites: [sol_bacak]
+- code: uyluk_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ uyluk, en: Right thigh, ar: الفخذ الأيمن, ru: Правое бедро}
+  anat_tr: Sağ uyluk (femoral bölge)
+  fills:
+    pain:
+      pain_sites: [sag_bacak]
+    skin:
+      skin_sites: [sag_bacak]
+- code: uyluk_sol
+  view: leg
+  side: sol
+  label: {tr: Sol uyluk, en: Left thigh, ar: الفخذ الأيسر, ru: Левое бедро}
+  anat_tr: Sol uyluk (femoral bölge)
+  fills:
+    pain:
+      pain_sites: [sol_bacak]
+    skin:
+      skin_sites: [sol_bacak]
+- code: diz_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ diz, en: Right knee, ar: الركبة اليمنى, ru: Правое колено}
+  anat_tr: Sağ diz
+  fills:
+    pain:
+      pain_sites: [sag_diz]
+      pain_location: knee
+    skin:
+      skin_sites: [sag_bacak]
+- code: diz_sol
+  view: leg
+  side: sol
+  label: {tr: Sol diz, en: Left knee, ar: الركبة اليسرى, ru: Левое колено}
+  anat_tr: Sol diz
+  fills:
+    pain:
+      pain_sites: [sol_diz]
+      pain_location: knee
+    skin:
+      skin_sites: [sol_bacak]
+- code: baldir_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ baldır ve kaval kemiği, en: Right lower leg (calf and shin), ar: أسفل الساق اليمنى, ru: Правая голень}
+  anat_tr: Sağ kruris (bacak alt kısmı)
+  fills:
+    pain:
+      pain_sites: [sag_bacak]
+    skin:
+      skin_sites: [sag_bacak]
+- code: baldir_sol
+  view: leg
+  side: sol
+  label: {tr: Sol baldır ve kaval kemiği, en: Left lower leg (calf and shin), ar: أسفل الساق اليسرى, ru: Левая голень}
+  anat_tr: Sol kruris (bacak alt kısmı)
+  fills:
+    pain:
+      pain_sites: [sol_bacak]
+    skin:
+      skin_sites: [sol_bacak]
+- code: ayak_bilegi_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ ayak bileği, en: Right ankle, ar: الكاحل الأيمن, ru: Правая лодыжка}
+  anat_tr: Sağ ayak bileği
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: ayak_bilegi_sol
+  view: leg
+  side: sol
+  label: {tr: Sol ayak bileği, en: Left ankle, ar: الكاحل الأيسر, ru: Левая лодыжка}
+  anat_tr: Sol ayak bileği
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: ayak_sag
+  view: leg
+  side: sag
+  label: {tr: Sağ ayak, en: Right foot, ar: القدم اليمنى, ru: Правая стопа}
+  anat_tr: Sağ ayak
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: ayak_sol
+  view: leg
+  side: sol
+  label: {tr: Sol ayak, en: Left foot, ar: القدم اليسرى, ru: Левая стопа}
+  anat_tr: Sol ayak
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: ayak_ustu_sag
+  view: foot
+  side: sag
+  label: {tr: Sağ ayağın üstü, en: Right top of the foot, ar: ظهر القدم اليمنى, ru: Тыльная сторона правой стопы}
+  anat_tr: Sağ ayak dorsumu
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: ayak_ustu_sol
+  view: foot
+  side: sol
+  label: {tr: Sol ayağın üstü, en: Left top of the foot, ar: ظهر القدم اليسرى, ru: Тыльная сторона левой стопы}
+  anat_tr: Sol ayak dorsumu
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: ayak_parmak_sag
+  view: foot
+  side: sag
+  label: {tr: Sağ ayak parmakları, en: Right toes, ar: أصابع القدم اليمنى, ru: Пальцы правой стопы}
+  anat_tr: Sağ ayak parmakları
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: ayak_parmak_sol
+  view: foot
+  side: sol
+  label: {tr: Sol ayak parmakları, en: Left toes, ar: أصابع القدم اليسرى, ru: Пальцы левой стопы}
+  anat_tr: Sol ayak parmakları
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: taban_sag
+  view: foot
+  side: sag
+  label: {tr: Sağ ayak tabanı, en: Right sole, ar: باطن القدم اليمنى, ru: Подошва правой стопы}
+  anat_tr: Sağ ayak plantar yüzü
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: taban_sol
+  view: foot
+  side: sol
+  label: {tr: Sol ayak tabanı, en: Left sole, ar: باطن القدم اليسرى, ru: Подошва левой стопы}
+  anat_tr: Sol ayak plantar yüzü
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: topuk_sag
+  view: foot
+  side: sag
+  label: {tr: Sağ topuk, en: Right heel, ar: كعب القدم اليمنى, ru: Правая пятка}
+  anat_tr: Sağ topuk (kalkaneal bölge)
+  fills:
+    pain:
+      pain_sites: [sag_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sag_ayak]
+- code: topuk_sol
+  view: foot
+  side: sol
+  label: {tr: Sol topuk, en: Left heel, ar: كعب القدم اليسرى, ru: Левая пятка}
+  anat_tr: Sol topuk (kalkaneal bölge)
+  fills:
+    pain:
+      pain_sites: [sol_ayak]
+      pain_location: foot_ankle
+    skin:
+      skin_sites: [sol_ayak]
+- code: bas_alin
+  view: head
+  side: orta
+  label: {tr: Alın, en: Forehead, ar: الجبهة, ru: Лоб}
+  anat_tr: Frontal bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+    skin:
+      skin_sites: [yuz]
+- code: bas_tepe
+  view: head
+  side: orta
+  label: {tr: Başın tepesi, en: Top of the head, ar: أعلى الرأس, ru: Макушка}
+  anat_tr: Verteks
+  fills:
+    pain:
+      pain_sites: [bas]
+    skin:
+      skin_sites: [sacli_deri]
+- code: bas_ense
+  view: head
+  side: orta
+  label: {tr: Başın arkası, en: Back of the head, ar: مؤخرة الرأس, ru: Затылок}
+  anat_tr: Oksipital bölge
+  fills:
+    pain:
+      pain_sites: [bas]
+    skin:
+      skin_sites: [sacli_deri]
+- code: bas_tum
+  view: head
+  side: orta
+  label: {tr: Bütün baş, en: The whole head, ar: الرأس كله, ru: Вся голова}
+  anat_tr: Holokraniyal (tüm baş)
+  fills:
+    pain:
+      pain_sites: [bas]
+    skin:
+      skin_sites: [sacli_deri]
+- code: burun
+  view: head
+  side: orta
+  label: {tr: Burun, en: Nose, ar: الأنف, ru: Нос}
+  anat_tr: Nazal bölge
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: agiz
+  view: head
+  side: orta
+  label: {tr: Ağız ve dişler, en: Mouth and teeth, ar: الفم والأسنان, ru: Рот и зубы}
+  anat_tr: Oral bölge (ağız ve dişler)
+  fills:
+    skin:
+      skin_sites: [yuz]
+- code: boyun_on
+  view: front
+  side: orta
+  label: {tr: Boynun önü, en: Front of the neck, ar: مقدمة الرقبة, ru: Передняя часть шеи}
+  anat_tr: Anterior servikal bölge
+  fills:
+    pain:
+      pain_sites: [boyun]
+      pain_location: neck
+    skin:
+      skin_sites: [boyun]
+- code: boyun_arka
+  view: back
+  side: orta
+  label: {tr: Boynun arkası (ense), en: Back of the neck, ar: مؤخرة الرقبة, ru: Задняя часть шеи}
+  anat_tr: Posterior servikal bölge (ense)
+  fills:
+    pain:
+      pain_sites: [boyun]
+      pain_location: neck
+    skin:
+      skin_sites: [boyun]
+- code: gogus_orta
+  view: front
+  side: orta
+  label: {tr: Göğsün ortası, en: Centre of the chest, ar: وسط الصدر, ru: Центр груди}
+  anat_tr: Retrosternal bölge
+  fills:
+    pain:
+      pain_sites: [gogus]
+    skin:
+      skin_sites: [govde]
+- code: sirt_orta
+  view: back
+  side: orta
+  label: {tr: Sırtın ortası, en: Middle of the upper back, ar: وسط أعلى الظهر, ru: Середина верхней части спины}
+  anat_tr: İnterskapular bölge
+  fills:
+    pain:
+      pain_sites: [sirt]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: bel_orta
+  view: back
+  side: orta
+  label: {tr: Belin ortası, en: Middle of the lower back, ar: وسط أسفل الظهر, ru: Середина поясницы}
+  anat_tr: Lomber bölge, orta hat
+  fills:
+    pain:
+      pain_sites: [bel]
+      pain_location: back
+    skin:
+      skin_sites: [govde]
+- code: karin_mide_ustu
+  view: abdomen
+  side: orta
+  label: {tr: Mide çukuru (göbeğin üstü), en: Upper middle abdomen (pit of the stomach), ar: أعلى وسط البطن (فم المعدة), ru: Верхняя средняя часть живота (под ложечкой)}
+  anat_tr: Epigastrik bölge
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [mide_ustu]
+    skin:
+      skin_sites: [govde]
+- code: karin_gobek
+  view: abdomen
+  side: orta
+  label: {tr: Göbeğin çevresi, en: Around the belly button, ar: حول السرة, ru: Вокруг пупка}
+  anat_tr: Umbilikal bölge
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [gobek_cevresi]
+    skin:
+      skin_sites: [govde]
+- code: karin_kasik_ortasi
+  view: abdomen
+  side: orta
+  label: {tr: 'Göbeğin altı, kasığın ortası', en: Lower middle abdomen (above the pubic bone), ar: أسفل وسط البطن (فوق العانة), ru: Нижняя средняя часть живота (над лобком)}
+  anat_tr: Hipogastrik (suprapubik) bölge
+  fills:
+    pain:
+      pain_sites: [alt_karin]
+      abd_location: [kasik_ortasi]
+    skin:
+      skin_sites: [govde]
+- code: karin_tum
+  view: abdomen
+  side: orta
+  label: {tr: Bütün karın, en: The whole abdomen, ar: البطن كله, ru: Весь живот}
+  anat_tr: Karın, yaygın
+  fills:
+    pain:
+      pain_sites: [karin]
+      abd_location: [tum_karin]
+    skin:
+      skin_sites: [govde]
+- code: cinsel_bolge
+  view: front
+  side: orta
+  label: {tr: Cinsel bölge, en: Genital area, ar: المنطقة التناسلية, ru: Область половых органов}
+  anat_tr: Genital bölge
+  fills:
+    skin:
+      skin_sites: [cinsel_bolge]
+- code: tum_vucut
+  view: front
+  side: orta
+  label: {tr: Bütün vücut, en: The whole body, ar: الجسم كله, ru: Всё тело}
+  anat_tr: Tüm vücut, yaygın
+  fills:
+    pain:
+      pain_sites: [tum_vucut]
+    skin:
+      skin_sites: [tum_vucut]
