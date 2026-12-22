@@ -160,8 +160,15 @@ def test_links_follow_the_contract(tree, capsys) -> None:
     assert access.document(plain_cfg, "192.0.2.10")["kiosk_command"] == access.kiosk_command(
         plain_cfg, "192.0.2.10"
     )
-    # Plain HTTP on this machine's loopback address is a secure context already: no flag.
+    # Plain HTTP on this machine's loopback address is a secure context already; the direct-port hint
+    # stays in the text for kiosks that type the pod's address.
     assert access.document(plain_cfg, "127.0.0.1")["microphone"] == "secure_context"
+    on_loopback = access.text(plain_cfg, ["127.0.0.1"])
+    assert (
+        "--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:8443 http://127.0.0.1:8443"
+        in on_loopback
+    )
+    assert "Kiosk tüneli   : http://localhost:8080" in on_loopback
 
 
 def test_links_list_every_address_and_are_written(tree, capsys) -> None:

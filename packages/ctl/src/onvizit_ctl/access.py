@@ -100,9 +100,17 @@ def secure_page(url: str) -> bool:
     return parts.scheme == "https" or is_loopback(parts.hostname or "")
 
 
+def direct_flag_needed(url: str) -> bool:
+    """True for a plain-HTTP link a kiosk opens on a direct port (not the tunnel's ``localhost``): the
+    browser needs ``--unsafely-treat-insecure-origin-as-secure``. A loopback address keeps the hint too,
+    since it stands for the pod's address as a kiosk on the network would type it."""
+    parts = urlsplit(url)
+    return parts.scheme == "http" and (parts.hostname or "") != "localhost"
+
+
 def kiosk_command(cfg: Bootstrap, host: str) -> str:
     booth = with_port(cfg.public_booth_url) if cfg.public_booth_url else inner_urls(cfg, host)[0]
-    insecure = "" if secure_page(booth) else f" --unsafely-treat-insecure-origin-as-secure={booth}"
+    insecure = f" --unsafely-treat-insecure-origin-as-secure={booth}" if direct_flag_needed(booth) else ""
     return f"{KIOSK_BROWSER} {KIOSK_FLAGS} --user-data-dir=<profile-dir>{insecure} {booth}"
 
 
@@ -149,7 +157,7 @@ def text(cfg: Bootstrap, addresses: list[str]) -> str:
             f"Kiosk tüneli   : {tunnel_url(cfg)} (SSH tüneliyle, sertifika gerekmez: "
             "scripts/kiosk/setup-kiosk, onvizitctl kiosk add)"
         )
-    if secure_page(document(cfg, addresses[0])["booth_url"]):
+    if not direct_flag_needed(document(cfg, addresses[0])["booth_url"]):
         lines.append(
             "Mikrofon       : sayfa güvenli. SSH tünelinde (localhost) sertifika gerekmez; doğrudan "
             "HTTPS adresinde kiosk tarayıcısında sertifikaya bir kez güvenin."
