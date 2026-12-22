@@ -147,7 +147,7 @@ export function ReportsScreen() {
                 </thead>
                 <tbody>
                   {state.data.items.map((r) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} data-search-anchor={`line_report:${r.id}`}>
                       <td>{r.reported_on}</td>
                       <td>{translateOr(lang, `reports.category.${r.category}`, r.category)}</td>
                       <td>

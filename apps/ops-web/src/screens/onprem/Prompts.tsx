@@ -39,7 +39,7 @@ export function PromptsScreen() {
             </h2>
             <ul className="onp-fields">
               {list.data.items.map((p) => (
-                <li key={p.id} className="onp-field ops-actions">
+                <li key={p.id} className="onp-field ops-actions" data-search-anchor={`prompt:${p.id}`}>
                   <span className="onp-field__label">
                     {KIND_TR[p.kind]} · <code>{p.id}</code>
                   </span>

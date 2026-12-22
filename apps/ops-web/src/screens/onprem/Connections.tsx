@@ -177,7 +177,7 @@ export const PROBE_CODE_TR: Record<string, string> = {
   model_unknown: "anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor (Ayarlar › Sorular ve medya)",
 };
 
-const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+export const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
 
 /**
  * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
@@ -216,7 +216,7 @@ export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (val
           const found = r && typeof r !== "string" && r.detail ? r.detail : undefined;
           const keep = found ? detectedSettings(target, found) : null;
           return (
-            <li key={target} className="onp-field ops-actions">
+            <li key={target} className="onp-field ops-actions" data-search-anchor={`probe:${target}`}>
               <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
               {canWrite ? (
                 <Button variant="secondary" disabled={running !== null} onClick={() => void run(target)}>
@@ -319,7 +319,7 @@ export function ConnectionsScreen() {
                     const id = `${e.service}:${e.endpoint}`;
                     const [status, label] = STATE[e.state];
                     return (
-                      <tr key={id}>
+                      <tr key={id} data-search-anchor={`connection:${e.endpoint}`}>
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />

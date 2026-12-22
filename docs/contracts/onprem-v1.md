@@ -64,6 +64,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
+| `0031_admin_search` | `onvizit_fold(text)` (immutable SQL folding: lower case, ı/İ/I→i, ş→s, ğ→g, ç→c, ö→o, ü→u), `pg_trgm` when the server has it, `search_doc` (questions and ICD codes, with a stored folded column) and `search_source_state`; full-text and trigram expression indexes on the searched tables; b-tree indexes on `previsit_record.session_id` and `.appointment_id` (section 17) | owner request 13 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
@@ -2873,4 +2874,34 @@ For the read-aloud a participant is a record with a reading; `joined` counts the
 in the range (with or without a reading; null under a department filter); the churn rate is the share of
 readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
 share of the story read (tenths).
+
+## 17 Admin search (owner request 13)
+
+One search box in the admin panel's top bar (`/` or Ctrl/Cmd+K). The panel searches its own pages, safe actions,
+runtime settings (key, Turkish and English name and help) and endpoints in the browser; the API searches the rest.
+The sources, the roles that see each, its fields and the indexes that serve them are one registry
+(`onvizit_api.search_sources`; `apps/ops-web/src/search/searchSources.json` declares the same per admin page; the
+tests fail when the two differ, a page declares nothing, or a declared field has no index).
+
+| Route | Answer |
+| --- | --- |
+| `POST /admin/v1/search` `{q, type, department, from, to, severity, completion}` | `{groups: [{source, count, more, results: [{source, ref, title, detail, href, …}]}], total, refused, audited, filters, took_ms}` |
+| `GET /admin/v1/search/facets` | `{sources, patient_sources, departments, severities, completions}` |
+
+- The query is in the body of a `POST` (origin and CSRF checked), so it is in no address or access log. Text is
+  matched folded (`onvizit_fold`): word prefixes on the full-text indexes, infixes on the trigram indexes.
+- Sources: questions (item id, label, Turkish wording, wording id, department), ICD codes (code, Turkish and English
+  title of the active tables), department forms (service code and name, `medicalServiceId`, pack code, form code),
+  prompts, accounts (username, role names), media jobs, line reports, the audit log (action, target), traces and
+  pre-visit rows. A result a role cannot open is not answered; a link to a page the role cannot open is null.
+- Pre-visit rows and traces are found only by an id or its first characters (rows also by session id and
+  appointment id), a day, and the filters `department`, `severity` (`red` | `non_red`) and `completion`
+  (`complete` | `incomplete`, rows only). A word never reaches them. Eleven digits, in one token or typed apart, may
+  be a T.C. number: they are dropped, nothing searches them, and the answer says `refused: "tc_not_searchable"`.
+  Acceptance test rows (`is_test`) are never returned. A result carries no T.C. number, name or initials.
+- A search that reads pre-visit rows or traces is one `data_access.v1` row (`search.patient_data`, target
+  `admin_search`): the roles, the sources, how many ids, appointment ids and days were typed, the filters and the
+  counts found; never the query text.
+- `search_doc` is refreshed by fingerprint (the packs' hashes and the approved wording; the active ICD version)
+  once a minute by the API process. Counts are capped at 100 (`more: true` beyond).
 

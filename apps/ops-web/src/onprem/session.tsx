@@ -11,6 +11,7 @@ import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { MediaBanner } from "@/screens/onprem/Connections";
 import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
+import { GlobalSearch } from "@/search/GlobalSearch";
 import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
@@ -186,6 +187,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
               <span className="ops-crumbs__here">{here ? t(here.label) : ""}</span>
             </p>
             <div className="ops-logout">
+              <GlobalSearch roles={info.roles} />
               <LanguageSwitch />
               <span className="ops-avatar" aria-hidden="true">
                 {initials(info.username)}

@@ -281,7 +281,7 @@ export function AccountsScreen() {
                     const self = a.id === me;
                     const act = (key: MessageKey) => t("accounts.action.for", { action: t(key), username: a.username });
                     return (
-                      <tr key={a.id}>
+                      <tr key={a.id} data-search-anchor={`account:${a.id}`}>
                         <th scope="row">
                           <code>{a.username}</code>
                           {self ? <span className="onp-chip">{t("accounts.you")}</span> : null}
@@ -341,7 +341,7 @@ export function AccountsScreen() {
         ) : null}
 
         {data && canManage ? (
-          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`}>
+          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`} data-search-anchor="action:add-account">
             <h2 className="onp-group__title" id={`${ids}-ad`}>
               {t("accounts.add.title")}
             </h2>
