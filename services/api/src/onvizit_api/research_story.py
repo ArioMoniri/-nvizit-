@@ -14,6 +14,11 @@ read aloud sentence by sentence on the story screen and kept, in the patient's o
   writes; a failed store frees the sentence for another take.
 - Retention: :func:`retention_round` (the api's loop on the pod) deletes records older than
   ``research.retention_days`` with every file they name, then any dated folder older than that.
+- RB-63/RB-64: with each stored take the record keeps the word times of that sentence
+  (``research_word_timing``: the STT word times the booth sent, else a proportional alignment,
+  :mod:`onvizit_api.research_timing`) and how far the story was read (``research_reading``: sentences
+  and words read, the time taken, ``completion`` and the story word at which it stopped). Both are rows
+  of the record alone (the research id, no session) and go with it on a withdrawal or at retention.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import io
+import json
 import logging
 import re
 import shutil
@@ -31,14 +37,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from onvizit_api import audit, consent, deid, research
+from onvizit_api import audit, consent, deid, research, research_timing
 from onvizit_api.anonymise import anonymise_report
 from onvizit_api.booth_service import conflict, consent_required, invalid
 from onvizit_api.canonical import utcnow
+from onvizit_api.engine_adapter import department_code
 from onvizit_api.metrics import RESEARCH_STORY_CHUNKS
-from onvizit_api.models import ResearchRecord
+from onvizit_api.models import ResearchReading, ResearchRecord, ResearchWordTiming
 
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService
@@ -81,6 +89,26 @@ def _check_wav(data: bytes) -> None:
         raise invalid("invalid_audio")
 
 
+def wav_ms(data: bytes) -> int:
+    """The length of a checked take, in milliseconds."""
+    with wave.open(io.BytesIO(data), "rb") as w:
+        return int(w.getnframes() * 1000 / w.getframerate())
+
+
+def parse_stt_words(raw: str | None) -> list[Any] | None:
+    """The optional ``stt_words`` field of a take: the STT relay's ``words`` the booth received while the
+    sentence was read (``[{"w", "start_ms", "end_ms"}]``, times from the start of the take)."""
+    if raw is None or not raw.strip():
+        return None
+    try:
+        found = json.loads(raw)
+    except ValueError:
+        raise invalid("invalid_words") from None
+    if not isinstance(found, list) or len(found) > research_timing.MAX_STT_WORDS:
+        raise invalid("invalid_words")
+    return found
+
+
 @dataclass(frozen=True)
 class ChunkJob:
     session_id: uuid.UUID
@@ -89,6 +117,14 @@ class ChunkJob:
     keys: tuple[str, str]
     audio: bytes
     text: str
+    #: RB-64: the sentence's words, what the booth sent of the STT words and of the words read.
+    words: tuple[str, ...] = ()
+    stt_words: tuple[Any, ...] | None = None
+    words_read: int | None = None
+    #: RB-63: the story's word count per sentence (n → words), the pack code and the language.
+    story_words: tuple[tuple[int, int], ...] = ()
+    department: str | None = None
+    language: str = "tr"
 
 
 async def accept_chunk(
@@ -101,8 +137,12 @@ async def accept_chunk(
     n: int,
     audio: bytes,
     content_type: str,
+    stt_words: list[Any] | None = None,
+    words_read: int | None = None,
 ) -> ChunkJob:
-    """Checks one take and claims its sentence; the caller runs :func:`process_chunk` after commit."""
+    """Checks one take and claims its sentence; the caller runs :func:`process_chunk` after commit.
+    ``stt_words`` and ``words_read`` (RB-64) are optional: the STT word times of the take and how many of
+    the sentence's words were read when the patient stopped mid-sentence."""
     if not (await svc._research())[0]:
         raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
     loaded = await svc.load_open(db, session_id)
@@ -129,7 +169,58 @@ async def accept_chunk(
     if keys[0] in row.object_keys:
         raise conflict("chunk_already_recorded")
     row.object_keys = [*row.object_keys, *keys]
-    return ChunkJob(session_id, row.research_id, n, keys, audio, text)
+    tokens = tuple(research_timing.words(str(sentence["text"])))
+    return ChunkJob(
+        session_id,
+        row.research_id,
+        n,
+        keys,
+        audio,
+        text,
+        words=tokens,
+        stt_words=tuple(stt_words) if stt_words is not None else None,
+        words_read=None if words_read is None else min(int(words_read), len(tokens)),
+        story_words=tuple(
+            (int(s["n"]), len(research_timing.words(str(s["text"])))) for s in story["sentences"]
+        ),
+        department=department_code(loaded.state),
+        language=row.language,
+    )
+
+
+async def align_live(
+    flow: PrevisitFlow,
+    svc: BoothService,
+    db: AsyncSession,
+    session_id: uuid.UUID,
+    story_sha256: str,
+    n: int,
+    duration_ms: int,
+    stt_words: list[Any] | None,
+    words_read: int | None,
+) -> dict[str, Any]:
+    """RB-64: ``{n, source, words_read, words: [{word_index, start_ms, end_ms}]}`` for the sentence being
+    read, for the booth's highlight. Research must be on and the patient must have ticked the research
+    line on the consent screen (the read-aloud comes before the research consent itself); nothing is kept."""
+    if not (await svc._research())[0]:
+        raise SafeError("research_disabled", "Araştırma katılımı şu an açık değil.", status_code=404)
+    loaded = await svc.load_open(db, session_id)
+    interested = any(
+        e.type == "consent_given" and consent.RESEARCH in (e.payload.get("scopes") or [])
+        for e in loaded.events
+    )
+    if not interested:
+        raise consent_required(consent.RESEARCH)
+    story = await flow.story(svc, db, session_id)
+    if story["story_sha256"] != story_sha256:
+        raise conflict("story_changed", "Öykünüz değişti. Lütfen yeniden dinleyin.")
+    sentence = next((s for s in story["sentences"] if s["n"] == n), None)
+    if sentence is None:
+        raise invalid("chunk_unknown")
+    source, read, timed = research_timing.align(
+        research_timing.words(str(sentence["text"])), duration_ms, stt_words, words_read
+    )
+    return {"n": n, "source": source, "words_read": read, "words": timed}
 
 
 async def _release(services: Any, job: ChunkJob) -> None:
@@ -179,6 +270,7 @@ async def process_chunk(services: Any, job: ChunkJob) -> None:
                     row.object_keys = [k for k in row.object_keys if k not in job.keys]
                 RESEARCH_STORY_CHUNKS.labels(outcome="withdrawn").inc()
                 return
+            await _keep_timing(db, job, row)
             await audit.write(
                 db,
                 audit.DATA_ACCESS,
@@ -197,6 +289,92 @@ async def process_chunk(services: Any, job: ChunkJob) -> None:
             await _release(services, job)
         except Exception as exc2:  # noqa: BLE001
             logger.warning("research_story_chunk_cleanup_failed error=%s", type(exc2).__name__)
+
+
+# ---------------------------------------------------------------- word timings and reading (RB-63, RB-64)
+
+
+async def _keep_timing(db: AsyncSession, job: ChunkJob, row: ResearchRecord) -> None:
+    """The take's word times and the record's reading so far, in the transaction that keeps the take."""
+    duration = wav_ms(job.audio)
+    source, read, timed = research_timing.align(job.words, duration, job.stt_words, job.words_read)
+    db.add(
+        ResearchWordTiming(
+            research_id=job.research_id,
+            n=job.n,
+            source=source,
+            duration_ms=duration,
+            words_total=len(job.words),
+            words_read=read,
+            words=timed,
+        )
+    )
+    await db.flush()
+    await refresh_reading(db, job.research_id, job.story_words, job.department, row.language, row.created_at)
+
+
+async def refresh_reading(
+    db: AsyncSession,
+    research_id: uuid.UUID,
+    story_words: tuple[tuple[int, int], ...],
+    department: str | None,
+    language: str,
+    day: dt.date,
+) -> ResearchReading:
+    """Recount how far the story was read: complete when every sentence was read to its end in order;
+    otherwise the story word (counted from 0) at which the reading stopped."""
+    takes = {
+        t.n: t
+        for t in (
+            await db.execute(select(ResearchWordTiming).where(ResearchWordTiming.research_id == research_id))
+        ).scalars()
+    }
+    reached, complete = 0, True
+    for n, total in sorted(story_words):
+        take = takes.get(n)
+        if take is None:
+            complete = False
+            break
+        reached += min(take.words_read, total)
+        if take.words_read < total:
+            complete = False
+            break
+    reading = await db.get(ResearchReading, research_id, with_for_update=True)
+    if reading is None:
+        reading = ResearchReading(research_id=research_id, read_on=day)
+        db.add(reading)
+    reading.department = department
+    reading.language = language
+    reading.sentences_total = len(story_words)
+    reading.words_total = sum(total for _, total in story_words)
+    reading.sentences_read = len(takes)
+    reading.words_read = sum(t.words_read for t in takes.values())
+    reading.duration_ms = sum(t.duration_ms for t in takes.values())
+    reading.completion = "complete" if complete and story_words else "incomplete"
+    reading.stopped_at_word = None if reading.completion == "complete" else reached
+    await db.flush()
+    return reading
+
+
+async def timings_of(db: AsyncSession, research_id: uuid.UUID) -> dict[int, dict[str, Any]]:
+    """The stored word times of a record by sentence: ``{n: {source, duration_ms, words_read, words}}``."""
+    rows = (
+        await db.execute(
+            select(ResearchWordTiming)
+            .where(ResearchWordTiming.research_id == research_id)
+            .order_by(ResearchWordTiming.n)
+        )
+    ).scalars()
+    return {
+        t.n: {
+            "source": t.source,
+            "duration_ms": t.duration_ms,
+            "words_total": t.words_total,
+            "words_read": t.words_read,
+            "words": list(t.words),
+        }
+        for t in rows
+    }
 
 
 # ---------------------------------------------------------------- retention

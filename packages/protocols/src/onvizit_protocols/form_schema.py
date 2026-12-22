@@ -311,6 +311,21 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             },
         },
         "language": {"enum": ["tr", "en", "ar", "ru"]},
+        # RB-63: present only when the pre-visit stopped before its end (``previsit.save_incomplete``).
+        "completion": {
+            "type": "object",
+            "properties": {
+                "status": {"const": "incomplete"},
+                "reason": {"enum": ["finish_early", "abandoned", "timeout"]},
+                "screen": {"type": ["string", "null"]},
+                "item_id": {"type": ["string", "null"]},
+                "minute": {"type": ["number", "null"], "minimum": 0},
+                "asked": {"type": "integer", "minimum": 0},
+                "answered": {"type": "integer", "minimum": 0},
+            },
+            "required": ["reason", "status"],
+            "additionalProperties": False,
+        },
         # Previous-visit context questions (RB-46, section 13): present only when the row had a context.
         "context_followups": {
             "type": "object",

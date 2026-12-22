@@ -424,6 +424,10 @@
       "maximum": 36500,
       "default": null
     },
+    "previsit.save_incomplete": {
+      "type": "boolean",
+      "default": true
+    },
     "followup.enabled": {
       "type": "boolean",
       "default": false

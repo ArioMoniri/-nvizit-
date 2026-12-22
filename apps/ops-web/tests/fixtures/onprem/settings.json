@@ -699,6 +699,17 @@
     {
       "applied_by": "api",
       "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "previsit.save_incomplete",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
       "default": false,
       "editable": true,
       "key": "followup.enabled",
@@ -1636,6 +1647,9 @@
         "null"
       ]
     },
+    "previsit.save_incomplete": {
+      "type": "boolean"
+    },
     "reports.enabled": {
       "type": "boolean"
     },
@@ -1954,6 +1968,7 @@
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,
     "previsit.retention_days": null,
+    "previsit.save_incomplete": true,
     "reports.enabled": true,
     "research.deid_mode": "off",
     "research.deid_url": "",
