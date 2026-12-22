@@ -11,7 +11,8 @@
  * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
  */
-import { Button, Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
@@ -122,7 +123,7 @@ export function SecretsCard({ canWrite }: { canWrite: boolean }) {
                         {s.set ? "Değiştir" : "Kaydet"}
                       </Button>
                       {s.set ? (
-                        <Button variant="ghost" disabled={busy} onClick={() => void act(s.name, null)}>
+                        <Button variant="tertiary" disabled={busy} onClick={() => void act(s.name, null)}>
                           Sil
                         </Button>
                       ) : null}
@@ -218,7 +219,7 @@ export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (val
             <li key={target} className="onp-field ops-actions">
               <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
               {canWrite ? (
-                <Button variant="quiet" disabled={running !== null} onClick={() => void run(target)}>
+                <Button variant="secondary" disabled={running !== null} onClick={() => void run(target)}>
                   {running === target ? "Deneniyor…" : "Bağlantıyı dene"}
                 </Button>
               ) : null}
@@ -234,7 +235,7 @@ export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (val
                 kept[target] ? (
                   <span role="status">Kaydedildi: {Object.keys(keep).join(", ")}</span>
                 ) : (
-                  <Button variant="quiet" onClick={() => void keepIt(target, keep)} aria-label={`Bunu kullan: ${Object.keys(keep).join(", ")}`}>
+                  <Button variant="secondary" onClick={() => void keepIt(target, keep)} aria-label={`Bunu kullan: ${Object.keys(keep).join(", ")}`}>
                     Bunu kullan
                   </Button>
                 )
@@ -289,7 +290,7 @@ export function ConnectionsScreen() {
               <h2 className="onp-group__title" id="baglantilar-h">
                 Uç noktalar
               </h2>
-              <Button variant="quiet" onClick={reload}>
+              <Button variant="secondary" onClick={reload}>
                 Yenile
               </Button>
             </div>
@@ -336,7 +337,7 @@ export function ConnectionsScreen() {
                         </td>
                         <td>
                           {e.recent.length ? (
-                            <Button variant="quiet" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                            <Button variant="secondary" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
                               {open === id ? "Gizle" : `${e.recent.length} çağrı`}
                             </Button>
                           ) : (
@@ -391,7 +392,7 @@ export function SloCard() {
         <h2 className="onp-group__title" id="slo-h">
           Hizmet hedefleri
         </h2>
-        <Button variant="quiet" onClick={reload}>
+        <Button variant="secondary" onClick={reload}>
           Yenile
         </Button>
       </div>
@@ -464,7 +465,7 @@ export function ModelEvalCard() {
         <h2 className="onp-group__title" id="model-eval-h">
           Model değerlendirmesi
         </h2>
-        <Button variant="quiet" onClick={reload}>
+        <Button variant="secondary" onClick={reload}>
           Yenile
         </Button>
       </div>
@@ -606,7 +607,7 @@ export function MediaBanner() {
   if (!missing || lines === 0) return null;
   const upgrade = (
     <>
-      <Button variant="quiet" onClick={() => void askUpgrade()}>
+      <Button variant="secondary" onClick={() => void askUpgrade()}>
         Tümünü: {UPGRADE_TR.toLocaleLowerCase("tr")}
       </Button>
       {note ? <span role="status"> {note}</span> : null}

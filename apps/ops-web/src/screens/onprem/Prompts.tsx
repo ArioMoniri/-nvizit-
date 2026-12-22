@@ -4,7 +4,8 @@
  * (`/admin/v1/prompts`). A draft is activated or an earlier version (or the shipped one) is brought back;
  * every change is recorded in the audit log. Prompts are not signed clinical text.
  */
-import { Button, Card, InlineError, PageHeader, Skeleton, StatusBadge } from "@onvizit/ui";
+import { Card, InlineError, PageHeader, Skeleton, StatusBadge } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime } from "@onvizit/ui/format";
 import { useState } from "react";
 import { adminRequest } from "@/lib/adminApi";
@@ -47,7 +48,7 @@ export function PromptsScreen() {
                     {p.active_version === p.baseline_version ? " (sürümle gelen)" : ""}
                     {p.drafts ? ` · ${p.drafts} taslak` : ""}
                   </span>
-                  <Button variant="quiet" aria-expanded={chosen === p.id} onClick={() => setChosen(chosen === p.id ? null : p.id)}>
+                  <Button variant="secondary" aria-expanded={chosen === p.id} onClick={() => setChosen(chosen === p.id ? null : p.id)}>
                     {chosen === p.id ? "Kapat" : "Aç"}
                   </Button>
                 </li>
@@ -120,7 +121,7 @@ function PromptDetail({ id, canWrite, onChanged }: { id: string; canWrite: boole
             Taslak olarak kaydet
           </Button>
           {d.active_version !== d.baseline.version ? (
-            <Button variant="ghost" disabled={busy} onClick={() => void activate(d.baseline.version, "Sürümle gelen isteme dönüldü.")}>
+            <Button variant="tertiary" disabled={busy} onClick={() => void activate(d.baseline.version, "Sürümle gelen isteme dönüldü.")}>
               Sürümle gelene dön
             </Button>
           ) : null}
@@ -135,12 +136,12 @@ function PromptDetail({ id, canWrite, onChanged }: { id: string; canWrite: boole
               {v.note ? ` · ${v.note}` : ""} · {fmtDateTime(v.created_at)}
             </span>
             {canWrite && v.status !== "active" ? (
-              <Button variant="quiet" disabled={busy} onClick={() => void activate(v.version, `Sürüm ${v.version} kullanıma alındı.`)}>
+              <Button variant="secondary" disabled={busy} onClick={() => void activate(v.version, `Sürüm ${v.version} kullanıma alındı.`)}>
                 {v.status === "draft" ? "Kullanıma al" : "Bu sürüme dön"}
               </Button>
             ) : null}
             {canWrite && v.status === "draft" ? (
-              <Button variant="ghost" disabled={busy} onClick={() => void act("Taslak silindi.", () => adminRequest("DELETE", `/prompts/${id}/drafts/${v.version}`))}>
+              <Button variant="tertiary" disabled={busy} onClick={() => void act("Taslak silindi.", () => adminRequest("DELETE", `/prompts/${id}/drafts/${v.version}`))}>
                 Taslağı sil
               </Button>
             ) : null}
