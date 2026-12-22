@@ -106,7 +106,7 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
                 <span className="ops-logout__name">{name}</span>
                 <span className="ops-logout__role">{roles}</span>
               </span>
-              <button type="submit" className="ops-logout__btn glass-pill glass-interactive">
+              <button type="submit" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn">
                 Çıkış
               </button>
             </form>

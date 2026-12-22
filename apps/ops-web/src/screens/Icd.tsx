@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -315,7 +316,7 @@ function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
                         <span className="ops-visually-hidden">: {versionName(v)}</span>
                       </Button>
                       {v.builtin ? null : (
-                        <Button variant="ghost" loading={busy === `d:${v.id}`} disabled={busy !== null} onClick={() => remove(v)}>
+                        <Button variant="tertiary" loading={busy === `d:${v.id}`} disabled={busy !== null} onClick={() => remove(v)}>
                           Sil
                           <span className="ops-visually-hidden">: {v.id}</span>
                         </Button>
@@ -329,7 +330,7 @@ function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
         </table>
       </div>
       <div className="ops-actions">
-        <Button variant="ghost" loading={busy === "rollback"} disabled={busy !== null} onClick={rollback}>
+        <Button variant="tertiary" loading={busy === "rollback"} disabled={busy !== null} onClick={rollback}>
           Önceki sürüme dön
         </Button>
       </div>

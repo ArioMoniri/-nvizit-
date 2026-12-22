@@ -1,5 +1,6 @@
 "use client";
-import { Button, FocalCard, PageHeader, SegmentedControl, Skeleton, SourceFooter, type FocalKpi } from "@onvizit/ui";
+import { FocalCard, PageHeader, SegmentedControl, Skeleton, SourceFooter, type FocalKpi } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtTime } from "@onvizit/ui/format";
 import { useContext, type ReactNode } from "react";
 import { SOURCE_LABEL } from "@/lib/labels";
@@ -56,7 +57,7 @@ export function Screen({ title, meta, range, primary, focal, side, kpis, feedTop
         }
         primaryAction={
           primary ?? (
-            <Button variant="primary" className="ops-primary" onClick={bump}>
+            <Button variant="secondary" onClick={bump}>
               Yenile
             </Button>
           )

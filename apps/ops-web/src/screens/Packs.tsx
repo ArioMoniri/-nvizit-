@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, KpiCard, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Card, CardHeader, KpiCard, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -54,8 +55,8 @@ export function PacksScreen() {
       title="İçerik sürümleri"
       meta={metaLine(packs.status === "ready" ? packs.data.updated_at : null, "Tüm bölümler", packs.status === "ready" ? `${fmtNumber(list.length)} paket` : null)}
       primary={
-        <a className="ov-btn ov-btn--primary ov-btn--md ops-primary" href="#terfi">
-          <span className="ov-btn__label">Terfi iste</span>
+        <a className="ops-btn ops-btn--primary ops-btn--md" href="#terfi">
+          <span className="ops-btn__label">Terfi iste</span>
         </a>
       }
       source={packs.status === "ready" ? packs.data : null}
