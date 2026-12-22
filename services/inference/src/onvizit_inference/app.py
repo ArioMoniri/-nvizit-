@@ -245,6 +245,8 @@ class Services:
     # Outbound calls (admin panel, "Bağlantılar") and the provider keys.
     telemetry: EndpointTelemetry | None = None
     secrets: SecretSource | None = None
+    #: The addresses set in the admin panel (what "Bağlantılar" says of an endpoint that is not called).
+    endpoints: Endpoints | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -426,6 +428,7 @@ def build_services(
         media=media,
         telemetry=telemetry,
         secrets=secrets,
+        endpoints=endpoints,
     )
 
 
@@ -769,7 +772,13 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
     async def endpoint_telemetry() -> dict[str, Any]:
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        applied = svc.endpoints.applied if svc.endpoints is not None else {}
+        rows = svc.telemetry.report(TELEMETRY_ENDPOINTS)
+        for row in rows:
+            note = connections.availability(str(row["endpoint"]), settings, applied)
+            if note is not None:
+                row["availability"] = note
+        return {"endpoints": rows}
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

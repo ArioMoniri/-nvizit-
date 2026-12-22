@@ -233,3 +233,17 @@ def test_the_adapter_kind_changes_from_the_panel_with_no_restart(make_client):
     assert on_prem._url == tts._url and on_prem.shape.wire == "template", "the clip renderer follows too"
     svc.runtime.apply({"stt.adapter": "fake", "tts.adapter": "http"})
     assert svc.relay.adapter.name == "fake" and svc.live.adapter is tts
+
+
+def test_the_second_voice_server_is_a_standby_until_it_is_used(make_client):
+    """Site N4: the second TTS server is a fallback (used only when the first fails); it is reported as
+    ``standby`` so the panel says "Yedek (kullanılmadı)" instead of "Çağrı yok"."""
+    client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "availability" not in rows["tts_secondary"] or rows["tts_secondary"]["availability"]["mode"] != (
+        "standby"
+    )
+    client.app.state.services.runtime.apply({"tts.secondary_url": "http://127.0.0.1:8793/tts"})
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert rows["tts_secondary"]["availability"] == {"mode": "standby", "reason": "secondary_fallback"}
+    assert rows["tts_secondary"]["state"] == "unknown" and "availability" not in rows["tts"]

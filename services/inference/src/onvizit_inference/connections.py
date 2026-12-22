@@ -120,6 +120,11 @@ class Endpoints:
         self.make_adapter, self.make_voice = make_adapter, make_voice
         self._applied: dict[str, Any] = {}
 
+    @property
+    def applied(self) -> Mapping[str, Any]:
+        """The keys set in the admin panel as they were last applied."""
+        return dict(self._applied)
+
     def _admit(self, url: str, name: str) -> None:
         host = host_of(url)
         if host:
@@ -220,6 +225,17 @@ class Endpoints:
     def _video_on_prem(self) -> Any:
         provider = self.media.video.get("on_prem") if self.media is not None else None
         return provider.generator if provider is not None else None
+
+
+def availability(name: str, settings: Settings, applied: Mapping[str, Any]) -> dict[str, str] | None:
+    """What "Bağlantılar" says of an endpoint besides its calls: ``standby`` for the second voice server
+    (a fallback, used only when the first fails: "Yedek (kullanılmadı)" until it is). None: nothing to
+    add, its calls say it all."""
+    if name == "tts_secondary":
+        url = applied.get("tts.secondary_url", settings.tts_secondary_url)
+        if url:
+            return {"mode": "standby", "reason": "secondary_fallback"}
+    return None
 
 
 def _silence_wav(ms: int = 300) -> bytes:
