@@ -35,6 +35,10 @@
     onvizitctl department-route set --match CODE|NAME --pack P | list | remove --match CODE|NAME
                                          department routing from the appointment service, and the
                                          departments that reached the general pack in the last 7 days
+    onvizitctl department-route import FILE [--dry-run] [--columns code=C,id=I,name=N,active=A]
+                                         [--pack-column P]
+                                         the appointment service's department list (CSV): a route per
+                                         department in use, its pack, its numeric id and its form
     onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
                                          number (- reads it from standard input)
@@ -637,8 +641,24 @@ def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
-    """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack."""
+    """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack;
+    ``import FILE``: the service's whole department list (read here and passed on standard input, so the
+    service account needs no access to the file)."""
     argv = [sys.executable, "-c", _ADMIN_TOOL, "department-route", args.action]
+    if args.action == "import":
+        if not args.file:
+            raise ConfigError("department-route import needs the CSV file (- for standard input)")
+        try:
+            data = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
+        except OSError:
+            raise ConfigError("the department list cannot be read; give it as `import - < FILE`") from None
+        if args.dry_run:
+            argv.append("--dry-run")
+        for option in ("columns", "pack_column"):
+            if getattr(args, option):
+                argv += [f"--{option.replace('_', '-')}", getattr(args, option)]
+        env = _process_env(cfg, "api", config.read_secrets(cfg))
+        return subprocess.run(argv, env=env, input=data, check=False).returncode  # noqa: S603
     if args.action in ("set", "remove"):
         if not args.match or (args.action == "set" and not args.pack):
             raise ConfigError("department-route set needs --match and --pack; remove needs --match")
@@ -964,7 +984,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--last-name", help="add: default Hasta")
     p.add_argument("--doctor", help="add: default Test Hekim")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
-    p.add_argument("action", choices=["set", "list", "remove"])
+    p.add_argument("action", choices=["set", "list", "remove", "import"])
+    p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")
+    p.add_argument("--dry-run", action="store_true", help="import: print the table, change nothing")
+    p.add_argument(
+        "--columns", help="import: code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF (the default)"
+    )
+    p.add_argument("--pack-column", help="import: a column holding each department's pack")
     p.add_argument(
         "--match", help="set, remove: the department code or name as the appointment service sends it"
     )

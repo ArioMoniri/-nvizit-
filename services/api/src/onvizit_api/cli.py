@@ -349,6 +349,34 @@ def _pack_names() -> dict[str, str]:
     return {d.code: d.name_tr for d in registry.departments()}
 
 
+async def _department_import(
+    args: argparse.Namespace, database_url: str, data: bytes
+) -> tuple[int, list[str]]:
+    """``department-route import``: the appointment service's department list (CSV on standard input)
+    -> routes, aliases and the link to each department's imported form. ``--dry-run`` writes nothing."""
+    from onvizit_api import department_services as ds
+    from onvizit_api import local_auth
+
+    try:
+        columns = ds.parse_columns(args.columns)
+        services = ds.read(data, columns, args.pack_column or None)
+    except ds.ServiceListError as exc:
+        return 2, [f"refused: {exc}"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            planned = await ds.plan(db, services, _pack_names(), data)
+            lines = ds.table(planned)
+            if planned.errors:
+                return 2, lines
+            if args.dry_run:
+                return 0, [*lines, "dry run: nothing was changed"]
+            await ds.apply(db, planned, actor_sub="installer", actor_realm=local_auth.CLI_REALM)
+            return 0, [*lines, "imported: the panel's Bölüm formları page shows the result"]
+    finally:
+        await engine.dispose()
+
+
 async def _department_route(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
     """``department-route set | list | remove``: the admin aliases of the "Bölüm formları" routing (a code
     or a name of the appointment service and its pack), and the unmapped departments of the last 7 days."""
@@ -382,7 +410,10 @@ async def _department_route(args: argparse.Namespace, database_url: str) -> tupl
             ).scalars()
             lines.append("service-code routes (Bölüm formları):")
             lines += [
-                f"  {r.service_code:<8} {r.service_name[:40]:<40} -> {r.department}" for r in routes
+                f"  {r.service_code:<8} {r.service_name[:40]:<40} -> {r.department}"
+                + (f"  id {r.service_id}" if r.service_id else "")
+                + (f"  form {r.form_code}" if r.form_code else "")
+                for r in routes
             ] or ["  none"]
             misses = await dr.unmapped(db)
             lines.append(f"unmapped in the last {dr.MISS_DAYS} days (interviewed with the general pack):")
@@ -496,6 +527,16 @@ def admin_main(argv: list[str] | None = None) -> int:
     rsub.add_parser("list", parents=[common], help="aliases, service-code routes and unmapped departments")
     p = rsub.add_parser("remove", parents=[common], help="remove an alias")
     p.add_argument("--match", required=True)
+    p = rsub.add_parser(
+        "import", parents=[common], help="the appointment service's department list (CSV on standard input)"
+    )
+    p.add_argument("--dry-run", action="store_true", help="print the table, change nothing")
+    p.add_argument(
+        "--columns",
+        default="",
+        help="which header holds what (default code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF)",
+    )
+    p.add_argument("--pack-column", default="", help="a column with each department's pack (optional)")
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
@@ -519,6 +560,10 @@ def admin_main(argv: list[str] | None = None) -> int:
             return 2
         sys.stdout.write(f"stored {n} lane run(s)\n")
         return 0
+    if args.command == "department-route" and args.route_command == "import":
+        code, lines = asyncio.run(_department_import(args, url, sys.stdin.buffer.read()))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
     if args.command == "department-route":
         code, lines = asyncio.run(_department_route(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")

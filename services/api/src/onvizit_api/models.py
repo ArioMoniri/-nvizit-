@@ -644,6 +644,22 @@ class DepartmentFormRoute(Base):
     department: Mapped[str] = mapped_column(String(48), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    # The appointment service's numeric id of the department (no leading zeros), from its department list.
+    service_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The service code of the imported form this department uses, when it is not its own code.
+    form_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+
+
+class DepartmentServiceImport(Base):
+    """One import of the appointment service's department list (``onvizitctl department-route import``):
+    counts and department codes and names, never the file."""
+
+    __tablename__ = "department_service_imports"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
 
 
 class DepartmentRouteAlias(Base):

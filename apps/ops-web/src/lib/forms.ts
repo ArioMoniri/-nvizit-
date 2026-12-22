@@ -9,7 +9,36 @@ export type FormVersion = {
   form_sha256: string;
   summary: { fields: number; own_fields: number; history_fields: number; diagnosis: "list" | "popup"; skipped: Record<string, number> };
 };
-export type FormService = { service_code: string; service_name: string; department: string | null; active: string | null; versions: FormVersion[] };
+export type FormService = {
+  service_code: string;
+  service_name: string;
+  department: string | null;
+  active: string | null;
+  versions: FormVersion[];
+  /** The appointment service's numeric department id, from its department list. */
+  service_id?: string | null;
+  /** The service code of the imported form this department uses (from the department list). */
+  form_code?: string | null;
+};
+/** One department of the appointment service's list, as the last import placed it. */
+export type ServiceLine = { code: string; id: string; name: string; pack: string | null; via: string; form: string | null; form_by: string | null };
+/** The last `onvizitctl department-route import` of the appointment service's department list. */
+export type ServiceImport = {
+  at: string;
+  by: string;
+  summary: {
+    rows: number;
+    inactive: number;
+    routes: number;
+    aliases: number;
+    id_overlaps: number;
+    by_pack: Record<string, number>;
+    matched: ServiceLine[];
+    without_form: ServiceLine[];
+    without_pack: ServiceLine[];
+    forms_without_service: { code: string; name: string }[];
+  };
+};
 /** A code or a name of the appointment service and the pack it is routed to (admin aliases). */
 export type RouteAlias = { match_key: string; label: string; department: string; updated_at: string };
 /** A department that matched no route, alias or pack in the last 7 days (interviewed with the general pack). */
@@ -20,6 +49,7 @@ export type FormsPage = {
   unmapped?: Unmapped[];
   packs: { code: string; name: string }[];
   last_import: { at: string; by: string; summary: { departments: number; fields: number } } | null;
+  service_import?: ServiceImport | null;
 };
 export type MediaPlan = {
   department: string;
@@ -50,6 +80,15 @@ const STATES: Record<string, string> = {
 export function mediaLine(m: MediaPlan): string {
   const quote = m.quote ? ` — ${fmtNumber(m.quote.item_count)} satır${m.quote.characters ? `, ${fmtNumber(m.quote.characters)} karakter` : ""}` : "";
   return `${KIND[m.kind]} (${m.department}): ${STATES[m.state] ?? m.state}${quote}`;
+}
+
+const VIA: Record<string, string> = { given: "listede", exact: "adı", alias: "eş adı", partial: "benzer adı", none: "eşleşmedi" };
+
+/** One department of the imported list: code, id, name and how its pack was chosen. */
+export function serviceLine(l: ServiceLine, packs: FormsPage["packs"]): string {
+  const pack = l.pack ? `${packs.find((p) => p.code === l.pack)?.name ?? l.pack} (${VIA[l.via] ?? l.via})` : "soru seti yok";
+  const form = l.form ? `; form ${l.form}` : "";
+  return `${l.code}${l.id ? ` / ${l.id}` : ""} ${l.name}: ${pack}${form}`;
 }
 
 export function versionLine(v: FormVersion): string {

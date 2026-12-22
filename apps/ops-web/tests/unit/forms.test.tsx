@@ -128,6 +128,45 @@ describe("Bölüm formları", () => {
     }
   });
 
+  it("shows the last import of the appointment service's department list: with a form, without one, without a pack", async () => {
+    const line = (code: string, id: string, name: string, pack: string | null, via: string, form: string | null) => ({ code, id, name, pack, via, form, form_by: form ? "code" : null });
+    PAGE.service_import = {
+      at: "2099-01-11T09:00:00Z",
+      by: "installer",
+      summary: {
+        rows: 4,
+        inactive: 1,
+        routes: 3,
+        aliases: 2,
+        id_overlaps: 1,
+        by_pack: { kardiyoloji: 1, uroloji: 1, "-": 1 },
+        matched: [line("33", "7140", "Örnek Kalp Bölümü", "kardiyoloji", "given", "33")],
+        without_form: [line("35", "7141", "Örnek Bölüm", "uroloji", "exact", null), line("Z9", "", "Örnek Birim", null, "none", null)],
+        without_pack: [line("Z9", "", "Örnek Birim", null, "none", null)],
+        forms_without_service: [{ code: "A5", name: "Uydurma Nakil" }],
+      },
+    };
+    try {
+      renderScreen();
+      const card = (await screen.findByRole("heading", { level: 3, name: "Randevu servisinin bölüm listesi" })).closest("section")!;
+      expect(card).toHaveTextContent("4 bölümden 3 tanesi kullanımda; 3 yönlendirme, 2 ad eşlemesi yazıldı.");
+      expect(within(card).getByRole("list", { name: "Formu bulunan bölümler" })).toHaveTextContent("33 / 7140 Örnek Kalp Bölümü: Kardiyoloji (listede); form 33");
+      expect(within(card).getByRole("list", { name: "Formu olmayan bölümler" })).toHaveTextContent("35 / 7141 Örnek Bölüm: Üroloji (adı)");
+      expect(within(card).getByRole("list", { name: "Soru seti olmayan bölümler" })).toHaveTextContent("Z9 Örnek Birim: soru seti yok");
+      expect(card).toHaveTextContent("Listede adı geçmeyen formlar: A5 Uydurma Nakil");
+      expect(within(card).getByRole("note")).toHaveTextContent("appointments[].department.id");
+      expect(document.body.textContent).not.toMatch(/NaN|undefined/);
+    } finally {
+      delete PAGE.service_import;
+    }
+  });
+
+  it("says how to import the department list before the first import", async () => {
+    renderScreen();
+    const card = (await screen.findByRole("heading", { level: 3, name: "Randevu servisinin bölüm listesi" })).closest("section")!;
+    expect(card).toHaveTextContent("onvizitctl department-route import");
+  });
+
   it("words versions and plans in counts only", () => {
     expect(versionLine({ ...VERSION, summary: { ...VERSION.summary, history_fields: 0, diagnosis: "popup" } })).toBe("24 alan (7 bölüme özel); genel tanı bloğu");
     expect(mediaLine({ department: "genel", kind: "video", state: "provider_unavailable" })).toBe("Video (genel): bağlı sağlayıcı yok");
