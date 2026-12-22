@@ -231,7 +231,6 @@ from onvizit_api.metrics import (
     SESSIONS_STARTED,
     SESSIONS_STARTED_TOTAL,
     SIGNATURES,
-    STAFF_CALLS,
 )
 from onvizit_api.models import IntakeRecording, Recording, SessionProjection, SignedDocument
 from onvizit_api.projections import DDX_STOP, DECISION_STOP, get_projection, progress_of, project
@@ -2247,7 +2246,6 @@ class BoothService:
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(scopes),
-            "staff_call": last_staff_call(loaded),
             "narrative": narrative,
             # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
             "ai": await self.ai_view(db, loaded, scopes),
@@ -5572,39 +5570,6 @@ class BoothService:
         ANSWER_CORRECTIONS.inc()
         return await self.finish(db, loaded, *before)
 
-    async def call_staff(self, db: AsyncSession, session_id: uuid.UUID, reason: str) -> dict[str, Any]:
-        """The patient asks for a staff member: a non-RED staff alert on the RED path (session state
-        for the booth takeover, the ops safety view, a metric), rate limited per session."""
-        loaded = await self.load_open(db, session_id)
-        previous = last_staff_call(loaded)
-        now = utcnow()
-        if previous is not None:
-            elapsed = (now - datetime.fromisoformat(previous["at"].replace("Z", "+00:00"))).total_seconds()
-            if elapsed < self.s.settings.staff_call_interval_s:
-                STAFF_CALLS.labels(outcome="rate_limited").inc()
-                raise SafeError(
-                    "rate_limited",
-                    "Lütfen biraz bekleyip yeniden deneyin.",
-                    status_code=429,
-                    retryable=True,
-                )
-        event = await eventstore.append(
-            db, session_id, "staff_called", {"reason": reason, "screen": get(loaded.state, "screen")}
-        )
-        loaded.events.append(event)
-        STAFF_CALLS.labels(outcome="raised").inc()
-        await audit.write(
-            db,
-            audit.ADMIN,
-            actor_sub="booth",
-            actor_realm="booth",
-            action="staff.called",
-            target_type="session",
-            target_id=str(session_id),
-            details={"reason": reason, "seq": event.seq, "severity": "staff_call"},
-        )
-        return {"status": "accepted", "called_at": iso(event.at)}
-
     async def _validate_answer(
         self, db: AsyncSession, session_id: uuid.UUID, q: dict[str, Any], value: Any, skipped: bool
     ) -> Any:
@@ -8159,14 +8124,6 @@ def _answered_since(loaded: Loaded, presented: StoredEvent) -> bool:
         and e.payload.get("value") != "not_understood"
         for e in loaded.events
     )
-
-
-def last_staff_call(loaded: Loaded) -> dict[str, Any] | None:
-    """The latest patient call for staff: ``{"at", "reason"}`` (None when never called)."""
-    for e in reversed(loaded.events):
-        if e.type == "staff_called":
-            return {"at": iso(e.at), "reason": e.payload.get("reason")}
-    return None
 
 
 def keeps_patient_words(text: str, own: Iterable[str]) -> bool:

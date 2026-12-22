@@ -1,7 +1,7 @@
 """Deterministic understanding of a short typed or spoken answer, before any model. tr first; en/ar/ru basics.
 
 BLUF: ``understand(item, text)`` reads one reply to one scripted question and returns either a meta
-intent ("why are you asking?", "I did not understand", "repeat", "call staff", "stop") or candidate
+intent ("why are you asking?", "I did not understand", "repeat", "stop") or candidate
 values with a ``confidence``. It never records anything: the booth shows or applies a candidate only
 through ``POST /answers``, so triage still runs on confirmed answers only (safety property P2). When it
 returns nothing the caller may ask the model lane; when that is unavailable the booth asks again.
@@ -168,7 +168,7 @@ __all__ = [
 ]
 
 Confidence = Literal["confident", "needs_check"]
-INTENTS = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
+INTENTS = ("why_asked", "not_understood", "repeat", "stop")
 # The patient corrects the booth: the question's premise is denied or an earlier complaint restated
 # ("basim agriyo dedim belim degil" to "Bel ağrınızla birlikte …"). Read by the rules only (never the
 # model lane); ``Understanding.premise`` says what (``_premise``).
@@ -837,26 +837,6 @@ _INTENT_PHRASES: dict[str, tuple[str, ...]] = {
         "كرر",
         "مره اخرى",
     ),
-    "call_staff": (
-        "gorevli",
-        "gorevliyi",
-        "yardim istiyorum",
-        "yardim edin",
-        "yardim lazim",
-        "hemsire",
-        "birini cagirin",
-        "call staff",
-        "call someone",
-        "i need help",
-        "help me",
-        "nurse",
-        "позовите",
-        "помогите",
-        "медсестр",
-        "ساعدني",
-        "اريد مساعده",
-        "ممرضه",
-    ),
     "stop": (
         "yoruldum",
         "bitirmek istiyorum",
@@ -877,17 +857,16 @@ _INTENT_PHRASES: dict[str, tuple[str, ...]] = {
     ),
 }
 # Intents checked in this order: "anlamadım, tekrar eder misiniz" is not understood.
-_INTENT_ORDER = ("why_asked", "not_understood", "repeat", "call_staff", "stop")
-# A "stop"/"help" word may be the answer itself ("Yorgunluk var mı?" → "yoruldum").
+_INTENT_ORDER = ("why_asked", "not_understood", "repeat", "stop")
+# A "stop" word may be the answer itself ("Yorgunluk var mı?" → "yoruldum").
 _INTENT_TOPICS = {
     "stop": ("yorgun", "halsiz", "yorul", "bitkin", "fatigue", "tired", "устал", "слабост", "تعب", "ارهاق"),
-    "call_staff": ("yardim", "help", "помощ", "مساعد"),
 }
 
 
 # Short generic words that are an intent only as (nearly) the whole reply: "it doesn't stop" is not "stop".
 _WHOLE_REPLY_ONLY = frozenset(
-    {"stop", "repeat", "pardon", "nurse", "irrelevant", "كفى", "хватит", "اعد", "كرر"}
+    {"stop", "repeat", "pardon", "irrelevant", "كفى", "хватит", "اعد", "كرر"}
 )
 
 
@@ -933,8 +912,8 @@ def _intent_at(toks: Sequence[str], labels: Sequence[str]) -> tuple[str, int, in
 
 
 def detect_intent(text: str, labels: Sequence[str] = ()) -> str | None:
-    """A meta reply that is never an answer: ``why_asked``, ``not_understood``, ``repeat``,
-    ``call_staff`` or ``stop``. A lone "?" is ``not_understood``."""
+    """A meta reply that is never an answer: ``why_asked``, ``not_understood``, ``repeat`` or
+    ``stop``. A lone "?" is ``not_understood``."""
     toks = [t for t in tokens(text) if t != "?"]
     if not toks:
         return "not_understood" if "?" in text else None

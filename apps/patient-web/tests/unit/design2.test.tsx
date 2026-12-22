@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
-import { StaffCall } from "@/components/StaffCall";
 import type { BoothContext } from "@/lib/schemas";
 import { tr } from "@/i18n/tr";
 import ctx from "../fixtures/context_session.json";
@@ -123,31 +122,6 @@ describe("P4 one button pair: quiet + primary", () => {
     expect(await screen.findByText("Not aldım: Hayır")).toBeInTheDocument();
     expect(screen.queryByText(/Doğru anladım mı/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Evet, doğru" })).toBeNull();
-  });
-
-  it("staff call: a green status tray with a check once staff were told, then one primary", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ status: "accepted", called_at: "2026-12-10T09:00:00Z" }, 202));
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const confirm = screen.getByRole("dialog");
-    const pair = within(confirm).getByRole("button", { name: "Evet, çağır" }).parentElement!;
-    expect(pair).toHaveClass("ov-btnpair");
-    expect(within(pair).getByRole("button", { name: "Vazgeç" })).toHaveClass("ov-btn--quiet");
-    await userEvent.click(within(confirm).getByRole("button", { name: "Evet, çağır" }));
-    const dialog = await screen.findByRole("dialog");
-    const sign = within(dialog).getByText("Hasta yardım istiyor").closest(".pw-staffcall__sign") as HTMLElement;
-    expect(sign).toHaveAttribute("data-tone", "ok");
-    expect(sign.querySelector("svg")).not.toBeNull();
-    const primaries = dialog.querySelectorAll(".ov-btn--primary");
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveAccessibleName("Tamam, devam edelim");
-  });
-
-  it("staff call without a session: the sign stays a dark 'show this' card, not a success tray", async () => {
-    render(<StaffCall />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const sign = screen.getByText("Hasta yardım istiyor").closest(".pw-staffcall__sign");
-    expect(sign).toHaveAttribute("data-tone", "ink");
   });
 
   it("'Yoruldum' dialog uses the pair", async () => {
@@ -350,14 +324,14 @@ describe("P9 yes/no and severity as tray variants", () => {
   });
 });
 
-describe("P7 composer: [+] [field] [mic]; header keeps only staff call and 'Yoruldum'", () => {
+describe("P7 composer: [+] [field] [mic]; header keeps only progress and 'Yoruldum'", () => {
   it("the header has no text size or speaker; '+' opens text size, read aloud and skip; Escape closes and refocuses '+'", async () => {
     // Read aloud is offered only with the AI / abroad consent (owner decision, G14).
     mockApi({ ...(await stateFixture("question_2")), consents: ["health_data_processing", "ai_processing_cross_border"] });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByText(/aspirin/, { selector: ".pw-bubble__text" });
     const header = document.querySelector("header") as HTMLElement;
-    expect(within(header).getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: /görevli/i })).toBeNull();
     expect(within(header).queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
     expect(within(header).queryByRole("button", { name: tr.chat.speaker })).toBeNull();
     const plus = screen.getByRole("button", { name: tr.booth2.helpers });

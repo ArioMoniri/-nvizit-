@@ -295,7 +295,7 @@ export const Interpretation = z.object({
     })),
   source: z.string().optional(),
   /** A reply about the conversation instead of an answer: never an answer, never a confirmation. */
-  intent: z.enum(["why_asked", "not_understood", "repeat", "call_staff", "stop", "off_topic", "premise_denied", "side_question", "restated"]).nullable().catch(null).optional(),
+  intent: z.enum(["why_asked", "not_understood", "repeat", "stop", "off_topic", "premise_denied", "side_question", "restated"]).nullable().catch(null).optional(),
   /**
    * Owner decisions 98, 99: with `intent` `side_question` ("bu ciddi mi?") or `off_topic` ("Fenerbahçe maçı"),
    * the booth's reply: the signed line `phrase_id` (copy `dialogue`), or the pod's checked variation `text`
@@ -570,12 +570,6 @@ export const RedScript = z
   .refine((r) => r.text !== undefined || r.text_tr !== undefined, { message: "red script text missing" });
 export type RedScript = z.infer<typeof RedScript>;
 
-/** The patient's latest "Görevli çağır" (`POST /staff-call`); shown as "called" in the header. */
-export const StaffCallInfo = z.object({ at: z.string(), reason: z.string() });
-export type StaffCallInfo = z.infer<typeof StaffCallInfo>;
-export const StaffCallAccepted = z.object({ status: z.literal("accepted"), called_at: z.string() });
-export type StaffCallAccepted = z.infer<typeof StaffCallAccepted>;
-
 /**
  * The model lane behind the interview (GPU): `warming` while it starts (the booth shows a calm hold and
  * the narrative is queued by the server), `unavailable` when the booth goes on without it. Absent on an
@@ -695,7 +689,6 @@ export const SessionState = z.object({
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
-  staff_call: StaffCallInfo.nullable().optional().default(null),
   /** Absent on an older api (single-turn narrative). */
   narrative: NarrativeState.nullable().optional().catch(null),
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */

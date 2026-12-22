@@ -7,7 +7,7 @@ export type AlarmTakeoverProps = {
   title: ReactNode;
   /** What is happening and what will happen next, in plain words. */
   message: ReactNode;
-  /** Primary instruction or actions (e.g. call staff button). */
+  /** Primary instruction or actions (e.g. the staff sign-in). */
   actions?: ReactNode;
   className?: string;
 };
