@@ -39,18 +39,35 @@ def parse(text: str) -> dict[str, str]:
     return found
 
 
-def configure(levels: str = DEFAULT) -> dict[str, str]:
-    """Sets the levels and makes sure the root logger writes to stderr through the redacting filter."""
+class RedactingHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """stderr through the redacting filter, applied to a copy of each record: the record other handlers
+    get (a capture, the PHI canary gate) stays as the code wrote it."""
+
+    def __init__(self) -> None:
+        super().__init__(sys.stderr)
+        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        self.addFilter(PiiLogFilter())
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        return super().handle(logging.makeLogRecord(dict(vars(record))))
+
+
+def configure(levels: str = DEFAULT, *, force: bool = False) -> dict[str, str]:
+    """In a server process whose root logger has no handler yet (uvicorn configures only its own): adds
+    the redacting stderr handler and sets the ``onvizit.*`` levels. Where handlers are there already (a
+    test run, a capture) nothing is replaced, filtered or made quieter, unless ``force``."""
     parsed = {**parse(DEFAULT), **parse(levels)}
     root = logging.getLogger()
-    if not root.handlers:
-        stream = logging.StreamHandler(sys.stderr)
-        stream.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
-        setattr(stream, _MARK, True)
-        root.addHandler(stream)
-    for handler in root.handlers:
-        if not any(isinstance(f, PiiLogFilter) for f in handler.filters):
-            handler.addFilter(PiiLogFilter())
-    for name, level in parsed.items():
-        logging.getLogger(name).setLevel(level)
+    if any(getattr(h, _MARK, False) for h in root.handlers):
+        installed = True
+    elif not root.handlers:
+        handler = RedactingHandler()
+        setattr(handler, _MARK, True)
+        root.addHandler(handler)
+        installed = True
+    else:
+        installed = False
+    if installed or force:
+        for name, level in parsed.items():
+            logging.getLogger(name).setLevel(level)
     return parsed

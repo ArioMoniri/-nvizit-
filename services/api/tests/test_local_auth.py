@@ -995,9 +995,42 @@ def test_the_application_loggers_write_at_info(monkeypatch):
     for bad in ("uvicorn=INFO", "onvizit=LOUD", "onvizit"):
         with pytest.raises(ValueError):
             logs.parse(bad)
-    logs.configure("onvizit.local_auth=WARNING")
-    assert logging.getLogger("onvizit").getEffectiveLevel() == logging.INFO
-    assert logging.getLogger("onvizit.local_auth").level == logging.WARNING
-    logs.configure()
-    logging.getLogger("onvizit.local_auth").setLevel(logging.NOTSET)
-    assert logging.getLogger("onvizit.local_auth").getEffectiveLevel() == logging.INFO
+    names = ("onvizit", "onvizit.local_auth")
+    before = {n: logging.getLogger(n).level for n in names}
+    try:
+        # With handlers there already (a test run, the PHI canary's capture) nothing changes ...
+        logs.configure("onvizit.local_auth=WARNING")
+        assert logging.getLogger("onvizit.local_auth").level == before["onvizit.local_auth"]
+        # ... unless forced, as in a server process whose root has no handler.
+        logs.configure("onvizit.local_auth=WARNING", force=True)
+        assert logging.getLogger("onvizit").level == logging.INFO
+        assert logging.getLogger("onvizit.local_auth").level == logging.WARNING
+    finally:
+        for name, level in before.items():
+            logging.getLogger(name).setLevel(level)
+
+
+def test_the_server_handler_redacts_a_copy_and_leaves_the_record_to_other_handlers(capsys):
+    """api.log gets the redacted line; a capture next to it (the PHI canary gate) still sees the record as
+    written, so a planted leak is never hidden from the gate."""
+    from onvizit_api import logs
+
+    seen: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    logger = logging.getLogger("onvizit.test_server_handler")
+    logger.propagate = False
+    server, capture = logs.RedactingHandler(), Capture()
+    for handler in (server, capture):  # the server handler first: it must not change the shared record
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        logger.info("lookup_failed tc=%s", "10000000146")
+    finally:
+        for handler in (server, capture):
+            logger.removeHandler(handler)
+    assert seen == ["lookup_failed tc=10000000146"]
+    assert "10000000146" not in capsys.readouterr().err
