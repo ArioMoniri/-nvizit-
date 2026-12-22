@@ -53,6 +53,8 @@ TTS_SHAPE_KEYS = {
     "tts.language": "language",
     "tts.speed": "speed",
 }
+#: Endpoint name -> the settings prefix of its certificate pin (the second voice endpoint shares the first's).
+PIN_OF = {"model": "model", "stt": "stt", "tts": "tts", "tts_secondary": "tts"}
 CODES = frozenset(
     {
         "unreachable",
@@ -163,7 +165,19 @@ class Endpoints:
             for part in parts:
                 if part is not None and hasattr(part, "set_url"):
                     part.set_url(changed[key])
+        if any(k.endswith((".tls_pin_sha256", "url")) for k in changed):
+            self.policy.set_pins(self.pins())
         log.info("endpoints_applied", extra={"keys": sorted(changed)})
+
+    def pins(self) -> dict[str, str]:
+        """``host:port`` -> the pin of the endpoint at that address (``<endpoint>.tls_pin_sha256``)."""
+        out: dict[str, str] = {}
+        for address, name in self.names.items():
+            side = PIN_OF.get(name)
+            pin = self._applied.get(f"{side}.tls_pin_sha256", "") if side else ""
+            if pin:
+                out[address if ":" in address else f"{address}:443"] = pin
+        return out
 
     def _swap(self, side: str, kind: str) -> bool:
         """Puts an adapter of ``kind`` in place for ``side``; False when it is in place already."""

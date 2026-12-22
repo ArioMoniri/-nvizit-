@@ -186,6 +186,7 @@ async def list_aliases(db: AsyncSession) -> list[dict[str, Any]]:
             "match_key": r.match_key,
             "label": r.label,
             "department": r.department,
+            "source": r.source,
             "updated_at": r.updated_at.isoformat(),
         }
         for r in rows
@@ -226,11 +227,17 @@ async def set_alias(
     row = await db.get(DepartmentRouteAlias, key, with_for_update=True)
     if row is None:
         row = DepartmentRouteAlias(
-            match_key=key, label=label, department=department, updated_at=utcnow(), updated_by=actor_sub
+            match_key=key,
+            label=label,
+            department=department,
+            updated_at=utcnow(),
+            updated_by=actor_sub,
+            source="admin",
         )
         db.add(row)
     else:
         row.label, row.department, row.updated_at, row.updated_by = label, department, utcnow(), actor_sub
+        row.source = "admin"  # an automatic alias the admin confirmed or changed is the admin's now
     await db.flush()
     await clear_misses(db, [label])
     await _audit(db, actor_sub, actor_realm, "forms.alias_set", key, department=department)
