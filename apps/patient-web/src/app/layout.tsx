@@ -18,6 +18,8 @@ import "./arabic.css";
 import "./clay.css";
 import "./notch.css";
 import "./voice.css";
+// RB-57: the "Sorun bildir" entry and sheet (own file, so the stage layout merges cleanly).
+import "./report.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

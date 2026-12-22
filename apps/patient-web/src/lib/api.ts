@@ -124,8 +124,21 @@ async function request<S extends z.ZodTypeAny>(
 
 /** RB-57: one latency the booth measured for a line. */
 export type LineTiming = { route: "clip" | "live_tts" | "stt"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
-export type ReportCategory = "pronunciation" | "question" | "media" | "other";
-export type LineReport = { category: ReportCategory; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; live: boolean; speaker?: "viva" | "vida" | "vela" | null; note?: string | null };
+/** The reasons of the "Sorun bildir" sheet, in the order it lists them (the api also takes an older booth's two). */
+export const REPORT_CATEGORIES = ["no_sound", "pronunciation", "not_understood", "misheard", "slow", "display", "other"] as const;
+export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
+export type LineReport = {
+  category: ReportCategory;
+  item_id?: string | null;
+  wording_id?: string | null;
+  clip_id?: string | null;
+  live: boolean;
+  speaker?: "viva" | "vida" | "vela" | null;
+  note?: string | null;
+  /** The booth screen the report was sent from, and the booth build. */
+  screen?: string;
+  app_version?: string;
+};
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const enc = encodeURIComponent;
