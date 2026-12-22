@@ -361,10 +361,94 @@ export function ConnectionsScreen() {
             </div>
           </Card>
         ) : null}
+        <CertificatesCard />
         <SloCard />
         <ModelEvalCard />
       </div>
     </>
+  );
+}
+
+// --- certificates of the hospital's endpoints ------------------------------------------------------------
+
+type CertEntry = {
+  endpoint: string;
+  status: "ok" | "warn" | "fail" | "unknown";
+  code: string;
+  pinned: boolean;
+  days_left?: number;
+  not_after?: string;
+  spki_sha256?: string;
+};
+type CertDoc = { warn_days: number[]; endpoints: CertEntry[] };
+
+const CERT_ENDPOINT_TR: Record<string, string> = {
+  model: "Model uç noktası",
+  stt: "Konuşmayı yazıya çevirme (STT)",
+  tts: "Yazıyı konuşmaya çevirme (TTS)",
+  tts_secondary: "TTS ikinci adresi",
+  appointments: "Randevu hizmeti",
+};
+const CERT_STATUS: Record<CertEntry["status"], Status> = { ok: "ok", warn: "waiting", fail: "alarm", unknown: "neutral" };
+
+/** What a certificate's state means for the booth, in one line. */
+export function certLine(c: CertEntry): string {
+  const days = c.days_left ?? 0;
+  switch (c.code) {
+    case "valid":
+      return `Geçerli; ${fmtNumber(days)} gün kaldı.`;
+    case "expires_21d":
+    case "expires_7d":
+    case "expires_1d":
+      return `Sertifikanın süresi ${fmtNumber(Math.max(days, 0))} gün içinde doluyor. Hastaneden yenisini isteyin; dolarsa bağlantı kesilir (sabitleme yoksa).`;
+    case "expired_pinned":
+      return "Süresi doldu; sabitlenen anahtarla kullanılmaya devam ediyor. Yenisi gelince sabitlemeyi kaldırın.";
+    case "expired":
+      return "Süresi doldu; bağlantı kullanılmıyor. Konuşma kapalıysa kabin yazarak devam eder. Bu anahtarı sabitlemek için aşağıdaki değeri ayarlara girin.";
+    case "pin_mismatch":
+      return "Süresi doldu ve sunduğu anahtar sabitlenen değil; bağlantı kullanılmıyor.";
+    default:
+      return "Sertifika okunamadı (uç noktaya ulaşılamadı).";
+  }
+}
+
+/** Read on demand: each https endpoint's certificate, with warnings 21, 7 and 1 days before it expires. */
+export function CertificatesCard() {
+  const [load, reload] = useAdmin<CertDoc>("/telemetry/certificates");
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="sertifikalar-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="sertifikalar-h">
+          Uç nokta sertifikaları
+        </h2>
+        <Button variant="quiet" onClick={reload}>
+          Yenile
+        </Button>
+      </div>
+      <p className="ops-lead">Hastanenin HTTPS uç noktalarının sertifikaları: bitmesine 21, 7 ve 1 gün kala uyarılır. Süresi dolan bir sertifika, yalnızca bir yönetici o anahtarı ayarlarda sabitlediyse (`…tls_pin_sha256`) kullanılmaya devam eder; ad ve zincir yine denetlenir. Sunucuda `onvizitctl health` aynı uyarıyı verir.</p>
+      {load.status === "loading" ? <Skeleton variant="card" label="Sertifikalar yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+      {load.status === "ready" && !load.data.endpoints.length ? <p className="ops-sub">HTTPS adresli uç nokta yok.</p> : null}
+      {load.status === "ready" && load.data.endpoints.length ? (
+        <ul className="onp-fields" aria-label="Sertifikalar">
+          {load.data.endpoints.map((c) => (
+            <li key={c.endpoint} className={c.status === "ok" ? undefined : "onp-alert"}>
+              <strong>{CERT_ENDPOINT_TR[c.endpoint] ?? c.endpoint}</strong>{" "}
+              <StatusBadge status={CERT_STATUS[c.status]} label={c.pinned ? "Sabitlendi" : c.status === "ok" ? "Geçerli" : c.status === "unknown" ? "Okunamadı" : "Dikkat"} size="sm" />{" "}
+              <span role={c.status === "fail" ? "alert" : undefined}>
+                {certLine(c)}
+                {c.status === "fail" && c.spki_sha256 ? (
+                  <>
+                    {" "}
+                    Anahtar: <code>{c.spki_sha256}</code>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Card>
   );
 }
 

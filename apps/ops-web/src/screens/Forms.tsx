@@ -6,7 +6,21 @@ import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } 
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { adminApi, isAdminApiError } from "@/lib/adminApi";
-import { formsSentence, mediaLine, versionLine, type FormService, type FormsPage, type ImportResult, type MediaPlan, type Unmapped } from "@/lib/forms";
+import {
+  autoRouted,
+  departmentLabel,
+  formsSentence,
+  mediaLine,
+  newDepartments,
+  seenLine,
+  suggestionText,
+  versionLine,
+  type FormService,
+  type FormsPage,
+  type ImportResult,
+  type MediaPlan,
+  type Unmapped,
+} from "@/lib/forms";
 import { metaLine } from "@/lib/meta";
 import { RefreshContext, type OpsError, type OpsState } from "@/lib/useOps";
 
@@ -97,6 +111,7 @@ export function FormsScreen() {
         <>
           {d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
           {media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
+          {d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
           {d ? <RoutingCard page={d} onDone={page.reload} /> : null}
           <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
             {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
@@ -181,6 +196,101 @@ function MediaCard({ plans, onDone }: { plans: MediaPlan[]; onDone: (rest: Media
 }
 
 /**
+ * Departments learnt from the appointment service's answers (no list from the hospital IT): the new ones
+ * get the general set until they are mapped, with the suggested pack one click away; the ones mapped
+ * automatically (their name is a pack's name or a known other name) can be taken back.
+ */
+function DiscoveredCard({ page, onDone }: { page: FormsPage; onDone: () => void }) {
+  const [note, setNote] = useState<Note | null>(null);
+  const fresh = newDepartments(page);
+  const auto = autoRouted(page);
+  const packName = (code: string) => page.packs.find((p) => p.code === code)?.name ?? code;
+  const run = async (work: () => Promise<Note>) => {
+    setNote(null);
+    try {
+      setNote(await work());
+      onDone();
+    } catch (e) {
+      setNote(failed(e));
+    }
+  };
+  const map = (key: string, label: string, department: string) =>
+    run(async () => {
+      await adminApi.post("/forms/discovered/map", { match_key: key, department });
+      return { ok: true, text: `${label} artık ${packName(department)} soru setiyle görüşülür.` };
+    });
+  const revert = (key: string, label: string) =>
+    run(async () => {
+      await adminApi.post("/forms/discovered/revert", { match_key: key });
+      return { ok: true, text: `${label} otomatik eşlemesi geri alındı; genel soru setiyle görüşülür.` };
+    });
+  if (!fresh.length && !auto.length) return null;
+  return (
+    <Card as="section" aria-labelledby="form-yeni-bolumler" className="ops-card glass-thick">
+      <CardHeader
+        label={<span role="heading" aria-level={3} id="form-yeni-bolumler">Yeni görülen bölümler</span>}
+        icon="info"
+        tone={fresh.length ? "orange" : "neutral"}
+        meta="Randevu servisinin yanıtlarından öğrenildi; yalnızca bölüm kodu ve adı tutulur"
+      />
+      {fresh.length ? (
+        <ul className="onp-fields" aria-label="Eşlenmemiş yeni bölümler">
+          {fresh.map((d) => {
+            const label = departmentLabel(d);
+            const hint = suggestionText(d, page.packs);
+            return (
+              <li key={d.match_key}>
+                <strong>{label}</strong> — {seenLine(d)}; şimdilik genel soru seti.{hint ? ` ${hint}.` : ""}{" "}
+                {d.suggested && d.suggestion !== "none" ? (
+                  <Button variant="primary" onClick={() => map(d.match_key, label, d.suggested!)}>
+                    {`${packName(d.suggested)} ile eşle`}
+                  </Button>
+                ) : null}{" "}
+                <select aria-label={`${label} soru seti`} defaultValue="" onChange={(e) => e.currentTarget.value && map(d.match_key, label, e.currentTarget.value)}>
+                  <option value="">Başka soru seti seçin</option>
+                  {page.packs.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="ops-sub">Eşlenmemiş yeni bölüm yok.</p>
+      )}
+      {auto.length ? (
+        <table className="ops-table" aria-label="Otomatik eşlenen bölümler">
+          <thead>
+            <tr>
+              <th scope="col">Bölüm</th>
+              <th scope="col">Soru seti</th>
+              <th scope="col">İşlem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {auto.map((d) => (
+              <tr key={d.match_key}>
+                <td>{departmentLabel(d)}</td>
+                <td>{packName(d.routed_to!)} (otomatik)</td>
+                <td className="ops-actions">
+                  <Button variant="secondary" onClick={() => revert(d.match_key, departmentLabel(d))}>
+                    Geri al
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      <Message note={note} />
+    </Card>
+  );
+}
+
+/**
  * Departments as the appointment service sends them: the codes and names that reached the general pack in
  * the last 7 days (with counts), and the admin's aliases (a code or a name -> a pack). Matching already
  * ignores capitals and Turkish letters, "Polikliniği"/"Kliniği"/"Bölümü" and a numeric code's leading zeros.
@@ -210,7 +320,7 @@ function RoutingCard({ page, onDone }: { page: FormsPage; onDone: () => void }) 
       await adminApi.post("/forms/aliases/remove", { label: text });
       return { ok: true, text: `${text} eşlemesi kaldırıldı.` };
     });
-  const missLabel = (m: Unmapped) => (m.code ? `${m.code}${m.name ? ` (${m.name})` : ""}` : m.name);
+  const missLabel = (m: Unmapped) => departmentLabel(m);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (label.trim() && pack) void map(label.trim(), pack).then(() => setLabel(""));
