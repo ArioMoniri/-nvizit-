@@ -6,7 +6,7 @@ import httpx
 import pytest
 from onvizit_inference.lanes.summarise import SummaryFact, template_summary, validate_sentences
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, sent_schema
 
 FACTS = [
     {"item_id": "chest_pain", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür"},
@@ -41,9 +41,7 @@ def test_summary_uses_llm_when_validator_passes(client, router):
     resp = client.post("/internal/summarise", json=body(), headers=AUTH).json()
     assert resp["source"] == "llm"
     assert resp["readback_text_tr"].startswith("Göğüs ağrınız var")
-    enum = llm_bodies(router)[0]["structured_outputs"]["json"]["properties"]["sentences"]["items"][
-        "properties"
-    ]
+    enum = sent_schema(llm_bodies(router)[0])["properties"]["sentences"]["items"]["properties"]
     assert enum["item_ids"]["items"]["enum"] == ["chest_pain", "dyspnea", "pain_severity"]
 
 

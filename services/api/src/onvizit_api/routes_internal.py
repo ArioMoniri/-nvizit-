@@ -65,7 +65,10 @@ async def models_for_inference(request: Request) -> list[dict[str, Any]]:
 
 
 # Outcomes reported by the inference service for which the model produced (and we validated) a response.
-RESPONDED_OUTCOMES = frozenset({"ok", "invalid", "degraded", "short_circuit"})
+#: Outcomes of a lane that answered. ``partial``: extraction answered with the chunks that came back (some
+#: chunk failed or was late); its facts are used, so it responded.
+#: ``rejected``: the note or the story answered within its schema and the guards replaced every sentence.
+RESPONDED_OUTCOMES = frozenset({"ok", "invalid", "rejected", "degraded", "short_circuit", "partial"})
 
 
 def _medlog_stages(body: MedlogBody) -> list[str]:

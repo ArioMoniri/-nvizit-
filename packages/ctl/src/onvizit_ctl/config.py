@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import media
+from . import media, sntp
 
 PHASES = ("commissioning", "production")
 ENVS = ("test", "dev", "staging", "production")
@@ -46,6 +46,18 @@ SECRET_NAMES = (
     "ONVIZIT_LLM_API_KEY",
     "ONVIZIT_STT_API_KEY",
     "ONVIZIT_TTS_API_KEY",
+)
+#: The admin panel's write-only secrets (contract section 9, ``runtime_secret``): ``onvizitctl secrets set``
+#: hands them to the api's own tool, which seals and audits them as the panel does. The api's tests check
+#: this list against its store.
+RUNTIME_SECRET_NAMES = (
+    "appointments.api_key",
+    "model.api_key",
+    "stt.api_key",
+    "tts.api_key",
+    "mascot.generator_key",
+    "elevenlabs.api_key",
+    "higgsfield.api_key",
 )
 #: Rendered variables whose value is a secret; ``format_env`` prints ``<set>`` for them.
 SECRET_VARS = frozenset(
@@ -140,6 +152,14 @@ class Bootstrap:
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
     totp_clock_offset_s: int = 0
+    #: The hospital's time server (``auth.ntp_host``, ``host`` or ``host:port``): the api measures the
+    #: offset from it hourly and uses that instead (``onvizitctl auth clock-offset --from-ntp`` once).
+    #: Empty: none.
+    ntp_host: str = ""
+    #: ``[network] allowed_hosts``: exact host names an endpoint address (``*.url``) may use. Empty: any name
+    #: that resolves to loopback or private addresses only. Set: only these names, which may also resolve to
+    #: link-local addresses. A public address is refused either way, at set time and on every connection.
+    allowed_hosts: tuple[str, ...] = ()
     #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
     log_levels: str = "onvizit=INFO"
 
@@ -208,6 +228,35 @@ def _url(value: str, name: str, *, path_allowed: bool) -> str:
 
 #: The largest clock offset for one-time codes, either way (an hour).
 MAX_CLOCK_OFFSET_S = 3600
+
+
+def ntp_host(value: Any, name: str = "auth.ntp_host") -> str:
+    """A time server as ``host``, ``host:port`` or an address; empty = none."""
+    if not isinstance(value, str):
+        raise ConfigError(f"{name}: expected text in quotes")
+    if value.strip() == "":
+        return ""
+    try:
+        sntp.split_host(value)
+    except ValueError:
+        raise ConfigError(f"{name}: a host name or an address, optionally with :port") from None
+    return value.strip()
+
+
+_HOST_LABEL = re.compile(r"^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$")
+
+
+def allowed_hosts(value: Any, name: str = "network.allowed_hosts") -> tuple[str, ...]:
+    """Exact host names (no scheme, port or wildcard), lower case; an empty list = none."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f'{name}: expected a list of host names in quotes, such as ["stt.example"]')
+    out: list[str] = []
+    for raw in value:
+        host = raw.strip().lower().rstrip(".")
+        if not host or len(host) > 253 or not all(_HOST_LABEL.match(label) for label in host.split(".")):
+            raise ConfigError(f"{name}: {raw!r} is not a host name (no scheme, port, path or wildcard)")
+        out.append(host)
+    return tuple(dict.fromkeys(out))
 
 
 def clock_offset(value: Any, name: str = "auth.totp_clock_offset_s") -> int:
@@ -392,6 +441,8 @@ def load(path: Path | str) -> Bootstrap:
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
         totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
+        ntp_host=ntp_host(_table(doc, "auth").get("ntp_host", "")),
+        allowed_hosts=allowed_hosts(_table(doc, "network").get("allowed_hosts", [])),
         log_levels=format_log_levels(
             {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
         ),
@@ -522,6 +573,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_LOCAL_SIGNING_KEY_FILE": str(cfg.signing_key),
             "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
             "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
+            "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
             "ONVIZIT_CLIPS_MANIFEST": str(media.clip_paths(cfg)[1]),
             # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
@@ -538,6 +590,10 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_INFERENCE_TOKEN": _need(secrets, TOKEN_API),
             "ONVIZIT_INTERNAL_TOKENS": f"inference={_need(secrets, TOKEN_INFERENCE)}",
         }
+        if cfg.ntp_host:  # the api's hourly offset from the hospital's time server
+            env["ONVIZIT_ADMIN_NTP_HOST"] = cfg.ntp_host
+        if cfg.allowed_hosts:  # the only host names an endpoint address may use
+            env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
         if secrets.get("ONVIZIT_DATABASE_PASSWORD"):
             env["ONVIZIT_DATABASE_PASSWORD"] = secrets["ONVIZIT_DATABASE_PASSWORD"]
         return env
@@ -557,7 +613,13 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
+        # The release's content, as the api has it: the lexicons the extraction and medicine readers load
+        # (body sites, medicines, allergens), never a path relative to the working directory.
+        "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
+        "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
     }
+    if cfg.allowed_hosts:
+        env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
     lines = media.booth_lines(cfg)
     if lines is not None:
         # The booth's line videos: a voice regenerated in the admin panel marks its old video stale there.

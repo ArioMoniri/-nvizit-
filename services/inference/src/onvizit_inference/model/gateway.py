@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import random
 import time
 from collections.abc import Callable
@@ -41,7 +42,7 @@ from onvizit_inference.model.base import (
     ProviderAdapter,
 )
 from onvizit_inference.model.chat import ChatAdapter
-from onvizit_inference.model.jsonout import check, first_object, strip_reasoning
+from onvizit_inference.model.jsonout import check, failure, first_object, strip_reasoning
 from onvizit_inference.model.pool import (
     BREAKER_STATES,
     PRIORITIES,
@@ -54,6 +55,25 @@ from onvizit_inference.model.pool import (
 from onvizit_inference.model.responses import ResponsesAdapter
 from onvizit_inference.pii import scrub_tc
 from onvizit_inference.registry import OPENAI_RESPONSES, ResolvedLane
+
+log = logging.getLogger("onvizit.inference.model")
+
+#: Per-lane call timeouts (``model.timeout_ms.<lane>``): the jobs each one covers. A job of none of them
+#: takes its priority class's timeout (``model.timeout_ms.interactive`` / ``.background``).
+LANE_TIMEOUT_JOBS: dict[str, frozenset[str]] = {
+    "planner": frozenset({"planner"}),
+    "extraction": frozenset({"extraction", "interpret", "list_name"}),
+    "summary": frozenset({"summary", "note", "story", "judge"}),
+}
+
+
+def log_schema_failure(job: str, data: Any, schema: dict[str, Any] | None) -> None:
+    """Where an answer broke its schema: a JSON pointer and the keyword, never the answer."""
+    where = failure(data, schema)
+    if where is not None:
+        log.warning(
+            "model_schema_invalid", extra={"lane": job, "pointer": where[0] or "/", "keyword": where[1]}
+        )
 
 
 def outcome_of(code: str) -> str:
@@ -111,7 +131,7 @@ class ModelGateway:
     ) -> None:
         self.metrics = metrics
         self.repair = settings.llm_repair
-        self._chat = LlmClient(client)
+        self._chat = LlmClient(client, json_mode=settings.llm_json_mode)
         self.responses = ResponsesAdapter(
             client, retries=settings.llm_retries, backoff_ms=settings.llm_backoff_ms
         )
@@ -127,6 +147,15 @@ class ModelGateway:
         #: Per priority class, the timeout of a call that names none (``model.timeout_ms.*``, set in the admin
         #: panel); None = the lane's own.
         self.call_timeout_s: dict[str, float | None] = {"interactive": None, "background": None}
+        #: Per job, the timeout of a call that names none, set in the panel (``model.timeout_ms.planner`` /
+        #: ``.extraction`` / ``.summary``): ahead of the priority class's.
+        self.job_timeout_s: dict[str, float] = {}
+        #: Per job, the start value of the same (``ONVIZIT_LLM_TIMEOUT_MS_<LANE>``): after the class's.
+        self.job_default_s: dict[str, float] = self._by_job(
+            settings.llm_timeout_ms_planner,
+            settings.llm_timeout_ms_extraction,
+            settings.llm_timeout_ms_summary,
+        )
         self._clock = clock
         self._on_usage = on_usage if settings.llm_usage_rows else None
         # The limits every pool starts with; the setters below change these and every live pool.
@@ -211,6 +240,41 @@ class ModelGateway:
             if ms is not None:
                 self.call_timeout_s[name] = max(0.1, ms / 1000.0)
 
+    def set_lane_timeouts(
+        self,
+        *,
+        planner_ms: int | None = None,
+        extraction_ms: int | None = None,
+        summary_ms: int | None = None,
+    ) -> None:
+        """``model.timeout_ms.<lane>``: the timeout of every call of the lane's jobs that names none."""
+        self.job_timeout_s.update(self._by_job(planner_ms, extraction_ms, summary_ms))
+
+    @staticmethod
+    def _by_job(
+        planner_ms: int | None, extraction_ms: int | None, summary_ms: int | None
+    ) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for lane, ms in (("planner", planner_ms), ("extraction", extraction_ms), ("summary", summary_ms)):
+            if ms is not None:
+                out.update(dict.fromkeys(LANE_TIMEOUT_JOBS[lane], max(0.1, ms / 1000.0)))
+        return out
+
+    def set_json_mode(self, mode: str) -> None:
+        """``model.json_mode`` of the ``chat_completions`` style (see ``llm.py``)."""
+        self._chat.set_json_mode(mode)
+
+    @property
+    def json_mode(self) -> str:
+        return self._chat.json_mode
+
+    def default_timeout_s(self, job: str, priority: str) -> float | None:
+        """A call's timeout when it names none: its lane's (``model.timeout_ms.<lane>`` set in the panel, else
+        its start value), else its priority class's set in the panel, else None (the lane registry's own).
+        A lane with a key of its own always takes it: the api waits for the lane by that key, so a shorter
+        class timeout would cut a call the api still waits for."""
+        return self.job_timeout_s.get(job) or self.job_default_s.get(job) or self.call_timeout_s.get(priority)
+
     @property
     def breaker_limits(self) -> tuple[int, int]:
         """(failures before it opens, seconds it stays open) as every pool has them now."""
@@ -276,6 +340,11 @@ class ModelGateway:
             slot = await pool.acquire(priority)
         except LlmError as exc:
             queue_s = time.perf_counter() - waited
+            # Refused before any model call (an open breaker, a full queue): no model_call line is written.
+            log.warning(
+                "model_call_refused",
+                extra={"lane": job, "error": exc.code, "latency_ms": int(queue_s * 1000)},
+            )
             self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
             self._count(job, outcome_of(exc.code))
             self._usage(job, outcome_of(exc.code), queue_s, None)
@@ -296,7 +365,14 @@ class ModelGateway:
         """Give the slot back and record the call once. A cancelled call (a lane deadline) is no
         verdict on the endpoint, so the breaker is not told anything."""
         upstream_s = time.perf_counter() - ticket.started
+        before = ticket.pool.breaker.state
         ticket.pool.release(ticket.slot, ok=None if cancelled else outcome not in BREAKER_FAILURES)
+        if before != "open" and ticket.pool.breaker.state == "open":
+            # Every lane on this endpoint is refused for model.breaker.open_s from now: say why.
+            log.error(
+                "model_breaker_opened",
+                extra={"lane": ticket.job, "error": outcome, "attempts": ticket.pool.breaker.failures},
+            )
         job = ticket.job
         self.metrics.model_latency.labels(lane=job, stage="upstream").observe(upstream_s)
         self._tokens(job, tokens_in, tokens_out)
@@ -320,8 +396,10 @@ class ModelGateway:
         adapter = self.adapter(lane)
         priority: Priority = req.priority or priority_of(req.job)
         background = priority == "background"
-        if req.timeout_s is None and self.call_timeout_s.get(priority) is not None:
-            req = replace(req, timeout_s=self.call_timeout_s[priority])
+        # A deadline of the caller's own (shorter than the lane's) is no verdict on the endpoint.
+        own_deadline = req.timeout_s is not None
+        if req.timeout_s is None and (default := self.default_timeout_s(job, priority)) is not None:
+            req = replace(req, timeout_s=default)
         if background and req.retries is None and self.retries_background is not None:
             req = replace(req, retries=self.retries_background)
         timeout_retry = background and self.timeout_retry_background and req.retries != 0
@@ -358,10 +436,17 @@ class ModelGateway:
                 data: dict[str, Any] | None = None
                 if req.schema is not None:
                     data = first_object(text)
-                    reject = check(data, req.schema)
+                    checked = req.check_schema or req.schema
+                    reject = check(data, checked)
+                    if reject is not None:
+                        log_schema_failure(job, data, checked)
                 elif req.choices is not None:
                     text = text.strip().strip('"')
                     reject = None if text in req.choices else "not_in_choices"
+                    if reject is not None:
+                        log.warning(
+                            "model_schema_invalid", extra={"lane": job, "pointer": "/", "keyword": "enum"}
+                        )
                 else:
                     reject = None
                 if repaired:
@@ -372,7 +457,13 @@ class ModelGateway:
                     break
                 repaired = True
         except LlmError as exc:
-            self._leave(ticket, outcome_of(exc.code), tokens_in, tokens_out)
+            self._leave(
+                ticket,
+                outcome_of(exc.code),
+                tokens_in,
+                tokens_out,
+                cancelled=exc.code == "timeout" and own_deadline,
+            )
             raise
         except BaseException as exc:
             # Cancelled (a lane deadline) or an unexpected failure: give the slot back, count once.
@@ -436,8 +527,9 @@ class ModelGateway:
             for m in messages
         ]
         klass = priority or priority_of(job)
+        own_deadline = timeout_s is not None  # the ranker's: a timeout then is no verdict on the endpoint
         if timeout_s is None:
-            timeout_s = self.call_timeout_s.get(klass)
+            timeout_s = self.default_timeout_s(job, klass)
         ticket = await self._enter(lane, job, klass)
         try:
             answer = await self._chat.chat(
@@ -447,12 +539,16 @@ class ModelGateway:
                 max_tokens=max_tokens,
                 timeout_s=timeout_s,
                 retries=1 if retries is None else retries,
+                job=job,
             )
         except LlmError as exc:
-            self._leave(ticket, outcome_of(exc.code))
+            self._leave(ticket, outcome_of(exc.code), cancelled=exc.code == "timeout" and own_deadline)
             raise
         except BaseException as exc:
             self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
+        schema = structured.get("json") if structured else None
+        if isinstance(schema, dict):
+            log_schema_failure(job, first_object(answer.text), schema)
         self._leave(ticket, "ok", None, answer.completion_tokens)
         return answer

@@ -67,7 +67,7 @@ async def snapshot(db: AsyncSession, overlay: dict[str, Any] | None = None) -> S
     for row in (await db.execute(select(RuntimeSetting).order_by(RuntimeSetting.key))).scalars():
         version = max(version, row.version)
         try:
-            values[row.key] = reg.validate(row.key, row.value, rules=False)
+            values[row.key] = reg.validate(row.key, row.value, rules=False, resolve=False)
         except reg.SettingRefused:
             continue
         changed.append(row.key)

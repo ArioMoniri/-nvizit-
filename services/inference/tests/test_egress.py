@@ -94,3 +94,106 @@ def test_transport_without_proxy_env_goes_direct(monkeypatch: pytest.MonkeyPatch
     for k in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.delenv(k, raising=False)
     assert EgressGuardTransport(EgressPolicy(["api.elevenlabs.io"]))._proxied is None
+
+
+# --- endpoint addresses by host name (onvizit_obs.onnet) ------------------------------------------------
+
+
+class _Hello:
+    """A loopback HTTP server that answers 200 and records the Host header it was sent."""
+
+    def __init__(self) -> None:
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        hosts = self.hosts = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                hosts.append(self.headers["host"])
+                self.send_response(200)
+                self.send_header("content-length", "0")
+                self.end_headers()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+def _guard(answers: dict[str, list[str]]):
+    from onvizit_obs.onnet import OnNetGuard
+
+    return OnNetGuard(resolver=lambda host: answers[host])
+
+
+async def test_a_panel_address_by_name_connects_to_its_checked_address_with_its_name_kept():
+    hello = _Hello()
+    guard = _guard({"stt.pod.test": ["127.0.0.1"]})
+    policy = EgressPolicy(set(), guard=guard)
+    policy.allow_on_net(f"http://stt.pod.test:{hello.port}/v1/audio/transcriptions")
+    async with guarded_client(policy) as client:
+        resp = await client.get(f"http://stt.pod.test:{hello.port}/x")
+    assert resp.status_code == 200 and hello.hosts == [f"stt.pod.test:{hello.port}"]
+    hello.server.shutdown()
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [["203.0.113.7"], ["10.0.0.5", "8.8.8.8"], ["169.254.169.254"], ["2001:db8::1"], []],
+    ids=["public", "one-public-of-two", "link-local", "public-v6", "no-answer"],
+)
+async def test_a_panel_name_that_resolves_off_the_pod_is_refused_when_connecting(addresses):
+    """DNS can move a name after it was set: every connection resolves it again, and one public (or
+    link-local) answer refuses it before a byte is sent."""
+    hello = _Hello()
+    denied: list[int] = []
+    guard = _guard({"stt.pod.test": addresses})
+    policy = EgressPolicy(set(), on_deny=lambda: denied.append(1), guard=guard)
+    policy.allow_on_net(f"https://stt.pod.test:{hello.port}/v1")
+    async with guarded_client(policy) as client:
+        with pytest.raises(EgressDeniedError):
+            await client.get(f"http://stt.pod.test:{hello.port}/x")
+    with pytest.raises(EgressDeniedError):
+        policy.check_url(f"wss://stt.pod.test:{hello.port}/v1/realtime")
+    assert hello.hosts == [] and len(denied) == 2
+    hello.server.shutdown()
+
+
+async def test_a_listed_name_may_resolve_link_local_and_a_proxy_is_never_used_for_it(monkeypatch):
+    from onvizit_obs.onnet import OnNetGuard
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.internal:3128")
+    hello = _Hello()
+    guard = OnNetGuard(resolver=lambda host: ["127.0.0.1"], allowed_hosts=["stt.pod.test"])
+    policy = EgressPolicy(set(), guard=guard)
+    policy.allow_on_net(f"http://stt.pod.test:{hello.port}")
+    async with guarded_client(policy) as client:
+        assert (await client.get(f"http://stt.pod.test:{hello.port}/x")).status_code == 200
+    assert guard.url_on_net("https://stt.pod.test/v1") and not guard.url_on_net("https://other.pod.test/v1")
+    linked = OnNetGuard(resolver=lambda host: ["169.254.10.10"], allowed_hosts=["stt.pod.test"])
+    assert linked.url_on_net("https://stt.pod.test") and not OnNetGuard(
+        resolver=lambda host: ["169.254.10.10"]
+    ).url_on_net("https://stt.pod.test")
+    hello.server.shutdown()
+
+
+def test_on_the_pod_the_bootstrap_endpoints_are_checked_like_panel_addresses():
+    from onvizit_obs.onnet import GUARD
+
+    GUARD.forget()
+    try:
+        policy_for(
+            deployment="onprem",
+            llm_base_url="https://model.pod.test/v1",
+            stt_adapter="http",
+            stt_url="https://stt.pod.test/v1/audio/transcriptions",
+        )
+        assert GUARD.required("model.pod.test") and GUARD.required("stt.pod.test")
+        GUARD.forget()
+        policy_for(llm_base_url="https://llm.example.org/v1")  # the cloud profile: a public model is fine
+        assert not GUARD.required("llm.example.org")
+    finally:
+        GUARD.forget()

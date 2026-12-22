@@ -241,7 +241,7 @@ async def test_a_model_call_carries_the_header_and_the_class_timeout(provider: s
             live=t.live,
         )
         lane = ResolvedLane(
-            LaneConfig("planner", provider, "http://127.0.0.1:9/v1", "m", 20000),
+            LaneConfig("followup", provider, "http://127.0.0.1:9/v1", "m", 20000),
             "http://127.0.0.1:9/v1",
             "secret-value",
             False,
@@ -291,6 +291,10 @@ def test_a_pin_set_in_the_panel_reaches_the_egress_transport_for_that_endpoint_o
 
 def test_the_egress_transport_pins_by_default():
     from onvizit_inference.egress import EgressGuardTransport
+    from onvizit_obs.onnet import OnNetBackend
     from onvizit_obs.tlspin import PinnedTransport
 
-    assert isinstance(EgressGuardTransport(EgressPolicy(()))._inner, PinnedTransport)
+    inner = EgressGuardTransport(EgressPolicy(()))._inner
+    # The pin transport, its connections made by the on-pod address check (onvizit_obs.onnet).
+    assert isinstance(inner.inner, PinnedTransport)
+    assert isinstance(inner.inner._pool._network_backend.inner, OnNetBackend)

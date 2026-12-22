@@ -117,22 +117,122 @@ def check_process(spec: processes.ProcessSpec, timeout: float) -> Check:
     return _check(name, "ok", "ready", port=spec.port)
 
 
-def check_endpoint(name: str, endpoint: Endpoint, *, commissioning: bool, timeout: float) -> Check:
+def check_endpoint(
+    name: str, endpoint: Endpoint, *, commissioning: bool, timeout: float, source: str = "bootstrap"
+) -> Check:
     """One outside service. Anything short of a real, answering endpoint is ``warn`` while
-    commissioning and ``fail`` in production."""
+    commissioning and ``fail`` in production. ``source``: where the address came from (``settings``: the
+    live settings table, as the running services use it; ``bootstrap``: the bootstrap file)."""
     short = "warn" if commissioning else "fail"
     label = f"endpoint.{name}"
     if endpoint.adapter == "fake":
-        return _check(label, short, "stand_in", adapter="fake")
+        return _check(label, short, "stand_in", adapter="fake", source=source)
     if not endpoint.url:
-        return _check(label, short, "not_configured")
+        return _check(label, short, "not_configured", source=source)
     parts = urlsplit(endpoint.url)
     answer = _get(f"{parts.scheme}://{parts.netloc}/_stub", timeout)
     if answer is None:
-        return _check(label, short, "unreachable")
+        return _check(label, short, "unreachable", source=source)
     if answer[1]:
-        return _check(label, short, "stand_in", adapter="http")
-    return _check(label, "ok", "reachable")
+        return _check(label, short, "stand_in", adapter="http", source=source)
+    return _check(label, "ok", "reachable", source=source)
+
+
+#: The runtime settings that say where each outside service is (``onvizitctl settings set`` or the panel).
+ENDPOINT_SETTINGS = {
+    "model": (None, "model.base_url"),
+    "stt": ("stt.adapter", "stt.url"),
+    "tts": ("tts.adapter", "tts.url"),
+    "appointments": ("appointments.adapter", "appointments.url"),
+}
+SETTINGS_SQL = "SELECT key, value FROM runtime_settings WHERE key = ANY($1::text[])"
+
+
+def live_endpoint_settings(cfg: Bootstrap, password: str, timeout: float) -> dict[str, Any] | None:
+    """The endpoint keys set in the live settings table (as the running api and speech service read
+    them); None when the database cannot be asked."""
+    driver = _load_driver()
+    if driver is None:
+        return None
+    wanted = [k for pair in ENDPOINT_SETTINGS.values() for k in pair if k]
+
+    async def rows() -> Any:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetch(SETTINGS_SQL, wanted, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        found = asyncio.run(rows())
+    except (OSError, TimeoutError, driver.PostgresError, driver.InterfaceError):
+        return None
+    out: dict[str, Any] = {}
+    for row in found:
+        value = row["value"]
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        out[str(row["key"])] = value
+    return out
+
+
+def live_endpoints(cfg: Bootstrap, values: dict[str, Any] | None) -> dict[str, tuple[Endpoint, str]]:
+    """Each outside endpoint as the services use it now: a key set in the settings table wins over the
+    bootstrap file (and its stand-ins), as it does in the running processes."""
+    out: dict[str, tuple[Endpoint, str]] = {}
+    for name, endpoint in config.endpoints(cfg).items():
+        adapter_key, url_key = ENDPOINT_SETTINGS.get(name, (None, None))
+        adapter, url, source = endpoint.adapter, endpoint.url, "bootstrap"
+        if values:
+            if adapter_key and isinstance(values.get(adapter_key), str):
+                adapter, source = values[adapter_key], "settings"
+            if url_key and isinstance(values.get(url_key), str):
+                url, source = values[url_key], "settings"
+        out[name] = (Endpoint(adapter, url), source)
+    return out
+
+
+#: The processes that load the release's content (lexicons, packs) at run time.
+CONTENT_PROCESSES = ("api", "inference")
+
+
+def check_content(cfg: Bootstrap, secrets: dict[str, str], timeout: float = 60.0) -> Check:
+    """Each content-loading process's self-check (``onvizit_protocols.content_check``), run with that
+    process's own environment and from another working directory, as the service starts it: a lexicon it
+    cannot read fails here (``content_unreadable``) instead of as an HTTP 500 in a visit. The packs are
+    the api's own start check and ``onvizitctl verify``'s."""
+    import sys
+
+    for process in CONTENT_PROCESSES:
+        try:
+            env = config.render_env(cfg, process, secrets)
+        except ConfigError:
+            return _check("content", "fail", "content_unreadable", service=process, file="environment")
+        try:
+            done = subprocess.run(  # noqa: S603 - our interpreter, a fixed module
+                [sys.executable, "-I", "-m", "onvizit_protocols.content_check", "--no-packs", "--json"],
+                env={**env, "PATH": "/usr/bin:/bin"},
+                cwd="/",
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            doc = json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else {}
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return _check("content", "fail", "content_unreadable", service=process, file="self_check")
+        problems = doc.get("problems") if isinstance(doc, dict) else None
+        if not isinstance(problems, list) or done.returncode not in (0, 1):
+            return _check("content", "fail", "content_unreadable", service=process, file="self_check")
+        if problems:
+            first = problems[0]
+            return _check("content", "fail", "content_unreadable", service=process,
+                          file=str(first.get("file")), error=str(first.get("error")),
+                          problems=len(problems))  # fmt: skip
+    return _check("content", "ok", "readable", services=",".join(CONTENT_PROCESSES))
 
 
 def check_keys(cfg: Bootstrap) -> Check:
@@ -430,28 +530,59 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
-def running_clock_offset(cfg: Bootstrap, timeout: float) -> int | None:
-    """The clock offset the running api uses for one-time codes (``GET /admin/v1/auth/info`` on its
-    loopback address); None when it does not answer or does not say."""
+def _auth_info(cfg: Bootstrap, timeout: float) -> dict[str, Any] | None:
+    """``GET /admin/v1/auth/info`` of the running api on its loopback address; None without an answer."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"{cfg.api.url}/admin/v1/auth/info", timeout=timeout) as answer:  # noqa: S310
-            value = json.loads(answer.read(65536)).get("totp_clock_offset_s")
-    except (OSError, ValueError, AttributeError):
+            doc = json.loads(answer.read(65536))
+    except (OSError, ValueError):
         return None
+    return doc if isinstance(doc, dict) else None
+
+
+def running_clock_offset(cfg: Bootstrap, timeout: float) -> int | None:
+    """The clock offset the running api uses for one-time codes; None when it does not answer or say."""
+    value = (_auth_info(cfg, timeout) or {}).get("totp_clock_offset_s")
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def running_clock_source(cfg: Bootstrap, timeout: float) -> dict[str, str]:
+    """Where the running api's offset comes from (``none``, ``bootstrap`` or ``ntp``) and how its last
+    time-server check went (``off``, ``ok``, ``failed``, ``out_of_range``); empty when it does not say."""
+    doc = _auth_info(cfg, timeout) or {}
+    found = {"source": doc.get("clock_offset_source"), "ntp": doc.get("ntp_status")}
+    return {k: v for k, v in found.items() if isinstance(v, str)}
 
 
 def check_clock_offset(cfg: Bootstrap, timeout: float = 3.0) -> Check:
     """The clock offset for one-time codes: a FAIL when the running api uses another one than the
     bootstrap file says (it was not restarted, or the value did not reach it), a warning while one is in
-    use (the clock itself needs fixing)."""
+    use (the clock itself needs fixing) or while the time server does not answer. With ``auth.ntp_host``
+    the api takes the offset from the time server, so it may differ from the file's: the source says so."""
     running = running_clock_offset(cfg, timeout)
+    source = running_clock_source(cfg, timeout)
+    seen: dict[str, Any] = {"running_offset_s": running} if running is not None else {}
+    if "source" in source:
+        seen["source"] = source["source"]
+    if "ntp" in source:
+        seen["ntp_status"] = source["ntp"]
+    if source.get("ntp") in ("failed", "out_of_range"):
+        server = cfg.ntp_host or "auth.ntp_host"
+        return _check("clock_offset", "warn", f"ntp_{source['ntp']}", required=False,
+                      offset_s=running if running is not None else cfg.totp_clock_offset_s,
+                      note=f"time server {server} gave no usable time; the last offset is kept",
+                      **seen)  # fmt: skip
+    if source.get("source") == "ntp" and running is not None:
+        if running:
+            note = "clock offset from the time server in use; fix the clock (NTP)"
+            return _check("clock_offset", "warn", "offset_in_use", required=False, offset_s=running,
+                          note=note, **seen)  # fmt: skip
+        return _check("clock_offset", "ok", "none", required=False, offset_s=0, **seen)
     if running is not None and running != cfg.totp_clock_offset_s:
         return _check("clock_offset", "fail", "offset_not_applied", required=True,
-                      offset_s=cfg.totp_clock_offset_s, running_offset_s=running,
-                      note="the running api uses another offset: onvizitctl restart api")  # fmt: skip
-    seen = {"running_offset_s": running} if running is not None else {}
+                      offset_s=cfg.totp_clock_offset_s,
+                      note="the running api uses another offset: onvizitctl restart api", **seen)  # fmt: skip
     if cfg.totp_clock_offset_s:
         note = "clock offset in use; fix NTP"
         return _check("clock_offset", "warn", "offset_in_use", required=False,
@@ -485,8 +616,17 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     panel = panel_values(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout) if database else {}
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
-    for name, endpoint in config.endpoints(cfg).items():
-        probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
+    if secrets:
+        checks.append(_timed(partial(check_content, cfg, secrets)))
+    live = (
+        live_endpoint_settings(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout)
+        if database
+        else None
+    )
+    for name, (endpoint, source) in live_endpoints(cfg, live).items():
+        probe = partial(
+            check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout, source=source
+        )
         checks.append(_timed(probe))
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]

@@ -16,7 +16,7 @@ import pytest
 from onvizit_inference.lanes import rank_plan as rp
 from onvizit_inference.prompts import load_prompt
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_schema
 
 ELIGIBLE = ["chest_pain_onset", "chest_pain_radiation", "dyspnea", "smoking"]
 LABELS = {
@@ -210,7 +210,7 @@ def test_request_is_compact_and_has_a_stable_prefix(client, router):
         "item_id": "chest_pain_radiation",
         "label_tr": LABELS["chest_pain_radiation"],
     }
-    schema = first["structured_outputs"]["json"]
+    schema = sent_schema(first)
     assert schema["properties"]["h"]["maxItems"] == rp.MAX_HYPOTHESES
     assert schema["properties"]["h"]["items"]["maxLength"] == rp.LABEL_MAX_CHARS
     item = schema["properties"]["s"]["items"]["properties"]

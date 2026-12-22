@@ -15,6 +15,7 @@ from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
+from onvizit_api.clock_sync import ClockSync
 from onvizit_api.codehash import CodeHasher
 from onvizit_api.config import Settings
 from onvizit_api.decision import DdxWeights, DecisionTables
@@ -63,6 +64,8 @@ class Services:
     checkpoints: CheckpointJob | None = None
     # Local admin accounts and sessions; only in the on-prem profile (no identity server).
     local_auth: LocalAuth | None = None
+    #: The clock offset for one-time codes from the hospital's time server (on-prem only).
+    clock_sync: ClockSync | None = None
     # Flow 2 (sessions from a lookup ticket, the pre-visit row); set by create_app in every profile,
     # and it refuses to start a session outside the on-prem profile.
     previsit: PrevisitFlow | None = None

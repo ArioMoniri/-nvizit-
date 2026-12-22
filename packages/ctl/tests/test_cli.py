@@ -85,6 +85,34 @@ def test_secrets_set_reads_a_file_or_a_prompt(
     assert config.read_secrets(config.load(path))["ONVIZIT_LLM_API_KEY"] == "from-prompt-canary"
 
 
+def test_secrets_set_from_file_dash_reads_standard_input(
+    tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--from-file -``: what the machine's onvizitctl hands over after it opened the file itself (as
+    root), so a root-owned 0600 file works although the command runs as the service account."""
+    import io
+
+    path = tree()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("stdin-canary\n"))
+    code, out, err = run(
+        capsys, "--config", path, "secrets", "set", "ONVIZIT_LLM_API_KEY", "--from-file", "-"
+    )
+    assert code == 0 and "stdin-canary" not in out + err
+    assert config.read_secrets(config.load(path))["ONVIZIT_LLM_API_KEY"] == "stdin-canary"
+    unreadable = tmp_path / "missing"
+    code, _, err = run(
+        capsys, "--config", path, "secrets", "set", "ONVIZIT_LLM_API_KEY", "--from-file", unreadable
+    )
+    assert code == 2 and "--from-file - < FILE" in err and "machine's onvizitctl" in err
+
+
+def test_the_help_says_who_opens_the_file(capsys) -> None:
+    assert "root's 0600 file works" in (cli.__doc__ or "")
+    with pytest.raises(SystemExit):
+        cli.main(["secrets", "--help"])
+    assert "root-owned 0600" in " ".join(capsys.readouterr().out.split())
+
+
 def test_keys_init_check_export(tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tree(secrets=False)
     code, _, err = run(capsys, "--config", path, "keys", "check")
@@ -382,3 +410,77 @@ def test_migrate_fails_when_the_tables_belong_to_another_login(
     assert run(capsys, "--config", path, "migrate")[0] == 0
     monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: 5)
     assert run(capsys, "--config", path, "migrate")[0] == 5
+
+
+class _Ran:
+    """subprocess.run as the ctl calls the api's tool: the command line and what goes on its stdin."""
+
+    def __init__(self, code: int = 0) -> None:
+        self.code = code
+        self.calls: list[tuple[list[str], str | None, dict[str, str]]] = []
+
+    def __call__(self, argv, env, input=None, text=None, check=None):  # noqa: A002
+        self.calls.append((argv, input, env))
+        return type("Done", (), {"returncode": self.code})()
+
+
+def test_settings_get_and_set_run_the_api_tool_with_the_value_on_stdin(
+    tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    ran, called = _Ran(), []
+    monkeypatch.setattr(cli.subprocess, "run", ran)
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: called.append(argv) or 0)
+    assert run(capsys, "--config", path, "settings", "get")[0] == 0
+    assert run(capsys, "--config", path, "settings", "get", "appointments.url")[0] == 0
+    assert called[0][-2:] == ["settings", "get"] and called[1][-3:] == ["settings", "get", "appointments.url"]
+    assert (
+        run(capsys, "--config", path, "settings", "set", "appointments.url", "http://10.0.0.5:8090/r")[0] == 0
+    )
+    template = tmp_path / "template.json"
+    template.write_text('{"sorgu": {"kimlikNo": "{tc}"}}\n')
+    argv = ["settings", "set", "appointments.request_template", "--from-file", str(template)]
+    assert run(capsys, "--config", path, *argv)[0] == 0
+    monkeypatch.setattr(sys, "stdin", type("In", (), {"read": staticmethod(lambda: "GET\n")})())
+    assert run(capsys, "--config", path, "settings", "set", "appointments.method", "--from-file", "-")[0] == 0
+    (first, url, env), (second, body, _), (third, method, _) = ran.calls
+    assert first[-3:] == ["settings", "set", "appointments.url"] and url == "http://10.0.0.5:8090/r"
+    assert "http://10.0.0.5:8090/r" not in first  # the value goes on standard input
+    assert second[-1] == "appointments.request_template" and body == template.read_text()
+    assert (third[-1], method) == ("appointments.method", "GET\n")
+    assert env["ONVIZIT_DEPLOYMENT"] == "onprem" and env["ONVIZIT_DATABASE_PASSWORD"]
+    for bad in (
+        ["settings", "set", "appointments.url"],
+        ["settings", "set", "appointments.url", "x", "--from-file", str(template)],
+        ["settings", "get", "appointments.url", "x"],
+        ["settings", "set", "appointments.url", "--from-file", str(tmp_path / "missing")],
+    ):
+        code, _, err = run(capsys, "--config", path, *bad)
+        assert code == 2 and err.startswith("onvizitctl: "), bad
+    failed = _Ran(code=2)
+    monkeypatch.setattr(cli.subprocess, "run", failed)
+    assert run(capsys, "--config", path, "settings", "set", "appointments.timeout_ms", "1")[0] == 2
+
+
+def test_a_panel_secret_goes_to_the_api_tool_and_a_file_secret_stays_in_the_file(
+    tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tree()
+    ran = _Ran()
+    monkeypatch.setattr(cli.subprocess, "run", ran)
+    source = tmp_path / "key"
+    source.write_text("panel-key-canary\n")
+    code, out, err = run(
+        capsys, "--config", path, "secrets", "set", "appointments.api_key", "--from-file", source
+    )
+    assert code == 0 and "panel-key-canary" not in out + err
+    ((argv, stdin, env),) = ran.calls
+    assert argv[-3:] == ["secret", "set", "appointments.api_key"] and "panel-key-canary" not in " ".join(argv)
+    assert stdin == "panel-key-canary\n" and env["ONVIZIT_DEPLOYMENT"] == "onprem"
+    before = config.read_secrets(config.load(path))
+    monkeypatch.setattr("getpass.getpass", lambda _prompt="": "typed-canary")
+    assert run(capsys, "--config", path, "secrets", "set", "model.api_key")[0] == 0
+    assert ran.calls[-1][1] == "typed-canary\n"
+    assert config.read_secrets(config.load(path)) == before  # the bootstrap secrets file is untouched
+    with pytest.raises(SystemExit):
+        cli.main(["--config", str(path), "secrets", "set", "unknown.api_key"])

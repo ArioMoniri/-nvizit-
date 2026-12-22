@@ -603,15 +603,38 @@ async def test_the_health_profile_names_the_adapter_and_its_last_outcome(booth, 
         got = (await c.get("/healthz/profile")).json()
         return {k: v for k, v in got.items() if k.startswith("appointments")}
 
-    assert await profile(client) == {"appointments": "not_configured", "appointments_last": "none"}
-    assert await profile(booth.client) == {"appointments": "http", "appointments_last": "none"}
+    none = {"appointments_last": "none", "appointments_fault": "none"}
+    assert await profile(client) == {"appointments": "not_configured", **none}
+    assert await profile(booth.client) == {"appointments": "http", **none}
     await booth.lookup(booth.case("single").person.tc)
     # the stand-in server marks its answers: the pod is not on the real service yet
-    assert await profile(booth.client) == {"appointments": "fake", "appointments_last": "found"}
-    booth.stub.faults.error_status = 403
-    booth.stub.faults.set("error", times=1)
-    await booth.lookup(booth.case("single").person.tc)
-    assert (await profile(booth.client))["appointments_last"] == "unauthorized"
+    assert await profile(booth.client) == {
+        "appointments": "fake",
+        "appointments_last": "found",
+        "appointments_fault": "none",
+    }
+    # A refused key, a refused request (body template, method) and an unreadable answer are each a
+    # configuration fault of their own; the next good answer clears it.
+    from onvizit_api.booth_lookup import RateLimiter
+
+    async def after(behaviour: str, status: int = 503) -> dict[str, str]:
+        booth.service.limiter = RateLimiter()  # more lookups than one kiosk may make in a minute
+        booth.stub.faults.error_status = status
+        booth.stub.faults.set(behaviour, times=1)
+        await booth.lookup(booth.case("single").person.tc)
+        return await profile(booth.client)
+
+    for status, last, fault in (
+        (403, "unauthorized", "auth"),
+        (401, "unauthorized", "auth"),
+        (422, "request_rejected", "request"),
+        (400, "request_rejected", "request"),
+    ):
+        got = await after("error", status)
+        assert (got["appointments_last"], got["appointments_fault"]) == (last, fault), status
+    got = await after("malformed")
+    assert (got["appointments_last"], got["appointments_fault"]) == ("bad_response", "response")
+    assert (await after("ok"))["appointments_fault"] == "none"
     assert "stub.invalid" not in (await booth.client.get("/healthz/profile")).text
 
 

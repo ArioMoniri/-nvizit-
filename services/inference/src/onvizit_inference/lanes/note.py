@@ -25,6 +25,7 @@ from onvizit_inference.lanes.grounded_text import (
     TextRequest,
     draft,
     judged_down,
+    log_rejections,
     model_input,
     prompt_name,
     sentence_schema,
@@ -125,7 +126,10 @@ async def note(deps: LaneDeps, req: NoteRequest, prompt: Prompt | None = None) -
         mode = "mixed"
     outcome = made.outcome
     if outcome == "ok" and mode == "template":
-        outcome = "invalid"  # the model answered and nothing of it survived
+        # The model's answer fitted the schema and the guards replaced every sentence with its template:
+        # a valid answer of no use, not a schema failure (MEDLOG schema_valid stays true).
+        outcome = "rejected"
+    log_rejections("note", outcome, rejected, built.model_sentences, len(made.sentences or ()))
     name = prompt_name(prompt)
     body: dict[str, Any] = {
         "mode": mode,
@@ -149,7 +153,7 @@ async def note(deps: LaneDeps, req: NoteRequest, prompt: Prompt | None = None) -
         prompt=prompt,
         input_obj=model_input(req),
         output_obj=body,
-        schema_valid=outcome not in {"invalid"},
+        schema_valid=outcome != "invalid",
         outcome=outcome if outcome != "forced" else "short_circuit",
         timer=timer,
         status_code=200,

@@ -3,7 +3,7 @@
  * the kind of input, its limits and its group all come from the registry, so a setting added on the
  * server shows up without a change to this app.
  */
-import type { SettingItem, SettingLimits, SettingValue, SettingsDoc } from "@/lib/adminApi";
+import type { JsonValue, SettingItem, SettingLimits, SettingValue, SettingsDoc } from "@/lib/adminApi";
 import { translateOr, type Lang, type MessageKey, type Translate } from "./i18n";
 
 export type InputKind = "boolean" | "enum" | "integer" | "number" | "text" | "list" | "object";
@@ -94,13 +94,15 @@ export function parseDraft(kind: InputKind, draft: string, limits: SettingLimits
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return bad("settings.invalid.json");
     const entries = Object.entries(raw as Record<string, unknown>);
     const each = limits?.additionalProperties;
-    const types = each?.type === undefined ? ["string"] : Array.isArray(each.type) ? each.type : [each.type];
+    if (limits?.maxProperties !== undefined && entries.length > limits.maxProperties) return bad("settings.invalid.maxItems", { max: limits.maxProperties });
+    // No limit on the values (a request body template): any JSON, nested too; the API checks the shape.
+    if (each === undefined) return { ok: true, value: raw as Record<string, JsonValue> };
+    const types = each.type === undefined ? ["string"] : Array.isArray(each.type) ? each.type : [each.type];
     const fits = (v: unknown) =>
-      (typeof v === "string" && types.includes("string") && (each?.maxLength === undefined || v.length <= each.maxLength)) ||
+      (typeof v === "string" && types.includes("string") && (each.maxLength === undefined || v.length <= each.maxLength)) ||
       (typeof v === "number" && Number.isFinite(v) && types.includes("number")) ||
       (typeof v === "boolean" && types.includes("boolean"));
     if (!entries.every(([, v]) => fits(v))) return bad("settings.invalid.json");
-    if (limits?.maxProperties !== undefined && entries.length > limits.maxProperties) return bad("settings.invalid.maxItems", { max: limits.maxProperties });
     return { ok: true, value: Object.fromEntries(entries) as Record<string, string | number | boolean> };
   }
   const problem = checkText(draft, limits);

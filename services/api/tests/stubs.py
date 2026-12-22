@@ -135,6 +135,9 @@ class InferenceDouble:
     ids, and one MEDLOG record per call is queued for POST /internal/medlog (as the real writer does)."""
 
     rank_item: str | None = None
+    #: GET /internal/models says the ranker lane is on (False: as on the pod).
+    ranker_enabled: bool = True
+    models_calls: int = 0
     rank_delay_s: float = 0.0
     rank_status: int = 200
     rank_reasoning: Any = None
@@ -239,6 +242,12 @@ class InferenceDouble:
                 return httpx.Response(503, json={"error": {"code": "voice_unavailable"}})
             sha = hashlib.sha256(body["text_tr"].encode()).hexdigest()
             return httpx.Response(200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"})
+        if path == "/internal/models":  # which lanes are on (the ranker is off on the pod by design)
+            self.models_calls += 1
+            lanes = [
+                {"lane": n, "enabled": n != "ranker" or self.ranker_enabled} for n in ("ranker", "planner")
+            ]
+            return httpx.Response(200, json={"lanes": lanes, "gpu": self.gpu_state})
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))
             return httpx.Response(200, json={"ok": True})

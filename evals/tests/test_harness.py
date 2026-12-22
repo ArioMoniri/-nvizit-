@@ -17,11 +17,21 @@ BASE = "https://llm.eval.invalid/v1"
 ENV = {"base": BASE, "key": "k", "model": "Qwen/Qwen3-30B-A3B-Instruct-2507"}
 
 
+def structured_of(body: dict) -> dict:
+    """What a request asks for, as ``{"choice": [...]}`` or ``{"json": schema}`` (``response_format``
+    json_schema; a closed choice is the object ``{"answer": <one of them>}``)."""
+    schema = ((body.get("response_format") or {}).get("json_schema") or {}).get("schema") or {}
+    props = schema.get("properties") or {}
+    if list(props) == ["answer"] and "enum" in props["answer"]:
+        return {"choice": props["answer"]["enum"]}
+    return {"json": schema} if schema else {}
+
+
 def oracle(request: httpx.Request) -> httpx.Response:
     """Answers like a perfect model: gold facts for extraction, first acceptable id for the ranker."""
     body = json.loads(request.content)
     user = json.loads(body["messages"][1]["content"])
-    structured = body.get("structured_outputs", {})
+    structured = structured_of(body)
     if "choice" in structured:
         eligible = structured["choice"]
         case = next(c for c in load_ranker() if list(c.eligible) == eligible)
@@ -157,7 +167,7 @@ def test_optimise_writes_prompt_and_results_only_when_improved(tmp_path):
         system = body["messages"][0]["content"]
         if "OPTIMISED" in system:
             return oracle(request)
-        eligible = body["structured_outputs"]["choice"]
+        eligible = structured_of(body)["choice"]
         case = next(c for c in load_ranker() if list(c.eligible) == eligible)
         wrong = next(e for e in eligible if e not in case.acceptable)
         return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": wrong}}]})

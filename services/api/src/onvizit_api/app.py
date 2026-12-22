@@ -16,11 +16,11 @@ from onvizit_obs import (
     health_router,
     install_exception_handlers,
     install_http_metrics,
+    onnet,
     setup_error_tracking,
     setup_telemetry,
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
-from onvizit_obs.tlspin import PinnedTransport
 
 from onvizit_api import __version__, errors_i18n, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
@@ -30,6 +30,7 @@ from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
+from onvizit_api.clock_sync import ClockSync
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
@@ -213,13 +214,23 @@ def create_app(
         logging.getLogger("onvizit.api").warning("log_levels_refused: the default onvizit=INFO is used")
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
+    # The lexicons the readers load (medicines, allergens, body sites): any file this process cannot read is
+    # logged at start (name and error class), not found later as a 500 in a visit (onvizitctl health too).
+    from onvizit_protocols import content_check
+
+    for problem in content_check.check():
+        logging.getLogger("onvizit.api.content").error(
+            "content_unreadable service=api file=%s error=%s", problem.file, problem.error
+        )
     endpoint_telemetry = EndpointTelemetry()
-    # An outside endpoint whose certificate has expired is used only with the key the admin pinned
-    # (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
+    # Endpoint addresses by host name: only names on the pod network, checked again on every connection
+    # (onvizit_obs.onnet); an outside endpoint whose certificate has expired is used only with the key the
+    # admin pinned (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
+    onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts.split(","))
     pins: dict[str, str] = {}
     http = http_client or httpx.AsyncClient(
         transport=TelemetryTransport(
-            PinnedTransport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+            onnet.pinned_transport(lambda: pins), endpoint_telemetry, outbound_names(settings)
         )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
@@ -298,11 +309,19 @@ def create_app(
     background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
+        services.clock_sync = ClockSync(
+            services.local_auth,
+            services.sessionmaker,
+            settings.admin_ntp_host,
+            interval_s=settings.admin_ntp_refresh_s,
+        )
         services.secrets = LiveSecrets(
             services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
         )
         services.lookup.client, services.lookup.secrets = http, services.secrets
         services.live = LiveValues(services.sessionmaker)
+        # The api waits for a model lane as long as its model timeout allows (model.timeout_ms.<lane>).
+        services.inference.settings = services.live.get
         services.catalogue = Catalogue(registry, services.sessionmaker, settings.clips_manifest)
         services.media = MediaRunner(
             services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
@@ -322,6 +341,8 @@ def create_app(
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.live is not None:
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
+        if services.clock_sync is not None and services.clock_sync.host:
+            background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs

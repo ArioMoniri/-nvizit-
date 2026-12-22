@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_api import (
     admin_runtime,
+    booth_lookup,
     deid,
     endpoint_certs,
     prompt_store,
@@ -107,7 +108,7 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
         return await deid.probe(svc.http, values)
     if target == "appointments":
         async with tx(request) as db:
-            values = (await settings_store.snapshot(db)).values
+            values = booth_lookup.appointment_values(await settings_store.snapshot(db), svc.settings)
         key = ""
         if svc.secrets is not None:
             await svc.secrets.refresh()

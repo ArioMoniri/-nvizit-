@@ -107,7 +107,20 @@ class Settings:
     llm_api_key: str = ""
     llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
+    # ``[network] allowed_hosts`` of the bootstrap file (ONVIZIT_NETWORK_ALLOWED_HOSTS): when set, the only
+    # host names an endpoint address set in the panel may use (onvizit_obs.onnet). Empty: any name that
+    # resolves to the pod network only.
+    network_allowed_hosts: tuple[str, ...] = ()
     llm_timeout_ms: int = 20000
+    # Per-lane model call timeouts (``model.timeout_ms.planner`` / ``.extraction`` / ``.summary`` in the
+    # panel): sized for a model that takes about 6 s to answer, with room for a long prompt. The api waits
+    # 3 s longer than the lane, so the lane's own answer (a fallback) arrives first.
+    llm_timeout_ms_planner: int = 20000
+    llm_timeout_ms_extraction: int = 25000
+    llm_timeout_ms_summary: int = 45000
+    # How a chat_completions endpoint is asked for JSON (``model.json_mode``, llm.py): json_schema,
+    # json_object or off; a 400 steps an endpoint down by itself.
+    llm_json_mode: str = "json_schema"
     # Wire format of the env-fallback endpoint: openai_compatible (chat completions) or
     # openai_responses (POST …/responses with {model, instructions, input}; the on-prem endpoint).
     llm_provider: str = "openai_compatible"
@@ -271,7 +284,10 @@ class Settings:
     # Extraction fan-out: a catalogue longer than this many items is read in parallel chunks of at
     # most this size against the same text (0 = one call, as in the cloud profile; on-prem 60).
     extract_fanout_items: int = 0
-    # Chunks that have not answered by then are left out (0 = each call's own timeout only).
+    # Chunks that have not answered by then are left out (0 = each call's own timeout only, which is
+    # ``model.timeout_ms.extraction``: the api waits that long plus 3 s, so nothing is cut before it).
+    # On-prem this was 7000: with a ~4 s model that serves a few calls at a time, the later chunks were
+    # cut at 7 s and the visit got a "partial" answer the api never saw as one.
     extract_fanout_deadline_ms: int = 0
     # Red check and context flags: the longest either lane waits for the model before it answers
     # with an empty result. Nobody at the booth waits for these.
@@ -306,6 +322,8 @@ class Settings:
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+#: ``model.json_mode`` (llm.JSON_MODES; kept here so the settings need no import of the client).
+JSON_MODES = ("json_schema", "json_object", "off")
 DEPLOYMENTS = ("cloud", "onprem")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
@@ -335,7 +353,12 @@ def load_settings() -> Settings:
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
         llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
+        network_allowed_hosts=_env_list("ONVIZIT_NETWORK_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
+        llm_timeout_ms_planner=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_PLANNER", 20000, 1000, 120000)),
+        llm_timeout_ms_extraction=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_EXTRACTION", 25000, 1000, 120000)),
+        llm_timeout_ms_summary=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_SUMMARY", 45000, 1000, 120000)),
+        llm_json_mode=_env_choice("ONVIZIT_LLM_JSON_MODE", "json_schema", JSON_MODES),
         llm_provider=_env_choice("ONVIZIT_LLM_PROVIDER", "openai_compatible", LLM_PROVIDERS),
         llm_max_parallel=int(_env_bounded("ONVIZIT_LLM_MAX_PARALLEL", 64, 1, LLM_MAX_PARALLEL_LIMIT)),
         llm_retries=int(_env_bounded("ONVIZIT_LLM_RETRIES", 1, 0, 5)),
@@ -455,9 +478,7 @@ def load_settings() -> Settings:
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
         extract_fanout_items=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_ITEMS", 60 if onprem else 0, 0, 500)),
-        extract_fanout_deadline_ms=int(
-            _env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 7000 if onprem else 0, 0, 60000)
-        ),
+        extract_fanout_deadline_ms=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 0, 0, 120000)),
         sweep_deadline_ms=int(_env_bounded("ONVIZIT_SWEEP_DEADLINE_MS", 6000, 100, 60000)),
         openbao_addr=_env("ONVIZIT_OPENBAO_ADDR"),
         openbao_token_file=_env("ONVIZIT_OPENBAO_TOKEN_FILE"),

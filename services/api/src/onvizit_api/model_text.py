@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import uuid
 from collections.abc import Iterable
 from typing import Any, Protocol
@@ -43,6 +44,7 @@ from onvizit_api.models import ReadbackText
 from onvizit_api.vault import PiiVault
 
 KINDS = ("note", "story")
+log = logging.getLogger("onvizit.api.model_text")
 MODES = frozenset({"model", "mixed", "template"})
 COMPLAINT_ID = "chief_complaint"
 MAX_COMPLAINT = 200
@@ -141,38 +143,49 @@ def _line_ok(line: Any, facts: dict[str, dict[str, Any]], max_len: int) -> bool:
     )
 
 
-def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
-    """Whether an inference answer may be stored: shape, hashes, citations, the fixed classes, coverage."""
+def unusable(kind: str, body: Any, sheet: dict[str, Any]) -> tuple[str, str] | None:
+    """Why an inference answer may not be stored, as a JSON pointer into it and the check that failed
+    (``("/sentences/3/fact_ids", "citation")``); None when it may. Never the text."""
     if not isinstance(body, dict) or body.get("mode") not in MODES:
-        return False
+        return "/mode", "enum"
     sentences = body.get("sentences")
     if not isinstance(sentences, list) or not sentences:
-        return False
+        return "/sentences", "minItems"
     facts = {f["id"]: f for f in sheet["facts"]}
     signed = {(tuple(t["fact_ids"]), t["text"]) for t in sheet_lines(sheet)}
     for n, s in enumerate(sentences, start=1):
-        if not _line_ok(s, facts, 12000) or not s["fact_ids"] or s.get("n") != n:
-            return False
+        where = f"/sentences/{n - 1}"
+        if not _line_ok(s, facts, 12000) or not s["fact_ids"]:
+            return where, "line"
+        if s.get("n") != n:
+            return where + "/n", "order"
         if not isinstance(s.get("recordable"), bool) or not isinstance(s.get("step"), str):
-            return False
+            return where, "type"
         if s["origin"] == "template" and (tuple(s["fact_ids"]), s["text"]) not in signed:
-            return False
+            return where + "/text", "signed_template"
     if {i for s in sentences for i in s["fact_ids"]} != set(facts):
-        return False
+        return "/sentences", "coverage"
     if body.get("fact_polarity") != _polarity(sheet, sentences):
-        return False
+        return "/fact_polarity", "polarity"
     if kind == "note":
         oyku = note_text((s["step"], s["text"]) for s in sentences)
         meta = body.get("note")
-        return (
-            _line_ok(body.get("yakinma"), facts, MAX_COMPLAINT)
-            and body.get("oyku") == oyku
-            and body.get("oyku_sha256") == _sha(oyku)
-            and isinstance(meta, dict)
-            and meta.get("mode") == body["mode"]
-        )
+        if not _line_ok(body.get("yakinma"), facts, MAX_COMPLAINT):
+            return "/yakinma", "line"
+        if body.get("oyku") != oyku or body.get("oyku_sha256") != _sha(oyku):
+            return "/oyku", "hash"
+        if not isinstance(meta, dict) or meta.get("mode") != body["mode"]:
+            return "/note/mode", "const"
+        return None
     text = " ".join(s["text"] for s in sentences)
-    return body.get("text") == text and body.get("story_sha256") == _sha(text)
+    if body.get("text") != text or body.get("story_sha256") != _sha(text):
+        return "/text", "hash"
+    return None
+
+
+def usable(kind: str, body: Any, sheet: dict[str, Any]) -> bool:
+    """Whether an inference answer may be stored: shape, hashes, citations, the fixed classes, coverage."""
+    return unusable(kind, body, sheet) is None
 
 
 def for_record(kind: str, body: dict[str, Any], identifiers: list[str]) -> dict[str, Any]:
@@ -286,11 +299,24 @@ async def note_and_story(
         client.note(session_id, sheets["note"], identifiers, judge_votes=judge_votes),
         client.story(session_id, sheets["story"], identifiers, judge_votes=judge_votes),
     )
-    texts = {
-        kind: result.body
-        for kind, result in zip(KINDS, results, strict=True)
-        if result.ok and usable(kind, result.body, sheets[kind])
-    }
+    texts: dict[str, dict[str, Any]] = {}
+    for kind, result in zip(KINDS, results, strict=True):
+        why = unusable(kind, result.body, sheets[kind]) if result.ok else None
+        if result.ok and why is None:
+            texts[kind] = result.body or {}
+        body = result.body if isinstance(result.body, dict) else {}
+        rejected = body.get("rejected") if isinstance(body.get("rejected"), dict) else {}
+        codes = ",".join(f"{c}:{n}" for c, n in sorted(rejected.items()) if isinstance(n, int)) or "-"
+        log.log(
+            logging.WARNING if why is not None or body.get("degraded") else logging.INFO,
+            "model_text lane=%s outcome=%s mode=%s pointer=%s keyword=%s rejected=%s",
+            kind,
+            ("invalid" if why is not None else "responded") if result.ok else result.outcome,
+            body.get("mode", "-"),
+            why[0] if why else "-",
+            why[1] if why else "-",
+            codes,
+        )
     if len(texts) < len(KINDS) or not _agree(texts, sheets):
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.

@@ -34,6 +34,7 @@ from onvizit_api.appointments import (
     LookupUnavailable,
     identifiers_document,
     lookup_for,
+    start_values,
 )
 from onvizit_api.canonical import utcnow
 from onvizit_api.metrics import APPOINTMENT_LOOKUPS
@@ -52,12 +53,31 @@ APPOINTMENT_KEYS = (
     "appointments.url",
     "appointments.timeout_ms",
     "appointments.field_map",
+    "appointments.method",
+    "appointments.auth_header",
+    "appointments.auth_prefix",
+    "appointments.request_template",
+    "appointments.patient_scope",
+    "appointments.date_formats",
+    "appointments.doctor_optional",
+    "appointments.synthesize_id",
     "appointments.tls_pin_sha256",
 )
+#: The outcome of the latest call -> the configuration fault the health profile names (none otherwise):
+#: the key refused, the request refused (body template, method), the answer not readable (field map,
+#: date formats, a missing id or doctor).
+FAULTS = {"unauthorized": "auth", "request_rejected": "request", "bad_response": "response"}
 API_KEY = "appointments.api_key"
 _MINUTE, _HOUR = 60.0, 3600.0
 #: Top-level keys of the form JSON that are not parts of the form.
 _NOT_PARTS = frozenset({"schema", "form_map_version"})
+
+
+def appointment_values(snap: settings_store.Snapshot, settings: Any) -> dict[str, Any]:
+    """The ``appointments.*`` values in force: the panel's where it set a key, else the start value."""
+    values = {**snap.values, **start_values(settings)}
+    values.update({k: snap.values[k] for k in APPOINTMENT_KEYS if k in snap.changed})
+    return values
 
 
 def _no_result() -> SafeError:
@@ -186,9 +206,14 @@ class LookupService:
     def status(self) -> dict[str, str]:
         """For the health profile: ``appointments`` is ``http``, ``fake`` (the in-process double, or an
         http address answered by the stand-in server) or ``not_configured``; ``appointments_last`` is the
-        outcome code of the latest call (``unauthorized`` and ``bad_response`` are configuration faults)."""
+        outcome code of the latest call, and ``appointments_fault`` the configuration fault it shows
+        (``auth`` on 401/403, ``request`` on 400/405/415/422, ``response`` on an unreadable answer)."""
         name = "fake" if getattr(self.adapter, "stand_in", False) else self.adapter.name
-        return {"appointments": name, "appointments_last": self.last_outcome}
+        return {
+            "appointments": name,
+            "appointments_last": self.last_outcome,
+            "appointments_fault": FAULTS.get(self.last_outcome, "none"),
+        }
 
     # ── lookup ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -258,20 +283,22 @@ class LookupService:
 
     async def _configure(self, db: AsyncSession) -> None:
         """Follow the panel: once an ``appointments.*`` key has been set there, the adapter is the one
-        those settings select (rebuilt when they change), with the key from the secrets store."""
+        those settings select (rebuilt when they change), with the key from the secrets store. A key the
+        panel never set keeps the value the process was started with."""
         if self.secrets is not None:
             await self.secrets.refresh()
         snap = await settings_store.snapshot(db)
         if not any(k in snap.changed for k in APPOINTMENT_KEYS):
             return
-        config = json.dumps([snap.values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
+        values = appointment_values(snap, self.settings)
+        config = json.dumps([values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
         if config != self._config:
             self.pins.clear()
-            address = pin_key(snap.values["appointments.url"])
-            if address and snap.values["appointments.tls_pin_sha256"]:
-                self.pins[address] = snap.values["appointments.tls_pin_sha256"]
+            address = pin_key(values["appointments.url"])
+            if address and values["appointments.tls_pin_sha256"]:
+                self.pins[address] = values["appointments.tls_pin_sha256"]
             key = self.secrets.getter(API_KEY) if self.secrets is not None else ""
-            self.adapter = lookup_for(snap.values, self.client, key)
+            self.adapter = lookup_for(values, self.client, key)
             self._config = config
 
     async def _ask(self, number: str, today: dt.date) -> tuple[str, LookupResult | None]:
