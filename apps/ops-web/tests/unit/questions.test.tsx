@@ -73,7 +73,7 @@ const job: Job = {
 };
 
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown; csrf: string | null };
-type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean };
+type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean; red?: boolean };
 let calls: Call[] = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -124,7 +124,10 @@ function serve(over: Partial<World> = {}) {
           ],
         });
       }
-      if (/^catalogue\/departments\/[a-z_]+\/questions\/[a-z_]+$/.test(path)) return json(detail(world.texts));
+      if (/^catalogue\/departments\/[a-z_]+\/questions\/[a-z_]+$/.test(path)) {
+        const found = detail(world.texts);
+        return json({ ...found, item: { ...found.item, red_flag: Boolean(world.red) } });
+      }
       if (method !== "GET") return json({ id: "draft-1", status: "ok" });
       return refused("not_found", 404);
     }),
@@ -218,12 +221,38 @@ describe("Sorular screen", () => {
     expect(((await within(drawer).findByRole("textbox", { name: /Soru metni/ })) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(within(drawer).queryByRole("button", { name: "Taslağı kaydet" })).toBeNull();
     fireEvent.click(within(drawer).getByRole("button", { name: "Taslağı onayla" }));
+    // The sign step: the diff, the role, the time and the hash recorded; nothing is sent until it is signed.
+    const step = within(drawer).getByRole("group", { name: /İmza adımı/ });
+    expect(step.textContent).toContain(DRAFT_SHA);
+    expect(step.textContent).toContain("Klinik onaylayıcı");
+    expect(sent("POST", "drafts/draft-9/approve")).toHaveLength(0);
+    const sign = within(step).getByRole("button", { name: "İmzala" }) as HTMLButtonElement;
+    expect(sign.disabled).toBe(true);
+    fireEvent.click(within(step).getByRole("checkbox", { name: /Farkı okudum/ }));
+    fireEvent.click(sign);
     await waitFor(() => expect(sent("POST", "drafts/draft-9/approve")).toHaveLength(1));
     expect(sent("POST", "drafts/draft-9/approve")[0]!.body).toEqual({ text_sha256: DRAFT_SHA });
     fireEvent.click(await within(drawer).findByRole("button", { name: "İmzalı metne dön" }));
     await waitFor(() => expect(sent("POST", "rollback")).toHaveLength(1));
     expect(sent("POST", "rollback")[0]!.body).toEqual({ department: "kardiyoloji", language: "tr", key: "item:onset:help" });
     expect(drawer.textContent).toMatch(/İmzalı metin: “?Tahmini söyleyin\./);
+  });
+
+  it("a red-flag wording is signed only with its warning acknowledged", async () => {
+    const draft = { id: "draft-7", text: "Son günlerde hiç bayıldınız mı?", text_sha256: DRAFT_SHA, author_role: "content_author", updated_at: "2026-12-19T09:00:00Z", stale: false };
+    serve({ roles: ["clinical_approver"], texts: [text({ draft })], red: true });
+    render(<QuestionsScreen />);
+    const drawer = await openQuestion();
+    fireEvent.click(await within(drawer).findByRole("button", { name: "Taslağı onayla" }));
+    const step = within(drawer).getByRole("group", { name: /İmza adımı/ });
+    expect(within(step).getByRole("note").textContent).toMatch(/kırmızı bayrak sorusu/);
+    fireEvent.click(within(step).getByRole("checkbox", { name: /Farkı okudum/ }));
+    const sign = within(step).getByRole("button", { name: "İmzala" }) as HTMLButtonElement;
+    expect(sign.disabled).toBe(true);
+    fireEvent.click(within(step).getByRole("checkbox", { name: /Kırmızı bayrak uyarısını okudum/ }));
+    fireEvent.click(sign);
+    await waitFor(() => expect(sent("POST", "drafts/draft-7/approve")).toHaveLength(1));
+    expect(sent("POST", "drafts/draft-7/approve")[0]!.body).toEqual({ text_sha256: DRAFT_SHA, red_flag_acknowledged: true });
   });
 
   it("a stale draft cannot be approved and can be discarded", async () => {
