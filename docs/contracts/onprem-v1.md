@@ -1952,11 +1952,14 @@ revision (section 3.2).
 | --- | --- |
 | A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
 | The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
-| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. The approval names the story's `language` (the session's), the `note_sha256` of the Turkish `9900_TC` written from the same confirmed facts and the `fact_ids` the story states. |
 | A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
 | The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
+- A session not held in Turkish reads back the story from the signed template lines in its language (the
+  packs' signed translations; never a model, never Turkish); its note is Turkish as always, with the patient's
+  own free-text words as said and marked "(hastanın kendi dilinde)".
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
   both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the
