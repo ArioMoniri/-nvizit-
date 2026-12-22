@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from onvizit_ctl import health
-from onvizit_ctl.config import Bootstrap, ConfigError, public_url
+from onvizit_ctl.config import Bootstrap, ConfigError, bind_address, public_url
 
 #: Listener → (preferred port, address it binds, setting it is stored under).
 LISTENERS: dict[str, tuple[int, str, str]] = {
@@ -69,8 +69,10 @@ def assign(
     *,
     free: Callable[[str, int], bool] = can_bind,
     ours: Callable[[Bootstrap, str, int], bool] = _ours,
+    bind: str = "",
 ) -> Assignment:
-    """Picks a port for every listener. ``forced`` maps ``booth``/``admin`` to a port the operator chose."""
+    """Picks a port for every listener. ``forced`` maps ``booth``/``admin`` to a port the operator chose;
+    ``bind`` is the panels' listen address about to be written (default: the bootstrap file's)."""
     forced = dict(forced or {})
     for name, port in forced.items():
         if name not in LISTENERS:
@@ -85,6 +87,8 @@ def assign(
 
     def usable(name: str, port: int) -> bool:
         host = LISTENERS[name][1]
+        if name in ("booth", "admin"):
+            host = bind or cfg.bind
         return port not in taken and (free(host, port) or (port == now[name] and ours(cfg, name, port)))
 
     for name, port in forced.items():
@@ -162,6 +166,7 @@ def write(
     public_host: str = "",
     public_booth_url: str = "",
     public_admin_url: str = "",
+    bind: str = "",
 ) -> None:
     ports = assignment.ports
     api, inference = f"127.0.0.1:{ports['api']}", f"127.0.0.1:{ports['inference']}"
@@ -179,6 +184,8 @@ def write(
         if not _HOST.match(public_host):
             raise ConfigError("access.public_host: an IPv4 address or a host name, at most 253 characters")
         values[("access", "public_host")] = public_host
+    if bind:
+        values[("gateway", "bind")] = bind_address(bind, "--bind")
     for key, url in (("public_booth_url", public_booth_url), ("public_admin_url", public_admin_url)):
         if url:
             values[("access", key)] = public_url(url, f"access.{key}")

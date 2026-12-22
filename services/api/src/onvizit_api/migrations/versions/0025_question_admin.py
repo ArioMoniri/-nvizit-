@@ -11,15 +11,15 @@ hashes only, never wording).
 ``question_overlay_signoff``: a rollback row may now carry the wording it goes back to (the previous signed
 wording of that text; none: the signed pack text).
 
-Revision ID: 0024_question_admin
-Revises: 0023_department_aliases
+Revision ID: 0025_question_admin
+Revises: 0024_department_discovery
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
-revision = "0024_question_admin"
-down_revision = "0023_department_aliases"
+revision = "0025_question_admin"
+down_revision = "0024_department_discovery"
 branch_labels = None
 depends_on = None
 

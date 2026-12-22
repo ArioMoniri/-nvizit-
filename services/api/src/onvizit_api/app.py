@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from onvizit_obs import (
     setup_telemetry,
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
+from onvizit_obs.tlspin import PinnedTransport
 
 from onvizit_api import __version__, errors_i18n, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
@@ -36,7 +38,7 @@ from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.deps import booth_device_guard
 from onvizit_api.disk import data_dir_encryption
-from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
+from onvizit_api.engine_adapter import EngineFacade, RegistryFacade, departments_list
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
@@ -182,6 +184,11 @@ def build_protocol_engine(settings: Settings) -> tuple[EngineFacade, RegistryFac
     return SessionEngine(registry), registry
 
 
+def _pack_names(registry: RegistryFacade) -> dict[str, str]:
+    """Question pack code -> Turkish name, for department discovery's suggestions."""
+    return {str(d["code"]): str(d["name_tr"]) for d in departments_list(registry)}
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -207,8 +214,13 @@ def create_app(
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
     endpoint_telemetry = EndpointTelemetry()
+    # An outside endpoint whose certificate has expired is used only with the key the admin pinned
+    # (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
+    pins: dict[str, str] = {}
     http = http_client or httpx.AsyncClient(
-        transport=TelemetryTransport(httpx.AsyncHTTPTransport(), endpoint_telemetry, outbound_names(settings))
+        transport=TelemetryTransport(
+            PinnedTransport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+        )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
     record_database_calls(db_engine, endpoint_telemetry)
@@ -232,7 +244,13 @@ def create_app(
         settings=settings,
         db_engine=db_engine,
         sessionmaker=sessionmaker,
-        lookup=LookupService(sessionmaker, settings, build_lookup(settings, http)),
+        lookup=LookupService(
+            sessionmaker,
+            settings,
+            build_lookup(settings, http),
+            packs=partial(_pack_names, registry),
+            pins=pins,
+        ),
         engine=engine,
         registry=registry,
         vault=PiiVault(pii_keys),
