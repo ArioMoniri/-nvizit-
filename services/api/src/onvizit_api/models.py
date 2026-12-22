@@ -652,6 +652,22 @@ class DepartmentFormRoute(Base):
     department: Mapped[str] = mapped_column(String(48), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    # The appointment service's numeric id of the department (no leading zeros), from its department list.
+    service_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The service code of the imported form this department uses, when it is not its own code.
+    form_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+
+
+class DepartmentServiceImport(Base):
+    """One import of the appointment service's department list (``onvizitctl department-route import``):
+    counts and department codes and names, never the file."""
+
+    __tablename__ = "department_service_imports"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary: Mapped[Any] = mapped_column(JSONB, nullable=False)
 
 
 class DepartmentRouteAlias(Base):
@@ -718,7 +734,8 @@ class QuestionOverlayDraft(Base):
 
 class QuestionOverlaySignoff(Base):
     """Write-once: one row per approval of a wording (the exact text and hashes, by role) and one per
-    rollback to the signed pack text. The active wording of a text is its last row, when an approval."""
+    rollback to the previous signed wording (its text; none: the signed pack text). The active wording of a
+    text is the text of its last row, when it has one."""
 
     __tablename__ = "question_overlay_signoff"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -736,6 +753,59 @@ class QuestionOverlaySignoff(Base):
     approver_sub: Mapped[str] = mapped_column(String(128), nullable=False)
     approver_role: Mapped[str] = mapped_column(String(64), nullable=False)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StructureDraft(Base):
+    """The one draft structure revision of a department (``onvizit_protocols.revision``): questions and
+    follow-ups switched off, follow-up conditions changed. Never reaches a patient until signed."""
+
+    __tablename__ = "structure_draft"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    department: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    base_pack_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    changes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    revision_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    author_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    author_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StructureSignoff(Base):
+    """Write-once: a signed structure revision of a department, or a rollback to the previous one. The last
+    row of a department is the change set it runs on (``changes``; empty: the signed pack)."""
+
+    __tablename__ = "structure_signoff"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    department: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    base_pack_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    changes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    approved_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    #: The hash of the department pack as compiled with ``changes`` (what sessions record from then on).
+    pack_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    replaced_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    author_sub: Mapped[str | None] = mapped_column(String(128))
+    author_role: Mapped[str | None] = mapped_column(String(64))
+    signer_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    signer_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ClipKit(Base):
+    """Write-once: an exported clip request or an imported media delta. Ids, counts and hashes only."""
+
+    __tablename__ = "clip_kit"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    direction: Mapped[str] = mapped_column(String(8), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    lines: Mapped[int] = mapped_column(Integer, nullable=False)
+    accepted: Mapped[int] = mapped_column(Integer, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    actor_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class MediaQuote(Base):

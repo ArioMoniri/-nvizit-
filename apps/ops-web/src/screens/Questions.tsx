@@ -2,7 +2,7 @@
 import { Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   FILTER_TR,
   JOB_TR,
@@ -20,7 +20,6 @@ import {
   fieldTr,
   mediaUrl,
   messageOf,
-  readCatalogue,
   reasonTr,
   type Departments,
   type Filter,
@@ -35,9 +34,10 @@ import {
 } from "@/lib/catalogue";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { QuoteDialog } from "@/screens/QuoteDialog";
+import { SignStep } from "@/screens/questionAdmin/SignStep";
 import { roleLabel } from "@/lib/labels";
+import { useCatalogue, type Load } from "@/lib/useCatalogue";
 
-type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string; code: string };
 type Notice = { ok: boolean; text: string } | null;
 type QuoteAsk = { kind: MediaKind; department?: string; language: string; keys?: string[]; stale_only?: boolean; upgrade?: boolean };
 type Pending = { ask: QuoteAsk; quote: Quote };
@@ -46,28 +46,6 @@ const VOICE_STATUS: Record<string, Status> = { ready: "ok", stale: "waiting", mi
 const JOB_STATUS: Record<Job["status"], Status> = { queued: "neutral", running: "info", done: "ok", failed: "waiting" };
 const FILTERS = (["all", "drafts_pending", "stale_media", "no_video"] as const).map((value) => ({ value, label: FILTER_TR[value] }));
 const JOB_POLL_MS = 3000;
-
-function useLoad<T>(path: string | null, query: Record<string, string | undefined>, nonce: number): Load<T> {
-  const [state, setState] = useState<Load<T>>({ status: "loading" });
-  const key = path ? `${path}?${new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => Boolean(e[1]))).toString()}` : null;
-  const shown = useRef<string | null>(null);
-  useEffect(() => {
-    if (!path) return;
-    let live = true;
-    // Another question or department: nothing of the previous one stays on screen while this one loads.
-    if (shown.current !== key) setState({ status: "loading" });
-    shown.current = key;
-    readCatalogue<T>(path, query)
-      .then((data) => live && setState({ status: "ready", data }))
-      .catch((e: unknown) => live && setState({ status: "error", message: messageOf(e), code: codeOf(e) }));
-    return () => {
-      live = false;
-    };
-    // `key` is the path with its query; `query` itself is a new object on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, nonce]);
-  return state;
-}
 
 /** Sorular: every department's questions with their wording, voice clip, video and follow-ups. Signed
  * wording is shown as it is; a change is a draft until a clinical approver approves it. */
@@ -101,12 +79,12 @@ export function QuestionsScreen() {
   }, []);
 
   const signedIn = session.status === "ready";
-  const departments = useLoad<Departments>(signedIn ? "departments" : null, {}, nonce);
-  const providers = useLoad<Providers>(signedIn ? "media/providers" : null, {}, nonce);
-  const jobs = useLoad<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
+  const departments = useCatalogue<Departments>(signedIn ? "departments" : null, {}, nonce);
+  const providers = useCatalogue<Providers>(signedIn ? "media/providers" : null, {}, nonce);
+  const jobs = useCatalogue<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
-  const table = useLoad<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
-  const detail = useLoad<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
+  const table = useCatalogue<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
+  const detail = useCatalogue<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
 
   const running = jobs.status === "ready" && jobs.data.jobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {
@@ -314,9 +292,10 @@ export function QuestionsScreen() {
                 return "Taslak silindi.";
               })
             }
-            onApprove={(t) =>
+            onApprove={(t, redFlagAcknowledged) =>
               act(async () => {
-                await changeCatalogue("POST", `drafts/${t.draft!.id}/approve`, { text_sha256: t.draft!.text_sha256 });
+                const ack = redFlagAcknowledged ? { red_flag_acknowledged: true } : {};
+                await changeCatalogue("POST", `drafts/${t.draft!.id}/approve`, { text_sha256: t.draft!.text_sha256, ...ack });
                 return "Metin onaylandı ve yürürlüğe girdi. Ses kaydı yenilenene kadar canlı seslendirilir.";
               })
             }
@@ -404,7 +383,7 @@ type DetailProps = {
   busy: boolean;
   onSave: (t: TextEntry, text: string) => Promise<void>;
   onDiscard: (t: TextEntry) => Promise<void>;
-  onApprove: (t: TextEntry) => Promise<void>;
+  onApprove: (t: TextEntry, redFlagAcknowledged: boolean) => Promise<void>;
   onRollback: (t: TextEntry) => Promise<void>;
   onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void;
   onFollowups: (allowed: boolean) => Promise<void>;
@@ -413,7 +392,7 @@ type DetailProps = {
 function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, onFollowups }: DetailProps) {
   const { item, texts, followups } = detail;
   const [main, ...others] = [...texts].sort((a, b) => Number(b.field === "text") - Number(a.field === "text"));
-  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate };
+  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag: item.red_flag };
   return (
     <div className="ops-catalogue__detail">
       <p className="ops-sub">
@@ -480,10 +459,11 @@ function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove,
   );
 }
 
-type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry };
+type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry; redFlag: boolean };
 
-function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate }: EditorProps) {
+function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag }: EditorProps) {
   const [text, setText] = useState(entry.draft?.text ?? entry.text);
+  const [signing, setSigning] = useState(false);
   const changed = text.trim() !== "" && text !== entry.text && text !== entry.draft?.text;
   const name = fieldTr(entry);
   return (
@@ -524,7 +504,7 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
           </Button>
         ) : null}
         {entry.draft && can.approve(roles) ? (
-          <Button variant="primary" disabled={busy || entry.draft.stale} onClick={() => void onApprove(entry)}>
+          <Button variant="primary" disabled={busy || entry.draft.stale || signing} onClick={() => setSigning(true)}>
             Taslağı onayla
           </Button>
         ) : null}
@@ -534,6 +514,33 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
           </Button>
         ) : null}
       </div>
+      {signing && entry.draft ? (
+        <SignStep
+          title={`İmza adımı: ${name}`}
+          role={roleLabel("clinical_approver")}
+          sha256={entry.draft.text_sha256}
+          redFlag={redFlag}
+          busy={busy}
+          facts={[
+            { label: "Taslağı yazan", value: `${roleLabel(entry.draft.author_role)} · ${fmtDateTime(entry.draft.updated_at)}` },
+            { label: "İmzalı metnin özeti", value: <code>{entry.signed_sha256}</code> },
+          ]}
+          onCancel={() => setSigning(false)}
+          onSign={(ack) => {
+            setSigning(false);
+            void onApprove(entry, ack);
+          }}
+        >
+          <ul className="ops-diff">
+            <li>
+              <del>{entry.text}</del>
+            </li>
+            <li>
+              <ins>{entry.draft.text}</ins>
+            </li>
+          </ul>
+        </SignStep>
+      ) : null}
       <MediaBlock entry={entry} canRegenerate={can.regenerate(roles)} busy={busy} onRegenerate={onRegenerate} />
     </section>
   );
