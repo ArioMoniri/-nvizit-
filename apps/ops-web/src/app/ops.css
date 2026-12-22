@@ -534,6 +534,8 @@ body {
 .onp-warning { border-color: var(--c-orange-fg); background: color-mix(in srgb, var(--c-orange-fg) 12%, var(--c-surface)); display: grid; gap: 6px; }
 .onp-warning p { margin: 0; }
 .ops-main > .onp-warning { margin: 12px 0 var(--ops-gap); }
+.ops-main > .onp-clock { margin: 12px 0 var(--ops-gap); }
+.onp-clock { color: var(--c-text-2); }
 .onp-alert:focus-visible, .onp-issued__body:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 3px; border-radius: 10px; }
 /* The step heading takes focus from script so a screen reader starts there; it is not a control. */
 .onp-signin .ops-login__title:focus { outline: none; }

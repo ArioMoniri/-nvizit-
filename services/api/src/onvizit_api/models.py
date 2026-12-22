@@ -646,6 +646,28 @@ class DepartmentFormRoute(Base):
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
+class DepartmentRouteAlias(Base):
+    """A code or name the appointment service sends, and the question pack it is routed to (editable)."""
+
+    __tablename__ = "department_route_aliases"
+    match_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    label: Mapped[str] = mapped_column(String(160), nullable=False)
+    department: Mapped[str] = mapped_column(String(48), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class DepartmentRouteMiss(Base):
+    """How often, per day, a department that matched nothing reached the general pack (no patient data)."""
+
+    __tablename__ = "department_route_misses"
+    match_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    seen_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class QuestionOverlayDraft(Base):
     """A wording typed in the admin panel for one text of one department in one language. Never shown or
     spoken to a patient; it becomes active only through a ``question_overlay_signoff`` approval."""

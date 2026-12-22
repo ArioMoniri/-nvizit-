@@ -195,7 +195,9 @@ async function adminBlob(path: string, signal?: AbortSignal, body?: unknown): Pr
 // --- shapes of the API (docs/contracts/onprem-v1.md, docs/RUNBOOK-onprem.md) ---------------------------
 
 export type Warning = { code: string; message_tr: string };
-export type AuthInfo = { scheme: "https" | "http"; warnings: Warning[] };
+/** `clock_skew_s`: the server's clock minus this browser's, in seconds, measured when the page asked
+ * (`server_time`, half the round trip allowed for); null when the server did not say its time. */
+export type AuthInfo = { scheme: "https" | "http"; warnings: Warning[]; clock_skew_s?: number | null };
 export type SignInStatus = "ok" | "password_change_required";
 export type Opened = { status: SignInStatus; csrf_token: string };
 export type Enrolment = { totp_secret: string; otpauth_uri: string };
@@ -476,7 +478,10 @@ export const adminApi = {
   upload: <T>(path: string, form: FormData) => adminRequest<T>("POST", path, { form }),
 
   /** Answers without a session; exists only where the panel signs in against local accounts. */
-  authInfo: (signal?: AbortSignal) => adminRequest<AuthInfo>("GET", "/auth/info", { anonymous: true, signal }),
+  authInfo: (signal?: AbortSignal) => adminRequest<AuthInfo & { server_time?: string }>("GET", "/auth/info", { anonymous: true, signal }),
+  /** The browser's time, once, for root's `onvizitctl auth clock-offset --from-browser` (its link's token). */
+  clockProbe: (token: string, browserTimeMs: number) =>
+    adminRequest<void>("POST", "/auth/clock-probe", { anonymous: true, body: { token, browser_time_ms: browserTimeMs } }),
   signIn: (username: string, password: string, code?: string) =>
     adminRequest<Opened>("POST", "/auth/login", { anonymous: true, body: code ? { username, password, code } : { username, password } }),
   /** Who is signed in, or `null`. Never redirects: for the sign-in page. */
@@ -489,7 +494,9 @@ export const adminApi = {
     }
   },
   session: (signal?: AbortSignal) => adminRequest<SessionInfo>("GET", "/auth/session", { signal }),
-  firstLoginBegin: () => adminRequest<Enrolment>("POST", "/auth/first-login/begin", { body: {} }),
+  /** The pending authenticator secret: the same one on every call (a reload keeps the scanned QR code
+   * working) unless `fresh` asks for a new one. */
+  firstLoginBegin: (fresh = false) => adminRequest<Enrolment>("POST", "/auth/first-login/begin", { body: fresh ? { new: true } : {} }),
   firstLoginComplete: (new_password: string, code: string) => adminRequest<Opened>("POST", "/auth/first-login/complete", { body: { new_password, code } }),
   signOut: async (): Promise<void> => {
     try {

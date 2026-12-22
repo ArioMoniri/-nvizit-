@@ -1931,7 +1931,16 @@ endpoints, hidden fields, action links and answers are dropped on import. A vers
 (`department_form_activations`, append-only; roll-back returns to the previous one or to the general map). The
 appointment's department code is the service code: it selects the active form, and the panel's route table
 (`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
-general pack and the general map. Activating a form plans the voice clips and videos its pack still lacks with
+general pack and the general map. Department matching (`onvizit_api.department_routes`) folds case
+Turkish-aware ("KARDİYOLOJİ" = "kardiyoloji"), leaves out unit words ("Polikliniği", "Kliniği", "Bölümü",
+"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route of the
+exact service code, a route whose code folds the same, the admin aliases (`department_route_aliases`: a code or
+a name and its pack; `PUT /admin/v1/forms/aliases {label, department}`, `POST /admin/v1/forms/aliases/remove
+{label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same.
+No match: the general pack, the requested code kept in `_onvizit.pack.requested`, and one count per day in
+`department_route_misses` (code and name as sent, no patient data); `GET /admin/v1/forms` lists the last 7 days
+as `unmapped` (`{match_key, code, name, count, last_seen}`) with the `aliases`, and `onvizitctl health` warns
+(`department_routes unmapped_codes`). Mapping a code or name (alias or route) clears its counts. Activating a form plans the voice clips and videos its pack still lacks with
 the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
 one.
 
@@ -2164,7 +2173,8 @@ Sign-in and the signed-in account:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings}` |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time}` (the panel warns when the browser's clock differs by more than 60 s) |
+| `POST /admin/v1/auth/clock-probe` | `{token, browser_time_ms}`, no session | `204`; once per token of `onvizitctl auth clock-offset --from-browser`, which shows root the measured offset and applies nothing without a typed `yes`; `404 probe_unknown` |
 | `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
 | `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
 | `POST /admin/v1/auth/first-login/complete` | `{new_password, code}` | `{status: "ok", csrf_token}` and a new cookie; `422 weak_password`, `409 first_login_not_begun` |

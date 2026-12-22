@@ -28,6 +28,7 @@ import httpx
 import pytest
 from onvizit_obs.redaction import PiiLogFilter
 from onvizit_obs.telemetry import filter_server_logs
+from onvizit_protocols.normalise_tr import normalise_tr
 from opentelemetry import trace
 from prometheus_client import CollectorRegistry, Counter, generate_latest
 
@@ -86,6 +87,20 @@ def test_canary_values_are_synthetic_and_differ_between_runs() -> None:
     assert a.name_token.casefold() in a.last_name.casefold()
     assert a.phrase_token in a.phrase
     assert make_canary(seed=7) == make_canary(seed=7)
+
+
+def test_canary_tokens_are_kept_by_the_patient_text_normaliser() -> None:
+    """The booth writes the patient's words in their standard form (story, staff quote, pre-visit row).
+    A canary token that form changes would be written as another token and the scan would miss it, in
+    its allowed places and in a leak. Seed 840524915 drew "dczvnzrvbbbd", written "dczvnzrvbbd" (a
+    stretched letter shortened, ``collapse_repeats``), and failed the pod test on PR #275."""
+    for seed in (840524915, *range(3000)):
+        canary = make_canary(seed=seed)
+        for token in (canary.name_token, canary.phrase_token):
+            assert not re.search(r"(.)\1\1", token), (seed, token)
+        assert canary.phrase_token in normalise_tr(canary.phrase, respell_organs=False), seed
+        assert canary.phrase_token in normalise_tr(canary.phrase), seed
+        assert canary.name_token in normalise_tr(canary.last_name), seed
 
 
 @pytest.mark.parametrize("kind", ["tc", "name", "phrase"])

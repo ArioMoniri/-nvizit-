@@ -4,11 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminApiError, adminApi, lastActivityAt, onSignedOut, resetAdminApi, signInPath, type PrevisitDetail, type PrevisitIdentity, type PrevisitList, type SessionInfo, type SettingsDoc } from "@/lib/adminApi";
-import { detectAuthMode, resetAuthMode } from "@/onprem/authMode";
+import { clockSkewSeconds, detectAuthMode, resetAuthMode } from "@/onprem/authMode";
 import { errorText, I18nProvider, MESSAGES, translate, type MessageKey } from "@/onprem/i18n";
 import { pageAt, pagesFor } from "@/onprem/nav";
 import { ConsoleOrPanel, LoginOrSignIn } from "@/onprem/Panel";
-import { PanelShell } from "@/onprem/session";
+import { ClockSkewNote, PanelShell } from "@/onprem/session";
 import { PAGE_POLICY, pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
 import { describeDetail, detectedSettings } from "@/onprem/probeDetail";
 import { boundsText, groupByPage, inputKind, nullable, optionLabel, parseDraft, settingHelp, settingLabel, toDraft } from "@/onprem/settingsModel";
@@ -197,7 +197,7 @@ describe("i18n", () => {
 describe("sign-in mode", () => {
   it("is local only when the API answers the info question well", async () => {
     api({ "GET /auth/info": json({ scheme: "http", warnings: [{ code: "plain_http", message_tr: "x" }] }) });
-    expect(await detectAuthMode()).toEqual({ mode: "local", info: { scheme: "http", warnings: [{ code: "plain_http", message_tr: "x" }] } });
+    expect(await detectAuthMode()).toEqual({ mode: "local", info: { scheme: "http", warnings: [{ code: "plain_http", message_tr: "x" }], clock_skew_s: null } });
     for (const answer of [json({ name: "x", roles: [] }), refused(404, "not_found"), refused(401, "unauthorized"), new Response("<html>", { status: 404 })]) {
       resetAuthMode();
       api({ "GET /auth/info": answer });
@@ -241,14 +241,76 @@ describe("sign-in mode", () => {
   });
 });
 
-function renderSignIn(navigate = vi.fn()) {
+function renderSignIn(navigate = vi.fn(), info: typeof INFO & { clock_skew_s?: number | null } = INFO) {
   render(
     <I18nProvider initial="tr">
-      <SignIn info={INFO} navigate={navigate} />
+      <SignIn info={info} navigate={navigate} />
     </I18nProvider>,
   );
   return navigate;
 }
+
+describe("clock skew (one-time codes need the server's clock)", () => {
+  it("measures the server's clock against the browser's, half the round trip allowed for", async () => {
+    const t0 = Date.parse("2026-12-22T10:00:00.000Z");
+    expect(clockSkewSeconds("2026-12-22T09:49:30.000Z", t0, t0 + 1000)).toBe(-630);
+    expect(clockSkewSeconds("2026-12-22T10:00:01.000Z", t0, t0 + 1000)).toBe(1);
+    expect(clockSkewSeconds(undefined, t0, t0)).toBeNull();
+    expect(clockSkewSeconds("dün", t0, t0)).toBeNull();
+    const behind = new Date(Date.now() - 630_000).toISOString();
+    api({ "GET /auth/info": json({ scheme: "https", warnings: [], server_time: behind }) });
+    const mode = await detectAuthMode();
+    expect(mode.mode === "local" && Math.abs((mode.info.clock_skew_s ?? 0) + 630) <= 2).toBe(true);
+  });
+
+  it("shows a quiet note on the sign-in page and in the panel above 60 s only", async () => {
+    api({ "GET /auth/session": refused(401, "unauthorized") });
+    renderSignIn(vi.fn(), { ...INFO, clock_skew_s: -631 });
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Giriş" })).toBeTruthy());
+    expect(screen.getByRole("note").textContent).toContain("yaklaşık 11 dakika geride");
+    cleanup();
+    for (const skew of [null, 0, 60, -60]) {
+      const { container, unmount } = render(
+        <I18nProvider initial="en">
+          <ClockSkewNote skewS={skew} />
+        </I18nProvider>,
+      );
+      expect(container.textContent).toBe("");
+      unmount();
+    }
+    render(
+      <I18nProvider initial="en">
+        <ClockSkewNote skewS={61} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("note").textContent).toContain("about 1 minutes ahead");
+  });
+
+  it("reports the browser's time once from the link of `onvizitctl auth clock-offset --from-browser`", async () => {
+    const token = "t".repeat(24); // test-only
+    const calls = api({ "GET /auth/session": refused(401, "unauthorized"), "POST /auth/clock-probe": new Response(null, { status: 204 }) });
+    search = `saat=${token}`;
+    const before = Date.now();
+    renderSignIn();
+    await waitFor(() => expect(screen.getByText(/saati sunucuya bildirildi/)).toBeTruthy());
+    const posted = calls.filter((c) => c.key === "POST /auth/clock-probe");
+    expect(posted).toHaveLength(1);
+    const body = posted[0]!.body as { token: string; browser_time_ms: number };
+    expect(body.token).toBe(token);
+    expect(body.browser_time_ms).toBeGreaterThanOrEqual(before);
+    cleanup();
+    resetAdminApi();
+    api({ "GET /auth/session": refused(401, "unauthorized"), "POST /auth/clock-probe": refused(404, "probe_unknown") });
+    renderSignIn();
+    await waitFor(() => expect(screen.getByText(/Saat bildirilemedi/)).toBeTruthy());
+    cleanup();
+    const none = api({ "GET /auth/session": refused(401, "unauthorized") });
+    search = "saat=kısa";
+    renderSignIn();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Giriş" })).toBeTruthy());
+    expect(none.some((c) => c.key === "POST /auth/clock-probe")).toBe(false);
+  });
+});
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("SignIn", () => {
@@ -334,6 +396,10 @@ describe("SignIn", () => {
     await waitFor(() => expect(screen.getByRole("img", { name: "Doğrulama uygulaması için kare kod" })).toBeTruthy());
     expect(calls.find((c) => c.key === "POST /auth/login")!.body).toEqual({ username: "yonetici-b", password: "tek-kullanimlik-deneme-degeri" });
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+    const begins = calls.filter((c) => c.key === "POST /auth/first-login/begin");
+    expect(begins.map((c) => c.body)).toEqual([{}]); // once, and without asking for a new secret
+    fireEvent.click(screen.getByRole("button", { name: "Yeni kare kod oluştur" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "POST /auth/first-login/begin").map((c) => c.body)).toEqual([{}, { new: true }]));
     type("Yeni şifre", PASSWORD);
     type("Yeni şifre (tekrar)", `${PASSWORD}x`);
     type("6 haneli kod", "654321");
@@ -369,11 +435,11 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 

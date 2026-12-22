@@ -128,6 +128,16 @@ class Bootstrap:
     bundled_db: BundledDatabase | None = None
     #: The folder the booth gateway serves at /media/mascot (``gateway.booth.mounts``); None: not mounted.
     booth_mascot: Path | None = None
+    #: The panels' addresses as seen from outside (``access.public_booth_url`` / ``public_admin_url``):
+    #: a container platform may map the inner port to another address and port. Empty: not set.
+    public_booth_url: str = ""
+    public_admin_url: str = ""
+    #: Seconds added to this machine's clock for one-time codes only (``auth.totp_clock_offset_s``): a
+    #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
+    #: clock-offset``); 0 = none.
+    totp_clock_offset_s: int = 0
+    #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
+    log_levels: str = "onvizit=INFO"
 
     @property
     def commissioning(self) -> bool:
@@ -190,6 +200,56 @@ def _url(value: str, name: str, *, path_allowed: bool) -> str:
         hint = "http(s)://host:port/path" if path_allowed else "http(s)://host:port with no path"
         raise ConfigError(f"{name}: expected {hint} and no user name or password in it")
     return value.rstrip("/") if not path_allowed else value
+
+
+#: The largest clock offset for one-time codes, either way (an hour).
+MAX_CLOCK_OFFSET_S = 3600
+
+
+def clock_offset(value: Any, name: str = "auth.totp_clock_offset_s") -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or abs(value) > MAX_CLOCK_OFFSET_S:
+        raise ConfigError(
+            f"{name}: a whole number of seconds between -{MAX_CLOCK_OFFSET_S} and {MAX_CLOCK_OFFSET_S}"
+        )
+    return value
+
+
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+_LOGGER = re.compile(r"^onvizit(\.[a-z0-9_]+)*$")
+
+
+def log_levels(text: str, name: str = "logging.levels") -> dict[str, str]:
+    """``logger=LEVEL`` pairs for the api's loggers (``onvizit`` and below), checked."""
+    found: dict[str, str] = {}
+    for part in (p.strip() for p in text.split(",")):
+        if not part:
+            continue
+        logger, _, level = part.partition("=")
+        logger, level = logger.strip(), level.strip().upper()
+        if not _LOGGER.match(logger) or level not in LOG_LEVELS:
+            raise ConfigError(
+                f"{name}: expected onvizit[.name]=DEBUG|INFO|WARNING|ERROR|CRITICAL, comma separated"
+            )
+        found[logger] = level
+    return found
+
+
+def format_log_levels(levels: dict[str, str]) -> str:
+    return ",".join(f"{k}={v}" for k, v in sorted(levels.items()))
+
+
+def public_url(value: str, name: str) -> str:
+    """A panel's outside address: ``http(s)://host[:port]`` with no path, user or query; ``""`` stays."""
+    url = _url(value.strip(), name, path_allowed=False)
+    if url:
+        parts = urlsplit(url)
+        try:
+            port = parts.port
+        except ValueError:
+            port = -1
+        if parts.query or parts.fragment or port == -1 or (port is not None and not 1 <= port <= 65535):
+            raise ConfigError(f"{name}: expected http(s)://host:port with no path, query or bad port")
+    return url
 
 
 def _dsn(value: str) -> str:
@@ -316,6 +376,16 @@ def load(path: Path | str) -> Bootstrap:
         dsn=dsn,
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
+        totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
+        log_levels=format_log_levels(
+            {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
+        ),
+        public_booth_url=public_url(
+            _text(access, "public_booth_url", "access.public_booth_url", ""), "access.public_booth_url"
+        ),
+        public_admin_url=public_url(
+            _text(access, "public_admin_url", "access.public_admin_url", ""), "access.public_admin_url"
+        ),
         booth_port=booth_port,
         admin_port=admin_port,
         api=api,
@@ -403,6 +473,10 @@ def _need(secrets: Mapping[str, str], name: str) -> str:
     return value
 
 
+#: Where `onvizitctl auth clock-offset --from-browser` and the api meet (in the run folder).
+CLOCK_PROBE_FILE = "clock-probe.json"
+
+
 def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict[str, str]:
     """The ``ONVIZIT_*`` variables of one process. Environment variables win over the bootstrap file in
     every service, so what is rendered here is what the process runs with."""
@@ -437,6 +511,11 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
             "ONVIZIT_ACCESS_LINKS_FILE": str(cfg.run_dir.parent / "access-links.hosts.json"),
+            # One-time codes on a server whose clock is behind (root's `onvizitctl auth clock-offset`).
+            "ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S": str(cfg.totp_clock_offset_s),
+            # The application's own log lines (why a sign-in step failed, ...) in var/log/api.log.
+            "ONVIZIT_LOG_LEVELS": cfg.log_levels,
+            "ONVIZIT_ADMIN_CLOCK_PROBE_FILE": str(cfg.run_dir / CLOCK_PROBE_FILE),
             # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
             "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",
             "ONVIZIT_INFERENCE_URL": cfg.inference.url,

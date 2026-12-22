@@ -52,6 +52,7 @@ from onvizit_api import (
     audit,
     closing_question,
     consent,
+    department_routes,
     eventstore,
     followups,
     forms_admin,
@@ -327,22 +328,21 @@ class PrevisitFlow:
         return session_id, projection.resume_until, state, False
 
     async def _resolve(self, db: AsyncSession, department: Mapping[str, Any]) -> str | None:
-        """The pack of the appointment's department: the panel's route of its service code, else the
-        registry's reading of its code or name (the general pack for an unknown one)."""
-        resolve = getattr(self.s.registry, "resolve", None)
-        if resolve is None:
+        """The pack of the appointment's department (:mod:`onvizit_api.department_routes`): the panel's
+        route of its service code, an admin alias, or the pack whose code or name it is in another
+        spelling; else the general pack, and the code is counted as unmapped for the panel and health."""
+        if getattr(self.s.registry, "resolve", None) is None:
             return None
-        known = {d["code"] for d in _departments(self.s.registry)}
-        code = department.get("code")
-        routed = await forms_admin.route_of(db, code) if isinstance(code, str) and code else None
-        if routed is not None and (routed in known or not known):
-            return routed
-        for wanted in (department.get("code"), department.get("name")):
-            if isinstance(wanted, str) and wanted:
-                found = resolve(wanted)
-                if found is not None and (found in known or not known):
-                    return str(found)
-        return None
+        packs = {str(d["code"]): str(d["name_tr"]) for d in _departments(self.s.registry)}
+        code, name = department.get("code"), department.get("name")
+        found = await department_routes.resolve(
+            db, code if isinstance(code, str) else None, name if isinstance(name, str) else None, packs
+        )
+        if not found.matched and found.pack is not None and (code or name):
+            await department_routes.record_miss(
+                db, code if isinstance(code, str) else None, name if isinstance(name, str) else None
+            )
+        return found.pack
 
     async def _holder(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, kiosk: str
