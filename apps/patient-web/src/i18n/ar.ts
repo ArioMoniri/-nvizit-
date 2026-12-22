@@ -170,8 +170,8 @@ export const ar: Dict = {
     empty: "ستظهر هنا المعلومات التي تخبرنا بها.",
     announce: (labels: string) => `اكتمل: ${labels}`,
   },
-  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
-   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
+   * (They were drafts awaiting a native review.) */
   collectedLive: {
     notNeeded: "لم تعد هناك حاجة",
     coveredBy: (label: string) => `إجابتك عن «${label}» تغطي هذا`,
@@ -216,17 +216,17 @@ export const ar: Dict = {
     label: "تكبير النص",
     smaller: "تصغير النص",
     group: "حجم النص",
-    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    // The signed Turkish lines of owner decision 129 (text and pictures together). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     both: { group: "حجم النص والصور", smaller: "تصغير النص والصور", larger: "تكبير النص والصور", names: ["عادي", "كبير", "الأكبر"] },
   },
-  // DRAFT — needs native review (RB-31).
+  // RB-31. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   speechRate: {
     group: "سرعة الكلام",
     slower: "تكلّم أبطأ",
     faster: "تكلّم أسرع",
     names: ["بطيء", "هادئ", "موصى به", "سريع", "سريع جدًا"],
   },
-  // DRAFT — needs native review.
+  // Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   intro: {
     label: "كيف تسير المقابلة المسبقة؟",
     greeting: { morning: "صباح الخير", day: "مساء الخير", evening: "مساء الخير", night: "أهلًا بك" },
@@ -288,7 +288,7 @@ export const ar: Dict = {
       research: "البحث العلمي",
     },
   },
-  // DRAFT — needs native and clinician review (RB-47, owner decision 75).
+  // RB-47, owner decision 75. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   child: {
     choiceTitle: "من سيجيب عن الأسئلة؟",
     choiceLead: "يمكنكم تغيير ذلك في أي وقت.",
@@ -648,7 +648,7 @@ export const ar: Dict = {
     colour: { white: "أبيض", yellow: "أصفر", pink: "وردي", red: "أحمر", blue: "أزرق", other: "لون آخر" },
     duration: { under_month: "أقل من شهر", months: "بضعة أشهر", years: "من سنة إلى 5 سنوات", many_years: "أكثر من 5 سنوات" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
+  /** The stage view (the Turkish source in tr.ts is signed, owner decision 80). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending. */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -687,7 +687,7 @@ export const ar: Dict = {
     noted: "تم التدوين",
     corrected: "تم التصحيح",
     heard: "ما قلته",
-    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    // RB-67 "what we heard" (Turkish signed, decision 127). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     heardCheck: "هذا ما فهمناه. إن كان صحيحًا فأرسلوه، وإلا فصحّحوه.",
     heardSend: "أرسلوه كما هو",
     heardAgain: "قولوه مرة أخرى",

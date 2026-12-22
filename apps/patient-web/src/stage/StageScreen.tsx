@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { ScreenProps } from "@/booth/types";
-import type { Presentation } from "@/lib/presentation";
+import { hostLines, type Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
 import { configureSizes, stepTextLevel, useTextLevel } from "@/lib/textSize";
 import { RATE_STEPS, configureSpeechRate, getRateStops, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
@@ -112,27 +112,29 @@ export default function StageScreen({
   const rate = useSpeechRate();
 
   // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
+  // The host's and the colleague's lines in the patient's language (owner decision 144).
+  const lines = useMemo(() => hostLines(presentation, lang), [presentation, lang]);
   const spokenTexts = useMemo(
     () => [
-      ...presentation.host.intro_lines,
-      presentation.colleague.handover_line,
-      presentation.colleague.return_line,
+      ...lines.intro_lines,
+      lines.handover_line,
+      lines.return_line,
       ...chat.msgs.flatMap((m) => (m.from === "assistant" ? [m.text] : [])),
     ],
-    [presentation, chat.msgs],
+    [lines, chat.msgs],
   );
   const lineVideos = useLineVideos(spokenTexts);
   const { videoFor } = lineVideos;
   const settings = useMemo<TurnSettings>(
     () => ({
       colleagueMode: presentation.colleague.mode,
-      handoverLine: presentation.colleague.handover_line,
-      returnLine: presentation.colleague.return_line,
+      handoverLine: lines.handover_line,
+      returnLine: lines.return_line,
       bargeIn: presentation.voice.barge_in,
-      handoverVideo: videoFor(presentation.colleague.handover_line.trim()),
-      returnVideo: videoFor(presentation.colleague.return_line.trim()),
+      handoverVideo: videoFor(lines.handover_line.trim()),
+      returnVideo: videoFor(lines.return_line.trim()),
     }),
-    [presentation, videoFor],
+    [presentation, lines, videoFor],
   );
   const [turn, send] = useReducer(turnReducer, initialTurn);
   const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
@@ -165,7 +167,7 @@ export default function StageScreen({
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
   // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
-  const introLines = presentation.host.intro_lines;
+  const introLines = lines.intro_lines;
   const [introDone, setIntroDone] = useState(() => introLines.length === 0 || stageIntroSeen(sessionId));
   const inIntro = !introDone && introLines.length > 0;
 

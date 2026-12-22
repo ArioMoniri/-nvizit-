@@ -68,6 +68,27 @@ describe("dictionaries", () => {
     expect(strings.filter((s) => /[ğşıİĞŞ]/.test(s))).toEqual([]);
   });
 
+  it.each(["en", "ar", "ru"] as const)("%s translates every patient string (none left as the Turkish one)", (lang) => {
+    // Names and units that read the same in every language; every other string must be the language's own.
+    const same = new Set(["platform", "chat.assistant", "stage.host", "stage.brand", "meds.units.mcg", "meds.units.tablet", "medClarify.shape.oval", "textSize.both.names[0]"]);
+    const flat = (v: unknown, path = "", out: Record<string, string> = {}): Record<string, string> => {
+      if (typeof v === "string") out[path] = v;
+      else if (typeof v === "function") {
+        try {
+          out[path] = String((v as (...a: unknown[]) => string)(3, 7, "X"));
+        } catch {
+          // a template that needs a list argument: its fixed words are checked by the shape test
+        }
+      } else if (Array.isArray(v)) v.forEach((x, i) => flat(x, `${path}[${i}]`, out));
+      else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => flat(x, path ? `${path}.${k}` : k, out));
+      return out;
+    };
+    const turkish = flat(patientTr);
+    const own = flat(patientOnly(DICTS[lang]));
+    const left = Object.keys(turkish).filter((k) => !same.has(k) && own[k] === turkish[k] && /\p{L}{3,}/u.test(turkish[k]!));
+    expect(left).toEqual([]);
+  });
+
   it("legal texts keep one sentence per Turkish sentence", () => {
     for (const lang of LANGS) {
       expect(DICTS[lang].consent.text).toHaveLength(tr.consent.text.length);

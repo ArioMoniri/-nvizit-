@@ -101,6 +101,46 @@ _INTRO_LINES = (
     "şaşırmayın. Hazırsanız başlayalım mı?",
 )
 
+#: The host's and the colleague's signed default lines in en, ar and ru (owner decision 144: AI translations,
+#: to be reviewed by a native speaker). Keyed by the signed Turkish line: a line an administrator rewrote has
+#: no translation, so an en/ar/ru session skips it (an intro line) or says the signed default's translation
+#: (the colleague's two lines, which the turn needs), never the Turkish.
+HOST_LINE_TRANSLATIONS: dict[str, dict[str, str]] = {
+    _INTRO_LINES[0]: {
+        "en": "Hello, welcome! I'm Viva.",
+        "ar": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
+        "ru": "Здравствуйте, добро пожаловать! Я Вива.",
+    },
+    _INTRO_LINES[1]: {
+        "en": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes,"
+        " so your doctor does not have to ask everything again from the start.",
+        "ar": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا."
+        " تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
+        "ru": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем."
+        " Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
+    },
+    _INTRO_LINES[2]: {
+        "en": "And this is my teammate {colleague_name}. If a question comes to her mind along the way,"
+        " she will step in, so don't be surprised. Shall we begin if you are ready?",
+        "ar": "وهذه زميلتي في الفريق {colleague_name}."
+        " إذا خطر لها سؤال في أثناء ذلك فستتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+        "ru": "А это моя коллега {colleague_name}."
+        " Если у неё по ходу возникнет вопрос, она вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+    },
+    "Meslektaşımın size bir sorusu var.": {
+        "en": "My colleague has a question for you.",
+        "ar": "لدى زميلتي سؤال لكم.",
+        "ru": "У моей коллеги есть к Вам вопрос.",
+    },
+    "Teşekkürler, not aldım. Devam edelim.": {
+        "en": "Thank you, I have noted that. Let's continue.",
+        "ar": "شكرًا، دوّنت ذلك. لنتابع.",
+        "ru": "Спасибо, я записала. Продолжим.",
+    },
+}
+_HANDOVER_TR = "Meslektaşımın size bir sorusu var."
+_RETURN_TR = "Teşekkürler, not aldım. Devam edelim."
+
 #: Patterns of the speech endpoints' shape settings (the speech service checks the same ones).
 _FIELD = "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
 _HEADER = "^[A-Za-z0-9-]{1,64}$"
@@ -1179,7 +1219,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Meslektaşımın size bir sorusu var.",
+            "default": _HANDOVER_TR,
         },
     ),
     _spec(
@@ -1194,7 +1234,7 @@ _SPECS = (
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^{}<>\\r\\n]*$",
-            "default": "Teşekkürler, not aldım. Devam edelim.",
+            "default": _RETURN_TR,
         },
     ),
     _spec(
@@ -1684,8 +1724,27 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
             k.split(".", 1)[1]: _copy(values[k]) for k in sorted(BOOTH_KEYS) if k.startswith(prefix + ".")
         }
 
+    def own(line: str, fallback: str, lang: str) -> str:
+        found = HOST_LINE_TRANSLATIONS.get(line.strip()) or HOST_LINE_TRANSLATIONS[fallback]
+        return found[lang].replace(COLLEAGUE_PLACEHOLDER, name)
+
+    # The same lines in each other booth language: the patient hears the host in their own language.
+    languages = {
+        lang: {
+            "intro_lines": [
+                HOST_LINE_TRANSLATIONS[line.strip()][lang].replace(COLLEAGUE_PLACEHOLDER, name)
+                for line in values["host.intro_lines"]
+                if line.strip() in HOST_LINE_TRANSLATIONS
+                and (with_colleague or COLLEAGUE_PLACEHOLDER not in line)
+            ],
+            "handover_line": own(values["colleague.handover_line"], _HANDOVER_TR, lang),
+            "return_line": own(values["colleague.return_line"], _RETURN_TR, lang),
+        }
+        for lang in ("en", "ar", "ru")
+    }
     return {
         "host": {"intro_lines": intro},
+        "languages": languages,
         "colleague": group("colleague")
         | {
             "handover_line": values["colleague.handover_line"].replace(COLLEAGUE_PLACEHOLDER, name),

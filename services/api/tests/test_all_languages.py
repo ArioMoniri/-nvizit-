@@ -303,3 +303,25 @@ def test_the_speech_probe_keeps_the_voice_of_each_language_in_its_closed_shape()
     }
     assert out["notes"] == ["ar: no voice in tts.voices; spoken with tts.voice"]
     assert "languages" not in admin_runtime.remote_result("stt", (200, body), 0.0)
+
+
+def test_the_host_speaks_the_patients_language_and_never_a_rewritten_turkish_line() -> None:
+    from onvizit_api import settings_registry as reg
+
+    values = reg.defaults()
+    shown = reg.presentation(values)
+    assert shown["host"]["intro_lines"][0] == "Merhaba, hoş geldiniz! Ben Viva."
+    for lang, first in (
+        ("en", "Hello, welcome! I'm Viva."),
+        ("ar", "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا."),
+        ("ru", "Здравствуйте, добро пожаловать! Я Вива."),
+    ):
+        own = shown["languages"][lang]
+        assert own["intro_lines"][0] == first and len(own["intro_lines"]) == len(shown["host"]["intro_lines"])
+        assert all(values["colleague.name"] in line for line in own["intro_lines"][2:])
+        assert own["handover_line"] and own["return_line"]
+    rewritten = reg.presentation(
+        {**values, "host.intro_lines": ["Hoş geldiniz.", values["host.intro_lines"][0]]}
+    )
+    # A line with no signed translation is left out, never said in Turkish.
+    assert rewritten["languages"]["en"]["intro_lines"] == ["Hello, welcome! I'm Viva."]
