@@ -199,6 +199,7 @@ def create_app(
     signer: Signer | None = None,
     storage: ObjectStorage | None = None,
     http_client: httpx.AsyncClient | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
     telemetry: bool = True,
     stt_connect: Callable[[str, dict[str, str]], Any] | None = None,
     provider_keys: ProviderKeyStore | None = None,
@@ -228,9 +229,12 @@ def create_app(
     # admin pinned (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
     onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts.split(","))
     pins: dict[str, str] = {}
+    # ``http_transport`` (tests) stands in for the network under the same telemetry as in production.
     http = http_client or httpx.AsyncClient(
         transport=TelemetryTransport(
-            onnet.pinned_transport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+            http_transport or onnet.pinned_transport(lambda: pins),
+            endpoint_telemetry,
+            outbound_names(settings),
         )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)

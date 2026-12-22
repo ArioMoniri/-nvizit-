@@ -1465,6 +1465,41 @@ describe("connections (RB-38)", () => {
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
   });
 
+  it("site N1: every row has a \"Test et\" that runs the endpoint's safe probe; an auditor has none", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    const doc = {
+      inference_reachable: true,
+      endpoints: [
+        { ...row, service: "api", endpoint: "appointments" },
+        { ...row, service: "api", endpoint: "inference" },
+        { ...row, service: "api", endpoint: "tsa" },
+      ],
+    };
+    const calls = renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json(doc),
+      "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: "2026-12-22T09:00:00Z", via: "health" }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const appt = within(table).getByRole("row", { name: /Randevu hizmeti/ });
+    const test = within(appt).getByRole("button", { name: "Test et: Randevu hizmeti" });
+    expect(test.getAttribute("title")).toMatch(/GET \/health \(T\.C\. numarası gönderilmez\)/);
+    fireEvent.click(test);
+    expect((await within(appt).findByRole("status")).textContent).toMatch(/Çalışıyor · 70 ms/);
+    expect(calls.filter((c) => c.key === "POST /probe/appointments")).toHaveLength(1);
+    expect(within(table).getByRole("button", { name: "Test et: Konuşma ve model hizmeti" })).toBeTruthy();
+    expect(within(within(table).getByRole("row", { name: /Zaman damgası/ })).queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N1: an auditor reads the connections but has no \"Test et\"", async () => {
+    renderInShell(<ConnectionsScreen />, { roles: ["auditor"] }, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [{ service: "api", endpoint: "appointments", state: "unknown", last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] }] }),
+    });
+    await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(screen.queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
     const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {

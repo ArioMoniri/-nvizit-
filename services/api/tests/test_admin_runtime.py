@@ -145,6 +145,82 @@ async def test_appointment_probe_follows_the_panel_settings_and_key(pod):
     assert (r["ok"], r["code"]) == (True, None)
 
 
+async def test_test_et_asks_the_appointment_service_for_its_health_without_a_number_and_is_audited(
+    db_url, tmp_path, issuer, inference, raw_dsn
+):
+    """Site N1: "Test et" asks the appointment service's GET /health (no T.C. number, no body); the
+    lookups the booth makes in this process are on the api's "appointments" row of "Bağlantılar"; every
+    probe writes an ``endpoint.probed`` audit row."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api.app import create_app
+    from tests.conftest import make_settings
+    from tests.engine_double import ProtocolEngineDouble, RegistryDouble
+    from tests.stubs import network
+    from tests.test_local_auth import Clock
+
+    seen: list[httpx.Request] = []
+    net = network(issuer, inference)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8090:
+            seen.append(request)
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            return httpx.Response(404)  # no appointment for the number
+        return await net._transport.handle_async_request(request)
+
+    app = create_app(
+        make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id=""),
+        engine=ProtocolEngineDouble(),
+        registry=RegistryDouble(),
+        http_transport=httpx.MockTransport(handler),
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    clock = Clock()
+    app.state.services.local_auth.clock = clock
+    app.state.services.local_auth.throttle.clock = clock
+    pod = (app, clock)
+    try:
+        c, h = await _operator(pod)
+        async with aclosing(c):
+            version = (await c.get("/admin/v1/settings")).json()["version"]
+            await _put(c, h, "appointments.adapter", "http", version)
+            await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+            r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+            assert (r["ok"], r["code"], r["via"]) == (True, None, "health")
+            assert [(q.method, q.url.path, q.content) for q in seen] == [("GET", "/health", b"")]
+            # A booth lookup in this process: on the appointments row with the probe.
+            with pytest.raises(SafeError):  # no appointment: the route's closed "no result"
+                await app.state.services.lookup.lookup("kiosk-1", "10000000146")
+            rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert appt["calls_1h"] == 2 and {c["route"] for c in appt["recent"]} == {"GET /health", "POST /lookup"}
+    assert "10000000146" not in json.dumps(appt)
+    audited = await _rows(
+        raw_dsn, "SELECT target_id, details::text AS d FROM audit_log WHERE action = 'endpoint.probed'"
+    )
+    assert [a["target_id"] for a in audited] == ["appointments"]
+    assert json.loads(audited[0]["d"])["via"] == "health" and json.loads(audited[0]["d"])["ok"] is True
+
+
+async def test_a_service_without_a_health_route_is_asked_the_lookup_without_a_number(pod):
+    """The test network answers 404 to /health: the lookup request without a number decides."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        await _put(c, h, "appointments.adapter", "http", version)
+        await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+        r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+        assert (r["ok"], r["via"]) == (True, "lookup")
+        ready = (await c.post("/admin/v1/probe/inference", headers=h)).json()
+    assert ready["target"] == "inference" and ready["code"] in (None, "http_4xx")
+
+
 async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     app, _ = pod
     app.state.services.telemetry.record("appointments", "POST /lookup", 503, 12)

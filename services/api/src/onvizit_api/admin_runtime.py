@@ -12,6 +12,7 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from onvizit_obs import SafeError
@@ -38,7 +39,7 @@ INFERENCE_ENDPOINTS = (
     "lambda",
     "openbao",
 )
-LOCAL_TARGETS = ("appointments", "database", "deid")
+LOCAL_TARGETS = ("appointments", "database", "deid", "inference")
 REMOTE_TARGETS = ("model", "stt", "tts", "tts_secondary", "elevenlabs", "higgsfield", "mascot_generator")
 #: The largest ``detail`` of a speech probe passed on (field names, kinds and paths only).
 MAX_DETAIL_BYTES = 8192
@@ -114,10 +115,18 @@ async def probe_database(engine: AsyncEngine) -> dict[str, Any]:
     return _result("database", True, started, None)
 
 
+def health_url(url: str) -> str:
+    """``GET /health`` at the origin of a service's address (scheme, host and port; no path or query)."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}/health"
+
+
 async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], key: str) -> dict[str, Any]:
-    """The lookup request without a number (the body template with ``{tc}`` empty, the method and key
-    header of the settings): an answer that is not a refusal of the key or a server fault means the
-    service is reached and accepts the key (a real lookup needs a number, so a 400 or 422 is expected)."""
+    """``GET /health`` of the appointment service (no T.C. number, no body; the key header of the
+    settings). A service without that route (404 or 405) is asked the lookup request without a number
+    instead (the body template with ``{tc}`` empty): an answer that is not a refusal of the key or a server
+    fault means the service is reached and accepts the key (a real lookup needs a number, so a 400 or 422
+    is expected). ``via`` says which was asked."""
     from onvizit_api.appointments import Wire, render_request
 
     started = time.monotonic()
@@ -129,6 +138,19 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
     except ValueError:
         return _result("appointments", False, started, "bad_response")
     try:
+        health = await client.get(
+            health_url(url),
+            headers=wire.headers(key),
+            timeout=values["appointments.timeout_ms"] / 1000,
+            extensions={"onvizit_endpoint": "appointments"},
+        )
+    except httpx.TimeoutException:
+        return _result("appointments", False, started, "timeout") | {"via": "health"}
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return _result("appointments", False, started, "unreachable") | {"via": "health"}
+    if health.status_code not in (404, 405):
+        return _closed("appointments", health.status_code, started) | {"via": "health"}
+    try:
         resp = await client.request(
             wire.method,
             url,
@@ -138,18 +160,38 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
             extensions={"onvizit_endpoint": "appointments"},
         )
     except httpx.TimeoutException:
-        return _result("appointments", False, started, "timeout")
+        return _result("appointments", False, started, "timeout") | {"via": "lookup"}
     except (httpx.HTTPError, httpx.InvalidURL):
-        return _result("appointments", False, started, "unreachable")
-    if resp.status_code in (401, 403):
-        return _result("appointments", False, started, "unauthorized")
+        return _result("appointments", False, started, "unreachable") | {"via": "lookup"}
     if resp.status_code in (405, 415):  # the method or the media type is not the service's
-        return _result("appointments", False, started, "http_4xx")
-    if resp.status_code == 429:
-        return _result("appointments", False, started, "quota")
-    if resp.status_code >= 500:
-        return _result("appointments", False, started, "http_5xx")
-    return _result("appointments", True, started, None)
+        return _result("appointments", False, started, "http_4xx") | {"via": "lookup"}
+    return _closed("appointments", resp.status_code, started, reached_4xx=True) | {"via": "lookup"}
+
+
+def _closed(target: str, status: int, started: float, *, reached_4xx: bool = False) -> dict[str, Any]:
+    """An HTTP status as the closed result: 401/403 a refused key, 429 the quota, 5xx a server fault;
+    any other 4xx is reached only for a request that cannot succeed by design (``reached_4xx``)."""
+    if status in (401, 403):
+        return _result(target, False, started, "unauthorized")
+    if status == 429:
+        return _result(target, False, started, "quota")
+    if status >= 500:
+        return _result(target, False, started, "http_5xx")
+    if status >= 400 and not reached_4xx:
+        return _result(target, False, started, "http_4xx")
+    return _result(target, True, started, None)
+
+
+async def probe_inference(client: httpx.AsyncClient, base_url: str) -> dict[str, Any]:
+    """The speech and model service's readiness (``GET /readyz``): no lane is called."""
+    started = time.monotonic()
+    try:
+        resp = await client.get(f"{base_url.rstrip('/')}/readyz", timeout=5.0)
+    except httpx.TimeoutException:
+        return _result("inference", False, started, "timeout")
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return _result("inference", False, started, "unreachable")
+    return _closed("inference", resp.status_code, started)
 
 
 def remote_result(target: str, answer: tuple[int, Any] | None, started: float) -> dict[str, Any]:
