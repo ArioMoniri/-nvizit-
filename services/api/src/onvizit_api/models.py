@@ -53,6 +53,8 @@ class SessionProjection(Base):
     mode: Mapped[str | None] = mapped_column(String(16))
     triage_level: Mapped[str | None] = mapped_column(String(16))
     red: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    #: Migration 0027: ``red`` or ``non_red``, the two values of the owner's clinical severity.
+    clinical_severity: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'non_red'"))
     answered: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     estimated_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     progress_fraction: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -428,6 +430,8 @@ class PrevisitRecord(Base):
     patient_story_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     red: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     red_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Migration 0027: ``red`` or ``non_red``; a trigger makes it ``red`` with ``red`` and latches it.
+    clinical_severity: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'non_red'"))
     research_refs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     #: An acceptance test patient's row (migration 0017): never real data, statistics or research.
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))

@@ -81,7 +81,7 @@ from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_temp
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
-from onvizit_api.projections import SYSTEM_STOPS
+from onvizit_api.projections import SYSTEM_STOPS, unknown_red_flag_is_red
 
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService, Loaded
@@ -414,7 +414,7 @@ class PrevisitFlow:
     async def latch_red(self, db: AsyncSession, loaded: Loaded) -> None:
         """Latch the row's red value when a signed RED rule holds, in the caller's transaction (the one
         that stores the answer). Nothing else happens: no alert, no screen, no stop."""
-        marks = to_plain(get(loaded.state, "red_marks")) or []
+        marks = await red_marks_of(db, loaded.state)
         previsit_id = previsit_id_of(loaded)
         if not marks or previsit_id is None or loaded.closed:
             return
@@ -496,7 +496,7 @@ class PrevisitFlow:
         approved_at = None
         if decision and decision.get("decision") == "approved" and decision.get("story_sha256") == story_sha:
             approved_at = next(e.at for e in reversed(loaded.events) if e.type == "story_decided")
-        red = _red_sources(m.pack, to_plain(get(state, "red_marks")) or [], m.row)
+        red = _red_sources(m.pack, await red_marks_of(db, state), m.row)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),
@@ -1094,6 +1094,16 @@ def _masked(answers: Mapping[str, Any], identifiers: list[str]) -> dict[str, Any
     return out
 
 
+async def red_marks_of(db: AsyncSession, state: Any) -> list[dict[str, Any]]:
+    """The marks that make the row red: every signed RED rule that held (``red_marks``) and, where the
+    site counts a red flag left unknown as red (``triage.unknown_red_flag = red``), every signed
+    "Yanıtlanmadı" rule that held (``unknown_marks``, recorded as ``unknown_red_flag`` sources)."""
+    marks = [dict(m) for m in to_plain(get(state, "red_marks")) or []]
+    if await unknown_red_flag_is_red(db):
+        marks += [{**m, "kind": UNKNOWN_KIND} for m in to_plain(get(state, "unknown_marks")) or []]
+    return sorted(marks, key=lambda m: int(m.get("seq") or 0))
+
+
 def respondent_of(state: Any) -> str:
     """``_onvizit.respondent.kind``: who answered. A child's visit names the answerer chosen at its start
     (``parent`` or ``child``; RB-47); a relative typing for an adult is ``relative``; else ``patient``. Site
@@ -1102,6 +1112,10 @@ def respondent_of(state: Any) -> str:
     if answerer in ("parent", "child"):
         return str(answerer)
     return "relative" if get(state, "informant") == "proxy" else "patient"
+
+
+#: ``_onvizit.red.sources[].kind`` of a red flag left unknown counted as red (``triage.unknown_red_flag``).
+UNKNOWN_KIND = "unknown_red_flag"
 
 
 def _red_sources(
@@ -1119,7 +1133,11 @@ def _red_sources(
         at = _when(mark.get("at"))
         if at is None or not mark.get("rule_id"):
             continue
-        source: dict[str, Any] = {"kind": "rule", "rule_id": str(mark["rule_id"]), "at": at.isoformat()}
+        source: dict[str, Any] = {
+            "kind": str(mark.get("kind") or "rule"),
+            "rule_id": str(mark["rule_id"]),
+            "at": at.isoformat(),
+        }
         labels = [pack.items[i].label_tr for i in mark.get("items") or [] if i in pack.items]
         if labels:
             source["label_tr"] = ", ".join(labels)

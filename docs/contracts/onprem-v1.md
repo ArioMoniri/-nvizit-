@@ -63,6 +63,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
+| `0027_clinical_severity` | `previsit_record.clinical_severity` and `session_projection.clinical_severity` (`red` / `non_red`, default `non_red`, latched with `red`; existing red rows take `red`) | owner, site retest 2026-12-22 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
@@ -167,6 +168,8 @@ CREATE TABLE previsit_record (
   patient_story_approved_at timestamptz,
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
+  clinical_severity         text        NOT NULL DEFAULT 'non_red'
+                            CHECK (clinical_severity IN ('red', 'non_red')),
   research_refs             jsonb,
   is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
@@ -208,6 +211,7 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
+| `clinical_severity` | booth (a trigger keeps it with `red`) | The visit's clinical severity, two values only (owner, site retest 2026-12-22): `red` when `red` is true, `non_red` otherwise; green and yellow are no levels. Latched like `red`. A red flag left unknown is `non_red` unless the runtime setting `triage.unknown_red_flag` is `red` (then it makes the row red, with an `unknown_red_flag` source). Migration `0027`. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
@@ -307,7 +311,8 @@ Read today's rows for one department:
 <!-- sql: reader -->
 ```sql
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
-       content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
+       content_json, html, previous_context, red, red_at, clinical_severity, revision, written_on, written_at,
+       research_refs
 FROM previsit_record
 WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
@@ -1307,6 +1312,7 @@ and the database connection are needed before the table can be read.
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `triage.unknown_red_flag` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
@@ -1559,6 +1565,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.voice.quality": "studio",
   "media.video.quality": "original",
   "followup.blocked_items": [],
+  "triage.unknown_red_flag": "non_red",
   "child.mode_enabled": false,
   "child.min_age": 6,
   "child.playful_max_age": 12,
@@ -1806,7 +1813,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, or `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
+| `clinicalSeverity` | `red` or `non_red`, as the column `clinical_severity`: `red` exactly when `red.value` is true. A content where they differ is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
@@ -2338,6 +2346,7 @@ rows still reach the doctor's side only through the owner's own SQL.
       "department_code": "dahiliye",
       "status": "filled",
       "red": true,
+      "clinicalSeverity": "red",
       "revision": 3,
       "updated_at": "2026-12-21T06:58:31Z",
       "story_approved": true,

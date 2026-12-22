@@ -81,7 +81,7 @@ async def test_staff_alert_is_written_in_the_request_that_decides_red(
         [event] = safety["red_events_today"]
         assert event["session_id"] == sid and event["rule_id"] == "r_blood_vomit_stool"
         reds = (await client.get("/internal/ops/red", headers=INTERNAL)).json()["data"]
-        assert reds == [{"department": "gastroenteroloji", "sessions": 1}]
+        assert reds == [{"department": "gastroenteroloji", "sessions": 1, "clinicalSeverity": "red"}]
         projection = await _rows(raw_dsn, "SELECT red, screen FROM session_projection")
         assert projection[0]["red"] is True and projection[0]["screen"] == "red_core"
 

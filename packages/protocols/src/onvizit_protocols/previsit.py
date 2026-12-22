@@ -361,6 +361,8 @@ def content(
             "at": min((str(s["at"]) for s in sources), default=None),
             "sources": sources,
         },
+        # Owner (site retest 2026-12-22): severity is red or non-red only, as the column of the same name.
+        "clinicalSeverity": "red" if sources else "non_red",
         "icd_suggestions": dict(icd_suggestions) if icd_suggestions is not None else dict(_NO_ICD),
         **build.content[EXTRAS_KEY],
         "followups": [dict(f) for f in followups],
@@ -470,7 +472,11 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
             isinstance(s, Mapping)
             and _time_ok(s.get("at"))
             and (
-                (s.get("kind") == "rule" and isinstance(s.get("rule_id"), str) and s["rule_id"])
+                (
+                    s.get("kind") in ("rule", "unknown_red_flag")
+                    and isinstance(s.get("rule_id"), str)
+                    and s["rule_id"]
+                )
                 or (
                     s.get("kind") == "model_unconfirmed"
                     and isinstance(s.get("item_id"), str)
@@ -485,6 +491,18 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
     if red_column is not None and red_column != red["value"]:
         out.append(Problem("red_mismatch", f"{path}.value"))
     return out
+
+
+def _severity_problems(extras: Mapping[str, Any]) -> list[Problem]:
+    """``clinicalSeverity``, when present (rows written since migration 0027), is ``red`` exactly when the
+    row is red: two values, never a level."""
+    if "clinicalSeverity" not in extras:
+        return []
+    red = extras.get("red")
+    want = "red" if isinstance(red, Mapping) and red.get("value") is True else "non_red"
+    if extras["clinicalSeverity"] != want:
+        return [Problem("clinical_severity_mismatch", f"{EXTRAS_KEY}.clinicalSeverity")]
+    return []
 
 
 _ICD_STATUSES = ("ok", "unavailable", "disabled")
@@ -590,6 +608,7 @@ def problems(
     extras = body[EXTRAS_KEY]
     out += [Problem("missing_key", f"{EXTRAS_KEY}.{key}") for key in _REQUIRED if key not in extras]
     out += _red_problems(extras.get("red"), red_column)
+    out += _severity_problems(extras)
     if "icd_suggestions" in extras:
         out += icd_problems(extras["icd_suggestions"])
     used = extras.get("pack")

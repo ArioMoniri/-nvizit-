@@ -50,19 +50,24 @@ def progress_of(state: Any) -> tuple[int, int, float]:
     return answered, total, max(0.0, min(1.0, float(fraction)))
 
 
-def staff_triage_of(state: Any) -> dict[str, Any]:
-    """The level staff surfaces read: in flow 2 (the pod, where a RED rule only latches the row and the
-    patient's ``triage`` carries no level) the engine's ``staff_triage`` (RED once a rule of
-    ``red_marks`` held, YELLOW for an unanswered red flag); in flow 1 the session's own ``triage``.
-    Site test 2026-12-22, finding 1: the projection read GREEN for a session whose row was red."""
-    staff = to_plain(get(state, "staff_triage"))
-    if isinstance(staff, dict) and staff.get("level"):
-        return {
-            "level": staff["level"],
-            "rules_fired": list(staff.get("rules_fired") or []),
-            "yellow_review": staff.get("yellow_review") or [],
-        }
-    return triage_of(state)
+#: The runtime setting that decides whether a red flag left unknown makes the visit red (owner, site retest
+#: 2026-12-22: severity is red or non-red only). ``non_red`` by default.
+UNKNOWN_RED_FLAG = "triage.unknown_red_flag"
+
+
+async def unknown_red_flag_is_red(db: AsyncSession) -> bool:
+    """Whether the site counts a red flag left unknown as red (``triage.unknown_red_flag = red``)."""
+    from onvizit_api import settings_store
+
+    return (await settings_store.snapshot(db)).values.get(UNKNOWN_RED_FLAG) == "red"
+
+
+def clinical_red(state: Any, unknown_is_red: bool) -> bool:
+    """The pod's clinical severity is red: a signed RED rule held (``red_marks``), or, where the site
+    counts it, a red flag was left unknown (``unknown_marks``). Latched by the caller."""
+    if to_plain(get(state, "red_marks")):
+        return True
+    return unknown_is_red and bool(to_plain(get(state, "unknown_marks")))
 
 
 def build_row(
@@ -71,6 +76,7 @@ def build_row(
     state: Any,
     previous: SessionProjection | None,
     resume_days: int,
+    unknown_is_red: bool = False,
 ) -> dict[str, Any]:
     first = events[0]
     last = events[-1]
@@ -78,7 +84,14 @@ def build_row(
     screen = str(get(state, "screen") or "consent")
     signed = next((e for e in events if e.type == "signed"), None)
     closed = next((e for e in events if e.type == "session_closed"), None)
-    triage = staff_triage_of(state)
+    triage = triage_of(state)
+    pod = get(state, "staff_triage") is not None  # flow 2: red or non-red only, never a level
+    red = (
+        bool(get(state, "red"))
+        or (not pod and triage["level"] == "RED")
+        or clinical_red(state, unknown_is_red)
+        or bool(previous and previous.red)
+    )
     furthest = screen
     if previous is not None and screen_rank(previous.furthest_screen) > screen_rank(screen):
         furthest = previous.furthest_screen
@@ -90,12 +103,11 @@ def build_row(
         "booked_department": first.payload.get("booked_department"),
         "language": first.payload.get("language") or "tr",
         "mode": get(state, "mode"),
-        # Latched like the row's red column: a later correction never takes RED back.
-        "triage_level": "RED" if previous is not None and previous.red else triage["level"],
-        "red": bool(get(state, "red"))
-        or triage["level"] == "RED"
-        or bool(to_plain(get(state, "red_marks")))
-        or bool(previous and previous.red),
+        # The pod (owner, site retest 2026-12-22): no triage level, only the clinical severity.
+        "triage_level": None if pod else triage["level"],
+        "red": red,
+        # Latched like the row's red column: a later correction never takes red back.
+        "clinical_severity": "red" if red else "non_red",
         "answered": answered,
         "estimated_total": total,
         "progress_fraction": max(fraction, previous.progress_fraction if previous else 0.0),
@@ -144,7 +156,8 @@ async def project(
     db: AsyncSession, session_id: uuid.UUID, events: list[StoredEvent], state: Any, resume_days: int
 ) -> SessionProjection:
     previous = await get_projection(db, session_id)
-    await upsert(db, build_row(session_id, events, state, previous, resume_days))
+    unknown_is_red = await unknown_red_flag_is_red(db)
+    await upsert(db, build_row(session_id, events, state, previous, resume_days, unknown_is_red))
     await db.flush()
     projection = await get_projection(db, session_id)
     assert projection is not None
@@ -160,10 +173,11 @@ async def rebuild_session(
     await db.execute(delete(SessionProjection).where(SessionProjection.session_id == session_id))
     previous: SessionProjection | None = None
     row: dict[str, Any] = {}
+    unknown_is_red = await unknown_red_flag_is_red(db)
     for n in range(1, len(events) + 1):
         prefix = events[:n]
         state = engine.replay([e.as_engine_dict() for e in prefix])
-        row = build_row(session_id, prefix, state, previous, resume_days)
+        row = build_row(session_id, prefix, state, previous, resume_days, unknown_is_red)
         previous = SessionProjection(**row)
     if row:
         await upsert(db, row)

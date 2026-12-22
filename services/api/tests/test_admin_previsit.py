@@ -236,7 +236,8 @@ async def test_list_shows_columns_without_identity_or_content(pod, raw_dsn):
         assert [i["id"] for i in body["items"]][-1] == str(empty)  # newest visit first
         first = items[str(red)]
         assert set(first) == {
-            "id", "visit_date", "department", "department_code", "status", "red", "revision", "updated_at",
+            "id", "visit_date", "department", "department_code", "status", "red", "clinicalSeverity",
+            "revision", "updated_at",
             "story_approved", "icd_present", "tc_masked", "initials", "erased", "test",
         }  # fmt: skip
         assert first["test"] is False

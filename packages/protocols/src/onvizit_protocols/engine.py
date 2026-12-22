@@ -175,11 +175,17 @@ class EngineState(BaseModel):
     #: items whose answers satisfied it then. Latched: a later correction removes nothing. Never part
     #: of what the patient is shown.
     red_marks: list[dict[str, Any]] = []
-    #: Flow 2 only (site test 2026-12-22, finding 1): the level the signed rules give, for staff surfaces
-    #: (the worklist projection, its counters) and never for the patient, the question order or a stop:
-    #: ``RED`` once any rule of ``red_marks`` held (latched like the row's red), else the triage engine's
-    #: level on the confirmed answers (``YELLOW`` for an unanswered red flag, ``y_red_flag_unknown``),
-    #: with every rule fired. None in flow 1, whose ``triage`` carries the level itself.
+    #: Flow 2: every signed rule with the ``{yanitlar}`` staff line (a red flag left unknown:
+    #: ``y_red_flag_unknown``, ...) that held at some point, as ``red_marks``. Latched; never shown to
+    #: the patient; red only where the site counts an unknown red flag as red (``triage.unknown_red_flag``).
+    unknown_marks: list[dict[str, Any]] = []
+    #: Flow 2 only (the pod): the visit's clinical severity for staff surfaces (owner, site retest
+    #: 2026-12-22: two values, ``red`` or ``non_red``; green and yellow are no levels), never for the
+    #: patient, the question order or a stop. ``clinical_severity`` is ``red`` once any rule of
+    #: ``red_marks`` held (latched like the row's red), else ``non_red``; ``rules_fired`` those RED rules;
+    #: ``unknown_rules`` the signed rules with the "Yanıtlanmadı: {yanitlar}" line that held (a red flag
+    #: left unknown, ``unknown_marks``), which the runtime setting ``triage.unknown_red_flag`` may count as
+    #: red. None in flow 1, whose ``triage`` carries the level itself.
     staff_triage: dict[str, Any] | None = None
     #: Flow 2: the patient's decision on the story they heard (``decision``, ``story_sha256``); None
     #: before it, and again after any answer changed since.
@@ -189,6 +195,10 @@ class EngineState(BaseModel):
     answerer: str | None = None
     #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
     answerer_log: list[dict[str, Any]] = []
+
+
+#: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
+UNKNOWN_SLOT = "{yanitlar}"
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -329,6 +339,8 @@ class _Acc:
     flow: int = 1
     #: Flow 2: RED rule id → when it first held (``EngineState.red_marks``).
     red_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Flow 2: unknown-red-flag rule id → when it first held (``EngineState.unknown_marks``).
+    unknown_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
     story_decision: tuple[str, str] | None = None
 
 
@@ -1751,6 +1763,18 @@ class SessionEngine:
                         "seq": acc.last_seq,
                         "items": [item for item, _ in matched_items(rule.when, values)],
                     }
+            for rule in pack.yellow_rules:
+                note = rule.staff_note_tr or ""
+                if (
+                    UNKNOWN_SLOT in note
+                    and rule.id not in acc.unknown_marks
+                    and evaluate_predicate(rule.when, values)
+                ):
+                    acc.unknown_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
         elif acc.red is None and result.red_rule is not None and result.red_script_id is not None:
             acc.red = (result.red_rule, result.red_script_id)
             acc.red_at, acc.red_seq = acc.last_at, acc.last_seq  # the event that decided RED
@@ -2082,7 +2106,9 @@ class SessionEngine:
         if acc.booked is not None and self.registry.has(acc.booked):
             booked = {"code": acc.booked, "name_tr": self.registry.pack(acc.booked).name_tr}
         triage: dict[str, Any] = {"level": "GREEN", "rules_fired": [], "yellow_review": []}
-        staff_triage: dict[str, Any] | None = dict(triage) if acc.flow == 2 else None
+        staff_triage: dict[str, Any] | None = None
+        if acc.flow == 2:
+            staff_triage = {"clinical_severity": "non_red", "rules_fired": [], "unknown_rules": []}
         red = None
         pending: list[dict[str, Any]] = []
         time_left = None
@@ -2106,9 +2132,9 @@ class SessionEngine:
             if acc.flow == 2:
                 marked = list(acc.red_marks)
                 staff_triage = {
-                    "level": "RED" if marked else result.level,
-                    "rules_fired": list(dict.fromkeys([*marked, *result.rules_fired])),
-                    "yellow_review": list(result.yellow_review),
+                    "clinical_severity": "red" if marked else "non_red",
+                    "rules_fired": marked,
+                    "unknown_rules": list(acc.unknown_marks),
                 }
                 triage = {"level": "GREEN", "rules_fired": [], "yellow_review": []}  # no level exists
             loc = self._localized(pack.department_code, acc.language)
@@ -2206,6 +2232,10 @@ class SessionEngine:
             red_marks=[
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
                 for rule_id, mark in acc.red_marks.items()
+            ],
+            unknown_marks=[
+                {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                for rule_id, mark in acc.unknown_marks.items()
             ],
             staff_triage=staff_triage,
             story_decision=(

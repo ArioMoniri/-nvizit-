@@ -1362,6 +1362,17 @@
     },
     {
       "applied_by": "api",
+      "bounds": "one of `non_red`, `red`",
+      "default": "non_red",
+      "editable": true,
+      "key": "triage.unknown_red_flag",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
       "bounds": "true or false",
       "default": false,
       "editable": true,
@@ -2194,6 +2205,12 @@
       "minimum": 1,
       "type": "integer"
     },
+    "triage.unknown_red_flag": {
+      "enum": [
+        "non_red",
+        "red"
+      ]
+    },
     "tts.adapter": {
       "enum": [
         "fake",
@@ -2471,6 +2488,7 @@
     "stt.wire": "contract",
     "traces.enabled": true,
     "traces.retention_days": 90,
+    "triage.unknown_red_flag": "non_red",
     "tts.adapter": "fake",
     "tts.audio_path": "",
     "tts.auth_header": "Authorization",

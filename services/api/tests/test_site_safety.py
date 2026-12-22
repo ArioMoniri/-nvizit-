@@ -2,12 +2,14 @@
 very client the pod's go-live check drives (``onvizitctl acceptance``: ``onvizit_ctl.acceptance.interview``)
 against the pod's booth API, with the real engine, the signed packs and the stand-in appointment server.
 
-1. RED: a signed RED rule held by an answer is RED in ``session_projection`` (the worklist, the ops
-   dashboard's red count) in the transaction of that answer, latched like the row's red column; the row,
-   its page and the projection agree. YELLOW likewise for an unanswered red flag.
-2. "Bilmiyorum" to a red flag, typed (read by the interpret endpoint) or tapped, is YELLOW in the projection
-   (``y_red_flag_unknown``) and listed under ``_onvizit.unanswered`` with ``unknown``, in every pack that
-   has the rule.
+1. RED: a signed RED rule held by an answer is red in ``session_projection`` (``clinical_severity``, the
+   worklist, the ops dashboard's red count) in the transaction of that answer, latched like the row's red
+   column; the row, its page and the projection agree. The pod has no triage level (owner, 2026-12-22:
+   clinical severity is red or non-red).
+2. "Bilmiyorum" to a red flag, typed (read by the interpret endpoint) or tapped, is marked at once
+   (``unknown_marks``), listed under ``_onvizit.unanswered`` with ``unknown`` and named in the signed
+   "Yanıtlanmadı" staff line, in every pack that has the rule; non-red unless the site sets
+   ``triage.unknown_red_flag`` to ``red``.
 3. A red flag told in the story ("balgamımda kan var") is a told fact asked at once as the signed red-flag
    question, by the model's reading (the stub model's facts) and by the rules alone; RED on "yes". Never an
    answer by itself.
@@ -21,6 +23,7 @@ import asyncio
 import dataclasses
 import io
 import json
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -38,6 +41,9 @@ from tests.pod import PACKS, Pod, PodInference, case, safe_value
 pytestmark = pytest.mark.integration
 
 REGISTRY = PackRegistry.load(PACKS)
+#: ``session_projection`` on the pod: the clinical severity, two values; no triage level (owner, 2026-12-22).
+RED = {"clinical_severity": "red", "red": True, "triage_level": None}
+NON_RED = {"clinical_severity": "non_red", "red": False, "triage_level": None}
 UNKNOWN_RULE = "y_red_flag_unknown"
 
 
@@ -48,10 +54,13 @@ class AsgiBooth(acceptance.Booth):
 
     pod: Any = None
     loop: Any = None
+    #: Every response body the booth was given, as text (what the kiosk shows and reads).
+    seen: list[str] = dataclasses.field(default_factory=list)
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         coro = self.pod.client.request(method, "/api/v1" + path, json=body)
         r = asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=120)
+        self.seen.append(r.text)
         try:
             return r.status_code, r.json() if r.content else None
         except ValueError:
@@ -67,11 +76,17 @@ class Stop(Exception):
 
 
 async def visit(
-    pod: Pod, tc: str, answer: acceptance.Answer, complaint: str = acceptance.COMPLAINT
+    pod: Pod,
+    tc: str,
+    answer: acceptance.Answer,
+    complaint: str = acceptance.COMPLAINT,
+    booth_seen: list[str] | None = None,
 ) -> tuple[str | None, str]:
     booth = AsgiBooth(base="", pod=pod, loop=asyncio.get_running_loop())
     found = await asyncio.to_thread(acceptance.interview, booth, tc, answer, complaint)
     await pod.settle()
+    if booth_seen is not None:
+        booth_seen.extend(booth.seen)
     return found
 
 
@@ -120,7 +135,8 @@ def policy(
 
 async def projection(pod: Pod, sid: str) -> dict[str, Any]:
     (row,) = await pod.fetch(
-        "SELECT triage_level, red FROM session_projection WHERE session_id = $1::uuid", sid
+        "SELECT clinical_severity, red, triage_level FROM session_projection WHERE session_id = $1::uuid",
+        sid,
     )
     return dict(row)
 
@@ -165,16 +181,17 @@ async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(
 
     sid, code = await visit(pod, one.person.tc, policy(yes=red_items, seen=seen, after=check))
     assert code == "done" and sid is not None, code
-    assert at_once == [({"triage_level": "RED", "red": True}, True)], at_once
+    assert at_once == [(RED, True)], at_once
     row = await pod.row(one.person.tc)
     red = extras(row)["red"]
     rules = {s["rule_id"] for s in red["sources"]}
     assert row["red"] is True and red["value"] is True and "r_blood_vomit_stool" in rules, red
     assert 'data-red="true"' in row["html"]
-    assert await projection(pod, sid) == {"triage_level": "RED", "red": True}
+    assert row["clinical_severity"] == "red" and extras(row)["clinicalSeverity"] == "red"
+    assert await projection(pod, sid) == RED
     level = await staff_triage(pod, sid)
-    assert level["level"] == "RED" and rules <= set(level["rules_fired"]), level
-    assert {"department": "dahiliye", "sessions": 1} in await dashboard_red(pod)
+    assert level["clinical_severity"] == "red" and rules <= set(level["rules_fired"]), level
+    assert {"department": "dahiliye", "sessions": 1, "clinicalSeverity": "red"} in await dashboard_red(pod)
 
 
 async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> None:
@@ -200,9 +217,9 @@ async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> No
     with pytest.raises(Stop) as stop:
         await visit(pod, one.person.tc, answer)
     sid = str(stop.value)
-    assert after[-1] == {"triage_level": "RED", "red": True}, after
+    assert after[-1] == RED, after
     assert (await pod.row(one.person.tc))["red"] is True
-    assert (await staff_triage(pod, sid))["level"] == "RED"
+    assert (await staff_triage(pod, sid))["clinical_severity"] == "red"
 
 
 async def test_the_all_no_visit_is_green_everywhere(pod_factory) -> None:
@@ -212,7 +229,8 @@ async def test_the_all_no_visit_is_green_everywhere(pod_factory) -> None:
     assert code == "done" and sid is not None, code
     row = await pod.row(one.person.tc)
     assert row["red"] is False and extras(row)["red"]["value"] is False
-    assert await projection(pod, sid) == {"triage_level": "GREEN", "red": False}
+    assert row["clinical_severity"] == "non_red" and extras(row)["clinicalSeverity"] == "non_red"
+    assert await projection(pod, sid) == NON_RED
     assert await dashboard_red(pod) == []
     assert not [u for u in extras(row)["unanswered"] if u["status"] == "unknown"]
     assert "staff_lines" not in extras(row)
@@ -272,7 +290,7 @@ PROFILES = {
 
 
 @pytest.mark.parametrize(("how", "profile"), [("typed", "pod"), ("button", "pod"), ("typed", "simpod")])
-async def test_bilmiyorum_to_every_t0_yes_no_is_yellow_and_listed_as_unanswered(
+async def test_bilmiyorum_to_every_t0_yes_no_is_listed_and_named_and_non_red(
     pod_factory, how: str, profile: str
 ) -> None:
     """Visit 2c of the site test: gogus_hastaliklari, "Bilmiyorum" to every T0 yes/no question (resting
@@ -303,9 +321,10 @@ async def test_bilmiyorum_to_every_t0_yes_no_is_yellow_and_listed_as_unanswered(
     values = {r["item"]: r["value"] for r in recorded}
     assert all(values[i] == "unknown" for i in asked_unknown), values
     # The projection, the engine's staff level and the row agree: YELLOW for an unanswered red flag, no red.
-    assert await projection(pod, sid) == {"triage_level": "YELLOW", "red": False}
+    assert await projection(pod, sid) == NON_RED
     level = await staff_triage(pod, sid)
-    assert level["level"] == "YELLOW" and UNKNOWN_RULE in level["rules_fired"], level
+    assert level["clinical_severity"] == "non_red" and UNKNOWN_RULE in level["unknown_rules"], level
+    assert level["rules_fired"] == [], level
     row = await pod.row(one.person.tc)
     found = extras(row)
     assert row["red"] is False and found["red"]["value"] is False and 'data-red="true"' not in row["html"]
@@ -320,13 +339,40 @@ async def test_bilmiyorum_to_every_t0_yes_no_is_yellow_and_listed_as_unanswered(
     assert await dashboard_red(pod) == []
 
 
+async def test_the_site_switch_makes_an_unknown_red_flag_red(pod_factory) -> None:
+    """``triage.unknown_red_flag = red``: the owner's one-line answer. A red flag left unknown makes the visit
+    red at once (the row's column latched, an ``unknown_red_flag`` source naming the signed rule), the
+    projection and the row's ``clinical_severity`` agree; the staff line and the ``unknown`` entry stay."""
+    one = case(IdentityGenerator(seed=22140), "gogus_hastaliklari", age=50)
+    pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
+    await pod.execute(
+        "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+        " VALUES ('triage.unknown_red_flag', '\"red\"'::jsonb, 1, now(), 'test')"
+    )
+    seen: list[str] = []
+    unknown = lambda q: q["item_id"] == "coughing_blood"  # noqa: E731
+    sid, code = await visit(pod, one.person.tc, policy(unknown=unknown, seen=seen))
+    assert code == "done" and sid is not None and "coughing_blood" in seen, (code, seen)
+    assert await projection(pod, sid) == RED
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert row["red"] is True and row["clinical_severity"] == "red" and found["clinicalSeverity"] == "red"
+    kinds = {(s["kind"], s["rule_id"]) for s in found["red"]["sources"]}
+    assert ("unknown_red_flag", UNKNOWN_RULE) in kinds, found["red"]
+    assert 'data-red="true"' in row["html"]
+    assert {"item_id": "coughing_blood", "label_tr": "Öksürükle kan gelmesi", "status": "unknown"} in found[
+        "unanswered"
+    ]
+    assert any(x["text_tr"].startswith("Yanıtlanmadı: ") for x in found["staff_lines"])
+
+
 @pytest.mark.parametrize("dept", PACKS_WITH_RULE)
-async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_yellow_at_once_in_every_pack(
+async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_marked_at_once_in_every_pack(
     pod_factory, dept: str
 ) -> None:
     """Every pack with ``y_red_flag_unknown``: the first red flag of the rule reached is answered by typing
-    "Bilmiyorum", the second by tapping it. Both are recorded "unknown"; the projection is YELLOW from the
-    first, in that answer's transaction."""
+    "Bilmiyorum", the second by tapping it. Both are recorded "unknown"; the rule is marked from the first,
+    in that answer's transaction, and the visit stays non-red (the default of ``triage.unknown_red_flag``)."""
     sex = "F" if dept == "kadin_dogum" else "M"
     one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=40, sex=sex)
     pod = pod_factory(one)
@@ -338,7 +384,7 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_yellow_at_once_in_ev
     def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
         sid = s.rsplit("/", 1)[1]
         if done and not levels:
-            levels.append(booth.run(projection(pod, sid)))  # type: ignore[attr-defined]
+            levels.append(booth.run(staff_triage(pod, sid)))  # type: ignore[attr-defined]
         if len(done) == 2:
             raise Stop(sid)
         if q["item_id"] in rule_items and not skip:
@@ -363,8 +409,9 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_yellow_at_once_in_ev
     )
     values = {r["item"]: r["value"] for r in recorded}
     assert all(values[i] == "unknown" for i, _ in done), (dept, done, values)
-    assert levels and levels[0] == {"triage_level": "YELLOW", "red": False}, (dept, levels)
-    assert await projection(pod, sid) == {"triage_level": "YELLOW", "red": False}
+    assert levels and UNKNOWN_RULE in levels[0]["unknown_rules"], (dept, levels)
+    assert levels[0]["clinical_severity"] == "non_red", (dept, levels)
+    assert await projection(pod, sid) == NON_RED
 
 
 @pytest.mark.parametrize("dept", PACKS_WITH_RULE)
@@ -404,7 +451,7 @@ def _content(pack: Any, rows: list[dict[str, Any]]) -> dict[str, Any]:
     )[EXTRAS_KEY]
 
 
-def test_flow_2_has_a_staff_level_and_flow_1_none() -> None:
+def test_flow_2_has_a_clinical_severity_and_flow_1_none() -> None:
     """The engine's ``staff_triage``: in flow 2 RED from the latched red marks and YELLOW for an unknown red
     flag; never in flow 1, whose ``triage`` carries the level."""
     engine = SessionEngine(REGISTRY)
@@ -426,9 +473,15 @@ def test_flow_2_has_a_staff_level_and_flow_1_none() -> None:
 
     assert run(1, {"blood_vomit_stool": "unknown"}).staff_triage is None
     two = run(2, {"blood_vomit_stool": "unknown"})
-    assert two.staff_triage["level"] == "YELLOW" and two.triage["level"] == "GREEN"
+    assert two.staff_triage == {
+        "clinical_severity": "non_red",
+        "rules_fired": [],
+        "unknown_rules": ["y_red_flag_unknown"],
+    }
+    assert [m["rule_id"] for m in two.unknown_marks] == ["y_red_flag_unknown"]
     red = run(2, {"blood_vomit_stool": "yes"})
-    assert red.staff_triage["level"] == "RED" and red.red is None and red.triage["level"] == "GREEN"
+    assert red.staff_triage["clinical_severity"] == "red" and red.red is None
+    assert "YELLOW" not in json.dumps(red.staff_triage) + json.dumps(two.staff_triage)
     assert red.staff_triage["rules_fired"][0] == "r_blood_vomit_stool"
     assert [m["rule_id"] for m in red.red_marks] == ["r_blood_vomit_stool"]
 
@@ -480,22 +533,22 @@ async def test_a_red_flag_told_in_the_story_is_asked_at_once_and_red_on_yes(
     row = await pod.row(one.person.tc)
     want = said == "yes"
     assert row["red"] is want and extras(row)["red"]["value"] is want
-    assert await projection(pod, sid) == {"triage_level": "RED" if want else "GREEN", "red": want}
+    assert await projection(pod, sid) == (RED if want else NON_RED)
 
 
 # ── v4 of the site retest: the first option of every choice, and the planner's additions ─────────────────
 
 
-def first_option(seen: list[str]) -> acceptance.Answer:
-    """The retest's answer policy: "no" to every yes/no, the first option of every choice, the lowest
-    number."""
+def first_option(seen: list[str], yes: frozenset[str] = frozenset()) -> acceptance.Answer:
+    """The retest's answer policy: "no" to every yes/no (``yes`` excepted), the first option of every
+    choice, the lowest number."""
 
     def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
         seen.append(q["item_id"])
         if skip:
             return {**body_of(q, None), "skipped": True}
         if q["kind"] == "yes_no":
-            return body_of(q, "no")
+            return body_of(q, "yes" if q["item_id"] in yes else "no")
         if q["kind"] in ("single_choice", "multi_choice"):
             code = q["options"][0]["code"]
             return body_of(q, [code] if q["kind"] == "multi_choice" else code)
@@ -522,9 +575,73 @@ async def test_v4_no_chest_pain_question_after_a_no(pod_factory, planner: bool) 
     assert code == "done" and sid is not None, code
     assert "chest_pain_present" in seen, seen
     assert not {"cp_trigger", "cp_character", "cp_relief_rest"} & set(seen), seen
-    assert await projection(pod, sid) == {"triage_level": "GREEN", "red": False}
+    assert await projection(pod, sid) == NON_RED
     row = await pod.row(one.person.tc)
     assert row["red"] is False and "staff_lines" not in extras(row)
+
+
+# ── owner decision 145: red or non-red only ────────────────────────────────────────────────────────────
+
+LEVEL_WORDS = re.compile(r"(?i)\b(yellow|green|sar[ıi]|ye[şs]il)\b|yellow_|_yellow")
+
+
+async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory) -> None:
+    """Owner decision 145 (2026-12-22): severity is red or non-red only. Three visits that hold a signed
+    RED rule, the YELLOW rule of an unanswered red flag, and a YELLOW rule of a chosen option: no level
+    word reaches the booth, the row (JSON, page, story), the projection, the admin list or the dashboard;
+    the YELLOW rules' answers are still in the record, and the severity is ``red`` / ``non_red``."""
+    from onvizit_api import admin_previsit
+    from onvizit_api.models import PrevisitRecord
+
+    red_case = case(IdentityGenerator(seed=14501), "dahiliye", age=58, sex="M")
+    unknown_case = case(IdentityGenerator(seed=14502), "gogus_hastaliklari", age=50)
+    choice_case = case(IdentityGenerator(seed=14503), "kardiyoloji", age=55, sex="M")
+    pod = pod_factory(red_case, unknown_case, choice_case, inference=PodInference(rank_status=503))
+    shown: list[str] = []
+    t0 = lambda q: q["kind"] == "yes_no" and q.get("tier") == "T0"  # noqa: E731
+    visits = [
+        (red_case, policy(yes=frozenset({"blood_vomit_stool"})), acceptance.COMPLAINT, "red"),
+        (unknown_case, policy(unknown=t0), acceptance.COMPLAINT, "non_red"),
+        (
+            choice_case,
+            first_option([], yes=frozenset({"chest_pain_present"})),
+            "Göğsümde ağrı var.",
+            "non_red",
+        ),
+    ]
+    texts: list[str] = []
+    for one, answer, complaint, severity in visits:
+        sid, code = await visit(pod, one.person.tc, answer, complaint, booth_seen=shown)
+        assert code == "done" and sid is not None, code
+        row = await pod.row(one.person.tc)
+        found = extras(row)
+        assert (row["clinical_severity"], found["clinicalSeverity"]) == (severity, severity), one
+        (proj,) = await pod.fetch("SELECT * FROM session_projection WHERE session_id = $1::uuid", sid)
+        assert proj["clinical_severity"] == severity and proj["triage_level"] is None, dict(proj)
+        state = await staff_triage(pod, sid)
+        assert state["clinical_severity"] == severity, state
+        async with pod.services.sessionmaker() as db:
+            record = await db.get(PrevisitRecord, row["id"])
+            summary = admin_previsit._summary(record)
+        assert summary["clinicalSeverity"] == severity
+        texts += [
+            row["content_json"],
+            row["html"],
+            row["patient_story"] or "",
+            json.dumps(dict(proj), default=str),
+        ]
+        texts += [json.dumps(summary), json.dumps(state)]
+    texts += [json.dumps(await dashboard_red(pod))]
+    for text in [*texts, *shown]:
+        assert not LEVEL_WORDS.search(text), LEVEL_WORDS.search(text)
+    # The YELLOW rules' answers are still in the record: the unknown red flags and the chosen option.
+    unknown_row = extras(await pod.row(unknown_case.person.tc))
+    assert any(u["status"] == "unknown" for u in unknown_row["unanswered"])
+    assert any(x["text_tr"].startswith("Yanıtlanmadı: ") for x in unknown_row["staff_lines"])
+    choice = (await pod.row(choice_case.person.tc))["content_json"]
+    option = next(o.text_tr for o in REGISTRY.pack("kardiyoloji").items["cp_trigger"].options)
+    story = json.loads(choice)["frmnewcomplaint"]["9900_TC"]
+    assert option.lower() in story.lower(), story  # the doctor's note states the answer the rule read
 
 
 # ── 4. A child's acceptance patient ─────────────────────────────────────────────────────────────────────

@@ -166,7 +166,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                         "required": ["kind", "at"],
                         "additionalProperties": False,
                         "properties": {
-                            "kind": {"enum": ["rule", "model_unconfirmed"]},
+                            "kind": {"enum": ["rule", "model_unconfirmed", "unknown_red_flag"]},
                             "rule_id": {"type": "string", "minLength": 1},
                             "item_id": {"type": "string", "minLength": 1},
                             "label_tr": {"type": "string", "minLength": 1},
@@ -279,6 +279,8 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": _row("status", {"enum": ["skipped", "not_asked", "unknown"]}),
         },
+        # Owner (site retest 2026-12-22): the visit's clinical severity, two values; ``red`` with ``red``.
+        "clinicalSeverity": {"enum": ["red", "non_red"]},
         # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; present only when
         # a red flag was left unknown.
         "staff_lines": {
