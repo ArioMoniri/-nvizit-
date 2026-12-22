@@ -136,7 +136,7 @@ function serve(over: Partial<World> = {}) {
 
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === `catalogue/${path}`);
 const openQuestion = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "Başlangıç" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ayrıntıyı aç: Başlangıç" }));
   return screen.findByRole("dialog");
 };
 

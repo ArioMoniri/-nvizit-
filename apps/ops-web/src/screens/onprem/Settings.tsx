@@ -1,12 +1,17 @@
 "use client";
 import { Card, InlineError, PageHeader, Skeleton, StatusBadge } from "@onvizit/ui";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { adminApi, isAdminApiError, type SettingItem, type SettingLimits, type SettingValue, type SettingsDoc } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
 import { ProbeCard, SecretsCard } from "./Connections";
 import {
+  ALL_ANCHOR,
+  RESTART_ANCHOR,
+  scopeAnchor,
+  scopeOf,
+  visibleSettings,
   boundsText,
   effectLabel,
   groupAnchor,
@@ -119,43 +124,137 @@ export function SettingsScreen() {
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("settings.loadError")} reason={load.text} onRetry={reload} retryLabel={t("app.retry")} /> : null}
         {load.status === "ready" ? (
-          <>
-            <nav className="onp-groups" aria-label={t("settings.groups")}>
-              <ul>
-                {groupByPage(load.doc).map((g) => (
-                  <li key={g.page}>
-                    <a href={`#${groupAnchor(g.page)}`}>{translateOr(lang, `page.${g.page}`, pageTail(g.page))}</a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-            {groupByPage(load.doc).map((g) => (
-              <Card as="section" key={g.page} className="ops-card glass-thick onp-group" id={groupAnchor(g.page)} aria-labelledby={`${groupAnchor(g.page)}-h`}>
-                <h2 className="onp-group__title" id={`${groupAnchor(g.page)}-h`}>
-                  {translateOr(lang, `page.${g.page}`, pageTail(g.page))}
-                </h2>
-                <div className="onp-fields">
-                  {g.items.map((item) => (
-                    <SettingRow
-                      key={item.key}
-                      item={item}
-                      limits={load.doc.limits?.[item.key]}
-                      value={load.doc.values[item.key] ?? item.default}
-                      changed={load.doc.changed.includes(item.key)}
-                      canWrite={canWrite}
-                      notice={notice?.key === item.key ? notice : null}
-                      save={save}
-                    />
-                  ))}
-                </div>
-              </Card>
-            ))}
-            <SecretsCard canWrite={canWrite} />
-            <ProbeCard canWrite={canWrite} onUse={keepFound} />
-          </>
+          <SettingsBody doc={load.doc} canWrite={canWrite} notice={notice} save={save} keepFound={keepFound} />
         ) : null}
       </div>
     </>
+  );
+}
+
+/** The registry under a left sub-navigation (one group at a time, every group, or what needs a restart), with a
+ * search over every group and a "changed only" switch. Every field stays mounted, hidden when out of view, so a
+ * draft survives a change of group. */
+function SettingsBody({ doc, canWrite, notice, save, keepFound }: { doc: SettingsDoc; canWrite: boolean; notice: Notice | null; save: RowProps["save"]; keepFound: (values: Record<string, SettingValue>) => Promise<boolean> }) {
+  const { t, lang } = useI18n();
+  const ids = useId();
+  const groups = useMemo(() => groupByPage(doc), [doc]);
+  const [hash, setHash] = useState(() => (typeof window === "undefined" ? "" : window.location.hash));
+  const [query, setQuery] = useState("");
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const moved = useRef(false);
+  const main = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const read = () => {
+      moved.current = true;
+      setHash(window.location.hash);
+    };
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const scope = scopeOf(hash, groups);
+  const here = scopeAnchor(scope);
+  const shown = visibleSettings(doc, scope, query, onlyChanged, lang);
+  // After a press in the sub-navigation the reader lands on what it opened.
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    main.current?.querySelector<HTMLElement>("[data-scope-heading]:not([hidden])")?.focus({ preventScroll: false });
+  }, [here]);
+  const groupName = (page: string) => translateOr(lang, `page.${page}`, pageTail(page));
+  const restartCount = doc.items.filter((i) => !isLive(i.takes_effect)).length;
+  const navItem = (anchor: string, label: string, count: number, changed: number) => (
+    <li key={anchor}>
+      <a href={`#${anchor}`} className="onp-subnav__link" aria-current={here === anchor && !query ? "true" : undefined}>
+        <span className="onp-subnav__label">{label}</span>
+        <span className="onp-subnav__meta">
+          {t("settings.nav.count", { n: count })}
+          {changed ? ` · ${t("settings.nav.changed", { n: changed })}` : ""}
+        </span>
+      </a>
+    </li>
+  );
+  const extrasShown = !query && !onlyChanged && scope.kind === "all";
+  return (
+    <div className="onp-settings">
+      <nav className="onp-subnav" aria-label={t("settings.nav")}>
+        <ul>
+          {groups.map((g) => navItem(groupAnchor(g.page), groupName(g.page), g.items.length, g.items.filter((i) => doc.changed.includes(i.key)).length))}
+          {navItem(RESTART_ANCHOR, t("settings.nav.restart"), restartCount, doc.items.filter((i) => !isLive(i.takes_effect) && doc.changed.includes(i.key)).length)}
+          {navItem(ALL_ANCHOR, t("settings.nav.all"), doc.items.length, doc.changed.length)}
+        </ul>
+      </nav>
+      <div className="onp-settings__main" ref={main}>
+        <div className="onp-settings__tools" role="search">
+          <label className="onp-settings__search" htmlFor={`${ids}-q`}>
+            {t("settings.search")}
+          </label>
+          <input id={`${ids}-q`} type="search" value={query} autoComplete="off" spellCheck={false} aria-describedby={`${ids}-qh`} onChange={(e) => setQuery(e.currentTarget.value)} />
+          <p className="onp-hint" id={`${ids}-qh`}>
+            {t("settings.search.hint")}
+          </p>
+          <label className="ops-check onp-settings__changed">
+            <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.currentTarget.checked)} />
+            {t("settings.onlyChanged")}
+          </label>
+          <p className="onp-settings__count" aria-live="polite">
+            {shown.items.size ? t("settings.results", { n: shown.items.size }) : t("settings.results.none")}
+          </p>
+        </div>
+        {scope.kind === "restart" && !query ? (
+          <h2 className="onp-scope-title" tabIndex={-1} data-scope-heading="">
+            {t("settings.nav.restart")}
+          </h2>
+        ) : null}
+        {scope.kind === "all" && !query ? (
+          <h2 className="ops-visually-hidden" tabIndex={-1} data-scope-heading="">
+            {t("settings.nav.all")}
+          </h2>
+        ) : null}
+        {groups.map((g) => {
+          const live = g.items.filter((i) => isLive(i.takes_effect));
+          const restart = g.items.filter((i) => !isLive(i.takes_effect));
+          const anyLive = live.some((i) => shown.items.has(i.key));
+          const anyRestart = restart.some((i) => shown.items.has(i.key));
+          const anchor = groupAnchor(g.page);
+          const row = (item: SettingItem) => (
+            <SettingRow
+              key={item.key}
+              item={item}
+              limits={doc.limits?.[item.key]}
+              value={doc.values[item.key] ?? item.default}
+              changed={doc.changed.includes(item.key)}
+              canWrite={canWrite}
+              notice={notice?.key === item.key ? notice : null}
+              save={save}
+              hidden={!shown.items.has(item.key)}
+            />
+          );
+          return (
+            <Card as="section" key={g.page} className="ops-card glass-thick onp-group" id={anchor} aria-labelledby={`${anchor}-h`} hidden={!shown.groups.has(g.page)}>
+              <h2 className="onp-group__title" id={`${anchor}-h`} tabIndex={-1} data-scope-heading={scope.kind === "group" ? "" : undefined}>
+                {groupName(g.page)}
+              </h2>
+              <div className="onp-fields" hidden={!anyLive}>
+                {live.map(row)}
+              </div>
+              {restart.length ? (
+                <section className="onp-restart" aria-labelledby={`${anchor}-r`} hidden={!anyRestart}>
+                  <h3 className="onp-restart__title" id={`${anchor}-r`}>
+                    {t("settings.restart")}
+                  </h3>
+                  <p className="onp-hint">{t("settings.restart.note")}</p>
+                  <div className="onp-fields">{restart.map(row)}</div>
+                </section>
+              ) : null}
+            </Card>
+          );
+        })}
+        <div className="onp-settings__extras" hidden={!extrasShown}>
+          <SecretsCard canWrite={canWrite} />
+          <ProbeCard canWrite={canWrite} onUse={keepFound} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -167,9 +266,10 @@ type RowProps = {
   canWrite: boolean;
   notice: Notice | null;
   save: (item: SettingItem, label: string, value: SettingValue) => Promise<boolean>;
+  hidden?: boolean;
 };
 
-function SettingRow({ item, limits, value, changed, canWrite, notice, save }: RowProps) {
+function SettingRow({ item, limits, value, changed, canWrite, notice, save, hidden }: RowProps) {
   const { t, lang } = useI18n();
   const ids = useId();
   const kind: InputKind = inputKind(item, limits);
@@ -289,7 +389,7 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
 
   const defaultText = kind === "list" && Array.isArray(item.default) ? t("settings.defaultLines", { n: item.default.length }) : showValue(item.default) || t("settings.empty");
   return (
-    <form className="onp-field ops-form" onSubmit={(e) => void submit(e)} noValidate data-key={item.key}>
+    <form className={isLive(item.takes_effect) ? "onp-field ops-form" : "onp-field onp-field--restart ops-form"} onSubmit={(e) => void submit(e)} noValidate data-key={item.key} hidden={hidden}>
       <div className="onp-field__head">
         <div className="onp-field__name">
           {kind === "list" ? (

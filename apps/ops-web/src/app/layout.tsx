@@ -5,6 +5,8 @@ import "@onvizit/ui/tokens.css";
 import "./tokens.css";
 import "@/components/ui/ui.css";
 import "./ops.css";
+import "@/components/data/dataTable.css";
+import "./responsive.css";
 
 export const metadata: Metadata = {
   title: { default: "İzleme merkezi · Önvizit", template: "%s · İzleme merkezi" },

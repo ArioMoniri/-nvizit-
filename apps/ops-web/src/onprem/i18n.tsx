@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
+import { TABLE_TEXT_EN, TABLE_TEXT_TR } from "./tableTexts";
 
 export type Lang = "tr" | "en";
 export const LANGS: ReadonlyArray<{ id: Lang; label: string }> = [
@@ -238,6 +239,12 @@ const tr = {
   "accounts.col.sessions": "Açık oturum",
   "accounts.col.actions": "İşlemler",
   "accounts.you": "siz",
+  "accounts.detail.code": "Doğrulama kodu",
+  "accounts.detail.code.yes": "Kurulu",
+  "accounts.detail.code.no": "Kurulmadı",
+  "accounts.detail.created": "Oluşturulma",
+  "accounts.detail.otpUntil": "Tek kullanımlık şifre geçerliliği",
+  "accounts.detail.lockedUntil": "Kilit bitişi",
   "accounts.never": "Hiç",
   "accounts.status.active": "Etkin",
   "accounts.status.first_login": "İlk giriş bekleniyor",
@@ -536,6 +543,7 @@ const tr = {
   "records.next": "Sonraki sayfa",
   "records.pages": "Sayfalar",
   "records.open": "Kaydı aç: {id}",
+  "records.openFull": "Kaydın tamamını aç",
   "records.loadError": "Kayıtlar yüklenemedi",
   "records.back": "Kayıt listesine dön",
   "records.detail.title": "Kayıt {id}",
@@ -596,6 +604,7 @@ const tr = {
   "records.kind.part": "Bölüm düzeltmesi",
   "records.kind.restart": "Yeniden başlama",
   ...SETTING_TEXT_TR,
+  ...TABLE_TEXT_TR,
 } as const;
 
 export type MessageKey = keyof typeof tr;
@@ -824,6 +833,12 @@ const en: Record<MessageKey, string> = {
   "accounts.col.sessions": "Open sessions",
   "accounts.col.actions": "Actions",
   "accounts.you": "you",
+  "accounts.detail.code": "Authenticator code",
+  "accounts.detail.code.yes": "Set up",
+  "accounts.detail.code.no": "Not set up",
+  "accounts.detail.created": "Created",
+  "accounts.detail.otpUntil": "One-time password valid until",
+  "accounts.detail.lockedUntil": "Locked until",
   "accounts.never": "Never",
   "accounts.status.active": "Active",
   "accounts.status.first_login": "Waiting for first sign-in",
@@ -1122,6 +1137,7 @@ const en: Record<MessageKey, string> = {
   "records.next": "Next page",
   "records.pages": "Pages",
   "records.open": "Open row {id}",
+  "records.openFull": "Open the whole row",
   "records.loadError": "The records could not be loaded",
   "records.back": "Back to the list",
   "records.detail.title": "Row {id}",
@@ -1182,6 +1198,7 @@ const en: Record<MessageKey, string> = {
   "records.kind.part": "Part correction",
   "records.kind.restart": "Restart",
   ...SETTING_TEXT_EN,
+  ...TABLE_TEXT_EN,
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { tr, en };

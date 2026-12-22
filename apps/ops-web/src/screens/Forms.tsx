@@ -1,6 +1,7 @@
 "use client";
 import { Card, CardHeader, StatusBadge } from "@onvizit/ui";
 import { Button } from "@/components/ui";
+import { DataTable, DetailList, type Column } from "@/components/data";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -324,28 +325,52 @@ function DiscoveredCard({ page, onDone }: { page: FormsPage; onDone: () => void 
         <p className="ops-sub">Eşlenmemiş yeni bölüm yok.</p>
       )}
       {auto.length ? (
-        <table className="ops-table" aria-label="Otomatik eşlenen bölümler">
-          <thead>
-            <tr>
-              <th scope="col">Bölüm</th>
-              <th scope="col">Soru seti</th>
-              <th scope="col">İşlem</th>
-            </tr>
-          </thead>
-          <tbody>
-            {auto.map((d) => (
-              <tr key={d.match_key}>
-                <td>{departmentLabel(d)}</td>
-                <td>{packName(d.routed_to!)} (otomatik)</td>
-                <td className="ops-actions">
+        <DataTable
+          id="formlar-otomatik"
+          title="Otomatik eşlenen bölümler"
+          rows={auto}
+          rowKey={(d) => d.match_key}
+          noun="departments"
+          csv={false}
+          openLabel={(d) => departmentLabel(d)}
+          columns={[
+            { id: "department", header: "Bölüm", value: (d) => departmentLabel(d) },
+            { id: "pack", header: "Soru seti", value: (d) => `${packName(d.routed_to!)} (otomatik)`, filter: "select" },
+            {
+              id: "action",
+              header: "İşlem",
+              sortable: false,
+              csv: false,
+              cell: (d) => (
+                <div className="ops-actions">
                   <Button variant="secondary" onClick={() => revert(d.match_key, departmentLabel(d))}>
                     Geri al
                   </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </div>
+              ),
+            },
+          ]}
+          bulk={[
+            {
+              id: "revert",
+              label: "Otomatik eşlemeyi geri al",
+              confirm: true,
+              run: async (rows) => {
+                let ok = 0;
+                for (const d of rows) {
+                  try {
+                    await adminApi.post("/forms/discovered/revert", { match_key: d.match_key });
+                    ok += 1;
+                  } catch {
+                    // counted below
+                  }
+                }
+                onDone();
+                return { ok, failed: rows.length - ok };
+              },
+            },
+          ]}
+        />
       ) : null}
       <Message note={note} />
     </Card>
@@ -417,28 +442,52 @@ function RoutingCard({ page, onDone }: { page: FormsPage; onDone: () => void }) 
       ) : (
         <p className="ops-sub">Son 7 günde eşlenemeyen bölüm yok.</p>
       )}
-      <table className="ops-table" aria-label="Bölüm eşlemeleri">
-        <thead>
-          <tr>
-            <th scope="col">Kod ya da ad</th>
-            <th scope="col">Soru seti</th>
-            <th scope="col">İşlem</th>
-          </tr>
-        </thead>
-        <tbody>
-          {aliases.map((a) => (
-            <tr key={a.match_key}>
-              <td>{a.label}</td>
-              <td>{page.packs.find((p) => p.code === a.department)?.name ?? a.department}</td>
-              <td className="ops-actions">
+      <DataTable
+        id="formlar-eslemeler"
+        title="Bölüm eşlemeleri"
+        rows={aliases}
+        rowKey={(a) => a.match_key}
+        noun="mappings"
+        openLabel={(a) => a.label}
+        columns={[
+          { id: "label", header: "Kod ya da ad", value: (a) => a.label },
+          { id: "pack", header: "Soru seti", value: (a) => page.packs.find((p) => p.code === a.department)?.name ?? a.department, filter: "select" },
+          {
+            id: "action",
+            header: "İşlem",
+            sortable: false,
+            csv: false,
+            cell: (a) => (
+              <div className="ops-actions">
                 <Button variant="secondary" onClick={() => remove(a.label)}>
                   Kaldır
                 </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            ),
+          },
+        ]}
+        bulk={[
+          {
+            id: "remove",
+            label: "Eşlemeleri kaldır",
+            variant: "danger",
+            confirm: true,
+            run: async (rows) => {
+              let ok = 0;
+              for (const a of rows) {
+                try {
+                  await adminApi.post("/forms/aliases/remove", { label: a.label });
+                  ok += 1;
+                } catch {
+                  // counted below
+                }
+              }
+              onDone();
+              return { ok, failed: rows.length - ok };
+            },
+          },
+        ]}
+      />
       <form className="ops-form" onSubmit={submit}>
         <label>
           Kod ya da ad
@@ -465,6 +514,8 @@ function RoutingCard({ page, onDone }: { page: FormsPage; onDone: () => void }) 
 
 function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => void; onMedia: (plans: MediaPlan[]) => void }) {
   const [note, setNote] = useState<Note | null>(null);
+  const [bulkPack, setBulkPack] = useState(page.packs[0]?.code ?? "");
+  const packName = (code: string | null) => (code ? (page.packs.find((p) => p.code === code)?.name ?? code) : "—");
   const run = async (work: () => Promise<Note>) => {
     setNote(null);
     try {
@@ -490,65 +541,192 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
       await adminApi.put(`/forms/${encodeURIComponent(s.service_code)}/route`, { department });
       return { ok: true, text: `${s.service_code} artık ${department} soru setiyle görüşülür.` };
     });
+  const newestOf = (s: FormService) => s.versions[s.versions.length - 1];
+  const waiting = (s: FormService) => {
+    const newest = newestOf(s);
+    return newest !== undefined && newest.version !== s.active;
+  };
+  /** One request per row, in order; the count of those that went through and those refused. */
+  const each = async (rows: FormService[], work: (s: FormService) => Promise<unknown>) => {
+    let ok = 0;
+    let bad = 0;
+    const media: MediaPlan[] = [];
+    for (const s of rows) {
+      try {
+        const r = (await work(s)) as { media?: MediaPlan[] } | undefined;
+        if (r?.media) media.push(...r.media);
+        ok += 1;
+      } catch {
+        bad += 1;
+      }
+    }
+    if (media.length) onMedia(media);
+    onDone();
+    return { ok, failed: bad };
+  };
+  const columns: Column<FormService>[] = [
+    {
+      id: "code",
+      header: "Kod",
+      value: (s) => s.service_code,
+      cell: (s) => (
+        <>
+          {s.service_code}
+          {s.service_id ? <span className="ops-sub"> / {s.service_id}</span> : null}
+        </>
+      ),
+      nowrap: true,
+    },
+    {
+      id: "name",
+      header: "Hizmet",
+      value: (s) => `${s.service_name}${s.form_code && s.form_code !== s.service_code ? ` (form ${s.form_code})` : ""}`,
+      cell: (s) => (
+        <>
+          {s.service_name}
+          {s.form_code && s.form_code !== s.service_code ? <span className="ops-sub"> (form {s.form_code})</span> : null}
+        </>
+      ),
+      filter: "text",
+      minWidth: "16ch",
+    },
+    {
+      id: "pack",
+      header: "Soru seti",
+      value: (s) => packName(s.department),
+      filter: "select",
+      cell: (s) => (
+        <select aria-label={`${s.service_code} soru seti`} value={s.department ?? ""} onChange={(e) => route(s, e.currentTarget.value)}>
+          {page.packs.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      id: "state",
+      header: "Durum",
+      value: (s) => (s.active ? "Kendi formu" : "Genel form"),
+      filter: "select",
+      cell: (s) => <StatusBadge status={s.active ? "ok" : "neutral"} label={s.active ?? "Genel form"} size="sm" />,
+      nowrap: true,
+    },
+    {
+      id: "form",
+      header: "Form",
+      value: (s) => {
+        const active = s.versions.find((v) => v.version === s.active);
+        return active ? versionLine(active) : "";
+      },
+      minWidth: "20ch",
+    },
+    {
+      id: "actions",
+      header: "İşlem",
+      sortable: false,
+      csv: false,
+      cell: (s) => {
+        const newest = newestOf(s);
+        return (
+          <div className="ops-actions">
+            {newest && newest.version !== s.active ? (
+              <Button variant="primary" onClick={() => activate(s, newest.version)}>
+                {newest.version} etkinleştir
+              </Button>
+            ) : null}
+            {s.active ? (
+              <Button variant="secondary" onClick={() => rollback(s)}>
+                Geri al
+              </Button>
+            ) : null}
+          </div>
+        );
+      },
+    },
+  ];
   return (
     <>
-      <div className="ops-table-scroll" role="region" aria-label="Hizmet kodları tablosu" tabIndex={0}>
-        <table className="ops-table" aria-label="Hizmet kodları">
-          <thead>
-            <tr>
-              <th scope="col">Kod</th>
-              <th scope="col">Hizmet</th>
-              <th scope="col">Soru seti</th>
-              <th scope="col">Form</th>
-              <th scope="col">İşlem</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.services.map((s) => {
-              const newest = s.versions[s.versions.length - 1];
-              const active = s.versions.find((v) => v.version === s.active);
-              return (
-                <tr key={s.service_code}>
-                  <td>
-                    {s.service_code}
-                    {s.service_id ? <span className="ops-sub"> / {s.service_id}</span> : null}
-                  </td>
-                  <td>
-                    {s.service_name}
-                    {s.form_code && s.form_code !== s.service_code ? <span className="ops-sub"> (form {s.form_code})</span> : null}
-                  </td>
-                  <td>
-                    <select aria-label={`${s.service_code} soru seti`} value={s.department ?? ""} onChange={(e) => route(s, e.currentTarget.value)}>
-                      {page.packs.map((p) => (
-                        <option key={p.code} value={p.code}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <StatusBadge status={s.active ? "ok" : "neutral"} label={s.active ?? "Genel form"} size="sm" />
-                    {active ? <span className="ops-sub"> {versionLine(active)}</span> : null}
-                  </td>
-                  <td className="ops-actions">
-                    {newest && newest.version !== s.active ? (
-                      <Button variant="primary" onClick={() => activate(s, newest.version)}>
-                        {newest.version} etkinleştir
-                      </Button>
-                    ) : null}
-                    {s.active ? (
-                      <Button variant="secondary" onClick={() => rollback(s)}>
-                        Geri al
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        id="formlar-hizmetler"
+        title="Hizmet kodları"
+        rows={page.services}
+        rowKey={(s) => s.service_code}
+        columns={columns}
+        noun="departments"
+        openLabel={(s) => `${s.service_code} ${s.service_name}`}
+        drawer={{
+          title: (s) => s.service_name,
+          description: (s) => `Hizmet kodu ${s.service_code}${s.service_id ? ` · bölüm numarası ${s.service_id}` : ""}`,
+          body: (s) => <ServiceDetail service={s} packName={packName} />,
+        }}
+        toolbar={
+          <label className="dt-inline">
+            <span className="dt-label">Toplu yönlendirme</span>
+            <select value={bulkPack} onChange={(e) => setBulkPack(e.currentTarget.value)}>
+              {page.packs.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        }
+        bulk={[
+          {
+            id: "route",
+            label: `${packName(bulkPack)} soru setine yönlendir`,
+            confirm: true,
+            enabled: () => bulkPack !== "",
+            run: (rows) => each(rows, (s) => adminApi.put(`/forms/${encodeURIComponent(s.service_code)}/route`, { department: bulkPack })),
+          },
+          {
+            id: "activate",
+            label: "En yeni sürümü etkinleştir",
+            confirm: true,
+            enabled: (rows) => rows.some(waiting),
+            run: (rows) => each(rows.filter(waiting), (s) => adminApi.post(`/forms/${encodeURIComponent(s.service_code)}/activate`, { version: newestOf(s)!.version })),
+          },
+        ]}
+      />
       <Message note={note} />
+    </>
+  );
+}
+
+function ServiceDetail({ service: s, packName }: { service: FormService; packName: (code: string | null) => string }) {
+  const active = s.versions.find((v) => v.version === s.active);
+  return (
+    <>
+      <DetailList
+        items={[
+          ["Hizmet kodu", s.service_code],
+          ["Bölüm numarası", s.service_id ?? ""],
+          ["Form kodu", s.form_code && s.form_code !== s.service_code ? s.form_code : ""],
+          ["Soru seti", packName(s.department)],
+          ["Etkin form", s.active ?? "Genel muayene formu"],
+          ["Etkin formun alanları", active ? versionLine(active) : ""],
+        ]}
+      />
+      {s.versions.length ? (
+        <section aria-label="Form sürümleri" className="dt-section">
+          <h3 className="dt-section__title">Sürümler</h3>
+          <ol className="dt-versions">
+            {[...s.versions].reverse().map((v) => (
+              <li key={v.version}>
+                <strong>{v.version}</strong>
+                {v.version === s.active ? " · etkin" : ""}
+                <div className="ops-sub">
+                  {fmtDateTime(v.created_at)} · {versionLine(v)}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : (
+        <p className="ops-sub">Bu hizmet kodu için yüklenmiş form yok; genel muayene formuyla yazılır.</p>
+      )}
     </>
   );
 }

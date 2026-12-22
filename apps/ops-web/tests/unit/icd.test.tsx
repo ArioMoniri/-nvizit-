@@ -69,8 +69,8 @@ describe("ICD tabloları: a fresh install", () => {
     expect(within(row).getByText("yok")).toBeInTheDocument(); // no ICD-10 list
     expect(within(row).getByText("eşleme yok")).toBeInTheDocument();
     expect(within(row).getByText("World Health Organization · Yayıncı (doğrudan)")).toBeInTheDocument();
-    // The active version offers no action; nothing is "undefined" or "null" on the page.
-    expect(within(row).queryByRole("button")).toBeNull();
+    // The active version offers no action (only its details); nothing is "undefined" or "null" on the page.
+    expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Ayrıntıyı aç: Yerleşik (WHO ICD-11)"]);
     expect(document.body.textContent).not.toMatch(/NaN|undefined|null/);
   });
 
@@ -214,7 +214,7 @@ describe("ICD tabloları: versions and the switch", () => {
     expect(within(rows[0]!).getByText("%95,1 (11.160/11.735 ICD-10 kodu)")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("11.735 kod")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("Deneme Yayıncı · Hastane bilgi sistemleri birimi")).toBeInTheDocument();
-    expect(within(rows[0]!).queryByRole("button")).toBeNull(); // active
+    expect(within(rows[0]!).queryByRole("button", { name: /Etkinleştir|Sil/ })).toBeNull(); // active
     expect(within(rows[1]!).getByRole("button", { name: /Sil/ })).toBeInTheDocument();
     expect(within(rows[2]!).queryByRole("button", { name: /Sil/ })).toBeNull(); // the built-in one stays
   });

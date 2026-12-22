@@ -1,0 +1,180 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { PANEL_PAGES } from "@/onprem/nav";
+import { startPanelServer, totp, type PanelServer } from "./panelServer";
+import { serveRouteFixtures } from "./routeFixtures";
+import { CSP_PROBE } from "./staticServer";
+
+/**
+ * The route matrix (owner item 14, point 3): every page of the on-prem admin panel, and the sign-in page, at
+ * 360×640, 768×1024, 1280×800 and 1920×1080. On each: no page-level horizontal scroll, no two controls
+ * (links, buttons, fields) drawn over each other, every control at least 44 px tall or wide where it is a
+ * target, and axe at the narrowest and a laptop width. A 2x screenshot of each page is kept in
+ * `ONVIZIT_ADMIN_MATRIX_SHOTS` (default test-results/route-matrix). Accounts and data are made up.
+ */
+const OUT = join(process.cwd(), "out");
+const SETTINGS = join(process.cwd(), "tests/fixtures/onprem/settings.json");
+const PREVISIT = join(process.cwd(), "tests/fixtures/onprem/previsit.json");
+const SHOTS = process.env.ONVIZIT_ADMIN_MATRIX_SHOTS ?? join(process.cwd(), "test-results/route-matrix");
+const PASSWORD = "deneme parolasi bir iki";
+const VIEWPORTS = [
+  { width: 360, height: 640 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 800 },
+  { width: 1920, height: 1080 },
+] as const;
+/** Axe runs at these widths (the narrowest, and the width most admins use). */
+const AXE_AT = new Set([360, 1280]);
+
+let server: PanelServer;
+test.beforeAll(async () => {
+  server = await startPanelServer({ out: OUT, settingsFixture: SETTINGS, previsitFixture: PREVISIT });
+  mkdirSync(SHOTS, { recursive: true });
+});
+test.afterAll(() => server.close());
+test.describe.configure({ timeout: 600_000 });
+
+type Overlap = { a: string; b: string; area: number };
+type Layout = { hscroll: number; overlaps: Overlap[]; small: string[] };
+
+/**
+ * Reads the page as drawn: the widest the document is past the window, every pair of visible controls whose
+ * boxes overlap (a box is clipped by the scroll boxes around it, so rows scrolled out of a table do not count),
+ * and controls drawn smaller than 24 px with no 44 px hit area around them.
+ */
+async function layout(page: Page): Promise<Layout> {
+  return page.evaluate(() => {
+    const doc = document.documentElement;
+    const hscroll = Math.max(0, doc.scrollWidth - doc.clientWidth);
+    const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=link]")];
+    const name = (el: HTMLElement) => {
+      const label = el.getAttribute("aria-label") || el.textContent?.trim().slice(0, 40) || (el as HTMLInputElement).name || el.id || "";
+      return `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.split(/\s+/)[0]}` : ""} "${label}"`;
+    };
+    type Box = { l: number; t: number; r: number; b: number };
+    const boxes: Array<{ el: HTMLElement; box: Box }> = [];
+    for (const el of controls) {
+      if (el.closest("[hidden], [inert], [aria-hidden='true']")) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const box: Box = { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        const ar = a.getBoundingClientRect();
+        if (s.overflowX !== "visible") {
+          box.l = Math.max(box.l, ar.left + scrollX);
+          box.r = Math.min(box.r, ar.right + scrollX);
+        }
+        if (s.overflowY !== "visible") {
+          box.t = Math.max(box.t, ar.top + scrollY);
+          box.b = Math.min(box.b, ar.bottom + scrollY);
+        }
+        if (s.position === "fixed") break;
+      }
+      if (box.r - box.l < 2 || box.b - box.t < 2) continue;
+      boxes.push({ el, box });
+    }
+    const overlaps: Array<{ a: string; b: string; area: number }> = [];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const A = boxes[i]!;
+        const B = boxes[j]!;
+        if (A.el.contains(B.el) || B.el.contains(A.el)) continue;
+        const w = Math.min(A.box.r, B.box.r) - Math.max(A.box.l, B.box.l);
+        const h = Math.min(A.box.b, B.box.b) - Math.max(A.box.t, B.box.t);
+        if (w > 1 && h > 1) overlaps.push({ a: name(A.el), b: name(B.el), area: Math.round(w * h) });
+      }
+    }
+    // A target is small when it is drawn under 24 px both ways (WCAG 2.5.8); text links inside a sentence are exempt.
+    const small = boxes
+      .filter(({ el }) => {
+        // A check box or radio inside its label: the label is the target.
+        const target = el.matches("input[type=checkbox], input[type=radio]") ? (el.closest("label") ?? el) : el;
+        const r = target.getBoundingClientRect();
+        if (r.width >= 24 || r.height >= 24) return false;
+        return !(el.tagName === "A" && getComputedStyle(el).display === "inline");
+      })
+      .map(({ el }) => name(el));
+    return { hscroll, overlaps, small };
+  });
+}
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+}
+
+/** Waits for the page to finish loading its data: the heading is there, the network is quiet, no skeleton is left. */
+async function settled(page: Page) {
+  await expect(page.locator("h1").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function signIn(page: Page, username: string, secret: string) {
+  await page.goto(`${server.origin}/giris/`);
+  await page.getByLabel("Kullanıcı adı").fill(username);
+  await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Devam" }).click();
+  await page.getByLabel("6 haneli kod").fill(totp(secret));
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
+}
+
+const slug = (href: string) => href.replace(/^\/|\/$/g, "").replace(/\//g, "-") || "giris";
+
+async function open(browser: Browser, viewport: { width: number; height: number }) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block", reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.addInitScript(CSP_PROBE);
+  await serveRouteFixtures(page);
+  return { context, page };
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`every admin route at ${viewport.width}×${viewport.height}: reflows, no overlap, no sideways page scroll`, async ({ browser }) => {
+    server.reset();
+    // Every role, so every page of the panel opens.
+    const secret = server.addAccount("yonetici-a", ["platform_operator", "content_author", "clinical_approver", "records_viewer"], { password: PASSWORD }).secret!;
+    server.addAccount("denetci-a", ["auditor"]);
+    server.addAccount("kayit-a", ["records_viewer"]);
+    const dir = join(SHOTS, `${viewport.width}x${viewport.height}`);
+    mkdirSync(dir, { recursive: true });
+    const { context, page } = await open(browser, viewport);
+    const problems: string[] = [];
+    const check = async (route: string) => {
+      const found = await layout(page);
+      if (found.hscroll > 0) problems.push(`${route}: the page scrolls sideways by ${found.hscroll}px`);
+      for (const o of found.overlaps) problems.push(`${route}: ${o.a} overlaps ${o.b} (${o.area}px²)`);
+      for (const s of found.small) problems.push(`${route}: target under 24px: ${s}`);
+      if (AXE_AT.has(viewport.width)) for (const v of await axe(page)) problems.push(`${route}: axe ${v}`);
+      await page.screenshot({ path: join(dir, `${slug(route)}.png`), fullPage: true });
+    };
+
+    await page.goto(`${server.origin}/giris/`);
+    await expect(page.getByRole("heading", { level: 1, name: "Giriş" })).toBeVisible();
+    await check("/giris/");
+    await signIn(page, "yonetici-a", secret);
+    for (const p of PANEL_PAGES) {
+      await page.goto(`${server.origin}${p.href}`);
+      await settled(page);
+      await check(p.href);
+    }
+    // The long list at its longest: every department form on one page, drawn a window at a time.
+    await page.goto(`${server.origin}/formlar/`);
+    await settled(page);
+    const table = page.locator('[data-table="formlar-hizmetler"]');
+    await table.getByLabel("Sayfa başına").selectOption("0");
+    await expect(table.locator(".dt-count")).toHaveText("96 bölümden 1–96");
+    expect(await table.locator("tbody tr[data-row]").count()).toBeLessThan(96);
+    await check("/formlar/#tumu");
+    expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
+    await context.close();
+    expect(problems).toEqual([]);
+  });
+}

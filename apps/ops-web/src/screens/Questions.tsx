@@ -1,6 +1,7 @@
 "use client";
 import { Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { Button } from "@/components/ui";
+import { DataTable } from "@/components/data";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -259,12 +260,7 @@ export function QuestionsScreen() {
             {table.status === "error" ? <InlineError reason={table.message} onRetry={reload} /> : null}
             {table.status === "ready" && !rows.length ? <EmptyState compact title="Bu süzgece uyan soru yok" description="Aramayı ya da süzgeci değiştirin." /> : null}
             {rows.length ? (
-              <QuestionRows
-                rows={rows}
-                selected={selected}
-                onToggle={(id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))}
-                onOpen={setOpen}
-              />
+              <QuestionRows rows={rows} selected={selected} onSelect={setSelected} onOpen={setOpen} />
             ) : null}
           </Card>
 
@@ -329,51 +325,35 @@ function ProviderLine({ providers }: { providers: Providers }) {
   );
 }
 
-function QuestionRows({ rows, selected, onToggle, onOpen }: { rows: QuestionRow[]; selected: string[]; onToggle: (id: string) => void; onOpen: (id: string) => void }) {
+const TEXT_STATE = (r: QuestionRow) => (r.drafts_pending ? "Taslak bekliyor" : r.overlays ? "Onaylı değişiklik" : "İmzalı");
+
+function QuestionRows({ rows, selected, onSelect, onOpen }: { rows: QuestionRow[]; selected: string[]; onSelect: (ids: string[]) => void; onOpen: (id: string) => void }) {
   return (
-    <div className="ops-table-scroll" role="region" aria-label="Sorular tablosu" tabIndex={0}>
-      <table className="ops-table">
-        <caption className="ops-visually-hidden">Sorular</caption>
-        <thead>
-          <tr>
-            <th scope="col">
-              <span className="ops-visually-hidden">Seç</span>
-            </th>
-            <th scope="col">Soru</th>
-            <th scope="col">Metin</th>
-            <th scope="col">Ses</th>
-            <th scope="col">Video</th>
-            <th scope="col">Ek sorular</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.item_id}>
-              <td>
-                <input type="checkbox" aria-label={`Seç: ${r.label}`} checked={selected.includes(r.item_id)} onChange={() => onToggle(r.item_id)} />
-              </td>
-              <th scope="row">
-                <button type="button" className="ops-catalogue__open" onClick={() => onOpen(r.item_id)}>
-                  {r.label}
-                </button>
-                <div className="ops-sub">{r.text}</div>
-              </th>
-              <td>
-                {r.drafts_pending ? <StatusBadge status="waiting" label="Taslak bekliyor" size="sm" /> : r.overlays ? <StatusBadge status="info" label="Onaylı değişiklik" size="sm" /> : <StatusBadge status="neutral" label="İmzalı" size="sm" />}
-              </td>
-              <td>
-                <StatusBadge status={VOICE_STATUS[r.voice] ?? "neutral"} label={VOICE_TR[r.voice]} size="sm" />
-              </td>
-              <td>{VIDEO_TR[r.video]}</td>
-              <td>
-                {fmtNumber(r.followups)}
-                {r.live_followups ? "" : " · canlı kapalı"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      id="sorular"
+      title="Sorular"
+      rows={rows}
+      rowKey={(r) => r.item_id}
+      noun="questions"
+      openLabel={(r) => r.label}
+      onOpen={(r) => onOpen(r.item_id)}
+      selection={{ keys: selected, onChange: onSelect }}
+      columns={[
+        {
+          id: "label",
+          header: "Soru",
+          value: (r) => r.label,
+          sub: (r) => r.text,
+          minWidth: "24ch",
+        },
+        { id: "text", header: "Metin", value: TEXT_STATE, filter: "select", cell: (r) => <StatusBadge status={r.drafts_pending ? "waiting" : r.overlays ? "info" : "neutral"} label={TEXT_STATE(r)} size="sm" /> },
+        { id: "voice", header: "Ses", value: (r) => VOICE_TR[r.voice], filter: "select", cell: (r) => <StatusBadge status={VOICE_STATUS[r.voice] ?? "neutral"} label={VOICE_TR[r.voice]} size="sm" /> },
+        { id: "video", header: "Video", value: (r) => VIDEO_TR[r.video], filter: "select" },
+        { id: "followups", header: "Ek sorular", value: (r) => `${fmtNumber(r.followups)}${r.live_followups ? "" : " · canlı kapalı"}`, sortValue: (r) => r.followups },
+        { id: "section", header: "Bölüm", value: (r) => r.section, filter: "select" },
+        { id: "item", header: "Kimlik", value: (r) => r.item_id, cell: (r) => <code>{r.item_id}</code> },
+      ]}
+    />
   );
 }
 
