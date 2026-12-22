@@ -106,8 +106,9 @@ def active(settings: Any) -> ReadbackFile | None:
 
 def line_for(doc: ReadbackFile, told: Any, language: str) -> str | None:
     """The read-back line for the told verbal severity (an option code) in ``language``; None when the
-    file has no words for it."""
-    texts = doc.texts(language) or doc.texts("tr")
+    file has no words for it or none in ``language`` (the signed 0-10 question is asked then, in the
+    patient's language: never a Turkish line instead)."""
+    texts = doc.texts(language)
     if texts is None or not isinstance(told, str) or told not in texts[1]:
         return None
     return texts[0].replace(SLOT, texts[1][told])

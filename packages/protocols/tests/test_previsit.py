@@ -45,7 +45,14 @@ def test_the_block_has_every_key_the_contract_requires_and_validates() -> None:
     assert set(form_schema.EXTRAS_SCHEMA["required"]) <= set(extras)
     assert extras["red"] == {"value": False, "at": None, "sources": []}
     assert extras["icd_suggestions"] == {"status": "disabled", "kind": "suggestion", "items": []}
-    assert extras["approval"] == {"story_approved": False, "approved_at": None, "story_sha256": None}
+    assert extras["approval"] == {
+        "story_approved": False,
+        "approved_at": None,
+        "story_sha256": None,
+        "language": "tr",
+        "note_sha256": None,
+        "fact_ids": [],
+    }
     assert extras["respondent"] == {"kind": "patient"} and extras["used_previous_context"] is False
     assert extras["written_at"] == "2026-12-19T09:41:10+00:00" and extras["language"] == "tr"
     assert "note" not in extras and "requested" not in extras["pack"]

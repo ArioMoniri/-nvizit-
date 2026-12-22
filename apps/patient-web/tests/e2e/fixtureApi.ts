@@ -544,8 +544,9 @@ export class FixtureApi {
       case "GET done":
         return this.json(route, load("done.json"));
       case "GET story":
-        // The pod's story read-back (flow 2): served on the story screen and after it.
-        return this.json(route, load("story.json"));
+        // The pod's story read-back (flow 2): served on the story screen and after it, in the session language
+        // (the api builds it from the signed template lines in that language).
+        return this.json(route, { ...load<Json>(this.language === "tr" ? "story.json" : `story_${this.language}.json`), language: this.language });
       case "POST story/decision":
         // Like the engine: the decision ends the questions; research follows when the patient ticked it.
         this.current = this.scenario.research ? "research" : "done";

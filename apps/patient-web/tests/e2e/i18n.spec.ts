@@ -200,3 +200,36 @@ for (const [lang, dict, heading] of [
     if (lang === "ru") await designShot(page, "i18n-ru-question");
   });
 }
+
+test("Russian session: started from P2, Russian patient screens left-to-right, Russian decimals", async ({ page }) => {
+  const api = new FixtureApi();
+  await api.install(page);
+  await signInAndStart(page, api, "Русский");
+  expect((api.calls.find((c) => c.path === "/api/v1/booth/sessions")?.body as { language?: string }).language).toBe("ru");
+  await expect(page.getByText(ru.intro.step(1, 3))).toBeVisible();
+  await page.getByRole("button", { name: ru.intro.skip }).click();
+  await expect(page.getByRole("heading", { level: 1, name: ru.consent.title })).toBeVisible();
+  await expect.poll(() => htmlLangDir(page)).toEqual(["ru", "ltr"]);
+  await expectNoAxeViolations(page, "P2 Onay (ru)");
+  await page.getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: ru.consent.accept }).click();
+  await expect.poll(() => (api.posts("/consent")[0] as { terms_version?: string } | undefined)?.terms_version).toBe("kvkk-aydinlatma-v1:ru");
+  await expect(said(page, ru.chat.deptBooked("Кардиология"))).toBeVisible();
+  await page.getByRole("button", { name: ru.chat.deptYes }).click();
+  await page.getByRole("textbox", { name: ru.chat.composer.label }).fill("Два дня болит в груди.");
+  await page.getByRole("button", { name: ru.chat.composer.send }).click();
+  await page.getByRole("button", { name: ru.booth2.factsAllYes }).click();
+  await expect(said(page, "Отдаёт ли боль в руку, челюсть или спину?")).toBeVisible();
+  // No Turkish reaches a Russian patient's screen (the staff-only parts are not on it).
+  await expect(page.getByText(/[ğşıİĞŞ]/)).toHaveCount(0);
+  await expectNoAxeViolations(page, "Sohbet: soru (ru)");
+  await page.getByRole("button", { name: ru.chat.no, exact: true }).click();
+  await expect.poll(() => api.posts("/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "no" });
+  await expect(said(page, /аспирина/)).toBeVisible();
+  // Russian writes a decimal comma: "37,5" is the number 37.5.
+  await page.getByRole("textbox", { name: ru.chat.composer.label }).fill("37,5");
+  await page.getByRole("textbox", { name: ru.chat.composer.label }).press("Enter");
+  await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 37.5 });
+  await expect(said(page, "Что из этого бывает вместе с болью?")).toBeVisible();
+  await page.getByRole("button", { name: "Потливость" }).click();
+});

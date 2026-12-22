@@ -8,6 +8,7 @@ Every identity is generated at run time. The tests compare codes, booleans, coun
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import re
@@ -433,6 +434,9 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         "story_approved": True,
         "approved_at": row["patient_story_approved_at"].isoformat(),
         "story_sha256": story["story_sha256"],
+        "language": "tr",
+        "note_sha256": hashlib.sha256(content["frmnewcomplaint"]["9900_TC"].encode("utf-8")).hexdigest(),
+        "fact_ids": sorted({i for s in story["sentences"] for i in s["fact_ids"]}),
     }
 
     # ICD: both systems, from the synthetic tables, as suggestions, in the JSON (the hover card leaves
