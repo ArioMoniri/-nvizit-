@@ -123,16 +123,22 @@ def _key(code: str, name: str) -> str:
 
 
 async def record(
-    db: AsyncSession, departments: Iterable[tuple[str | None, str | None]], packs: Mapping[str, str]
+    db: AsyncSession,
+    departments: Iterable[tuple[str | None, ...]],
+    packs: Mapping[str, str],
 ) -> list[str]:
-    """Counts each distinct department of one lookup's answer; applies an exact or alias suggestion of
-    one seen for the first time when nothing routes it yet. Returns the match keys applied. Runs in a
-    savepoint and never fails the lookup."""
+    """Counts each distinct department of one lookup's answer (``(code, name)`` or ``(code, name, id)``);
+    applies an exact or alias suggestion of one seen for the first time when nothing routes it yet (a
+    route of the imported department list, matched by its id or code, always does). Returns the match
+    keys applied. Runs in a savepoint and never fails the lookup."""
     seen: dict[str, tuple[str, str]] = {}
-    for code, name in departments:
-        code, name = (code or "").strip()[:64], (name or "").strip()[:MAX_LABEL]
+    ids: dict[str, str] = {}
+    for entry in departments:
+        code, name = (entry[0] or "").strip()[:64], (entry[1] or "").strip()[:MAX_LABEL]
         if key := _key(code, name):
             seen.setdefault(key, (code, name))
+            if len(entry) > 2 and entry[2]:
+                ids.setdefault(key, str(entry[2]).strip()[:16])
     if not seen:
         return []
     applied: list[str] = []
@@ -155,7 +161,7 @@ async def record(
                     },
                 ).returning(literal_column("(xmax = 0)").label("inserted"))
                 inserted = bool((await db.execute(stmt)).scalar_one())
-                if inserted and await _first_seen(db, key, code, name, pack, kind, packs):
+                if inserted and await _first_seen(db, key, code, name, pack, kind, packs, ids.get(key)):
                     applied.append(key)
     except Exception:  # noqa: BLE001 - discovery is a side table; the patient's lookup goes on
         log.warning("department_discovery_failed", exc_info=False)
@@ -171,10 +177,11 @@ async def _first_seen(
     pack: str | None,
     kind: str,
     packs: Mapping[str, str],
+    service_id: str | None = None,
 ) -> bool:
     row = await db.get(DepartmentDiscovered, key)
     assert row is not None
-    if (await resolve(db, code or None, name or None, packs)).matched:
+    if (await resolve(db, code or None, name or None, packs, service_id=service_id)).matched:
         row.state = "routed"
         return False
     if pack is None or kind not in APPLIED:

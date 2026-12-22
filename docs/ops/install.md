@@ -564,6 +564,22 @@ Hastalıkları ve Tüberküloz") is routed at once by an automatic alias (audite
 on *Bölüm formları* takes it back for good). The others stay on the general pack and are listed there as
 *Yeni görülen bölümler*, with the suggested pack one click away.
 
+When the hospital does hand over its whole department list (CSV with the service code, the numeric id, the
+name and whether it is in use), it is imported once, and its routes win over the automatic ones. Keep the file
+outside the installation; nothing of it is stored but the routes:
+
+```sh
+onvizitctl department-route import /root/bolumler.csv --dry-run            # the table; changes nothing
+onvizitctl department-route import /root/bolumler.csv --pack-column pack   # with a column of chosen packs
+onvizitctl department-route import - --columns code=KOD,id=NO,name=AD,active=DURUM < /root/bolumler.csv
+```
+
+Each department in use gets a route to its pack (the pack column, else one from its name), its numeric id and
+the imported examination form of the same code, id or name; the panel's *Bölüm formları* page then lists the
+departments with a form, without a form and without a pack, and the forms no department names. If the
+appointment service sends the numeric id, map that field to `appointments[].department.id` in
+`appointments.field_map`, never to `department.code`: ids and service codes overlap.
+
 ## Acceptance (go-live check)
 
 ```sh
