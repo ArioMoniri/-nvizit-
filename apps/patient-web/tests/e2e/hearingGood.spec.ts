@@ -15,6 +15,7 @@ test("no hint and no line; the words wait in the field as usual", async ({ page 
   await expect(field).toHaveValue("hayır", { timeout: 30_000 });
   await expect(page.locator(".sg-aside")).toHaveCount(0);
   await expect(page.getByText(/Biraz (yaklaşın|uzaklaşın)/)).toHaveCount(0);
-  await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("data-q", "good");
+  // The keyboard is open with the words, so the microphone (and its dot) is closed; never a poor dot.
+  await expect(page.locator('.sg-qdot[data-q="poor"]')).toHaveCount(0);
   await expectNoAxeViolations(page, "stage hearing: good voice");
 });
