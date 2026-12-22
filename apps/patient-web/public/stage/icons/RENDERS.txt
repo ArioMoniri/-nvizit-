@@ -52,10 +52,6 @@ herb.webp                f7844f24-528f-44dd-91a0-41dfc186d802  A fresh green lea
 chem-flask.webp          05bd85c3-b2a2-47f0-8e46-e5019111f82c  A glass Erlenmeyer flask half filled with bright green liquid, a soft wisp of vapour rising
 duster.webp              a175bd52-a791-4e5d-ada8-cbba88550f54  A soft grey feather duster with a natural wooden handle
 thermometer.webp         38756d95-dd19-48ac-8976-87c1534e0f7d  A white digital clinical thermometer with a blank grey display, lying diagonally, its tip glowing soft warm red
-sick-bag.webp            71efe3a1-0f66-4f78-8bcc-ab9a000d7ae9  A white plastic sick bag with a blue plastic ring at its mouth, folded flat with the ring pinched shut, a soft pale-green wavy swirl curling above it, no print
-sick-bag-open.webp       0a5e5a91-a092-4545-a62a-4ab9c8ec80ad  Exactly the same white plastic sick bag with the blue plastic ring as in the second reference image, but now opened wide: the blue ring pulled round and open, the bag puffed upright, empty and clean, no swirl, no print. [2nd ref: 71efe3a1 (sick-bag)]
-toilet-roll.webp         87f09a64-46ce-4e4e-8452-8dead0a0a90e  The same white toilet paper roll as in the second reference image, but no padlock and almost used up: only a thin layer of white paper left around the cardboard core, and a long white ribbon of toilet paper unrolling off it in a loose flowing loop across the surface. [2nd ref: 93c45d4a (toilet-roll-lock)]
-toilet-roll-lock.webp    93c45d4a-f524-4438-8bbc-ebe0e0623bdb  Exactly the same kind of white toilet roll as in the second reference image, but full, fresh and tightly wound, untouched, no loose paper, with a small brass padlock locked through its cardboard core. [2nd ref: a37a0d78 (first toilet-roll)]
 top.webp                 30efc585-7f3a-4e59-b54d-1b42db61c2c0  A natural wooden spinning top, slightly tilted, with two soft curved motion swirls around it
 droplets.webp            6c78d2db-1b0d-485e-96cb-768aedfbc831  Three clear glossy water droplets of different sizes
 heart.webp               99e84ac5-1dc5-423e-80c8-a24eb9fd546e  A matte medical teaching model of a human heart, muted deep red and soft blue vessels, not graphic
@@ -63,24 +59,19 @@ lungs.webp               e5c1c4be-8493-42b3-b297-2f4aa8a8f138  A matte medical t
 ice-bag.webp             8dde3ff7-e6aa-46cd-aaf9-e85129701e95  A traditional round fabric ice bag with a metal screw cap, soft blue-and-white checked cloth
 battery.webp             1ad2f49b-0704-48c2-a06d-4a4bbaa394f6  A rounded battery lying on its side with one short glowing red bar and the rest empty, no symbols
 pillow.webp              bf19c633-9244-4ade-8650-4f10cf377098  A soft white pillow with a small round twin-bell alarm clock beside it, a plain clock face without numerals
-bulb.webp                76b06dad-c4f4-49c8-9ef9-eeacd125ca54  A clear glass light bulb glowing warmly, softly lit filament
 glasses.webp             3c31f12d-13f2-427b-8624-7567fab1bbc1  A pair of thin dark-framed reading glasses, folded open, both lenses softly fogged and blurred
 glasses-aura.webp        654516c7-20f0-424e-bb0d-0a31065e67a8  The same pair of dark-framed reading glasses as in the second reference image, with clear lenses, and a bold bright zigzag of glowing white-gold light, like a small lightning streak, shimmering clearly across both lenses. [2nd ref: 3c31f12d (glasses)]
 germs.webp               5c4cf72f-be32-4886-846f-220d10e757e8  A small cluster of three soft round green germ blobs with short rounded spikes, no face
-microphone.webp          bfaf1d3b-f984-45da-95f8-36e46de038ca  A small matte grey studio microphone on a short stand
 moon-light.webp          0a5ac9b8-45d1-4a07-904b-f09cd1a7f021  A small frosted white crescent-moon night light, softly glowing
 match.webp               9a25e423-c820-4641-95de-4c56e8ba3f54  A single wooden matchstick with a small bright flame, standing upright
 vise.webp                8e0a2206-c12e-4a70-a4e2-f40b2b6a3846  A small cast-iron bench vise, its jaws tightened on a soft red rubber ball that bulges
 brain.webp               ad09d9e5-839a-4548-9d82-d66b3850c712  A matte medical teaching model of a human brain, soft muted pink-grey, not graphic
 cig-lit.webp             114298a3-cf6c-4407-8fa7-15759164608f  A lit white cigarette resting on a small clear glass ashtray, a big soft curl of grey smoke rising from it
-cig-out.webp             89c26925-95ed-4eff-9080-3505495fb220  Exactly the same round clear glass ashtray as in the second reference image, now holding one crushed, stubbed-out cigarette butt, no smoke at all. [2nd ref: 114298a3 (cig-lit)]
-ashtray.webp             6c2f6554-a9ab-45e2-a004-5c8111ca322a  Exactly the same round clear glass ashtray as in the second reference image, but completely empty and spotless. [2nd ref: 114298a3 (cig-lit)]
 glass-1.webp             1b8e96ac-0acb-40f4-a4b1-6fff222de64b  One short stemless glass, half full of red wine
 glass-3.webp             36e63f85-1735-4133-88af-be23a7898acb  Three of exactly the same short stemless wine glass as in the second reference image, standing side by side, all three full of red wine. [2nd ref: 1b8e96ac (glass-1)]
 glass-7.webp             e138e9ea-9e0f-4f6a-9136-f08243742317  Seven of exactly the same short stemless wine glass as in the second reference image, all full of red wine, four at the back and three in front, on a small round light-grey tray. [2nd ref: 1b8e96ac (glass-1)]
 glass-empty.webp         815220c0-ff4a-4708-8b52-7ab30126ce2b  Exactly the same short stemless wine glass as in the second reference image, but empty and clean, standing upside down on its rim. [2nd ref: 1b8e96ac (glass-1)]
 rubbing-alcohol.webp     0626a27b-0397-4ed5-9f27-d0ac60009df5  A plain plastic bottle of pale violet rubbing alcohol with a white flip cap, a small cotton ball beside it, blank
-stand-marks.webp         e3a2bcd9-fe8b-4c9c-b3c3-8e7bfb58de39  Two dark grey shoe-print floor markers side by side on a round light-grey mat, like queue markers, no text
 bed.webp                 746c116f-9841-4d55-af37-46f4d8ea6bc6  A simple single bed with a white duvet and one pillow, light wood frame
 sofa.webp                884da59f-c148-47c2-b727-767ab44c93ca  A small soft cushioned two-seat sofa in warm light-grey fabric
 stairs.webp              144b9717-84c7-41a2-bae1-80d1d4e78069  A short free-standing flight of four light oak stairs
@@ -97,12 +88,45 @@ pill-dial.webp           b5e15b5a-3659-429a-bf3e-0bc4e44b0d98  A round plain pas
 iud.webp                 40e2c826-435f-4372-ad2e-c2f1385ddf33  A small T-shaped copper intrauterine device, clean, on its own
 condom.webp              13a712a3-8f52-4647-892e-5a407dd3377b  A single sealed square silver foil packet with crimped edges, with the round ring shape pressed through the foil, plain, no print
 scale.webp               40227555-e2a0-446b-a353-8e42afcdca34  A flat white glass bathroom scale with a blank display
-water.webp               9cc52dc7-7c8f-4b76-b828-caa7cf90391f  A clear tumbler of fresh water
 bp-monitor.webp          2cd76d67-88bd-4b1c-8907-d722f52a9e6e  A grey arm cuff blood-pressure monitor with a white unit and a blank display
 glucose-meter.webp       96ee4a05-0939-492e-9efa-d8636ffae4ca  A small white blood-glucose meter with a blank display and one test strip, no numbers
 kidney.webp              a3581628-2786-4ab6-a886-184907ea66d6  A matte medical teaching model of a pair of human kidneys, muted red, not graphic
 liver.webp               3f9b1f43-8a47-477f-b908-33ba21dcb225  A matte medical teaching model of a human liver, darker muted brown, not graphic
 sign-woman.webp          f89b46ac-3b93-4d79-b16f-ad6e82b72a74  A brushed-steel square restroom door sign plaque with the standard women's pictogram engraved in muted red, no text
 sign-man.webp            0a6392c3-de05-4a2d-967f-6d21022f57fa  Exactly the same brushed-steel square restroom door sign plaque as in the second reference image, but with the standard men's pictogram engraved in muted blue. [2nd ref: f89b46ac (sign-woman)]
-lamp-bent.webp           c73fbc5a-0165-4d16-93ce-9824b625561f  The same kind of desk lamp as in the second reference image but in a soft muted sage-green matte finish, now seen from the side and bent far forward in a deep bow: the lower arm leans steeply forward from the base, the upper arm folds down at the elbow joint, and the lamp shade hangs low in front of the base, its opening facing down toward the surface just above it, like a person bending forward to touch their toes, lamp switched off. [2nd ref: 14737d74 (first lamp: A small matte white adjustable desk lamp with a round base and a two-part hinged arm, bent far forward in a deep bow so its lamp head points down toward the surface in front of its base, lamp switched off)]
 envelope-sealed.webp     9a1cee87-8472-4489-a780-2f6a4783ac06  A closed plain cream paper envelope lying slightly tilted, its flap shut and sealed with a round muted dark-red wax seal with a plain smooth face, blank
+
+Concept winners of 2026-12-22 (blind test, icon-candidates/candidates.md; same model, sheet and suffix, character
+candidates with "single subject, calm and dignified, gentle, not gross, no fluids, not an emoji" in place of
+"single object / no hands / no cartoon face / no emoji"). Child figures for the paediatric vomiting_diarrhoea
+question: 2 renders, 1.0 credit. They replace lamp-bent, stand-marks, sick-bag(-open), toilet-roll(-lock), microphone,
+cig-out, ashtray, bulb and water (chair stays for "Otururken").
+
+mannequin-bend.webp      5e7038ff-855d-444b-bd1a-d71c095b9065  [B2] Wooden artist's posable mannequin bending at the waist (no person; pairs with the standing and getting-up mannequin)
+mannequin-stand.webp     5f7f499a-cbe0-444f-9f11-5622c4de990e  [S2] Wooden mannequin standing upright, no stand (base of the mannequin series)
+mannequin-rise.webp      6428833e-75cd-4171-98cc-0eda9fb0ef62  [K2] Wooden mannequin halfway up from the oak chair of chair.webp
+nausea-face.webp         c185b7cc-6614-4516-8f9b-065b3c5fe6d1  [N1] Clay older-adult bust, pale-green cheeks, half-closed eyes, green swirls round the head
+nausea.webp              38d45132-e3c1-4585-b817-28b75f7a82d4  [N2] Clay figure waist-up, both hands on the stomach, green tint, small green swirl over the belly
+vomiting.webp            5bc4efa0-59fa-4f6e-9427-bf49bee94793  [V2] Same figure as nausea bent over a clean empty kidney basin held in both hands, nothing comes out
+diarrhoea.webp           0dcde16d-37a5-4ed7-8d8d-bbc53d085d37  [D2] Same clay figure hurrying with knees together, both hands on the belly, worried
+constipation.webp        7abf847d-91e8-48be-861b-789ae8530fe2  [C2] Same clay figure sitting clothed on a closed toilet lid, hunched, hands on belly, straining
+light-glare.webp         68748fd0-d2ee-468b-bf91-06967adfc55e  [L1] Clay bust squinting, a hand shielding the eyes from a bright glow
+speech-broken.webp       ca2d7ba0-b8b6-46ee-b685-f08a0afee15c  [T3] Speech bubble cracked into two pieces, no letters
+cig-snapped.webp         54e86f2b-c955-4e27-a269-77293336baec  [F1] One cigarette snapped in half, unlit (the universal quit sign)
+no-smoking.webp          f7740606-9817-4f4a-9c6a-4c8b5920e01e  [NV1] Round no-smoking sign, red ring and bar over a cigarette, no text
+dry-lips.webp            38340136-08a2-4194-809e-d8fba1bd03c2  [M3] Close-up of dry chapped lips on their own (retake; take 1 was glossy)
+child-vomiting.webp      7421fbcc-9068-4b0c-89c5-262047f6d3a5  [child] The child version of the vomiting figure (same clay style, a young child), over the same clean kidney basin
+child-diarrhoea.webp     0c1b081f-7bd4-4b95-9143-79b131746dc5  [child] The child version of the diarrhoea figure, hurrying with hands on the belly
+glass-1-after.webp       (clip frame)                            The last frame of the glass-1 clip, kept by the selected "Ara sıra" tile
+
+Tap clips (clips/<name>.webm + clips/<name>.mp4, stage.icon_animations, default off)
+Model: Higgsfield Kling 4.5 (preview), 480p, 1:1, 3 s, 3 credits each; start frame = end frame = an opaque copy
+of the still on the tile colour #F2F1EE (Nano Banana 3 edit "the same picture on a plain #F2F1EE background",
+0.5 credits each). Prompt: one explicit physical movement of the object, then "At the end everything is back
+exactly as it was at the start. Camera completely static, no zoom, no pan, background unchanged plain flat
+warm light grey, same soft studio light and smooth matte stylised 3D look, no new objects, no text, no hands."
+glass-1 (pour): start = the empty-ish glass, end = glass-1-after (filled), its own clip of the B2 round.
+Post: 2x speed (1.5 s, 30 fps), cropped to the still's box, background shifted to the tile colour, first and last
+3 frames eased into the still; join diff (mean abs, first and last frame vs the still) <= 2 % per clip, measured
+in clips/JOINS.tsv. WebM: VP9 with alpha (edges feathered into the well); MP4: H.264 opaque on the tile colour
+(Safari). 256 px.

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/context";
 import { Options } from "@/stage/Dock";
 import { MOTIONS, motionFor } from "@/stage/iconMotion";
-import { LAYERED } from "@/stage/itemMotion";
+import { CLIP_MS, ICON_CLIP_NAMES, clipSrc, iconClip } from "@/stage/iconClips";
 import { OPTION_ICON_FILES, iconSrc, optionIcon } from "@/stage/optionIcons";
 
 const PUBLIC = join(__dirname, "../../public");
@@ -26,9 +26,12 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
   });
 
   it("pairs are one object in two states, told apart at a glance (icon-concepts-verified.md)", () => {
-    expect([optionIcon("nausea"), optionIcon("kusma")]).toEqual(["sick-bag", "sick-bag-open"]);
-    expect([optionIcon("ishal"), optionIcon("constipation")]).toEqual(["toilet-roll", "toilet-roll-lock"]);
-    expect([optionIcon("standing"), optionIcon("walking"), optionIcon("sitting"), optionIcon("yatinca_artar")]).toEqual(["stand-marks", "sneakers", "chair", "bed"]);
+    // one clay figure across the stomach series (its child version in paediatrics), one mannequin across the body positions
+    expect(["nausea", "kusma", "ishal", "constipation"].map((c) => optionIcon(c, "digestive_symptoms"))).toEqual(["nausea", "vomiting", "diarrhoea", "constipation"]);
+    expect(optionIcon("nausea", "headache_features")).toBe("nausea-face");
+    expect(["kusma", "ishal"].map((c) => optionIcon(c, "vomiting_diarrhoea"))).toEqual(["child-vomiting", "child-diarrhoea"]);
+    expect([optionIcon("standing"), optionIcon("bending"), optionIcon("kalkma"), optionIcon("walking"), optionIcon("sitting"), optionIcon("yatinca_artar")]).toEqual(["mannequin-stand", "mannequin-bend", "mannequin-rise", "sneakers", "chair", "bed"]);
+    expect([optionIcon("light"), optionIcon("konusma"), optionIcon("agiz_kurulugu")]).toEqual(["light-glare", "speech-broken", "dry-lips"]);
     expect([optionIcon("insulin"), optionIcon("diger_igne")]).toEqual(["insulin-pen", "syringe"]);
     expect([optionIcon("penicillin"), optionIcon("painkillers"), optionIcon("drug")]).toEqual(["capsules", "tablets", "medicine"]);
     expect([optionIcon("bee_venom"), optionIcon("insect_sting")]).toEqual(["bee", "mosquito"]);
@@ -37,7 +40,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
 
   it("series hold only in their question: drinking days in glasses, smoking by its smoke; `hic` means something else in ortopedi", () => {
     expect(["hic", "ara_sira", "haftada_birkac", "her_gun"].map((c) => optionIcon(c, "alcohol_use"))).toEqual(["glass-empty", "glass-1", "glass-3", "glass-7"]);
-    expect(["current", "former", "never"].map((c) => optionIcon(c, "smoking"))).toEqual(["cig-lit", "cig-out", "ashtray"]);
+    expect(["current", "former", "never"].map((c) => optionIcon(c, "smoking"))).toEqual(["cig-lit", "cig-snapped", "no-smoking"]);
     expect(optionIcon("hic", "bearing_weight")).toBeNull();
     expect(optionIcon("never")).toBeNull();
   });
@@ -95,7 +98,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(screen.getByRole("button", { name: "Saatler" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "time");
   });
 
-  describe("tap movements (stage.icon_animations)", () => {
+  describe("whole-picture movements (iconMotion.ts): the fallback where a picture has no clip", () => {
     const set = (animate: boolean, onPick: (code: string) => void) =>
       render(
         <I18nProvider lang="tr">
@@ -103,17 +106,16 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
         </I18nProvider>,
       );
 
-    it("every picture moves; the glasses clink and pour; the unwell symptoms only move gently", () => {
+    it("the fallback movements: the glasses clink and pour; the unwell symptoms only move gently", () => {
       expect(motionFor("ara_sira", "glass-1")).toBe("pour");
       expect(motionFor("haftada_birkac", "glass-3")).toBe("clink");
       expect(motionFor("her_gun", "glass-7")).toBe("clink");
-      expect(motionFor("ishal", "toilet-roll")).toBe("roll");
-      expect(motionFor("nausea", "sick-bag")).toBe("puff");
+      expect(motionFor("zz", "toilet-roll")).toBe("roll");
       // a picture with no movement of its own settles softly; every picture the map names has one
       expect(motionFor("zz", "no-such-picture")).toBe("settle");
       for (const name of OPTION_ICON_FILES) expect(MOTIONS[motionFor("zz", name)], name).toBeDefined();
       // nothing shakes, spins or bounces hard on being unwell
-      for (const icon of ["sick-bag", "sick-bag-open", "toilet-roll", "toilet-roll-lock", "top", "droplets", "ice-bag", "thermometer", "heart", "lungs", "battery", "germs"])
+      for (const icon of ["top", "droplets", "ice-bag", "thermometer", "heart", "lungs", "battery", "germs"])
         expect(["settle", "puff", "roll", "drop", "pulse", "breathe", "tilt"], icon).toContain(motionFor("zz", icon));
       for (const [name, m] of Object.entries(MOTIONS)) {
         expect(m.ms, name).toBeLessThanOrEqual(400);
@@ -145,66 +147,92 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
       }
     });
 
-    it("on: the picture moves, and the answer follows when the movement is over (a second tap is the same tap)", () => {
+    it("a picture with no clip yet falls back to its whole-picture movement", () => {
       vi.useFakeTimers();
       try {
         const picked = vi.fn();
-        set(true, picked);
-        const glass = screen.getByRole("button", { name: "Her gün" });
-        fireEvent.click(glass);
-        fireEvent.click(glass);
-        expect(glass.querySelector("img")).toHaveAttribute("data-anim", "clink");
-        expect(picked).not.toHaveBeenCalled();
-        act(() => void vi.advanceTimersByTime(MOTIONS.clink.ms));
-        expect(picked).toHaveBeenCalledTimes(1);
-        // every picture moves: the sick bag puffs, then its answer goes
-        fireEvent.click(screen.getByRole("button", { name: "Bulantı" }));
-        expect(screen.getByRole("button", { name: "Bulantı" }).querySelector("img")).toHaveAttribute("data-anim", "puff");
-        act(() => void vi.advanceTimersByTime(MOTIONS.puff.ms));
-        expect(picked).toHaveBeenLastCalledWith("nausea");
+        render(
+          <I18nProvider lang="tr">
+            <Options label="X" picked={[]} animate options={[{ code: "zz", label: "Z" }]} onPick={(o) => picked(o.code)} />
+          </I18nProvider>,
+        );
+        // a code with no picture answers at once
+        fireEvent.click(screen.getByRole("button", { name: "Z" }));
+        expect(picked).toHaveBeenCalledWith("zz");
       } finally {
         vi.useRealTimers();
       }
     });
   });
 
-  describe("prototype A: item-level movements from layers (itemMotion.ts, GSAP)", () => {
-    const set = (animate: boolean) =>
+  describe("tap clips (iconClips.ts): image-to-video from each still, behind stage.icon_animations", () => {
+    it("every picture the map names has its clip, bundled as alpha WebM and opaque MP4 (Safari), small", () => {
+      for (const name of OPTION_ICON_FILES) {
+        expect(iconClip(name), name).not.toBeNull();
+        for (const kind of ["webm", "mp4"] as const) {
+          const file = join(PUBLIC, clipSrc(name, kind));
+          expect(existsSync(file), `${name}.${kind}`).toBe(true);
+          expect(statSync(file).size, `${name}.${kind}`).toBeLessThan(80_000);
+        }
+      }
+      expect(ICON_CLIP_NAMES.length).toBe(OPTION_ICON_FILES.length);
+      expect(iconClip("glass-1")?.after).toBe("glass-1-after");
+      expect(existsSync(join(PUBLIC, iconSrc("glass-1-after")))).toBe(true);
+    });
+
+    const set = (animate: boolean, onPick: (code: string) => void = () => undefined, picked: string[] = []) =>
       render(
         <I18nProvider lang="tr">
-          <Options label="Alkol" item="alcohol_use" picked={[]} animate={animate} options={[{ code: "ara_sira", label: "Ara sıra" }, { code: "ishal", label: "İshal" }, { code: "her_gun", label: "Her gün" }]} onPick={() => undefined} />
+          <Options label="Alkol" item="alcohol_use" picked={picked} animate={animate} options={[{ code: "ara_sira", label: "Ara sıra" }, { code: "her_gun", label: "Her gün" }]} onPick={(o) => onPick(o.code)} />
         </I18nProvider>,
       );
 
-    it("off: the plain picture; on: the glass and the roll as layers, all decorative; others stay one picture", () => {
+    it("off: the plain picture, no video; on: the still with its clip over it (muted, inline, both sources), decorative", () => {
       const { unmount } = set(false);
-      expect(screen.getByRole("button", { name: "Ara sıra" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "glass-1");
-      expect(document.querySelector(".sg-layers")).toBeNull();
+      expect(document.querySelector("video")).toBeNull();
       unmount();
       set(true);
-      const glass = screen.getByRole("button", { name: "Ara sıra" }).querySelector(".sg-layers")!;
-      expect([...glass.querySelectorAll("img")].map((i) => i.dataset.part)).toEqual(["glass", "wine"]);
-      expect(glass.querySelector('[data-part="stream"]')).not.toBeNull();
-      for (const img of document.querySelectorAll(".sg-layers img")) expect(img).toHaveAttribute("alt", "");
-      expect([...screen.getByRole("button", { name: "İshal" }).querySelectorAll(".sg-layers img")].map((i) => (i as HTMLElement).dataset.part)).toEqual(["sheet", "roll"]);
-      expect(screen.getByRole("button", { name: "Her gün" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "glass-7");
+      const tile = screen.getByRole("button", { name: "Her gün" });
+      const clip = tile.querySelector(".sg-clip")!;
+      expect(clip.querySelector("img.sg-still")).toHaveAttribute("alt", "");
+      const video = clip.querySelector("video")!;
+      expect(video.muted).toBe(true);
+      expect(video).toHaveAttribute("playsinline");
+      expect([...video.querySelectorAll("source")].map((x) => x.getAttribute("src"))).toEqual(["/stage/icons/clips/glass-7.webm", "/stage/icons/clips/glass-7.mp4"]);
+      // the glass that fills keeps its after-frame when selected
+      expect(screen.getByRole("button", { name: "Ara sıra" }).querySelector("img.sg-after")).toHaveAttribute("src", "/stage/icons/glass-1-after.webp");
     });
 
-    it("on: a tap plays the item movement on the layers, then the answer goes", () => {
+    it("on: a tap plays the clip from its start, and the answer follows when it ends", () => {
       vi.useFakeTimers();
+      const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
       try {
         const picked = vi.fn();
-        render(
-          <I18nProvider lang="tr">
-            <Options label="Alkol" item="alcohol_use" picked={[]} animate options={[{ code: "ara_sira", label: "Ara sıra" }]} onPick={(o) => picked(o.code)} />
-          </I18nProvider>,
-        );
-        fireEvent.click(screen.getByRole("button", { name: "Ara sıra" }));
-        expect(document.querySelector(".sg-layers")).toHaveAttribute("data-anim", "glass-1");
+        set(true, picked);
+        fireEvent.click(screen.getByRole("button", { name: "Her gün" }));
+        expect(play).toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Her gün" }).querySelector(".sg-clip")).toHaveAttribute("data-anim", "clip");
         expect(picked).not.toHaveBeenCalled();
-        act(() => void vi.advanceTimersByTime(LAYERED["glass-1"]!.ms));
+        act(() => void vi.advanceTimersByTime(CLIP_MS));
+        expect(picked).toHaveBeenCalledWith("her_gun");
+      } finally {
+        play.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it("deselecting a clip that ends elsewhere crossfades back in 120 ms, no clip played", () => {
+      vi.useFakeTimers();
+      const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+      try {
+        const picked = vi.fn();
+        set(true, picked, ["ara_sira"]);
+        fireEvent.click(screen.getByRole("button", { name: "Ara sıra" }));
+        expect(play).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(120));
         expect(picked).toHaveBeenCalledWith("ara_sira");
       } finally {
+        play.mockRestore();
         vi.useRealTimers();
       }
     });

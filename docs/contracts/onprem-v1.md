@@ -1211,8 +1211,9 @@ return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enable
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
-tapped (at most 400 ms, the picture only; never with reduced motion); only the movements the owner approved
-are drawn.
+tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
+opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
+makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
 light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the

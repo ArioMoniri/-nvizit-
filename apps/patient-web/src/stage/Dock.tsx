@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
 import { motionFor, playMotion } from "./iconMotion";
-import { LAYERED, LayerOverlay, layerSrc, playLayered } from "./itemMotion";
+import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
@@ -78,11 +78,26 @@ export function Options({
   useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
   const moving = animate && !reduced;
   const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
-    const img = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
-    if (!moving || !img || !icon) return onPick(o);
+    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
+    if (!moving || !pic || !icon) return onPick(o);
     if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
-    // prototype A: an item-level movement where the picture has layers (itemMotion.ts), else the whole picture
-    const ms = LAYERED[icon] && img.dataset.layers !== undefined ? playLayered(img, icon) : playMotion(img, motionFor(o.code, icon));
+    const video = pic.querySelector("video");
+    const selected = tile.getAttribute("aria-pressed") === "true";
+    let ms: number;
+    if (video && !(selected && iconClip(icon)?.after)) {
+      // the tap clip (iconClips.ts): over the still, from its first frame, gone when it ends on the still again
+      video.currentTime = 0;
+      pic.dataset.anim = "clip";
+      void video.play()?.catch(() => undefined);
+      // a clip that ends on its own still hides when done; one that ends elsewhere stays on its last frame
+      video.onended = iconClip(icon)?.after ? null : () => delete pic.dataset.anim;
+      ms = CLIP_MS;
+    } else if (video) {
+      delete pic.dataset.anim;
+      ms = 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
+    } else {
+      ms = playMotion(pic, motionFor(o.code, icon));
+    }
     wait.current = setTimeout(() => {
       wait.current = null;
       onPick(o);
@@ -110,13 +125,18 @@ export function Options({
         {options.map((o, n) => (
           <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={(e) => pick(o, e.currentTarget, pics[n] ?? null)}>
             <span className="sg-well">
-              {pics[n] && moving && LAYERED[pics[n]!] ? (
-                <span className="sg-gl sg-gl--obj sg-layers" data-icon={pics[n]!} data-layers="">
-                  {LAYERED[pics[n]!]!.layers.map((l) => (
-                    // eslint-disable-next-line @next/next/no-img-element -- bundled layers of one decorative picture
-                    <img key={l.file} src={layerSrc(l.file)} alt="" width={128} height={128} draggable={false} decoding="async" data-part={l.part} />
-                  ))}
-                  <LayerOverlay kind={LAYERED[pics[n]!]!.overlay} />
+              {pics[n] && moving && iconClip(pics[n]!) ? (
+                <span className="sg-gl sg-gl--obj sg-clip" data-icon={pics[n]!} data-after={iconClip(pics[n]!)!.after ? "" : undefined}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile) */}
+                  <img className="sg-still" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" />
+                  {iconClip(pics[n]!)!.after ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- the selected tile keeps the clip's last frame
+                    <img className="sg-still sg-after" src={iconSrc(iconClip(pics[n]!)!.after!)} alt="" width={128} height={128} draggable={false} decoding="async" />
+                  ) : null}
+                  <video muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" tabIndex={-1}>
+                    <source src={clipSrc(pics[n]!, "webm")} type='video/webm; codecs="vp9"' />
+                    <source src={clipSrc(pics[n]!, "mp4")} type="video/mp4" />
+                  </video>
                 </span>
               ) : pics[n] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)

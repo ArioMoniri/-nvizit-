@@ -32,8 +32,7 @@ for (const on of [true, false]) {
     await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
     await page.goto("/");
     await page.getByRole("button", { name: tr.stage.ready }).click({ timeout: 60_000 });
-    // a whole-picture movement (Web Animations API); the layered prototype of Ara sıra (itemMotion.tsx) redraws
-    // SVG parts each frame and is measured on its own
+    // the tap clip of the three glasses (iconClips.ts): a video over the still, no layout per frame
     const tile = page.getByRole("button", { name: "Haftada birkaç kez" });
     await expect(tile).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(1500);
@@ -69,7 +68,7 @@ for (const on of [true, false]) {
     await tile.click();
     const gaps = await during;
     await page.waitForTimeout(150);
-    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["clink"] : []);
+    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["clip"] : []) // the tap clip (iconClips.ts);
     const after = await metric();
     if (TRACE && on) await browser.stopTracing();
     await expect(tile).toHaveAttribute("aria-pressed", "true");
@@ -88,7 +87,7 @@ test("on its own, every movement holds 60 fps at kiosk size (transform only, on 
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1080, height: 1920 });
   const src = (n: string) => `data:image/webp;base64,${readFileSync(fileURLToPath(new URL(`../../public/stage/icons/${n}.webp`, import.meta.url))).toString("base64")}`;
-  const names = ["tablets", "capsules", "sick-bag", "toilet-roll", "toilet-roll-lock", "gloves", "glass-1", "glass-3"];
+  const names = ["tablets", "capsules", "nausea", "vomiting", "diarrhoea", "gloves", "glass-1", "glass-3"];
   await page.setContent(
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:40px;width:1000px">${names
       .map((n, i) => `<div style="background:#f2f1ee;border-radius:24px;height:220px;display:grid;place-items:center"><img id="i${i}" src="${src(n)}" style="width:165px;height:165px;will-change:transform"></div>`)

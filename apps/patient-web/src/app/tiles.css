@@ -60,12 +60,14 @@
 .stg .sg-grid[data-motion] .sg-gl--obj {
   will-change: transform;
 }
-/* prototype A (itemMotion.ts): a picture drawn as stacked layers, the parts moved by GSAP */
-.stg .sg-layers {
+/* the tap clip (iconClips.ts): the still, the selected after-frame (if any) and the clip stacked in the well;
+   the clip shows only while it plays, so at rest the tile is the still */
+.stg .sg-clip {
   position: relative;
   display: block;
 }
-.stg .sg-layers > img {
+.stg .sg-clip > img,
+.stg .sg-clip > video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -73,16 +75,20 @@
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
-  will-change: transform;
 }
-/* the drawn overlay of a layered picture (the pour, the curl), hidden at rest */
-.stg .sg-layers > .sg-ov {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+.stg .sg-clip > video {
+  opacity: 0;
   pointer-events: none;
+}
+.stg .sg-clip[data-anim="clip"] > video {
+  opacity: 1;
+}
+.stg .sg-clip > .sg-after {
+  opacity: 0;
+  transition: opacity 120ms linear;
+}
+.stg .sg-opt[aria-pressed="true"] .sg-clip > .sg-after {
+  opacity: 1;
 }
 /* a tile with no picture of its own (the fallback "dot" glyph) beside tiles with pictures: a small quiet
    bead in the accent tint, never a solid black disc that reads as a missing picture */

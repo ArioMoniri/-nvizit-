@@ -4,8 +4,8 @@
  * at run time): stylised 3D renders between realism and clay, the look the owner chose (RENDERS.txt beside
  * them: model, date, job ids, prompts; 256 px WebP). The objects follow icon-concepts-verified.md: one object
  * a Turkish patient links to the label within a second, and siblings in one question told apart at a glance
- * (Bulantı a sick bag folded shut, Kusma the same bag open; İshal a roll unspooling, Kabızlık the same roll
- * locked; drinking days counted in glasses; smoking scaled by the smoke on one ashtray).
+ * (body positions as one wooden mannequin; Bulantı, Kusma, İshal and Kabızlık as one clay figure, its child version
+ * in the paediatric questions; drinking days counted in glasses; smoking: lit / snapped / the no-smoking sign).
  *
  * Everything else keeps the clean bead or its category glyph (`icons.tsx`): body sites wait for the body
  * map, and feelings, amounts, times, sides and pain qualities with no fair object (a dull or stabbing pain)
@@ -89,12 +89,12 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   smoke: "cig-lit",
   // symptoms
   fever: "thermometer",
-  nausea: "sick-bag",
-  vomiting: "sick-bag-open",
-  kusma: "sick-bag-open",
-  diarrhoea: "toilet-roll",
-  ishal: "toilet-roll",
-  constipation: "toilet-roll-lock",
+  nausea: "nausea-face",
+  vomiting: "vomiting",
+  kusma: "vomiting",
+  diarrhoea: "diarrhoea",
+  ishal: "diarrhoea",
+  constipation: "constipation",
   dizziness: "top",
   sweat: "droplets",
   sweating: "droplets",
@@ -106,15 +106,15 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   fatigue: "battery",
   sleep: "pillow",
   appetite: "plate",
-  light: "bulb",
+  light: "light-glare",
   bulanik_gorme: "glasses",
   gorme_guclugu: "glasses",
   gorme: "glasses-aura",
   sik_enfeksiyon: "germs",
-  konusma: "microphone",
+  konusma: "speech-broken",
   gece_artar: "moon-light",
   weight_change: "scale",
-  agiz_kurulugu: "water",
+  agiz_kurulugu: "dry-lips",
   // pain qualities with an honest object
   yanici: "match",
   burning: "match",
@@ -133,8 +133,8 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   current: "cig-lit",
   smoking: "cig-lit",
   // body position, activity, daily life
-  ayakta_artar: "stand-marks",
-  standing: "stand-marks",
+  ayakta_artar: "mannequin-stand",
+  standing: "mannequin-stand",
   yatinca_artar: "bed",
   rest: "sofa",
   dinlenme: "sofa",
@@ -143,14 +143,14 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   merdiven: "stairs",
   yurume: "sneakers",
   walking: "sneakers",
-  kalkma: "chair",
+  kalkma: "mannequin-rise",
   sitting: "chair",
   kaldirma: "box",
   lifting: "box",
   dressing: "shirt",
   sitting_driving: "car",
   // bending forward (bel ağrısı): a desk lamp bowed forward on its hinges, no person
-  bending: "lamp-bent",
+  bending: "mannequin-bend",
   yardimci_cihaz: "cane",
   // who, why
   kadin: "sign-woman",
@@ -167,7 +167,11 @@ const ICON_BY_ITEM: Readonly<Record<string, Readonly<Record<string, string>>>> =
   // drinking days counted in glasses: none (upside down) / one half full / three / seven on a tray
   alcohol_use: { hic: "glass-empty", ara_sira: "glass-1", haftada_birkac: "glass-3", her_gun: "glass-7" },
   // one ashtray, the smoke scaled to the answer
-  smoking: { current: "cig-lit", former: "cig-out", never: "ashtray" },
+  smoking: { current: "cig-lit", former: "cig-snapped", never: "no-smoking" },
+  // the stomach figure beside the vomiting figure (the bust stays for "Midem bulanıyor" in headache_features)
+  digestive_symptoms: { nausea: "nausea" },
+  // child versions of the clay figure in the paediatric questions
+  vomiting_diarrhoea: { kusma: "child-vomiting", ishal: "child-diarrhoea" },
 };
 
 /**

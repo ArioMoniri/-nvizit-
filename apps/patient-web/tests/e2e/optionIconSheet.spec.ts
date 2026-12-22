@@ -253,6 +253,158 @@ const QUESTIONS: { item: string; kind: string; tr: Side; ar: Side }[] = [
         ]
       ]
     }
+  },
+  {
+    "item": "headache_features",
+    "kind": "multi_choice",
+    "tr": {
+      "label": "Baş ağrısının özellikleri",
+      "text": "Baş ağrınız için hangileri doğru? Birden fazlasını seçebilirsiniz.",
+      "options": [
+        [
+          "throbbing",
+          "Zonklayarak ağrıyor"
+        ],
+        [
+          "light",
+          "Işık beni rahatsız ediyor"
+        ],
+        [
+          "nausea",
+          "Midem bulanıyor"
+        ],
+        [
+          "none",
+          "Hiçbiri"
+        ]
+      ]
+    },
+    "ar": {
+      "label": "طبيعة الصداع",
+      "text": "أيٌّ من هذه ينطبق على صداعكم؟ يمكنكم اختيار أكثر من واحد.",
+      "options": [
+        [
+          "throbbing",
+          "ألم نابض"
+        ],
+        [
+          "light",
+          "الضوء يزعجني"
+        ],
+        [
+          "nausea",
+          "أشعر بالغثيان"
+        ],
+        [
+          "none",
+          "لا شيء مما سبق"
+        ]
+      ]
+    }
+  },
+  {
+    "item": "aggravating_activity",
+    "kind": "multi_choice",
+    "tr": {
+      "label": "Ağrıyı artıran hareketler",
+      "text": "Ağrınız hangi durumlarda artıyor? Birden fazlasını seçebilirsiniz.",
+      "options": [
+        [
+          "yurume",
+          "Yürürken"
+        ],
+        [
+          "merdiven",
+          "Merdiven çıkarken ya da inerken"
+        ],
+        [
+          "kalkma",
+          "Oturduğum yerden kalkarken"
+        ],
+        [
+          "kaldirma",
+          "Bir şey kaldırırken"
+        ],
+        [
+          "dinlenme",
+          "Dinlenirken de artıyor"
+        ],
+        [
+          "hicbiri",
+          "Hiçbiri"
+        ]
+      ]
+    },
+    "ar": {
+      "label": "الحركات التي تزيد الألم",
+      "text": "متى يزداد ألمكم؟ يمكنكم اختيار أكثر من إجابة.",
+      "options": [
+        [
+          "yurume",
+          "عند المشي"
+        ],
+        [
+          "merdiven",
+          "عند صعود الدرج أو نزوله"
+        ],
+        [
+          "kalkma",
+          "عند النهوض من الجلوس"
+        ],
+        [
+          "kaldirma",
+          "عند رفع شيء ما"
+        ],
+        [
+          "dinlenme",
+          "يزداد أثناء الراحة أيضًا"
+        ],
+        [
+          "hicbiri",
+          "لا شيء مما سبق"
+        ]
+      ]
+    }
+  },
+  {
+    "item": "vomiting_diarrhoea",
+    "kind": "multi_choice",
+    "tr": {
+      "label": "Kusma ve ishal",
+      "text": "Çocuğunuzda bunlardan hangileri var? Birden fazlasını seçebilirsiniz.",
+      "options": [
+        [
+          "kusma",
+          "Kusma"
+        ],
+        [
+          "ishal",
+          "İshal"
+        ],
+        [
+          "hicbiri",
+          "Hiçbiri"
+        ]
+      ]
+    },
+    "ar": {
+      "label": "القيء والإسهال",
+      "text": "أيٌّ من هذه لدى طفلكم؟ يمكنكم اختيار أكثر من واحد.",
+      "options": [
+        [
+          "kusma",
+          "القيء"
+        ],
+        [
+          "ishal",
+          "الإسهال"
+        ],
+        [
+          "hicbiri",
+          "لا شيء منها"
+        ]
+      ]
+    }
   }
 ];
 type Side = { label: string; text: string; options: string[][] };
@@ -276,8 +428,8 @@ for (const q of QUESTIONS) {
       await expect(page.locator(".sg-line")).toContainText(side.text.slice(0, 8), { timeout: 30_000 });
       const top = (await page.locator(".sg-line").boundingBox())!;
       const dock = (await page.locator(".sg-dock").boundingBox())!;
-      mkdirSync(`${DIR}/v5-parts`, { recursive: true });
-      await page.screenshot({ path: `${DIR}/v5-parts/${q.item}-${lang}.png`, clip: { x: 0, y: Math.max(0, top.y - 8), width: 430, height: Math.min(932, dock.y + dock.height + 8) - Math.max(0, top.y - 8) }, animations: "disabled" });
+      mkdirSync(`${DIR}/${process.env.OPTION_ICON_SHEET ?? "v5"}-parts`, { recursive: true });
+      await page.screenshot({ path: `${DIR}/${process.env.OPTION_ICON_SHEET ?? "v5"}-parts/${q.item}-${lang}.png`, clip: { x: 0, y: Math.max(0, top.y - 8), width: 430, height: Math.min(932, dock.y + dock.height + 8) - Math.max(0, top.y - 8) }, animations: "disabled" });
       await ctx.close();
     });
   }
