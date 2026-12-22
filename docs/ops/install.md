@@ -24,6 +24,7 @@ downloads both, checks them and copies them (RB-56):
 scripts/ops/move-kit.sh --bundle --to <operator>@<server>   # ONE file: onvizit-kit-<v>.tar -> <server>:/var/tmp
 scripts/ops/move-kit.sh --to <operator>@<server>            # the four files instead
 scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only download, check and pack
+scripts/ops/move-kit.sh --media <id> --bundle                 # with the media pack the installer named
 ```
 
 On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
@@ -214,7 +215,11 @@ onvizitctl media status                                                  # what 
 Every file is checked against the pack's `SHA256SUMS`, every clip against the signed clip manifest and every
 video against its index and the voice it was lip-synced to; the pack must be for the clip manifest the
 installed release was built from (`clip_manifest_sha256` in `BUNDLE.json`). It replaces `var/media` in one
-step; the same pack again changes nothing, and a refused pack leaves the media in place untouched.
+step; the same pack again changes nothing, and a refused pack leaves the media in place untouched. A pack
+for another clip manifest draws a warning at the bundle check, before anything changes, and again when it is
+refused, naming the pack that fits: "this kit expects media pack onvizit-media-<id>.tar; download it with
+scripts/ops/move-kit.sh --media <id>" (`<id>`: the first 12 characters of the kit's clip manifest sha256; the
+pack is taken from the tip of branch `media/pack`, else from the newest commit of the branch that holds it).
 
 **Making the pack from the current cloud server** (once per clip manifest; `<pack>` names below are examples):
 
