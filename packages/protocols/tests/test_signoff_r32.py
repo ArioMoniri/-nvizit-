@@ -162,3 +162,41 @@ def test_decision_141_asks_the_three_last_and_outside_the_question_limit(repo: P
     assert frontier.t2_allowed and not set(frontier.candidates[:1]) & set(ASKED)
     text = SIGNOFF.read_text(encoding="utf-8")
     assert "decisions 140 and 141" in next(line for line in text.splitlines() if line.startswith("| 32 |"))
+
+
+def test_alcohol_still_counts_among_the_optional_questions_so_none_is_dropped(repo: PackRegistry) -> None:
+    """Decision 141, "no question pushed out": alcohol_use left T2 only to be asked of everyone; it keeps its
+    place in the T2 coverage target, so noroloji still reaches memory_change after three optional answers
+    (the CI case test_interpret R2 memory_change)."""
+    from onvizit_protocols.frontier import OPTIONAL_COVERAGE
+
+    assert OPTIONAL_COVERAGE == {"alcohol_use"}
+    pack = repo.pack("noroloji")
+    answers: dict[str, Any] = {
+        "sudden_one_side_weakness": "no",
+        "sudden_speech_difficulty": "no",
+        "headache_present": "no",
+        "onset": "few_days",
+        "age_years": 40,
+        "severity": 3,
+        "sex": "kadin",
+        "allergies": "no",
+        "current_medicines": "no",
+        "seizure": "no",
+        "dizziness": "no",
+        "vision_change": "no",
+        "severity_worst": 4,
+        "numbness_tingling": "no",
+    }
+    frontier = compute_frontier(
+        pack,
+        FrontierInput(
+            answers=answers,
+            skipped=frozenset(),
+            planner_added=(),
+            elapsed_s=0.0,
+            questions_answered=len(answers),
+            finish_early=False,
+        ),
+    )
+    assert frontier.t2_allowed and "memory_change" in frontier.eligible

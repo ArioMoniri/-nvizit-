@@ -46,8 +46,11 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # it is answered ("Hayır") instead of "Sorulmadı", and the answer event numbers after it shift by two.
 # Regenerated for pack revision 23 (2026-12-19, sign-off items H1 to H8): the family block is asked last (the
 # answers and summary rows after the department's questions are new).
-GOLDEN_SUMMARY_SHA256 = "4e9a2708f00f0c95a5afdb0149c29c455f5a66f1f1a829cd7799d81a7754f425"
-GOLDEN_DOCUMENT_HASH = "224e152782b621e6b8f4fef0410e14508ac0d9955f35c306e44d5508f20b6805"
+# Regenerated for pack revision 32 (2026-12-22, owner decisions 140 and 141): alcohol use and the fall-risk
+# question are asked of every adult, at the end and outside the question limit (smoking was already asked in
+# cardiology), so their answers and summary rows are new and the answer events after them shift.
+GOLDEN_SUMMARY_SHA256 = "1475f70e850210814d5687dcec7f1d14877519f9c6d283940b4f37b497d0bd7b"
+GOLDEN_DOCUMENT_HASH = "6e8c097f59a9e060c84d40506f439d9e6036c6e8a848df78a2642512ce729fa3"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
@@ -246,6 +249,9 @@ async def test_patient_summary_is_byte_identical_with_the_panel(real_app, staff_
         assert first.json()["document_hash"] == GOLDEN_DOCUMENT_HASH
         assert hashlib.sha256(first.content).hexdigest() == GOLDEN_SUMMARY_SHA256
         body = first.json()
+        # Pack revision 32 (decisions 140, 141): the three end questions are answered rows of the summary.
+        rows = {i["item_id"]: i for sec in body["sections"] for i in sec["items"]}
+        assert all(rows[k]["status"] == "answered" for k in ("smoking", "alcohol_use", "fall_risk"))
         assert "collected" not in body
         assert not any("progress" in s for s in body["sections"])
         # The panel's own fields never reach the signed document.
