@@ -12,7 +12,6 @@ import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
-import { StaffCall } from "@/components/StaffCall";
 import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
@@ -92,7 +91,7 @@ export default function StageScreen({
   const { t, lang } = useI18n();
   const s = t.stage;
   const reduced = usePrefersReducedMotion();
-  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
+  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, 0);
   const { chat, dispatch, copy, holding } = convo;
 
@@ -153,7 +152,6 @@ export default function StageScreen({
   }, [sessionId]);
   const questionId = state.question?.item_id ?? null;
   useEffect(() => setLineItem(questionId), [questionId]);
-  const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
@@ -183,7 +181,6 @@ export default function StageScreen({
         setKb(true);
         setFocusKey((n) => n + 1);
       },
-      staffAsk: () => setStaffAsk((n) => n + 1),
       tired: () => setTired(true),
     };
   });
@@ -1213,11 +1210,6 @@ export default function StageScreen({
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
-          {staffAsk > 0 || state.staff_call ? (
-            <div className="sg-toast">
-              <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} variant="inline" />
-            </div>
-          ) : null}
           {children}
           <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>

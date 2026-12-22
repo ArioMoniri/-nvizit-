@@ -176,11 +176,6 @@ metrics:
     help: Finish-early requests.
     labels: []
     emitted_by: [api]
-  - name: onvizit_api_staff_calls_total
-    type: counter
-    help: Patient calls for a staff member (outcome raised or rate_limited).
-    labels: [outcome]
-    emitted_by: [api]
   - name: onvizit_api_context_questions_total
     type: counter
     help: Previous-visit context questions by outcome (planned, asked, heard, confirmed, skipped, declined, expired, why, or refused_<reason>) and kind (medicine_still_used, followup_on_mention, past_condition_relation, or none).

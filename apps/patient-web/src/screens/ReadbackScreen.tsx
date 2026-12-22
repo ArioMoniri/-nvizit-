@@ -9,7 +9,6 @@ import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schem
 import { ScreenHead } from "@/components/Shell";
 import { AnswerChecklist, answerText } from "@/components/AnswerChecklist";
 import { useReadProgress } from "@/hooks/useReadProgress";
-import { StaffCall } from "@/components/StaffCall";
 import { signaturePng } from "@/lib/signature";
 import { useLoad } from "@/hooks/useLoad";
 import { applySpeechRate } from "@/lib/speechRate";
@@ -23,7 +22,7 @@ import type { ScreenProps } from "@/booth/types";
 /**
  * P8 (second half) — readback: the patient reads `readback_text_tr` aloud while it is recorded
  * (only with voice_recording consent), checks the answer checklist and says "Evet, doğru" (or
- * "Düzeltmek istiyorum": the summary is already approved, so a staff member corrects it with them),
+ * "Düzeltmek istiyorum": the summary is already approved, so it is not changed here and nobody is called),
  * then attestations + finger signature, then the signed receipt.
  */
 /** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */
@@ -253,7 +252,6 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
             <h2 className="pw-card-title">{t.finish.fixTitle}</h2>
             <p className="pw-lead">{t.finish.fixBody}</p>
             <div className="pw-row">
-              <StaffCall sessionId={sessionId} variant="inline" label={t.finish.fixCall} onCalled={() => void refresh()} />
               <Button variant="ghost" size="lg" onClick={() => setChoice(null)}>
                 {t.finish.fixBack}
               </Button>

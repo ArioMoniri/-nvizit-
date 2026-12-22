@@ -206,7 +206,7 @@ describe("one conversation page", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: /Ön görüşme özetiniz/ });
     expect(screen.queryByRole("region", { name: "Görüşmemiz" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
   });
 });
 

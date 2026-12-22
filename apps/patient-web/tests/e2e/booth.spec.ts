@@ -56,7 +56,8 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   // Intro (patient): three calm steps before consent; never the patient's name.
   await expect(page.getByRole("heading", { level: 1, name: /Birlikte kısa bir ön görüşme yapacağız/ })).toBeVisible();
   await expect(page.getByText("Adım 1 / 3")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  // No staff-call button anywhere (owner decision: the hospital has no staff-call feature).
+  await expect(page.getByRole("button", { name: /görevli/i })).toHaveCount(0);
   expect(await page.locator("main").innerText()).not.toMatch(/Deniz|Kaya/);
   await expectNoAxeViolations(page, "Tanışma 1/3");
   await page.getByRole("button", { name: "İleri" }).click();
@@ -74,7 +75,7 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   for (const cb of await page.getByRole("checkbox").all()) await expect(cb).not.toBeChecked();
   await page.getByRole("button", { name: "Tamamını oku" }).click();
   await expect(page.getByText(/yurt dışındaki bir yapay zekâ hizmetinde/).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /görevli/i })).toHaveCount(0);
   await expectNoAxeViolations(page, "P2 Onay");
   await page.getByRole("checkbox", { name: "Sağlık bilgilerimin ön görüşme özetim için işlenmesini onaylıyorum." }).check();
   await page.getByRole("checkbox", { name: "Akıllı asistanın kullanılmasını onaylıyorum." }).check();
@@ -287,37 +288,6 @@ test("older api: no phrases or interpret endpoint, the booth still talks and rea
   await composer(page).press("Enter");
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
   await expect(page.getByRole("group", { name: "Doğru anladım mı?" })).toHaveCount(0);
-});
-
-test("staff call: alerts staff, shows the help sign, and a second call within a minute says staff already know", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "question_2" });
-  await api.install(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Görevli çağır" }).click();
-  // A sheet asks first, so a stray tap calls nobody.
-  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
-  await expect(sheet).toBeVisible();
-  await expectNoAxeViolations(page, "Görevli çağır (onay)");
-  expect(api.posts("/staff-call")).toHaveLength(0);
-  await sheet.getByRole("button", { name: "Evet, çağır" }).click();
-  await expect.poll(() => api.posts("/staff-call")).toEqual([{ reason: "patient_request" }]);
-  const dialog = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
-  await expect(dialog.getByText("Görevliye haber verdik, birazdan yanınızda olacak.")).toBeVisible();
-  await expect(dialog.getByText("Hasta yardım istiyor")).toBeVisible();
-  await expectNoAxeViolations(page, "Görevli çağır");
-  await designShot(page, "chat-staffcall");
-  await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
-  await expect(dialog).toHaveCount(0);
-  // The header now says staff are on the way; telling them again within a minute is rate limited (429).
-  await page.getByRole("button", { name: "Görevli geliyor" }).click();
-  await expect(dialog.getByText("Görevliye zaten haber verdik, birazdan yanınızda olacak.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Bir daha haber ver" }).click();
-  await expect.poll(() => api.posts("/staff-call")).toHaveLength(2);
-  await expect(dialog.getByText("Görevliye zaten haber verdik, birazdan yanınızda olacak.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Tamam, devam edelim" }).click();
-  // A reload resumes with the call in the session state.
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Görevli geliyor" })).toBeVisible();
 });
 
 test("“Düzelt” on a receipt: the question again inline, PUT; a correction to a red flag raises RED", async ({ page }) => {

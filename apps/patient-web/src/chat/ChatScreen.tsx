@@ -26,7 +26,6 @@ import { StarPath } from "@/child/StarPath";
 import { setAudienceRate } from "@/lib/speechRate";
 import { TextSizeToggle } from "@/components/Shell";
 import { SpeedControl } from "@/components/SpeedControl";
-import { StaffCall } from "@/components/StaffCall";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { useSpeech } from "./useSpeech";
 import { useConversation, type ConversationIo } from "./useConversation";
@@ -65,11 +64,9 @@ export default function ChatScreen({
   const [speakerChoice, setSpeakerOn] = useState(voiceAllowed);
   const speakerOn = maySpeak && speakerChoice;
   const [tired, setTired] = useState(false);
-  // Bumped to open the staff-call sheet from the conversation ("görevli çağırın").
-  const [staffAsk, setStaffAsk] = useState(0);
   const composer = useRef<ComposerHandle>(null);
   // What the conversation asks of this page; filled in below, once the voice exists.
-  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
+  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, reduced ? chatTiming.reducedTypingMs : chatTiming.typingMs);
   const { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable } = convo;
   const speech = useSpeech(speakerOn, lang, recording);
@@ -97,7 +94,6 @@ export default function ChatScreen({
       hush: speech.stop,
       cancelRecording: () => composer.current?.cancelRecording(),
       focus: () => composer.current?.focus(),
-      staffAsk: () => setStaffAsk((n) => n + 1),
       tired: () => setTired(true),
     };
   });
@@ -336,8 +332,6 @@ export default function ChatScreen({
       right={
         <>
           {speech.speaking != null ? <StopSpeaking onStop={speech.stop} /> : null}
-          {/* On the RED core staff are already called: the banner holds "stop and wait" and the staff sign-in. */}
-          {state.screen === "red_core" ? null : <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} />}
           {state.can_finish_early ? (
             <button type="button" className="pw-textsize glass-pill glass-interactive" disabled={busy} onClick={() => setTired(true)}>
               {t.common.tired}

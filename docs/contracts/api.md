@@ -9,7 +9,8 @@ On patient routes (`/sessions/{id}/…` except `red/acknowledge`) of a non-Turki
 `"message"` (the patient text in the session language) and `"language"`; `message_tr` stays Turkish for staff.
 Timestamps ISO-8601 UTC. Ids are UUIDv7 strings. The browser never sees model names, prompts or raw scores.
 An unexpected server failure is `500 internal_error` with `"retryable": false` and an `error_id` (sim review r11,
-M1): the booth does not offer it again but offers the staff call (`POST /staff-call`).
+M1): the booth does not offer it again. There is no staff call (owner decision: the hospital has no
+staff-call feature; `POST /sessions/{id}/staff-call` and `SessionState.staff_call` were removed).
 
 ## Booth (patient-web) — origin `onvizit.<domain>`
 
@@ -96,7 +97,6 @@ reaches inference from an API process. Answers the current readiness (below).
   "pending_confirmations": [ExtractedFact],
   "can_finish_early": true,
   "consents": ["health_data_processing", "voice_recording"],
-  "staff_call": { "at": "ts", "reason": "patient_request" } | null,
   "narrative": NarrativeState,
   "ai": AiStatus,
   "deferred": ["item_id"],
@@ -807,16 +807,6 @@ an answer, `409 invalid_screen` elsewhere, `422 invalid_answer` for a bad value.
 on `red_core` appends `red_core_ended { reason: "patient_stop" }` and the screen becomes `red`; on `red` a
 no-op (idempotent); `409 invalid_screen` elsewhere. Triage stays RED.
 
-### `POST /sessions/{id}/staff-call`
-`{ "reason": "patient_request" }` → `202 { "status": "accepted", "called_at": "ts" }`
-The patient asks for a staff member. Booth cookie required. Raised on the RED path at a lower severity: an
-API-only `staff_called` event (not replayed by the engine; the interview and triage are unchanged),
-`SessionState.staff_call = { "at": "ts", "reason": "patient_request" }` for the booth takeover UI, an entry in
-the ops safety view (`staff_calls_today`, `severity: "staff_call"`, next to `red_events_today`), an
-`admin_audit.v1` record and the metric `onvizit_api_staff_calls_total{outcome="raised|rate_limited"}`. Rate
-limited per session: one call per `ONVIZIT_STAFF_CALL_INTERVAL_S` (default 60) seconds, else
-`429 rate_limited` (retryable).
-
 **Story red-flag pre-alert (pack revision 13, sim review r12 M9).** When the story tells a red flag that a RED
 rule reads as "yes" and the patient has not confirmed it yet (the told check is pending), the request that
 found it appends an API-only `story_red_flag_alerted { item_id, fact_id, text_tr }` event at once (not replayed
@@ -831,7 +821,7 @@ safety view (`story_red_flags_today`, `severity: "story_red_flag"`) and an `admi
 "value": "number|string|null", "label": "string", "quote": "string", "confirm_explicitly": bool,
 "confidence": "confident|needs_check", "related": [ { "item_id": "string", "value": any } ],
 "said_label": "string (only when more exact than label: '1 hafta önce' for 'bi hafta oldu'; the booth shows and reads back this, sim review r23 m6)" } ],
-"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic|premise_denied|null",
+"needs_confirmation": true, "intent": "why_asked|not_understood|repeat|stop|off_topic|premise_denied|null",
 "source": "llm|rules|none", "display": "string|null", "yes_no": "yes|no|unknown|null",
 "abstain": "symptom_negation|episodic|said_before|past_event|other_person|negated_option|question|partial_option|conflicting_options|mixed_parts|premise_correction|null",
 "correction": { "item_id": "string", "value": "yes|no" } | null,
@@ -933,7 +923,7 @@ or more), anything from the model lane, and every red-flag item. Missing on olde
 `onset_amount: 6`), only for items of the session's pack and only as candidates; they are recorded only
 through `POST /answers` with the same words in `text`, which the server reads again itself.
 `intent`: a reply about the conversation instead of an answer — `why_asked` ("ne alakası var", "neden
-soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `call_staff`, `stop`,
+soruyorsunuz"), `not_understood` ("ne demek", "anlamadım", "nasıl yani", "?"), `repeat`, `stop`,
 `off_topic` (model lane only; re-ask gently). With an intent, `candidates` is empty, except `why_asked` said
 with a clear yes/no ("yok. ne alakası var", "hayır kanama yok, ne alakası var ki"): then `candidates` holds
 that answer (`needs_check`) next to the intent, and the booth gives the reason and offers it back ("Yani
@@ -1364,7 +1354,7 @@ needs caller `metrics` (role `ops`); another caller's token gets `403`. Bodies a
   `fatigue_mean` = share of sessions reaching turn t that stopped there without signing; `value` = answers per
   minute of signed sessions, `usual` = the same over the 30 days before `start`.
 - `GET /internal/ops/safety?start&end&today_start` → `{ red_events_today: [{session_id, at, department, rule_id,
-  time_to_staff_alert_ms}], staff_calls_today: [{session_id, at, department, severity: "staff_call", reason}],
+  time_to_staff_alert_ms}],
   story_red_flags_today: [{session_id, at, department, severity: "story_red_flag", item_id, item_ids, rule_id,
   text_tr}],
   under_triage: [], agreement: [] }` (EK-4 grades are not captured by the booth). `story_red_flags_today` (pack
@@ -1507,7 +1497,7 @@ pack revision 11). No applicable plan, or no
     `value_machine_translated`.
   - `POST /internal/interpret` `{ "session_id", "item": item spec, "text" (anonymised), "language", "identifiers" }` →
     `{ "candidates": [ { "value", "quote", "confirm_explicitly" } ], "run_id" }`, or
-    `{ "intent": "why_asked|not_understood|repeat|call_staff|stop|off_topic", "candidates": [], "run_id" }`
+    `{ "intent": "why_asked|not_understood|repeat|stop|off_topic", "candidates": [], "run_id" }`
     (a classification only, no free text), or `{ "degraded": true }`. Called by the API only when its
     deterministic reader found neither an answer nor an intent.
   - `POST /internal/red-check` `{ "session_id", "text", "department", "catalogue": [item spec], "identifiers",

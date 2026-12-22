@@ -59,20 +59,6 @@ test("P1/P4 in Arabic: the tray and no check card, axe clean", async ({ page }) 
   await expectNoAxeViolations(page, "Not aldım (ar)");
 });
 
-test("P4: staff call sheet — quiet 'Vazgeç' + primary, then a green status tray and one primary", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "question_2" });
-  await api.install(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Görevli çağır" }).click();
-  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
-  await expect(sheet.locator(".ov-btnpair .ov-btn--quiet")).toHaveText("Vazgeç");
-  await sheet.getByRole("button", { name: "Evet, çağır" }).click();
-  const dialog = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
-  await expect(dialog.locator('.pw-staffcall__sign[data-tone="ok"]')).toBeVisible();
-  await expect(dialog.locator(".ov-btn--primary")).toHaveCount(1);
-  await expectNoAxeViolations(page, "Görevli çağır (durum)");
-});
-
 test("P5: the summary is one checklist card with 'Sırada ne olacak?', one column, axe clean (tr and ar)", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "summary" });
   await api.install(page);
