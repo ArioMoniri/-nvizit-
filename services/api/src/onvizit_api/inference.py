@@ -827,6 +827,18 @@ class InferenceClient:
             return None
         return resp.content, mime
 
+    async def clip(self, name: str, etag: str | None = None) -> httpx.Response | None:
+        """``GET /clips/<sha>.mp3`` of the speech service (the booth's clips on the pod, where no web server
+        of the booth sits in between); None when it did not answer."""
+        try:
+            return await self._client.get(
+                f"{self.base_url}/clips/{name}",
+                headers=self._headers() | ({"If-None-Match": etag} if etag else {}),
+                timeout=15.0,
+            )
+        except httpx.HTTPError:
+            return None
+
     async def admin(
         self, method: str, path: str, *, json: Any = None, timeout: float = 10.0
     ) -> tuple[int, Any] | None:
