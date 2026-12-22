@@ -146,7 +146,7 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
   }
 }
 
-// The size controls on their own key in the top band ("Yazı boyutu"): the one size control (text and pictures
+// The size controls on their own key in the top band ("Yazı ve resim boyutu", signed, decision 129): the one size control (text and pictures
 // together) and the speech rate, each with its value; one step moves the text and the pictures (data-tz, data-iz).
 for (const lang of ["tr", "ar"] as const) {
   test(`size control ${lang}`, async ({ browser }) => {
@@ -163,9 +163,9 @@ for (const lang of ["tr", "ar"] as const) {
     await page.getByRole("button", { name: t.stage.ready }).click({ timeout: 60_000 });
     await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
     await page.locator(".sg-sizekey button").click();
-    const group = page.locator(".sg-sheet").getByRole("group", { name: t.textSize.group });
+    const group = page.locator(".sg-sheet").getByRole("group", { name: t.textSize.both.group });
     await expect(group).toBeVisible({ timeout: 10_000 });
-    await group.getByRole("button", { name: t.textSize.label }).click();
+    await group.getByRole("button", { name: t.textSize.both.larger }).click();
     await expect(page.locator(".stg")).toHaveAttribute("data-tz", "1");
     await expect(page.locator(".stg")).toHaveAttribute("data-iz", "1");
     await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(2);

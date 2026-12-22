@@ -961,7 +961,7 @@ export default function StageScreen({
 
   // The patient's own sizes (RB-68 round 10): ONE size control (the text and the answer pictures together) and
   // the speech rate, each with its value shown: steps that grow toward +, the rate also by its signed name. They
-  // have a round key of their own in the top band ("Yazı boyutu") and stay in the summary sheet as well.
+  // have a round key of their own in the top band ("Yazı ve resim boyutu") and stay in the summary sheet as well.
   const stops = getRateStops();
   const rateAt = Math.max(0, stops.indexOf(rate));
   // the signed names belong to the five RB-31 rates; a stop between them (the booth's own step) shows its steps only
@@ -976,17 +976,17 @@ export default function StageScreen({
   );
   const sizeTools = (
     <>
-      {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this session only).
-          The row names it with the signed "Yazı boyutu"; the stop names come later. */}
-      <div className="sg-row sg-size" role="group" aria-label={t.textSize.group} data-size="text" data-level={textLv}>
-        <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
+      {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this session only),
+          named with the owner-signed words of decision 129 ("Yazı ve resim boyutu", textSize.both). */}
+      <div className="sg-row sg-size" role="group" aria-label={t.textSize.both.group} data-size="text" data-level={textLv}>
+        <Key kind="quiet" sq aria-label={t.textSize.both.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
           <Ico name="minus" />
         </Key>
         <span className="sg-live sg-grow sg-size__name">
-          <span>{t.textSize.group}</span>
+          <span>{t.textSize.both.group}</span>
           {steps(3, textLv)}
         </span>
-        <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
+        <Key kind="quiet" sq aria-label={t.textSize.both.larger} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
           <Ico name="plus" />
         </Key>
       </div>
@@ -1119,7 +1119,7 @@ export default function StageScreen({
             </button>
           </Glass>
           <Glass lens={lens} className="sg-hist sg-sizekey">
-            <button type="button" aria-label={t.textSize.group} aria-expanded={sheet === "size"} onClick={() => setSheet((x) => (x === "size" ? null : "size"))}>
+            <button type="button" aria-label={t.textSize.both.group} aria-expanded={sheet === "size"} onClick={() => setSheet((x) => (x === "size" ? null : "size"))}>
               <Ico name="size" />
             </button>
           </Glass>
@@ -1188,7 +1188,7 @@ export default function StageScreen({
                 }
               />
             ) : sheet === "size" ? (
-              <SizeBody title={t.textSize.group} onClose={closeSheet}>
+              <SizeBody title={t.textSize.both.group} onClose={closeSheet}>
                 {sizeTools}
               </SizeBody>
             ) : sheet === "history" ? (
