@@ -159,7 +159,7 @@ test("English session: started from P2, English patient screens left-to-right", 
   await expect(page.getByRole("heading", { level: 1, name: en.consent.title })).toBeVisible();
   await expect.poll(() => htmlLangDir(page)).toEqual(["en", "ltr"]);
   await page.getByRole("button", { name: en.consent.readFull }).click();
-  await expect(page.getByText(en.consent.text[2]!)).toBeVisible();
+  await expect(page.getByText(en.legal.cloud.consent.text[2]!)).toBeVisible();
   await expectNoAxeViolations(page, "P2 Onay (en)");
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: en.consent.accept }).click();

@@ -123,7 +123,8 @@ export function BoothApp() {
       </I18nProvider>
     );
   }
-  if (booth?.session_id) return <SessionRunner booth={booth} sessionId={booth.session_id} />;
+  // A server that answered the presentation is the pod: its profile picks the legal texts, whatever a context says.
+  if (booth?.session_id) return <SessionRunner booth={presentation?.deployment ? { ...booth, deployment: presentation.deployment } : booth} sessionId={booth.session_id} />;
   // Staff screens (P1, P2) are Turkish whatever the patient's language.
   return (
     <I18nProvider lang="tr">
@@ -145,9 +146,20 @@ export function BoothApp() {
   );
 }
 
-/** The booth context of a pod session: what the BFF says in the cloud product, from the presentation here. */
+/**
+ * The booth context of a pod session: what the BFF says in the cloud product, from the presentation here.
+ * The presentation endpoint is mounted only in the on-prem profile, so an answer without `deployment` (an
+ * older api) is the pod too: its legal texts never fall back to the cloud's (usePresentation fills it in).
+ */
 export function podContext(presentation: Presentation, sessionId: string): BoothContext {
-  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled, lean_confirm: presentation.readback.lean_confirm }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
+  return {
+    staff: null,
+    session_id: sessionId,
+    features: { research_enabled: presentation.research.enabled, lean_confirm: presentation.readback.lean_confirm },
+    terms_version: DEFAULT_TERMS_VERSION,
+    departments: [],
+    deployment: presentation.deployment ?? "onprem",
+  };
 }
 
 /** The pod's first screens; the session starts once the patient confirms the appointment. */

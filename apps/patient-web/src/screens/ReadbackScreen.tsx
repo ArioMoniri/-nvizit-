@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { legalFor } from "@/i18n/legal";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
@@ -129,7 +130,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
                 <dd>
                   <ul className="pw-consent-list">
                     {consents.map((c) => (
-                      <li key={c}>{t.consent.scopeNames[c]}</li>
+                      <li key={c}>{legalFor(t, booth.deployment).consent.scopeNames[c]}</li>
                     ))}
                   </ul>
                 </dd>

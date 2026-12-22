@@ -210,25 +210,31 @@ describe("one conversation page", () => {
   });
 });
 
-describe("the summary goes nowhere: it is only shown to the patient", () => {
+describe("the cloud summary goes to no other system: the patient and staff see it in Önvizit", () => {
   it("no booth copy says the summary is sent to a doctor or another system", () => {
     // The stage view's finish rows are the on-prem exception (owner decisions 76, 80: the pre-visit row is
     // written for the doctor, and the owner signed "Anlattıklarınız doktorunuza iletildi."); the stage
-    // view is never shown in the cloud product, which keeps the chat view.
-    const { stage, ...cloud } = tr;
-    const all = JSON.stringify(cloud);
+    // view is never shown in the cloud product, which keeps the chat view. So are the on-prem legal texts
+    // (`legal.onprem`, tests/unit/legal.test.tsx): the cloud shows `legal.cloud` only.
+    const { stage, legal, ...rest } = tr;
+    const all = JSON.stringify({ ...rest, legal: { cloud: legal.cloud } });
     expect(all).not.toMatch(/doktorunuza ilet|doktorunuz özetinizi|hekime ilet|özetiniz.*iletil/i);
     expect(stage.done.sent).toBe("Anlattıklarınız doktorunuza iletildi.");
     expect(all).not.toMatch(/İmzala ve gönder/);
   });
 
   it("consent texts match what is done with the data", () => {
-    expect(consentText("health_data_processing")).toMatch(/size gösterilir/);
-    expect(consentText("health_data_processing")).toMatch(/başka bir sisteme gönderilmez/);
-    expect(consentText("ai_processing_cross_border")).toMatch(/yurt dışında/);
-    expect(consentText("voice_recording")).toMatch(/geçici/);
-    expect(consentText("voice_recording")).toMatch(/oturum bitince silinir/);
-    const research = researchText();
+    // Cloud: stored in Önvizit, shown to the patient and to staff, no other system; the model and speech abroad.
+    expect(consentText("health_data_processing", "cloud")).toMatch(/size ve hastanenin görevlilerine gösterilir/);
+    expect(consentText("health_data_processing", "cloud")).toMatch(/başka bir sisteme gönderilmez/);
+    expect(consentText("ai_processing_cross_border", "cloud")).toMatch(/yurt dışında/);
+    expect(consentText("voice_recording", "cloud")).toMatch(/24 saat içinde silinir/);
+    // On-prem: on the hospital's servers, passed on to the doctor, nothing abroad (tests/unit/legal.test.ts).
+    expect(consentText("health_data_processing", "onprem")).toMatch(/doktorunuza iletilir/);
+    expect(consentText("ai_processing_cross_border", "onprem")).toMatch(/hastanenin kendi sunucusunda çalışır/);
+    expect(consentText("ai_processing_cross_border", "onprem")).not.toMatch(/yurt dış/);
+    expect(researchText("onprem")).toMatch(/kendi sesinizle/);
+    const research = researchText("cloud");
     expect(research).toMatch(/yapay bir sese/);
     expect(research).toMatch(/kimliğinizle ilişkilendirilmez/i);
     expect(research).toMatch(/kod/);
@@ -243,8 +249,8 @@ describe("the summary goes nowhere: it is only shown to the patient", () => {
     await screen.findByRole("heading", { level: 1, name: tr.research.title });
     const join = screen.getByRole("button", { name: tr.research.join });
     expect(join).toBeDisabled();
-    expect(screen.getByRole("checkbox", { name: tr.research.consent })).not.toBeChecked();
-    await userEvent.click(screen.getByRole("checkbox", { name: tr.research.consent }));
+    expect(screen.getByRole("checkbox", { name: tr.legal.cloud.research.consent })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: tr.legal.cloud.research.consent }));
     await userEvent.click(join);
     expect(await screen.findByText("ABCD-EFGH-IJKL")).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({

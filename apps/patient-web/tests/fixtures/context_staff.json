@@ -20,5 +20,6 @@
       "code": "noroloji",
       "name_tr": "Nöroloji"
     }
-  ]
+  ],
+  "deployment": "cloud"
 }
