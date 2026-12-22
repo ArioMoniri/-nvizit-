@@ -34,6 +34,21 @@ RED_ITEMS = [
 ]
 
 
+def test_p10_only_signed_red_flags_are_out_of_reach() -> None:
+    """The reachability filter must not hide a red flag by accident: the only red flag a department can't
+    ask is common's ``coughing_blood`` (revision 30, decision 131), and gogus_hastaliklari and dahiliye must
+    both reach it."""
+    unreachable = {
+        (d.code, i)
+        for d in REGISTRY.departments()
+        for i, it in REGISTRY.pack(d.code).items.items()
+        if it.red_flag and not _reachable(REGISTRY.pack(d.code), i)
+    }
+    assert {i for _, i in unreachable} <= {"coughing_blood"}, sorted(unreachable)
+    reached = {d for d, i in RED_ITEMS if i == "coughing_blood"}
+    assert {"gogus_hastaliklari", "dahiliye"} <= reached, sorted(reached)
+
+
 class P10Machine(SessionMachine):
     @precondition(lambda self: self.pack is not None)
     @invariant()
