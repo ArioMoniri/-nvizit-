@@ -70,6 +70,11 @@ metrics:
     help: "Booth appointment lookups by outcome"
     labels: [outcome]
     service: api
+  - name: onvizit_api_previsit_queries_total
+    type: counter
+    help: "Pre-visit queries of the hospital's systems by outcome (found, kayit_yok, unverified, unauthorized, forbidden_network, invalid, not_configured)"
+    labels: [outcome]
+    service: api
   - name: onvizit_api_previsit_sessions_total
     type: counter
     help: "Sessions started from a lookup ticket (created, restarted, resumed)"
