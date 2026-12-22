@@ -224,7 +224,7 @@ async def interview(
             )
         elif screen == "consent":
             body = {
-                "terms_version": "kvkk-aydinlatma-v1",
+                "terms_version": "kvkk-aydinlatma-v2",
                 "scopes": list(scopes),
                 "text_sha256": dict.fromkeys(scopes, acceptance.TEXT_HASH),
             }

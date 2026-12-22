@@ -145,7 +145,7 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
         elif screen == "consent":
             scopes = ["health_data_processing", "ai_processing_cross_border"]
             body = {
-                "terms_version": "kvkk-aydinlatma-v1",
+                "terms_version": "kvkk-aydinlatma-v2",
                 "scopes": scopes,
                 "text_sha256": dict.fromkeys(scopes, TEXT_HASH),
             }

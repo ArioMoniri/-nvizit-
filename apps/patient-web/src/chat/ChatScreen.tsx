@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, ChatBubble, Icon, VoiceOrb, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { speechAllowed } from "@/i18n/legal";
 import { api } from "@/lib/api";
 import type { ExtractedFact, Question } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
@@ -58,10 +59,11 @@ export default function ChatScreen({
 }: ScreenProps & { phrases: Phrases | null; children?: ReactNode }) {
   const { t, lang } = useI18n();
   const reduced = usePrefersReducedMotion();
-  // Bubbles are spoken by a speech service abroad: only with the AI / abroad consent (owner decision, G14).
-  const speechAllowed = consents.includes("ai_processing_cross_border");
+  // Cloud: bubbles are spoken by a speech service abroad, only with the AI / abroad consent (owner decision,
+  // G14). On the pod the voice is the hospital's own (src/i18n/legal.ts).
+  const maySpeak = speechAllowed(consents, booth.deployment);
   const [speakerChoice, setSpeakerOn] = useState(voiceAllowed);
-  const speakerOn = speechAllowed && speakerChoice;
+  const speakerOn = maySpeak && speakerChoice;
   const [tired, setTired] = useState(false);
   // Bumped to open the staff-call sheet from the conversation ("görevli çağırın").
   const [staffAsk, setStaffAsk] = useState(0);
@@ -422,8 +424,8 @@ export default function ChatScreen({
           helpers={(close) => (
             <>
               <TextSizeToggle />
-              {speechAllowed ? <SpeedControl /> : null}
-              {speechAllowed ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
+              {maySpeak ? <SpeedControl /> : null}
+              {maySpeak ? <SpeakerToggle on={speakerOn} onChange={setSpeakerOn} /> : null}
               {switchTo ? (
                 // RB-47: the other person takes over (a child gets stuck, the parent goes on); the server records it.
                 <button

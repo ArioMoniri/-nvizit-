@@ -79,5 +79,5 @@ test("research passage: without the passage line, no step", async ({ page }) => 
   await page.getByRole("button", { name: "Katılıyorum" }).click();
   await expect(page.getByText("K7QM-2XRP-9DTA")).toBeVisible();
   await expect(page.getByRole("heading", { name: TITLE })).toHaveCount(0);
-  expect(api.posts("/research")[0]).toEqual({ consent: true, terms_version: "kvkk-aydinlatma-v1", text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(api.posts("/research")[0]).toEqual({ consent: true, terms_version: "kvkk-aydinlatma-v2", text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
 });

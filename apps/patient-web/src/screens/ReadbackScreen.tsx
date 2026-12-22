@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
-import { legalFor } from "@/i18n/legal";
+import { legalFor, speechAllowed } from "@/i18n/legal";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
@@ -159,7 +159,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
         <ReadAlongText text={data.readback_text_tr} current={spoken} lang={lang} />
         {/* The booth reads the summary aloud before signing (typed or voice); nothing is recorded. The speech
             service is abroad, so "Dinle" is offered only with the AI / abroad consent (owner decision, G3). */}
-        {consents.includes("ai_processing_cross_border") ? (
+        {speechAllowed(consents, booth.deployment) ? (
           <ListenButton sessionId={sessionId} text={data.readback_text_tr} disabled={rec.status === "recording"} onSentence={setSpoken} />
         ) : null}
       </Card>

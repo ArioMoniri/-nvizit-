@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner, podContext } from "@/booth/BoothApp";
 import { DICTS, LANGS, type Dict, type Lang } from "@/i18n";
-import { DEPLOYMENTS, LEGAL_FACTS, legalFor, legalSigned, type Deployment } from "@/i18n/legal";
+import { DEPLOYMENTS, LEGAL_FACTS, legalFor, legalSigned, speechAllowed, type Deployment } from "@/i18n/legal";
 import { tr } from "@/i18n/tr";
 import { consentText, passageConsentText, researchText, sha256Hex } from "@/lib/consentText";
 import { markIntroSeen } from "@/lib/intro";
@@ -37,6 +37,7 @@ const CLAIMS: { id: string; tr: RegExp; en: RegExp; holds: (f: Facts) => boolean
   { id: "abroad", tr: ABROAD.tr, en: ABROAD.en, holds: (f) => f.abroad },
   { id: "in_the_hospital", tr: /hastanenin (kendi )?sunucu/, en: /hospital's (own )?server/, holds: (f) => f.inHospital },
   { id: "voice_converted", tr: /yapay bir sese|sesi değiştirilmiş|tanınmayan|ses\S*[^.]*kimliğiniz gizlenerek/, en: /artificial voice|changed voice|cannot be recognised|voice recording, with your identity hidden/, holds: (f) => f.voiceConverted },
+  { id: "speech_needs_ai", tr: /sesli yanıt için bu onay da gerekir|akıllı asistan onayı da gerekir/i, en: /answering by voice also needs this consent|also needs the smart assistant consent/i, holds: (f) => f.speechNeedsAi },
   { id: "voice_as_recorded", tr: /değiştirilmeden|kendi sesinizle/, en: /unchanged|in your own voice/, holds: (f) => !f.voiceConverted },
 ];
 /** Claims no two texts of one profile may make together. */
@@ -151,12 +152,16 @@ describe("legal texts by deployment", () => {
     }
   });
 
-  it("every variant is a draft until the owner signs it (signoff as in the packs: by, role, date)", () => {
-    // Flip to true here in the change that fills in the owner's sign-off.
-    for (const lang of LANGS) for (const d of DEPLOYMENTS) expect(legalSigned(DICTS[lang], d)).toBe(false);
-    const signed = { ...tr, legal: { ...tr.legal, onprem: { ...tr.legal.onprem, signoff: { by: "Owner", role: "data controller", at: "2027-01-05" } } } } as Dict;
-    expect(legalSigned(signed, "onprem")).toBe(true);
-    expect(legalSigned({ ...signed, legal: { ...signed.legal, onprem: { ...signed.legal.onprem, signoff: { by: "Owner", role: "", at: "2027-01-05" } } } } as Dict, "onprem")).toBe(false);
+  it("every variant shown is signed by the owner (decision 149); translations on the AI-draft basis", () => {
+    for (const lang of LANGS)
+      for (const d of DEPLOYMENTS) {
+        expect(legalSigned(DICTS[lang], d)).toBe(true);
+        const s = DICTS[lang].legal[d].signoff;
+        expect([s.by, s.role, s.at, s.decision]).toEqual(["owner", "owner", "2026-12-22", "149"]);
+        expect(s.review).toBe(lang === "tr" ? "" : "ai_draft_native_review_pending");
+      }
+    const unsigned = { ...tr, legal: { ...tr.legal, onprem: { ...tr.legal.onprem, signoff: { ...tr.legal.onprem.signoff, role: "" } } } } as Dict;
+    expect(legalSigned(unsigned, "onprem")).toBe(false);
   });
 });
 
@@ -195,5 +200,72 @@ describe("the profile comes from the server, never from the patient", () => {
       health_data_processing: await sha256Hex(consentText("health_data_processing", "onprem")),
       ai_processing_cross_border: await sha256Hex(consentText("ai_processing_cross_border", "onprem")),
     });
+  });
+});
+
+describe("what the AI consent gates follows the profile's texts", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const STAGE = { version: 1, ui: { mode: "stage" }, host: { intro_lines: ["Merhaba, hoş geldiniz! Ben Viva."] } };
+
+  it("speech needs the AI consent in the cloud only; the pod's voice is the hospital's own", () => {
+    expect(speechAllowed(["health_data_processing"], "cloud")).toBe(false);
+    expect(speechAllowed(["health_data_processing", "ai_processing_cross_border"], "cloud")).toBe(true);
+    expect(speechAllowed(["health_data_processing"], "onprem")).toBe(true);
+  });
+
+  /** The stage view at the first question with only the health consent: does the booth ask for speech? */
+  async function speaks(deployment: Deployment): Promise<boolean> {
+    const booth = { ...BoothContext.parse(ctx), deployment };
+    const sid = booth.session_id ?? "";
+    window.sessionStorage.setItem(`onvizit.stage.intro.${sid}`, "1");
+    const q1 = { ...(structuredClone((await import("../fixtures/states/question_1.json")).default) as Record<string, unknown>), consents: ["health_data_processing"] };
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      calls.push(url);
+      const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+      if (url.includes("/booth/presentation")) return json(STAGE);
+      if (url.endsWith("/tts")) return json({ clip_url: "/api/v1/clips/x.mp3" });
+      if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+      return json(q1);
+    });
+    const { unmount } = render(<SessionRunner booth={booth} sessionId={sid} />);
+    await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
+    const spoke = await waitFor(() => expect(calls.some((u) => u.endsWith("/tts"))).toBe(true), { timeout: 4000 }).then(
+      () => true,
+      () => false,
+    );
+    unmount();
+    window.sessionStorage.clear();
+    return spoke;
+  }
+
+  it("on-prem the booth speaks without the AI consent; the cloud stays silent without it", async () => {
+    expect(await speaks("onprem")).toBe(true);
+    vi.restoreAllMocks();
+    expect(await speaks("cloud")).toBe(false);
+  }, 30_000);
+});
+
+describe("the Arabic consent, KVKK and research screens address the patient in the formal plural (decision 146)", () => {
+  it("no singular second-person form is left in them", () => {
+    const ar = DICTS.ar;
+    const texts = [
+      ar.consent.intro,
+      ar.consent.scopeResearchHint,
+      ar.consent.granted,
+      ar.research.title,
+      ar.research.body,
+      ar.research.detailsTitle,
+      ar.research.withdrawalTitle,
+      ar.research.withdrawalBody,
+      ar.research.passage.title,
+      ar.research.passage.body,
+      ar.stage.researchInvite,
+      ...DEPLOYMENTS.flatMap((d) => strings(ar.legal[d], undefined)),
+    ];
+    // Singular "you/your" endings the earlier drafts used; the plural ones end in -كم or the verb's plural.
+    const singular = /(?<![\u0621-\u064A])[وفبل]?(إجاباتك|معلوماتك|هويتك|صوتك|طبيبك|موعدك|مشاركتك|موافقاتك|حقوقك|رعايتك|يمكنك|عليك|لك|وافقت|اخترت|شاركت|قرأت|توافق|تشارك|تتابع|ترغب|تقرأ)(?![\u0621-\u064A])/;
+    expect(texts.filter((x) => singular.test(x))).toEqual([]);
   });
 });

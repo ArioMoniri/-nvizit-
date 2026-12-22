@@ -116,7 +116,7 @@ describe("research screen: the read-aloud passage step", () => {
     expect(screen.queryByRole("heading", { name: tr.research.passage.title })).toBeNull();
     expect(calls.find((c) => c.url.endsWith("/research"))?.body).toEqual({
       consent: true,
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
@@ -132,7 +132,7 @@ describe("research screen: the read-aloud passage step", () => {
     const body = calls.find((c) => c.url.endsWith("/research"))?.body as Record<string, string>;
     expect(body).toEqual({
       consent: true,
-      terms_version: "kvkk-aydinlatma-v1",
+      terms_version: "kvkk-aydinlatma-v2",
       text_sha256: await sha256Hex(researchText("cloud", tr)),
       passage_consent: true,
       passage_text_sha256: await sha256Hex(passageConsentText("cloud", tr)),

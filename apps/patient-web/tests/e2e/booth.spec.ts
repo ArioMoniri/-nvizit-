@@ -80,7 +80,7 @@ test("typed full flow: sign-in → identity → consent → chat interview → s
   await page.getByRole("checkbox", { name: "Akıllı asistanın kullanılmasını onaylıyorum." }).check();
   await proceed.click();
   await expect.poll(() => api.posts("/consent")[0]).toEqual({
-    terms_version: "kvkk-aydinlatma-v1",
+    terms_version: "kvkk-aydinlatma-v2",
     scopes: ["health_data_processing", "ai_processing_cross_border"],
     text_sha256: {
       health_data_processing: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -493,7 +493,7 @@ test("research: separate opt-in, anonymised copy, withdrawal code; no recording 
   await agree.check();
   await page.getByRole("button", { name: "Katılıyorum" }).click();
   await expect(page.getByText("K7QM-2XRP-9DTA")).toBeVisible();
-  expect(api.posts("/research")[0]).toEqual({ consent: true, terms_version: "kvkk-aydinlatma-v1", text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(api.posts("/research")[0]).toEqual({ consent: true, terms_version: "kvkk-aydinlatma-v2", text_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await page.getByRole("button", { name: "Devam" }).click();
   await expect(page.getByRole("heading", { name: "Teşekkür ederiz" })).toBeVisible();
 });

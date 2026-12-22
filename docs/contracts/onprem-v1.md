@@ -1365,6 +1365,8 @@ done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`:
 `deployment` is the api's profile (`onprem` here; `ONVIZIT_DEPLOYMENT`). It picks the booth's legal texts
 (`apps/patient-web/src/i18n/legal.ts`: the KVKK notice, the consent hints and the research screen), so the pod
 never shows the cloud's wording about processing abroad; a booth that reads an answer without it takes the pod's.
+On the pod speech (the host's lines, live speech, "Dinle", speech to text) needs no AI consent: the voice is the
+hospital's own. The AI consent gates the model lanes only, as the on-prem consent text says.
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
