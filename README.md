@@ -1,29 +1,26 @@
 # Media pack (not code)
 
-**Current: `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
+**Next: `onvizit-media-f98fe4c387d7.tar`** (191,569,920 bytes, sha256 7164a96d…2d5b): the pack for clip manifest
+`f98fe4c387d7` (#314: en/ar/ru, decisions 144 and 147). 2,839 voice clips (Turkish plus 1,986 en/ar/ru),
+76 line videos, 2,136 masters. A master that is the same file as its clip is stored as a hard link, so it travels
+once. It is over GitHub's 100 MB file limit, so it is kept as parts (`.part-00` … `.part-02`). `.parts` lists each
+part's sha256 and the whole file's.
+
+    cat onvizit-media-f98fe4c387d7.tar.part-* > onvizit-media-f98fe4c387d7.tar
+    grep -E '  onvizit-media-f98fe4c387d7.tar$' onvizit-media-f98fe4c387d7.tar.parts | sha256sum -c -
+
+`scripts/ops/move-kit.sh` (#321) downloads and joins the parts itself, each one resumed and checked. Use this pack
+with a release built after #314 is merged.
+
+**Current (main): `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
 `ad80e025c000` (main 716bb53e, #316): 853 voice clips, 76 lip-synced line videos and 150 original masters. It is
 the r27 pack below plus the 43 clips of #316, checked by the installer's own check (`onvizit_ctl.media.check`).
-Kept beside it, per the owner's rule (the current pack and the one before):
-`onvizit-media-5f82d1007a8f.tar` and the delta from it to ad80. A kit made by `scripts/ops/move-kit.sh` takes the
+Kept beside it (the current pack and the next): `onvizit-media-f98fe4c387d7.tar` above, and the deltas
+5f82→ad80 and ad80→f98f. The 5f82d1007a8f full pack has been removed (it stays in this branch's history). A kit made by `scripts/ops/move-kit.sh` takes the
 pack named after its install file's clip manifest (#321).
 
     sha256sum -c onvizit-media-ad80e025c000.tar.sha256
     sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-ad80e025c000.tar
-
-## Previous: onvizit-media-5f82d1007a8f.tar
-
-`onvizit-media-5f82d1007a8f.tar`: the voices and videos for clip manifest `5f82d1007a8f` (PR #262, clips r26):
-810 voice clips, 76 lip-synced line videos and the 107 original masters (owner decision 110), 77,025,280 bytes (73.5 MiB).
-Built on the cloud pod on 2026-12-21 with `scripts/bundle/media_pack.sh` and checked by the installer's
-own check (`onvizit_ctl.media.check`). Orphan branch: it shares no history with main. It replaces
-`onvizit-media-df07fc0a0a17.tar` (772 clips, 38 videos), which fits no release built after #262.
-
-Check and install on the hospital server (docs/ops/install.md):
-
-    sha256sum -c onvizit-media-5f82d1007a8f.tar.sha256
-    sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-5f82d1007a8f.tar
-
-A release with another clip manifest needs its own pack.
 
 ## Media deltas
 
@@ -38,3 +35,7 @@ clips, their manifest entries, `DELTA.json` and `SHA256SUMS`. Apply it on a pod 
 
 A kit made by `scripts/ops/move-kit.sh --bundle` carries the deltas, and its `install.sh` applies them after the
 install. A delta is refused, with nothing changed, by a pod whose pack is not its `from`.
+
+`onvizit-media-delta-ad80e025c000-f98fe4c387d7.tar` (115,568,640 bytes, in two parts, sha256 bc474b04…9d4a; join
+the parts as above) adds the 1,986 en/ar/ru clips of #314 to the ad80 pack: clip manifest ad80e025c000 →
+f98fe4c387d7. Apply it with `onvizitctl media apply-delta` (PR #317).
