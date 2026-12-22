@@ -23,6 +23,7 @@ from onvizit_inference import prompts
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy, host_of
 from onvizit_inference.registry import LLM_LANES, OPENAI_COMPATIBLE, OPENAI_RESPONSES
+from onvizit_inference.voice.adapters.shapes import visit_language
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ STT_SHAPE_KEYS = {
     "stt.text_path": "text_path",
     "stt.model": "model",
     "stt.language": "language",
+    "stt.languages": "languages",
     "stt.response_format": "response_format",
 }
 TTS_SHAPE_KEYS = {
@@ -51,6 +53,7 @@ TTS_SHAPE_KEYS = {
     "tts.auth_header": "auth_header",
     "tts.model": "model",
     "tts.language": "language",
+    "tts.languages": "languages",
     "tts.speed": "speed",
 }
 #: Endpoint name -> the settings prefix of its certificate pin (the second voice endpoint shares the first's).
@@ -246,6 +249,27 @@ def _detailed(report: dict[str, Any], started: float) -> dict[str, Any]:
     }
 
 
+def voices_of(live: Any) -> dict[str, Any]:
+    """The voice and the language code each booth language is spoken with, and a note for each language
+    with no voice of its own (``tts.voices``): the probe shows which languages the hospital's speech
+    service is set up to speak."""
+    shape = getattr(getattr(live, "adapter", None), "shape", None)
+    by_code = dict(getattr(shape, "languages", None) or {})
+    fixed = str(getattr(shape, "language", "") or "")
+    languages = tuple(getattr(live, "languages", ("tr",)))
+    return {
+        "languages": {
+            lang: {
+                "voice": live.voice_for(lang),
+                "own_voice": bool(live.voices.get(lang)),
+                "language": visit_language(lang, by_code, fixed),
+            }
+            for lang in languages
+        },
+        "notes": live.voice_notes(),
+    }
+
+
 async def probe(target: str, svc: Any) -> dict[str, Any] | None:
     """The probe of one endpoint; None for a name that is not a target."""
     started = time.monotonic()
@@ -275,9 +299,11 @@ async def probe(target: str, svc: Any) -> dict[str, Any] | None:
             return _answer(False, "not_configured", started)
         if not hasattr(adapter, "inspect"):
             health = await adapter.health()
-            return _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
-        report = await adapter.inspect("primary" if target == "tts" else "secondary")
-        return _detailed(report, started)
+            answer = _answer(health.ok, health.code, started) | {"latency_ms": health.latency_ms}
+        else:
+            report = await adapter.inspect("primary" if target == "tts" else "secondary")
+            answer = _detailed(report, started)
+        return answer | voices_of(svc.live)
     if target == "elevenlabs":
         from onvizit_inference.voice.account import AccountError
 

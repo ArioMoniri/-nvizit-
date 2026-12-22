@@ -117,6 +117,14 @@ TEXT_MARK = "{text}"
 _NAME = "^[^\\s{}<>]*$"
 _LANGUAGE = "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"
 _SPEED_MIN = 0.25
+_CODE = "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+#: An object keyed by booth language (``stt.languages``, ``tts.languages``, ``tts.voices``).
+_BY_LANGUAGE: dict[str, Any] = {
+    "type": "object",
+    "propertyNames": {"enum": ["tr", "en", "ar", "ru"]},
+    "maxProperties": 4,
+    "default": {},
+}
 
 # RB-67: the rest of each endpoint's request (model, language, speed, answer format, the model's key header)
 # and the booth's timers and switches that lived only in code or the environment. Blank defaults: nothing new
@@ -134,7 +142,7 @@ _RB67 = (
     _spec(
         "stt.language",
         "string",
-        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
         "Settings › Speech to text",
         "live",
         INFERENCE,
@@ -170,11 +178,42 @@ _RB67 = (
     _spec(
         "tts.language",
         "string",
-        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
         "Settings › Text to speech",
         "live",
         INFERENCE,
         {"type": "string", "maxLength": 12, "pattern": _LANGUAGE, "default": ""},
+    ),
+    # The code and the voice per booth language: every visit is heard and spoken in its own language.
+    _spec(
+        "stt.languages",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends "
+        "its own code (or `stt.language` when that is of its language)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": _CODE}},
+    ),
+    _spec(
+        "tts.languages",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends "
+        "its own code (or `tts.language` when that is of its language)",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": _CODE}},
+    ),
+    _spec(
+        "tts.voices",
+        "object",
+        "booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is "
+        "spoken with `tts.voice` and the speech probe notes it",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        _BY_LANGUAGE | {"additionalProperties": {"type": "string", "pattern": "^[^\\s{}<>]{1,64}$"}},
     ),
     _spec(
         "model.auth_header",
@@ -1437,7 +1476,8 @@ def _fits(value: Any, schema: Mapping[str, Any]) -> bool:
         if len(value) > schema.get("maxProperties", len(value)):
             return False
         extra = schema.get("additionalProperties", {})
-        return all(isinstance(k, str) and _fits(v, extra) for k, v in value.items())
+        names = schema.get("propertyNames", {})
+        return all(isinstance(k, str) and _fits(k, names) and _fits(v, extra) for k, v in value.items())
     return True
 
 

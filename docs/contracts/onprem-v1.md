@@ -1040,7 +1040,7 @@ Speech to text (`stt.url`), one POST per utterance:
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
 converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
 `response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
-in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+in `stt.form_fields`; `stt.language`, when set, is sent for visits in its own language (`tr-TR` for a Turkish visit), `stt.languages` names the code per booth language (`{"en": "en-GB"}`), and any other visit sends its own language: an Arabic visit is never transcribed as Turkish. The key
 (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
@@ -1052,7 +1052,7 @@ Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
 `{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
 With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
-`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
+`speed`; `tts.language` and `tts.languages` choose the code a line is sent with as `stt.language` and `stt.languages` do, and `tts.voices` the voice per booth language (a language not listed uses `tts.voice`; the text-to-speech probe lists the voice and code of every booth language under `languages` and a note for each language with no voice of its own under `notes`). Either changes a clip's
 fingerprint only when set. The answer
 (`tts.response`; `auto` tries them in this order):
 
@@ -1265,11 +1265,14 @@ and the database connection are needed before the table can be read.
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
-| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
 | `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
 | `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
-| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Text to speech | live |
+| `stt.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language) | `{}` | Settings › Speech to text | live |
+| `tts.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language) | `{}` | Settings › Text to speech | live |
+| `tts.voices` | object | booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it | `{}` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
@@ -1506,6 +1509,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.model": "",
   "tts.speed": 0,
   "tts.language": "",
+  "stt.languages": {},
+  "tts.languages": {},
+  "tts.voices": {},
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
   "booth.idle_s": 120,

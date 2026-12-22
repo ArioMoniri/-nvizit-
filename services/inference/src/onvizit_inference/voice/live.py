@@ -76,10 +76,15 @@ class LiveSpeech:
         fmt: str,
         deadline_ms: int,
         max_lines_per_visit: int = 64,
+        languages: tuple[str, ...] = ("tr",),
     ) -> None:
         self.adapter = adapter
         self._spoken_text = spoken_text
         self.voice = voice
+        #: ``tts.voices``: the voice per line language (``{"ar": "..."}``); a language not listed is spoken
+        #: with ``voice``. ``languages`` are the booth's languages, for the probe's voice notes.
+        self.voices: dict[str, str] = {}
+        self.languages = languages
         self.fmt = fmt
         self.deadline_ms = deadline_ms
         self.max_lines_per_visit = max_lines_per_visit
@@ -92,6 +97,21 @@ class LiveSpeech:
     @property
     def stored_bytes(self) -> int:
         return sum(len(audio.data) for visit in self._visits.values() for audio in visit.lines.values())
+
+    def voice_for(self, language: str) -> str:
+        """The voice a line in ``language`` is spoken with."""
+        return self.voices.get(language) or self.voice
+
+    def voice_notes(self) -> list[str]:
+        """Health notes: each booth language with no voice of its own in ``tts.voices`` while voices are
+        set per language (that language is then spoken with ``tts.voice``, which may not speak it)."""
+        if not self.voices:
+            return [] if self.languages == ("tr",) else ["tts.voices is empty: every language uses tts.voice"]
+        return [
+            f"{lang}: no voice in tts.voices; spoken with tts.voice"
+            for lang in self.languages
+            if not self.voices.get(lang)
+        ]
 
     def get(self, visit_id: str, line_id: str) -> TtsAudio | None:
         visit = self._visits.get(visit_id)
@@ -126,7 +146,7 @@ class LiveSpeech:
         if len(visit.lines) + len(visit.in_flight) >= self.max_lines_per_visit:
             raise LiveSpeechError("too_many_lines")
         task = asyncio.ensure_future(
-            adapter.synthesize(spoken, language=language, voice=self.voice, fmt=self.fmt)
+            adapter.synthesize(spoken, language=language, voice=self.voice_for(language), fmt=self.fmt)
         )
         visit.in_flight[line_id] = task
         try:

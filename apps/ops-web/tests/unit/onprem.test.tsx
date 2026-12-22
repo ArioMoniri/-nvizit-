@@ -20,7 +20,7 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, voiceNotes } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -1609,5 +1609,18 @@ describe("connections (RB-38)", () => {
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/drafts")?.body).toEqual({ text: "Daha kısa not yaz.", note: "" }));
     fireEvent.click(await screen.findByRole("button", { name: "Sürümle gelene dön" }));
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/activate")?.body).toEqual({ version: 1 }));
+  });
+});
+
+describe("text-to-speech voices per booth language", () => {
+  it("notes every booth language with no voice of its own, and nothing when each has one", () => {
+    const own = (v: boolean) => ({ voice: v ? "v" : "default", own_voice: v, language: "x" });
+    expect(voiceNotes({ tr: own(true), en: own(true), ar: own(false), ru: own(false) })).toBe(
+      "Arapça, Rusça: kendi sesi yok (Dile göre ses adı), Ses adı ile okunur.",
+    );
+    expect(voiceNotes({ tr: own(true), ar: own(true) })).toBeNull();
+    // A Turkish-only booth needs no voice per language.
+    expect(voiceNotes({ tr: own(false) })).toBeNull();
+    expect(voiceNotes(undefined)).toBeNull();
   });
 });

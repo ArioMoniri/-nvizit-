@@ -42,7 +42,7 @@ from onvizit_inference.voice.adapters.base import (
     status_error,
     transport_code,
 )
-from onvizit_inference.voice.adapters.shapes import MIME, convert, find_text, keys_of
+from onvizit_inference.voice.adapters.shapes import MIME, convert, find_text, keys_of, visit_language
 
 WIRES = ("contract", "multipart", "raw")
 #: ``stt.audio_format``: what the endpoint is sent (``wav16k`` is what the booth records, sent unchanged).
@@ -72,8 +72,11 @@ class SttShape:
     #: Sent as ``model`` / ``response_format`` when set (over a form field of the same name); empty: not sent.
     model: str = ""
     response_format: str = ""
-    #: Sent instead of the visit's language when set.
+    #: A regional code for visits in its own language (``tr-TR`` for Turkish visits); empty: none.
     language: str = ""
+    #: ``stt.languages``: the code sent per visit language (``{"en": "en-GB"}``); a language not listed
+    #: sends ``language`` when that is of its language, else its own code (``shapes.visit_language``).
+    languages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.audio_format not in AUDIO_FORMATS:
@@ -95,6 +98,8 @@ class SttShape:
         for name in ("model", "response_format", "language"):
             if getattr(self, name):
                 out[name] = getattr(self, name)
+        if self.languages:
+            out["languages"] = dict(sorted(self.languages.items()))
         return out
 
     def fields(self) -> dict[str, str]:
@@ -244,7 +249,7 @@ class HttpStt:
         if not self._url:
             raise AdapterError("unreachable")
         audio = wav if shape.audio_format == "wav16k" else await convert(wav, shape.audio_format)
-        language = shape.language or language
+        language = visit_language(language, shape.languages, shape.language)
         extra = shape.fields()
         if self.mode == "streaming":
             extra["stream"] = "true"

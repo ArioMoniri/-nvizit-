@@ -1318,7 +1318,7 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "language code (`tr`, `en-GB`); empty = the visit's language",
+      "bounds": "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
       "default": "",
       "editable": true,
       "key": "stt.language",
@@ -1362,7 +1362,7 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "language code (`tr`, `en-GB`); empty = the visit's language",
+      "bounds": "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
       "default": "",
       "editable": true,
       "key": "tts.language",
@@ -1370,6 +1370,39 @@
       "page": "Settings › Text to speech",
       "takes_effect": "live",
       "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language)",
+      "default": {},
+      "editable": true,
+      "key": "stt.languages",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language)",
+      "default": {},
+      "editable": true,
+      "key": "tts.languages",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it",
+      "default": {},
+      "editable": true,
+      "key": "tts.voices",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "object"
     },
     {
       "applied_by": "inference",
@@ -1943,6 +1976,22 @@
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
       "type": "string"
     },
+    "stt.languages": {
+      "additionalProperties": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
+    },
     "stt.mode": {
       "enum": [
         "buffered",
@@ -2043,6 +2092,22 @@
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
       "type": "string"
     },
+    "tts.languages": {
+      "additionalProperties": {
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
+    },
     "tts.live_deadline_ms": {
       "maximum": 10000,
       "minimum": 300,
@@ -2107,6 +2172,22 @@
       "maxLength": 64,
       "minLength": 1,
       "type": "string"
+    },
+    "tts.voices": {
+      "additionalProperties": {
+        "pattern": "^[^\\s{}<>]{1,64}$",
+        "type": "string"
+      },
+      "maxProperties": 4,
+      "propertyNames": {
+        "enum": [
+          "tr",
+          "en",
+          "ar",
+          "ru"
+        ]
+      },
+      "type": "object"
     },
     "tts.wire": {
       "enum": [
@@ -2252,6 +2333,7 @@
     "stt.file_field": "file",
     "stt.form_fields": {},
     "stt.language": "",
+    "stt.languages": {},
     "stt.mode": "buffered",
     "stt.model": "",
     "stt.response_format": "",
@@ -2272,6 +2354,7 @@
     "tts.file_root": "",
     "tts.format": "mp3",
     "tts.language": "",
+    "tts.languages": {},
     "tts.live_deadline_ms": 2500,
     "tts.model": "",
     "tts.response": "auto",
@@ -2283,6 +2366,7 @@
     "tts.tls_pin_sha256": "",
     "tts.url": "",
     "tts.voice": "default",
+    "tts.voices": {},
     "tts.wire": "contract",
     "ui.mode": "stage",
     "vela.name": "Vela",

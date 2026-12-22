@@ -354,6 +354,7 @@ def build_services(
         voice=settings.tts_voice,
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
+        languages=settings.booth_languages,
     )
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s

@@ -54,6 +54,7 @@ from onvizit_inference.voice.adapters.shapes import (
     keys_of,
     normalise,
     sniff,
+    visit_language,
 )
 
 # Fixed probe line: no patient-like text (contract section 6.3).
@@ -87,10 +88,13 @@ class TtsShape:
     file_root: str = ""
     auth_header: str = "Authorization"
     #: ``contract`` and ``audio_speech``: sent as ``model`` when set and ``speed`` when not 0 (a template says
-    #: its own, ``{model}`` included). ``language``, when set, is sent instead of the visit's.
+    #: its own, ``{model}`` included). ``language`` is a regional code for lines in its own language
+    #: (``tr-TR``); ``languages`` (``tts.languages``) the code per line language (``{"en": "en-GB"}``);
+    #: a line is always sent in its own language (``shapes.visit_language``).
     model: str = ""
     speed: float = 0.0
     language: str = ""
+    languages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.response not in RESPONSES:
@@ -100,12 +104,16 @@ class TtsShape:
 
     def facts(self) -> dict[str, Any]:
         """What of the shape changes the sound of a line, beyond wire, voice and format (fingerprint)."""
-        return {
-            k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
-        }
+        found = (
+            ("model", self.model),
+            ("speed", self.speed),
+            ("language", self.language),
+            ("languages", dict(sorted(self.languages.items()))),
+        )
+        return {k: v for k, v in found if v}
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
-        language = self.language or language
+        language = visit_language(language, self.languages, self.language)
         if self.wire != "template":
             wire = WIRES[self.wire]
             out: dict[str, Any] = {
