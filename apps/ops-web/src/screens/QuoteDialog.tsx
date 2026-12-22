@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtNumber } from "@onvizit/ui/format";
 import { PROVIDER_TR, QUALITY_TR, type Quote } from "@/lib/catalogue";
 
@@ -51,7 +51,7 @@ export function QuoteDialog({ quote, onConfirm, onCancel }: { quote: Quote; onCo
             Onayla ve başlat
           </Button>
         ) : null}
-        <Button variant="ghost" onClick={onCancel}>
+        <Button variant="tertiary" onClick={onCancel}>
           Vazgeç
         </Button>
       </div>

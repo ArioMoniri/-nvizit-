@@ -130,7 +130,8 @@ async def approved_overlay(app, clock, key: str, text: str = NEW_TEXT) -> dict[s
         assert saved.status_code == 200, saved.text
         r = await approver.post(
             f"{BASE}/drafts/{saved.json()['id']}/approve",
-            json={"text_sha256": saved.json()["text_sha256"]},
+            # The first question of the department is a red flag: its wording is signed with the warning read.
+            json={"text_sha256": saved.json()["text_sha256"], "red_flag_acknowledged": True},
             headers=ph,
         )
         assert r.status_code == 200, r.text
@@ -366,7 +367,7 @@ async def test_only_the_clinical_approver_approves_and_only_the_text_they_read(p
         base = text_of(await detail(author, item_id), key)["signed_sha256"]
         draft = (await save_draft(author, ah, key, NEW_TEXT, base)).json()
         url = f"{BASE}/drafts/{draft['id']}/approve"
-        seen = {"text_sha256": draft["text_sha256"]}
+        seen = {"text_sha256": draft["text_sha256"], "red_flag_acknowledged": True}
         assert code_of(await author.post(url, json=seen, headers=ah)) == (403, "forbidden")
         assert code_of(await operator.post(url, json=seen, headers=oh)) == (403, "forbidden")
         assert code_of(await approver.post(url, json={"text_sha256": "0" * 64}, headers=ph)) == (
@@ -452,7 +453,8 @@ async def test_with_two_person_approval_the_author_cannot_approve_their_own_draf
         async with aclosing(both), aclosing(other):
             base = text_of(await detail(both, item_id), key)["signed_sha256"]
             draft = (await save_draft(both, h, key, NEW_TEXT, base)).json()
-            url, seen = f"{BASE}/drafts/{draft['id']}/approve", {"text_sha256": draft["text_sha256"]}
+            url = f"{BASE}/drafts/{draft['id']}/approve"
+            seen = {"text_sha256": draft["text_sha256"], "red_flag_acknowledged": True}
             assert code_of(await both.post(url, json=seen, headers=h)) == (403, "second_person_required")
             assert (await other.post(url, json=seen, headers=oh)).status_code == 200
     finally:
@@ -474,7 +476,7 @@ async def test_a_translation_is_edited_in_its_own_language(pod):
         assert draft.status_code == 200, draft.text
         r = await approver.post(
             f"{BASE}/drafts/{draft.json()['id']}/approve",
-            json={"text_sha256": draft.json()["text_sha256"]},
+            json={"text_sha256": draft.json()["text_sha256"], "red_flag_acknowledged": True},
             headers=ph,
         )
         assert r.json()["clip_sha256"] == clip_sha256("What brings you here today?", "en")

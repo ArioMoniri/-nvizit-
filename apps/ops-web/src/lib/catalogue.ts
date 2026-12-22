@@ -1,5 +1,6 @@
 import { apiUrl } from "@onvizit/ui/runtime";
 import { ADMIN_BASE, adminApi, adminRequest, isAdminApiError } from "./adminApi";
+import { WORDING_PROBLEM_TR } from "./questionAdmin";
 
 /** The question catalogue of the admin panel (`/admin/v1/catalogue`, on-prem profile only). */
 
@@ -151,7 +152,12 @@ export function changeCatalogue<T>(method: "PUT" | "POST" | "DELETE", path: stri
   return adminRequest<T>(method, `/catalogue/${path}`, method === "DELETE" ? {} : { body: body ?? {} });
 }
 
-export const messageOf = (e: unknown): string => (isAdminApiError(e) ? (e.serverMessage ?? e.code) : null) ?? "İşlem yapılamadı.";
+export const messageOf = (e: unknown): string => {
+  if (!isAdminApiError(e)) return "İşlem yapılamadı.";
+  // A wording refused by the signed-template checks says which rule it broke ("siz", diagnosis words …).
+  const why = e.code === "invalid_text" && e.detail ? WORDING_PROBLEM_TR[e.detail] : undefined;
+  return [e.serverMessage ?? e.code, why].filter(Boolean).join(" ");
+};
 export const codeOf = (e: unknown): string => (isAdminApiError(e) ? e.code : "");
 
 export const can = {

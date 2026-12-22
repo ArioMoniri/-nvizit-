@@ -21,7 +21,7 @@ from onvizit_protocols.registry import FALLBACK_DEPARTMENT
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 
-from onvizit_api import department_routes, forms_admin, media, settings_store
+from onvizit_api import department_discovery, department_routes, forms_admin, media, settings_store
 from onvizit_api.catalogue import VIDEO, VOICE
 from onvizit_api.deps import admin_principal, services, tx
 from onvizit_api.engine_adapter import departments_list
@@ -130,6 +130,7 @@ async def forms_read(request: Request, response: Response) -> dict[str, Any]:
         out = await forms_admin.view(db, _packs(request))
         out["aliases"] = await department_routes.list_aliases(db)
         out["unmapped"] = await department_routes.unmapped(db)
+        out["discovered"] = await department_discovery.listing(db, _packs(request))
     response.headers["Cache-Control"] = "no-store"
     return out
 
@@ -163,6 +164,33 @@ async def forms_alias_remove(body: AliasRemoveBody, request: Request) -> dict[st
     if not removed:
         raise SafeError("not_found", "Bulunamadı.", status_code=404)
     return {"removed": True}
+
+
+class DiscoveredMapBody(BaseModel):
+    match_key: str = Field(min_length=1, max_length=department_routes.MAX_LABEL)
+    department: str = Field(min_length=1, max_length=48)
+
+
+class DiscoveredKeyBody(BaseModel):
+    match_key: str = Field(min_length=1, max_length=department_routes.MAX_LABEL)
+
+
+@router.post("/discovered/map")
+async def forms_discovered_map(body: DiscoveredMapBody, request: Request) -> dict[str, Any]:
+    """One click on *Yeni görülen bölümler*: the department seen in the appointment service -> a pack."""
+    who = await admin_principal(request, *forms_admin.WRITERS)
+    async with tx(request) as db:
+        return await department_discovery.map_to(
+            db, body.match_key, body.department, _packs(request), actor_sub=who.sub, actor_realm=who.realm
+        )
+
+
+@router.post("/discovered/revert")
+async def forms_discovered_revert(body: DiscoveredKeyBody, request: Request) -> dict[str, Any]:
+    """Takes back an automatic route; the department gets the general pack until it is mapped."""
+    who = await admin_principal(request, *forms_admin.WRITERS)
+    async with tx(request) as db:
+        return await department_discovery.revert(db, body.match_key, actor_sub=who.sub, actor_realm=who.realm)
 
 
 @router.post("/import")

@@ -1,0 +1,32 @@
+{
+ "outdated": [
+  {
+   "department": "kardiyoloji",
+   "language": "tr",
+   "key": "item:smoking:text",
+   "item_id": "smoking",
+   "label": "Sigara",
+   "red_flag": false,
+   "clip": {
+    "state": "outdated",
+    "voice": "missing",
+    "speaker": "vela",
+    "video": "plate",
+    "needs_video": false,
+    "live_tts": true,
+    "clip_sha256": "9b7efc89051dd786a6244ee17904ed2e83282fed0ce50b8d43b0a9a2dec60908"
+   }
+  }
+ ],
+ "count": 1,
+ "kits": [],
+ "voice": {
+  "speaker": "viva",
+  "provider": "elevenlabs",
+  "output_format": "mp3_44100_128",
+  "voice_id": null,
+  "model_id": null,
+  "voice_settings": {},
+  "settings_sha": null
+ }
+}

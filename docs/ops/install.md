@@ -82,8 +82,10 @@ service that is not entered yet as `not configured` (or `stand_in`) and still ex
 | Host, port, names, password | typed at the prompt; passwords are not echoed and never written to the log |
 | Create the first admin account now? | `y`, then a work alias such as `yonetici-1` (never a person's name). The one-time password is shown on the terminal only |
 
-Nothing else is asked. Ports are picked (booth 8443, admin 8444, or the next free ones), a self-signed
-certificate is made for every address of the machine, and keys and internal tokens are generated on the
+Nothing else is asked. Ports are picked (booth 8443, admin 8444, or the next free ones), the kit's own
+certificate authority (`etc/tls/ca.crt`) issues a certificate for every address of the machine (and the
+addresses of `--public-booth-url`, `--public-admin-url` and `--bind`; trust `ca.crt` once per kiosk, see
+`docs/handoff/kiosk-access.md`), and keys and internal tokens are generated on the
 machine and never printed.
 
 ### Without questions
@@ -108,7 +110,7 @@ onvizitctl admin create-first --username yonetici-1
 
 Other options: `--prefix` (default `/opt/onvizit`; for example `--prefix /data/onvizit` on a data disk),
 `--service-user` (default `onvizit`, created when missing), `--service-manager auto|systemd|none`,
-`--scheme https|http`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
+`--scheme https|http`, `--bind ADDRESS`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
 ports and outside addresses*), `--booth-port`, `--admin-port`, `--tls-cert FILE --tls-key FILE` (the
 hospital's certificate), `--verify-key`, `--health-timeout`, `--boot-hook cron|profile|none` and
 `--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*).
@@ -138,8 +140,9 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
    reach its database, PostgreSQL must be version 13 or newer (16 is the tested one), and the login must be
    able to create tables. A refused login stops the run before anything stays behind.
 6. **Keys and tokens** in `etc/keys/` and `etc/secrets.env` (owner-only), made once.
-7. **Ports** (`onvizitctl ports assign`) and the **certificate** (`etc/tls/`, self-signed for every
-   interface address, valid 825 days; never replaced once there).
+7. **Ports** (`onvizitctl ports assign`) and the **certificate** (`etc/tls/`, issued by the kit CA for
+   every address the panels are reached on, valid 825 days; issued again by the same CA when an address
+   is added; a supplied one is never replaced).
 8. **Migrations.** Our login creates every table and therefore owns them; this is checked afterwards.
 9. **Knowledge check** (`onvizitctl verify`): signed packs, clip files, prompt index.
 10. **Services.** systemd units (`onvizit.target`) where systemd runs, otherwise the built-in supervisor
@@ -288,14 +291,15 @@ maps both:
    ```
 
    `onvizitctl access links`, the summary and `var/access-links.txt` then show the outside addresses, with
-   the inner ones (`... (iç)`) beside them for use on the machine itself. A certificate made by the
-   installer names the outside host when it is made; an existing one is kept, so to have it name a new
-   outside host move `etc/tls/server.crt` and `server.key` away and run the installer again (then trust the
-   new certificate on each kiosk).
-3. Until the ports are mapped, test through an SSH tunnel from a computer that can reach the SSH port:
+   the inner ones (`... (iç)`) beside them for use on the machine itself. The server certificate is issued
+   by the kit's own CA (`etc/tls/ca.crt`) for every address the panels are reached on; when an address is
+   added, the next installer run issues it again from the same CA, so a kiosk that trusts the CA needs
+   nothing new. A certificate given with `--tls-cert` is never changed.
+3. Without a mapping, a kiosk that reaches only the SSH port uses the SSH tunnel: `scripts/kiosk/kiosk-tunnel.sh`
+   (or `kiosk-tunnel.ps1` on Windows) forwards the booth port alone and reconnects by itself; the restricted
+   per-device key and autostart are in `docs/handoff/kiosk-access.md`. For a quick test from a laptop:
    `ssh -L 8443:127.0.0.1:8443 -L 8444:127.0.0.1:8444 <operator>@<server>`, then open
-   `https://127.0.0.1:8443` and `https://127.0.0.1:8444` there. This is for testing only: kiosks need the
-   mapped addresses.
+   `https://127.0.0.1:8443` and `https://127.0.0.1:8444` there.
 
 ## Clock behind and no NTP yet
 
@@ -414,10 +418,11 @@ google-chrome --kiosk --autoplay-policy=no-user-gesture-required \
   --user-data-dir=/var/lib/onvizit-kiosk https://<pod-ip>:<booth-port>
 ```
 
-- **HTTPS (default).** The certificate is self-signed: trust it once on each kiosk. Copy
-  `/opt/onvizit/etc/tls/server.crt` to the kiosk and import it into the system trust store (or Chrome's
-  certificate settings) as a trusted authority. With the hospital's own certificate (`--tls-cert`,
-  `--tls-key`) nothing is needed. The microphone works because the page is secure.
+- **HTTPS (default).** The certificate is issued by the kit's own CA: trust the CA once on each kiosk.
+  `onvizitctl access ca > /var/tmp/onvizit-kit-ca.crt` prints it with its SHA-256 fingerprint; copy it to the
+  kiosk and import it as a trusted root (Windows, macOS, ChromeOS and Linux steps, and the microphone policy
+  `AudioCaptureAllowedUrls`: `docs/handoff/kiosk-access.md`). With the hospital's own certificate
+  (`--tls-cert`, `--tls-key`) nothing is needed. The microphone works because the page is secure.
 - **HTTP (`--scheme http`).** Browsers keep the microphone off on plain HTTP pages. Add
   `--unsafely-treat-insecure-origin-as-secure=http://<pod-ip>:<booth-port>` to the command line above; the
   installer prints the exact line. Without it the booth works by typing only.
@@ -463,6 +468,18 @@ Keys for any of them go under *Anahtarlar*; *Anahtar başlığı* says which hea
 *Bağlantılar* page then shows each service's calls, latency and errors (`stt`, `tts`, `tts_secondary`,
 `deid`). Use only services the hospital assigned to Önvizit; never point Önvizit at a service set aside for
 something else.
+
+### Certificates of the hospital's HTTPS endpoints
+
+The hospital renews its certificates on its own schedule. `onvizitctl health` (`certificate.<endpoint>`) and
+the *Bağlantılar* page (*Uç nokta sertifikaları*) read each https endpoint's certificate (model, speech to
+text, text to speech, appointment service) and warn 21, 7 and 1 days before it expires. An expired
+certificate is refused (fail closed): speech to text then fails and the booth says so and lets the patient
+type. To keep using the service until the hospital renews it, an admin pins the key it still presents:
+copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayarlar* → the endpoint's
+*Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
+every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
+are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
 
 ## What the bundle holds
 
@@ -536,7 +553,16 @@ onvizitctl department-route list                                         # alias
 onvizitctl department-route set --match "KALP DAMAR POLİKLİNİĞİ" --pack kardiyoloji
 onvizitctl department-route set --match 0731 --pack dahiliye             # a numeric service code
 onvizitctl department-route remove --match 0731
+onvizitctl department-route discovered                                   # departments learnt from lookups
 ```
+
+No department list is needed from the hospital: every lookup that returns appointments records each
+department they name (its code and name only, with the first and last day seen and a count; nothing of the
+patient, the appointment, its time or the doctor). A department whose name is a pack's name or part of it
+("İç Hastalıkları" of "Dahiliye (İç Hastalıkları)") or a known other name ("Cildiye", "KBB", "Göğüs
+Hastalıkları ve Tüberküloz") is routed at once by an automatic alias (audited as `forms.alias_auto`; *Geri al*
+on *Bölüm formları* takes it back for good). The others stay on the general pack and are listed there as
+*Yeni görülen bölümler*, with the suggested pack one click away.
 
 ## Acceptance (go-live check)
 
