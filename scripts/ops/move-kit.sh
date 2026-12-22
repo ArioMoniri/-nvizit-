@@ -104,23 +104,45 @@ media_pack="onvizit-media-${want:0:12}.tar"
 # 2. The media pack for this release from the branch media/pack: only that one (not every pack there).
 # Large files come from the raw file host, resumed after a dropped connection and retried until the pack
 # matches its .sha256 (a cut stream never ends up in the kit).
-if [[ $offline -eq 0 ]]; then
-  commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
-  gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$media_pack.sha256?ref=$commit" > "$media_pack.sha256"
-  [[ -s "$media_pack.sha256" ]] || { echo "move-kit: media/pack has no $media_pack for clip manifest ${want:0:12}" >&2; exit 1; }
-  got=0
+# fetch NAME SUMFILE: one file from media/pack, resumed and retried until it matches its line in SUMFILE.
+fetch() {
+  local name=$1 sums=$2 attempt
   for attempt in 1 2 3 4; do
     if command -v curl >/dev/null 2>&1; then
-      curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors -C - -o "$media_pack" \
-        "https://raw.githubusercontent.com/$repo/$commit/$media_pack" || true
+      curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors -C - -o "$name" \
+        "https://raw.githubusercontent.com/$repo/$commit/$name" || true
     else
-      gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$media_pack?ref=$commit" > "$media_pack" || true
+      gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$name?ref=$commit" > "$name" || true
     fi
-    if sha256 -c "$media_pack.sha256" >/dev/null 2>&1; then got=1; break; fi
-    echo "move-kit: $media_pack incomplete or damaged (attempt $attempt), downloading again" >&2
-    rm -f "$media_pack"
+    if grep -F "  $name" "$sums" | sha256 -c - >/dev/null 2>&1; then return 0; fi
+    echo "move-kit: $name incomplete or damaged (attempt $attempt), downloading again" >&2
+    rm -f "$name"
   done
-  [[ $got -eq 1 ]] || { echo "move-kit: could not download $media_pack intact" >&2; exit 1; }
+  echo "move-kit: could not download $name intact" >&2
+  return 1
+}
+raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$1?ref=$commit" 2>/dev/null; }
+if [[ $offline -eq 0 ]]; then
+  commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
+  if raw "$media_pack.sha256" > "$media_pack.sha256" && [[ -s "$media_pack.sha256" ]]; then
+    fetch "$media_pack" "$media_pack.sha256" || exit 1
+  elif raw "$media_pack.parts" > "$media_pack.parts" && [[ -s "$media_pack.parts" ]]; then
+    # A pack over GitHub's 100 MB file limit is kept in parts: each part checked, then joined and checked whole.
+    rm -f "$media_pack.sha256"
+    parts=$(grep -oE "  $media_pack\.part-[0-9]+$" "$media_pack.parts" | sed 's/^  //' | LC_ALL=C sort)
+    [[ -n "$parts" ]] || { echo "move-kit: $media_pack.parts lists no parts" >&2; exit 1; }
+    for part in $parts; do fetch "$part" "$media_pack.parts" || exit 1; done
+    # shellcheck disable=SC2086 # the part names have no spaces
+    cat $parts > "$media_pack"
+    grep -E "  $media_pack$" "$media_pack.parts" > "$media_pack.sha256"
+    sha256 -c "$media_pack.sha256" >/dev/null || { echo "move-kit: joined $media_pack differs from its sum" >&2; exit 1; }
+    # shellcheck disable=SC2086
+    rm -f $parts "$media_pack.parts"
+  else
+    rm -f "$media_pack.sha256" "$media_pack.parts"
+    echo "move-kit: media/pack has no $media_pack for clip manifest ${want:0:12}" >&2
+    exit 1
+  fi
 fi
 [[ -f "$media_pack" ]] || {
   echo "move-kit: no media pack for clip manifest ${want:0:12} in $out ($(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
