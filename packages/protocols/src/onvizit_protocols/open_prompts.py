@@ -200,6 +200,11 @@ class PendingSignOff(_Strict):
     at: dt.date | None = None
     decision: Annotated[int, Field(ge=1)] | None = None
 
+    @field_validator("at", mode="before")
+    @classmethod
+    def _parse_date(cls, v: Any) -> Any:
+        return dt.date.fromisoformat(v) if isinstance(v, str) else v
+
 
 class PromptTranslation(_Strict):
     """One department's prompt in another booth language. ``source_sha256``: the hash
@@ -210,14 +215,20 @@ class PromptTranslation(_Strict):
     #: ``pending_owner``: re-drafted after the Turkish changed and not signed yet; never used and not part
     #: of the signed hash, with ``signoff`` naming the role and no decision until the owner signs it.
     status: Literal["pending_owner"] | None = None
+    #: A translation signed after the block (its own decision), or the sign-off a pending one waits for.
     signoff: PendingSignOff | None = None
+    review: Literal["ai_draft_native_review_pending"] | None = None
 
     @model_validator(mode="after")
     def _well_formed(self) -> Self:
         if text_problem(self.prompt) is not None:
             raise ValueError(f"prompt: {text_problem(self.prompt)}")
-        if (self.status is None) != (self.signoff is None):
-            raise ValueError("a pending translation names its signoff role; a signed one has none of its own")
+        pending = self.status == "pending_owner"
+        if pending and (self.signoff is None or self.signoff.decision is not None):
+            raise ValueError("a pending translation names its signoff role and no decision")
+        own = self.signoff
+        if not pending and own is not None and (own.decision is None or own.at is None):
+            raise ValueError("a translation signed on its own names its decision and date")
         return self
 
 

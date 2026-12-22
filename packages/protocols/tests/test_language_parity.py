@@ -223,25 +223,49 @@ def test_every_translation_is_signed_under_decision_144_and_marked_for_review() 
         assert t.review == "ai_draft_native_review_pending" and t.approved_sha256 == translation_sha256(t)
 
 
-def test_a_translation_pending_the_owner_is_never_used() -> None:
-    from onvizit_protocols.open_prompts import load_open_prompts
+def test_the_redrafted_prompts_are_signed_on_their_own_under_decision_147() -> None:
+    from onvizit_protocols.open_prompts import PromptTranslation, load_open_prompts
 
     doc = load_open_prompts(OVERLAYS / "open_prompts_tr.yaml")
     assert doc is not None and doc.translations is not None
-    pending = {
+    own = {
         code
         for code, by in doc.translations.departments.items()
-        if all(t.status == "pending_owner" for t in by.values())
+        if all(t.signoff is not None and t.signoff.decision == 147 for t in by.values())
     }
-    assert pending == {"dis_hekimligi", "genel_cerrahi", "plastik_cerrahi"}
-    for code in pending:
-        assert all(
-            t.signoff is not None and t.signoff.decision is None
-            for t in doc.translations.departments[code].values()
+    assert own == {"dis_hekimligi", "genel_cerrahi", "plastik_cerrahi"}
+    for code in own:
+        for lang, t in doc.translations.departments[code].items():
+            assert t.status is None and t.review == "ai_draft_native_review_pending"
+            # Active: the session reads it in place of the pack's opening.
+            assert packs().localized(code, lang).clips["item:chief_complaint:text"].text == t.prompt
+    # A line still waiting for the owner names no decision and is never used.
+    waiting = PromptTranslation(
+        source_sha256="a" * 64, prompt="Tell me.", status="pending_owner", signoff={"role": "clinician"}
+    )
+    assert waiting.signoff is not None and waiting.signoff.decision is None
+
+
+def test_a_pending_translation_is_left_out_of_the_session() -> None:
+    from onvizit_protocols.open_prompts import active_open_prompts, load_open_prompts, translations_sha256
+
+    doc = load_open_prompts(OVERLAYS / "open_prompts_tr.yaml")
+    assert doc is not None and doc.translations is not None
+    by = doc.translations.departments["dis_hekimligi"]
+    held = {
+        lang: t.model_copy(
+            update={
+                "status": "pending_owner",
+                "signoff": t.signoff.model_copy(update={"decision": None, "at": None}),
+            }
         )
-        assert code not in packs().open_prompts.translated
-        for lang in ("en", "ar", "ru"):
-            assert (
-                packs().localized(code, lang).clips["item:chief_complaint:text"].text
-                == packs().signed_localized(code, lang).clips["item:chief_complaint:text"].text
-            )
+        for lang, t in by.items()
+    }  # type: ignore[union-attr]
+    found = doc.translations.model_copy(
+        update={"departments": {**doc.translations.departments, "dis_hekimligi": held}}
+    )
+    found = found.model_copy(update={"approved_sha256": translations_sha256(found)})
+    active = active_open_prompts(
+        doc.model_copy(update={"translations": found}), [packs().pack("dis_hekimligi")]
+    )
+    assert active.translated == {}

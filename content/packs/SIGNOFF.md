@@ -532,6 +532,20 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `tibbi_onkoloji` | `100e9febfdfedf42fc8b94c8a33ec54f407a835b767247d608e50d409896a6a2` |
 | `uroloji` | `d2427c4df5ffddd32208623d23339f32b1a8ec93590a823a28967342140002fc` |
 
+## Overlay translations en/ar/ru — owner decisions 144 and 147 (2026-12-22)
+
+Signed by the clinician role (recorded by role only) on the AI drafts of `docs/review/signoff-r34-languages.md`,
+each an AI translation to be reviewed by a native speaker (`review: ai_draft_native_review_pending`). The
+Turkish words and their hashes are unchanged; the packs' translation pins (`source_sha256`) are unchanged.
+
+- Decision 144: the open prompts (RB-22) of 22 departments × en, ar, ru and the parent and child wordings
+  (RB-47) of 28 items × en, ar, ru (Arabic child lines in a masculine and a feminine form), each item and
+  language with its own `approved_sha256` in `content/overlays/answerer_wording_tr.yaml`.
+- Decision 147: the open prompts of `dis_hekimligi`, `genel_cerrahi` and `plastik_cerrahi` × en, ar, ru,
+  re-drafted from the Turkish of decision 125, each with its own `signoff` in the translations block.
+- `content/overlays/open_prompts_tr.yaml` `translations.approved_sha256` (the words of 144 and 147):
+  `98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba`.
+
 ## Pending re-signoff
 
 None.

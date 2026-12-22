@@ -216,11 +216,11 @@ approved_sha256: af81ec82634cb2a89483322493f50dec84e57cfda407d03093fb241a01fa961
 # Owner decision 144 (2026-12-22): the en/ar/ru prompts, signed by the clinician role on the AI drafts of
 # docs/review/signoff-r34-languages.md, each an AI translation to be reviewed by a native speaker. Their own
 # hash: the Turkish words above and their approved_sha256 are unchanged. dis_hekimligi, genel_cerrahi and
-# plastik_cerrahi were re-drafted after their Turkish changed (decision 125): `status: pending_owner`, not
-# used and not in the signed hash until the owner signs them.
+# plastik_cerrahi were re-drafted after their Turkish changed (decision 125) and signed on their own, owner
+# decision 147 (2026-12-22), on the same AI-draft basis; approved_sha256 covers the words of 144 and 147.
 translations:
   signoff: {role: clinician, at: '2026-12-22', decision: 144}
-  approved_sha256: 25a659e495ff0e4600f008f46a781e1676c750a0e0872933a79c0ae1a8dcb403
+  approved_sha256: 98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba
   review: ai_draft_native_review_pending
   departments:
     beyin_cerrahisi:
@@ -236,9 +236,9 @@ translations:
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد التغير في جلدكم، وكيف يبدو، وهل يسبب حكة."}
       ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где изменение на коже, как оно выглядит и чешется ли оно."}
     dis_hekimligi:
-      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which tooth or which part of your mouth your complaint is in and how long it has lasted.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي سن أو في أي جزء من فمكم توجد شكواكم، ومنذ متى تستمر.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в каком зубе или в какой части рта Ваша жалоба и как долго она продолжается.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which tooth or which part of your mouth your complaint is in and how long it has lasted.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي سن أو في أي جزء من فمكم توجد شكواكم، ومنذ متى تستمر.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в каком зубе или в какой части рта Ваша жалоба и как долго она продолжается.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
     endokrinoloji:
       en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you pass urine often or drink a lot of water, you can say that too."}
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كنتم تتبولون كثيرًا أو تشربون الكثير من الماء فيمكنكم ذكر ذلك أيضًا."}
@@ -260,9 +260,9 @@ translations:
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا متى بدأ، وإلى أي حد يزعجكم."}
       ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, когда это началось и насколько это Вас беспокоит."}
     genel_cerrahi:
-      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where on your body your complaint is, when it started and how severe it is.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي جزء من جسمكم توجد شكواكم، ومتى بدأت، ومدى شدتها.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой части тела Ваша жалоба, когда она началась и насколько она сильная.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say where on your body your complaint is, when it started and how severe it is.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي جزء من جسمكم توجد شكواكم، ومتى بدأت، ومدى شدتها.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой части тела Ваша жалоба, когда она началась и насколько она сильная.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
     gogus_hastaliklari:
       en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; if you have a cough, phlegm or shortness of breath, you can also say how long it has lasted."}
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ وإن كان لديكم سعال أو بلغم أو ضيق في التنفس، فيمكنكم أيضًا أن تذكروا منذ متى يستمر."}
@@ -304,9 +304,9 @@ translations:
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أين يوجد الألم بالضبط، ومتى بدأ، وهل بدأ بعد سقوط أو ارتطام."}
       ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, где именно боль, когда она началась и появилась ли она после падения или удара."}
     plastik_cerrahi:
-      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which area your complaint is in and how long it has lasted.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي منطقة توجد شكواكم، ومنذ متى تستمر.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
-      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой области Ваша жалоба и с какого времени она продолжается.", status: pending_owner, signoff: {role: clinician, at: null, decision: null}}
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can also say which area your complaint is in and how long it has lasted.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي منطقة توجد شكواكم، ومنذ متى تستمر.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой области Ваша жалоба и с какого времени она продолжается.", signoff: {role: clinician, at: '2026-12-22', decision: 147}, review: ai_draft_native_review_pending}
     psikiyatri:
       en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words, without hurrying; you can also say how long you have been feeling this way."}
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم دون استعجال؛ ويمكنكم أيضًا أن تذكروا منذ متى تشعرون بهذا."}
