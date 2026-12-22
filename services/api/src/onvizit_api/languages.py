@@ -78,7 +78,7 @@ def check_startup(registry: RegistryFacade, settings: Any) -> list[str]:
 
 
 def read_back_gaps(code: str) -> list[str]:
-    """The signed read-back lines with no wording in ``code`` (``onvizit_protocols.summary.readback_gaps``)."""
+    """The signed read-back lines with no wording in ``code`` (``summary.readback_gaps``)."""
     from onvizit_protocols.summary import readback_gaps
 
     return readback_gaps(code)
