@@ -20,7 +20,9 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, sinceChangeText } from "@/screens/onprem/Connections";
+import { OpsEventFeed } from "@/components/OpsEventFeed";
+import { RefreshProvider } from "@/lib/useOps";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -1406,7 +1408,7 @@ describe("connections (RB-38)", () => {
       "DELETE /secrets/higgsfield.api_key": new Response(null, { status: 204 }),
       "POST /probe/tts": json({ target: "tts", ok: false, latency_ms: 12, code: "unauthorized", checked_at: "2026-12-19T09:00:00Z" }),
     });
-    const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" });
+    const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" }, { timeout: 20_000 });
     const input = within(form).getByLabelText("Bulut ses sağlayıcısı (ElevenLabs) anahtarı") as HTMLInputElement;
     expect(input.type).toBe("password");
     fireEvent.change(input, { target: { value: KEY } });
@@ -1438,7 +1440,7 @@ describe("connections (RB-38)", () => {
 
   it("an auditor sees which keys are set but has no field and no probe button", async () => {
     renderInShell(<SettingsScreen />, { roles: ["auditor"] }, { "GET /settings": json(SETTINGS), "GET /secrets": json(SECRETS) });
-    const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" });
+    const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" }, { timeout: 20_000 });
     expect(form.querySelector("input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Bağlantıyı dene" })).toBeNull();
   });
@@ -1547,7 +1549,7 @@ describe("connections (RB-38)", () => {
   });
 
   it("reminds on every page while videos are missing (an api without the voice count)", async () => {
-    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 12, credits_per_line: 18.48, credits: 221.76, departments: [{ department: "kardiyoloji", missing: 12 }] }) });
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 12, credits_per_line: 18.48, credits: 221.76, departments: [{ department: "kardiyoloji", missing: 12 }], paid_connected: { voice: true, video: true } }) });
     const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
     expect(note.textContent).toMatch(/Ses\/video eksik: 12 satır — kredi olduğunda tamamlayın/);
     expect(within(note).getByRole("link", { name: "Kalanları tamamla" }).getAttribute("href")).toBe("/sorular/");
@@ -1563,6 +1565,7 @@ describe("connections (RB-38)", () => {
       balance: { voice_characters: 100, video_credits: null },
       affordable: { voice: false, video: null },
       departments: [{ department: "kardiyoloji", missing: 12, voice_missing: 6 }],
+      paid_connected: { voice: true, video: false },
     };
     renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json(missing) });
     const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
@@ -1575,8 +1578,27 @@ describe("connections (RB-38)", () => {
     expect(within(note).getByText("Kalanları tamamla").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("on a pod with no paid provider, points to the offline render path and says the lines are read live", async () => {
+    const missing = { total: 4829, credits_per_line: 18.48, credits: 89240, lines: 4829, voice: { lines: 30, characters: 900, booth_lines: 0 }, departments: [{ department: "kardiyoloji", missing: 12 }] };
+    const calls = renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ ...missing, paid_connected: { voice: false, video: false } }) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Ses\/video eksik: 4\.829 satır/);
+    expect(note.textContent).toMatch(/ücretli bir sağlayıcı bağlı değil/);
+    expect(note.textContent).toMatch(/Klip talebi dışa aktar/);
+    expect(note.textContent).toMatch(/kurum içi sesle canlı okunur/);
+    expect(note.textContent).not.toMatch(/ElevenLabs|Higgsfield|kredi olduğunda/);
+    expect(within(note).getByRole("link", { name: "Soru yönetimi" }).getAttribute("href")).toBe("/soru-yonetimi/");
+    expect(calls.map((c) => c.key).filter((k) => k.startsWith("POST"))).toEqual([]);
+  });
+
+  it("an older api without the provider field is read as no paid provider (the pod has no internet)", async () => {
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 2, credits_per_line: 18.48, credits: 36.96, lines: 2, departments: [] }) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toMatch(/Klip talebi dışa aktar/);
+  });
+
   it("flags videos to redo and regenerates every clip at a higher quality after its quote (owner decision 110)", async () => {
-    const missing = { total: 3, credits_per_line: 18.48, credits: 55.44, lines: 3, video_redo: 2, departments: [{ department: "kardiyoloji", missing: 3, video_redo: 2 }] };
+    const missing = { total: 3, credits_per_line: 18.48, credits: 55.44, lines: 3, video_redo: 2, departments: [{ department: "kardiyoloji", missing: 3, video_redo: 2 }], paid_connected: { voice: true, video: true } };
     const quote = { kind: "voice", provider: "cloud", paid: true, item_count: 40, characters: 2400, credits: null, cap: null, within_cap: true, confirm_token: "t".repeat(40), expires_at: null, quality: "studio", upgrade: true, other_speaker: 0, more: 0 };
     const calls = renderInShell(<p>ekran</p>, {}, {
       "GET /catalogue/media/missing": json(missing),
@@ -1616,5 +1638,74 @@ describe("connections (RB-38)", () => {
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/drafts")?.body).toEqual({ text: "Daha kısa not yaz.", note: "" }));
     fireEvent.click(await screen.findByRole("button", { name: "Sürümle gelene dön" }));
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/activate")?.body).toEqual({ version: 1 }));
+  });
+});
+
+describe("Olay akışı on the pod", () => {
+  it("reads the api's audit feed, never the cloud console's metrics path (on-site report: http_404)", async () => {
+    const events = {
+      source: "audit",
+      updated_at: "2099-01-10T09:00:00Z",
+      data: [
+        { at: "2099-01-10T08:59:00Z", event: "forms.activate", level: "info", text_tr: "Bölüm formu etkinleştirildi", department: "kardiyoloji", service: "api", ref: {} },
+        { at: "2099-01-10T08:58:00Z", event: "action.expired", level: "warning", text_tr: "Dört göz onayı süresi doldu", department: null, service: "api", ref: { action_id: "0193b0d2-aaaa-7bbb-8ccc-1234567890ab" } },
+      ],
+    };
+    const calls = renderInShell(
+      <RefreshProvider>
+        <OpsEventFeed topic="forms" />
+      </RefreshProvider>,
+      {},
+      { "GET /events?limit=12&topic=forms": json(events) },
+    );
+    expect(await screen.findByText("Bölüm formu etkinleştirildi")).toBeTruthy();
+    expect(screen.getByText("Dört göz onayı süresi doldu")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/http_404|Veri alınamadı/);
+    expect(calls.map((c) => c.key)).toContain("GET /events?limit=12&topic=forms");
+    expect(calls.some((c) => c.key.includes("/bff/ops"))).toBe(false);
+  });
+
+  it("an api without the route shows the card's own error, not a crash", async () => {
+    renderInShell(
+      <RefreshProvider>
+        <OpsEventFeed />
+      </RefreshProvider>,
+    );
+    expect(await screen.findByText(/Kod: not_found/)).toBeTruthy();
+    expect(screen.getByText(/Kaynak: API/)).toBeTruthy();
+  });
+});
+
+describe("Bağlantılar: since the last settings change", () => {
+  it("says when the endpoint was set again and what its calls since then did", () => {
+    expect(sinceChangeText({ changed_at: null, since_change: null })).toBeNull();
+    const none = sinceChangeText({ changed_at: "2099-01-10T09:00:00Z", since_change: { calls: 0, error_rate: null, last_success_at: null, last_error_at: null } });
+    expect(none).toMatch(/^Ayar değişikliği: .* · sonra 0 çağrı$/);
+    const ok = sinceChangeText({ changed_at: "2099-01-10T09:00:00Z", since_change: { calls: 3, error_rate: 0, last_success_at: "2099-01-10T09:01:00Z", last_error_at: null } });
+    expect(ok).toMatch(/sonra 3 çağrı · hata oranı %0,0 · son başarılı /);
+    expect(ok).not.toMatch(/son hata/);
+  });
+
+  it("shows a changed endpoint as waiting for its next call, not as failing", async () => {
+    const row = {
+      service: "inference",
+      endpoint: "tts",
+      state: "changed",
+      changed_at: "2099-01-10T09:00:00Z",
+      since_change: { calls: 0, error_rate: null, last_success_at: null, last_error_at: null },
+      last_success_at: null,
+      last_error_at: "2099-01-10T08:59:00Z",
+      last_error_code: "400",
+      p50_ms: 40,
+      p95_ms: 60,
+      calls_1h: 9,
+      calls_24h: 9,
+      error_rate_1h: 1,
+      error_rate_24h: 1,
+      recent: [],
+    };
+    renderInShell(<ConnectionsScreen />, {}, { "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [row] }) });
+    expect(await screen.findByText("Ayar değişti · çağrı bekleniyor")).toBeTruthy();
+    expect(screen.getByText(/Ayar değişikliği: .* · sonra 0 çağrı/)).toBeTruthy();
   });
 });

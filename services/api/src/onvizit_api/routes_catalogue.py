@@ -238,6 +238,17 @@ async def media_missing(request: Request, response: Response) -> dict[str, Any]:
     return out
 
 
+@router.get("/media/failed")
+async def media_failed(request: Request, response: Response) -> dict[str, Any]:
+    """Lines whose last render failed and that are still without media, to render again from the panel."""
+    await admin_principal(request)
+    _catalogue(request)
+    async with tx(request) as db:
+        out = await media.failed_lines(db)
+    _no_store(response)
+    return out
+
+
 @router.post("/media/quote")
 async def media_quote(body: QuoteBody, request: Request, response: Response) -> dict[str, Any]:
     who = await admin_principal(request, *media.MEDIA_ROLES)

@@ -82,6 +82,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   keycloak_admin: "Keycloak yönetim arayüzü",
   keycloak: "Keycloak",
   api: "API",
+  audit: "Denetim kaydı",
   inference: "Yapay zekâ servisi",
   metrics: "İzleme servisi",
   "ops-web": "İzleme merkezi (tarayıcı bağlantısı)",

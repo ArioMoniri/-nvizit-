@@ -391,6 +391,7 @@ def build_services(
         make_adapter=speech_adapter,
         make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
         clips=clips,
+        telemetry=telemetry,
     )
     runtime = icd_sync = None
     if onprem:
@@ -438,6 +439,7 @@ def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSo
         timeout_s=max(30.0, settings.tts_timeout_ms / 1000),
         api_key=secrets.getter("tts"),
         wire=settings.tts_wire,
+        strict_fields=settings.tts_strict_fields,
         voice=settings.tts_voice,
         fmt="mp3",
         secondary_url=settings.tts_secondary_url,
@@ -761,7 +763,17 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
     async def endpoint_probe(target: str) -> JSONResponse:
         answer = await connections.probe(target, svc)
-        return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
+        if answer is None:
+            return _code(404, "unknown_target")
+        log.info(
+            "endpoint_probe",
+            extra={
+                "target": target,
+                "outcome": "ok" if answer.get("ok") else "failed",
+                "error": answer.get("code"),
+            },
+        )
+        return JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
     async def endpoint_telemetry() -> dict[str, Any]:
@@ -862,6 +874,24 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/media/render", dependencies=callers(MEDIA_CALLERS))
     async def media_render(req: MediaRenderRequest) -> dict[str, Any]:
         """``{"status": "done", …}`` or ``{"status": "failed", "reason": <closed code>}``, always 200."""
+        started = time.perf_counter()
+        out = await render(req)
+        # One line per render (kind, provider, outcome, closed reason, ms; never the text): a batch shows
+        # in inference.log as it runs.
+        log.log(
+            logging.INFO if out.get("status") == "done" else logging.WARNING,
+            "media_render",
+            extra={
+                "kind": req.kind,
+                "provider": req.provider,
+                "outcome": out.get("status"),
+                "error": out.get("reason"),
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            },
+        )
+        return out
+
+    async def render(req: MediaRenderRequest) -> dict[str, Any]:
         if req.language not in settings.booth_languages:
             return media_failed("language_unavailable")
         try:
@@ -874,7 +904,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 req.provider, req.text, req.language, req.expression, req.quality
             )
         except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
-            logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
+            log.warning("media_render_failed", extra={"error": type(exc).__name__})
             return media_failed("internal")
 
     @app.post("/internal/media/import", dependencies=callers(MEDIA_CALLERS))

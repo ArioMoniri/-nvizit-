@@ -1086,12 +1086,16 @@ the bare key in any other header. The transcript is read from `stt.text_path`, a
 `segments[].text`, `result.segments[].text`, `chunks[].text`. A `text/plain` answer is the transcript.
 
 Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
-`audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
+`audio_speech` or `template`: `tts.body_template`, a JSON object
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
 `{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
 With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
 `speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
-fingerprint only when set. The answer
+fingerprint only when set. `audio_speech` with `tts.strict_fields` on (the default) sends `{input,
+response_format}`, `model` when set, `voice` only when `tts.voice` names a voice other than `default`,
+`language` only when `tts.language` is set and `speed` only when `tts.speed` is: an OpenAI-style service
+refuses a field it does not know with 400. Off, it sends `{input, language, voice, response_format}` as
+before. A template stays the way to send anything else. The answer
 (`tts.response`; `auto` tries them in this order):
 
 | Kind | Recognised by | Read |
@@ -1231,6 +1235,7 @@ and the database connection are needed before the table can be read.
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
 | `tts.wire` | enum | one of `contract`, `audio_speech`, `template` | `"contract"` | Settings › Text to speech | live |
+| `tts.strict_fields` | boolean | true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set | `true` | Settings › Text to speech | live |
 | `tts.body_template` | object | JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}` | `{"text": "{text}"}` | Settings › Text to speech | live |
 | `tts.response` | enum | one of `auto`, `audio`, `base64`, `url`, `file` | `"auto"` | Settings › Text to speech | live |
 | `tts.audio_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Text to speech | live |
@@ -1304,6 +1309,8 @@ and the database connection are needed before the table can be read.
 | `media.video.cloud_sync_mode` | enum | one of `bounce`, `loop`, `cut_off`, `silence`, `remap` | `"bounce"` | Settings › Questions and media | live |
 | `media.daily_cap.voice_chars` | integer | 0–1000000 characters a day sent to a paid voice provider; 0 = none | `5000` | Settings › Questions and media | live |
 | `media.daily_cap.video_items` | integer | 0–10000 videos a day sent to a paid video provider; 0 = none | `20` | Settings › Questions and media | live |
+| `media.render.max_parallel` | integer | 1–8 lines rendered at once per provider | `2` | Settings › Questions and media | live |
+| `media.render.pace_ms` | integer | 0–10000 ms between two render starts at one provider | `250` | Settings › Questions and media | live |
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
@@ -1479,6 +1486,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
   "tts.wire": "contract",
+  "tts.strict_fields": true,
   "tts.body_template": {"text": "{text}"},
   "tts.response": "auto",
   "tts.audio_path": "",
@@ -1556,6 +1564,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.video.cloud_sync_mode": "bounce",
   "media.daily_cap.voice_chars": 5000,
   "media.daily_cap.video_items": 20,
+  "media.render.max_parallel": 2,
+  "media.render.pace_ms": 250,
   "media.voice.quality": "studio",
   "media.video.quality": "original",
   "followup.blocked_items": [],

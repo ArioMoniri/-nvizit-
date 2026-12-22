@@ -16,7 +16,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -93,6 +93,30 @@ def shipped_clips(manifest: str) -> Mapping[str, Mapping[str, Any]]:
     return found if isinstance(found, dict) else {}
 
 
+#: The installed media pack's video index, next to its clip manifest (``onvizit_ctl.media``: the pack's
+#: ``line_videos.json``, ``{"lines": {<clip key>: {"video_sha256", "audio_sha256", ...}}}``).
+LINE_VIDEOS = "line_videos.json"
+
+
+@cache
+def shipped_videos(manifest: str) -> Mapping[str, Mapping[str, Any]]:
+    """The lip-synced line videos of the installed media pack: clip key → index entry. Empty when the clip
+    manifest is the release's own (a pack brings the videos) or the index cannot be read. The booth plays
+    these videos (served at /media/mascot/lines), so a line they cover is neither missing nor planned."""
+    if not manifest:
+        return {}
+    path = Path(manifest).with_name(LINE_VIDEOS)
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        logger.warning("line_videos_unreadable")
+        return {}
+    lines = found.get("lines") if isinstance(found, dict) else None
+    return {k: v for k, v in lines.items() if isinstance(v, dict)} if isinstance(lines, dict) else {}
+
+
 def _shipped_quality(master: Any) -> str | None:
     """The quality of a shipped clip's master (owner decision 110); None when it has none."""
     if not isinstance(master, dict):
@@ -110,6 +134,11 @@ class Media:
     shipped: Mapping[str, Mapping[str, Any]]
     voice: Mapping[str, MediaAsset]
     video: Mapping[str, MediaAsset]
+    #: The installed media pack's line videos (:func:`shipped_videos`), by clip key.
+    shipped_video: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+
+    def has_video(self, clip_sha256: str) -> bool:
+        return clip_sha256 in self.video or clip_sha256 in self.shipped_video
 
     def has_voice(self, clip_sha256: str) -> bool:
         return clip_sha256 in self.voice or clip_sha256 in self.shipped
@@ -186,6 +215,24 @@ class Media:
                 "rendered_at": iso(asset.rendered_at),
                 "clip_sha256": active.sha256,
             }
+        entry = self.shipped_video.get(active.sha256)
+        if entry is not None:
+            now = self.audio_of(active.sha256)
+            made_from = entry.get("audio_sha256")
+            redo = bool(made_from and now and made_from != now)
+            return {
+                "state": "redo" if redo else "lip_sync",
+                "source": "shipped",
+                "quality": entry.get("quality")
+                if entry.get("quality") in ("720", "1080", "original")
+                else None,
+                "master": entry.get("master"),
+                "provider": "pack",
+                "bytes": entry.get("bytes"),
+                "duration_ms": entry.get("duration_ms"),
+                "rendered_at": None,
+                "clip_sha256": active.sha256,
+            }
         return {
             "state": "plate",
             "plate": f"speaking.{expression_for(source)}",
@@ -199,7 +246,7 @@ async def load_media(db: AsyncSession, manifest: str) -> Media:
     video: dict[str, MediaAsset] = {}
     for asset in (await db.execute(select(MediaAsset))).scalars():
         (voice if asset.kind == VOICE else video)[asset.clip_sha256] = asset
-    return Media(shipped_clips(manifest), voice, video)
+    return Media(shipped_clips(manifest), voice, video, shipped_videos(manifest))
 
 
 # --- overlays in the database ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TABS } from "@/components/Shell";
 import { resetAdminApi } from "@/lib/adminApi";
-import { conditionTr, fieldTr, mediaUrl, reasonTr, type Job, type QuestionDetail, type Quote, type TextEntry } from "@/lib/catalogue";
+import { conditionTr, fieldTr, mediaUrl, reasonTr, type FailedLines, type Job, type QuestionDetail, type Quote, type TextEntry } from "@/lib/catalogue";
 import { roleLabel } from "@/lib/labels";
 import { QuestionsScreen } from "@/screens/Questions";
 
@@ -73,7 +73,7 @@ const job: Job = {
 };
 
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown; csrf: string | null };
-type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean; red?: boolean };
+type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean; red?: boolean; failed?: FailedLines };
 let calls: Call[] = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -110,6 +110,7 @@ function serve(over: Partial<World> = {}) {
         });
       }
       if (path === "catalogue/media/jobs") return json({ jobs: world.jobs });
+      if (path === "catalogue/media/failed" && world.failed) return json(world.failed);
       if (path === "catalogue/media/quote") return "error" in world.quote ? refused(world.quote.error, 409) : json(world.quote);
       if (path === "catalogue/media/regenerate") return json({ ...job, status: "queued" }, 202);
       if (/^catalogue\/departments\/[a-z_]+\/questions$/.test(path)) {
@@ -333,6 +334,31 @@ describe("Sorular screen", () => {
     await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
     expect(sent("POST", "media/regenerate")[0]!.body).toEqual({ confirm_token: TOKEN });
     expect(document.body.textContent).not.toContain(TOKEN);
+  });
+
+  it("keeps the lines whose render failed listed, and renders them again after the quote (on-site report)", async () => {
+    const failed: FailedLines = {
+      total: 3,
+      groups: [{ kind: "voice", department: "kardiyoloji", language: "tr", count: 3, keys: ["item:onset:text", "item:severity:text", "item:dose:text"], reasons: { server_error: 2, timeout: 1 }, last_job_at: "2099-01-10T09:00:00Z" }],
+    };
+    serve({ failed });
+    render(<QuestionsScreen />);
+    const card = await screen.findByRole("region", { name: "Üretilemeyen satırlar" });
+    await within(card).findByRole("button", { name: "Yeniden üret" });
+    expect(card.textContent).toMatch(/Ses · kardiyoloji · Türkçe: 3 satır · Sağlayıcı sunucu hatası verdi \(tekrar denendi\) 2, Sağlayıcı zamanında yanıt vermedi 1/);
+    expect(card.textContent).toMatch(/kurum içi sesle canlı okur/);
+    fireEvent.click(within(card).getByRole("button", { name: "Yeniden üret" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", keys: failed.groups[0]!.keys });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
+    await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
+  });
+
+  it("shows no failed-lines card when nothing failed or the api has no list", async () => {
+    serve();
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    expect(screen.queryByRole("region", { name: "Üretilemeyen satırlar" })).toBeNull();
   });
 
   it("completes the department's missing videos after showing the credits", async () => {

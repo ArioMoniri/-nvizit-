@@ -1,7 +1,10 @@
 """Outbound endpoint telemetry: up or down, latency, error rate and the latest calls of every endpoint a
 service talks to (the admin panel's "Bağlantılar" page).
 
-Kept in memory, per process, for 24 hours: a restart starts empty. A call is recorded with the endpoint's
+Kept in memory, per process, for 24 hours: a restart starts empty. When an endpoint's settings
+change (:meth:`EndpointTelemetry.mark_changed`), its summary also counts the calls since that change, so
+a fixed endpoint does not read as failing for the rest of the hour; with no call since, it is
+``changed``. A call is recorded with the endpoint's
 fixed name, a route label, the status (an HTTP status or a closed error code) and its length. The route
 label is the method and the path with every segment that carries a digit (a version such as ``v1``
 excepted) or is long replaced by ``{id}``;
@@ -79,6 +82,13 @@ class EndpointTelemetry:
         self._samples: dict[str, deque[Call]] = {}
         self._last_ok: dict[str, float] = {}
         self._last_error: dict[str, tuple[float, str]] = {}
+        self._changed: dict[str, float] = {}
+
+    def mark_changed(self, endpoint: str) -> None:
+        """The endpoint's address or request shape was changed (the admin panel): its "since the change"
+        view starts now."""
+        with self._lock:
+            self._changed[endpoint] = self._clock()
 
     def record(self, endpoint: str, route: str, status: int | str, ms: float) -> None:
         ok = isinstance(status, int) and status < 400 and status not in (401, 403)
@@ -115,15 +125,29 @@ class EndpointTelemetry:
             calls = [c for c in self._samples.get(endpoint, ()) if c.at >= now - DAY_S]
             last_ok = self._last_ok.get(endpoint)
             last_error = self._last_error.get(endpoint)
+            changed = self._changed.get(endpoint)
         hour = [c for c in calls if c.at >= now - HOUR_S]
         latest = calls[-1] if calls else None
+        since = [c for c in calls if c.at >= changed] if changed is not None else None
 
         def rate(window: list[Call]) -> float | None:
             return None if not window else round(sum(not c.ok for c in window) / len(window), 4)
 
+        state = "unknown" if latest is None else ("up" if latest.ok else "down")
+        if since is not None and not since:
+            state = "changed"  # set again since its last call: what it does now is not known yet
         return {
             "endpoint": endpoint,
-            "state": "unknown" if latest is None else ("up" if latest.ok else "down"),
+            "state": state,
+            "changed_at": _iso(changed),
+            "since_change": None
+            if since is None
+            else {
+                "calls": len(since),
+                "error_rate": rate(since),
+                "last_success_at": _iso(max((c.at for c in since if c.ok), default=None)),
+                "last_error_at": _iso(max((c.at for c in since if not c.ok), default=None)),
+            },
             "last_success_at": _iso(last_ok),
             "last_error_at": _iso(last_error[0]) if last_error else None,
             "last_error_code": last_error[1] if last_error else None,

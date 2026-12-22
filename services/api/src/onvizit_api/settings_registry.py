@@ -680,6 +680,15 @@ _SPECS = (
         {"enum": ["contract", "audio_speech", "template"], "default": "contract"},
     ),
     _spec(
+        "tts.strict_fields",
+        "boolean",
+        "true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
         "tts.body_template",
         "object",
         "JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}`",
@@ -1376,6 +1385,26 @@ _SPECS = (
         "live",
         API,
         {"type": "integer", "minimum": 0, "maximum": 10000, "default": 20},
+    ),
+    # A batch (a forms activation, "Kalanları tamamla") renders at most this many lines at once per
+    # provider, each start at least the pace apart, so a large import cannot flood a speech server.
+    _spec(
+        "media.render.max_parallel",
+        "integer",
+        "1–8 lines rendered at once per provider",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 8, "default": 2},
+    ),
+    _spec(
+        "media.render.pace_ms",
+        "integer",
+        "0–10000 ms between two render starts at one provider",
+        "Settings › Questions and media",
+        "live",
+        API,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 250},
     ),
     # Owner decision 110: the quality a regenerated clip's or video's master is made at. The booth's
     # playback copies stay what it needs (MP3 128 kbit/s; 720 px video).

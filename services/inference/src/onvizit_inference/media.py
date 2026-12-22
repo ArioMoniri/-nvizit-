@@ -56,6 +56,7 @@ REASONS = frozenset(
         "quota",
         "rejected",
         "bad_response",
+        "server_error",
         "language_unavailable",
         "no_voice_clip",
         "no_plate",
@@ -69,7 +70,8 @@ _ADAPTER_REASONS = {
     "quota": "quota",
     "language_unavailable": "language_unavailable",
     "http_4xx": "rejected",
-    "http_5xx": "bad_response",
+    # A server error is its own reason: the api's batch runner tries such a line again (api media.py).
+    "http_5xx": "server_error",
     "not_audio": "bad_response",
     "bad_response": "bad_response",
 }

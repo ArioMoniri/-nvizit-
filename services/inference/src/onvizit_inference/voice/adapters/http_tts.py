@@ -5,8 +5,12 @@ panel (docs/contracts/onprem-v1.md 7.4); the endpoint address is ``tts.url``, us
 Request bodies (``tts.wire``):
 
 - ``contract`` (default, section 7.1): ``{"text", "language", "voice", "format"}``;
-- ``audio_speech``: ``{"input", "language", "voice", "response_format"}``, the shape of the loopback stand-in
-  (``onvizit_devtools.tts``) and of the common ``/v1/audio/speech`` services;
+- ``audio_speech``: the ``/v1/audio/speech`` shape. With ``tts.strict_fields`` on (the default) only
+  ``{"input", "response_format"}`` and ``model`` when ``tts.model`` is set: such services refuse a field they
+  do not know with 400. ``voice`` is sent only when ``tts.voice`` names a voice (not ``default``),
+  ``language`` only when ``tts.language`` is set and ``speed`` only when ``tts.speed`` is. With it off, the
+  earlier body ``{"input", "language", "voice", "response_format"}`` (the loopback stand-in
+  ``onvizit_devtools.tts`` takes either);
 - ``template``: ``tts.body_template``, a JSON object whose string values may hold ``{text}``, ``{language}``,
   ``{voice}``, ``{format}`` and ``{model}`` (``{"text": "{text}", "speed": 1.0}``).
 
@@ -59,6 +63,8 @@ from onvizit_inference.voice.adapters.shapes import (
 # Fixed probe line: no patient-like text (contract section 6.3).
 PROBE_TEXT = "Merhaba"
 RESPONSES = ("auto", "audio", "base64", "url", "file")
+#: The voice name that means "the endpoint's own voice" (``tts.voice`` as installed): never sent strictly.
+DEFAULT_VOICE = "default"
 #: An answer, a fetched URL or a file larger than this is refused.
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
 
@@ -91,6 +97,8 @@ class TtsShape:
     model: str = ""
     speed: float = 0.0
     language: str = ""
+    #: ``audio_speech`` only: send no field that was not set (``tts.strict_fields``).
+    strict_fields: bool = True
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.response not in RESPONSES:
@@ -100,15 +108,32 @@ class TtsShape:
 
     def facts(self) -> dict[str, Any]:
         """What of the shape changes the sound of a line, beyond wire, voice and format (fingerprint)."""
-        return {
+        facts = {
             k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
         }
+        if self.strict():  # no voice or language sent: another sound than the earlier body's
+            facts["strict"] = True
+        return facts
+
+    def strict(self) -> bool:
+        return self.wire == "audio_speech" and self.strict_fields
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
+        if self.strict():
+            out: dict[str, Any] = {"input": text, "response_format": fmt}
+            if self.model:
+                out["model"] = self.model
+            if voice and voice != DEFAULT_VOICE:
+                out["voice"] = voice
+            if self.language:
+                out["language"] = self.language
+            if self.speed:
+                out["speed"] = self.speed
+            return out
         language = self.language or language
         if self.wire != "template":
             wire = WIRES[self.wire]
-            out: dict[str, Any] = {
+            out = {
                 wire.text_field: text,
                 "language": language,
                 "voice": voice,
@@ -153,13 +178,14 @@ class HttpTts:
         fmt: str = "mp3",
         shape: TtsShape | None = None,
         secondary_url: str = "",
+        strict_fields: bool = True,
     ) -> None:
         self._client = client
         self._url = url
         self._secondary_url = secondary_url
         self._timeout_s = timeout_s
         self._key = api_key
-        self.shape = shape or TtsShape(wire=wire)
+        self.shape = shape or TtsShape(wire=wire, strict_fields=strict_fields)
         #: ``body_template`` / ``audio_path`` of the secondary endpoint where they differ from the primary's.
         self._secondary: dict[str, Any] = {}
         self._probe = (language, voice, fmt)

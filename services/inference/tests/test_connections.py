@@ -233,3 +233,19 @@ def test_the_adapter_kind_changes_from_the_panel_with_no_restart(make_client):
     assert on_prem._url == tts._url and on_prem.shape.wire == "template", "the clip renderer follows too"
     svc.runtime.apply({"stt.adapter": "fake", "tts.adapter": "http"})
     assert svc.relay.adapter.name == "fake" and svc.live.adapter is tts
+
+
+def test_a_changed_speech_setting_starts_the_endpoints_since_change_view(make_client, router):
+    """On-site report: after the TTS body was fixed in the panel, the row read "Hata" for an hour."""
+    router.post(TTS).mock(return_value=httpx.Response(400))
+    client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
+    svc = client.app.state.services
+    svc.runtime.apply({"tts.url": TTS})  # the first pull at start: nothing was changed by anyone
+    assert client.post("/internal/endpoint-probe/tts", headers=AUTH).json()["ok"] is False
+    rows = client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]
+    row = {r["endpoint"]: r for r in rows}["tts"]
+    assert row["state"] == "down" and row["since_change"] is None
+    svc.runtime.apply({"tts.url": TTS, "tts.wire": "template"})
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert rows["tts"]["state"] == "changed" and rows["tts"]["since_change"]["calls"] == 0
+    assert rows["tts_secondary"]["changed_at"] is not None and rows["stt"]["changed_at"] is None

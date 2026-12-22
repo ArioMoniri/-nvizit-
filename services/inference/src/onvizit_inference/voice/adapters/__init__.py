@@ -66,6 +66,7 @@ def build_tts(
             timeout_s=settings.tts_timeout_ms / 1000,
             api_key=settings.tts_api_key if key is None else key,
             wire=settings.tts_wire,
+            strict_fields=settings.tts_strict_fields,
             voice=settings.tts_voice,
             fmt=settings.tts_format,
             secondary_url=settings.tts_secondary_url,

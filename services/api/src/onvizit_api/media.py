@@ -18,16 +18,25 @@ below the chosen quality: the same text and the same speaker (a voice is re-rend
 whose character it is: Viva's cloud voice, Vela's on-prem one). A regenerated voice no longer matches the
 lip-sync video made from it: the video is then ``redo`` ("video yeniden gerekli") until made again.
 
+Pacing (on-site report: a forms activation of 89 departments started 178 jobs at once, and the local speech
+server answered 74 % of the lines with 500): every render of every job passes one gate per kind and
+provider, at most ``media.render.max_parallel`` at once (2) and each start ``media.render.pace_ms`` after the
+one before (250 ms). A line the provider answered with a server error (``server_error``, a 5xx) is tried
+again after a growing wait (2 s, then 6 s), outside the gate. A line that still fails stays in its job with
+its reason and is listed by :func:`failed_lines` until it is rendered, so the panel can render it again.
+
 Quotes, jobs, assets and audit rows carry ids, hashes and counts: never wording, never a key.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
 import re
 import secrets
+import time
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -45,7 +54,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import audit
+from onvizit_api import audit, settings_store
 from onvizit_api.auth import Principal
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.catalogue import (
@@ -78,6 +87,7 @@ FAILURES = frozenset(
         "quota",
         "rejected",
         "bad_response",
+        "server_error",
         "language_unavailable",
         "no_voice_clip",
         "no_plate",
@@ -163,6 +173,8 @@ class Rendered:
     quality: str | None = None
     master: dict[str, Any] | None = None
     audio_sha256: str | None = None
+    #: How many times the line was sent (a server error is tried again, :data:`RETRYABLE`).
+    attempts: int = 1
 
     @classmethod
     def failed(cls, reason: str) -> Rendered:
@@ -415,7 +427,7 @@ async def missing_videos(
         voices = await plan_items(db, cat, VOICE, dep, "tr", None, True, media)
         lines |= {(dep, i["key"]) for i in [*videos, *voices]}
         characters += sum(i["characters"] for i in voices)
-        redo = sum(1 for i in videos if i["clip_sha256"] in media.video)
+        redo = sum(1 for i in videos if media.has_video(i["clip_sha256"]))
         redo_total += redo
         rows.append(
             {"department": dep, "missing": len(videos), "voice_missing": len(voices), "video_redo": redo}
@@ -433,14 +445,19 @@ async def missing_videos(
     voice_chars = characters + sum(len(t) for t in booth)
     credits = round(total * CREDITS_PER_VIDEO_LINE, 2)
     balance = {"voice_characters": None, "video_credits": None}
+    # Whether a paid cloud provider is connected at all (presence only, no provider is called): on a pod
+    # with none the banner says how its videos are made (the offline clip kit) instead of what they cost,
+    # and no balance is asked for.
+    status = await backend.providers() if hasattr(backend, "providers") else ProviderStatus(reachable=False)
     reader = getattr(backend, "balances", None)
-    if reader is not None:
+    if reader is not None and (status.voice_cloud or status.video_cloud):
         try:
             balance |= {k: v for k, v in (await reader() or {}).items() if k in balance}
         except Exception:  # noqa: BLE001 - a balance is a hint; the banner stands without it
             logger.info("media_balance_unavailable")
     voice_left, credits_left = balance["voice_characters"], balance["video_credits"]
     return {
+        "paid_connected": {"voice": status.voice_cloud, "video": status.video_cloud},
         "total": total,
         "credits_per_line": CREDITS_PER_VIDEO_LINE,
         "credits": credits,
@@ -662,7 +679,11 @@ def job_view(job: MediaJob) -> dict[str, Any]:
         "started_at": iso(job.started_at) if job.started_at else None,
         "finished_at": iso(job.finished_at) if job.finished_at else None,
         "items": [
-            {k: item.get(k) for k in ("department", "language", "key", "clip_sha256", "status", "reason")}
+            {
+                k: item.get(k)
+                for k in ("department", "language", "key", "clip_sha256", "status", "reason", "attempts")
+                if k != "attempts" or item.get(k)
+            }
             for item in job.items
         ],
     }
@@ -671,6 +692,55 @@ def job_view(job: MediaJob) -> dict[str, Any]:
 async def recent_jobs(db: AsyncSession, limit: int = 50) -> list[dict[str, Any]]:
     rows = await db.execute(select(MediaJob).order_by(MediaJob.created_at.desc()).limit(limit))
     return [job_view(job) for job in rows.scalars()]
+
+
+FAILED_WINDOW = timedelta(days=30)
+
+
+async def failed_lines(db: AsyncSession, now: datetime | None = None) -> dict[str, Any]:
+    """Lines whose latest render in the last 30 days failed and that have no media rendered since, per
+    kind, department and language: the keys to render again (``POST /media/quote`` with ``keys``) and how
+    many failed for which reason. Ids and hashes only."""
+    since = (now or utcnow()) - FAILED_WINDOW
+    jobs = (
+        await db.execute(select(MediaJob).where(MediaJob.created_at >= since).order_by(MediaJob.created_at))
+    ).scalars()
+    latest: dict[tuple[str, str], tuple[MediaJob, Mapping[str, Any]]] = {}
+    for job in jobs:
+        for item in job.items:
+            if item.get("status") in ("done", "failed"):
+                latest[(job.kind, str(item.get("clip_sha256")))] = (job, item)
+    failed = {k: v for k, v in latest.items() if v[1].get("status") == "failed"}
+    if failed:
+        assets = await db.execute(
+            select(MediaAsset.kind, MediaAsset.clip_sha256, MediaAsset.rendered_at).where(
+                MediaAsset.clip_sha256.in_({sha for _, sha in failed})
+            )
+        )
+        for kind, sha, rendered_at in assets.all():
+            entry = failed.get((kind, sha))
+            if entry is not None and rendered_at is not None and rendered_at >= entry[0].created_at:
+                del failed[(kind, sha)]
+    groups: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for (kind, _), (job, item) in sorted(failed.items(), key=lambda kv: kv[1][0].created_at):
+        key = (kind, str(item.get("department")), str(item.get("language")))
+        group = groups.setdefault(
+            key,
+            {
+                "kind": kind,
+                "department": key[1],
+                "language": key[2],
+                "keys": [],
+                "reasons": {},
+                "last_job_at": None,
+            },
+        )
+        group["keys"].append(item.get("key"))
+        reason = str(item.get("reason") or "internal")
+        group["reasons"][reason] = group["reasons"].get(reason, 0) + 1
+        group["last_job_at"] = iso(job.created_at)
+    out = [g | {"count": len(g["keys"]), "keys": g["keys"][:MAX_ITEMS]} for g in groups.values()]
+    return {"total": sum(g["count"] for g in out), "groups": out}
 
 
 async def providers_view(
@@ -701,15 +771,62 @@ async def providers_view(
 # --- jobs -----------------------------------------------------------------------------------------------
 
 
+#: Renders of these reasons are tried again (the provider may answer the next time).
+RETRYABLE = frozenset({"server_error"})
+RETRY_DELAYS_S = (2.0, 6.0)
+PARALLEL_KEY, PACE_KEY = "media.render.max_parallel", "media.render.pace_ms"
+
+
+class ProviderGate:
+    """At most ``limit`` renders at once per (kind, provider), each start ``pace_s`` after the one before.
+    The limit and the pace are read from the settings at every start, so a change applies to running jobs."""
+
+    def __init__(self, clock: Any = time.monotonic, sleep: Any = asyncio.sleep) -> None:
+        self.limit, self.pace_s = 2, 0.25
+        self._clock, self._sleep = clock, sleep
+        self._busy: dict[tuple[str, str], int] = {}
+        self._next: dict[tuple[str, str], float] = {}
+        self._changed = asyncio.Condition()
+        #: The most renders seen at once per key (for the tests and the log).
+        self.peak: dict[tuple[str, str], int] = {}
+
+    async def acquire(self, key: tuple[str, str]) -> None:
+        async with self._changed:
+            await self._changed.wait_for(lambda: self._busy.get(key, 0) < max(1, self.limit))
+            self._busy[key] = self._busy.get(key, 0) + 1
+            self.peak[key] = max(self.peak.get(key, 0), self._busy[key])
+            start = max(self._clock(), self._next.get(key, 0.0))
+            self._next[key] = start + self.pace_s
+        wait = start - self._clock()
+        if wait > 0:
+            await self._sleep(wait)
+
+    async def release(self, key: tuple[str, str]) -> None:
+        async with self._changed:
+            self._busy[key] = max(0, self._busy.get(key, 0) - 1)
+            self._changed.notify_all()
+
+
 class MediaRunner:
-    """Runs regeneration jobs in the background, one task per job, progress stored item by item."""
+    """Runs regeneration jobs in the background, one task per job, progress stored item by item; every
+    render passes the :class:`ProviderGate` of its kind and provider."""
 
     def __init__(
-        self, sessionmaker: async_sessionmaker[AsyncSession], cat: Catalogue, backend: MediaBackend
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        cat: Catalogue,
+        backend: MediaBackend,
+        *,
+        gate: ProviderGate | None = None,
+        retry_delays_s: Sequence[float] = RETRY_DELAYS_S,
+        sleep: Any = asyncio.sleep,
     ) -> None:
         self.sessionmaker = sessionmaker
         self.cat = cat
         self.backend = backend
+        self.gate = gate or ProviderGate()
+        self.retry_delays_s = tuple(retry_delays_s)
+        self._sleep = sleep
         self._tasks: set[asyncio.Task[None]] = set()
 
     def start(self, job_id: uuid.UUID) -> None:
@@ -764,15 +881,31 @@ class MediaRunner:
         parsed = parse_key(item["key"])
         assert parsed is not None  # noqa: S101 - texts holds editable keys only
         source = line_source(self.cat.pack(item["department"]).items[parsed.item_id], parsed)
-        # The expression picks the silent plate a video is made from; a clip does not use it.
-        return await self.backend.render(
-            kind,
-            provider,
-            text=pair[1].text,
-            language=item["language"],
-            expression=expression_for(source),
-            quality=quality,
-        )
+        key = (kind, provider)
+        attempts = 0
+        while True:
+            attempts += 1
+            await self.gate.acquire(key)
+            try:
+                # The expression picks the silent plate a video is made from; a clip does not use it.
+                result = await self.backend.render(
+                    kind,
+                    provider,
+                    text=pair[1].text,
+                    language=item["language"],
+                    expression=expression_for(source),
+                    quality=quality,
+                )
+            finally:
+                await self.gate.release(key)
+            if result.ok or result.reason not in RETRYABLE or attempts > len(self.retry_delays_s):
+                return dataclasses.replace(result, attempts=attempts)
+            await self._sleep(self.retry_delays_s[attempts - 1])  # outside the gate: others go on
+
+    async def _pace(self, db: AsyncSession) -> None:
+        values = (await settings_store.snapshot(db)).values
+        self.gate.limit = int(values.get(PARALLEL_KEY, self.gate.limit))
+        self.gate.pace_s = int(values.get(PACE_KEY, round(self.gate.pace_s * 1000))) / 1000
 
     async def _run(self, job_id: uuid.UUID) -> None:
         async with self.sessionmaker() as db, db.begin():
@@ -782,9 +915,15 @@ class MediaRunner:
             job.status, job.started_at = "running", utcnow()
             kind, provider, quality = job.kind, job.provider, job.quality
             items = [dict(item) for item in job.items]
+            await self._pace(db)
         for index, item in enumerate(items):
             result = await self._render(kind, provider, item, quality)
-            items[index] = {**item, "status": "done" if result.ok else "failed", "reason": result.reason}
+            items[index] = {
+                **item,
+                "status": "done" if result.ok else "failed",
+                "reason": result.reason,
+                **({"attempts": result.attempts} if result.attempts > 1 else {}),
+            }
             async with self.sessionmaker() as db, db.begin():
                 row = await db.get(MediaJob, job_id)
                 assert row is not None  # noqa: S101 - jobs are never deleted

@@ -93,7 +93,7 @@ def clip_status(
     # ``changed``: the wording in use comes from a sign-off in the panel (not the signed pack or a signed
     # overlay file such as the RB-22 open prompts, whose clips the offline build makes).
     vivas = voice["state"] == "ready" and voice.get("speaker") == "viva"
-    needs_video = changed and video_eligible(source) and signed.sha256 in media.video
+    needs_video = changed and video_eligible(source) and media.has_video(signed.sha256)
     if changed:
         state = "current" if vivas and (not needs_video or video["state"] == "lip_sync") else "outdated"
     else:

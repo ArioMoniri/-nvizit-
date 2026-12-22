@@ -18,6 +18,11 @@ import { hasRole, pageAt, pagesFor } from "./nav";
 export type AdminSession = { info: SessionInfo; roles: ReadonlyArray<string>; can: (...roles: string[]) => boolean; refresh: () => void };
 const SessionContext = createContext<AdminSession | null>(null);
 
+/** The panel's session when the page is inside {@link PanelShell} (the pod), else null (the cloud console). */
+export function useOptionalAdminSession(): AdminSession | null {
+  return useContext(SessionContext);
+}
+
 /** The session of the page. Only inside {@link PanelShell}. */
 export function useAdminSession(): AdminSession {
   const s = useContext(SessionContext);

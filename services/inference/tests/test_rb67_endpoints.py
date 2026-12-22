@@ -25,7 +25,7 @@ from onvizit_inference.registry import (
     lane_headers,
 )
 from onvizit_inference.runtime_settings import ENDPOINT_KEYS, apply_settings, parse
-from onvizit_inference.voice.adapters.base import pcm16_wav
+from onvizit_inference.voice.adapters.base import AdapterError, pcm16_wav
 from onvizit_inference.voice.adapters.http_stt import HttpStt, SttShape
 from onvizit_inference.voice.adapters.http_tts import HttpTts, TtsShape
 from starlette.responses import JSONResponse, Response
@@ -105,7 +105,7 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
     with SpeechServer(
         {"/v1/audio/speech": lambda s: Response(wav_bytes(), media_type="audio/wav")}
     ) as server:
-        plain = await _tts(server, TtsShape(wire="audio_speech"))
+        plain = await _tts(server, TtsShape(wire="audio_speech", strict_fields=False))
         assert server.seen[-1].json == {
             "input": "Merhaba",
             "language": "tr",
@@ -113,7 +113,9 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
             "response_format": "wav",
         }
         shaped = await _tts(
-            server, TtsShape(wire="audio_speech", model="tts-model", speed=1.1, language="tr"), "ar"
+            server,
+            TtsShape(wire="audio_speech", model="tts-model", speed=1.1, language="tr", strict_fields=False),
+            "ar",
         )
         assert server.seen[-1].json == {
             "input": "Merhaba",
@@ -129,6 +131,57 @@ async def test_audio_speech_gets_the_model_speed_and_language_set_in_the_panel()
         assert server.seen[-1].json == {"t": "Merhaba", "m": "x"}
     # Another model or speed is another sound: its clips are never taken for the old ones.
     assert len({plain.fingerprint, shaped.fingerprint, templated.fingerprint}) == 3
+
+
+def _strict_server(seen: Seen) -> Response:
+    """An OpenAI-style speech server: a field it does not know is a 400, as the hospital's is."""
+    known = {"model", "input", "response_format", "voice", "speed"}
+    if set(seen.json) - known or "input" not in seen.json:
+        return JSONResponse({"error": {"message": "unknown field"}}, status_code=400)
+    return Response(wav_bytes(), media_type="audio/wav")
+
+
+async def test_audio_speech_sends_only_the_fields_that_are_set_by_default():
+    """On-site report: the hospital's speech server refused every line (400) because the body always
+    carried ``language`` and ``voice``."""
+    with SpeechServer({"/v1/audio/speech": _strict_server}) as server:
+        async with httpx.AsyncClient() as client:
+            adapter = HttpTts(client, server.url("/v1/audio/speech"), wire="audio_speech")
+            assert adapter.shape.strict_fields is True
+            audio = await adapter.synthesize("Merhaba", language="tr", voice="default", fmt="wav")
+            assert audio.data and server.seen[-1].json == {"input": "Merhaba", "response_format": "wav"}
+            adapter.set_shape(model="tts-1")
+            await adapter.synthesize("Merhaba", language="tr", voice="default", fmt="wav")
+            assert server.seen[-1].json == {"input": "Merhaba", "response_format": "wav", "model": "tts-1"}
+            # A voice named in the panel (not "default") and a speed are sent; the language only when set.
+            adapter.set_shape(speed=1.2)
+            await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert server.seen[-1].json == {
+                "input": "Merhaba",
+                "response_format": "wav",
+                "model": "tts-1",
+                "voice": "alloy",
+                "speed": 1.2,
+            }
+            adapter.set_shape(language="tr")
+            with pytest.raises(AdapterError) as refused:  # this server knows no language field
+                await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert refused.value.code == "http_4xx"
+            # Off: the earlier body, which this server refuses; a template stays the way to send anything.
+            adapter.set_shape(language="", strict_fields=False)
+            with pytest.raises(AdapterError):
+                await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            adapter.set_shape(wire="template", body_template={"input": "{text}", "model": "{model}"})
+            await adapter.synthesize("Merhaba", language="tr", voice="alloy", fmt="wav")
+            assert server.seen[-1].json == {"input": "Merhaba", "model": "tts-1"}
+
+
+def test_strict_fields_is_a_setting_the_speech_service_applies():
+    good, bad = parse({"tts.strict_fields": False})
+    assert good == {"tts.strict_fields": False} and not bad
+    assert parse({"tts.strict_fields": "no"})[1] == ["tts.strict_fields"]
+    assert "tts.strict_fields" in ENDPOINT_KEYS
+    assert Settings().tts_strict_fields is True
 
 
 async def test_a_blank_model_and_speed_keep_the_fingerprint_of_clips_made_before():
