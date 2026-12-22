@@ -21,7 +21,7 @@ import type { ScreenProps } from "@/booth/types";
 /**
  * P8 (second half) — readback: the patient reads `readback_text_tr` aloud while it is recorded
  * (only with voice_recording consent), checks the answer checklist and says "Evet, doğru" (or
- * "Düzeltmek istiyorum": the summary is already approved, so they tell the doctor what to correct),
+ * "Düzeltmek istiyorum": the summary is already approved, so it is not changed here and nobody is called),
  * then attestations + finger signature, then the signed receipt.
  */
 /** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */

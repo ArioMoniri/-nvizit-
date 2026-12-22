@@ -1253,6 +1253,10 @@ html:has(.stg) {
 .sg-dock[data-d="listen"] {
   --dw: 22.875rem;
 }
+/* the keys tray has a width of its own (it had none: on the landscape kiosk it shrank to its narrowest key) */
+.sg-dock[data-d="keys"] {
+  --dw: 22.875rem;
+}
 .sg-live {
   flex: 1;
   min-width: 0;

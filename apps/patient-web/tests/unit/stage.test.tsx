@@ -58,7 +58,8 @@ function mockApi(state: Record<string, unknown>, presentation: unknown = STAGE, 
 }
 const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body);
 const stage = () => document.querySelector<HTMLElement>(".stg");
-const line = (re: RegExp) => screen.findByText(re, { selector: ".sg-line" }, { timeout: 9000 });
+// The line is one copy of the sentence, its words in spans (walkthrough item 11): matched by its whole text.
+const line = (re: RegExp) => screen.findByText((_, el) => !!el?.matches(".sg-line") && re.test(el.textContent ?? ""), undefined, { timeout: 9000 });
 /** The stage with the intro already behind it. */
 const started = () => window.sessionStorage.setItem(`onvizit.stage.intro.${sid}`, "1");
 

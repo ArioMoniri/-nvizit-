@@ -534,7 +534,7 @@ export const tr = {
     signedButton: "İmzalandı",
     confirmed: "Teşekkürler. Şimdi kutuları işaretleyip imzalayabilirsiniz.",
     fixTitle: "Birlikte düzeltelim",
-    fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz. Düzeltilmesi gereken bilgiyi muayenede doktorunuza söyleyin.",
+    fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz.",
     fixBack: "Vazgeçtim, bilgiler doğru",
     signHint: "Adınızı kutuya imzalayın.",
     undo: "Geri al",

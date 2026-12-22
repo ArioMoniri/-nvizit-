@@ -457,7 +457,7 @@ export const en: Dict = {
     signedButton: "Signed",
     confirmed: "Thank you. Now tick the boxes and sign.",
     fixTitle: "Let us fix it together",
-    fixBody: "You have already approved your summary, so it cannot be changed here. Please tell your doctor what needs correcting at your appointment.",
+    fixBody: "You have already approved your summary, so it cannot be changed here.",
     fixBack: "Never mind, it is correct",
     signHint: "Sign your name in the box.",
     undo: "Undo",

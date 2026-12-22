@@ -103,7 +103,7 @@ describe("Readback: checklist, confirm, then sign", () => {
     expect(screen.getByRole("checkbox", { name: tr.readback.attestContent })).toBeChecked();
   });
 
-  it("'Düzeltmek istiyorum' says to tell the doctor (the summary is already approved), calls nobody and edits nothing", async () => {
+  it("'Düzeltmek istiyorum' says it cannot change here (the summary is already approved), calls nobody and edits nothing", async () => {
     const st = await stateFixture("readback");
     const calls = mockApi(() => st, { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
