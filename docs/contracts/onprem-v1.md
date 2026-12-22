@@ -67,12 +67,12 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
 | `0023_department_aliases` | `department_route_aliases`, `department_route_misses`: the admin's department aliases and the unmapped codes seen | department routing |
 | `0024_department_discovery` | `department_discovered` and `department_route_aliases.source`: the departments seen in the service's answers and where an alias came from | department discovery |
-| `0025_previsit_query` | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
+| `0027_previsit_query` (after `0025_question_admin` and `0026_department_services`) | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
 (NULL on a row or revision written before `0022`; no existing row or revision is updated), and the nullable
-columns of `0025` (NULL on a row written before it; the query finds such a row by `identifiers`). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+columns of `0027` (NULL on a row written before it; the query finds such a row by `identifiers`). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -224,7 +224,7 @@ CREATE INDEX previsit_by_patient_day ON previsit_record (patient_number, visit_d
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
 | `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
-| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0025`); NULL when it sent none. Copies of values in `identifiers`. |
+| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0027`); NULL when it sent none. Copies of values in `identifiers`. |
 | `link_cancelled_at` | the query API | When a query found the appointment no longer in the service's answer (section 17): the row is not answered again; cleared when the service lists it again. |
 | `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 

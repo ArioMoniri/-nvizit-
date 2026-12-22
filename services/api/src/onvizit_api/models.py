@@ -444,7 +444,7 @@ class PrevisitRecord(Base):
     #: where a stopped pre-visit ended (reason, screen, item, minute, questions asked and answered).
     completion: Mapped[str | None] = mapped_column(Text)
     stopped_at: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
-    #: Migration 0025 (the query API, contract section 17): the hospital's patient number, the doctor's
+    #: Migration 0027 (the query API, contract section 17): the hospital's patient number, the doctor's
     #: staff code and the branch (şube) code as the appointment service sent them, and when a query found
     #: the appointment gone from the service's answer (cancelled; cleared when it is back).
     patient_number: Mapped[str | None] = mapped_column(Text)

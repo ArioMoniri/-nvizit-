@@ -499,14 +499,7 @@ class QueryService:
             "storyApprovedAt": _iso(row.patient_story_approved_at),
             "completion": COMPLETION_TR.get(row.completion or "complete", "tamamlandı"),
             "respondent": RESPONDENT_TR.get(str(_map(extras.get("respondent")).get("kind")), "hasta"),
-            "important": [
-                {
-                    "type": KIND_TR.get(str(e.get("kind")), str(e.get("kind") or "")),
-                    "label": str(e.get("label_tr") or ""),
-                    "value": str(e.get("value_tr") or ""),
-                }
-                for e in important
-            ],
+            "important": _important(important),
             "patientQuestions": _questions(extras.get("patient_questions")),
             "followUps": [
                 {"question": str(f.get("text") or ""), "answer": str(f.get("answer") or "")}
@@ -571,7 +564,9 @@ def _triage(row: PrevisitRow, extras: Mapping[str, Any], important: list[dict[st
         sources = [_map(s) for s in _list(_map(extras.get("red")).get("sources"))]
         reasons = list(dict.fromkeys(str(s["label_tr"]) for s in sources if s.get("label_tr")))
         return {"level": RED, "reasons": reasons or [KIND_TR["red_flag"]]}
-    kinds = {str(e.get("kind")) for e in important}
+    kinds = {
+        _kind(e) for e in important if not _nothing(str(e.get("item_id") or ""), str(e.get("value_tr") or ""))
+    }
     reasons = [KIND_TR[k] for k in YELLOW_KINDS if k in kinds]
     if row.completion == "incomplete":
         reasons.append(INCOMPLETE_TR)
@@ -588,6 +583,37 @@ def _history(found: Any) -> dict[str, Any]:
     if not block:
         return {}
     return {"history": {key: str(block.get(key) or "") for key in HISTORY_KEYS}}
+
+
+#: Replies that say there is nothing (more) to tell: not a must-know chip.
+_NOTHING = frozenset({"ek bilgim yok", "yok", "başka yok", "baska yok"})
+#: The same for the reply to an "anything more?" prompt (``*_more``).
+_NOTHING_MORE = frozenset({"hayır", "hayir"})
+
+
+def _nothing(item: str, value: str) -> bool:
+    folded = value.strip().rstrip(".!").strip().replace("İ", "i").lower()
+    return not folded or folded in _NOTHING or (item.endswith("_more") and folded in _NOTHING_MORE)
+
+
+def _kind(entry: Mapping[str, Any]) -> str:
+    """The chip's kind; an allergy item (``allergy*``) is an allergy whatever section it sits in."""
+    item = str(entry.get("item_id") or "")
+    return "allergy" if item.startswith("allergy") else str(entry.get("kind") or "")
+
+
+def _important(entries: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The must-know chips as ``{type, label, value}``, without the replies that tell nothing."""
+    out = []
+    for entry in entries:
+        value = str(entry.get("value_tr") or "")
+        if _nothing(str(entry.get("item_id") or ""), value):
+            continue
+        kind = _kind(entry)
+        out.append(
+            {"type": KIND_TR.get(kind, kind), "label": str(entry.get("label_tr") or ""), "value": value}
+        )
+    return out
 
 
 def _questions(found: Any) -> list[dict[str, str]]:

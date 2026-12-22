@@ -666,7 +666,7 @@ async def rows_of_patient(
     db: AsyncSession, patient_number: str, around: date, days: int
 ) -> list[PrevisitRow]:
     """The query API's candidates (contract section 17): the rows of one patient number whose visit date
-    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0025
+    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0027
     has the number in its identifiers only, and is found there."""
     legacy = PrevisitRecord.patient_number.is_(None) & (
         PrevisitRecord.identifiers["patient"]["patient_id"].astext == patient_number

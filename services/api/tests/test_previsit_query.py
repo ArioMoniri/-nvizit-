@@ -620,3 +620,31 @@ async def test_an_obstetric_visit_from_the_booth_is_answered_in_the_second_shape
 def test_the_committed_example_matches_the_schema() -> None:
     schema = json.loads((SCHEMAS / "previsit-query-v2.schema.json").read_text(encoding="utf-8"))
     jsonschema.validate(json.loads(EXAMPLE_V2.read_text(encoding="utf-8")), schema)
+
+
+def test_a_reply_that_tells_nothing_is_no_chip_and_an_allergy_item_is_an_allergy() -> None:
+    from onvizit_api.previsit_query import _important
+
+    chips = [
+        {"kind": "allergy", "item_id": "allergy_list", "label_tr": "Alerjiler", "value_tr": "penisilin"},
+        {
+            "kind": "medicine",
+            "item_id": "allergy_more",
+            "label_tr": "Başka alerjiler",
+            "value_tr": "Ek bilgim yok.",
+        },
+        {"kind": "medicine", "item_id": "allergy_more", "label_tr": "Başka alerjiler", "value_tr": "Hayır"},
+        {"kind": "medicine", "item_id": "allergy_more", "label_tr": "Başka alerjiler", "value_tr": "Lateks"},
+        {"kind": "medicine", "item_id": "medicine_list", "label_tr": "Kullanılan ilaçlar", "value_tr": "Yok"},
+        {
+            "kind": "medicine",
+            "item_id": "medicine_list",
+            "label_tr": "Kullanılan ilaçlar",
+            "value_tr": "folik asit",
+        },
+    ]
+    assert _important(chips) == [
+        {"type": "Alerji", "label": "Alerjiler", "value": "penisilin"},
+        {"type": "Alerji", "label": "Başka alerjiler", "value": "Lateks"},
+        {"type": "İlaç", "label": "Kullanılan ilaçlar", "value": "folik asit"},
+    ]

@@ -6,15 +6,15 @@ service sends none) and ``link_cancelled_at`` (when a query found the appointmen
 service's answer; cleared when it is back). All four are new nullable columns: no existing row is
 updated. ``previsit_by_patient_day`` is the query's index.
 
-Revision ID: 0025_previsit_query
-Revises: 0024_department_discovery
+Revision ID: 0027_previsit_query
+Revises: 0026_department_services
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
-revision = "0025_previsit_query"
-down_revision = "0024_department_discovery"
+revision = "0027_previsit_query"
+down_revision = "0026_department_services"
 branch_labels = None
 depends_on = None
 

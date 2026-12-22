@@ -224,7 +224,7 @@ def test_the_row_has_plain_readable_columns(raw_dsn):
         # Migration 0022 (RB-63): complete / incomplete, and where a stopped pre-visit ended.
         "completion": "text",
         "stopped_at": "jsonb",
-        # Migration 0025 (the query API): the appointment's identity, and a cancelled appointment.
+        # Migration 0027 (the query API): the appointment's identity, and a cancelled appointment.
         "patient_number": "text",
         "doctor_code": "text",
         "branch_code": "text",
