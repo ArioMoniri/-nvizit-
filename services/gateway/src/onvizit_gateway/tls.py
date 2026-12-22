@@ -89,9 +89,14 @@ def _write_key(path: Path, key: ec.EllipticCurvePrivateKey, *, exclusive: bool) 
     return True
 
 
-def _write_cert(path: Path, cert: x509.Certificate) -> None:
+def _write_cert(path: Path, cert: x509.Certificate, issuer: x509.Certificate | None = None) -> None:
+    """The certificate, followed by its issuer's when given: the server then sends the whole chain, so a
+    client that trusts either the kit CA or this file (an older kiosk setup) verifies it."""
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    pem = cert.public_bytes(serialization.Encoding.PEM)
+    if issuer is not None:
+        pem += issuer.public_bytes(serialization.Encoding.PEM)
+    tmp.write_bytes(pem)
     os.replace(tmp, path)
 
 
@@ -230,7 +235,7 @@ def ensure_certificate(
         key = ec.generate_private_key(ec.SECP256R1())
         renewed = _server_cert(key, [*sorted(names_of(cert)), *hosts], valid_days, ca)
         _write_key(key_path, key, exclusive=False)
-        _write_cert(cert_path, renewed)
+        _write_cert(cert_path, renewed, ca[0])
         return "reissued"
     if have_key:
         # The key is written first, so this is either the other gateway mid-way or half a supplied pair.
@@ -244,7 +249,7 @@ def ensure_certificate(
     key = ec.generate_private_key(ec.SECP256R1())
     if not _write_key(key_path, key, exclusive=True):
         return _wait_for_pair(cert_path, key_path)
-    _write_cert(cert_path, _server_cert(key, hosts, valid_days, ca))
+    _write_cert(cert_path, _server_cert(key, hosts, valid_days, ca), ca[0])
     return "created"
 
 
