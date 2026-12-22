@@ -1,5 +1,17 @@
 # Media pack (not code)
 
+**Current: `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
+`ad80e025c000` (main 716bb53e, #316): 853 voice clips, 76 lip-synced line videos and 150 original masters. It is
+the r27 pack below plus the 43 clips of #316, checked by the installer's own check (`onvizit_ctl.media.check`).
+Kept beside it, per the owner's rule (the current pack and the one before):
+`onvizit-media-5f82d1007a8f.tar` and the delta from it to ad80. A kit made by `scripts/ops/move-kit.sh` takes the
+pack named after its install file's clip manifest (#321).
+
+    sha256sum -c onvizit-media-ad80e025c000.tar.sha256
+    sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-ad80e025c000.tar
+
+## Previous: onvizit-media-5f82d1007a8f.tar
+
 `onvizit-media-5f82d1007a8f.tar`: the voices and videos for clip manifest `5f82d1007a8f` (PR #262, clips r26):
 810 voice clips, 76 lip-synced line videos and the 107 original masters (owner decision 110), 77,025,280 bytes (73.5 MiB).
 Built on the cloud pod on 2026-12-21 with `scripts/bundle/media_pack.sh` and checked by the installer's
