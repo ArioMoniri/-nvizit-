@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -178,7 +179,7 @@ export function QuestionsScreen() {
         title="Sorular"
         subtitle="İmzalı metinler değişmez. Panelde yapılan değişiklik taslaktır; klinik onaylayıcı onaylayana kadar hastaya gösterilmez ve okunmaz."
         primaryAction={
-          <Button variant="primary" className="ops-primary" onClick={reload}>
+          <Button variant="secondary" onClick={reload}>
             Yenile
           </Button>
         }
@@ -247,7 +248,7 @@ export function QuestionsScreen() {
                   ))}
                 </select>
               </label>
-              <Button type="submit" variant="quiet">
+              <Button type="submit" variant="secondary">
                 Ara
               </Button>
             </form>
@@ -255,23 +256,23 @@ export function QuestionsScreen() {
             {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : null}
             {scope && can.regenerate(roles) ? (
               <div className="ops-actions ops-catalogue__bulk">
-                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, stale_only: true })}>
+                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, stale_only: true })}>
                   Eski sesleri yenile
                 </Button>
-                <Button variant="quiet" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "voice", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
+                <Button variant="secondary" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "voice", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
                   Seçilenlerin sesini yenile
                 </Button>
-                <Button variant="quiet" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
+                <Button variant="secondary" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
                   Seçilenlerin videosunu yenile
                 </Button>
                 <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })}>
                   Kalanları tamamla
                 </Button>
                 {/* Owner decision 110: the department's clips made below the chosen quality, quoted first. */}
-                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, upgrade: true })}>
+                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, upgrade: true })}>
                   Bölümü: {UPGRADE_TR.toLocaleLowerCase("tr")}
                 </Button>
-                <Button variant="quiet" disabled={busy} onClick={() => void askQuote({ kind: "voice", language: scope.language, upgrade: true })}>
+                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", language: scope.language, upgrade: true })}>
                   Tüm bölümler: {UPGRADE_TR.toLocaleLowerCase("tr")}
                 </Button>
               </div>
@@ -513,22 +514,22 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
       </div>
       <div className="ops-actions">
         {can.edit(roles) ? (
-          <Button variant="quiet" disabled={busy || !changed} onClick={() => void onSave(entry, text)}>
+          <Button variant="secondary" disabled={busy || !changed} onClick={() => void onSave(entry, text)}>
             Taslağı kaydet
           </Button>
         ) : null}
         {entry.draft && (can.edit(roles) || can.approve(roles)) ? (
-          <Button variant="ghost" disabled={busy} onClick={() => void onDiscard(entry)}>
+          <Button variant="tertiary" disabled={busy} onClick={() => void onDiscard(entry)}>
             Taslağı sil
           </Button>
         ) : null}
         {entry.draft && can.approve(roles) ? (
-          <Button variant="accent" disabled={busy || entry.draft.stale} onClick={() => void onApprove(entry)}>
+          <Button variant="primary" disabled={busy || entry.draft.stale} onClick={() => void onApprove(entry)}>
             Taslağı onayla
           </Button>
         ) : null}
         {entry.state === "overlay" && can.approve(roles) ? (
-          <Button variant="ghost" disabled={busy} onClick={() => void onRollback(entry)}>
+          <Button variant="tertiary" disabled={busy} onClick={() => void onRollback(entry)}>
             İmzalı metne dön
           </Button>
         ) : null}
@@ -571,11 +572,11 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
         ) : null}
         {canRegenerate ? (
           <>
-            <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
+            <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
               Sesi yenile
             </Button>
             {voice.state === "ready" ? (
-              <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("voice", entry, true)}>
+              <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("voice", entry, true)}>
                 {UPGRADE_TR}
               </Button>
             ) : null}
@@ -596,11 +597,11 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
         )}
         {canRegenerate && video.eligible !== false ? (
           <>
-            <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry)}>
+            <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("video", entry)}>
               Videoyu yenile
             </Button>
             {video.state === "lip_sync" ? (
-              <Button variant="ghost" disabled={busy} onClick={() => onRegenerate("video", entry, true)}>
+              <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("video", entry, true)}>
                 {UPGRADE_TR}
               </Button>
             ) : null}

@@ -128,7 +128,7 @@ function TraceListView({ params }: { params: URLSearchParams }) {
               ))}
             </div>
             <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary">
+              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
                 {t("traces.filter.apply")}
               </button>
               <a className="onp-link" href="/izler/">
@@ -345,7 +345,7 @@ function Export({ filters }: { filters: TraceFilters }) {
         {t("traces.export.title")}
       </h2>
       <p className="onp-audit">{t("traces.export.note")}</p>
-      <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy} onClick={() => void save()}>
+      <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={busy} onClick={() => void save()}>
         {t("traces.export.button")}
       </button>
       {error ? <InlineError title={t("traces.export.title")} reason={error} /> : null}
