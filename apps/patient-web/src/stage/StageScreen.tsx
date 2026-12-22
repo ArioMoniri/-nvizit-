@@ -24,6 +24,7 @@ import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { sentFromField, type HeardDraft } from "./heardDraft";
@@ -239,7 +240,7 @@ export default function StageScreen({
         if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", speaker: "vela", video: null };
         // Who says it, as the api decided (owner decision 103); other lines are placed once spoken.
         const speaker = asks ? (followup ? (state.utterance?.speaker ?? undefined) : (state.question?.speaker ?? undefined)) : undefined;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)), ...(lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
+        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)), ...(lineVideos.staleFor(m.text, m.clip) || (m.notes && !videoFor(m.text, m.clip)) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
     sttReset();
@@ -965,6 +966,64 @@ export default function StageScreen({
           ...ask.candidates.map((cand) => ({ label: cand.label, onClick: () => tapAnswer(cand.label, () => convo.pick(ask.q, cand.value, cand.label), true) })),
           { label: c.confirmNo, onClick: () => tapAnswer(c.confirmNo, () => dispatch({ type: "retry", q: ask.q, copy }), true) },
         ]);
+      }
+      case "place": {
+        // RB-58/59/60: the place question. Its words are the server's (signed overlay); spoken or typed answers
+        // still work (useConversation, `place`).
+        const pl = ask.place;
+        if (pl.kind === "question") {
+          const answer = (value: "yes" | "no" | "unknown", label: string) => tapAnswer(label, () => void convo.answerPlace({ area: null, question_id: pl.question_id, value }), true);
+          return {
+            kind: "yn",
+            node: (
+              <>
+                <YesNo yes={c.yes} no={c.no} onPick={(v) => answer(v, v === "yes" ? c.yes : c.no)} />
+                <div className="sg-row">
+                  <Key kind="quiet" grow n={2} onClick={() => answer("unknown", c.unknown)}>
+                    {c.unknown}
+                  </Key>
+                  {kbKey(3)}
+                </div>
+              </>
+            ),
+          };
+        }
+        const names = new Map(pl.regions.map((r) => [r.code, r.label]));
+        const chosen = ask.picked.map((k) => names.get(k) ?? k).join(", ");
+        const done = (
+          <>
+            <div className="sg-row">
+              <Key kind="quiet" grow n={0} wrap onClick={() => tapAnswer(pl.ui.not_sure ?? c.unknown, () => void convo.answerPlace({ area: pl.area, question_id: null, not_sure: true }))}>
+                {pl.ui.not_sure ?? c.unknown}
+              </Key>
+              {kbKey(1)}
+            </div>
+            <Key kind="pri" n={2} disabled={ask.picked.length === 0} onClick={() => tapAnswer(chosen, () => void convo.answerPlace({ area: pl.area, question_id: null, codes: ask.picked }))}>
+              <Ico name="check" />
+              {pl.ui.confirm ?? c.done}
+            </Key>
+          </>
+        );
+        if (pl.map)
+          return {
+            kind: "opts",
+            node: (
+              <>
+                <BodyMap regions={pl.regions} view={pl.view} picked={ask.picked} ui={pl.ui} onToggle={(code) => dispatch({ type: "placeToggle", code })} onSet={(codes) => dispatch({ type: "placeSet", codes })} />
+                {done}
+              </>
+            ),
+          };
+        const options: Option[] = pl.regions.map((r) => ({ code: r.code, label: r.label, glyph: "body" }));
+        return {
+          kind: "opts",
+          node: (
+            <>
+              <Options options={options} picked={ask.picked} label={pl.text} onPick={(o) => dispatch({ type: "placeToggle", code: o.code })} />
+              {done}
+            </>
+          ),
+        };
       }
       case "site": {
         const q = t.siteAsk.questions[ask.site.ask as keyof typeof t.siteAsk.questions];

@@ -175,6 +175,7 @@ from onvizit_api import (
     followups,
     languages,
     list_capture,
+    localise_booth,
     medlog,
     premise_check,
     previsit_flow,
@@ -902,6 +903,10 @@ class BoothService:
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return
+        if await self.optional(db, loaded, "localise_hold", False, localise_booth.hold, self, db, loaded):
+            # RB-58/RB-60: the booth's place question (or a new question the place opens) comes first,
+            # after the red flags; the next pack question waits for its answer.
+            return
         # The pick must come from the engine's ordered slice: red flags and required T0 first, then the
         # gaps related to what the patient described, then the rest. The ranker sees every eligible
         # item with its precedence and orders within the first group.
@@ -917,6 +922,18 @@ class BoothService:
             # question (live bug 2026-12-12, sim round 10 C2).
             await self.append(
                 db, loaded, "question_presented", {"item_id": site_first, "chosen_by": "site_pending"}
+            )
+            return
+        placed = await self.optional(
+            db, loaded, "localise_ddx", None, localise_booth.ddx_item, self, db, loaded
+        )
+        if placed is not None and item_id_of(self.s.engine.choose_next(loaded.state, placed)) == placed:
+            # RB-60: the signed question the told place opens next, inside the engine's slice (P3, P6).
+            await self.append(
+                db,
+                loaded,
+                "question_presented",
+                {"item_id": placed, "chosen_by": "localisation", "run_id": None},
             )
             return
         decision = await self.decision_choice(db, loaded)
@@ -1108,6 +1125,30 @@ class BoothService:
                 "source": "typed",
                 site_localise.NOTE_KEY: got.note.payload(),
             },
+        )
+        await self.advance(db, loaded)
+        return await self.render_state(db, loaded)
+
+    async def localise_answer(self, db: AsyncSession, session_id: uuid.UUID, body: Any) -> dict[str, Any]:
+        """RB-58/59/60: the answer to the booth's place question (``state.localise``): a tap on the body
+        map, the patient's words, "not sure", or yes/no to a question the place opened. 404 while the
+        setting is off or the drafts are unsigned; 409 when another question is open; 422 for an unknown
+        region or words that name no place."""
+        if await localise_booth.active(self, db) is None:
+            raise SafeError("not_found", "Bulunamadı.", status_code=404)
+        loaded = await self.load_open(db, session_id)
+        self.require_screen(loaded, "question")
+        await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        await localise_booth.answer(
+            self,
+            db,
+            loaded,
+            area=body.area,
+            question_id=body.question_id,
+            codes=list(body.codes),
+            text=body.text,
+            not_sure=body.not_sure,
+            value=body.value,
         )
         await self.advance(db, loaded)
         return await self.render_state(db, loaded)
@@ -2268,6 +2309,8 @@ class BoothService:
         premise_check.offer(loaded, out)
         severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
+        # RB-58/59/60 (settings localisation.*, on; signed texts only, decision 123): the place question.
+        await localise_booth.overlay(self, db, loaded, out)
         # RB-50: the anonymised conversation trace (pod only; never changes the state shown).
         await traces.observe(self, db, loaded, out)
         return out
@@ -3254,6 +3297,9 @@ class BoothService:
             payload["queued"] = True
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
+        placed = await opt("localise_story", None, localise_booth.story, self, db, loaded, text)
+        if placed is not None:
+            payload[localise_booth.NOTE_KEY] = placed
         await self.append(db, loaded, "facts_extracted", payload)
         return facts
 
