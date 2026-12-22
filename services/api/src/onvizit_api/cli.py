@@ -373,10 +373,24 @@ async def _department_route(args: argparse.Namespace, database_url: str) -> tupl
                 if await dr.remove_alias(db, args.match, **who):
                     return 0, [f"removed {args.match}"]
                 return 2, ["refused: no alias with that code or name"]
+            if args.route_command == "discovered":
+                from onvizit_api import department_discovery
+
+                found = await department_discovery.listing(db, _pack_names())
+                lines = ["departments seen in the appointment service (code, name, lookups, last seen):"]
+                for d in found:
+                    now = f"-> {d['routed_to']} ({d['via']}{', auto' if d['state'] == 'auto' else ''})"
+                    if d["routed_to"] is None:
+                        hint = f"suggested {d['suggested']} ({d['suggestion']})" if d["suggested"] else ""
+                        now = f"NEW, general pack {hint}".rstrip()
+                    seen = f"{d['count']}x, last {d['last_seen']}"
+                    lines.append(f"  {d['code'] or '-':<12} {d['name'][:40]:<40} {seen}  {now}")
+                return 0, lines if found else [*lines, "  none yet (they appear after the first lookups)"]
             lines = ["aliases (code or name -> pack):"]
-            lines += [f"  {a['label']:<32} -> {a['department']}" for a in await dr.list_aliases(db)] or [
-                "  none"
-            ]
+            lines += [
+                f"  {a['label']:<32} -> {a['department']}{' (auto)' if a['source'] == 'auto' else ''}"
+                for a in await dr.list_aliases(db)
+            ] or ["  none"]
             routes = (
                 await db.execute(select(DepartmentFormRoute).order_by(DepartmentFormRoute.service_code))
             ).scalars()
@@ -494,6 +508,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--match", required=True, help="the department code or name as the service sends it")
     p.add_argument("--pack", required=True, help="the question pack's code")
     rsub.add_parser("list", parents=[common], help="aliases, service-code routes and unmapped departments")
+    rsub.add_parser(
+        "discovered", parents=[common], help="departments seen in the appointment service, with suggestions"
+    )
     p = rsub.add_parser("remove", parents=[common], help="remove an alias")
     p.add_argument("--match", required=True)
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")

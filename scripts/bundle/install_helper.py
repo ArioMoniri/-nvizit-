@@ -202,8 +202,10 @@ async def db_revision(cfg: Any) -> dict[str, Any]:
 
 
 def tls(cfg: Any, hosts: list[str]) -> dict[str, Any]:
-    """A self-signed pair for every address the panels are reached on, made once; a supplied or an
-    existing pair is never replaced."""
+    """A pair issued by the kit CA for every address the panels are reached on (the interfaces, the
+    listen address, the public host and the outside addresses). A pair made here that lacks one of
+    them is issued again by the same CA (kiosks that trust ``ca.crt`` need nothing); a supplied pair
+    is never replaced."""
     from onvizit_gateway.tls import TlsError, ensure_certificate
 
     if cfg.scheme != "https":
@@ -213,9 +215,13 @@ def tls(cfg: Any, hosts: list[str]) -> dict[str, Any]:
         for url in (getattr(cfg, "public_booth_url", ""), getattr(cfg, "public_admin_url", ""))
         if url
     ]
-    names = [h for h in dict.fromkeys([*hosts, cfg.public_host, *outside, "localhost", "127.0.0.1"]) if h]
+    bind = getattr(cfg, "bind", "")
+    bound = [bind] if bind and bind not in ("0.0.0.0", "::") else []  # noqa: S104
+    names = [
+        h for h in dict.fromkeys([*hosts, *bound, cfg.public_host, *outside, "localhost", "127.0.0.1"]) if h
+    ]
     try:
-        made = ensure_certificate(cfg.tls_cert, cfg.tls_key, hosts=names, valid_days=825)
+        made = ensure_certificate(cfg.tls_cert, cfg.tls_key, hosts=names, valid_days=825, add_names=True)
     except TlsError:
         raise Stop(2, "tls_pair_unusable") from None
     return {"tls": made, "names": len(names)}

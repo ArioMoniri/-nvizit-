@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import json
 import shutil
+import socket
 import ssl
 import subprocess
 import time
@@ -284,6 +285,115 @@ def check_department_routes(cfg: Bootstrap, password: str, timeout: float) -> Ch
                   unmapped=listed + more)  # fmt: skip
 
 
+#: Endpoint -> its address key and pin key in the admin panel's settings (``runtime_settings``).
+CERT_KEYS = {
+    "model": ("model.base_url", "model.tls_pin_sha256"),
+    "stt": ("stt.url", "stt.tls_pin_sha256"),
+    "tts": ("tts.url", "tts.tls_pin_sha256"),
+    "appointments": ("appointments.url", "appointments.tls_pin_sha256"),
+}
+CERT_WARN = (21, 7, 1)
+PANEL_SQL = "SELECT key, value::text AS value FROM runtime_settings WHERE key = ANY($1::text[])"
+
+
+def panel_values(cfg: Bootstrap, password: str, timeout: float) -> dict[str, Any]:
+    """The endpoint addresses and pins set in the admin panel; empty when the database cannot say."""
+    driver = _load_driver()
+    if driver is None:
+        return {}
+    wanted = [k for pair in CERT_KEYS.values() for k in pair]
+
+    async def rows() -> Any:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetch(PANEL_SQL, wanted, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        return {r["key"]: json.loads(r["value"]) for r in asyncio.run(rows())}
+    except (
+        OSError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+        driver.PostgresError,
+        driver.InterfaceError,
+    ):
+        return {}  # an older schema or no database: the file's addresses alone
+
+
+def peer_certificate(url: str, timeout: float) -> tuple[dt.datetime, str] | None:
+    """(expiry, SHA-256 of the public key) of an https endpoint's certificate, read without trusting it
+    (nothing is sent); None when it does not answer."""
+    import hashlib
+
+    parts = urlsplit(url)
+    try:
+        host, port = parts.hostname or "", parts.port or 443
+    except ValueError:
+        return None
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE  # the dates and the key only
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as raw:
+            with context.wrap_socket(raw, server_hostname=host) as tls:
+                der = tls.getpeercert(binary_form=True)
+    except (OSError, ValueError):
+        return None
+    if not der:
+        return None
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    cert = x509.load_der_x509_certificate(der)
+    spki = cert.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return cert.not_valid_after_utc, hashlib.sha256(spki).hexdigest()
+
+
+def check_endpoint_certificate(name: str, url: str, pin: str, timeout: float) -> Check:
+    """An https endpoint's certificate: a warning 21, 7 and 1 days before it expires; once expired a
+    fail (the endpoint is refused) unless the admin pinned the very key it still presents. Advisory:
+    the booth goes on without the service (typing instead of speech)."""
+    label = f"certificate.{name}"
+    found = peer_certificate(url, timeout)
+    if found is None:
+        return _check(label, "skipped", "unreachable", required=False)
+    not_after, spki = found
+    now = dt.datetime.now(dt.UTC)
+    days = (not_after - now).days
+    if not_after <= now:
+        if pin and pin == spki:
+            return _check(label, "warn", "expired_pinned", required=False, days_left=days,
+                          note="in use past expiry with the pinned key; ask for a new one")  # fmt: skip
+        code = "pin_mismatch" if pin else "expired"
+        return _check(label, "fail", code, required=False, days_left=days, spki_sha256=spki,
+                      note="refused; pin this key in the admin panel to keep using it")  # fmt: skip
+    for limit in sorted(CERT_WARN):
+        if days < limit:
+            return _check(
+                label, "warn", f"expires_{limit}d", required=False, days_left=days, spki_sha256=spki
+            )
+    return _check(label, "ok", "valid", required=False, days_left=days)
+
+
+def check_endpoint_certificates(cfg: Bootstrap, panel: dict[str, Any], timeout: float) -> list[Check]:
+    """One check per endpoint set to an https address (the panel's value wins over the file's)."""
+    files = config.endpoints(cfg)
+    checks = []
+    for name, (url_key, pin_key) in CERT_KEYS.items():
+        url = str(panel.get(url_key) or files[name].url or "")
+        if url.startswith("https://"):
+            checks.append(
+                _timed(partial(check_endpoint_certificate, name, url, str(panel.get(pin_key) or ""), timeout))
+            )
+    return checks
+
+
 def check_libc() -> Check:
     """The pod's C library against what the installed wheels were built for (:mod:`onvizit_ctl.libc`)."""
     verdict = libc.check()
@@ -372,11 +482,13 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         checks.append(_timed(partial(check_database, cfg, password, timeout)))
         checks.append(_timed(partial(check_table_owner, cfg, password, timeout)))
         checks.append(_timed(partial(check_department_routes, cfg, password, timeout)))
+    panel = panel_values(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout) if database else {}
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
     for name, endpoint in config.endpoints(cfg).items():
         probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
         checks.append(_timed(probe))
+    checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     return {
