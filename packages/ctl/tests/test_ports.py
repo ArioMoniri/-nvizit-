@@ -255,3 +255,59 @@ def test_links_show_the_outside_address_and_the_inner_one(tree, capsys) -> None:
     assert doc["admin_url"] == "https://10.0.0.5:8444" and doc["microphone"] == "kiosk_flag_required"
     assert "--unsafely-treat-insecure-origin-as-secure=http://192.0.2.10:30080" in doc["kiosk_command"]
     jsonschema.validate(doc, schema)
+
+
+def test_bind_is_written_checked_and_drives_the_links(tree, capsys) -> None:
+    """Kiosks reach the pod by IP and port: the panels listen on every interface by default, or on the
+    one address given with install.sh --bind; the links then show that address."""
+    chosen = _four()
+    path = _tree_with_ports(tree, **chosen)
+    assert config.load(path).bind == "0.0.0.0"  # noqa: S104 - the default
+    assert cli.main(["--config", str(path), "ports", "assign", "--bind", "127.0.0.1"]) == 0
+    capsys.readouterr()
+    assert tomllib.loads(path.read_text())["gateway"]["bind"] == "127.0.0.1"
+    cfg = config.load(path)
+    assert cfg.bind == "127.0.0.1"
+    assert access.hosts(cfg, detect=lambda: ["192.0.2.10", "192.0.2.11"]) == ["127.0.0.1"]
+    for bad in ("kabin.example", "::1", "300.1.1.1"):
+        assert cli.main(["--config", str(path), "ports", "assign", "--bind", bad]) == 2
+        assert "--bind" in capsys.readouterr().err
+    assert tomllib.loads(path.read_text())["gateway"]["bind"] == "127.0.0.1", (
+        "a refused value changes nothing"
+    )
+
+
+def test_an_ip_booth_url_is_the_link_and_needs_no_kiosk_flag(tree) -> None:
+    cfg = config.load(tree())
+    direct = cfg.__class__(**{**cfg.__dict__, "public_booth_url": config.public_url(
+        "https://198.51.100.7:8443", "access.public_booth_url")})  # fmt: skip
+    doc = access.document(direct, "10.0.0.5")
+    assert doc["booth_url"] == "https://198.51.100.7:8443"
+    assert doc["microphone"] == "secure_context" and doc["kiosk_command"] is None
+
+
+def test_access_ca_prints_the_kit_ca_and_its_fingerprint(tree, capsys) -> None:
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    cfg = config.load(tree())
+    assert cli.main(["--config", str(cfg.path), "access", "ca"]) == 2
+    assert "no kit CA" in capsys.readouterr().err
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Onvizit kit CA test")])
+    now = dt.datetime.now(dt.UTC)
+    ca = (
+        x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(1).not_valid_before(now).not_valid_after(now + dt.timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )  # fmt: skip
+    cfg.tls_cert.parent.mkdir(parents=True, exist_ok=True)
+    (cfg.tls_cert.parent / "ca.crt").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+    assert cli.main(["--config", str(cfg.path), "access", "ca"]) == 0
+    out, err = capsys.readouterr()
+    assert out.startswith("-----BEGIN CERTIFICATE-----") and "PRIVATE" not in out
+    assert "SHA-256 fingerprint: " in err and err.split(": ")[1].count(":") == 31

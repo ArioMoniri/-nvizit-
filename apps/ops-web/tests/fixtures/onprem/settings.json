@@ -102,6 +102,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+      "default": "",
+      "editable": true,
+      "key": "model.tls_pin_sha256",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `responses`, `chat_completions`",
       "default": "responses",
       "editable": true,
@@ -256,6 +267,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+      "default": "",
+      "editable": true,
+      "key": "stt.tls_pin_sha256",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `buffered`, `streaming`",
       "default": "buffered",
       "editable": true,
@@ -381,6 +403,17 @@
       "default": "",
       "editable": true,
       "key": "tts.url",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+      "default": "",
+      "editable": true,
+      "key": "tts.tls_pin_sha256",
       "last_probe": null,
       "page": "Settings › Text to speech",
       "takes_effect": "live",
@@ -614,6 +647,17 @@
       "default": "",
       "editable": true,
       "key": "appointments.url",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+      "default": "",
+      "editable": true,
+      "key": "appointments.tls_pin_sha256",
       "last_probe": null,
       "page": "Settings › Appointment service",
       "takes_effect": "live",
@@ -1488,6 +1532,10 @@
       "minimum": 500,
       "type": "integer"
     },
+    "appointments.tls_pin_sha256": {
+      "pattern": "^(|[0-9a-f]{64})$",
+      "type": "string"
+    },
     "appointments.url": {
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
@@ -1851,6 +1899,10 @@
       "minimum": 500,
       "type": "integer"
     },
+    "model.tls_pin_sha256": {
+      "pattern": "^(|[0-9a-f]{64})$",
+      "type": "string"
+    },
     "options.icons": {
       "type": "boolean"
     },
@@ -1978,6 +2030,10 @@
       "minimum": 500,
       "type": "integer"
     },
+    "stt.tls_pin_sha256": {
+      "pattern": "^(|[0-9a-f]{64})$",
+      "type": "string"
+    },
     "stt.url": {
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
@@ -2094,6 +2150,10 @@
       "minimum": 500,
       "type": "integer"
     },
+    "tts.tls_pin_sha256": {
+      "pattern": "^(|[0-9a-f]{64})$",
+      "type": "string"
+    },
     "tts.url": {
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
@@ -2158,6 +2218,7 @@
     "appointments.adapter": "fake",
     "appointments.field_map": {},
     "appointments.timeout_ms": 5000,
+    "appointments.tls_pin_sha256": "",
     "appointments.url": "",
     "booth.done_reset_s": 45,
     "booth.idle_s": 120,
@@ -2232,6 +2293,7 @@
     "model.retries.interactive": 1,
     "model.timeout_ms.background": 20000,
     "model.timeout_ms.interactive": 8000,
+    "model.tls_pin_sha256": "",
     "options.icons": true,
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,
@@ -2256,6 +2318,7 @@
     "stt.silence_commit_ms": 700,
     "stt.text_path": "",
     "stt.timeout_ms": 8000,
+    "stt.tls_pin_sha256": "",
     "stt.url": "",
     "stt.wire": "contract",
     "traces.enabled": true,
@@ -2277,6 +2340,7 @@
     "tts.secondary_url": "",
     "tts.speed": 0,
     "tts.timeout_ms": 4000,
+    "tts.tls_pin_sha256": "",
     "tts.url": "",
     "tts.voice": "default",
     "tts.wire": "contract",

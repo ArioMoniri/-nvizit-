@@ -22,12 +22,30 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl.config import Bootstrap
+from onvizit_ctl.config import Bootstrap, ConfigError
 
 _SIOCGIFADDR = 0x8915
 #: The kiosk browser is Chrome (owner decision 86.6); clips must play without a tap.
 KIOSK_BROWSER = "google-chrome"
 KIOSK_FLAGS = "--kiosk --autoplay-policy=no-user-gesture-required"
+
+
+def kit_ca(cfg: Bootstrap) -> tuple[str, str]:
+    """The kit CA's certificate (PEM, never its key) and its SHA-256 fingerprint as Windows, macOS and
+    ChromeOS show it (``AA:BB:...``), for trusting it on a kiosk."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+
+    path = cfg.tls_cert.parent / "ca.crt"
+    try:
+        pem = path.read_text(encoding="ascii")
+        cert = x509.load_pem_x509_certificate(pem.encode())
+    except (OSError, ValueError):
+        raise ConfigError(
+            "etc/tls/ca.crt: no kit CA here (a certificate supplied with --tls-cert, or an older kit: "
+            "run the installer again to issue one)"
+        ) from None
+    return pem, cert.fingerprint(hashes.SHA256()).hex(":").upper()
 
 
 def interface_addresses() -> list[str]:
@@ -46,10 +64,12 @@ def interface_addresses() -> list[str]:
 
 
 def hosts(cfg: Bootstrap, detect: Callable[[], list[str]] = interface_addresses) -> list[str]:
-    """Where the panels are reached: the configured public host, else every interface address, else
-    loopback (a machine with no network yet)."""
+    """Where the panels are reached: the configured public host, else the one listen address
+    (``gateway.bind``), else every interface address, else loopback (a machine with no network yet)."""
     if cfg.public_host:
         return [cfg.public_host]
+    if cfg.bind != "0.0.0.0":  # noqa: S104 - the panels listen on one address only
+        return [cfg.bind]
     return detect() or ["127.0.0.1"]
 
 

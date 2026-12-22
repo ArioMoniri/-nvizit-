@@ -226,6 +226,8 @@ def test_department_route_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
     assert run(capsys, *base, "set", "--match", "KARDİYOLOJİ POLİKLİNİĞİ", "--pack", "kardiyoloji")[0] == 0
     assert run(capsys, *base, "list")[0] == 0
     assert run(capsys, *base, "remove", "--match", "0012")[0] == 0
+    assert run(capsys, *base, "discovered")[0] == 0
+    assert calls[3][-2:] == ["department-route", "discovered"]
     assert calls[0][-6:] == [
         "department-route",
         "set",

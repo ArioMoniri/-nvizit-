@@ -56,6 +56,11 @@
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "default": "http://127.0.0.1:8790"
     },
+    "model.tls_pin_sha256": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{64})$",
+      "default": ""
+    },
     "model.api_style": {
       "enum": [
         "responses",
@@ -142,6 +147,11 @@
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "default": ""
     },
+    "stt.tls_pin_sha256": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{64})$",
+      "default": ""
+    },
     "stt.mode": {
       "enum": [
         "buffered",
@@ -225,6 +235,11 @@
       "type": "string",
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "tts.tls_pin_sha256": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{64})$",
       "default": ""
     },
     "tts.voice": {
@@ -375,6 +390,11 @@
       "type": "string",
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "default": ""
+    },
+    "appointments.tls_pin_sha256": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{64})$",
       "default": ""
     },
     "appointments.timeout_ms": {
