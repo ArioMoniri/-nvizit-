@@ -202,9 +202,9 @@ export function confidentLocal(q: Question, text: string, t: Dict, lang: Lang, t
 }
 
 /** A request about the question rather than an answer ("ne demek?", "neden soruyorsunuz?"). */
-export type Intent = "why_asked" | "not_understood" | "repeat" | "call_staff" | "stop" | "off_topic" | "remaining";
+export type Intent = "why_asked" | "not_understood" | "repeat" | "stop" | "off_topic" | "remaining";
 
-const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", staff: "call_staff", stop: "stop" } as const;
+const INTENTS = { why: "why_asked", notUnderstood: "not_understood", repeat: "repeat", stop: "stop" } as const;
 
 /** The api's `intent` when it sends one; else a short reply that is one of the fixed phrases, read locally. */
 export function intentOf(text: string, t: Dict, lang: Lang, api?: string | null): Intent | null {

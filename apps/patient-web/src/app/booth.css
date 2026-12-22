@@ -1281,30 +1281,6 @@ textarea,
   font: 600 var(--pw-fs-min)/1.3 var(--font-sans);
   color: var(--accent-fg);
 }
-.pw-staffcall {
-  font-weight: 800;
-}
-.pw-staffcall__sign {
-  margin: var(--s-4) 0;
-  padding: var(--s-4) var(--s-5);
-  border-radius: var(--r-control);
-  background: var(--c-ink);
-  color: var(--c-ink-on);
-  font: 800 32px/1.2 var(--font-sans);
-  text-align: center;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-3);
-}
-/* Staff were told: a status tray, not a button (green-fg on green-bg ≈ 5.7:1, plus the check). */
-.pw-staffcall__sign[data-tone="ok"] {
-  border-radius: calc(var(--r-card) - 6px);
-  background: var(--c-green-bg);
-  color: var(--c-green-fg);
-  font-size: 28px;
-}
-
 .pw-chat {
   flex: 1;
   min-height: 0;

@@ -40,7 +40,7 @@ export interface Scenario {
   lean?: boolean;
   /** Session language of a resumed session (a started one takes the start-session body's). */
   language?: Lang;
-  /** The api has no `GET /booth/phrases`, interpret, corrections or staff call (older api): the booth falls back. */
+  /** The api has no `GET /booth/phrases`, interpret or corrections (older api): the booth falls back. */
   legacy?: boolean;
   /** Correcting an answer to "yes" raises RED (a correction can raise RED, never clear it). */
   redOnCorrectionYes?: boolean;
@@ -218,8 +218,6 @@ export class FixtureApi {
    * the research screen after signing instead of straight to done.
    */
   researchAsked = false;
-  /** The latest `POST /staff-call` (one per minute, else `429 rate_limited`). */
-  staffCall: { at: string; reason: string } | null = null;
   /** RB-47: who answers now, whether a red-flag fact was told and whether the parent check is done. */
   answerer: "parent" | "child" | null = null;
   redTold = false;
@@ -307,7 +305,7 @@ export class FixtureApi {
   }
 
   state(): Json {
-    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language, staff_call: this.staffCall };
+    const s: Json = { ...load<Json>(`states/${this.current}.json`), mode: this.mode, language: this.language };
     const ai = this.ai();
     if (ai) s.ai = ai;
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
@@ -459,13 +457,6 @@ export class FixtureApi {
     // RB-57: line timings and line reports (ids only), like services/api.
     if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
     if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
-    if (method === "POST" && sub === "staff-call") {
-      if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
-      if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)
-        return this.json(route, { error: { code: "rate_limited", message_tr: "Lütfen biraz bekleyip yeniden deneyin.", retryable: true } }, 429);
-      this.staffCall = { at: new Date().toISOString(), reason: String(b.reason ?? "patient_request") };
-      return this.json(route, { status: "accepted", called_at: this.staffCall.at }, 202);
-    }
     if (method === "POST" && sub === "red/core/stop") {
       // Like services/api: the core ends at once (idempotent on the RED screen).
       if (this.current === "red_core") this.current = "red";

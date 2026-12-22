@@ -28,8 +28,6 @@ export interface ConversationIo {
   cancelRecording: () => void;
   /** The patient is about to use their own words: the text field takes focus. */
   focus: () => void;
-  /** "Görevli çağırın" said in the conversation: the staff-call sheet opens. */
-  staffAsk: () => void;
   /** "Yoruldum" said in the conversation: the finish-early question opens. */
   tired: () => void;
 }
@@ -268,9 +266,6 @@ export function useConversation(
         return dispatch({ type: "guide", q, guide: "repeat", copy });
       case "off_topic":
         return dispatch({ type: "guide", q, guide: "unclear", copy });
-      case "call_staff":
-        dispatch({ type: "guide", q, guide: "repeat", copy });
-        return io.current.staffAsk();
       case "remaining": {
         // Pack revision 15 (sign-off item 18): the estimate of the questions left, then the same question.
         const left = state.progress.estimated_total - state.progress.answered;

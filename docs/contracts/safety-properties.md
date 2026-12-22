@@ -118,7 +118,7 @@ question phase, the end check, rejections and the extra pass). How each property
 ## RED core interview (2026-12-12)
 
 Changed on the owner's explicit instruction (owner role, 2026-12-12): even when triage is RED, gather the main
-core information before the full "call staff" screen. The flow:
+core information before the full RED screen. The flow:
 
 1. The answer (or confirmed fact) that satisfies a RED rule latches triage RED on that event (**P10**). In
    the same API request, before anything else is appended, the staff alert goes out exactly as before:
