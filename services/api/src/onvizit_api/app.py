@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -195,6 +196,13 @@ def create_app(
     code_hasher: CodeHasher | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    from onvizit_api import logs
+
+    try:
+        logs.configure(settings.log_levels)
+    except ValueError:  # onvizitctl checks the setting; a hand-edited bad one keeps the default
+        logs.configure(logs.DEFAULT)
+        logging.getLogger("onvizit.api").warning("log_levels_refused: the default onvizit=INFO is used")
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
     endpoint_telemetry = EndpointTelemetry()

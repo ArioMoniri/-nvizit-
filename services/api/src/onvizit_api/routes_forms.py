@@ -21,7 +21,7 @@ from onvizit_protocols.registry import FALLBACK_DEPARTMENT
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 
-from onvizit_api import forms_admin, media, settings_store
+from onvizit_api import department_routes, forms_admin, media, settings_store
 from onvizit_api.catalogue import VIDEO, VOICE
 from onvizit_api.deps import admin_principal, services, tx
 from onvizit_api.engine_adapter import departments_list
@@ -128,8 +128,41 @@ async def forms_read(request: Request, response: Response) -> dict[str, Any]:
     await admin_principal(request)
     async with tx(request) as db:
         out = await forms_admin.view(db, _packs(request))
+        out["aliases"] = await department_routes.list_aliases(db)
+        out["unmapped"] = await department_routes.unmapped(db)
     response.headers["Cache-Control"] = "no-store"
     return out
+
+
+class AliasBody(BaseModel):
+    label: str = Field(min_length=1, max_length=department_routes.MAX_LABEL)
+    department: str = Field(min_length=1, max_length=48)
+
+
+class AliasRemoveBody(BaseModel):
+    label: str = Field(min_length=1, max_length=department_routes.MAX_LABEL)
+
+
+@router.put("/aliases")
+async def forms_alias_set(body: AliasBody, request: Request) -> dict[str, Any]:
+    """A code or a name the appointment service sends, and the question pack it is routed to."""
+    who = await admin_principal(request, *forms_admin.WRITERS)
+    async with tx(request) as db:
+        return await department_routes.set_alias(
+            db, body.label, body.department, _packs(request), actor_sub=who.sub, actor_realm=who.realm
+        )
+
+
+@router.post("/aliases/remove")
+async def forms_alias_remove(body: AliasRemoveBody, request: Request) -> dict[str, Any]:
+    who = await admin_principal(request, *forms_admin.WRITERS)
+    async with tx(request) as db:
+        removed = await department_routes.remove_alias(
+            db, body.label, actor_sub=who.sub, actor_realm=who.realm
+        )
+    if not removed:
+        raise SafeError("not_found", "Bulunamadı.", status_code=404)
+    return {"removed": True}
 
 
 @router.post("/import")
@@ -174,7 +207,9 @@ async def forms_rollback(service_code: str, request: Request) -> dict[str, Any]:
 async def forms_route(service_code: str, body: RouteBody, request: Request) -> dict[str, Any]:
     who = await admin_principal(request, *forms_admin.WRITERS)
     async with tx(request) as db:
-        return await forms_admin.set_route(db, who, service_code, body.department, _packs(request))
+        out = await forms_admin.set_route(db, who, service_code, body.department, _packs(request))
+        await department_routes.clear_misses(db, [service_code])
+        return out
 
 
 @router.get("/{service_code}/schema")

@@ -116,3 +116,52 @@ async def test_a_test_patient_is_looked_up_from_the_table_and_its_row_is_marked(
     assert await asyncio.to_thread(admin_main, ["acceptance", "identities", "--database-url", url]) == 0
     assert f'"kabul-1": {{"tc": "{tc}"}}' in capsys.readouterr().out
     assert appointment is not None
+
+
+def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdin(
+    db_url, raw_dsn, capsys, monkeypatch
+):
+    """`onvizitctl acceptance-patient add|list|remove` (the shell, while the panel cannot be signed into):
+    the T.C. number comes on standard input, must pass the checksum, and is never printed."""
+    import io
+
+    from onvizit_api import cli
+
+    monkeypatch.setattr(cli, "_pack_name", lambda code: {"dahiliye": "Dahiliye"}.get(code))
+    tc = GEN.tc()
+    base = ["--database-url", db_url]
+
+    def run(*argv: str, stdin: str = "") -> int:
+        monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+        return admin_main(["acceptance", *argv, *base])
+
+    assert (
+        run("add", "--label", "kabul-cli", "--department", "dahiliye", "--time", "09:15", stdin=tc + "\n")
+        == 0
+    )
+    out = capsys.readouterr()
+    assert "added kabul-cli: *********" in out.out and "TEST-kabul-cli" in out.out
+    assert tc not in out.out + out.err
+    # A wrong check digit is refused, test pod or not: no bypass.
+    wrong = tc[:-1] + str((int(tc[-1]) + 1) % 10)
+    assert run("add", "--label", "kabul-yanlis", "--department", "dahiliye", stdin=wrong + "\n") == 2
+    assert "invalid_field (tc)" in capsys.readouterr().err
+    assert run("add", "--label", "kabul-2", "--department", "yok-boyle", stdin=GEN.tc() + "\n") == 2
+    assert "no question pack" in capsys.readouterr().err
+    assert run("add", "--label", "kabul-3", "--department", "dahiliye", stdin=tc + "\n") == 2  # same T.C.
+    assert "acceptance_patient_exists" in capsys.readouterr().err
+    assert run("list") == 0
+    listed = capsys.readouterr().out
+    assert "kabul-cli" in listed and "dahiliye" in listed and "09:15" in listed and tc not in listed
+    rows = asyncio.run(
+        _rows(raw_dsn, "SELECT label, tc, department_name, appointment_time FROM acceptance_patient")
+    )
+    assert [(r["label"], r["tc"], r["department_name"]) for r in rows] == [("kabul-cli", tc, "Dahiliye")]
+    assert run("remove", "--label", "kabul-cli") == 0 and run("remove", "--label", "kabul-cli") == 2
+    capsys.readouterr()
+    audit = asyncio.run(_rows(raw_dsn, "SELECT actor_realm, action, details::text AS d FROM audit_log"))
+    assert [(a["actor_realm"], a["action"]) for a in audit] == [
+        ("local-cli", "acceptance_patient.created"),
+        ("local-cli", "acceptance_patient.deleted"),
+    ]
+    assert all(tc not in a["d"] for a in audit)

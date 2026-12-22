@@ -33,6 +33,12 @@ const tr = {
   "warn.plain_http":
     "Bu panel şifrelenmemiş bağlantı (HTTP) üzerinden açık: şifreniz ve tek kullanımlık kodunuz ağ üzerinden açık olarak iletilir. Yalnızca güvenilen hastane ağında kullanın; kalıcı çözüm HTTPS'tir.",
   "warn.title": "Uyarı",
+  "warn.clock_skew.behind":
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika geride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+  "warn.clock_skew.ahead":
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika ileride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+  "signIn.clockProbe.sent": "Bu tarayıcının saati sunucuya bildirildi. Terminale dönün; sapma orada onayınızla uygulanır.",
+  "signIn.clockProbe.failed": "Saat bildirilemedi: bağlantının süresi dolmuş ya da kullanılmış. Komutu yeniden çalıştırın.",
 
   "nav.group.manage": "Yönetim",
   "nav.settings": "Ayarlar",
@@ -41,6 +47,7 @@ const tr = {
   "nav.records": "Kayıtlar",
   "nav.research": "Araştırma",
   "nav.icd": "ICD tabloları",
+  "nav.forms": "Bölüm formları",
   "nav.questions": "Sorular",
   "nav.connections": "Bağlantılar",
   "nav.access": "Erişim adresleri",
@@ -80,6 +87,8 @@ const tr = {
   "enrol.qrAlt": "Doğrulama uygulaması için kare kod",
   "enrol.manual": "Kare kodu okutamıyorsanız bu anahtarı uygulamaya elle yazın:",
   "enrol.secret": "Kurulum anahtarı",
+  "enrol.newCode": "Yeni kare kod oluştur",
+  "enrol.newCode.hint": "Yalnızca uygulamaya eklediğiniz kod çalışmıyorsa: önceki kare kod artık geçmez, yenisini okutun.",
   "enrol.step2": "2. Yeni şifrenizi belirleyin.",
   "enrol.newPassword": "Yeni şifre",
   "enrol.newPassword.hint": "En az 14 karakter. Kullanıcı adınızı içermemeli.",
@@ -607,6 +616,12 @@ const en: Record<MessageKey, string> = {
   "warn.plain_http":
     "This panel is open over an unencrypted connection (HTTP): your password and one-time code cross the network in the clear. Use it only on the trusted hospital network; the lasting fix is HTTPS.",
   "warn.title": "Warning",
+  "warn.clock_skew.behind":
+    "The server's clock is about {n} minutes behind this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+  "warn.clock_skew.ahead":
+    "The server's clock is about {n} minutes ahead of this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+  "signIn.clockProbe.sent": "This browser's time was sent to the server. Go back to the terminal; the offset is applied there only when you confirm it.",
+  "signIn.clockProbe.failed": "The time could not be sent: the link has expired or was used. Run the command again.",
 
   "nav.group.manage": "Administration",
   "nav.settings": "Settings",
@@ -615,6 +630,7 @@ const en: Record<MessageKey, string> = {
   "nav.records": "Records",
   "nav.research": "Research",
   "nav.icd": "ICD tables",
+  "nav.forms": "Department forms",
   "nav.questions": "Questions",
   "nav.connections": "Connections",
   "nav.access": "Access links",
@@ -654,6 +670,8 @@ const en: Record<MessageKey, string> = {
   "enrol.qrAlt": "QR code for the authenticator app",
   "enrol.manual": "If you cannot scan the code, type this key into the app:",
   "enrol.secret": "Setup key",
+  "enrol.newCode": "Make a new QR code",
+  "enrol.newCode.hint": "Only if the code you added to the app does not work: the previous QR code stops working, scan the new one.",
   "enrol.step2": "2. Choose your new password.",
   "enrol.newPassword": "New password",
   "enrol.newPassword.hint": "At least 14 characters. It must not contain your username.",
