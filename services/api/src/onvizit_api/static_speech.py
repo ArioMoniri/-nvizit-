@@ -80,7 +80,31 @@ def _texts(packs_dir: str, phrases_dir: str, language: str) -> frozenset[str]:
                 for doc in _yaml_docs(path):
                     if isinstance(doc, dict):
                         _translation(doc, out)
+            out.update(_translated_overlay_texts(packs, language))
     return frozenset(out)
+
+
+def _translated_overlay_texts(packs: Path, language: str) -> set[str]:
+    """The signed, active overlay lines of ``language`` (owner decision 144): the RB-22 prompts as the
+    session reads them and the RB-47 parent and child wordings, both forms of the Arabic child lines."""
+    if not (packs.parent / "overlays").is_dir():
+        return set()
+    from onvizit_protocols import PackRegistry
+
+    try:
+        registry = PackRegistry.load(packs)
+    except (OSError, ValueError):
+        logger.warning("static_speech_overlays_unreadable")
+        return set()
+    out = {
+        norm(registry.localized(code, language).clips["item:chief_complaint:text"].text)
+        for code in registry.open_prompts.translated
+        if language in registry.open_prompts.translated[code]
+    }
+    for words in (registry.answerer_wordings.translated.get(language) or {}).values():
+        texts = [words.parent, words.child, words.child_f, words.child_help, words.child_help_f]
+        out.update(norm(t) for t in texts if t)
+    return out
 
 
 def _overlay_texts(packs: Path, phrases_dir: Path) -> set[str]:

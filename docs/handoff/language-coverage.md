@@ -20,10 +20,10 @@ design, nothing shown in other languages; **gap** missing or wrong; **fixed** fi
 | Answer-card labels (option tiles) | ok | ok (pack option texts) | ok | ok | same files; #260 adds pictures, no new labels |
 | Red-flag questions and RED scripts | ok | ok, `RED_SCRIPT_OPENING` fixed per language | ok | ok | pack translations; staff copy stays Turkish (`staff_text_tr`) |
 | Booth phrases (greeting, acks, side replies, closing question, premise lines) | 56 | 56/56 signed | 56/56 | 56/56 | `content/phrases/ui_phrases_<lang>.yaml` |
-| Open prompts (RB-22, one per department) | signed overlay, 25 | signed text (the pack's generic opening) | signed text | signed text | `content/overlays/open_prompts_tr.yaml` is Turkish only; drafts for en/ar/ru in sign-off §1 |
+| Open prompts (RB-22, one per department) | signed overlay, 25 | 25, signed (decision 144, AI translation, native review pending) | 25, same | 25, same | `open_prompts_tr.yaml` `translations` |
 | Follow prompts after the story | ok | ok | ok | ok | `open_prompts_follow_tr.yaml` `translations` |
 | Severity read-back line (N12) | ok | ok | ok | ok | `severity_readback_tr.yaml` `translations`; **fixed**: no Turkish line if a language is missing (`severity_readback.line_for`) |
-| Child and parent wordings (RB-47) | signed overlay, 36 lines + 12 options | signed text (parent form of the pack) | signed text | signed text | `answerer_wording_tr.yaml` Turkish only; drafts in sign-off §2 |
+| Child and parent wordings (RB-47) | signed overlay, 36 lines + 12 options | 28 items signed (decision 144, review pending) | same, masculine and feminine by the child's recorded sex | same | `answerer_wording_tr.yaml` `translations` |
 | Body map words, size words, localisation (RB-58/59/60) | open PRs #254/#262: all four | same, signed with the Turkish | same; Arabic body-map lines use "you" singular while the packs use the formal plural (review note) | same | not on `main` |
 | Model side replies (pod) | ok | tr only, signed lines | tr only | tr only | `side_replies._model_line` |
 | Model follow-up questions (pod) | ok | **fixed**: was a Turkish model question to an en/ar/ru patient; now tr only | **fixed** | **fixed** | `followups.propose` |
@@ -36,7 +36,7 @@ design, nothing shown in other languages; **gap** missing or wrong; **fixed** fi
 | Story read-back (pod, flow 2) | template or model | **fixed**: always the signed template lines in en (the model lanes read Turkish) | **fixed** | **fixed** | `model_text.note_and_story(story_language=…)` |
 | Story read-back: word highlight | ok | ok (words split on spaces) | ok | ok | `research_timing.words`; checked per language |
 | Read-back of the cloud summary (flow 1) | ok | ok, deterministic | ok | ok | `summary.readback_text`; **gate**: a language missing a signed read-back line is refused at startup (`readback_gaps`, none today) |
-| Read-back: unit words with numbers | ok | ok | **gap**: one form only ("2 يوم") | **gap**: one form only ("2 дней") | pack units; needs plural forms, sign-off §4 |
+| Read-back and receipt: unit words with numbers | ok | **fixed** ("1 day") | **fixed**: CLDR forms ("2 يومان", "3 أيام") | **fixed** ("2 дня", "21 день") | `plurals.py`; `unit.forms` + `Intl.PluralRules` in the booth |
 | The receipt ("not aldım") and the done screen | ok | ok | ok | ok | dictionaries |
 | Patient error messages from the API | ok | 14 codes + generic | same | same | `languages.PATIENT_ERRORS` |
 | Consent texts | ok | ok, `terms_version` `<base>:en` | ok | ok | dictionaries; hash per language |
@@ -90,8 +90,9 @@ story and the note, and the API test checks it on every visit.
 
 ## 5. Still open (owner)
 
-1. Sign the drafts in `docs/review/signoff-r34-languages.md` (open prompts, child wordings, revision 31 lines,
-   unit plural forms); until then the signed pack text is used (no Turkish reaches the patient).
+1. A native review of the en/ar/ru lines signed on the AI drafts (decision 144; `review:
+   ai_draft_native_review_pending`); the revision-31 lines take the same mark when #307 lands; the Arabic
+   body-map lines of #254/#262 in the formal plural (sign-off §6).
 2. Say which voices the hospital's TTS has for en, ar and ru (`tts.voices`); with none, en/ar/ru lines are
    spoken with `tts.voice` and the probe notes it.
 3. A clip build for en/ar/ru if Viva's own voice is wanted in those languages (today 0 clips).

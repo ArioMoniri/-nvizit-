@@ -149,6 +149,12 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+class TranslationSignOff(_Strict):
+    role: Annotated[str, Field(min_length=1)]
+    at: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    decision: Annotated[int, Field(ge=1)]
+
+
 class WordingTranslation(_Strict):
     """An entry's words in another booth language (``parent``, ``child``, ``child_help``, ``child_options``).
     Arabic addresses a child in a gendered form: ``child_f``, ``child_help_f`` and ``child_options_f`` are
@@ -164,6 +170,10 @@ class WordingTranslation(_Strict):
     child_help_f: TextTr | None = None
     child_options_f: dict[Ident, TextTr] | None = None
     approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    #: Who signed this language, by role only, when, and the owner decision; without it nothing is used.
+    signoff: TranslationSignOff | None = None
+    #: ``ai_draft_native_review_pending`` while a native review of the signed AI draft is still owed.
+    review: Literal["ai_draft_native_review_pending"] | None = None
 
 
 class ItemWording(_Strict):
@@ -260,7 +270,7 @@ def wording_sha256(entry: ItemWording) -> str:
 def translation_sha256(entry: WordingTranslation) -> str:
     """Hash of the words of one translation of an entry (every field but its own hash; NFC), the value
     its ``approved_sha256`` records at the sign-off of that language."""
-    words = entry.model_dump(exclude={"approved_sha256"})
+    words = entry.model_dump(exclude={"approved_sha256", "signoff", "review"})
     words = {k: dict(sorted(v.items())) if isinstance(v, dict) else v for k, v in words.items()}
     canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
@@ -321,7 +331,7 @@ def active_wordings(overlay: AnswererOverlay | None, packs: Iterable[CompiledPac
             if entry.child_options_tr:
                 child_options[item_id] = dict(entry.child_options_tr)
         for lang, words in entry.translations.items():
-            if words.approved_sha256 == translation_sha256(words):
+            if words.signoff is not None and words.approved_sha256 == translation_sha256(words):
                 translated.setdefault(lang, {})[item_id] = words  # signed for this language
     return AnswererWordings(parent, child, child_help, child_options, source, translated)
 

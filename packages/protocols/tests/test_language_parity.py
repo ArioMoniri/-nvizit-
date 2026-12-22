@@ -7,13 +7,14 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from previsit_synthetic import answers_of, packs
+from previsit_synthetic import REPO_PACKS, answers_of, packs
 
 from onvizit_protocols.i18n import LANGUAGES
 from onvizit_protocols.previsit import OWN_LANGUAGE_TR, own_language_row, sheets
 from onvizit_protocols.summary import readback_gaps
 
 DEPARTMENTS = ("dahiliye", "kardiyoloji", "kadin_dogum", "pediatri")
+OVERLAYS = REPO_PACKS.parent / "overlays"
 
 
 def _facts(sheet: dict[str, Any]) -> list[tuple[str, str]]:
@@ -153,3 +154,70 @@ def test_the_read_back_says_the_number_with_the_agreeing_word() -> None:
         "قبل 5 أيام",
         "1 week ago",
     )
+
+
+# ---------------------------------------------------------------- owner decision 144: signed translations
+
+
+def test_the_open_prompts_reach_en_ar_ru_sessions_signed_and_marked_for_review() -> None:
+    import yaml
+
+    from onvizit_protocols.open_prompts import REVIEW_PENDING, load_open_prompts
+
+    doc = load_open_prompts(OVERLAYS / "open_prompts_tr.yaml")
+    assert doc is not None and doc.translations is not None
+    assert doc.translations.review == REVIEW_PENDING and doc.translations.signoff.decision == 144
+    raw = yaml.safe_load((OVERLAYS / "open_prompts_tr.yaml").read_text(encoding="utf-8"))
+    for lang in ("en", "ar", "ru"):
+        opening = packs().localized("dahiliye", lang).clips["item:chief_complaint:text"].text
+        assert opening == raw["translations"]["departments"]["dahiliye"][lang]["prompt"]
+        # The signed pack text it replaces is still the one the translation was made over.
+        signed = packs().signed_localized("dahiliye", lang).clips["item:chief_complaint:text"].text
+        assert signed != opening
+
+
+def test_an_edited_translation_is_not_used() -> None:
+    from onvizit_protocols.open_prompts import active_open_prompts, load_open_prompts
+
+    doc = load_open_prompts(OVERLAYS / "open_prompts_tr.yaml")
+    assert doc is not None and doc.translations is not None
+    first = next(iter(doc.translations.departments))
+    edited = doc.translations.departments[first]["en"].model_copy(update={"prompt": "Tell me."})
+    deps = {**doc.translations.departments, first: {**doc.translations.departments[first], "en": edited}}
+    tampered = doc.model_copy(
+        update={"translations": doc.translations.model_copy(update={"departments": deps})}
+    )
+    assert active_open_prompts(tampered, [packs().pack(first)]).translated == {}
+    assert active_open_prompts(doc, [packs().pack(first)]).translated
+
+
+def test_the_child_wording_in_arabic_follows_the_childs_recorded_sex() -> None:
+    from onvizit_protocols.answerer import select_wording
+
+    pack = packs().pack("pediatri")
+    loc = packs().localized("pediatri", "ar")
+    wordings = packs().answerer_wordings
+    key = "item:age_years:text"
+    source = pack.items["age_years"].text_tr
+    boy = select_wording(loc, "age_years", key, "child", wordings, source_tr=source)
+    girl = select_wording(loc, "age_years", key, "child", wordings, girl=True, source_tr=source)
+    assert (boy.text, girl.text, boy.source, girl.source) == ("كم عمرك؟", "كم عمركِ؟", "child", "child")
+    # English and Russian have one form; a parent reads the parent wording or the relative's line.
+    en = select_wording(
+        packs().localized("pediatri", "en"), "age_years", key, "child", wordings, girl=True, source_tr=source
+    )
+    assert en.text == "How old are you?"
+    # Without the item's signed Turkish text the translation is not taken (the entry may reword another).
+    assert select_wording(loc, "age_years", key, "child", wordings).source == "signed"
+
+
+def test_every_translation_is_signed_under_decision_144_and_marked_for_review() -> None:
+    from onvizit_protocols.answerer import load_overlay, translation_sha256
+
+    overlay = load_overlay(OVERLAYS / "answerer_wording_tr.yaml")
+    assert overlay is not None
+    found = [(i, lang, t) for i, e in overlay.items.items() for lang, t in e.translations.items()]
+    assert len(found) == 3 * len([e for e in overlay.items.values() if e.translations])
+    for item_id, lang, t in found:
+        assert t.signoff is not None and t.signoff.decision == 144, (item_id, lang)
+        assert t.review == "ai_draft_native_review_pending" and t.approved_sha256 == translation_sha256(t)

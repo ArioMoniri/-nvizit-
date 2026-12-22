@@ -1,27 +1,30 @@
-# Sign-off draft r34: the booth in every language (en, ar, ru)
+# Sign-off r34: the booth in every language (en, ar, ru)
 
-**Status: DRAFT, nothing here is signed or shipped.** Every line below translates a Turkish line that is
-already signed (or signed in an open PR). New translations of signed patient lines need the owner's
-sign-off (clinician role, one per language; never on someone's behalf). Until a list is signed the booth
-does what it does today and no Turkish reaches the patient:
+**Status: SIGNED by the clinical owner in the clinician role on 2026-12-22, owner decision 144**, every list as
+written, on the AI drafts: each line is an **AI translation, to be reviewed by a native speaker**. The owner
+chose speed over a prior native review; the native review is still owed and may revise any line in a signed
+revision. Every signed translation carries `review: ai_draft_native_review_pending` until it is reviewed.
 
-- §1, §2: an en/ar/ru session uses the signed pack text in its language (the pack's generic opening; the
-  parent's wording of the child questions);
-- §3: the lines arrive with revision 31 (#307), whose en/ar/ru files say "AI drafts, native review pending";
-- §4: the unit word keeps its one signed form.
+Where they live (each with its own `approved_sha256`; the Turkish words and their hashes are unchanged):
 
-How to sign: per list, "approved as written" or the corrected words; the agent then writes them into the
-overlay's `translations` (or the pack translation), re-records `approved_sha256` and re-pins `source_sha256`
-(the pin tests in `packages/protocols` fail on any mismatch).
+- §1: `content/overlays/open_prompts_tr.yaml`, block `translations` (signoff, `approved_sha256`, `review`); each
+  prompt names the hash of the signed opening it replaces in its language (`source_sha256`), so a changed pack
+  text drops it;
+- §2: `content/overlays/answerer_wording_tr.yaml`, `translations` of each item (per language: words,
+  `approved_sha256`, signoff, `review`); Arabic speaks to a child recorded as a girl (the appointment's sex) in
+  the feminine forms of §2b, to any other child in the masculine (the Arabic convention);
+- §3: revision 31 (#307) carries these en/ar/ru words in its pack translations; **depends on #307**: once it
+  lands, its translation files take the same `review` mark under this decision;
+- §4: done in code (plural forms of the signed unit words), no new wording.
 
-Counts of clinical lines awaiting sign-off, per language:
+Counts of clinical lines signed, per language:
 
 | List | en | ar | ru |
 | --- | --- | --- | --- |
 | §1 open prompts (RB-22), one per department | 25 | 25 | 25 |
 | §2 child and parent wordings (RB-47): 36 lines + 12 option words | 48 | 48 | 48 |
 | §3 revision 31 lines (#307) | 34 | 34 | 34 |
-| §4 unit words with a number (plural forms) | 0 (English has two forms already) | decision | decision |
+| §4 unit words with a number (plural forms of the signed words) | in code | in code | in code |
 | **Total lines** | **107** | **107** | **107** |
 
 Staff-facing, Turkish, new (for the owner's words): the mark after a patient's own words in a session not in
@@ -64,11 +67,10 @@ Signed Turkish: owner decision 99. Each replaces the pack's opening for that dep
 ## §2 Child and parent wordings (RB-47): `content/overlays/answerer_wording_tr.yaml`
 
 Signed Turkish: clinician, 2026-12-19 (decision 86 item 9). `child_*` speak to a child of 7 to 10 in the
-familiar form ("you", "ты"); `parent_*` speak to the parent formally. **Arabic needs a decision first**: the
-familiar "you" is gendered in Arabic; the drafts use the masculine form (`pregnancy` the feminine). Options:
-(a) a masculine and a feminine line each, chosen by the appointment's sex; (b) the parent's wording for every
-Arabic child session (today's behaviour). The Russian past tense in `child_seizure` is gendered as well
-("терял/теряла"): the draft avoids it.
+familiar form ("you", "ты"); `parent_*` speak to the parent formally. The familiar "you" is gendered in Arabic:
+the table holds the masculine form (`pregnancy` is feminine already), §2b the feminine one, chosen by the
+child's recorded sex (masculine when it is not known). The Russian past tense in `child_seizure` is gendered as
+well ("терял/теряла"): the line avoids it.
 
 | Item | Field | English | العربية | Русский |
 | --- | --- | --- | --- | --- |
@@ -113,11 +115,43 @@ Arabic child session (today's behaviour). The Russian past tense in `child_seizu
 | child_vaccines | child | Have you had all your vaccines? | هل أخذت جميع لقاحاتك؟ | У тебя есть все прививки? |
 | child_vaccines | options | tam: Yes, all of them; eksik: I'm missing some; bilmiyorum: I don't know | tam: نعم، كلها؛ eksik: ينقصني بعضها؛ bilmiyorum: لا أعرف | tam: Да, все; eksik: Некоторых нет; bilmiyorum: Не знаю |
 
+### §2b Arabic, to a girl (feminine forms)
+
+| Item | Field | العربية |
+| --- | --- | --- |
+| chief_complaint | child | ما الذي جاء بكِ إلى هنا اليوم؟ يمكنكِ أن تخبريني بكلماتكِ. |
+| chief_complaint | child_help | ابدئي بما يزعجكِ أكثر، ولا داعي للعجلة. |
+| severity | child | إلى أي حد يزعجكِ هذا الآن؟ 0 يعني لا يزعجكِ أبدًا، و10 يعني أسوأ ما يمكن. |
+| age_years | child | كم عمركِ؟ |
+| child_fever | child | هل عندكِ حرارة، أو ارتفعت حرارتكِ في الأيام الأخيرة؟ |
+| allergies | child | هل عندكِ حساسية من أي دواء أو طعام أو أي شيء آخر؟ |
+| allergy_list | child | مما عندكِ حساسية؟ يمكنكِ أن تقولي أو تكتبي ما يخطر ببالكِ. |
+| current_medicines | child | هل تأخذين دواءً كل يوم أو بانتظام؟ |
+| medicine_list | child | ما الأدوية التي تأخذينها؟ يكفي أن تذكري ما تتذكرينه. |
+| medicine_list | child_help | إن كانت العلبة معكِ، يمكنكِ أن تقرئي اسم الدواء عليها. |
+| severe_bleeding | child | هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكِ؟ |
+| child_lethargy | child | هل أنتِ أكثر نعاسًا وارتخاءً من المعتاد بكثير، أو يصعب جدًا إيقاظكِ؟ |
+| child_breathing_difficulty | child | هل تجدين صعوبة في التنفس، أو ينسحب الجلد بين أضلاعكِ إلى الداخل عندما تتنفسين؟ |
+| child_dehydration | child | هل تتبولين أقل بكثير من المعتاد، أو فمكِ جاف جدًا ولا تنزل دموعكِ عندما تبكين؟ |
+| child_seizure | child | خلال هذا المرض، هل أصابتكِ نوبة فقدتِ فيها وعيكِ وتشنجتِ أو ارتجفتِ؟ |
+| child_stiff_neck | child | مع الحرارة، هل تيبّس مؤخر عنقكِ، أي تجدين صعوبة في إمالة رأسكِ إلى الأمام؟ |
+| child_non_fading_rash | child | مع الحرارة، هل يوجد على جسمكِ طفح مائل إلى البنفسجي لا يختفي عندما تضغطين عليه؟ |
+| ear_pain | child | هل تؤلمكِ أذنكِ؟ |
+| ear_discharge | child | هل يخرج شيء من أذنكِ؟ |
+| ear_side | child | أي أذن تؤلمكِ؟ |
+| cough | child | هل تسعلين؟ |
+| rash | child | هل ظهرت على جسمكِ بقع أو فقاعات جديدة؟ |
+| vomiting_diarrhoea | child | أيٌّ من هذه عندكِ؟ يمكنكِ اختيار أكثر من واحد. |
+| child_fever_max | child | إن قيست حرارتكِ، فكم كانت أعلى درجة؟ |
+| antipyretic_given | child | خلال هذا المرض، هل أُعطيتِ دواءً أو شرابًا لخفض الحرارة؟ |
+| antipyretic_hours_ago | child | قبل كم ساعة أُعطيتِ خافض الحرارة آخر مرة؟ |
+| child_vaccines | child | هل أخذتِ جميع لقاحاتكِ؟ |
+
 ## §3 Revision 31 lines (#307): `content/packs/i18n/<lang>/*.yaml`
 
 Signed Turkish: owner decision 134 (2026-12-22). The PR carries these en/ar/ru words as AI drafts, "native
-review pending", inside translation files that keep their earlier `signoff`: they need this sign-off before
-the PR ships them. Exact text as in the PR (head of `claude/release-gaps`).
+review pending", inside translation files that keep their earlier `signoff`; decision 144 signs them as
+written. Exact text as in the PR (head of `claude/release-gaps`). Depends on #307 landing.
 
 #### English (en), 34 lines
 
@@ -236,13 +270,15 @@ the PR ships them. Exact text as in the PR (head of `claude/release-gaps`).
 | `pediatri` | `items.child_pain_migration.text` | Боль у ребёнка началась около пупка, а потом перешла в правую нижнюю часть живота? |
 | `uroloji` | `items.fever_present.proxy` | Есть ли у пациента температура, или была ли она в последние дни? |
 
-## §4 Unit words with a number (ar, ru): a decision, then lines
+## §4 Unit words with a number (ar, ru, en): done in code
 
-A signed unit has one form per language (`unit` in the pack translation), so the read-back says
-"Дней с начала: 2 дней" (Russian wants "2 дня") and "الأيام منذ البداية: 2 يوم" (Arabic wants "يومان" /
-"2 أيام"). English and Turkish need no change. To fix it, the owner chooses: (a) plural forms per unit
-(Russian one/few/many, Arabic one/two/few/many), signed per unit, picked by the number (a code change after the
-words are signed); or (b) keep the one form. No new words are listed until (a) is chosen.
+A signed unit has one form per language; read with a number it now takes the form that agrees with it, by the
+CLDR plural rules (`onvizit_protocols/plurals.py`; the booth's receipt picks the same form with
+`Intl.PluralRules` from the question's `unit.forms`): Russian one/few/many ("1 день", "2 дня", "5 дней",
+"21 день"; a fraction "2,5 дня"), Arabic singular/dual/plural/many ("1 يوم", "2 يومان", "3 أيام", "11 يومًا",
+"100 يوم"; after "قبل" the dual "يومين"), English one/other ("1 day"). The forms are the grammatical forms of
+the signed words, listed in that module for the native review; Turkish and the invariant units ("кг", "см",
+"ملليغرام لكل ديسيلتر") stay as signed.
 
 ## §5 Booth UI groups still marked DRAFT (not clinical, shipped as drafts today)
 
@@ -250,3 +286,40 @@ words are signed); or (b) keep the one form. No new words are listed until (a) i
 (RB-47, "needs native and clinician review"), `stage` (the stage view) and RB-67 `heardCheck`; #260 adds
 `textSize.both` (the row label, −, + and three stop names: 6 strings per language). These keep their drafts
 until a native reviewer signs them; the Turkish sources are signed.
+
+## §6 Arabic body-map lines in the singular "you" (#254 / #262): for the owner
+
+The localisation and body-map lines of #254/#262 are signed (decisions 123, 124) but say "you" in the
+singular, where the packs use the formal plural. The body-map port branch (`claude/bodymap-port`) is not on
+the remote, so nothing is changed here; the formal-plural wording to sign in a revision of those files:
+
+| Key | Signed (singular) | Formal plural |
+| --- | --- | --- |
+| `localisation_tr.ui.map_invite` | يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان. | يمكنكم أيضًا أن تشيروا إلى المكان على الصورة. يمكنكم لمس أكثر من مكان. |
+| `localisation_tr.ui.told_check` | حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة. | حسب ما ذكرتموه، المكان هو: {place}. هل هذا صحيح؟ يمكنكم تصحيحه على الصورة. |
+| `localisation_tr.ui.your_right` | يمينك | يمينكم |
+| `localisation_tr.ui.your_left` | يسارك | يساركم |
+| `localisation_tr.areas[0].question_child` | أين يقع الألم في رأس طفلك؟ هل هو في جهة واحدة أم في الجهتين؟ | أين يقع الألم في رأس طفلكم؟ هل هو في جهة واحدة أم في الجهتين؟ |
+| `localisation_tr.areas[0].question_relative` | أين يقع الألم في رأس قريبك؟ هل هو في جهة واحدة أم في الجهتين؟ | أين يقع الألم في رأس قريبكم؟ هل هو في جهة واحدة أم في الجهتين؟ |
+| `localisation_tr.areas[1].question_child` | أين يقع الألم في وجه طفلك؟ | أين يقع الألم في وجه طفلكم؟ |
+| `localisation_tr.areas[1].question_relative` | أين يقع الألم في وجه قريبك؟ | أين يقع الألم في وجه قريبكم؟ |
+| `localisation_tr.areas[8].question` | أين يقع الألم في البطن؟ يمكنك اختيار أكثر من مكان. | أين يقع الألم في البطن؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[8].question_child` | أين يقع الألم في بطن طفلك؟ يمكنك اختيار أكثر من مكان. | أين يقع الألم في بطن طفلكم؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[8].question_relative` | أين يقع الألم في بطن قريبك؟ يمكنك اختيار أكثر من مكان. | أين يقع الألم في بطن قريبكم؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[10].question_child` | أين يقع الألم في ذراع طفلك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد. | أين يقع الألم في ذراع طفلكم؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد. |
+| `localisation_tr.areas[10].question_relative` | أين يقع الألم في ذراع قريبك؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد. | أين يقع الألم في ذراع قريبكم؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد. |
+| `localisation_tr.areas[11].question_child` | أين يقع الألم في يد طفلك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع. | أين يقع الألم في يد طفلكم؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع. |
+| `localisation_tr.areas[11].question_relative` | أين يقع الألم في يد قريبك؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع. | أين يقع الألم في يد قريبكم؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع. |
+| `localisation_tr.areas[12].question` | أين يقع الألم في الساق؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. | أين يقع الألم في الساق؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. |
+| `localisation_tr.areas[12].question_child` | أين يقع الألم في ساق طفلك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. | أين يقع الألم في ساق طفلكم؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. |
+| `localisation_tr.areas[12].question_relative` | أين يقع الألم في ساق قريبك؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. | أين يقع الألم في ساق قريبكم؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم. |
+| `localisation_tr.areas[13].question_child` | أين يقع الألم في قدم طفلك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع. | أين يقع الألم في قدم طفلكم؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع. |
+| `localisation_tr.areas[13].question_relative` | أين يقع الألم في قدم قريبك؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع. | أين يقع الألم في قدم قريبكم؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع. |
+| `localisation_tr.areas[14].question` | أين توجد مشكلة الجلد في الجسم؟ يمكنك اختيار أكثر من مكان. | أين توجد مشكلة الجلد في الجسم؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[14].question_child` | أين توجد مشكلة الجلد في جسم طفلك؟ يمكنك اختيار أكثر من مكان. | أين توجد مشكلة الجلد في جسم طفلكم؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[14].question_relative` | أين توجد مشكلة الجلد في جسم قريبك؟ يمكنك اختيار أكثر من مكان. | أين توجد مشكلة الجلد في جسم قريبكم؟ يمكنكم اختيار أكثر من مكان. |
+| `localisation_tr.areas[15].question` | أين يقع الألم في الجسم؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني. | أين يقع الألم في الجسم؟ يمكنكم أن تشيروا إليه في الصورة أو أن تخبروني. |
+| `localisation_tr.areas[15].question_child` | أين يقع الألم في جسم طفلك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني. | أين يقع الألم في جسم طفلكم؟ يمكنكم أن تشيروا إليه في الصورة أو أن تخبروني. |
+| `localisation_tr.areas[15].question_relative` | أين يقع الألم في جسم قريبك؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني. | أين يقع الألم في جسم قريبكم؟ يمكنكم أن تشيروا إليه في الصورة أو أن تخبروني. |
+| `body_map_modes_tr.kramer.question` | إلى أي حد ينزل اللون الأصفر في جسم الطفل؟ المس أدنى مكان تراه فيه. | إلى أي حد ينزل اللون الأصفر في جسم الطفل؟ المسوا أدنى مكان ترونه فيه. |
+| `body_map_modes_tr.burns.question` | أين الحرق في جسمك؟ المس كل مكان محروق. | أين الحرق في جسمكم؟ المسوا كل مكان محروق. |
