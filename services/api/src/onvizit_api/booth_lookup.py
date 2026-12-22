@@ -235,7 +235,9 @@ class LookupService:
                 body = await self._issue(db, kiosk, number, today, result, existing, now, limits)
                 if outcome == "found" and self.packs is not None:
                     # The departments only (code and name), never who asked or for which appointment.
-                    departments = [(a.department_code, a.department_name) for a in result.appointments]
+                    departments = [
+                        (a.department_code, a.department_name, a.department_id) for a in result.appointments
+                    ]
                     await department_discovery.record(db, departments, self.packs())
                 details["appointments"] = len(body["appointments"])
                 details["existing"] = sum(1 for a in body["appointments"] if a["existing"] is not None)

@@ -74,7 +74,9 @@ def unsigned_wording(registry: RegistryFacade, packs_dir: Path) -> dict[str, str
     from onvizit_protocols.signoff import read_signoff_record, wording_status
 
     codes = [d if isinstance(d, str) else d.code for d in registry.departments() or []]
-    hashes = {code: registry.pack_hash(code) for code in codes}
+    # The signed packs as loaded: a structure revision signed in the admin panel is recorded there, not here.
+    signed_hash = getattr(registry, "signed_pack_hash", registry.pack_hash)
+    hashes = {code: signed_hash(code) for code in codes}
     status = wording_status(hashes, read_signoff_record(packs_dir / "SIGNOFF.md"))
     return {code: s for code, s in status.items() if s != "signed"}
 

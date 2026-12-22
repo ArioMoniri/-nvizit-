@@ -330,6 +330,13 @@ describe("SignIn", () => {
     expect(code.getAttribute("inputmode")).toBe("numeric");
     type("6 haneli kod", "12a3 456");
     expect(code.value).toBe("123456");
+    // A pasted code keeps its six digits whatever the separators, and never more than six.
+    type("6 haneli kod", "654-321");
+    expect(code.value).toBe("654321");
+    type("6 haneli kod", "123 456 789");
+    expect(code.value).toBe("123456");
+    // One labelled input under six drawn boxes: the boxes are hidden from assistive technology.
+    expect(code.closest(".ops-otp")!.querySelectorAll('[aria-hidden="true"] .ops-otp__cell')).toHaveLength(6);
     fireEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/hesaplar/"));
     expect(calls.find((c) => c.key === "POST /auth/login")!.body).toEqual({ username: "Yonetici-A", password: PASSWORD, code: "123456" });
@@ -370,7 +377,14 @@ describe("SignIn", () => {
     await waitFor(() => expect(screen.getByLabelText("Kullanıcı adı")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Devam" }));
     expect(screen.getByRole("alert").textContent).toBe("Kullanıcı adınızı yazın.");
+    // The message is inline: the field it is about is marked and points at it; typing clears both.
+    const user = screen.getByLabelText("Kullanıcı adı");
+    expect(user.getAttribute("aria-invalid")).toBe("true");
+    expect(user.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+    expect(screen.getByLabelText("Şifre").getAttribute("aria-invalid")).toBeNull();
     type("Kullanıcı adı", "yonetici-a");
+    expect(user.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     type("Şifre", PASSWORD);
     fireEvent.click(screen.getByRole("button", { name: "Devam" }));
     type("6 haneli kod", "123");
@@ -392,7 +406,7 @@ describe("SignIn", () => {
     type("Kullanıcı adı", "yonetici-b");
     type("Şifre", "tek-kullanimlik-deneme-degeri");
     fireEvent.click(screen.getByRole("button", { name: "Devam" }));
-    fireEvent.click(screen.getByRole("button", { name: /İlk girişim/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Tek kullanımlık şifrenizle başlayın" }));
     await waitFor(() => expect(screen.getByRole("img", { name: "Doğrulama uygulaması için kare kod" })).toBeTruthy());
     expect(calls.find((c) => c.key === "POST /auth/login")!.body).toEqual({ username: "yonetici-b", password: "tek-kullanimlik-deneme-degeri" });
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
@@ -435,11 +449,11 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 
@@ -513,8 +527,8 @@ describe("PanelShell", () => {
     clock += 30_000;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
-    // No poll kept the session alive meanwhile (the missing-videos reminder is read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /catalogue/media/missing"]);
+    // No poll kept the session alive meanwhile (the missing-videos and question-alert reminders are read once, at load).
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 

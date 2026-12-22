@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { useI18n } from "@/i18n/context";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type LocaliseAnswer } from "@/lib/api";
 import { uploadIntake } from "@/lib/intake";
 import type { ConfirmedEntry, Department, Interpretation, Mode, Question, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
@@ -215,6 +215,13 @@ export function useConversation(
   const answerSite = async (ask: string, keys: string[]) => {
     dispatch({ type: "wait" });
     const ok = await act((a) => a.site(sessionId, ask, keys));
+    if (!ok) dispatch({ type: "settled" });
+  };
+
+  /** RB-58/59/60: the place question answered (a tap, words, "not sure" or a yes/no); the server goes on. */
+  const answerPlace = async (body: LocaliseAnswer) => {
+    dispatch({ type: "wait" });
+    const ok = await act((a) => a.localise(sessionId, body));
     if (!ok) dispatch({ type: "settled" });
   };
 
@@ -518,6 +525,17 @@ export function useConversation(
       case "site":
         // Words instead of a tap: the options stay (a tap answers; the next question's reply is read too).
         return;
+      case "place": {
+        // RB-58/59/60: the spoken or typed place ("sağ şakağımda", "iki tarafı da") is read by the server; a yes/no
+        // answers a question the place opened, or confirms a told place.
+        const pl = a.place;
+        if (pl.kind === "question") {
+          if (yn) void answerPlace({ area: null, question_id: pl.question_id, value: yn });
+          return;
+        }
+        void answerPlace({ area: pl.area, question_id: null, text: m.text });
+        return;
+      }
       case "entries":
       case "listReply":
         // New words while the list is being checked: read as the answer again.
@@ -564,7 +582,7 @@ export function useConversation(
   // "Soruyu geç": only for the question being asked, never while correcting.
   const skippable = chat.ask?.kind === "question" && chat.ask.q.allow_skip && !chat.fixing ? chat.ask.q : null;
 
-  return { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable };
+  return { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, answerPlace, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable };
 }
 
 export type Conversation = ReturnType<typeof useConversation>;

@@ -21,7 +21,14 @@ from onvizit_protocols.registry import FALLBACK_DEPARTMENT
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 
-from onvizit_api import department_discovery, department_routes, forms_admin, media, settings_store
+from onvizit_api import (
+    department_discovery,
+    department_routes,
+    department_services,
+    forms_admin,
+    media,
+    settings_store,
+)
 from onvizit_api.catalogue import VIDEO, VOICE
 from onvizit_api.deps import admin_principal, services, tx
 from onvizit_api.engine_adapter import departments_list
@@ -131,6 +138,7 @@ async def forms_read(request: Request, response: Response) -> dict[str, Any]:
         out["aliases"] = await department_routes.list_aliases(db)
         out["unmapped"] = await department_routes.unmapped(db)
         out["discovered"] = await department_discovery.listing(db, _packs(request))
+        out["service_import"] = await department_services.last_import(db)
     response.headers["Cache-Control"] = "no-store"
     return out
 
