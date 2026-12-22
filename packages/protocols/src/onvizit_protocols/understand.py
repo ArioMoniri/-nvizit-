@@ -129,6 +129,7 @@ from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, s
 
 __all__ = [
     "fall_only_denied",
+    "injury_denied",
     "partial_options",
     "ANSWER_WITH_INTENT",
     "INTENTS",
@@ -7707,6 +7708,15 @@ def fall_only_denied(item_id: str, text: str) -> bool:
     keeps that told injury and asks again)."""
     words = [t for t in tokens(text) if t != "?"]
     return _fall_only_denied(ItemTerms(item_id=item_id, kind="yes_no"), words)
+
+
+def injury_denied(text: str) -> bool:
+    """Sim review r29 S1: ``text`` denies the injury itself with a signed recent-injury verb (revision 24 W4,
+    ``item_vocab.R25_INJURY_VERBS``) in the signed negative ("burkmadım", "incinmedi", "çarpmadım",
+    "sakatlanmadım", "incitmedim"), never a fall ("düşmedim" denies the fall only,
+    :func:`fall_only_denied`)."""
+    words = [t for t in tokens(text) if t != "?"]
+    return any(w.startswith(item_vocab.R25_INJURY_VERBS) and _TR_NEG_VERB(w) for w in words)
 
 
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:
