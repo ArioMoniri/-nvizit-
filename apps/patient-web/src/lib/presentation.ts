@@ -44,6 +44,11 @@ const Booth = z.object({
 });
 const Readback = z.object({ lean_confirm: z.boolean().catch(false).default(false) });
 const Options = z.object({ icons: z.boolean().catch(true).default(true) });
+/**
+ * The hearing hint and lines of the stage view (`hearing.prompts`): drafts pending the owner's sign-off
+ * (the voice meter itself has no words and is always shown). A booth that cannot read the field keeps it off.
+ */
+const Hearing = z.object({ prompts: z.boolean().catch(false).default(false) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
@@ -61,6 +66,7 @@ export const Presentation = z.object({
   booth: Booth.catch(Booth.parse({})).default(Booth.parse({})),
   readback: Readback.catch(Readback.parse({})).default(Readback.parse({})),
   options: Options.catch(Options.parse({})).default(Options.parse({})),
+  hearing: Hearing.catch(Hearing.parse({})).default(Hearing.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

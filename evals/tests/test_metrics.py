@@ -91,3 +91,23 @@ def test_score_normalise_counts_words_cases_and_kept_text():
     assert r["exact"] == 0.4 and r["kept"] == 0.5 and r["wrong"] == ["b", "c", "e"]
     empty = {"n": 0, "words": 0, "word_accuracy": 0.0, "exact": 0.0, "kept": 1.0, "wrong": []}
     assert score_normalise([]) == empty
+
+
+# --- the speech round trip: numbers are not errors of hearing ----------------------------------------
+
+
+def test_transcript_wer_reads_numbers_both_ways():
+    from onvizit_evals.metrics import transcript_wer
+
+    misses = [
+        ("Ağrınızı sıfır ile on arasında puanlar mısınız?", "Ağrınızı 0 ile 10 arasında puanlar mısınız?"),
+        ("Ağrım yedi.", "ağrım 7"),
+        ("Ateşim otuz dokuz derece.", "Ateşim 39 derece."),
+    ]
+    for said, heard in misses:
+        assert transcript_wer(said, heard) == 0.0
+        assert transcript_wer(said, heard, numbers=False) > 0.0
+    # A real error still counts: a word heard wrong, and a number heard wrong.
+    assert transcript_wer("Ateşim otuz dokuz derece.", "Ateşim 38 derece.") == 0.3333
+    assert transcript_wer("başım ağrıyor", "başım ağır") == 0.5
+    assert transcript_wer("", "") == 0.0

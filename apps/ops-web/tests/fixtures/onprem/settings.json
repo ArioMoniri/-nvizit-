@@ -355,6 +355,94 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "−70 to −20 dBFS; speech under it is too quiet (too far)",
+      "default": -34,
+      "editable": true,
+      "key": "hearing.quiet_dbfs",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "−20 to 0 dBFS; speech over it is too loud (too close)",
+      "default": -8,
+      "editable": true,
+      "key": "hearing.loud_dbfs",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–40 dB; speech less far over the room is heard poorly",
+      "default": 12,
+      "editable": true,
+      "key": "hearing.min_snr_db",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–20 %; more clipped samples is too close",
+      "default": 1,
+      "editable": true,
+      "key": "hearing.max_clipping_pct",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–1; a voice that is speech for less of its span keeps dropping out",
+      "default": 0.35,
+      "editable": true,
+      "key": "hearing.min_speech_ratio",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–1; a transcript the endpoint is less sure of is checked",
+      "default": 0.55,
+      "editable": true,
+      "key": "hearing.min_confidence",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "0–10000; 0 = no interim transcripts",
+      "default": 0,
+      "editable": true,
+      "key": "hearing.interim_ms",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "true or false; the hearing hint and lines, drafts pending sign-off",
+      "default": false,
+      "editable": true,
+      "key": "hearing.prompts",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `contract`, `multipart`, `raw`",
       "default": "contract",
       "editable": true,
@@ -1821,6 +1909,44 @@
         5
       ]
     },
+    "hearing.interim_ms": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "hearing.loud_dbfs": {
+      "maximum": 0,
+      "minimum": -20,
+      "type": "number"
+    },
+    "hearing.max_clipping_pct": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_confidence": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_snr_db": {
+      "maximum": 40,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.min_speech_ratio": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "hearing.prompts": {
+      "type": "boolean"
+    },
+    "hearing.quiet_dbfs": {
+      "maximum": -20,
+      "minimum": -70,
+      "type": "number"
+    },
     "host.intro_lines": {
       "items": {
         "maxLength": 400,
@@ -2397,6 +2523,14 @@
     "followup.enabled": false,
     "followup.max_per_session": 3,
     "guard.judge_votes": 3,
+    "hearing.interim_ms": 0,
+    "hearing.loud_dbfs": -8,
+    "hearing.max_clipping_pct": 1,
+    "hearing.min_confidence": 0.55,
+    "hearing.min_snr_db": 12,
+    "hearing.min_speech_ratio": 0.35,
+    "hearing.prompts": false,
+    "hearing.quiet_dbfs": -34,
     "host.intro_lines": [
       "Merhaba, hoş geldiniz! Ben Viva.",
       "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",

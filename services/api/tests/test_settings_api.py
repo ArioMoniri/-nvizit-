@@ -326,7 +326,10 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["vela"] == {"name": "Vela"}
     # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
     assert body["reports"] == {"enabled": True}
+    # The hearing hint and lines: drafts pending the owner's sign-off, off by default.
+    assert body["hearing"] == {"prompts": False}
     assert set(body) == {
+        "hearing",
         "reports",
         "version",
         "host",
