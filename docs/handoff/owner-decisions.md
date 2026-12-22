@@ -211,3 +211,4 @@
 129. (owner, 2026-12-22) Signed the patient size control (RB-68): one control that changes text and pictures together, row label "Yazı ve resim boyutu", the − button's accessible name "Yazıları ve resimleri küçültün", the + button's "Yazıları ve resimleri büyütün". Three stops; reset for each new patient. Approved all three missing-icon groups (A, B, C).
 
 130. (owner, 2026-12-22, clinician role) Signed revision 29 (docs/review/signoff-r29.md). S1: a told sprain or blow is kept over "düşmedim" + "Bilmiyorum", so the limb red flags are asked (switch `R29_TOLD_INJURY_KEPT` on). S2: the eight unanswered-red-flag YELLOW rules get the staff line "Yanıtlanmadı: {yanitlar}". L1 and the optional read-back line were not signed.
+132. (owner, 2026-12-22, clinician role) Approved the size-control step words under the bars: TR "Normal / Büyük / En büyük", AR "عادي / كبير / الأكبر" (RB-68, answer-card round 12).
