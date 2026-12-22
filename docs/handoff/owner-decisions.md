@@ -201,3 +201,5 @@
 120. (owner, 2026-12-21, clinician role) Signed the N12 severity read-back line word for word (docs/review/signoff-r27-n12.md, Turkish with en/ar/ru): after a told verbal severity the 0–10 question confirms the told word and asks for the number. Switched on.
 
 121. (owner, 2026-12-21) Signed the booth's line-report texts (RB-57) in tr/en/ar/ru; the report control is on.
+
+128. (owner, 2026-12-22, clinician role) Signed revision 28, the pediatric set from sim round 28 (docs/review/signoff-r28-ped.md). P1: a child's dehydration, lethargy, breathing-difficulty or seizure red flag left unknown raises the YELLOW `y_child_red_flag_unknown` (`common_cocuk` 0.1.6). L2: "gözyaşı … geliyor/akıyor" denies the tears part of the dehydration red flag. V1: "incittim" is a recent-injury verb. L1 ("su içiyor" as a no) was not signed.

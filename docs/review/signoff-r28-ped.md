@@ -1,6 +1,6 @@
 # Sign-off draft: pediatric unknown red flags and dehydration reader words (sim review r28 R2)
 
-**Status: draft, not signed (`approved: false`, pending).** Nothing below is active. The shipped signed
+**Status: signed 2026-12-22 by the clinical owner (clinician role), revision 28, decision 128: P1, L2 and V1 ("incit"). L1 not signed.** (Historical draft note follows.) Nothing below is active. The shipped signed
 `content/packs/common_cocuk.yaml` 0.1.5 (sha256 `65e39b0e8ef02b215e86bfacfa299c5d0b94d0a3660becffd4a8c99778146918`) and
 the signed reader words of revision 24 stay in use until the clinical owner signs. `content/packs/SIGNOFF.md` is
 left for the owner: no row, no hash and no signature is recorded here. The revision number is given when it is
