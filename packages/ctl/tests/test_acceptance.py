@@ -15,12 +15,22 @@ from conftest import free_port
 from onvizit_ctl import acceptance, config, health
 
 TC = "10000000146"
-QUESTION = {"item_id": "fever", "kind": "yes_no", "options": [], "allow_skip": False, "allow_unknown": False}
+QUESTION = {
+    "item_id": "fever",
+    "kind": "yes_no",
+    "options": [],
+    "allow_skip": False,
+    "allow_unknown": False,
+    "text_tr": "Ateşiniz var mı?",
+    # The question's own clip is not on this pod (no matching media pack): live speech must answer.
+    "clip_url": "/api/v1/clips/own.mp3",
+}
 
 
 class Booth(http.server.BaseHTTPRequestHandler):
     calls: list[tuple[str, str, Any]] = []
     story_reads = 0
+    tts_status = 200
 
     def log_message(self, *_: Any) -> None:
         pass
@@ -50,6 +60,16 @@ class Booth(http.server.BaseHTTPRequestHandler):
             return self._send(201, {"session_id": "S", "state": state("consent")}, cookie=True)
         if "onvizit_booth=t0k" not in (self.headers.get("Cookie") or ""):
             return self._send(401, {"error": {"code": "booth_cookie_missing"}})
+        if path == "/api/v1/tts":
+            if Booth.tts_status != 200:
+                return self._send(Booth.tts_status, {"error": {"code": "tts_unavailable"}})
+            return self._send(200, {"clip_url": "/api/v1/clips/live.mp3", "speaker": "viva"})
+        if path == "/api/v1/clips/live.mp3":
+            self.send_response(206)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.end_headers()
+            self.wfile.write(b"ID3")
+            return None
         tail = path.removeprefix("/api/v1/sessions/S")
         if tail == "/consent":
             return self._send(200, state("narrative"))
@@ -93,7 +113,7 @@ def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap
     path: Path = tree(scheme="http", ports=ports)
     checks = [{"name": "process.api", "status": "ok", "required": True, "code": "ready"}]
     monkeypatch.setattr(health, "collect", lambda _cfg: {"checks": checks})
-    Booth.calls, Booth.story_reads = [], 0
+    Booth.calls, Booth.story_reads, Booth.tts_status = [], 0, 200
     yield config.load(path)
     for s in servers:
         s.shutdown()
@@ -111,6 +131,7 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
         ("admin panel", True, "ok"),
         ("admin sign-in", True, "ok"),
         ("interview kardiyoloji", True, "done"),
+        ("voice kardiyoloji", True, "ok"),
         ("row kardiyoloji", True, "schema_valid"),
     ]
     assert seen == ["S"]
@@ -130,7 +151,15 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
     ) in Booth.calls
     assert acceptance.main_output(rows) == 0
     out = capsys.readouterr().out
-    assert TC not in out and out.strip().endswith("acceptance: PASS (7/7)")
+    assert TC not in out and out.strip().endswith("acceptance: PASS (8/8)")
+
+
+def test_a_question_that_cannot_be_heard_fails_acceptance(pod: config.Bootstrap) -> None:
+    """The on-site silent booth (2026-12-22): the question's clip is missing and live speech fails too."""
+    Booth.tts_status = 503
+    rows = acceptance.run(pod, {"a": {"tc": TC}}, lambda _sid: (True, "schema_valid"))
+    assert ("voice a", False, "no_audio:fever") in [(r.name, r.ok, r.code) for r in rows]
+    assert acceptance.main_output(rows) == 1
 
 
 def test_no_identities_or_a_bad_row_fails(pod: config.Bootstrap) -> None:

@@ -8,6 +8,9 @@
    approved → done;
 4. the pre-visit row of each interview is ``filled`` and passes the checks the admin panel runs
    (form JSON against its field map, page, red, story, ICD block, revision history);
+4b. every question line the interview was asked can be heard: its own clip (``clip_url`` answers 200 with
+   ``audio/*``), else live speech (``POST /api/v1/tts`` answers 200 and its clip is ``audio/*``). A booth
+   that would show a question silently fails here (``voice <label>``, ``no_audio:<item>``);
 5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
    (``onvizitctl eval``).
 
@@ -61,6 +64,28 @@ class Booth:
     base: str
     timeout: float = 30.0
     cookies: dict[str, str] = field(default_factory=dict)
+
+    def audio(self, url: str) -> tuple[int, str]:
+        """(status, content type) of a clip address the booth was given (``/api/v1/clips/...``), with the
+        booth cookie, as the kiosk's player fetches it."""
+        req = urllib.request.Request(self.base + url if url.startswith("/") else url, method="GET")  # noqa: S310
+        req.add_header("Range", "bytes=0-1023")
+        if self.cookies:
+            req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+        )
+        try:
+            with opener.open(req, timeout=self.timeout) as res:
+                res.read(1024)
+                return res.status, res.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers.get("Content-Type", "") if exc.headers else ""
+        except (OSError, ValueError):
+            return 0, ""
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
@@ -118,8 +143,35 @@ def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     return body
 
 
-def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
-    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped."""
+#: How many question lines of each interview are checked for audio (4b).
+VOICE_LINES = 6
+
+
+def _playable(status: int, content_type: str) -> bool:
+    return status in (200, 206) and content_type.split(";")[0].strip().startswith("audio/")
+
+
+def voice_code(booth: Booth, lines: list[dict[str, Any]]) -> str:
+    """ "ok" when every question line can be heard (its own clip, else live speech), else the first line
+    that cannot: ``no_audio:<item>`` (or ``no_questions``)."""
+    if not lines:
+        return "no_questions"
+    for q in lines[:VOICE_LINES]:
+        clip = q.get("clip_url")
+        if isinstance(clip, str) and clip and _playable(*booth.audio(clip)):
+            continue
+        status, said = booth.call(
+            "POST", "/tts", {"text_tr": q.get("text_tr") or q.get("text") or "", "language": "tr"}
+        )
+        live = said.get("clip_url") if status == 200 and isinstance(said, dict) else None
+        if not (isinstance(live, str) and live and _playable(*booth.audio(live))):
+            return f"no_audio:{q.get('item_id') or '?'}"
+    return "ok"
+
+
+def interview(booth: Booth, tc: str, lines: list[dict[str, Any]] | None = None) -> tuple[str | None, str]:
+    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped.
+    ``lines`` collects the question lines asked (for the audio check)."""
     status, found = booth.call("POST", "/booth/lookup", {"tc": tc})
     if status != 200 or not isinstance(found, dict) or not found.get("appointments"):
         return None, f"lookup:{_code(found)}"
@@ -167,6 +219,8 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
             status, state = booth.call("POST", f"{s}/confirmations", {"decisions": decisions})
         elif screen in ("question", "red_core") and isinstance(state.get("question"), dict):
             q = state["question"]
+            if lines is not None and all(x.get("item_id") != q.get("item_id") for x in lines):
+                lines.append({k: q.get(k) for k in ("item_id", "text_tr", "text", "clip_url")})
             status, after = booth.call("POST", f"{s}/answers", answer_for(q, q["item_id"] in refused))
             if status == 422 and q["item_id"] not in refused:
                 refused.add(q["item_id"])
@@ -237,8 +291,12 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
     if not identities:
         rows.append(Row("interview", False, "no_identities"))
     for label, who in identities.items():
-        sid, code = interview(Booth(booth_url), str(who.get("tc") or ""))
+        booth, lines = Booth(booth_url), []
+        sid, code = interview(booth, str(who.get("tc") or ""), lines)
         rows.append(Row(f"interview {label}", code == "done", code))
+        if sid is not None:
+            heard = voice_code(booth, lines)
+            rows.append(Row(f"voice {label}", heard == "ok", heard))
         if sid is not None and code == "done":
             ok, detail = row_check(sid)
             rows.append(Row(f"row {label}", ok, detail))
