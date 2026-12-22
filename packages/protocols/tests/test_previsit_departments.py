@@ -269,11 +269,21 @@ def test_the_doctors_output_is_turkish_whatever_language_the_session_ran_in(
     if not packs().language_status(language).complete:
         pytest.skip(f"{language}: no complete translation")
     turkish, other = output(department, "pos"), output(department, "pos", language)
-    assert other.sheets.note == turkish.sheets.note
+    # The note is the Turkish one word for word, but for the mark after the patient's own free-text words.
+    mark = f" ({previsit.OWN_LANGUAGE_TR})"
+
+    def unmarked(doc: Any) -> Any:
+        return json.loads(json.dumps(doc, ensure_ascii=False).replace(mark, ""))
+
+    free = {i for i, item in other.pack.items.items() if item.kind == "free_text"}
+    assert any(set(t["fact_ids"]) & free and mark in t["text"] for t in other.sheets.note["templates"])
+    assert mark not in json.dumps(turkish.content, ensure_ascii=False)
+    assert unmarked(other.sheets.note) == turkish.sheets.note
     assert other.sheets.story != turkish.sheets.story  # the patient's own story is in their language
     expected = json.loads(json.dumps(turkish.content))
     expected["_onvizit"]["language"] = language
-    assert other.content == expected
+    expected["_onvizit"]["approval"]["language"] = language
+    assert unmarked(other.content) == expected
     assert '<html lang="tr" dir="ltr">' in other.html
     assert f'data-language="{language}"' in other.html and "data-language" not in turkish.html
 

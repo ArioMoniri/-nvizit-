@@ -73,6 +73,8 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         note=note,
         story_sha256="b" * 64,
         approved_at=approved,
+        note_sha256="c" * 64,
+        story_fact_ids=["onset", "chief_complaint", "onset"],
         respondent="relative",
         used_previous_context=True,
         followups=[{"id": "fu-1"}],
@@ -86,6 +88,10 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         "story_approved": True,
         "approved_at": "2026-12-19T09:40:55+00:00",
         "story_sha256": "b" * 64,
+        # The language of the version approved and the doctor's Turkish text of the same facts.
+        "language": "en",
+        "note_sha256": "c" * 64,
+        "fact_ids": ["chief_complaint", "onset"],
     }
     assert (extras["respondent"], extras["used_previous_context"]) == ({"kind": "relative"}, True)
     assert (extras["followups"], extras["icd_suggestions"]) == ([{"id": "fu-1"}], icd)

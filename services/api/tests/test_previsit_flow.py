@@ -708,13 +708,14 @@ async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> Non
     # The page is rendered again from the approved content (the approval itself stays in the JSON).
     assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
     assert (await pod.story(sid)).json()["decision"] == "approved"
-    # The decision event holds the hash and the decision, nothing of the text.
+    # The decision event holds the hashes, the language and the decision, nothing of the text: the story
+    # the patient heard (their language) and the doctor's Turkish text written from the same facts.
     decided = await pod.fetch(
         "SELECT payload::text AS p FROM events WHERE session_id = $1 AND type = 'story_decided'", sid
     )
-    assert [json.loads(d["p"]) for d in decided] == [
-        {"decision": "approved", "story_sha256": now["story_sha256"]}
-    ]
+    [payload] = [json.loads(d["p"]) for d in decided]
+    assert re.fullmatch(r"[0-9a-f]{64}", payload.pop("note_sha256"))
+    assert payload == {"decision": "approved", "story_sha256": now["story_sha256"], "language": "tr"}
 
 
 async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> None:
