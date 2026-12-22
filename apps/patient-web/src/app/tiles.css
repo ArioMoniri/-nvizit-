@@ -6,8 +6,8 @@
  * shadow. Chosen is quiet: a 2 px accent ring on the square and the small Önvizit check in its corner. The
  * quiet "none of these" / "I do not know" capsules are flat too, with a drawn check.
  *
- * Only the look changes here: sizes, grid and placement stay in stage.css (and the stage layout), so the
- * tiles keep their ≥ 48 px targets and their places. Text stays ink on white (contrast > 12:1), the focus
+ * Only the look changes here: tile sizes, grid and placement stay in stage.css (and the stage layout), so the
+ * tiles keep their ≥ 48 px targets and their places; only the object picture is sized here, within the well. Text stays ink on white (contrast > 12:1), the focus
  * ring is the stage's accent outline around the whole tile, right-to-left mirrors by logical properties,
  * reduced motion keeps the states with no movement, and more contrast draws real borders.
  */
@@ -29,11 +29,31 @@
 .stg .sg-opt:not(.sg-opt--none) .sg-gl {
   color: #3a3a3e;
 }
-/* an object picture (optionIcons.ts): large in the well, never cropped, never draggable */
+/* an object picture (optionIcons.ts): large in the well, never cropped, never draggable. As in the owner's
+   reference (the Monogram cards) the object fills about 73% of the well's height: a render is trimmed to a
+   4% margin, so the picture is 0.8 of the well's minimum height (the well keeps its size, its 0.5 rem
+   padding and its ≥ 48 px target; the name below does not move) */
 .stg .sg-opt .sg-gl--obj {
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
+}
+.stg .sg-well .sg-gl--obj {
+  width: 5rem;
+  height: 5rem;
+  max-width: 100%;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg .sg-well .sg-gl--obj {
+    width: 5.1rem;
+    height: 5.1rem;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .stg .sg-well .sg-gl--obj {
+    width: 5.25rem;
+    height: 5.25rem;
+  }
 }
 /* stage.icon_animations (off by default): the tap movements run in iconMotion.ts (Web Animations API,
    transform only, on the compositor); here only the layer hint, set while the setting is on */

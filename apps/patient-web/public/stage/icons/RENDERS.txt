@@ -10,7 +10,9 @@ restroom plaques, the reading glasses) attach the first of the series as a secon
 shows one object in changed states.
 Post-processing: alpha trimmed, centred on a square with 4% margin, resized to 256 px (Lanczos), WebP
 (quality 84 to 68, the first under 15.5 KB). Cost: 0.5 credits each. Sample rounds 3 + 3 credits; full set
-77 renders + 2 regenerations (toilet-roll, glasses-aura) = 39.5 credits.
+77 renders + 2 regenerations (toilet-roll, glasses-aura) = 39.5 credits. Gap fill of 2026-12-22 (same model,
+settings, sheet and suffix): lamp-bent and envelope-sealed, 2 renders + 1 retake (lamp-bent: the first, white and
+upright, did not read as bending; job 14737d74 kept only as its second reference) = 1.5 credits.
 
 Shared style suffix (after each object line):
   stylized 3D product icon in exactly the visual style of the reference sheet (match its look only, do not
@@ -102,3 +104,5 @@ kidney.webp              a3581628-2786-4ab6-a886-184907ea66d6  A matte medical t
 liver.webp               3f9b1f43-8a47-477f-b908-33ba21dcb225  A matte medical teaching model of a human liver, darker muted brown, not graphic
 sign-woman.webp          f89b46ac-3b93-4d79-b16f-ad6e82b72a74  A brushed-steel square restroom door sign plaque with the standard women's pictogram engraved in muted red, no text
 sign-man.webp            0a6392c3-de05-4a2d-967f-6d21022f57fa  Exactly the same brushed-steel square restroom door sign plaque as in the second reference image, but with the standard men's pictogram engraved in muted blue. [2nd ref: f89b46ac (sign-woman)]
+lamp-bent.webp           c73fbc5a-0165-4d16-93ce-9824b625561f  The same kind of desk lamp as in the second reference image but in a soft muted sage-green matte finish, now seen from the side and bent far forward in a deep bow: the lower arm leans steeply forward from the base, the upper arm folds down at the elbow joint, and the lamp shade hangs low in front of the base, its opening facing down toward the surface just above it, like a person bending forward to touch their toes, lamp switched off. [2nd ref: 14737d74 (first lamp: A small matte white adjustable desk lamp with a round base and a two-part hinged arm, bent far forward in a deep bow so its lamp head points down toward the surface in front of its base, lamp switched off)]
+envelope-sealed.webp     9a1cee87-8472-4489-a780-2f6a4783ac06  A closed plain cream paper envelope lying slightly tilted, its flap shut and sealed with a round muted dark-red wax seal with a plain smooth face, blank
