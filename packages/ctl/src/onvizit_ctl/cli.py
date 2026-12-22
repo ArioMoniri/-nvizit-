@@ -710,10 +710,12 @@ def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 def cmd_ports(cfg: Bootstrap, args: argparse.Namespace) -> int:
     forced = {name: port for name, port in (("booth", args.booth_port), ("admin", args.admin_port)) if port}
-    assignment = ports.assign(cfg, forced)
+    bind = config.bind_address(args.bind, "--bind") if args.bind else ""
+    assignment = ports.assign(cfg, forced, bind=bind)
     ports.write(
         cfg,
         assignment,
+        bind=bind,
         scheme=args.scheme or "",
         public_host=args.public_host or "",
         public_booth_url=args.public_booth_url or "",
@@ -728,6 +730,13 @@ def cmd_ports(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    if args.action == "ca":
+        pem, fingerprint = access.kit_ca(cfg)
+        sys.stdout.write(pem)
+        sys.stderr.write(
+            f"SHA-256 fingerprint: {fingerprint}\n(trust it on each kiosk: docs/handoff/kiosk-access.md)\n"
+        )
+        return 0
     addresses = access.hosts(cfg)
     if args.write:
         access.write(cfg, addresses)
@@ -1004,8 +1013,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="the booth's address as seen from outside (https://<address>:<port>) where a platform maps it",
     )
     p.add_argument("--public-admin-url", help="the admin panel's address as seen from outside")
-    p = add("access", cmd_access, "the two access links")
-    p.add_argument("action", choices=["links"])
+    p.add_argument(
+        "--bind",
+        help="the panels' listen address: 0.0.0.0 (every interface, the default) or one IPv4 address",
+    )
+    p = add("access", cmd_access, "the two access links; `ca` prints the kit CA the kiosks trust")
+    p.add_argument("action", choices=["links", "ca"])
     p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")
     p.add_argument("--json", action="store_true")
 

@@ -82,8 +82,10 @@ service that is not entered yet as `not configured` (or `stand_in`) and still ex
 | Host, port, names, password | typed at the prompt; passwords are not echoed and never written to the log |
 | Create the first admin account now? | `y`, then a work alias such as `yonetici-1` (never a person's name). The one-time password is shown on the terminal only |
 
-Nothing else is asked. Ports are picked (booth 8443, admin 8444, or the next free ones), a self-signed
-certificate is made for every address of the machine, and keys and internal tokens are generated on the
+Nothing else is asked. Ports are picked (booth 8443, admin 8444, or the next free ones), the kit's own
+certificate authority (`etc/tls/ca.crt`) issues a certificate for every address of the machine (and the
+addresses of `--public-booth-url`, `--public-admin-url` and `--bind`; trust `ca.crt` once per kiosk, see
+`docs/handoff/kiosk-access.md`), and keys and internal tokens are generated on the
 machine and never printed.
 
 ### Without questions
@@ -108,7 +110,7 @@ onvizitctl admin create-first --username yonetici-1
 
 Other options: `--prefix` (default `/opt/onvizit`; for example `--prefix /data/onvizit` on a data disk),
 `--service-user` (default `onvizit`, created when missing), `--service-manager auto|systemd|none`,
-`--scheme https|http`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
+`--scheme https|http`, `--bind ADDRESS`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
 ports and outside addresses*), `--booth-port`, `--admin-port`, `--tls-cert FILE --tls-key FILE` (the
 hospital's certificate), `--verify-key`, `--health-timeout`, `--boot-hook cron|profile|none` and
 `--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*).
@@ -138,8 +140,9 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
    reach its database, PostgreSQL must be version 13 or newer (16 is the tested one), and the login must be
    able to create tables. A refused login stops the run before anything stays behind.
 6. **Keys and tokens** in `etc/keys/` and `etc/secrets.env` (owner-only), made once.
-7. **Ports** (`onvizitctl ports assign`) and the **certificate** (`etc/tls/`, self-signed for every
-   interface address, valid 825 days; never replaced once there).
+7. **Ports** (`onvizitctl ports assign`) and the **certificate** (`etc/tls/`, issued by the kit CA for
+   every address the panels are reached on, valid 825 days; issued again by the same CA when an address
+   is added; a supplied one is never replaced).
 8. **Migrations.** Our login creates every table and therefore owns them; this is checked afterwards.
 9. **Knowledge check** (`onvizitctl verify`): signed packs, clip files, prompt index.
 10. **Services.** systemd units (`onvizit.target`) where systemd runs, otherwise the built-in supervisor

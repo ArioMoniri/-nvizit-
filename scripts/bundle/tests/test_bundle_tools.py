@@ -246,3 +246,33 @@ def hashlib_sha(path: Path) -> str:
     import hashlib
 
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_tls_puts_the_kiosk_ip_and_the_listen_address_in_the_certificate(tmp_path: Path) -> None:
+    """Kiosks open the booth by IP and port (--public-booth-url https://<ip>:<port>, --bind <ip>): the
+    certificate names both, issued by the kit CA, and a later new address re-issues it with the same CA."""
+    from types import SimpleNamespace
+
+    from cryptography import x509
+
+    def cfg(**kw: str) -> SimpleNamespace:
+        base = {"scheme": "https", "public_host": "", "public_booth_url": "", "public_admin_url": "",
+                "bind": "0.0.0.0",  # noqa: S104 - the default listen address
+                "tls_cert": tmp_path / "tls/server.crt", "tls_key": tmp_path / "tls/server.key"}  # fmt: skip
+        return SimpleNamespace(**{**base, **kw})
+
+    def ips() -> set[str]:
+        cert = x509.load_pem_x509_certificate((tmp_path / "tls/server.crt").read_bytes())
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        return {str(a) for a in san.get_values_for_type(x509.IPAddress)}
+
+    first = cfg(public_booth_url="https://198.51.100.7:8443", bind="198.51.100.7")
+    assert helper.tls(first, ["192.0.2.10"])["tls"] == "created"
+    assert {"198.51.100.7", "192.0.2.10", "127.0.0.1"} <= ips()
+    ca = (tmp_path / "tls/ca.crt").read_bytes()
+    assert helper.tls(first, ["192.0.2.10"])["tls"] == "reused"
+    moved = cfg(public_admin_url="https://198.51.100.8:8444")
+    assert helper.tls(moved, ["192.0.2.10"])["tls"] == "reissued"
+    assert {"198.51.100.7", "198.51.100.8"} <= ips()
+    assert (tmp_path / "tls/ca.crt").read_bytes() == ca
+    assert helper.tls(cfg(scheme="http"), [])["tls"] == "plain_http"
