@@ -1,0 +1,959 @@
+{
+ "department": {
+  "code": "kardiyoloji",
+  "name": "Kardiyoloji",
+  "pack_hash": "c38421dbc2e4f24722249c991e31259431f389c5ad7b4be9254d7bf93b6b0aa2",
+  "signed_pack_hash": "ca38c49a153fe79bd786e209c2bf74cc09becfda1dfc4f6c6cdd2e10649ab9cf",
+  "signed_status": "signed",
+  "revision_sha256": "54a513f084fee863021805a1578d26ec505b36fb19e1758b11f59faa92b73737"
+ },
+ "language": "tr",
+ "languages": [
+  "tr",
+  "en",
+  "ar",
+  "ru"
+ ],
+ "sections": [
+  {
+   "section_id": "complaint",
+   "title": "Şikâyetiniz"
+  },
+  {
+   "section_id": "history",
+   "title": "Sağlık bilgileriniz"
+  },
+  {
+   "section_id": "warning_signs",
+   "title": "Önemli belirtiler"
+  }
+ ],
+ "modules": [
+  {
+   "module_id": "chest_pain",
+   "title": "Göğüs ağrısı",
+   "opened_by": [
+    "t_chest_pain"
+   ]
+  }
+ ],
+ "items": [
+  {
+   "item_id": "chief_complaint",
+   "label": "Ana şikâyet",
+   "kind": "free_text",
+   "tier": "T0",
+   "section": "complaint",
+   "module": null,
+   "red_flag": false,
+   "lock": "core_item_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; göğüs ağrısı, çarpıntı ya da nefes darlığı varsa ne zaman ve ne yaparken geldiğini de söyleyebilirsiniz.",
+   "opened_by": [],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:chief_complaint:text",
+     "field": "text",
+     "part": "",
+     "text": "Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; göğüs ağrısı, çarpıntı ya da nefes darlığı varsa ne zaman ve ne yaparken geldiğini de söyleyebilirsiniz.",
+     "signed_text": "Sizi bugün buraya ne getirdi? Kendi sözlerinizle kısaca anlatabilirsiniz.",
+     "text_sha256": "136fb646686c7bc6423beef6fc0d6fa7e46f80ec518bff7f61269c7e5cc1e444",
+     "signed_sha256": "8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290",
+     "state": "overlay",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "136fb646686c7bc6423beef6fc0d6fa7e46f80ec518bff7f61269c7e5cc1e444"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "onset",
+   "label": "Başlangıç zamanı",
+   "kind": "single_choice",
+   "tier": "T0",
+   "section": "complaint",
+   "module": null,
+   "red_flag": false,
+   "lock": "core_item_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Şikâyetiniz ne zamandır var?",
+   "opened_by": [],
+   "reads": [
+    "t_ddx_onset_days",
+    "t_ddx_onset_weeks",
+    "t_ddx_onset_months",
+    "t_abd_acute"
+   ],
+   "lines": [
+    {
+     "key": "item:onset:text",
+     "field": "text",
+     "part": "",
+     "text": "Şikâyetiniz ne zamandır var?",
+     "signed_text": "Şikâyetiniz ne zamandır var?",
+     "text_sha256": "19ff8019425d7d655d5bcf34d941398b856414c290b544eeb48de2aff44ae85e",
+     "signed_sha256": "19ff8019425d7d655d5bcf34d941398b856414c290b544eeb48de2aff44ae85e",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "19ff8019425d7d655d5bcf34d941398b856414c290b544eeb48de2aff44ae85e"
+     }
+    },
+    {
+     "key": "item:onset:option:today",
+     "field": "option",
+     "part": "today",
+     "text": "Bugün",
+     "signed_text": "Bugün",
+     "text_sha256": "1279dae674df71c12b3dfbf91881e4d9aa069730838cbeb67ac9403a84fb154b",
+     "signed_sha256": "1279dae674df71c12b3dfbf91881e4d9aa069730838cbeb67ac9403a84fb154b",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "1279dae674df71c12b3dfbf91881e4d9aa069730838cbeb67ac9403a84fb154b"
+     }
+    },
+    {
+     "key": "item:onset:option:yesterday",
+     "field": "option",
+     "part": "yesterday",
+     "text": "Dün",
+     "signed_text": "Dün",
+     "text_sha256": "2693187887a01b3142cd0cbc5758ebb017b3d56b216637e71c4a890fa0baa8b6",
+     "signed_sha256": "2693187887a01b3142cd0cbc5758ebb017b3d56b216637e71c4a890fa0baa8b6",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "2693187887a01b3142cd0cbc5758ebb017b3d56b216637e71c4a890fa0baa8b6"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "family_history",
+   "label": "Ailede hastalık",
+   "kind": "multi_choice",
+   "tier": "T1",
+   "section": "history",
+   "module": null,
+   "red_flag": false,
+   "lock": null,
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz.",
+   "opened_by": [],
+   "reads": [
+    "t_family_detail"
+   ],
+   "lines": [
+    {
+     "key": "item:family_history:text",
+     "field": "text",
+     "part": "",
+     "text": "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz.",
+     "signed_text": "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz.",
+     "text_sha256": "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5",
+     "signed_sha256": "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": true,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "7451632c3ec8dbf24a1bf779964f97deda04ccb3fb1d3c2568836e1bb9658db5"
+     }
+    },
+    {
+     "key": "item:family_history:why",
+     "field": "why",
+     "part": "",
+     "text": "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz.",
+     "signed_text": "Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz.",
+     "text_sha256": "63f75366a0e9319518a05a0a4f906db70302269807f8c8636568a2c5a6c1b2c7",
+     "signed_sha256": "63f75366a0e9319518a05a0a4f906db70302269807f8c8636568a2c5a6c1b2c7",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "63f75366a0e9319518a05a0a4f906db70302269807f8c8636568a2c5a6c1b2c7"
+     }
+    },
+    {
+     "key": "item:family_history:option:diabetes",
+     "field": "option",
+     "part": "diabetes",
+     "text": "Şeker hastalığı",
+     "signed_text": "Şeker hastalığı",
+     "text_sha256": "55701987ee265c2589afc38e24c583e005eb57eb4c8530d19fce2ab46499d04a",
+     "signed_sha256": "55701987ee265c2589afc38e24c583e005eb57eb4c8530d19fce2ab46499d04a",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "55701987ee265c2589afc38e24c583e005eb57eb4c8530d19fce2ab46499d04a"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "smoking",
+   "label": "Sigara",
+   "kind": "single_choice",
+   "tier": "T1",
+   "section": "history",
+   "module": null,
+   "red_flag": false,
+   "lock": null,
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Sigara ya da tütün kullanıyor musunuz?",
+   "opened_by": [],
+   "reads": [
+    "t_smoking_detail"
+   ],
+   "lines": [
+    {
+     "key": "item:smoking:text",
+     "field": "text",
+     "part": "",
+     "text": "Sigara ya da tütün kullanıyor musunuz?",
+     "signed_text": "Sigara içiyor musunuz?",
+     "text_sha256": "9b7efc89051dd786a6244ee17904ed2e83282fed0ce50b8d43b0a9a2dec60908",
+     "signed_sha256": "dbdc7bea9e0b92efcf8401b773c1b8ff794b4dfa9c407d1d23dfd6bfa119b9aa",
+     "state": "overlay",
+     "approved_sha256": "9b7efc89051dd786a6244ee17904ed2e83282fed0ce50b8d43b0a9a2dec60908",
+     "signoff": {
+      "action": "approve",
+      "role": "clinical_approver",
+      "at": "2026-12-22T12:03:46.241535Z"
+     },
+     "draft": false,
+     "clip": {
+      "state": "outdated",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "9b7efc89051dd786a6244ee17904ed2e83282fed0ce50b8d43b0a9a2dec60908"
+     }
+    },
+    {
+     "key": "item:smoking:option:current",
+     "field": "option",
+     "part": "current",
+     "text": "Evet, içiyorum",
+     "signed_text": "Evet, içiyorum",
+     "text_sha256": "d408dbdd91e3c218df9c61645241d4f30aadbc2fecc3c36dd9b2b391b46c5a75",
+     "signed_sha256": "d408dbdd91e3c218df9c61645241d4f30aadbc2fecc3c36dd9b2b391b46c5a75",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "d408dbdd91e3c218df9c61645241d4f30aadbc2fecc3c36dd9b2b391b46c5a75"
+     }
+    },
+    {
+     "key": "item:smoking:option:former",
+     "field": "option",
+     "part": "former",
+     "text": "Eskiden içerdim",
+     "signed_text": "Eskiden içerdim",
+     "text_sha256": "35745ab4658293341d40a5ca925ab38190325282b725a2cc5f7e73cbf6e12914",
+     "signed_sha256": "35745ab4658293341d40a5ca925ab38190325282b725a2cc5f7e73cbf6e12914",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "35745ab4658293341d40a5ca925ab38190325282b725a2cc5f7e73cbf6e12914"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "high_cholesterol",
+   "label": "Yüksek kolesterol",
+   "kind": "yes_no",
+   "tier": "T2",
+   "section": "history",
+   "module": null,
+   "red_flag": false,
+   "lock": null,
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?",
+   "opened_by": [],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:high_cholesterol:text",
+     "field": "text",
+     "part": "",
+     "text": "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?",
+     "signed_text": "Size daha önce kolesterolünüzün yüksek olduğu söylendi mi?",
+     "text_sha256": "f63a3ea880c8707927a2c154671972f035b5ed13b1bb63c7cbda089d199ada27",
+     "signed_sha256": "f63a3ea880c8707927a2c154671972f035b5ed13b1bb63c7cbda089d199ada27",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "f63a3ea880c8707927a2c154671972f035b5ed13b1bb63c7cbda089d199ada27"
+     }
+    },
+    {
+     "key": "item:high_cholesterol:why",
+     "field": "why",
+     "part": "",
+     "text": "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz.",
+     "signed_text": "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz.",
+     "text_sha256": "c753068a2e7774571679be8f7f002338e5e63109cd0a13b2f5c4a6c84b4ffc42",
+     "signed_sha256": "c753068a2e7774571679be8f7f002338e5e63109cd0a13b2f5c4a6c84b4ffc42",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "c753068a2e7774571679be8f7f002338e5e63109cd0a13b2f5c4a6c84b4ffc42"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "alcohol_use",
+   "label": "Alkol kullanımı",
+   "kind": "single_choice",
+   "tier": "T2",
+   "section": "history",
+   "module": null,
+   "red_flag": false,
+   "lock": null,
+   "deactivated": true,
+   "not_asked": false,
+   "text": "Alkol kullanıyor musunuz?",
+   "opened_by": [],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:alcohol_use:text",
+     "field": "text",
+     "part": "",
+     "text": "Alkol kullanıyor musunuz?",
+     "signed_text": "Alkol kullanıyor musunuz?",
+     "text_sha256": "b459f4b0f0c31873d5e62b77f0922f99fd0d6a75d8e3630815c82dab83203b0e",
+     "signed_sha256": "b459f4b0f0c31873d5e62b77f0922f99fd0d6a75d8e3630815c82dab83203b0e",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "b459f4b0f0c31873d5e62b77f0922f99fd0d6a75d8e3630815c82dab83203b0e"
+     }
+    },
+    {
+     "key": "item:alcohol_use:why",
+     "field": "why",
+     "part": "",
+     "text": "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür.",
+     "signed_text": "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür.",
+     "text_sha256": "7a0fdc1e7be66a5aa6919abd267e5106f6f5026f6a1cc4407872ac3721ce237e",
+     "signed_sha256": "7a0fdc1e7be66a5aa6919abd267e5106f6f5026f6a1cc4407872ac3721ce237e",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "7a0fdc1e7be66a5aa6919abd267e5106f6f5026f6a1cc4407872ac3721ce237e"
+     }
+    },
+    {
+     "key": "item:alcohol_use:option:hic",
+     "field": "option",
+     "part": "hic",
+     "text": "Hiç kullanmıyorum",
+     "signed_text": "Hiç kullanmıyorum",
+     "text_sha256": "453b167982815fd7de9f34b8ce2dc22f654f59a5a305fe00c533744e38fa9380",
+     "signed_sha256": "453b167982815fd7de9f34b8ce2dc22f654f59a5a305fe00c533744e38fa9380",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "453b167982815fd7de9f34b8ce2dc22f654f59a5a305fe00c533744e38fa9380"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "chest_pain_present",
+   "label": "Göğüs ağrısı",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "complaint",
+   "module": null,
+   "red_flag": false,
+   "lock": "core_item_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile.",
+   "opened_by": [],
+   "reads": [
+    "t_cp_complaint",
+    "t_cp_ddx",
+    "t_cp_ddx_prior_mi",
+    "t_chest_pain"
+   ],
+   "lines": [
+    {
+     "key": "item:chest_pain_present:text",
+     "field": "text",
+     "part": "",
+     "text": "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile.",
+     "signed_text": "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile.",
+     "text_sha256": "7b8d42d9d4ab357ee5ae9b1aad2d785d8558a035865fe8c6be1ed9797a2d0500",
+     "signed_sha256": "7b8d42d9d4ab357ee5ae9b1aad2d785d8558a035865fe8c6be1ed9797a2d0500",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "7b8d42d9d4ab357ee5ae9b1aad2d785d8558a035865fe8c6be1ed9797a2d0500"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "cp_rest_20min",
+   "label": "Dinlenirken 20 dakikadan uzun göğüs ağrısı",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "warning_signs",
+   "module": "chest_pain",
+   "red_flag": true,
+   "lock": "red_flag_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?",
+   "opened_by": [
+    "t_chest_pain"
+   ],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:cp_rest_20min:text",
+     "field": "text",
+     "part": "",
+     "text": "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?",
+     "signed_text": "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?",
+     "text_sha256": "e5ad18106cc245ddb4d10c552e5cee07598c5cae1e05254d77ae8d5e1c7b8b13",
+     "signed_sha256": "e5ad18106cc245ddb4d10c552e5cee07598c5cae1e05254d77ae8d5e1c7b8b13",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "aff5e0d0c3d030b474e7a02ac561965aa7a115533c2140d6581b5fbfecc9b0e6"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "cp_cold_sweat",
+   "label": "Göğüs ağrısıyla soğuk ter",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "warning_signs",
+   "module": "chest_pain",
+   "red_flag": true,
+   "lock": "red_flag_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?",
+   "opened_by": [
+    "t_chest_pain"
+   ],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:cp_cold_sweat:text",
+     "field": "text",
+     "part": "",
+     "text": "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?",
+     "signed_text": "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?",
+     "text_sha256": "e37e9a96736ebccec00a9b3303e94862e1a6005ede16b0c6a11fdbb05b3cdf14",
+     "signed_sha256": "e37e9a96736ebccec00a9b3303e94862e1a6005ede16b0c6a11fdbb05b3cdf14",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "e37e9a96736ebccec00a9b3303e94862e1a6005ede16b0c6a11fdbb05b3cdf14"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "cp_breathless",
+   "label": "Göğüs ağrısıyla nefes darlığı",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "warning_signs",
+   "module": "chest_pain",
+   "red_flag": false,
+   "lock": "red_rule_input_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi?",
+   "opened_by": [
+    "t_chest_pain"
+   ],
+   "reads": [
+    "t_cp_breathless_detail"
+   ],
+   "lines": [
+    {
+     "key": "item:cp_breathless:text",
+     "field": "text",
+     "part": "",
+     "text": "Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi?",
+     "signed_text": "Göğüs ağrınızla birlikte nefesiniz daraldı ya da kesildi mi?",
+     "text_sha256": "ce890c949dc70b88dfca64bb36d0b1435d3a963a0248df91aef2f57dc7fd4cc2",
+     "signed_sha256": "ce890c949dc70b88dfca64bb36d0b1435d3a963a0248df91aef2f57dc7fd4cc2",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "ce890c949dc70b88dfca64bb36d0b1435d3a963a0248df91aef2f57dc7fd4cc2"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "cp_crescendo",
+   "label": "Son haftalarda artan göğüs ağrısı",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "warning_signs",
+   "module": "chest_pain",
+   "red_flag": true,
+   "lock": "red_flag_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Son haftalarda göğüs ağrınız eskisinden daha sık ya da daha az zorlanınca gelmeye başladı mı?",
+   "opened_by": [
+    "t_chest_pain"
+   ],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:cp_crescendo:text",
+     "field": "text",
+     "part": "",
+     "text": "Son haftalarda göğüs ağrınız eskisinden daha sık ya da daha az zorlanınca gelmeye başladı mı?",
+     "signed_text": "Son haftalarda göğüs ağrınız eskisinden daha sık ya da daha az zorlanınca gelmeye başladı mı?",
+     "text_sha256": "98e8d70a8eb1b0b9da41cebdbe7758b7df6a0afd90e38a2ca0cac7d75050fd10",
+     "signed_sha256": "98e8d70a8eb1b0b9da41cebdbe7758b7df6a0afd90e38a2ca0cac7d75050fd10",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "98e8d70a8eb1b0b9da41cebdbe7758b7df6a0afd90e38a2ca0cac7d75050fd10"
+     }
+    }
+   ],
+   "match": true
+  },
+  {
+   "item_id": "syncope",
+   "label": "Bayılma",
+   "kind": "yes_no",
+   "tier": "T0",
+   "section": "warning_signs",
+   "module": null,
+   "red_flag": true,
+   "lock": "red_flag_locked",
+   "deactivated": false,
+   "not_asked": false,
+   "text": "Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu?",
+   "opened_by": [],
+   "reads": [],
+   "lines": [
+    {
+     "key": "item:syncope:text",
+     "field": "text",
+     "part": "",
+     "text": "Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu?",
+     "signed_text": "Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu?",
+     "text_sha256": "a54c69cf8d5c5706e50c45894e3464194b0322e659f7379e6f7de9db2b60f300",
+     "signed_sha256": "a54c69cf8d5c5706e50c45894e3464194b0322e659f7379e6f7de9db2b60f300",
+     "state": "signed",
+     "approved_sha256": null,
+     "signoff": null,
+     "draft": false,
+     "clip": {
+      "state": "missing",
+      "voice": "missing",
+      "speaker": "vela",
+      "video": "plate",
+      "needs_video": false,
+      "live_tts": true,
+      "clip_sha256": "a54c69cf8d5c5706e50c45894e3464194b0322e659f7379e6f7de9db2b60f300"
+     }
+    }
+   ],
+   "match": true
+  }
+ ],
+ "triggers": [
+  {
+   "trigger_id": "t_smoking_detail",
+   "when": {
+    "item": "smoking",
+    "in": [
+     "current",
+     "former"
+    ]
+   },
+   "reads": [
+    "smoking"
+   ],
+   "opens": [
+    "smoking_years",
+    "smoking_per_day"
+   ],
+   "modules": [
+    "smoking_detail"
+   ],
+   "items": [],
+   "lock": null,
+   "state": "signed"
+  },
+  {
+   "trigger_id": "t_allergy_reaction",
+   "when": {
+    "item": "allergy_group_clash",
+    "eq": "yes"
+   },
+   "reads": [
+    "allergy_group_clash"
+   ],
+   "opens": [
+    "allergy_hives",
+    "sudden_face_swelling",
+    "breathless_at_rest",
+    "allergy_drug_reaction"
+   ],
+   "modules": [
+    "allergy_reaction"
+   ],
+   "items": [],
+   "lock": "red_flag_trigger_locked",
+   "state": "signed"
+  },
+  {
+   "trigger_id": "t_family_detail",
+   "when": {
+    "any": [
+     {
+      "item": "family_history",
+      "contains": "other"
+     },
+     {
+      "item": "family_history",
+      "contains": "cancer"
+     }
+    ]
+   },
+   "reads": [
+    "family_history"
+   ],
+   "opens": [
+    "family_history_detail"
+   ],
+   "modules": [
+    "family_detail"
+   ],
+   "items": [],
+   "lock": null,
+   "state": "signed"
+  },
+  {
+   "trigger_id": "t_chest_pain",
+   "when": {
+    "item": "chest_pain_present",
+    "eq": "yes"
+   },
+   "reads": [
+    "chest_pain_present"
+   ],
+   "opens": [
+    "cp_rest_20min",
+    "cp_cold_sweat",
+    "cp_breathless",
+    "cp_crescendo",
+    "cp_trigger",
+    "cp_duration",
+    "cp_character",
+    "cp_radiation"
+   ],
+   "modules": [
+    "chest_pain"
+   ],
+   "items": [],
+   "lock": "red_flag_trigger_locked",
+   "state": "signed"
+  }
+ ],
+ "rules": {
+  "red": [
+   {
+    "rule_id": "r_severe_bleeding",
+    "when": {
+     "item": "severe_bleeding",
+     "eq": "yes"
+    },
+    "reads": [
+     "severe_bleeding"
+    ],
+    "script_id": "s_red_bleeding",
+    "script_text": "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin.",
+    "locked": true
+   },
+   {
+    "rule_id": "r_allergy_hives",
+    "when": {
+     "item": "allergy_hives",
+     "eq": "yes"
+    },
+    "reads": [
+     "allergy_hives"
+    ],
+    "script_id": "s_red_allergy",
+    "script_text": "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin.",
+    "locked": true
+   },
+   {
+    "rule_id": "r_sudden_face_swelling",
+    "when": {
+     "item": "sudden_face_swelling",
+     "eq": "yes"
+    },
+    "reads": [
+     "sudden_face_swelling"
+    ],
+    "script_id": "s_red_allergy",
+    "script_text": "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin.",
+    "locked": true
+   }
+  ],
+  "yellow": [
+   {
+    "rule_id": "y_pregnancy_possible",
+    "when": {
+     "any": [
+      {
+       "item": "pregnancy",
+       "eq": "unknown"
+      },
+      {
+       "all": [
+        {
+         "item": "pregnancy",
+         "eq": "yes"
+        },
+        {
+         "not": {
+          "item": "gestation_weeks",
+          "answered": true
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "reads": [
+     "gestation_weeks",
+     "pregnancy"
+    ]
+   },
+   {
+    "rule_id": "y_pregnancy_known",
+    "when": {
+     "all": [
+      {
+       "item": "pregnancy",
+       "eq": "yes"
+      },
+      {
+       "item": "gestation_weeks",
+       "answered": true
+      }
+     ]
+    },
+    "reads": [
+     "gestation_weeks",
+     "pregnancy"
+    ]
+   },
+   {
+    "rule_id": "y_high_severity",
+    "when": {
+     "item": "severity",
+     "gte": 8
+    },
+    "reads": [
+     "severity"
+    ]
+   }
+  ]
+ },
+ "counts": {
+  "items": 12,
+  "red_flags": 4,
+  "deactivated": 1,
+  "outdated_clips": 1,
+  "drafts": 1,
+  "matches": 12
+ }
+}

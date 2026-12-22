@@ -1,7 +1,7 @@
 "use client";
 import { Button, Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   FILTER_TR,
   JOB_TR,
@@ -19,7 +19,6 @@ import {
   fieldTr,
   mediaUrl,
   messageOf,
-  readCatalogue,
   reasonTr,
   type Departments,
   type Filter,
@@ -35,8 +34,8 @@ import {
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { QuoteDialog } from "@/screens/QuoteDialog";
 import { roleLabel } from "@/lib/labels";
+import { useCatalogue, type Load } from "@/lib/useCatalogue";
 
-type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string; code: string };
 type Notice = { ok: boolean; text: string } | null;
 type QuoteAsk = { kind: MediaKind; department?: string; language: string; keys?: string[]; stale_only?: boolean; upgrade?: boolean };
 type Pending = { ask: QuoteAsk; quote: Quote };
@@ -45,28 +44,6 @@ const VOICE_STATUS: Record<string, Status> = { ready: "ok", stale: "waiting", mi
 const JOB_STATUS: Record<Job["status"], Status> = { queued: "neutral", running: "info", done: "ok", failed: "waiting" };
 const FILTERS = (["all", "drafts_pending", "stale_media", "no_video"] as const).map((value) => ({ value, label: FILTER_TR[value] }));
 const JOB_POLL_MS = 3000;
-
-function useLoad<T>(path: string | null, query: Record<string, string | undefined>, nonce: number): Load<T> {
-  const [state, setState] = useState<Load<T>>({ status: "loading" });
-  const key = path ? `${path}?${new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => Boolean(e[1]))).toString()}` : null;
-  const shown = useRef<string | null>(null);
-  useEffect(() => {
-    if (!path) return;
-    let live = true;
-    // Another question or department: nothing of the previous one stays on screen while this one loads.
-    if (shown.current !== key) setState({ status: "loading" });
-    shown.current = key;
-    readCatalogue<T>(path, query)
-      .then((data) => live && setState({ status: "ready", data }))
-      .catch((e: unknown) => live && setState({ status: "error", message: messageOf(e), code: codeOf(e) }));
-    return () => {
-      live = false;
-    };
-    // `key` is the path with its query; `query` itself is a new object on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, nonce]);
-  return state;
-}
 
 /** Sorular: every department's questions with their wording, voice clip, video and follow-ups. Signed
  * wording is shown as it is; a change is a draft until a clinical approver approves it. */
@@ -100,12 +77,12 @@ export function QuestionsScreen() {
   }, []);
 
   const signedIn = session.status === "ready";
-  const departments = useLoad<Departments>(signedIn ? "departments" : null, {}, nonce);
-  const providers = useLoad<Providers>(signedIn ? "media/providers" : null, {}, nonce);
-  const jobs = useLoad<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
+  const departments = useCatalogue<Departments>(signedIn ? "departments" : null, {}, nonce);
+  const providers = useCatalogue<Providers>(signedIn ? "media/providers" : null, {}, nonce);
+  const jobs = useCatalogue<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
-  const table = useLoad<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
-  const detail = useLoad<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
+  const table = useCatalogue<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
+  const detail = useCatalogue<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
 
   const running = jobs.status === "ready" && jobs.data.jobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {

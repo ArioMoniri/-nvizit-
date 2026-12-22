@@ -1,0 +1,103 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startPanelServer, totp, type PanelServer } from "./panelServer";
+import { CSP_PROBE } from "./staticServer";
+
+/**
+ * Soru yönetimi (question management) in the static admin panel behind the pod's gateway rules. Sign-in is the
+ * stand-in of tests/static/panelServer.ts; the question routes answer from tests/fixtures/qadmin, which are
+ * answers of the real API (signed pack wording and hashes, no patient data). Accounts are made up.
+ */
+const OUT = join(process.cwd(), "out");
+const SETTINGS = join(process.cwd(), "tests/fixtures/onprem/settings.json");
+const PREVISIT = join(process.cwd(), "tests/fixtures/onprem/previsit.json");
+const FIXTURES = join(process.cwd(), "tests/fixtures/qadmin");
+const PASSWORD = "deneme parolasi bir iki";
+/** Set to a directory to keep screenshots (2x). */
+const SHOTS = process.env.ONVIZIT_ADMIN_SHOTS;
+
+const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf-8")) as unknown;
+type Sent = { method: string; path: string; body: unknown; csrf: string | null };
+
+let server: PanelServer;
+test.beforeAll(async () => {
+  server = await startPanelServer({ out: OUT, settingsFixture: SETTINGS, previsitFixture: PREVISIT });
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+});
+test.afterAll(() => server.close());
+test.use({ deviceScaleFactor: SHOTS ? 2 : 1, viewport: { width: 1360, height: 1000 } });
+
+const shot = async (page: Page, name: string, fullPage = false) => {
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage });
+};
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function signIn(page: Page, username: string, roles: string[]) {
+  server.reset();
+  const secret = server.addAccount(username, roles, { password: PASSWORD }).secret!;
+  await page.addInitScript(CSP_PROBE);
+  await page.goto(`${server.origin}/giris/`);
+  await page.getByLabel("Kullanıcı adı").fill(username);
+  await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Devam" }).click();
+  await page.getByLabel("6 haneli kod").fill(totp(secret));
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
+}
+
+/** The question routes of the API, answered from the fixtures; every request is kept (bodies too). */
+async function questionRoutes(page: Page, replies: Record<string, unknown> = {}): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  await page.route("**/admin/v1/catalogue/**", async (route: Route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/admin/v1/catalogue/", "");
+    if (path === "media/missing") return route.continue();
+    sent.push({ method: req.method(), path, body: req.postDataJSON?.() ?? null, csrf: req.headers()["x-csrf"] ?? null });
+    const reply = replies[`${req.method()} ${path}`];
+    const body =
+      reply ??
+      (path === "departments"
+        ? fixture("departments")
+        : path.endsWith("/tree")
+          ? fixture("tree")
+          : path.endsWith("/structure")
+            ? fixture("structure")
+            : path === "alerts"
+              ? fixture("alerts")
+              : null);
+    if (body === null) return route.fulfill({ status: 404, json: { error: { code: "not_found", message_tr: "Yok.", retryable: false } } });
+    return route.fulfill({ status: 200, json: body, headers: { "Cache-Control": "no-store" } });
+  });
+  return sent;
+}
+
+test("the question tree: sections, modules, red flags, signed status, hashes and clip status", async ({ page }) => {
+  await signIn(page, "yazar-a", ["content_author"]);
+  const sent = await questionRoutes(page);
+  await page.getByRole("link", { name: "Soru yönetimi" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Soru yönetimi" })).toBeVisible();
+  const head = page.getByRole("region", { name: "Paket" });
+  await expect(head.getByText("İmzalı paket", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Modül: / })).toContainText("t_chest_pain");
+  // A red-flag question opened: its lines with hashes and clip status, and what opens it.
+  const red = page.getByRole("region", { name: /^Modül: / }).locator(".qa-item--red").first();
+  await red.locator("summary").click();
+  await expect(red.getByText("Bu soruyu açan:")).toBeVisible();
+  await axe(page);
+  await shot(page, "qa-01-tree");
+  const smoking = page.locator(".qa-item", { hasText: "Sigara" }).first();
+  await smoking.locator("summary").click();
+  await expect(smoking.getByText(/onaylanan özet/)).toBeVisible();
+  await smoking.scrollIntoViewIfNeeded();
+  await axe(page);
+  await shot(page, "qa-02-tree-line");
+  await page.getByRole("radio", { name: "Kırmızı bayrak" }).click();
+  await expect(page.locator(".qa-item.is-off")).toHaveCount(0);
+  expect(sent.every((s) => s.method === "GET")).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
+});

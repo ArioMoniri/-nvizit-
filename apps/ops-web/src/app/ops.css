@@ -435,6 +435,51 @@ body {
   .ops-catalogue, .ops-catalogue__media, .ops-catalogue__toolbar { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ---------- Soru yönetimi (question management) ---------- */
+.qa-tree { display: grid; gap: 20px; min-width: 0; }
+.qa-head { display: grid; gap: 14px; }
+.qa-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.qa-head__title h2 { margin: 0; font: 700 22px/1.2 var(--font-sans); letter-spacing: -0.01em; }
+.qa-head__facts { grid-template-columns: max-content 1fr; }
+.qa-toolbar { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; }
+.qa-btn, .qa-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px;
+  border-radius: 14px; border: 1px solid var(--c-hairline-strong); background: var(--c-surface); color: var(--c-text);
+  font: 600 15px/1 var(--font-sans); cursor: pointer; text-decoration: none;
+}
+.qa-btn:hover, .qa-link:hover { background: var(--ops-row-hover); }
+.qa-btn:focus-visible, .qa-link:focus-visible, .qa-item summary:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.qa-group { display: grid; gap: 10px; }
+.qa-group--module { border-left: 3px solid var(--c-hairline-strong); }
+.qa-items, .qa-lines, .qa-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.qa-item { border-radius: 16px; background: var(--ops-well); box-shadow: inset 0 0 0 1px var(--c-hairline); }
+.qa-item--red { box-shadow: inset 3px 0 0 var(--c-red), inset 0 0 0 1px color-mix(in srgb, var(--c-red) 26%, transparent); }
+.qa-item.is-off { box-shadow: inset 0 0 0 1px var(--c-hairline-strong); background: repeating-linear-gradient(-45deg, transparent 0 10px, color-mix(in srgb, var(--c-text) 3%, transparent) 10px 20px), var(--ops-well); }
+.qa-item summary { list-style: none; display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; min-height: 52px; padding: 10px 16px; cursor: pointer; border-radius: 16px; }
+.qa-item summary::-webkit-details-marker { display: none; }
+.qa-item summary:hover { background: var(--ops-row-hover); }
+.qa-item__label { display: inline-flex; align-items: center; gap: 8px; font: 650 15px/1.3 var(--font-sans); }
+.qa-item__text { color: var(--c-text-2); font: var(--t-body); min-width: 0; }
+.qa-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.qa-flag { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--c-red); color: var(--c-red-on); font: 800 13px/1 var(--font-sans); }
+.qa-item__body { display: grid; gap: 10px; padding: 4px 16px 16px; }
+.qa-line { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--c-surface); box-shadow: inset 0 0 0 1px var(--c-hairline); }
+.qa-line__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qa-line__text { margin: 0; font: var(--t-body); }
+.qa-hashes code { font-size: 12px; }
+.qa-graph { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c-blue) 6%, transparent); }
+.qa-subhead { margin: 6px 0 0; font: 700 14px/1.3 var(--font-sans); color: var(--c-text-2); }
+.qa-rule { display: grid; gap: 4px; padding: 10px 14px; border-radius: 14px; background: var(--ops-well); box-shadow: inset 0 0 0 1px var(--c-hairline); }
+.qa-rule.is-off { background: repeating-linear-gradient(-45deg, transparent 0 10px, color-mix(in srgb, var(--c-text) 3%, transparent) 10px 20px), var(--ops-well); }
+.qa-item.is-off .qa-item__label, .qa-rule.is-off code { text-decoration: line-through; text-decoration-thickness: 1px; }
+.qa-rule--red { box-shadow: inset 3px 0 0 var(--c-red), inset 0 0 0 1px var(--c-hairline); }
+.qa-rule__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qa-rule .ops-sub, .qa-group > .ops-sub { margin: 0; }
+@media (max-width: 900px) {
+  .qa-item summary, .qa-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .qa-badges { justify-content: flex-start; }
+}
+
 .ops-page-footer { margin-top: 20px; }
 
 /* ---------- Login ---------- */

@@ -1,0 +1,106 @@
+{
+ "counts": {
+  "drafts": 3,
+  "signed_since_kit": 2,
+  "outdated_clips": 1,
+  "deactivated": 1,
+  "check_failures": 1,
+  "unrouted": 1
+ },
+ "drafts": [
+  {
+   "kind": "wording",
+   "department": "kardiyoloji",
+   "language": "tr",
+   "key": "item:family_history:text",
+   "item_id": "family_history",
+   "label": "Ailede hastalık",
+   "red_flag": false,
+   "author_role": "content_author",
+   "updated_at": "2026-12-22T12:03:48.105785Z"
+  },
+  {
+   "kind": "structure",
+   "department": "kardiyoloji",
+   "revision_sha256": "c32f562c93053d2a9753f4f69d75169f018ad690781dd837723a259a5c381ff0",
+   "changes": 2,
+   "author_role": "content_author",
+   "updated_at": "2026-12-22T12:03:48.032138Z",
+   "signable": true
+  },
+  {
+   "kind": "structure",
+   "department": "dahiliye",
+   "revision_sha256": "88f7310c725aa65f33daf9f455b51e96aee8289da7bad4158c168dcc287d44ae",
+   "changes": 1,
+   "author_role": "content_author",
+   "updated_at": "2026-12-22T12:03:48.129237Z",
+   "signable": false
+  }
+ ],
+ "signed_since_kit": [
+  {
+   "kind": "structure",
+   "department": "kardiyoloji",
+   "action": "sign",
+   "role": "clinical_approver",
+   "at": "2026-12-22T12:03:47.978694Z"
+  },
+  {
+   "kind": "wording",
+   "department": "kardiyoloji",
+   "language": "tr",
+   "key": "item:smoking:text",
+   "action": "approve",
+   "role": "clinical_approver",
+   "at": "2026-12-22T12:03:46.241535Z"
+  }
+ ],
+ "outdated_clips": [
+  {
+   "department": "kardiyoloji",
+   "language": "tr",
+   "key": "item:smoking:text",
+   "item_id": "smoking",
+   "label": "Sigara",
+   "red_flag": false,
+   "clip": {
+    "state": "outdated",
+    "voice": "missing",
+    "speaker": "vela",
+    "video": "plate",
+    "needs_video": false,
+    "live_tts": true,
+    "clip_sha256": "9b7efc89051dd786a6244ee17904ed2e83282fed0ce50b8d43b0a9a2dec60908"
+   }
+  }
+ ],
+ "deactivated": [
+  {
+   "kind": "item",
+   "department": "kardiyoloji",
+   "id": "alcohol_use",
+   "label": "Alkol kullanımı"
+  }
+ ],
+ "check_failures": [
+  {
+   "department": "dahiliye",
+   "where": "draft",
+   "problems": [
+    "red_flag_unreachable:coughing_blood"
+   ]
+  }
+ ],
+ "unrouted": [
+  {
+   "match_key": "412",
+   "code": "0412",
+   "name": "Algoloji Polikliniği",
+   "count": 1,
+   "last_seen": "2026-12-22"
+  }
+ ],
+ "last_kit": null,
+ "total": 9
+}

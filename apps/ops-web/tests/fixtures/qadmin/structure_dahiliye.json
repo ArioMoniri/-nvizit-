@@ -1,0 +1,34 @@
+{
+ "department": "dahiliye",
+ "signed_pack_hash": "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220",
+ "pack_hash": "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220",
+ "active": null,
+ "active_applies": true,
+ "draft": {
+  "id": "01a29da2-e521-759f-bef4-bdeb7ea73eb0",
+  "revision_sha256": "88f7310c725aa65f33daf9f455b51e96aee8289da7bad4158c168dcc287d44ae",
+  "base_pack_hash": "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220",
+  "author_role": "content_author",
+  "updated_at": "2026-12-22T12:03:48.129237Z",
+  "changes": {
+   "deactivate_items": [
+    "cough_present"
+   ],
+   "deactivate_triggers": [],
+   "trigger_edits": {}
+  },
+  "diff": [
+   {
+    "change": "item_off",
+    "id": "cough_present",
+    "label": "Öksürük"
+   }
+  ],
+  "problems": [
+   "red_flag_unreachable:coughing_blood"
+  ],
+  "signable": false
+ },
+ "history": [],
+ "can_rollback": false
+}
