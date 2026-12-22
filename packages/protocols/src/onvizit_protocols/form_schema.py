@@ -326,6 +326,17 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "required": ["reason", "status"],
             "additionalProperties": False,
         },
+        # muayene-2 (decision 140): the history topics, each one line of the story's sentences of its items.
+        # Required by a map that has history topics; absent from a row of an earlier map.
+        "history": {
+            "type": "object",
+            "required": ["allergies", "medicines", "surgeries", "smoking", "alcohol"],
+            "additionalProperties": False,
+            "properties": {
+                topic: {"type": "string", "pattern": "^[^\\n]*$"}
+                for topic in ("allergies", "medicines", "surgeries", "smoking", "alcohol")
+            },
+        },
         # Previous-visit context questions (RB-46, section 13): present only when the row had a context.
         "context_followups": {
             "type": "object",
@@ -529,22 +540,10 @@ def _field_schema(field: Field, field_map: FieldMap) -> dict[str, Any]:
 
 
 def _extras(field_map: FieldMap) -> dict[str, Any]:
-    """``_onvizit``; with a map that has history topics (``muayene-2`` on), also ``history``: one line of
-    the story's sentences per topic."""
+    """``_onvizit``; with a map that has history topics (``muayene-2`` on), ``history`` is required."""
     if field_map.history is None:
         return EXTRAS_SCHEMA
-    topics = [topic.id for topic in field_map.history.topics]
-    history = {
-        "type": "object",
-        "required": topics,
-        "additionalProperties": False,
-        "properties": {topic: {"type": "string", "pattern": "^[^\\n]*$"} for topic in topics},
-    }
-    return {
-        **EXTRAS_SCHEMA,
-        "required": [*EXTRAS_SCHEMA["required"], "history"],
-        "properties": {**EXTRAS_SCHEMA["properties"], "history": history},
-    }
+    return {**EXTRAS_SCHEMA, "required": [*EXTRAS_SCHEMA["required"], "history"]}
 
 
 def content_schema(field_map: FieldMap) -> dict[str, Any]:

@@ -6,7 +6,7 @@ What to do when the owner hands over the examination form of one department. The
 ## What exists
 
 - `content/forms/` holds the signed field maps: one general map and at most one file per department. The
-  general map is `muayene.yaml` (version `muayene-1`); its sign-off is recorded by role in
+  general map is `muayene.yaml` (version `muayene-2`, decision 140; `muayene-1` before); its sign-off is recorded by role in
   `content/forms/README.md`. The draft it was signed from stays under `packages/protocols/tests/fixtures/` for
   the tests, and `test_signed_form_map.py` keeps the two equal.
 - A department with no file uses the general map. Its own questions are then sentences of the story field
@@ -82,7 +82,7 @@ If the new form is a new extract (another file, other names), add its fingerprin
      | `number` | text or single | a whole number up to `max`. |
      | `text` | text | `values: {<option code>: <text to write>}`, or `free_text: true` for the patient's reply on one line. |
      | `date` | date | a date the patient gave; never one after the visit. |
-     | `facts` | text | `items: [...]`: the story's sentences of these items (allergies, medicines, operations, smoking, alcohol), the story keeping them. From the general map `muayene-2` on (draft); the panel's import sets it for a history field of one of these topics. |
+     | `facts` | text | `items: [...]`: the story's sentences of these items (allergies, medicines, operations, smoking, alcohol), the story keeping them. From the general map `muayene-2` on; the panel's import sets it for a history field of one of these topics. |
      | `days_ago` | date | the visit date minus a number of days, up to `max`. |
 
    Only items of that department's pack can be named. A negative that would lower the doctor's vigilance is not
@@ -119,8 +119,8 @@ Rows written before the map was added keep the version they were written with.
 ## Changing a map later
 
 The next version of a signed map, while it awaits the owner, is kept under `content/forms-draft/` (checked by
-`check_field_map.py` like every map, never loaded by the booth); `muayene-2` is there now
-(docs/review/signoff-r31-forms.md).
+`check_field_map.py` like every map, never loaded by the booth); `muayene-2` waited there
+(docs/review/signoff-r31-forms.md), signed on 2026-12-22 (decision 140) and now in `content/forms/`.
 
 A changed map is a new `version` in the same file: a directory holds one map per department, so the new version
 replaces the old one. Rows written with the old version keep it in `form_map_version` and keep the page that was

@@ -1676,7 +1676,7 @@ fixed sub-heading it belongs to, never a line of its own.
 
 | Field id | Label | Values | Filled by the booth |
 | --- | --- | --- | --- |
-| `281008_LS` | Düşme riski var mı? | `1` Evet, `2` Hayır | Only `1`. A negative is never written; empty means not established. |
+| `281008_LS` | Düşme riski var mı? | `1` Evet, `2` Hayır | `1` for a listed problem, `2` for "Hiçbiri" (`muayene-2`; `muayene-1` wrote only `1`); empty means not established. Asked of every adult (pack revision 32), never of a child. |
 | `633_LS` | Ağrısı var mı? | `1` Evet, `2` Hayır | Yes. |
 | `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
 | `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
@@ -2016,14 +2016,14 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
 - The decision event holds the decision and the hash, nothing of the text.
 - `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
 
-### 10.7 Draft general map `muayene-2` (awaiting sign-off)
+### 10.7 General map `muayene-2` (signed, owner decision 140)
 
-`content/forms-draft/muayene.yaml` (`muayene-2`, `status: draft`) is the next general map. It is never loaded
-by the booth: every row keeps `muayene-1` and the rules above until the owner signs it
-(docs/review/signoff-r31-forms.md). What it changes, read only by a map that has the rule:
+`content/forms/muayene.yaml` is `muayene-2` (signed 2026-12-22, docs/review/signoff-r31-forms.md): the rules
+above, with these changes (a row written with `muayene-1` keeps that version and its rules):
 
 - `_onvizit.history`: `{allergies, medicines, surgeries, smoking, alcohol}`, each one line of the story's
-  sentences of its items (`""` when none); the general form has no field for them. The story keeps them. A
+  sentences of its items (`""` when none, and smoking and alcohol always `""` for a child, who is not asked);
+  the general form has no field for them. The story keeps them. A
   department form imported on `muayene-2` fills its own history field of one of these topics with the same
   sentences (rule `facts`, `items`); a field for a whole sub-heading keeps rule `section`.
 - `4231_LM`: `999` is ticked whenever `4231_LM_D` holds words (`other_value`); a content with words in

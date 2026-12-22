@@ -2,10 +2,11 @@
 
 **Status: signed by the clinical owner (clinician role), 2026-12-22, owner decision 140, as revision 32**: F1–F5 and P1–P3 as listed below. Paediatrics: no smoking, alcohol or fall-risk lines are added (the owner: sensitive topics are not asked of children); those fields stay empty for children.
 
-The pack changes of F1 and F3 (asking smoking, alcohol and fall risk of every adult, P1 to P3 below) use only
-signed items and signed wording, but they change the pack hashes, and a pack whose hash is not signed is
-refused in production. They are **not applied** in this PR: they are listed exactly here, to be built as pack
-revision 31 in the change that records the owner's sign-off.
+Applied as signed: the general map `muayene-2` is `content/forms/muayene.yaml` (`status: signed`, entry in
+`content/forms/README.md`); P1 to P3 are pack revision 32 (`common` 0.1.16, content/packs/SIGNOFF.md). A test
+keeps `muayene-2` equal to the `muayene-1` rules plus exactly the rules below
+(`packages/protocols/tests/test_form_map_r31.py`); `test_signoff_r32.py` checks P1 to P3 and that no
+paediatric question was added.
 
 Owner requests (2026-12-22, verbatim):
 
@@ -25,7 +26,7 @@ sentences of `9900_TC`. With muayene-2 the same answers give `281008_LS` `2`, `4
 "Alt karın", and the five values of `_onvizit.history`, the story unchanged
 (`test_the_owners_example_fills_the_fall_risk_the_pain_site_and_the_history_on_muayene_2`, made-up words).
 
-## What exists today (muayene-1)
+## Before (muayene-1)
 
 - The general Muayene Formu has **no field** for allergies, medicines, operations, smoking or alcohol (every
   field of the form is listed in contract section 10.1 and 10.2). These facts are sentences of `9900_TC` only,
@@ -77,7 +78,8 @@ Who is asked what today (every department pack, from the compiled packs):
 - A department history field that is a choice (for example Var / Yok) stays `fill: never`: its options are not
   in the booth's codes. Raise it if one appears in the export.
 
-Pack revision 31, proposed (signed items and wording only; `content/packs/common.yaml` 0.1.15 → 0.1.16):
+Pack revision 32, signed (decision 140; signed items and wording only; `content/packs/common.yaml` 0.1.15 →
+0.1.16):
 
 - **P1** `smoking` "Sigara içiyor musunuz?" (options "Evet, içiyorum", "Eskiden içerdim", "Hiç içmedim"):
   remove `doctor_completes: true`; asked of every adult in every department (T1). Kardiyoloji,
@@ -86,18 +88,16 @@ Pack revision 31, proposed (signed items and wording only; `content/packs/common
   never dropped by the time budget.
 - Already asked of every adult and every child's parent: `allergies`, `current_medicines` (T0),
   `previous_surgery` (T1), with their lists.
-- Until P1 and P2 are signed, `_onvizit.history.smoking` and a department smoking field fill only in the three
-  departments that ask it, or when the patient tells it; alcohol only when the budget reaches it.
-
-Paediatrics has no smoking and no alcohol item. **New wording needed (not shipped; for the owner):**
+Paediatrics has no smoking and no alcohol item, and gets none (decision 140: smoking, alcohol and similar
+sensitive topics are not asked of children); `_onvizit.history.smoking` and `.alcohol` stay empty for children.
+The lines below were drafted and **not adopted**:
 
 | Item (pediatri, `common_cocuk`) | The parent answers ("siz") | The child answers ("sen", RB-47 child wording) | Options (parent / child) |
 | --- | --- | --- | --- |
 | `smoking` | "Çocuğunuz sigara içiyor mu?" | "Sigara içiyor musun?" | "Evet, içiyor" / "Evet, içiyorum"; "Eskiden içerdi" / "Eskiden içerdim"; "Hiç içmedi" / "Hiç içmedim" |
 | `alcohol_use` | "Çocuğunuz alkol kullanıyor mu?" | "Alkol kullanıyor musun?" | "Hiç kullanmıyor" / "Hiç kullanmıyorum"; "Ara sıra"; "Haftada birkaç kez"; "Her gün ya da hemen her gün" |
 
-Proposed for paediatrics: asked from age 12 only (T1, `when: age_years >= 12`); under 12 not asked. The owner
-decides the age.
+(Not adopted, decision 140.)
 
 ### F2 Pain site "Diğer" (999) and the body map (request 2)
 
@@ -212,11 +212,11 @@ Region → option table (`4231_LM` options are those of the signed general map):
 | "Bilmiyorum", skipped, not asked, or "Hiçbiri" together with a positive (a contradiction) | `""`, and the field stays in `unfilled_required` |
 
 - Only the item `fall_risk` feeds the field; no other answer or told fact does.
-- **P3** (proposed, pack revision 31): remove `doctor_completes: true` from `fall_risk`, so every adult is asked
-  it (T1) in its signed wording and options. Without asking it the field can never fill: today the question is
-  never asked in any department (revision 11 "shorten the core"), so `281008_LS` stays empty even with
-  muayene-2 until P3 is signed.
-- Paediatrics has no fall-risk item; the field stays empty there. **New wording needed (not shipped):**
+- **P3** (signed, pack revision 32): `doctor_completes: true` removed from `fall_risk`, so every adult is asked
+  it (T1) in its signed wording and options. Without asking it the field could never fill (it had been never
+  asked in any department since revision 11 "shorten the core").
+- Paediatrics has no fall-risk item and gets none (decision 140); the field stays empty for children. Drafted and
+  **not adopted**:
   parent: "Bunlardan çocuğunuz için geçerli olan var mı? Birden fazlasını seçebilirsiniz." with "Yürürken
   zorlanıyor", "Görmekte zorlanıyor", "Baston, yürüteç ya da tekerlekli sandalye kullanıyor", "Son bir yıl
   içinde düştü", "Hiçbiri"; child ("sen"): "Bunlardan senin için geçerli olan var mı? Birden fazlasını
@@ -229,7 +229,7 @@ Region → option table (`4231_LM` options are those of the signed general map):
 | --- | --- |
 | `9900_TC` | Each answered follow-up question ("ek soru", `_onvizit.followups`) is one sentence `Ek soru: <the question as asked> <the patient's answer>.` under the heading of the first fact it followed from (a medicine follow-up under "İlaçlar"), else under "Eşlik eden belirtiler". On one line, scrubbed as every text of the record (an identity number masked, a dose kept). A follow-up with no answer adds nothing; the same sentence is never added twice. |
 
-**New doctor-facing words (in the draft map, `followups.label`):** "Ek soru". The sentence shape
+**New doctor-facing words (in the map, `followups.label`):** "Ek soru". The sentence shape
 `<label>: <text>.` is the form builder's signed note shape (the one "Yakınma başlangıcı: …" uses). No
 patient-facing words change.
 
@@ -247,13 +247,13 @@ match one to one keeps the general values. Applies to imports made on muayene-2 
 - The patient's read-back story (what the patient approves) does not change; only the doctor's `9900_TC` and the
   form fields do.
 
-## To sign
+## Signed (decision 140)
 
-- [ ] F1 general `_onvizit.history` and the department `facts` fields (with the label words above)
-- [ ] P1 `smoking` asked of every adult; P2 `alcohol_use` T1
-- [ ] F1 paediatric smoking and alcohol wording, and the age
-- [ ] F2 "Diğer" with every description, and the region table
-- [ ] F3 `281008_LS` Hayır for "Hiçbiri"; P3 `fall_risk` asked of every adult
-- [ ] F3 paediatric fall-risk wording
-- [ ] F4 "Ek soru" sentence and its heading rule
-- [ ] F5 page option values on import
+- [x] F1 general `_onvizit.history` and the department `facts` fields (with the label words above)
+- [x] P1 `smoking` asked of every adult; P2 `alcohol_use` T1
+- [ ] F1 paediatric smoking and alcohol wording: not adopted (not asked of children)
+- [x] F2 "Diğer" with every description, and the region table
+- [x] F3 `281008_LS` Hayır for "Hiçbiri"; P3 `fall_risk` asked of every adult
+- [ ] F3 paediatric fall-risk wording: not adopted
+- [x] F4 "Ek soru" sentence and its heading rule
+- [x] F5 page option values on import

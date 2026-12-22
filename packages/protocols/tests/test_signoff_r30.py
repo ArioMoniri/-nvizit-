@@ -62,7 +62,8 @@ def _by_id(rows: list[dict[str, Any]] | None, key: str = "id") -> dict[str, dict
 
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_30_version(name: str) -> None:
-    assert _raw(name)["version"] == EDITED[name][1]
+    # Pack revision 32 (decision 140, test_signoff_r32) bumped common again.
+    assert _raw(name)["version"] == {"common": "0.1.16"}.get(name, EDITED[name][1])
     assert "Pack revision 30" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     assert "decision 131" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
@@ -217,7 +218,7 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 30).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (30, 32))  # 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "

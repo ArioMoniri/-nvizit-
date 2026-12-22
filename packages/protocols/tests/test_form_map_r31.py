@@ -1,8 +1,9 @@
-"""The draft general map ``muayene-2`` (docs/review/signoff-r31-forms.md): the history topics, "Diğer" with a
-pain-site description and the body-map regions, the fall-risk negative and the follow-up answers in the story.
+"""The general map ``muayene-2`` (signed, decision 140; docs/review/signoff-r31-forms.md): the history
+topics, "Diğer" with a pain-site description and the body-map regions, the fall-risk negative and the
+follow-up answers in the story.
 
-The signed ``muayene-1`` stays the map in use; every rule here is read only by a map that has it, so a row
-built with ``muayene-1`` is unchanged."""
+Every rule here is read only by a map that has it, so a row built with the ``muayene-1`` rules (the draft
+under the fixtures, which the other tests use) is unchanged."""
 
 from __future__ import annotations
 
@@ -20,8 +21,9 @@ from onvizit_protocols.form_map import FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "content" / "packs").is_dir())
-SIGNED_PATH = ROOT / "content" / "forms" / "muayene.yaml"
-DRAFT_PATH = ROOT / "content" / "forms-draft" / "muayene.yaml"
+#: The muayene-1 rules (its draft, version muayene-draft-1) and the signed muayene-2.
+SIGNED_PATH = Path(__file__).parent / "fixtures" / "muayene_map.draft.yaml"
+DRAFT_PATH = ROOT / "content" / "forms" / "muayene.yaml"
 SIGNED = form_map.load(SIGNED_PATH)
 DRAFT = form_map.load(DRAFT_PATH)
 VISIT = date(2026, 12, 22)
@@ -86,8 +88,8 @@ def _fields(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def test_the_draft_is_the_signed_map_with_exactly_the_r31_changes() -> None:
     signed, draft = _raw(SIGNED_PATH), _raw(DRAFT_PATH)
-    assert (signed.pop("version"), signed.pop("status")) == ("muayene-1", "signed")
-    assert (draft.pop("version"), draft.pop("status")) == ("muayene-2", "draft")
+    assert (signed.pop("version"), signed.pop("status")) == ("muayene-draft-1", "signed")
+    assert (draft.pop("version"), draft.pop("status")) == ("muayene-2", "signed")
     assert draft.pop("history") == {
         "topics": [
             {
@@ -123,11 +125,9 @@ def test_the_draft_is_the_signed_map_with_exactly_the_r31_changes() -> None:
     assert draft == signed
 
 
-def test_the_draft_is_not_in_use_and_is_never_loaded_without_allow_draft() -> None:
-    assert DRAFT.status == "draft" and SIGNED.status == "signed" and SIGNED.history is None
-    with pytest.raises(FieldMapError, match="must be signed"):
-        FormMapRegistry.load(DRAFT_PATH.parent)
-    assert FormMapRegistry.load(DRAFT_PATH.parent, allow_draft=True).general.version == "muayene-2"
+def test_muayene_2_is_the_signed_general_map_in_use() -> None:
+    assert DRAFT.status == "signed" and SIGNED.history is None
+    assert FormMapRegistry.load(DRAFT_PATH.parent).general.version == "muayene-2"
 
 
 # ---------------------------------------------------------------- F3: fall risk
@@ -430,7 +430,7 @@ def test_a_muayene_2_row_fits_its_schema_and_a_muayene_1_schema_is_unchanged() -
     schema = form_schema.content_schema(DRAFT)
     assert schema["properties"]["_onvizit"]["required"][-1] == "history"
     assert schema["properties"][EXAM]["properties"]["281008_LS"] == {"enum": ["", "1", "2"]}
-    assert "history" not in form_schema.content_schema(SIGNED)["properties"]["_onvizit"]["properties"]
+    assert "history" not in form_schema.content_schema(SIGNED)["properties"]["_onvizit"]["required"]
     content = build({"fall_risk": ["hicbiri"]}, sentences=SENTENCES).content
     extras = schema["properties"]["_onvizit"]["properties"]
     jsonschema.validate(content["_onvizit"]["history"], extras["history"])

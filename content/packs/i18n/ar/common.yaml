@@ -4,10 +4,12 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood`, its module title and the RED
 # script `s_red_cough` moved here from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
+# `alcohol_use` T1 in the Turkish pack; no translated text changed.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 8ecc6600c6f53f71f5761c194e11692d8266a8b454115665c618cd0422d2dc08
+source_sha256: 7c199ec8eed418667959adb73e2e8cb1f1a493d4f58ab104869eac6957417d73
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:

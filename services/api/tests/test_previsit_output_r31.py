@@ -1,4 +1,4 @@
-"""A visit written with the draft general map ``muayene-2`` (docs/review/signoff-r31-forms.md): the history
+"""A visit written with the general map ``muayene-2`` (decision 140, signoff-r31-forms.md): the history
 topics, "Diğer" with a pain-site description and the body-map regions, the fall-risk field and the follow-up
 answers in the story, end to end through ``previsit_output.build`` and the row's write.
 
@@ -54,7 +54,7 @@ FOLLOWUP = {
 
 @cache
 def draft() -> form_map.FieldMap:
-    return form_map.load(ROOT / "content" / "forms-draft" / "muayene.yaml")
+    return form_map.load(ROOT / "content" / "forms" / "muayene.yaml")
 
 
 def made(field_map: form_map.FieldMap | None = None, **changes: Any) -> previsit_output.Output:
@@ -64,7 +64,9 @@ def made(field_map: form_map.FieldMap | None = None, **changes: Any) -> previsit
         item: {"value": value, "source": "answer", "evidence": [{"kind": "answer", "ref": "event:1"}]}
         for item, value in (ANSWERS | changes.pop("answers", {})).items()
     }
-    answers["pain_sites"]["evidence"].append({"kind": "note", "ref": "kuyruk sokumu"})
+    said = changes.pop("said", "kuyruk sokumu")
+    if said:
+        answers["pain_sites"]["evidence"].append({"kind": "note", "ref": said})
     sheets = previsit.sheets(pack, answers, active=list(answers))
     texts = {
         kind: for_record(kind, local_template(kind, getattr(sheets, kind), IDENTIFIERS), IDENTIFIERS)
@@ -122,11 +124,11 @@ def test_tapped_body_map_regions_fill_the_pain_site_field() -> None:
     assert exam["4231_LM"] == ["5", "999"] and exam["4231_LM_D"].startswith("Sağ kulak")
 
 
-def test_the_signed_map_writes_the_same_visit_as_before() -> None:
-    signed = form_map.load(ROOT / "content" / "forms" / "muayene.yaml")
+def test_the_muayene_1_rules_write_the_same_visit_as_before() -> None:
+    signed = form_map.load(ROOT / "packages" / "protocols" / "tests" / "fixtures" / "muayene_map.draft.yaml")
     out = made(signed, regions={"pain_sites": ["kulak_sag"]})
     content = out.content
-    assert content["form_map_version"] == "muayene-1" and "history" not in content["_onvizit"]
+    assert content["form_map_version"] == "muayene-draft-1" and "history" not in content["_onvizit"]
     exam = content["ExaminationNoteForm"]
     assert exam["281008_LS"] == "" and (exam["4231_LM"], exam["4231_LM_D"]) == (["5", "999"], "kuyruk sokumu")
     assert "Ek soru" not in content["frmnewcomplaint"]["9900_TC"]
@@ -150,3 +152,33 @@ async def test_a_muayene_2_row_is_written(sm) -> None:  # noqa: F811
         row = await store.read(db, previsit_id)
     assert row.content_json["_onvizit"]["history"] == out.content["_onvizit"]["history"]
     assert row.content_json["ExaminationNoteForm"]["281008_LS"] == "2"
+
+
+def test_the_owners_example_visit_end_to_end() -> None:
+    """The owner's example row (kadin_dogum, written with muayene-1: `281008_LS` empty, `4231_LM` ["7"] with
+    "Alt karın", the history only in the story), the same answers on muayene-2 (made-up words)."""
+    out = made(
+        department="kadin_dogum",
+        said="",
+        followups=[],
+        answers={
+            "chief_complaint": "İki gündür kasıklarımda kramp gibi ağrı var",
+            "pain_sites": ["alt_karin"],
+            "pain_score": 4,
+            "surgery_list": "sezaryen",
+            "medicine_list": "folik asit",
+            "smoking": "never",
+            "alcohol_use": "hic",
+            "fall_risk": ["hicbiri"],
+        },
+    )
+    content = out.content
+    exam = content["ExaminationNoteForm"]
+    assert exam["281008_LS"] == "2" and "281008_LS" not in content["_onvizit"]["unfilled_required"]
+    assert (exam["4231_LM"], exam["4231_LM_D"]) == (["7", "999"], "Alt karın")
+    history = content["_onvizit"]["history"]
+    assert "sezaryen" in history["surgeries"] and "folik asit" in history["medicines"]
+    assert "penisilin" in history["allergies"] and history["smoking"] and history["alcohol"]
+    story = content["frmnewcomplaint"]["9900_TC"]
+    assert all(text in story for text in history.values())
+    assert previsit.problems(content, draft(), visit_date=DAY) == []

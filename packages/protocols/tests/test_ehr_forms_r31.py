@@ -1,4 +1,4 @@
-"""A department form imported on the draft general map ``muayene-2`` (signoff-r31-forms.md F1, F5).
+"""A department form imported on the general map ``muayene-2`` (signoff-r31-forms.md F1, F5).
 
 The export is the made-up sample (fixtures/ehr/departments_export.sample.json) with made-up history fields
 added here: an allergy, a medicines, an operations, a smoking and an alcohol field. No real form."""
@@ -20,8 +20,9 @@ EXPORT = json.loads(
         encoding="utf-8"
     )
 )
-SIGNED = form_map.load(ROOT / "content" / "forms" / "muayene.yaml")
-DRAFT = form_map.load(ROOT / "content" / "forms-draft" / "muayene.yaml")
+#: The muayene-1 rules (the draft muayene-1 was signed from) and the signed muayene-2.
+SIGNED = form_map.load(Path(__file__).parent / "fixtures" / "muayene_map.draft.yaml")
+DRAFT = form_map.load(ROOT / "content" / "forms" / "muayene.yaml")
 VISIT = date(2099, 1, 10)
 OWN = ehr_forms.DEPARTMENT_PART
 HISTORY_FIELDS = {

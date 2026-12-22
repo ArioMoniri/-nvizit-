@@ -30,10 +30,12 @@
 # signed red flag `coughing_blood` and its RED rule `r_coughing_blood` moved here from gogus_hastaliklari (module
 # `cough_red_flags`, opened by no common trigger; script `s_red_cough`, the signed RED script text). No new
 # patient-facing wording.
+# Pack revision 32 (owner decision 140, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to P3): smoking
+# and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1. No new wording.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.15"
+version: "0.1.16"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -617,8 +619,9 @@ items:
     kind: multi_choice
     # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P3, docs/review/signoff-r31-forms.md): asked of every adult again, in
+    # its signed wording, so the form's fall-risk field (281008_LS) is filled.
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
@@ -768,8 +771,10 @@ items:
   - id: smoking
     kind: single_choice
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P1: "these to be asked from all patients"): asked of every
+    # adult in every department, in its signed wording (kardiyoloji, gogus_hastaliklari and
+    # kalp_damar_cerrahisi already asked it).
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Sigara"
     text_tr: "Sigara içiyor musunuz?"
@@ -900,7 +905,9 @@ items:
     why_tr: "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz."
   - id: alcohol_use
     kind: single_choice
-    tier: T2
+    # Pack revision 32 (owner decision 140, P2): T2 to T1, so it is asked of every adult and never
+    # dropped by the time budget.
+    tier: T1
     section: history
     label_tr: "Alkol kullanımı"
     text_tr: "Alkol kullanıyor musunuz?"
