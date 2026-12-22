@@ -68,11 +68,22 @@ for (const size of SIZES) {
     const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 2, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
     const page = await ctx.newPage();
     await new FixtureApi({ presentation: {} }).install(page);
+    const clips: string[] = [];
+    page.on("request", (r) => {
+      if (/\/api\/v1\/clips\/[0-9a-f]{64}\.mp3/.test(r.url())) clips.push(r.url());
+    });
     await page.goto("/");
     const keypad = page.locator('.sg-dock[data-d="keypad"]');
     await expect(keypad).toBeVisible({ timeout: 60_000 });
     const viva = page.locator(".sg-viva");
+    // Her intro waits for the first touch (no autoplay); it is said once, and the keys cover nothing until it is over.
     await expect(viva).toHaveAttribute("data-eyes", "open");
+    await page.waitForTimeout(800);
+    expect(clips, "no voice before the first touch").toEqual([]);
+    // A touch on an empty part of the page (no control under it).
+    await page.mouse.click(4, 4);
+    await expect.poll(() => clips.length, { message: "her intro clip is asked for after the first touch" }).toBe(1);
+    await expect(viva).toHaveAttribute("data-eyes", "open", { timeout: 15_000 });
     await page.waitForTimeout(1300);
     if (DIR) {
       mkdirSync(DIR, { recursive: true });
@@ -87,7 +98,17 @@ for (const size of SIZES) {
     // The first key: she turns away and covers her eyes; the key typed.
     await keypad.getByRole("button", { name: "1", exact: true }).click();
     await expect(viva).toHaveAttribute("data-eyes", /^(covering|covered)$/);
-    await page.waitForTimeout(500);
+    // Keys keep coming (erase, then the digit again) while her hand comes up: she holds the gesture until a pause.
+    const held = () => page.evaluate(() => {
+      const v = document.querySelector<HTMLVideoElement>('.sg-viva video[data-src$="cover-eyes.mp4"]');
+      return document.querySelector(".sg-viva")?.getAttribute("data-eyes") === "covered" && (!v || v.currentTime >= 1.1);
+    });
+    for (let i = 0; i < 12 && !(await held()); i++) {
+      await page.waitForTimeout(250);
+      await keypad.locator(".sg-key--quiet").click();
+      await keypad.getByRole("button", { name: "1", exact: true }).click();
+    }
+    expect(await held(), "her hand over her eyes, held").toBe(true);
     // Another key holds the gesture (the look back waits for a pause in typing).
     await keypad.getByRole("button", { name: "0", exact: true }).click();
     await expect(viva).toHaveAttribute("data-eyes", /^(covering|covered)$/);

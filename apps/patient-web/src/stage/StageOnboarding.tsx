@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
@@ -8,11 +8,13 @@ import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { Key, Keypad } from "./Dock";
 import { eyesFrame, eyesPreload } from "./eyes";
 import { Glass } from "./Glass";
+import { useLineVideos } from "./lineVideos";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { useEyes } from "./useEyes";
+import { useTcIntro } from "./useTcIntro";
 import { Tick } from "./icons";
-import { frame, initialMascot } from "./mascot";
+import { MANIFEST, frame, initialMascot } from "./mascot";
 
 const TC_DIGITS = 11;
 
@@ -46,6 +48,10 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   /** Mascot clips that would not play here (the gesture then swaps her pose without the turn). */
   const [failed, setFailed] = useState<readonly string[]>([]);
   const reduced = usePrefersReducedMotion();
+  // She introduces herself once, in her first signed intro line (owner decision 45), after the first touch.
+  const introText = presentation.host.intro_lines[0]?.trim() || null;
+  const intro = useTcIntro(introText, true);
+  const introVideo = useLineVideos(introText ? [introText] : []).videoFor(introText ?? "");
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
@@ -98,10 +104,15 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
-  // While the number is typed she looks away and covers her eyes (privacy); she looks back after a pause,
+  const { phase: introPhase, stop: introStop } = intro;
+  useEffect(() => {
+    if (step !== "tc" && introPhase !== "done") introStop();
+  }, [step, introPhase, introStop]);
+  // While the number is typed she looks away and covers her eyes (privacy), once her intro is over; she looks back after a pause,
   // once the number is complete, or when the screen moves on.
-  const eyes = useEyes({ active: step === "tc" && !busy, instant: reduced || !settings.clips || failed.length > 0 });
-  const viva = eyesFrame(frame(initialMascot, settings), eyes.phase, { clips: settings.clips, still: reduced, failed });
+  const eyes = useEyes({ active: step === "tc" && !busy && introPhase === "done", instant: reduced || !settings.clips || failed.length > 0 });
+  const base = intro.voiced ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip: introVideo }, settings) : frame(initialMascot, settings);
+  const viva = eyesFrame(base, eyes.phase, { clips: settings.clips, still: reduced, failed });
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : o.found;
 
@@ -109,7 +120,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
       {({ lens }) => (
         <>
-          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} eyes={eyes.phase} preload={eyesPreload()} onEnded={eyes.ended} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
+          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} eyes={introPhase === "speaking" ? "intro" : eyes.phase} preload={[MANIFEST.clips.speaking.file, ...eyesPreload()]} onEnded={eyes.ended} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>

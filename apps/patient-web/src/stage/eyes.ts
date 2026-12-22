@@ -42,17 +42,17 @@ export function eyesReducer(phase: EyesPhase, e: EyesEvent): EyesPhase {
   }
 }
 
-/** The dedicated clips of the gesture, by manifest key (not bundled yet: they are listed once rendered). */
+/** The dedicated clips of the gesture, by manifest key (magi_2 renders from the master frame, 2026-12-22). */
 export type EyesClip = "cover_eyes" | "uncover_eyes";
 
 /** The state names the view reports (`data-mascot`) while the dedicated clips play or hold. */
 export type EyesName = "eyes_away" | "eyes_back";
 
 /**
- * Where the gesture comes from: `clips` once `cover_eyes`, `uncover_eyes` and the held still
- * (`still.covered`) are in the clip manifest; until then `pack`, her existing look-away footage from the
- * pack (`lookaway`, `hold`, `lookback`: she turns her head away and back, no hand). Either way the view
- * code is the same, so the dedicated clips drop in with a manifest change only.
+ * Where the gesture comes from: `clips` while `cover_eyes`, `uncover_eyes` and the held still
+ * (`still.covered`) are in the clip manifest (she lifts her hand over her eyes); else `pack`, her existing
+ * look-away footage (`lookaway`, `hold`, `lookback`: she turns her head away and back, no hand). Either way
+ * the view code is the same: the source is a manifest matter only.
  */
 export function eyesSource(manifest: Manifest = MANIFEST): "clips" | "pack" {
   const c = manifest.clips;
@@ -100,7 +100,7 @@ export function eyesFrame(base: Frame, phase: EyesPhase, opts: { clips: boolean;
   if (source === "clips") {
     const info = manifest.clips[phase === "uncovering" ? "uncover_eyes" : "cover_eyes"]!;
     // `covering` and `covered` name the same frame on purpose: the clip holds its last frame, never restarts.
-    return { ...base, state: away ? "eyes_away" : "eyes_back", clip: away ? "cover_eyes" : "uncover_eyes", src: info.file, loop: false, from: info.from ?? 0, to: info.to, fit: info.fit, rate: 1, volume: 0 };
+    return { ...base, state: away ? "eyes_away" : "eyes_back", clip: away ? "cover_eyes" : "uncover_eyes", src: info.file, loop: false, from: info.from ?? 0, to: info.to, fit: info.fit, rate: info.rate ?? 1, volume: 0 };
   }
   return { ...base, ...packFrame(phase, manifest) };
 }

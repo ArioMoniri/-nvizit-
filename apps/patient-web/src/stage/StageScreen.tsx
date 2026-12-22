@@ -41,6 +41,7 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { tcIntroSaid } from "./useTcIntro";
 import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
@@ -156,7 +157,9 @@ export default function StageScreen({
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
   // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
-  const introLines = presentation.host.intro_lines;
+  // The line she already said on the T.C. screen (her name) is not said twice.
+  const [saidOnTc] = useState(tcIntroSaid);
+  const introLines = useMemo(() => presentation.host.intro_lines.filter((l, i) => !(i === 0 && saidOnTc && l.trim() === saidOnTc)), [presentation.host.intro_lines, saidOnTc]);
   const [introDone, setIntroDone] = useState(() => introLines.length === 0 || stageIntroSeen(sessionId));
   const inIntro = !introDone && introLines.length > 0;
 

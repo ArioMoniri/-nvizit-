@@ -177,9 +177,11 @@ describe("clip manifest", () => {
       else expect(c.from ?? 0, key).toBeLessThan(c.to ?? c.duration);
       expect(c.to ?? 0, key).toBeLessThanOrEqual(c.duration);
     }
-    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking"]);
+    // The T.C. screen's hand over her eyes (stage/eyes.ts) included, with its held still.
+    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "cover_eyes", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking", "uncover_eyes"]);
     expect(existsSync(pub + MANIFEST.still.host)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.colleague)).toBe(true);
+    expect(existsSync(pub + MANIFEST.still.covered!)).toBe(true);
     // Her seven loops and one-shots, and her notepad (RB-62).
     expect(HOST_CLIPS).toHaveLength(8);
     expect(HOST_CLIPS.some((f) => f.includes("colleague"))).toBe(false);
