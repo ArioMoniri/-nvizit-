@@ -16,12 +16,29 @@ from onvizit_protocols.normalise_tr import dedupe_fragments
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onvizit_api.anonymise import mask_contacts
 from onvizit_api.canonical import utcnow
 from onvizit_api.crypto import KeyProvider, Sealed, open_sealed, seal
 from onvizit_api.ids import uuid7
 from onvizit_api.models import VaultRecord
 
 TEXT_REF_PREFIX = "txt_"
+#: Sim review r29 (R4): the vault kinds that hold the patient's own free words (the story, replies, answers
+#: and their notes, the questions for the doctor), stored with contact details masked (``mask_contacts``).
+PATIENT_TEXT_KINDS = frozenset(
+    {
+        "narrative",
+        "reply",
+        "answer_text",
+        "answer_quote",
+        "answer_note",
+        "answer_residue",
+        "edit_note",
+        "patient_question",
+        "followup_answer",
+        "side_question",
+    }
+)
 #: A text reference inside a longer string: story fragments of one item joined by the engine
 #: ("txt_<uuid>, sağ bacağa vuruyor").
 _UUID = r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
@@ -81,6 +98,8 @@ class PiiVault:
         return json.loads(await open_sealed(self.provider, sealed, _aad(row.id, row.session_id, row.kind)))
 
     async def put_text(self, db: AsyncSession, session_id: uuid.UUID, kind: str, value: str) -> str:
+        if kind in PATIENT_TEXT_KINDS:
+            value = mask_contacts(value)  # sim review r29 (R4): no phone, e-mail or TC number kept
         return text_ref(await self.put(db, session_id, kind, value))
 
     async def resolve_refs(self, db: AsyncSession, obj: Any) -> Any:
