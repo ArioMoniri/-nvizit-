@@ -15,7 +15,14 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import admin_accounts, admin_previsit, local_auth, routes_icd, settings_store
+from onvizit_api import (
+    admin_accounts,
+    admin_previsit,
+    clock_probe_store,
+    local_auth,
+    routes_icd,
+    settings_store,
+)
 from onvizit_api import settings_registry as reg
 from onvizit_api.auth import forbidden
 from onvizit_api.canonical import iso
@@ -116,9 +123,37 @@ def _opened(response: Response, settings: Settings, opened: local_auth.Opened) -
 
 @router.get("/auth/info")
 async def auth_info(request: Request) -> dict[str, Any]:
-    """What the login page needs before anyone has signed in: the transport and its warnings."""
+    """What the login page needs before anyone has signed in: the transport, its warnings and this
+    server's time (the panel compares it with the browser's: one-time codes need the two to agree)."""
     settings = services(request).settings
-    return {"scheme": settings.access_scheme, "warnings": warnings(settings)}
+    now = _auth(request).clock()
+    return {
+        "scheme": settings.access_scheme,
+        "warnings": warnings(settings),
+        "server_time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        # The offset this running process adds for one-time codes (onvizitctl health compares it).
+        "totp_clock_offset_s": _auth(request).clock_offset_s,
+    }
+
+
+class ClockProbeBody(BaseModel):
+    token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    browser_time_ms: int = Field(ge=0, le=10**14)
+
+
+@router.post("/auth/clock-probe", status_code=204)
+async def clock_probe(body: ClockProbeBody, request: Request) -> Response:
+    """The browser's clock, reported once by the sign-in page opened from the link of
+    ``onvizitctl auth clock-offset --from-browser``. It changes nothing: the time is written beside the
+    command's one-time token, and root decides at the terminal whether to apply the measured offset."""
+    check_origin(request)
+    settings = services(request).settings
+    taken = clock_probe_store.record(
+        settings.admin_clock_probe_file, body.token, body.browser_time_ms, _auth(request).clock()
+    )
+    if not taken:
+        raise SafeError("probe_unknown", "Bu saat bağlantısı geçersiz ya da kullanılmış.", status_code=404)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/auth/login")
@@ -128,11 +163,19 @@ async def login(body: LoginBody, request: Request, response: Response) -> dict[s
     return _opened(response, services(request).settings, opened)
 
 
+class BeginBody(BaseModel):
+    new: bool = False  # a new QR code instead of the one already shown
+
+
 @router.post("/auth/first-login/begin")
-async def first_login_begin(request: Request, response: Response) -> dict[str, str]:
+async def first_login_begin(
+    request: Request, response: Response, body: BeginBody | None = None
+) -> dict[str, str]:
+    """The account's pending one-time-code secret: the same one on every call (a reload or a second tab
+    keeps the QR code that was scanned working) until ``{"new": true}`` asks for a new one."""
     session = await admin_session(request, "enrol")
     response.headers["Cache-Control"] = "no-store"
-    return await _auth(request).begin_first_login(session)
+    return await _auth(request).begin_first_login(session, fresh=bool(body and body.new))
 
 
 @router.post("/auth/first-login/complete")

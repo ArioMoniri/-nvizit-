@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import type { ScreenProps } from "@/booth/types";
@@ -12,27 +13,50 @@ import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
-import { StageRoot } from "./StageRoot";
-import { frame, initialMascot } from "./mascot";
+import { PaperPlane, Printer } from "./ScenePieces";
+import { lowPower, StageRoot } from "./StageRoot";
+import { frame, initialMascot, type Frame } from "./mascot";
+import { NO_WORD_TIMINGS, TIMELINES, sceneClip, sceneVars, wordsOf, wordsRead, type WordTiming, type WordTimingSource } from "./scene";
+import { useScene } from "./useScene";
+import { useStageLayout } from "./useStageLayout";
 
 /** While the story is being written (`409 story_not_ready`), ask again after this long. */
 const RETRY_MS = 1500;
+const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s) => s.phase === phase)?.ms ?? 0;
 
 /**
- * The pod's read-back (onprem-v1 section 10.6, RB-30): the patient's own story, sentence by sentence, read
- * aloud through the live speech path. "Düzelt" on a sentence takes the patient's words for the first fact it
- * states (`PUT /answers/{item_id}`); the story is then written again and read back again, and the decision
- * waits for the new one. The decision posts the hash of exactly the story on screen. Text nodes only; never
- * the doctor's note, a code or the red value (the api sends none of them here).
+ * The pod's read-back (onprem-v1 section 10.6, RB-30) as the last scene of the visit (RB-61): Viva gathers
+ * her notes and walks to the printer, the stage camera following her, and the printer prints the
+ * patient's own story onto a sheet, sentence by sentence, read aloud through the live speech path.
+ * "Düzelt" on a sentence takes the patient's words for the first fact it states (`PUT /answers/{item_id}`);
+ * the story is then written again and read back again, and the decision waits for the new one. The
+ * decision posts the hash of exactly the story on screen (endpoints unchanged). Text nodes only; never the
+ * doctor's note, a code or the red value (the api sends none of them here).
  *
- * Research read-aloud (RB-37): only while research is on in the panel and the patient ticked the research
- * line at the start, the patient may read their story aloud, one sentence a take (16 kHz mono WAV). The
- * takes stay in this page's memory (lib/storyTakes) until the research answer: sent with the withdrawal
- * code when they join, dropped when they do not, dropped too when the story changes.
+ * Approved without research: the sheet folds into a paper plane and flies to the doctor, then the finish.
+ * Approved with research (on in the panel, and the research line ticked at the start): the sheet drifts
+ * down onto the table, the camera zooms in, and the patient may read the story aloud there, one sentence
+ * a take (16 kHz mono WAV), the research screen standing by (`screen: research`) until they are done or
+ * skip (`onRead`). The takes stay in this page's memory (lib/storyTakes) until the research answer: sent
+ * with the withdrawal code when they join, dropped when they do not. While a sentence is read, word
+ * timings (RB-64, `words`) light the words read so far, when a source sends them.
+ *
+ * Every scene is skipped by a tap, lands in the same layout as without it, and under reduced motion or on
+ * a weak device is a short fade. No new words: only the signed lines of the story, the research and the finish.
  */
-export default function StageStory({ sessionId, state, act, consents, presentation, children }: ScreenProps & { presentation: Presentation; children?: ReactNode }) {
+export default function StageStory({
+  sessionId,
+  state,
+  act,
+  consents,
+  presentation,
+  children,
+  onRead,
+  words = NO_WORD_TIMINGS,
+}: ScreenProps & { presentation: Presentation; children?: ReactNode; onRead?: () => void; words?: WordTimingSource }) {
   const { t, lang } = useI18n();
   const s = t.stage.story;
+  const p = t.research.passage;
   const [story, setStory] = useState<StoryView | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
@@ -42,8 +66,14 @@ export default function StageStory({ sessionId, state, act, consents, presentati
   const speech = useSpeech(consents.includes("ai_processing_cross_border"), lang, false);
   const { say, stop, speaking } = speech;
   const readAloud = presentation.research.enabled && consents.includes("research");
+  // After the approval, with research: the table and the read-aloud, the research screen waiting.
+  const table = readAloud && state.screen === "research";
   const rec = usePcmRecorder();
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  const reduced = usePrefersReducedMotion();
+  const [weak] = useState(lowPower);
+  const still = reduced || weak;
+  const rtl = lang === "ar";
 
   /** The story, waiting while it is written; null when it cannot be read. */
   const fetchStory = useCallback(async (): Promise<StoryView | null> => {
@@ -71,13 +101,15 @@ export default function StageStory({ sessionId, state, act, consents, presentati
     [say, stop],
   );
 
+  // Read back only on the story screen itself: at the table the patient reads.
+  const onStory = useRef(state.screen === "story");
   useEffect(() => {
     let live = true;
     void fetchStory().then((v) => {
       if (!live) return;
       if (!v) return setNote(s.failed);
       setStory(v);
-      readBack(v);
+      if (onStory.current) readBack(v);
     });
     return () => {
       live = false;
@@ -92,6 +124,34 @@ export default function StageStory({ sessionId, state, act, consents, presentati
     if (sha && shaSeen.current && shaSeen.current !== sha) dropTakes(sessionId);
     if (sha) shaSeen.current = sha;
   }, [sha, sessionId]);
+
+  // ── the scenes ──
+  // The printing plays once, when the story screen opens (it waits, warming, for the story).
+  const [intro, setIntro] = useState(state.screen === "story");
+  const printing = useScene(intro ? "print" : null, { still, ready: !!story, onDone: () => setIntro(false) });
+  const paper = useRef<HTMLDivElement>(null);
+  /** Where the sheet was when the patient approved: the plane folds from there, the drift starts there. */
+  const from = useRef<DOMRect | null>(null);
+  const [plane, setPlane] = useState<DOMRect | null>(null);
+  const [planeSkip, setPlaneSkip] = useState(0);
+  const planeDone = useRef<(() => void) | null>(null);
+  const [drift, setDrift] = useState(false);
+  const drifting = useScene(drift ? "drift" : null, { still, onDone: () => setDrift(false) });
+
+  const flyPlane = (rect: DOMRect) =>
+    new Promise<void>((resolve) => {
+      let over = false;
+      const finish = () => {
+        if (over) return;
+        over = true;
+        planeDone.current = null;
+        resolve();
+      };
+      planeDone.current = finish;
+      setPlane(rect);
+      // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
+      window.setTimeout(finish, ms("plane", "fold") + ms("plane", "fly") + 600);
+    });
 
   const fix = async () => {
     const sentence = story?.sentences.find((x) => x.n === fixing);
@@ -120,21 +180,44 @@ export default function StageStory({ sessionId, state, act, consents, presentati
     if (!story || busy) return;
     stop();
     rec.stop(); // a take not finished is not kept
+    printing.skip();
     setBusy(true);
-    const ok = await act((a) => a.storyDecision(sessionId, decision, story.story_sha256)).catch(() => false);
+    from.current = paper.current?.getBoundingClientRect() ?? null;
+    onStory.current = false;
+    const ok = await act(async (a) => {
+      const next = await a.storyDecision(sessionId, decision, story.story_sha256);
+      // Sent to the doctor: the plane, unless the table and the read-aloud come next.
+      const toTable = readAloud && next.screen === "research";
+      // Set with the new state, so the table never shows a frame before the sheet starts to drift.
+      if (toTable && !still && from.current) setDrift(true);
+      if (decision === "approved" && !toTable && !still && from.current) await flyPlane(from.current);
+      return next;
+    }).catch(() => false);
     setBusy(false);
     if (!ok) {
+      onStory.current = true;
       // The story changed under the patient (`story_changed`): read the new one back.
       const v = await load();
       if (v) readBack(v);
     }
   };
 
-  const p = t.research.passage;
+  // ── the read-aloud at the table ──
   const recording = rec.status === "recording";
-  const [skipped, setSkipped] = useState(false);
   const done = story && sha ? heldSentences(sessionId, sha) : [];
   const next = story?.sentences.find((x) => !done.includes(x.n)) ?? null;
+  const [heard, setHeard] = useState<{ n: number; events: WordTiming[] }>({ n: 0, events: [] });
+  const nextN = next?.n ?? 0;
+  useEffect(() => {
+    if (!recording || !nextN) return;
+    return words.subscribe({ sessionId, n: nextN }, (e) => setHeard((h) => (h.n === nextN ? { n: nextN, events: [...h.events, e] } : { n: nextN, events: [e] })));
+  }, [recording, nextN, words, sessionId]);
+  // The sentence being read (or read aloud to her) is kept in view inside the sheet.
+  const onN = table ? nextN : typeof speaking === "number" ? speaking : 0;
+  useEffect(() => {
+    if (!onN) return;
+    paper.current?.querySelector<HTMLElement>("li[data-on]")?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [onN, still]);
   const startTake = () => {
     stop();
     void rec.start();
@@ -146,98 +229,200 @@ export default function StageStory({ sessionId, state, act, consents, presentati
   const skipTakes = () => {
     rec.stop();
     dropTakes(sessionId);
-    setSkipped(true);
+    onRead?.();
   };
 
+  // ── the stage ──
+  const phase = plane ? "plane" : table ? (drifting.phase && drifting.phase !== "done" ? drifting.phase : null) : printing.phase && printing.phase !== "done" ? printing.phase : null;
+  const scene = plane ? "plane" : table ? "drift" : "print";
+  const moving = phase !== null;
+  const skip = () => {
+    if (plane) setPlaneSkip((n) => n + 1);
+    else if (table) drifting.skip();
+    else printing.skip();
+  };
+  const skipRef = useRef(skip);
+  useEffect(() => {
+    skipRef.current = skip;
+  });
+  useEffect(() => {
+    if (!moving) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === " " || e.key === "Enter") skipRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moving]);
+
+  // The drift: the sheet leaves where it was and comes down onto the table (measured, so it starts exactly there).
+  useLayoutEffect(() => {
+    const el = paper.current;
+    const was = from.current;
+    if (!drift || !el || !was || typeof el.animate !== "function") return;
+    const now = el.getBoundingClientRect();
+    const dx = was.left + was.width / 2 - (now.left + now.width / 2);
+    const dy = was.top + was.height / 2 - (now.top + now.height / 2);
+    const k = now.width > 0 ? was.width / now.width : 1;
+    const side = rtl ? -1 : 1;
+    const wind = [
+      { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(0deg)`, offset: 0 },
+      { transform: `translate(${dx * 0.8 + side * 46}px, ${dy * 0.8 - 70}px) scale(${k * 0.96 + 0.04}) rotate(${side * 7}deg) rotateX(14deg)`, offset: 0.22 },
+      { transform: `translate(${dx * 0.5 - side * 38}px, ${dy * 0.5 - 18}px) scale(${(k + 1) / 2}) rotate(${-side * 6}deg) rotateX(-10deg)`, offset: 0.48 },
+      { transform: `translate(${dx * 0.22 + side * 20}px, ${dy * 0.2 - 22}px) scale(${k * 0.2 + 0.8}) rotate(${side * 3}deg) rotateX(8deg)`, offset: 0.74 },
+      { transform: "translate(0px, -6px) scale(1.01) rotate(0deg)", offset: 0.9 },
+      { transform: "none", offset: 1 },
+    ];
+    const all = [el.animate(wind, { duration: ms("drift", "drift") + ms("drift", "land"), easing: "cubic-bezier(0.37, 0, 0.3, 1)", fill: "backwards" })];
+    return () => all.forEach((a) => a.cancel());
+    // Once per drift.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drift]);
+  useEffect(() => {
+    if (drifting.phase === "done" || drifting.phase === null) paper.current?.getAnimations().forEach((a) => a.finish());
+  }, [drifting.phase]);
+
+  // She walks to the printer in her own clip (she looks down at her notes, turns to the printer and back to
+  // the patient), then watches it print in a second clip that starts and ends on her front pose; that one
+  // plays to its end even after the scene (so she is facing the patient when the idle loop takes over:
+  // never a snap from a turned head). Without the clips the drawn motion moves her.
+  const clipsOn = presentation.mascot.clips_enabled;
+  const walkClip = clipsOn ? sceneClip("walk_to_printer") : null;
+  const atClip = clipsOn ? sceneClip("at_printer") : null;
+  const [atPrinter, setAtPrinter] = useState<"off" | "on" | "done">("off");
+  if (phase === "gather" && atPrinter !== "off") setAtPrinter("off");
+  if (atClip && (phase === "print" || phase === "settle") && atPrinter === "off") setAtPrinter("on");
+  const base = frame(initialMascot, { clips: clipsOn, penSound: false, penVolume: 0, rate: 1 });
+  const sceneFrame = (c: NonNullable<typeof walkClip>): Frame => ({ ...base, state: "idle", clip: "idle", src: c.file, loop: false, from: c.from ?? 0, to: c.to, fit: c.fit, rate: c.rate ?? 1, volume: 0 });
+  const viva: Frame = walkClip && (phase === "gather" || phase === "walk") ? sceneFrame(walkClip) : atClip && atPrinter === "on" ? sceneFrame(atClip) : base;
+  const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));
+
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
+  const shown = plane ? t.stage.done.sent : table ? p.title : story ? s.intro : s.preparing;
+  const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));
+  const printer = !table && !plane && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
   return (
-    <StageRoot stage="call" m="story" alt={fixing === null} label={s.title} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
+    <StageRoot
+      rootRef={rootRef}
+      stage="call"
+      m="story"
+      alt={table || fixing === null}
+      label={s.title}
+      vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px`, ...sceneVars(scene) }}
+      flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined, atclip: atClip && atPrinter === "on" ? "" : undefined }}
+    >
       {({ lens }) => (
         <>
-          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={frame(initialMascot, { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 })} /> : null}
+          {phase === "walk" ? <div className="sg-room" aria-hidden="true" /> : null}
+          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} preload={[walkClip?.file, atClip?.file].filter((f): f is string => !!f)} onEnded={vivaEnded} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn">
-              <h1 className="sg-line">{story ? s.intro : s.preparing}</h1>
+              <h1 className="sg-line">{shown}</h1>
+              {table ? <p className="sg-pre sg-readhint">{next ? p.body : p.recorded}</p> : null}
               <div className="sg-content">
                 {note ? (
                   <p className="sg-note" role={note === s.changed ? undefined : "alert"}>
                     {note}
                   </p>
                 ) : null}
-                {story ? (
-                  <ol className="sg-story" data-testid="story">
-                    {story.sentences.map((x) => (
-                      <li key={`${story.story_sha256}-${x.n}`} data-on={speaking === x.n || (recording && next?.n === x.n) || undefined}>
-                        <span>{x.text}</span>
-                        {x.fact_ids.length > 0 && fixing === null ? (
-                          <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
-                            {s.fix}
-                          </button>
+                <div className={table ? "sg-desk" : "sg-press"}>
+                  <div className="sg-paperwrap">
+                    {story ? (
+                      <div className="sg-paper" ref={paper} data-testid="story-sheet">
+                        {!table && fixing === null ? (
+                          <div className="sg-paper__head">
+                            <button type="button" className="sg-storyfix" disabled={busy} onClick={() => readBack(story)}>
+                              {s.listen}
+                            </button>
+                          </div>
                         ) : null}
-                        {fixing === x.n ? (
-                          <label className="sg-fix">
-                            <span>{s.fixTitle}</span>
-                            <textarea value={text} rows={2} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} />
-                          </label>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
-                {readAloud && story && fixing === null && !skipped ? (
-                  <section className="sg-readaloud" aria-label={p.title} data-testid="read-aloud">
-                    <h2>{p.title}</h2>
-                    <p>{next ? p.body : p.recorded}</p>
-                    <p className="sg-readaloud__status" aria-live="polite">
-                      {recording ? p.recording : rec.status === "denied" || rec.status === "error" ? p.micDenied : ""}
-                    </p>
-                    <div className="sg-readaloud__keys">
-                      {next ? (
-                        recording ? (
-                          <button type="button" className="sg-storyfix" onClick={endTake}>
-                            {p.stop}
-                          </button>
-                        ) : (
-                          <button type="button" className="sg-storyfix" disabled={busy} onClick={startTake}>
-                            {p.start}
-                          </button>
-                        )
-                      ) : null}
-                      <button type="button" className="sg-storyfix" onClick={skipTakes}>
-                        {p.skip}
-                      </button>
-                    </div>
-                  </section>
+                        <ol className="sg-story" data-testid="story">
+                          {story.sentences.map((x, i) => {
+                            const on = table ? next?.n === x.n : speaking === x.n;
+                            const lit = table && recording && heard.n === x.n ? wordsRead(heard.events, wordsOf(x.text).length) : 0;
+                            return (
+                              <li key={`${story.story_sha256}-${x.n}`} data-on={on || undefined} data-read={(table && done.includes(x.n)) || undefined} style={{ "--i": i } as CSSProperties}>
+                                {lit > 0 ? (
+                                  <span data-testid="story-words">
+                                    {wordsOf(x.text).map((w, j) => (
+                                      <span key={j} className={j < lit - 1 ? "sg-rw is-read" : j === lit - 1 ? "sg-rw is-now" : "sg-rw"}>
+                                        {w}{" "}
+                                      </span>
+                                    ))}
+                                  </span>
+                                ) : (
+                                  <span>{x.text}</span>
+                                )}
+                                {!table && x.fact_ids.length > 0 && fixing === null ? (
+                                  <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
+                                    {s.fix}
+                                  </button>
+                                ) : null}
+                                {fixing === x.n ? (
+                                  <label className="sg-fix">
+                                    <span>{s.fixTitle}</span>
+                                    <textarea value={text} rows={2} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} />
+                                  </label>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ) : null}
+                  </div>
+                  {printer ? <Printer /> : null}
+                </div>
+                {table ? (
+                  <p className="sg-readaloud__status" aria-live="polite" data-testid="read-aloud">
+                    {recording ? p.recording : rec.status === "denied" || rec.status === "error" ? p.micDenied : ""}
+                  </p>
                 ) : null}
               </div>
             </div>
           </main>
           <Glass fit lens={lens} variant="tray" className="sg-dock" data-d="cta" onSize={setSize}>
-            {fixing !== null ? (
-              <>
-                <Key kind="quiet" disabled={busy} onClick={() => setFixing(null)}>
-                  {s.cancel}
+            {table ? (
+              next ? (
+                recording ? (
+                  <Key kind="pri" onClick={endTake}>
+                    {p.stop}
+                  </Key>
+                ) : (
+                  <Key kind="pri" onClick={startTake}>
+                    {p.start}
+                  </Key>
+                )
+              ) : (
+                <Key kind="pri" onClick={() => onRead?.()}>
+                  {t.common.continue}
                 </Key>
-                <Key kind="pri" disabled={busy || !text.trim()} onClick={() => void fix()}>
-                  {s.save}
-                </Key>
-              </>
+              )
+            ) : fixing !== null ? (
+              <Key kind="pri" disabled={busy || !text.trim()} onClick={() => void fix()}>
+                {s.save}
+              </Key>
             ) : (
-              <>
-                <Key kind="quiet" disabled={!story} onClick={() => story && readBack(story)}>
-                  {s.listen}
-                </Key>
-                <Key kind="pri" disabled={!ready || busy} onClick={() => void decide("approved")}>
-                  {s.approve}
-                </Key>
-              </>
+              <Key kind="pri" disabled={!ready || busy} onClick={() => void decide("approved")}>
+                {s.approve}
+              </Key>
             )}
           </Glass>
-          {fixing === null ? (
+          {table ? (
+            <button type="button" className="sg-alt" onClick={skipTakes}>
+              {p.skip}
+            </button>
+          ) : fixing !== null ? (
+            <button type="button" className="sg-alt" disabled={busy} onClick={() => setFixing(null)}>
+              {s.cancel}
+            </button>
+          ) : (
             <button type="button" className="sg-alt" disabled={!ready || busy} onClick={() => void decide("not_approved")}>
               {s.notApprove}
             </button>
-          ) : null}
+          )}
+          {plane ? <PaperPlane from={plane} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
+          {/* A tap anywhere ends the scene at once; the content is already in place under it. */}
+          {moving ? <div className="sg-skip" aria-hidden="true" data-testid="scene-skip" onPointerDown={skip} /> : null}
           {children}
         </>
       )}

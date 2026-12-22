@@ -2415,11 +2415,16 @@ class SessionEngine:
         )
 
     def staff_summary(
-        self, state: EngineState, lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None
+        self,
+        state: EngineState,
+        lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+        said: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """Staff/clinician view (Turkish, never signed by the patient): the patient summary plus every
         fact the patient told but has not confirmed, marked "Hasta anlattı (doğrulanmadı)". Its
-        ``readback_text_tr`` is the third-person story brief ("Hasta … tarif ediyor"), told facts last."""
+        ``readback_text_tr`` is the third-person story brief ("Hasta … tarif ediyor"), told facts last.
+        ``said`` (sim review r30 T5): the patient's words kept for a "Bilmiyorum" answer, read by the story
+        brief in place of "does not know" (``build_patient_summary``)."""
         pack = self._pack(state)
         return build_patient_summary(
             pack,
@@ -2433,6 +2438,7 @@ class SessionEngine:
             told_related=told_related_from_pending(state.pending_confirmations),
             voice="staff",
             lists=lists,
+            said=said,
         )
 
     def collected(self, state: EngineState, language: str | None = None) -> dict[str, Any] | None:

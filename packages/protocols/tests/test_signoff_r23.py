@@ -160,7 +160,9 @@ def _read(dept: str, item_id: str, text: str) -> tuple[list[tuple[object, str]],
 
 def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (23, 24, 25))  # 24: the reading words
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30)
+    )  # 24: the reading words
     row = next(line for line in text.splitlines() if line.startswith("| 23 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -184,7 +186,11 @@ def test_changed_packs_carry_their_revision_23_version_and_translations(
     repo: PackRegistry, name: str, version: str
 ) -> None:
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    assert yaml.safe_load(raw)["version"] == version
+    # Pack revision 28 (decision 128): the child unknowns (test_r28_safety); pack revision 29 (decision
+    # 130): the S2 staff line in all three (test_signoff_r29); pack revision 30 (decision 131): common, the
+    # moved coughing_blood (test_signoff_r30).
+    later = {"common": "0.1.15", "common_cocuk": "0.1.7", "ddx_abdominal_pain": "0.1.7"}
+    assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 23" in raw
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1]
     for lang in ("en", "ar", "ru"):

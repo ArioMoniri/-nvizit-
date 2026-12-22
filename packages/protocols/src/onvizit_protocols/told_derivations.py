@@ -19,6 +19,12 @@ classes the API passes from the signed lexicon) states a diabetes. Each is a pen
 patient checks at the end (P2). ``chronic_conditions ⇒ chronic_illness`` (the review's m1) is not
 here: the clinical owner kept the general long-term-illness question asked after the department list
 (decision table E8, 2026-12-11); it needs a clinical sign-off.
+
+Sim review r28 R1 (owner decision 117, "a triage input is never covered"): a derivation never fills an item a
+RED or YELLOW rule of the pack reads (:func:`triage_inputs`): a severity of 7 copied into the 0-10 pain
+score kept uroloji's ``y_uncontrolled_colic`` from ever seeing the patient's own 9. The only way such an item
+gets an implied fact is a signed decision-table ``implies`` row that names the same source and item
+(``signed``: the API passes the department table's pairs); the code tables here are not signed text.
 """
 
 from __future__ import annotations
@@ -35,8 +41,10 @@ __all__ = [
     "SAME_ANSWER",
     "itch_covers",
     "same_site",
+    "settled_input",
     "site_covers",
     "told_derivations",
+    "triage_inputs",
 ]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
@@ -83,6 +91,51 @@ FEVER_FROM_C = 38.0
 _SPECIAL = frozenset({"unknown", "not_understood"})
 
 
+_TRIAGE_INPUTS: dict[str, frozenset[str]] = {}
+
+
+def triage_inputs(pack: CompiledPack) -> frozenset[str]:
+    """Sim review r28 R1: the items a RED or YELLOW rule of ``pack`` reads, from the signed rules themselves
+    (cached per pack hash). No code derivation fills one (decision 117)."""
+    cached = _TRIAGE_INPUTS.get(pack.hash)
+    if cached is None:
+        from .engine import _predicate_items
+
+        rules = [*pack.red_rules, *pack.yellow_rules]
+        cached = frozenset(i for r in rules for i in _predicate_items(r.when) if i in pack.items)
+        _TRIAGE_INPUTS[pack.hash] = cached
+    return cached
+
+
+def _open_value(p: Any, answers: Mapping[str, Any]) -> bool | None:
+    """``p`` over the confirmed ``answers`` with every other item still open: True or False when no later
+    answer can change it, None when one can."""
+    from .triage import evaluate_predicate
+
+    if p.all_ is not None or p.any_ is not None:
+        values = [_open_value(c, answers) for c in (p.all_ if p.all_ is not None else p.any_)]
+        decided = False if p.all_ is not None else True
+        if decided in values:
+            return decided
+        return None if None in values else not decided
+    if p.not_ is not None:
+        inner = _open_value(p.not_, answers)
+        return None if inner is None else not inner
+    return evaluate_predicate(p, answers) if p.item in answers else None
+
+
+def settled_input(pack: CompiledPack, item_id: str, answers: Mapping[str, Any]) -> bool:
+    """Sim review r29 S3: every RED and YELLOW rule of ``pack`` that reads ``item_id`` is already false on the
+    confirmed ``answers``, whatever ``item_id`` and every unanswered item turn out to be (noroloji's
+    ``y_neuro_red_diabetes_glucose`` once both stroke red flags are answered "no"): no value of the item can
+    change the triage any more."""
+    from .engine import _predicate_items
+
+    rest = {k: v for k, v in answers.items() if k != item_id}
+    rules = [r for r in (*pack.red_rules, *pack.yellow_rules) if item_id in _predicate_items(r.when)]
+    return bool(rules) and all(_open_value(r.when, rest) is False for r in rules)
+
+
 def _value(answer: Any) -> Any:
     return answer.get("value") if isinstance(answer, Mapping) else answer
 
@@ -109,13 +162,16 @@ def told_derivations(
     state: Any,
     medicine_classes: Mapping[str, Collection[str]] | None = None,
     location_side: str | None = None,
+    signed: Collection[tuple[str, str]] = (),
 ) -> list[tuple[str, Any, str]]:
     """``[(item, value, source item)]`` the API writes as pending implied facts. ``state`` is an
     :class:`~onvizit_protocols.engine.EngineState` (or its plain form). A free-text value is the
     signed label of the item it names (the API vaults it like any free text). ``medicine_classes``:
     ``{medicine item: drug classes}`` of the medicines the patient told or answered (the API reads
     them with the signed lexicon; the log stays the record, P15). ``location_side``: ``sag`` or ``sol``
-    when the patient's words gave the pain's site exactly one side (sim review r13 m4)."""
+    when the patient's words gave the pain's site exactly one side (sim review r13 m4). ``signed``:
+    ``(source, item)`` pairs a signed decision-table ``implies`` row names; only those may fill an item a
+    triage rule reads (sim review r28 R1)."""
     if (
         _field(state, "red") is not None
         or _field(state, "final_check")
@@ -156,13 +212,23 @@ def told_derivations(
         return None if isinstance(value, str) and value in _SPECIAL else value
 
     out: list[tuple[str, Any, str]] = []
+    triage = triage_inputs(pack)
+    allowed = set(signed)
 
-    def imply(item_id: str, value: Any, source: str) -> None:
+    def imply(item_id: str, value: Any, source: str, settled_no: bool = False) -> None:
         item = pack.items.get(item_id)
         if (
             item is None
             or item.red_flag
             or item.derived_from is not None
+            # Sim review r28 R1: a triage input is asked, never filled by a code derivation (decision 117).
+            # Sim review r29 S3: except the F13 "no" once every rule that reads the item is settled false
+            # on the confirmed answers (no value of it can change the triage); a number is never copied.
+            or (
+                item_id in triage
+                and (source, item_id) not in allowed
+                and not (settled_no and value == "no" and settled_input(pack, item_id, answers))
+            )
             or item_id not in active
             or item_id in taken
             or any(i == item_id for i, _, _ in out)
@@ -217,8 +283,8 @@ def told_derivations(
     # F13: no long-term illness: no diabetes, no high blood pressure (checked at the end).
     # Never beside a told or answered "yes" for either: the answers disagree and both stay asked.
     if said("chronic_illness") == "no" and "yes" not in (said("diabetes"), said("hypertension")):
-        imply("diabetes", "no", "chronic_illness")
-        imply("hypertension", "no", "chronic_illness")
+        imply("diabetes", "no", "chronic_illness", settled_no=True)
+        imply("hypertension", "no", "chronic_illness", settled_no=True)
         # Sim review r27 N13: nor any of the department's conditions ("Hiçbiri", checked at the end).
         imply("chronic_conditions", ["none"], "chronic_illness")
     # F13: a high blood pressure is a long-term illness; the list gets the signed label of the

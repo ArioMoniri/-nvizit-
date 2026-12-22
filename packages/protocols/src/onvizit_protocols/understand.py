@@ -128,6 +128,8 @@ from .item_vocab import term_word as _term_word
 from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, stem_said
 
 __all__ = [
+    "fall_only_denied",
+    "injury_denied",
     "partial_options",
     "ANSWER_WITH_INTENT",
     "INTENTS",
@@ -7593,6 +7595,12 @@ def _opposite_said(part: dict[str, bool], clause: Sequence[str]) -> bool | None:
             return not any(
                 w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
             )
+    for stem, subject, verbs in item_vocab.R28_PART_OPPOSITES:  # revision 28 (decision 128): L2
+        said = any(w in subject for w in clause) and any(w.startswith(verbs) for w in clause)
+        if stem in part and said:
+            return not any(
+                w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
+            )
     return None
 
 
@@ -7692,6 +7700,23 @@ def _fall_only_denied(item: ItemTerms, words: Sequence[str]) -> bool:
         and all((w.startswith("dus") and _TR_NEG_VERB(w)) or w in {"ki", "hic", "ben"} for w in rest)
         and any(w.startswith("dus") for w in rest)
     )
+
+
+def fall_only_denied(item_id: str, text: str) -> bool:
+    """Sim review r28 (N9 remainder): ``text`` to the recent-injury question is a bare fall denial
+    ("düşmedim", "yok düşmedim ki"): it denies a fall only, never a sprain or a blow the story told (the API
+    keeps that told injury and asks again)."""
+    words = [t for t in tokens(text) if t != "?"]
+    return _fall_only_denied(ItemTerms(item_id=item_id, kind="yes_no"), words)
+
+
+def injury_denied(text: str) -> bool:
+    """Sim review r29 S1: ``text`` denies the injury itself with a signed recent-injury verb (revision 24 W4,
+    ``item_vocab.R25_INJURY_VERBS``) in the signed negative ("burkmadım", "incinmedi", "çarpmadım",
+    "sakatlanmadım", "incitmedim"), never a fall ("düşmedim" denies the fall only,
+    :func:`fall_only_denied`)."""
+    words = [t for t in tokens(text) if t != "?"]
+    return any(w.startswith(item_vocab.R25_INJURY_VERBS) and _TR_NEG_VERB(w) for w in words)
 
 
 def _in_waves(item: ItemTerms, words: Sequence[str]) -> bool:

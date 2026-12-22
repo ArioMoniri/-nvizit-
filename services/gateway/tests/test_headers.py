@@ -90,3 +90,13 @@ def test_security_headers_replace_what_the_upstream_sent():
     out = dict(security_headers(start, panel="booth", scheme="http", html_csp="x", hsts_max_age=0))
     assert out[b"x-frame-options"] == b"DENY"
     assert b"server" not in out
+
+
+def test_a_page_is_never_stored_whoever_served_it():
+    """RB-66: an HTML document, also one an upstream marked cacheable, reaches the browser as no-store."""
+    page = [(b"content-type", b"text/html; charset=utf-8"), (b"cache-control", b"public, max-age=600")]
+    out = security_headers(page, panel="booth", scheme="http", html_csp="x", hsts_max_age=0)
+    assert [v for k, v in out if k == b"cache-control"] == [b"no-store"]
+    data = [(b"content-type", b"application/json"), (b"cache-control", b"private, max-age=3600")]
+    out = dict(security_headers(data, panel="booth", scheme="http", html_csp="x", hsts_max_age=0))
+    assert out[b"cache-control"] == b"private, max-age=3600"

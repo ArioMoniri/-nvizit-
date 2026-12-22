@@ -58,7 +58,7 @@ SURFACES = (
     "database",
 )
 
-# The closed list (docs/contracts/onprem-v1.md, sections 3 and 4). A column that is not here may hold
+# The closed list (docs/contracts/onprem-v1.md, sections 3, 4 and 16). A column that is not here may hold
 # none of the three values. Changing this list needs a change of the contract first; the TC number has
 # exactly two homes.
 ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
@@ -73,6 +73,8 @@ ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
     ("previsit_revision", "patient_story"): frozenset({"phrase"}),
     ("lookup_ticket", "tc"): frozenset({"tc"}),
     ("lookup_ticket", "result"): frozenset({"name"}),
+    # RB-50 (section 16): the patient's clinical words, de-identified, in a trace with no link to the visit.
+    ("conversation_trace_event", "data"): frozenset({"phrase"}),
 }
 
 # Today's flow (flow 1) seals the name, the protocol number and the patient's words (vault and sealed
@@ -156,7 +158,20 @@ def _base64_fragments(raw: bytes) -> set[str]:
 
 
 def _token(rng: random.Random, length: int = 12) -> str:
-    return "".join(rng.choice(_CONSONANTS) for _ in range(length))
+    """Random consonants, never one letter three times in a row.
+
+    The booth writes the patient's words in their standard form (``normalise_tr``, the story and the
+    staff quote): a letter typed three times is a stretch and is shortened ("evettt" → "evet",
+    ``collapse_repeats``). A token with such a run ("…vbbbd", about 1 seed in 27) is written as another
+    token ("…vbbd"), so the scan would not see it where it belongs, nor where it leaks. Every token is
+    one the normaliser keeps as it is (``test_canary_tokens_are_kept_by_the_patient_text_normaliser``).
+    """
+    out: list[str] = []
+    while len(out) < length:
+        letter = rng.choice(_CONSONANTS)
+        if out[-2:] != [letter, letter]:
+            out.append(letter)
+    return "".join(out)
 
 
 def make_canary(seed: int | None = None) -> Canary:

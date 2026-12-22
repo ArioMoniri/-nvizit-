@@ -1,0 +1,44 @@
+{
+  "story_sha256": "9c1e5a7b3d2f4e6a8b0c1d3e5f7a9b2c4d6e8f0a1b3c5d7e9f2a4b6c8d0e1f3a",
+  "text": "İki gündür göğsümde bir baskı var. Merdiven çıkınca baskı artıyor, dinlenince geçiyor. Ağrı koluma ya da çeneme yayılmıyor. Her gün tansiyon ilacı kullanıyorum. Bilinen bir ilaç alerjim yok.",
+  "sentences": [
+    {
+      "n": 1,
+      "text": "İki gündür göğsümde bir baskı var.",
+      "fact_ids": [
+        "chest_pain",
+        "onset"
+      ]
+    },
+    {
+      "n": 2,
+      "text": "Merdiven çıkınca baskı artıyor, dinlenince geçiyor.",
+      "fact_ids": [
+        "exertional"
+      ]
+    },
+    {
+      "n": 3,
+      "text": "Ağrı koluma ya da çeneme yayılmıyor.",
+      "fact_ids": [
+        "cp_radiation_arm"
+      ]
+    },
+    {
+      "n": 4,
+      "text": "Her gün tansiyon ilacı kullanıyorum.",
+      "fact_ids": [
+        "current_medicines"
+      ]
+    },
+    {
+      "n": 5,
+      "text": "Bilinen bir ilaç alerjim yok.",
+      "fact_ids": [
+        "allergies"
+      ]
+    }
+  ],
+  "decision": null,
+  "can_decide": true
+}

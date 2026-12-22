@@ -362,3 +362,33 @@ def test_events_are_one_line_each_with_names_and_codes_only(tmp_path: Path) -> N
     assert "child_exited name=crasher code=3 reason=exited retry_in_s=0.05" in text
     assert "canary-output" not in text  # child output goes to its log file, not to the supervisor's lines
     assert "canary-output" in (tmp_path / "log" / "crasher.log").read_text()
+
+
+def test_a_restart_builds_the_environment_afresh(tmp_path: Path) -> None:
+    """`onvizitctl auth clock-offset 633` writes the file and asks for `restart api`: the new process must
+    get the new value, not the one the supervisor read when it started (the hospital's sign-in failure)."""
+    marks = tmp_path / "env"
+    code = "import os, sys, time; open(sys.argv[1], 'a').write(os.environ['OFFSET'] + '\\n'); time.sleep(60)"
+    current = {"OFFSET": "0"}
+    program = Program(
+        "api", (PY, "-c", code, str(marks)), env={"OFFSET": "stale"}, env_factory=lambda: dict(current)
+    )
+    sup = make(tmp_path, [program], backoff_initial=30.0, backoff_max=30.0)
+    with Running(sup):
+        wait_for(lambda: lines(marks) == ["0"])
+        current["OFFSET"] = "633"
+        supervisor.request_restart(tmp_path / "run", ["api"], signal_supervisor=False)
+        sup.reload_requests()
+        wait_for(lambda: lines(marks) == ["0", "633"], timeout=5)
+
+
+def test_a_failing_environment_reload_keeps_the_last_one(tmp_path: Path) -> None:
+    marks = tmp_path / "env"
+    code = "import os, sys, time; open(sys.argv[1], 'a').write(os.environ['OFFSET'] + '\\n'); time.sleep(60)"
+
+    def broken() -> dict[str, str]:
+        raise ValueError("a bad edit")
+
+    program = Program("api", (PY, "-c", code, str(marks)), env={"OFFSET": "kept"}, env_factory=broken)
+    with Running(make(tmp_path, [program])):
+        wait_for(lambda: lines(marks) == ["kept"])

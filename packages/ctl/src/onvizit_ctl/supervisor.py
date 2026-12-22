@@ -49,6 +49,10 @@ class Program:
     cwd: Path | None = None
     #: Sent to stop it in an orderly way (a restart or the supervisor's own stop).
     stop_signal: int = signal.SIGTERM
+    #: Builds the environment afresh at every start (``onvizitctl run``: from the bootstrap file as it is
+    #: now), so a setting changed and followed by ``onvizitctl restart <name>`` reaches the new process;
+    #: ``env`` is used when it fails or is not given.
+    env_factory: Callable[[], Mapping[str, str]] | None = None
 
 
 def backoff_delay(failures: int, initial: float, maximum: float) -> float:
@@ -257,12 +261,21 @@ class Supervisor:
             self._say("start_without_dependencies", name=child.program.name)
         return True
 
+    def _env(self, program: Program) -> Mapping[str, str]:
+        if program.env_factory is None:
+            return program.env
+        try:
+            return program.env_factory()
+        except Exception as exc:  # noqa: BLE001 - a bad edit of the file must not stop a restart
+            self._say("env_reload_failed", name=program.name, reason=type(exc).__name__)
+            return program.env
+
     def _start(self, child: _Child, now: float) -> None:
         program = child.program
         try:
             proc = subprocess.Popen(  # noqa: S603 - the command comes from the process table
                 program.argv,
-                env={**base_env(), **program.env},
+                env={**base_env(), **self._env(program)},
                 cwd=program.cwd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,

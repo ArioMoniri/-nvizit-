@@ -1,7 +1,10 @@
 """The two access links (contract section 2) and the kiosk browser's command line.
 
 The pod's addresses are read from its network interfaces with an ``ioctl`` per interface: no packet is
-sent. ``access.public_host`` wins when it is set, because the address seen from outside can differ.
+sent. ``access.public_host`` wins when it is set, because the address seen from outside can differ. In a
+container the platform may map the panels' ports to another address and port altogether:
+``access.public_booth_url`` and ``access.public_admin_url`` are then the links, and the inner addresses
+are printed beside them for use on the machine itself (or through an SSH tunnel).
 The links are printed at the end of setup and written to ``var/access-links.txt`` and
 ``var/access-links.json`` (the JSON follows ``docs/contracts/schemas/access-links.schema.json``).
 """
@@ -17,6 +20,7 @@ import struct
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from onvizit_ctl.config import Bootstrap
 
@@ -49,22 +53,47 @@ def hosts(cfg: Bootstrap, detect: Callable[[], list[str]] = interface_addresses)
     return detect() or ["127.0.0.1"]
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def with_port(url: str) -> str:
+    """``scheme://host:port`` with the port always written (contract section 2), the path dropped."""
+    parts = urlsplit(url)
+    port = parts.port or _DEFAULT_PORTS[parts.scheme]
+    return f"{parts.scheme}://{parts.hostname}:{port}"
+
+
+def inner_urls(cfg: Bootstrap, host: str) -> tuple[str, str]:
+    """The booth and admin addresses on this machine's own interfaces (the ports the gateways bind)."""
+    return f"{cfg.scheme}://{host}:{cfg.booth_port}", f"{cfg.scheme}://{host}:{cfg.admin_port}"
+
+
+def outside(cfg: Bootstrap) -> bool:
+    """True when the platform maps a panel to another address (a public URL is set)."""
+    return bool(cfg.public_booth_url or cfg.public_admin_url)
+
+
 def kiosk_command(cfg: Bootstrap, host: str) -> str:
-    booth = f"{cfg.scheme}://{host}:{cfg.booth_port}"
-    insecure = f" --unsafely-treat-insecure-origin-as-secure={booth}" if cfg.scheme == "http" else ""
+    booth = with_port(cfg.public_booth_url) if cfg.public_booth_url else inner_urls(cfg, host)[0]
+    insecure = f" --unsafely-treat-insecure-origin-as-secure={booth}" if booth.startswith("http:") else ""
     return f"{KIOSK_BROWSER} {KIOSK_FLAGS} --user-data-dir=<profile-dir>{insecure} {booth}"
 
 
 def document(cfg: Bootstrap, host: str) -> dict[str, Any]:
-    """The access-links document for one host (contract section 2)."""
-    secure = cfg.scheme == "https"
+    """The access-links document for one host (contract section 2). A public URL, when set, is the link
+    of its panel; ``booth_port``/``admin_port`` stay the ports the gateways bind inside."""
+    inner_booth, inner_admin = inner_urls(cfg, host)
+    booth = with_port(cfg.public_booth_url) if cfg.public_booth_url else inner_booth
+    admin = with_port(cfg.public_admin_url) if cfg.public_admin_url else inner_admin
+    shown = urlsplit(booth if cfg.public_booth_url else admin).hostname if outside(cfg) else host
+    secure = booth.startswith("https:")
     return {
         "scheme": cfg.scheme,
-        "public_host": host,
+        "public_host": shown or host,
         "booth_port": cfg.booth_port,
         "admin_port": cfg.admin_port,
-        "booth_url": f"{cfg.scheme}://{host}:{cfg.booth_port}",
-        "admin_url": f"{cfg.scheme}://{host}:{cfg.admin_port}",
+        "booth_url": booth,
+        "admin_url": admin,
         "microphone": "secure_context" if secure else "kiosk_flag_required",
         "kiosk_command": None if secure else kiosk_command(cfg, host),
     }
@@ -72,9 +101,17 @@ def document(cfg: Bootstrap, host: str) -> dict[str, Any]:
 
 def text(cfg: Bootstrap, addresses: list[str]) -> str:
     lines = ["Önvizit kurulumu tamamlandı."]
-    for host in addresses:
-        doc = document(cfg, host)
+    if outside(cfg):
+        doc = document(cfg, addresses[0])
         lines += [f"Hasta kabini   : {doc['booth_url']}", f"Yönetim paneli : {doc['admin_url']}"]
+        lines.append("Bu makinede    : (iç adresler; dışarıdan yalnızca platformun eşlediği adresler açılır)")
+        for host in addresses:
+            booth, admin = inner_urls(cfg, host)
+            lines += [f"  kabin (iç)   : {booth}", f"  panel (iç)   : {admin}"]
+    else:
+        for host in addresses:
+            doc = document(cfg, host)
+            lines += [f"Hasta kabini   : {doc['booth_url']}", f"Yönetim paneli : {doc['admin_url']}"]
     if cfg.scheme == "https":
         lines.append(
             "Mikrofon       : sayfa güvenli (HTTPS). Kiosk tarayıcısında sertifikaya bir kez güvenin."
@@ -94,8 +131,10 @@ def write(cfg: Bootstrap, addresses: list[str]) -> Path:
     folder = cfg.run_dir.parent
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / "access-links.txt"
+    # With a public URL every address would repeat the same outside link: one entry is enough.
+    shown = addresses[:1] if outside(cfg) else addresses
     every = {
-        "links": [document(cfg, host) for host in addresses],
+        "links": [document(cfg, host) for host in shown],
         "kiosk_command": kiosk_command(cfg, addresses[0]),
     }
     for path, body in (

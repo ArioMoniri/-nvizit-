@@ -12,6 +12,10 @@ What this module does, and nothing else does:
   patient decides on their story, corrects a fact, or the ICD suggestions arrive: the form JSON, its
   page, the patient story and the plain columns, as a new revision. A write that fails is recorded
   with a closed code and written again by :meth:`PrevisitFlow.retry_pending`; the session goes on.
+- :meth:`PrevisitFlow.stop` (RB-63, ``previsit.save_incomplete``): a session that ends before its
+  questions are done (the patient left, or it timed out: :meth:`PrevisitFlow.sweep_idle`) writes what
+  was gathered, with ``completion = incomplete`` and where it stopped; a patient's own finish-early is
+  written as incomplete too. Every write sets ``completion``.
 - :meth:`PrevisitFlow.story` and :meth:`PrevisitFlow.decide` are the read-back of the patient story
   and its approval. An approval names the hash of the story the patient heard; a story that changed
   since is not approved by it.
@@ -48,6 +52,7 @@ from onvizit_api import (
     audit,
     closing_question,
     consent,
+    department_routes,
     eventstore,
     followups,
     forms_admin,
@@ -55,6 +60,7 @@ from onvizit_api import (
     localise_booth,
     previsit_output,
     previsit_store,
+    research_timing,
     settings_store,
     side_replies,
     voice_identity,
@@ -80,9 +86,10 @@ from onvizit_api.model_text import (
     local_template,
     note_and_story,
 )
-from onvizit_api.models import Event, SessionProjection
+from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
+from onvizit_api.projections import SYSTEM_STOPS
 
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService, Loaded
@@ -104,6 +111,8 @@ _NOT_COMPLAINT = frozenset({"age_years", "sex"})
 _COMPLAINT_STEPS = frozenset({"complaint", "symptoms", "negatives", "unknown"})
 _ICD_UNAVAILABLE: dict[str, Any] = {"status": "unavailable", "kind": "suggestion", "items": []}
 _EARLIER = "earlier_session"
+#: RB-63: the runtime switch for writing a pre-visit stopped before its end (and the card's mark).
+SAVE_INCOMPLETE = "previsit.save_incomplete"
 
 
 def flow_of(loaded: Loaded) -> int:
@@ -327,22 +336,21 @@ class PrevisitFlow:
         return session_id, projection.resume_until, state, False
 
     async def _resolve(self, db: AsyncSession, department: Mapping[str, Any]) -> str | None:
-        """The pack of the appointment's department: the panel's route of its service code, else the
-        registry's reading of its code or name (the general pack for an unknown one)."""
-        resolve = getattr(self.s.registry, "resolve", None)
-        if resolve is None:
+        """The pack of the appointment's department (:mod:`onvizit_api.department_routes`): the panel's
+        route of its service code, an admin alias, or the pack whose code or name it is in another
+        spelling; else the general pack, and the code is counted as unmapped for the panel and health."""
+        if getattr(self.s.registry, "resolve", None) is None:
             return None
-        known = {d["code"] for d in _departments(self.s.registry)}
-        code = department.get("code")
-        routed = await forms_admin.route_of(db, code) if isinstance(code, str) and code else None
-        if routed is not None and (routed in known or not known):
-            return routed
-        for wanted in (department.get("code"), department.get("name")):
-            if isinstance(wanted, str) and wanted:
-                found = resolve(wanted)
-                if found is not None and (found in known or not known):
-                    return str(found)
-        return None
+        packs = {str(d["code"]): str(d["name_tr"]) for d in _departments(self.s.registry)}
+        code, name = department.get("code"), department.get("name")
+        found = await department_routes.resolve(
+            db, code if isinstance(code, str) else None, name if isinstance(name, str) else None, packs
+        )
+        if not found.matched and found.pack is not None and (code or name):
+            await department_routes.record_miss(
+                db, code if isinstance(code, str) else None, name if isinstance(name, str) else None
+            )
+        return found.pack
 
     async def _holder(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, kiosk: str
@@ -457,11 +465,23 @@ class PrevisitFlow:
         return written
 
     async def _write(
-        self, svc: BoothService, db: AsyncSession, loaded: Loaded, previsit_id: uuid.UUID
+        self,
+        svc: BoothService,
+        db: AsyncSession,
+        loaded: Loaded,
+        previsit_id: uuid.UUID,
+        stop: str | None = None,
     ) -> bool:
-        m = await self._materials(svc, db, loaded, previsit_id)
+        """One revision from the log as it is. ``stop`` (RB-63) is why a session that did not reach its
+        end is written now (``abandoned``, ``timeout``): the signed template texts, no model call and no
+        ICD suggestions, ``completion = incomplete``."""
+        m = await self._materials(svc, db, loaded, previsit_id, models=stop is None)
         state = loaded.state
-        icd, icd_key, icd_facts = await self._icd(db, loaded, m)
+        if stop is None:
+            icd, icd_key, icd_facts = await self._icd(db, loaded, m)
+        else:
+            icd, icd_key, icd_facts = None, None, []
+        stopped = stopped_at(loaded, stop) if stop is not None else _finished_early(loaded)
         decision = to_plain(get(state, "story_decision"))
         story_sha = str(m.texts["story"]["story_sha256"])
         approved_at = None
@@ -483,12 +503,17 @@ class PrevisitFlow:
                 # Owner decision 106: a closing answer or a side question after a write writes again
                 # (left out when there are none, so the basis of every earlier row is unchanged).
                 **({"asked": asked} if (asked := _asked_seqs(loaded)) else {}),
+                # RB-63: a stopped pre-visit (left out of a whole one: the basis of every earlier row
+                # is unchanged).
+                **({"stopped": stopped["reason"]} if stopped else {}),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
         if last is not None and last.payload.get("basis") == basis:
-            self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
+            if stop is None:
+                self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
             return False  # the same write again (a retry, a reload): nothing to do
+        mark = bool(stopped) and bool(m.settings.get(SAVE_INCOMPLETE))
         start = loaded.events[0].payload
         written_at = utcnow()
         build = dict(
@@ -509,6 +534,7 @@ class PrevisitFlow:
             icd_suggestions=icd,
             identifiers=m.identifiers,
             selectors=m.selectors,
+            completion={"status": "incomplete", **stopped} if mark and stopped else None,
         )
         texts = m.texts
         try:
@@ -537,22 +563,36 @@ class PrevisitFlow:
             visit_date=m.row.visit_date,
             approved_at=approved_at,
             change_kind="restart" if first_of_session and start.get("on_existing") == "restart" else None,
+            completion="incomplete" if stopped else "complete",
+            stopped_at=stopped,
             now=written_at,
         )
         await svc.append(
             db,
             loaded,
             WRITTEN,
-            {"revision": result.revision, "basis": basis, "content_sha256": result.content_sha256},
+            {
+                "revision": result.revision,
+                "basis": basis,
+                "content_sha256": result.content_sha256,
+                **({"stopped": stopped["reason"]} if stopped else {}),
+            },
         )
-        PREVISIT_WRITES.labels(outcome="ok").inc()
+        PREVISIT_WRITES.labels(outcome="ok" if stop is None else "partial").inc()
         PREVISIT_TEXTS.labels(mode=str(texts["note"].get("mode") or "template")).inc()
         self.last_write = "ok"
-        self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
+        if stop is None:
+            self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
         return True
 
     async def _materials(
-        self, svc: BoothService, db: AsyncSession, loaded: Loaded, previsit_id: uuid.UUID
+        self,
+        svc: BoothService,
+        db: AsyncSession,
+        loaded: Loaded,
+        previsit_id: uuid.UUID,
+        *,
+        models: bool = True,
     ) -> _Materials:
         from onvizit_api import staff_view
 
@@ -587,7 +627,7 @@ class PrevisitFlow:
         )
         values = (await settings_store.snapshot(db)).values
         allowed = consent.AI_CROSS_BORDER in await consent.current_scopes(db, loaded.session_id)
-        lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed)
+        lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
         texts = await note_and_story(
             VaultTextStore(db, self.s.vault),
             lanes,  # type: ignore[arg-type]
@@ -748,11 +788,15 @@ class PrevisitFlow:
     # ── the end of a session ────────────────────────────────────────────────────────────────────────
 
     async def close(self, svc: BoothService, db: AsyncSession, loaded: Loaded) -> None:
-        """A session that ends before its questions are done wrote nothing: its row is free again."""
+        """A session that ends before its questions are done: with ``previsit.save_incomplete`` on and
+        something gathered, what was gathered is written (:meth:`stop`); otherwise it wrote nothing and
+        its row is free again."""
         previsit_id = previsit_id_of(loaded)
         if flow_of(loaded) != FLOW or previsit_id is None or self.finished(loaded):
             return
         if any(e.type == WRITTEN for e in loaded.events):
+            return
+        if await self.stop(svc, db, loaded, "abandoned"):
             return
         await eventstore.lock(db, loaded.session_id)  # the session's log first, then the row
         try:
@@ -760,6 +804,68 @@ class PrevisitFlow:
                 await previsit_store.release(db, previsit_id, loaded.session_id)
         except PrevisitError:
             return
+
+    async def stop(self, svc: BoothService, db: AsyncSession, loaded: Loaded, reason: str) -> bool:
+        """RB-63: write what a session that did not reach its end gathered, ``completion = incomplete``
+        and where it stopped. Only with ``previsit.save_incomplete`` on, once the department is set and
+        at least one answer was recorded. True when a revision was written. Never raises: a failure is
+        logged and counted (it is not retried: the next stop or the session's own end writes again)."""
+        previsit_id = previsit_id_of(loaded)
+        if flow_of(loaded) != FLOW or previsit_id is None or loaded.closed or self.finished(loaded):
+            return False
+        if get(loaded.state, "department") is None or not _answered_items(loaded.events):
+            return False
+        if not bool((await settings_store.snapshot(db)).values.get(SAVE_INCOMPLETE)):
+            return False
+        if await eventstore.lock(db, loaded.session_id) != loaded.events[-1].seq:
+            loaded = await svc.load(db, loaded.session_id)
+            if loaded.closed or self.finished(loaded):
+                return False
+        try:
+            async with db.begin_nested():
+                written = await self._write(svc, db, loaded, previsit_id, stop=reason)
+        except Exception as exc:  # noqa: BLE001 - the patient's session never fails on the write
+            code = _failure_code(exc)
+            logger.warning("previsit_partial_failed session_id=%s code=%s", loaded.session_id, code)
+            PREVISIT_WRITES.labels(outcome=code).inc()
+            return False
+        return written
+
+    async def sweep_idle(self, now: dt.datetime | None = None) -> int:
+        """RB-63: the sessions bound to a row that went quiet past the idle window without reaching their
+        end write what they gathered (reason ``timeout``). Returns how many were written."""
+        if not self.enabled:
+            return 0
+        cutoff = (now or utcnow()) - dt.timedelta(minutes=self.s.settings.idle_minutes)
+        async with self.s.sessionmaker() as db, db.begin():
+            if not bool((await settings_store.snapshot(db)).values.get(SAVE_INCOMPLETE)):
+                return 0
+            rows = await db.execute(
+                select(SessionProjection.session_id)
+                .join(PrevisitRecord, PrevisitRecord.session_id == SessionProjection.session_id)
+                .where(
+                    SessionProjection.closed_at.is_(None),
+                    SessionProjection.last_event_at < cutoff,
+                    SessionProjection.last_event_at > cutoff - dt.timedelta(days=self.s.settings.resume_days),
+                    ~_has_event(WRITTEN),
+                    _has_event("answer_recorded"),
+                )
+                .order_by(SessionProjection.last_event_at)
+                .limit(200)
+            )
+            candidates = [sid for (sid,) in rows.all()]
+        svc = self._booth()
+        done = 0
+        for session_id in candidates:
+            try:
+                async with self.s.sessionmaker() as db, db.begin():
+                    loaded = await svc.load(db, session_id)
+                    if any(e.type == WRITTEN for e in loaded.events):
+                        continue  # written already (a stop, or its own end): the next write is its own
+                    done += bool(await self.stop(svc, db, loaded, "timeout"))
+            except Exception as exc:  # noqa: BLE001 - one session never stops the others
+                logger.warning("previsit_sweep_failed session_id=%s error=%s", session_id, type(exc).__name__)
+        return done
 
     # ── retry and health ────────────────────────────────────────────────────────────────────────────
 
@@ -805,6 +911,10 @@ class PrevisitFlow:
                 await self.retry_pending()
             except Exception as exc:  # noqa: BLE001 - the loop outlives a failed round
                 logger.warning("previsit_retry_round_failed error=%s", type(exc).__name__)
+            try:
+                await self.sweep_idle()
+            except Exception as exc:  # noqa: BLE001 - the loop outlives a failed round
+                logger.warning("previsit_sweep_round_failed error=%s", type(exc).__name__)
 
     async def health(self) -> dict[str, str]:
         """For ``/healthz/profile``: codes and counts only. ``previsit_write`` is ``ok``, ``none`` (no
@@ -841,6 +951,59 @@ class _Failure(Exception):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(code)
+
+
+def _has_event(kind: str) -> Any:
+    return (
+        select(Event.seq).where(Event.session_id == SessionProjection.session_id, Event.type == kind).exists()
+    )
+
+
+def _answered_items(events: Any) -> set[str]:
+    return {
+        str(e.payload.get("item_id"))
+        for e in events
+        if e.type == "answer_recorded" and e.payload.get("item_id") and not e.payload.get("skipped")
+    }
+
+
+def _minute(start: dt.datetime | None, end: dt.datetime) -> float:
+    return round(max(0.0, (end - start).total_seconds()) / 60, 1) if start is not None else 0.0
+
+
+def stopped_at(loaded: Loaded, reason: str, upto: int | None = None) -> dict[str, Any]:
+    """RB-63: where a pre-visit stopped: the reason, the screen and the item on it (the last question put
+    before ``upto``, a sequence number), the minute since the consent, and how many questions were put
+    and answered until then. Ids and counts only."""
+    events = [e for e in loaded.events if upto is None or e.seq <= upto]
+    asked = [e for e in events if e.type == "question_presented" and e.payload.get("item_id")]
+    item = (to_plain(get(loaded.state, "question")) or {}).get("item_id") if upto is None else None
+    if not item and asked:
+        item = asked[-1].payload.get("item_id")
+    start = next((e.at for e in events if e.type == "consent_given"), events[0].at if events else None)
+    screen = "question" if upto is not None else get(loaded.state, "screen")
+    return {
+        "reason": reason,
+        "screen": str(screen) if screen else None,
+        "item_id": str(item) if item else None,
+        "minute": _minute(start, events[-1].at) if events else 0.0,
+        "asked": len({str(e.payload["item_id"]) for e in asked}),
+        "answered": len(_answered_items(events)),
+    }
+
+
+def _finished_early(loaded: Loaded) -> dict[str, Any] | None:
+    """RB-63: a whole interview the patient ended early themselves (not the decision model) is written as
+    incomplete, stopped where they asked to finish."""
+    asked = next(
+        (
+            e
+            for e in loaded.events
+            if e.type == "finish_early_requested" and e.payload.get("reason") not in SYSTEM_STOPS
+        ),
+        None,
+    )
+    return stopped_at(loaded, "finish_early", upto=asked.seq) if asked is not None else None
 
 
 def _asked_seqs(loaded: Loaded) -> list[int]:
@@ -1000,7 +1163,13 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
         "story_sha256": sha,
         "text": str(story["text"]),
         "sentences": [
-            {"n": int(s["n"]), "text": str(s["text"]), "fact_ids": [str(i) for i in s["fact_ids"]]}
+            {
+                "n": int(s["n"]),
+                "text": str(s["text"]),
+                "fact_ids": [str(i) for i in s["fact_ids"]],
+                # RB-64: the words the booth highlights while the sentence is read aloud.
+                "words": research_timing.words(str(s["text"])),
+            }
             for s in story["sentences"]
         ],
         "decision": current["decision"] if current else None,

@@ -9,7 +9,8 @@ import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
 import { introSeen } from "@/lib/intro";
-import { resetBooth } from "@/lib/reset";
+import { ENDED_PARAM } from "@/lib/ended";
+import { lockHistory, resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
 import { StaffCall } from "@/components/StaffCall";
 import { Dialog } from "@/components/Dialog";
@@ -91,9 +92,14 @@ export function BoothApp() {
   }, []);
 
   useEffect(() => {
+    const ended = new URLSearchParams(window.location.search).has(ENDED_PARAM);
     if (window.location.search) window.history.replaceState(null, "", "/");
-    api.context().then(setBooth, (e: unknown) => setError(errorText(e)));
+    // RED acknowledged: the server ended the session; the booth drops the rest and starts over (RB-66).
+    if (ended) void resetBooth({ ended: true });
+    else api.context().then(setBooth, (e: unknown) => setError(errorText(e)));
   }, []);
+  // RB-66: Back, Forward, a swipe or a back/forward-cache restore never reach an earlier screen.
+  useEffect(() => lockHistory(), []);
 
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
@@ -141,7 +147,7 @@ export function BoothApp() {
 
 /** The booth context of a pod session: what the BFF says in the cloud product, from the presentation here. */
 export function podContext(presentation: Presentation, sessionId: string): BoothContext {
-  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
+  return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled, lean_confirm: presentation.readback.lean_confirm }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
 }
 
 /** The pod's first screens; the session starts once the patient confirms the appointment. */
@@ -206,6 +212,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [presence] = useState(createPresenceStore);
   // Client-only "how it works" step before consent, once per session (no server screen).
   const [introDone, setIntroDone] = useState(() => typeof window !== "undefined" && introSeen(sessionId));
+  // RB-61: with research, the story is read aloud at the table after the approval, the research screen waiting.
+  const [tableDone, setTableDone] = useState(false);
   // Section milestones: celebrated once on the forward step that completes a section.
   const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
   if (state && state.screen !== moment.screen) {
@@ -306,7 +314,10 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
     return busyRef.current || p.state === "speaking" || p.state === "thinking" || (p.state === "listening" && p.level > SPEECH_LEVEL);
   }, [presence]);
   // A RED session (the core questions included) never resets on idle: staff are on the way.
-  const idle = useIdle(!!state && screen !== "red" && screen !== "red_core" && screen !== "done", () => void resetBooth(), PATIENT_IDLE_MS, IDLE_WARN_MS, isActive);
+  // The pod's timers are settings (RB-67, `booth.idle_s`, `booth.idle_warn_s`); the cloud keeps the fixed ones.
+  const idleMs = presentation ? presentation.booth.idle_s * 1000 : PATIENT_IDLE_MS;
+  const warnMs = presentation ? Math.min(presentation.booth.idle_warn_s * 1000, idleMs - 1000) : IDLE_WARN_MS;
+  const idle = useIdle(!!state && screen !== "red" && screen !== "red_core" && screen !== "done", () => void resetBooth(), idleMs, warnMs, isActive);
 
   if (loadError && !state) {
     return (
@@ -357,7 +368,15 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   if (stage && CHAT_SCREENS.has(screen)) return <StageScreen {...props} presentation={presentation}>{overlays}</StageScreen>;
   if (stage && screen === "done") return <StageDone {...props} presentation={presentation} />;
   // The pod's read-back of the patient's own story (onprem-v1 section 10.6); only a pod session reaches it.
-  if (screen === "story") return <StageStory {...props} presentation={presentation}>{overlays}</StageStory>;
+  // With research it stays on (the same page, so the sheet drifts onto the table) for the read-aloud, until
+  // the patient is done or skips; then the research screen as before.
+  const table = stage && screen === "research" && !tableDone && presentation.research.enabled && consents.includes("research");
+  if (screen === "story" || table)
+    return (
+      <StageStory {...props} presentation={presentation} onRead={() => setTableDone(true)}>
+        {overlays}
+      </StageStory>
+    );
   // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
   if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
   const Current = SCREENS[screen as keyof typeof SCREENS];

@@ -94,6 +94,11 @@ async def _admin(args: argparse.Namespace, database_url: str) -> tuple[int, list
                     db, args.username, args.role or ["platform_operator"], valid_hours=args.valid_hours
                 )
                 return 0, _password_lines(user.username, password, args.valid_hours)
+            if args.command == "disable-admin":
+                ended = await local_auth.disable_user(db, args.username)
+                return 0, [
+                    f"account closed; {ended} open session(s) ended (reopen it on the panel's Hesaplar page)"
+                ]
             if args.command == "reset-admin":
                 user, password = await local_auth.reset_user(db, args.username, valid_hours=args.valid_hours)
                 return 0, _password_lines(user.username, password, args.valid_hours)
@@ -110,6 +115,63 @@ async def _admin(args: argparse.Namespace, database_url: str) -> tuple[int, list
             return 2, ["refused: no such active device"]
     except local_auth.AccountError as exc:
         return 2, [f"refused: {exc.code}"]
+    finally:
+        await engine.dispose()
+
+
+def _ask(prompt: str, *, hidden: bool) -> str:
+    import getpass
+
+    if hidden:
+        return getpass.getpass(prompt)
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    return sys.stdin.readline().strip()
+
+
+async def _enrol_admin(args: argparse.Namespace, settings: Any) -> int:
+    """``onvizitctl admin enrol``: an account's first sign-in at the pod's terminal (root), when the panel
+    cannot be used: a new password (hidden, twice), the authenticator secret shown here, one code. The
+    same checks as the panel (password rules, the code at this clock plus root's clock offset, the lock
+    after repeated failures); audited as ``admin.first_login`` with ``via: terminal``."""
+    from onvizit_api import local_auth
+    from onvizit_api.app import build_key_provider
+
+    engine = make_engine(settings.database_url, "null")
+    auth = local_auth.LocalAuth(settings, make_sessionmaker(engine), build_key_provider(settings))
+    out = sys.stdout.write
+    try:
+        try:
+            begun = await auth.begin_terminal_enrolment(args.username, fresh=args.new_code)
+        except local_auth.AccountError as exc:
+            sys.stderr.write(f"refused: {exc.code}\n")
+            return 2
+        password = _ask("New password (at least 14 characters, not the user name): ", hidden=True)
+        if password != _ask("Again: ", hidden=True):
+            sys.stderr.write("refused: the two passwords differ; nothing was changed\n")
+            return 2
+        out("Add this account to the authenticator app: enter the key by hand, or open the address\n")
+        out("on the phone. It is the panel's QR code too; it stays until --new-code asks for another.\n")
+        out(f"    key:     {begun['totp_secret']}\n")
+        out(f"    address: {begun['otpauth_uri']}\n")
+        if auth.clock_offset_s:
+            out(f"    (codes are checked at this clock plus {auth.clock_offset_s} s)\n")
+        for attempt in range(3):
+            code = _ask("6-digit code from the app: ", hidden=False).replace(" ", "")
+            try:
+                await auth.complete_terminal_enrolment(args.username, password, code)
+            except local_auth.AccountError as exc:
+                if exc.code != "code_rejected" or attempt == 2:
+                    sys.stderr.write(f"refused: {exc.code}\n")
+                    return 2
+                sys.stderr.write("the code was not accepted; wait for the next one and try again\n")
+                continue
+            out(
+                f"{args.username}: enrolment complete. Sign in on the admin panel with the new password "
+                "and a code.\n"
+            )
+            return 0
+        return 2
     finally:
         await engine.dispose()
 
@@ -203,6 +265,136 @@ async def _previsit_check(engine: Any, session_id: uuid.UUID) -> tuple[int, list
     return (0 if ok else 1), [json.dumps({"status": row.status, "checks": found}, sort_keys=True)]
 
 
+def _pack_name(code: str) -> str | None:
+    """The Turkish name of the pack ``code``, or None when no such pack is installed (the code itself
+    where no packs can be read)."""
+    names = _pack_names()
+    return names.get(code) if names else code
+
+
+async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
+    """``acceptance add | list | remove``: the admin panel's acceptance test patients from the shell
+    (owner decision 99). The T.C. number is read from standard input, never an argument, and must pass
+    the checksum; it is never printed (the last two digits only)."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api import acceptance_patients as ap
+    from onvizit_api import local_auth
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            if args.acceptance_command == "list":
+                rows = await ap.list_all(db)
+                lines = [
+                    f"{r.label:<20} {ap.view(r)['tc_masked']}  {r.department_code:<16} "
+                    f"{r.appointment_time.strftime('%H:%M') if r.appointment_time else '--:--'}  "
+                    f"{ap.APPOINTMENT_PREFIX}{r.label}"
+                    for r in rows
+                ]
+                return 0, lines or ["no acceptance test patients"]
+            if args.acceptance_command == "remove":
+                rows = [r for r in await ap.list_all(db) if r.label == args.label]
+                if not rows:
+                    return 2, ["refused: no acceptance test patient with that label"]
+                await local_auth.account_audit(
+                    db, None, "acceptance_patient.deleted", "acceptance_patient", str(rows[0].id),
+                    label=args.label, fields=[],
+                )  # fmt: skip
+                await db.delete(rows[0])
+                return 0, [f"removed {args.label}"]
+            name = args.department_name or _pack_name(args.department)
+            if name is None:
+                return 2, [
+                    f"refused: no question pack {args.department!r} (onvizitctl department-route list)"
+                ]
+            body: dict[str, Any] = {
+                "label": args.label,
+                "tc": _read_tc(),
+                "first_name": args.first_name,
+                "last_name": args.last_name,
+                "department_code": args.department,
+                "department_name": name,
+                "doctor_name": args.doctor,
+            }
+            if args.time:
+                body["appointment_time"] = args.time
+            try:
+                fields = ap.clean(body)
+                row = await ap.create(db, fields, local_auth.CLI_REALM)
+            except SafeError as exc:
+                field = (getattr(exc, "ids", None) or {}).get("field")
+                return 2, [f"refused: {exc.code}" + (f" ({field})" if field else "")]
+            await local_auth.account_audit(
+                db, None, "acceptance_patient.created", "acceptance_patient", str(row.id),
+                label=row.label, fields=sorted(fields),
+            )  # fmt: skip
+            view = ap.view(row)
+            return 0, [
+                f"added {row.label}: {view['tc_masked']}, {row.department_code}, {view['appointment_id']}"
+            ]
+    finally:
+        await engine.dispose()
+
+
+def _pack_names() -> dict[str, str]:
+    from onvizit_protocols.registry import PackRegistry
+
+    from onvizit_api.config import get_settings
+
+    try:
+        registry = PackRegistry.load(Path(get_settings().packs_dir))
+    except Exception:  # noqa: BLE001 - no packs here: nothing to check the pack code against
+        return {}
+    return {d.code: d.name_tr for d in registry.departments()}
+
+
+async def _department_route(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
+    """``department-route set | list | remove``: the admin aliases of the "Bölüm formları" routing (a code
+    or a name of the appointment service and its pack), and the unmapped departments of the last 7 days."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api import department_routes as dr
+    from onvizit_api import local_auth
+    from onvizit_api.models import DepartmentFormRoute
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            who = {"actor_sub": "installer", "actor_realm": local_auth.CLI_REALM}
+            if args.route_command == "set":
+                try:
+                    done = await dr.set_alias(db, args.match, args.pack, _pack_names(), **who)
+                except SafeError as exc:
+                    field = (getattr(exc, "ids", None) or {}).get("field")
+                    return 2, [f"refused: {exc.code}" + (f" ({field})" if field else "")]
+                return 0, [f"{done['label']} -> {done['department']} (match key {done['match_key']!r})"]
+            if args.route_command == "remove":
+                if await dr.remove_alias(db, args.match, **who):
+                    return 0, [f"removed {args.match}"]
+                return 2, ["refused: no alias with that code or name"]
+            lines = ["aliases (code or name -> pack):"]
+            lines += [f"  {a['label']:<32} -> {a['department']}" for a in await dr.list_aliases(db)] or [
+                "  none"
+            ]
+            routes = (
+                await db.execute(select(DepartmentFormRoute).order_by(DepartmentFormRoute.service_code))
+            ).scalars()
+            lines.append("service-code routes (Bölüm formları):")
+            lines += [
+                f"  {r.service_code:<8} {r.service_name[:40]:<40} -> {r.department}" for r in routes
+            ] or ["  none"]
+            misses = await dr.unmapped(db)
+            lines.append(f"unmapped in the last {dr.MISS_DAYS} days (interviewed with the general pack):")
+            lines += [
+                f"  {m['code'] or '-':<12} {m['name'][:40]:<40} {m['count']}x, last {m['last_seen']}"
+                for m in misses
+            ] or ["  none"]
+            return 0, lines
+    finally:
+        await engine.dispose()
+
+
 async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]:
     from onvizit_api import acceptance_patients
 
@@ -255,6 +447,15 @@ def admin_main(argv: list[str] | None = None) -> int:
         p.add_argument("--role", action="append", help="repeatable; default platform_operator")
     p = sub.add_parser("reset-admin", parents=[common, hours], help="lost password or authenticator")
     p.add_argument("--username", required=True)
+    p = sub.add_parser("disable-admin", parents=[common], help="close an account (its sessions end)")
+    p.add_argument("--username", required=True)
+    p = sub.add_parser(
+        "enrol-admin", parents=[common], help="finish an account's first sign-in at this terminal"
+    )
+    p.add_argument("--username", required=True)
+    p.add_argument(
+        "--new-code", action="store_true", help="a new authenticator secret instead of the pending one"
+    )
     p = sub.add_parser("device-add", parents=[common], help="a kiosk token (optional device tokens)")
     p.add_argument("--label", required=True)
     p = sub.add_parser("device-revoke", parents=[common], help="close a kiosk token")
@@ -274,6 +475,27 @@ def admin_main(argv: list[str] | None = None) -> int:
     acceptance = sub.add_parser("acceptance", help="acceptance test patients (onvizitctl acceptance)")
     asub = acceptance.add_subparsers(dest="acceptance_command", required=True)
     asub.add_parser("identities", parents=[common], help="the test identities as JSON on standard output")
+    p = asub.add_parser("add", parents=[common], help="a test patient; the T.C. number on standard input")
+    p.add_argument(
+        "--label", required=True, help="a-z, 0-9 and -, up to 32 (the appointment is TEST-<label>)"
+    )
+    p.add_argument("--department", required=True, help="the question pack's code")
+    p.add_argument("--department-name", default="", help="default: the pack's Turkish name")
+    p.add_argument("--time", default="", help="HH:MM of the appointment (default: none)")
+    p.add_argument("--first-name", default="Test")
+    p.add_argument("--last-name", default="Hasta")
+    p.add_argument("--doctor", default="Test Hekim")
+    asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
+    p = asub.add_parser("remove", parents=[common], help="remove one test patient")
+    p.add_argument("--label", required=True)
+    routes = sub.add_parser("department-route", help="department routing: aliases and unmapped codes")
+    rsub = routes.add_subparsers(dest="route_command", required=True)
+    p = rsub.add_parser("set", parents=[common], help="a code or name of the appointment service -> a pack")
+    p.add_argument("--match", required=True, help="the department code or name as the service sends it")
+    p.add_argument("--pack", required=True, help="the question pack's code")
+    rsub.add_parser("list", parents=[common], help="aliases, service-code routes and unmapped departments")
+    p = rsub.add_parser("remove", parents=[common], help="remove an alias")
+    p.add_argument("--match", required=True)
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
@@ -284,6 +506,11 @@ def admin_main(argv: list[str] | None = None) -> int:
     if getattr(args, "valid_hours", 1) < 1:
         parser.error("--valid-hours must be at least 1")
     url = args.database_url or get_settings().database_url
+    if args.command == "enrol-admin":
+        settings = get_settings()
+        if args.database_url:
+            settings = settings.model_copy(update={"database_url": url})
+        return asyncio.run(_enrol_admin(args, settings))
     if args.command == "eval":
         try:
             n = asyncio.run(_eval_record(url, json.loads(sys.stdin.read())))
@@ -292,6 +519,14 @@ def admin_main(argv: list[str] | None = None) -> int:
             return 2
         sys.stdout.write(f"stored {n} lane run(s)\n")
         return 0
+    if args.command == "department-route":
+        code, lines = asyncio.run(_department_route(args, url))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "acceptance" and args.acceptance_command != "identities":
+        code, lines = asyncio.run(_acceptance_patient(args, url))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
     if args.command == "acceptance":
         sys.stdout.write(json.dumps(asyncio.run(_acceptance_identities(url)), sort_keys=True) + "\n")
         return 0

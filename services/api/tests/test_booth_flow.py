@@ -91,9 +91,11 @@ async def test_free_text_answer_is_encrypted_in_events(client, staff_headers, ra
     finally:
         await conn.close()
     dump = " ".join(r["p"] for r in rows)
-    assert "Geceleri" not in dump and "Göğsümde" not in dump and "Ayşe" not in dump and "P-778899" not in dump
-    assert "txt_" in dump
-    assert all(b"Ay" not in bytes(v["ciphertext"]) for v in vault)
+    plaintext = ("Geceleri", "Göğsümde", "Ayşe", "P-778899")
+    assert not any(text in dump for text in plaintext)
+    assert "txt_" in dump and vault
+    # The whole UTF-8 fragments, never a 2-byte prefix: "Ay" turns up by chance in random ciphertext.
+    assert not any(text.encode() in bytes(v["ciphertext"]) for v in vault for text in plaintext)
 
 
 async def test_signature_requires_all_attestations_and_png(client, staff_headers):

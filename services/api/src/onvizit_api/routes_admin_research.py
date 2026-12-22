@@ -23,7 +23,7 @@ from sqlalchemy import Text, cast, func, select
 
 from onvizit_api import audit, research_story
 from onvizit_api.deps import admin_principal, services, tx
-from onvizit_api.models import ResearchRecord
+from onvizit_api.models import ResearchReading, ResearchRecord
 
 router = APIRouter(prefix="/admin/v1/research", tags=["admin"])
 
@@ -44,6 +44,16 @@ async def _retention(request: Request) -> int | None:
     if s.live is not None:
         return (await s.live.get())["research.retention_days"]
     return s.settings.research_retention_days
+
+
+def _reading(r: ResearchReading | None) -> dict[str, Any]:
+    """RB-63: ``completion`` and ``stopped_at_word`` of a record's read-aloud (null when not counted)."""
+    return {
+        "completion": r.completion if r is not None else None,
+        "stopped_at_word": r.stopped_at_word if r is not None else None,
+        "words_total": r.words_total if r is not None else None,
+        "words_read": r.words_read if r is not None else None,
+    }
 
 
 def _delete_after(day: dt.date, days: int | None) -> str | None:
@@ -95,6 +105,17 @@ async def research_list(request: Request, response: Response) -> dict[str, Any]:
                 .limit(limit)
             )
         ).scalars()
+        rows = list(rows)
+        readings = {
+            r.research_id: r
+            for r in (
+                await db.execute(
+                    select(ResearchReading).where(
+                        ResearchReading.research_id.in_([x.research_id for x in rows])
+                    )
+                )
+            ).scalars()
+        }
         items = [
             {
                 "research_id": str(row.research_id),
@@ -102,6 +123,8 @@ async def research_list(request: Request, response: Response) -> dict[str, Any]:
                 "language": row.language,
                 "chunks": len(research_story.chunks_of(row)),
                 "delete_after": _delete_after(row.created_at, days),
+                # RB-63: how far the story was read (null for a record from before the count).
+                **_reading(readings.get(row.research_id)),
             }
             for row in rows
         ]
@@ -118,6 +141,8 @@ async def research_open(research_id: str, request: Request, response: Response) 
     async with tx(request) as db:
         row = await _record(db, research_id)
         chunks = []
+        # RB-64: each take's word times ({source, duration_ms, words_total, words_read, words}).
+        timings = await research_story.timings_of(db, row.research_id)
         for n, keys in research_story.chunks_of(row).items():
             text = None
             if "txt" in keys:
@@ -125,14 +150,16 @@ async def research_open(research_id: str, request: Request, response: Response) 
                     text = (await storage.get(keys["txt"])).decode("utf-8")
                 except (OSError, KeyError, UnicodeDecodeError, SafeError):
                     text = None  # shown as unreadable; the audio may still play
-            chunks.append({"n": n, "text": text, "audio": "wav" in keys})
+            chunks.append({"n": n, "text": text, "audio": "wav" in keys, "timing": timings.get(n)})
         await _audit(db, who, "research.chunks_viewed", row, chunks=len(chunks))
+        reading = _reading(await db.get(ResearchReading, row.research_id))
     response.headers["Cache-Control"] = "no-store"
     return {
         "research_id": str(row.research_id),
         "created_at": row.created_at.isoformat(),
         "language": row.language,
         "delete_after": _delete_after(row.created_at, days),
+        **reading,
         "chunks": chunks,
     }
 

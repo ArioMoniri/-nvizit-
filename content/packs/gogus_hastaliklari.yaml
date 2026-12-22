@@ -9,10 +9,14 @@
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C3): a reliever that no longer
 # helps opens the asthma-control questions too, so the night waking and the reliever uses that complete the
 # RED rule are asked next (item 1).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 30 (clinical owner approval of 2026-12-22, decision 131, sim review r30 T1; clinician role):
+# `coughing_blood` and `r_coughing_blood` moved to common (unchanged); still always asked here (`tier_overrides`).
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.8"
+version: "0.1.10"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -41,13 +45,8 @@ modules:
 items:
   # Pack revision 15 (sign-off item 1): `breathless_at_rest` moved to common (the allergy-reaction
   # screen); still always asked here (`tier_overrides`), its RED rule and script unchanged.
-  - id: coughing_blood
-    kind: yes_no
-    tier: T0
-    red_flag: true
-    section: warning_signs
-    label_tr: "Öksürükle kan gelmesi"
-    text_tr: "Öksürürken ağzınızdan kan geldi mi?"
+  # Pack revision 30 (sign-off item A3, decision 131): `coughing_blood` moved to common the same way (module
+  # `cough_red_flags`), with `r_coughing_blood`; still always asked here.
   - id: cough_present
     kind: yes_no
     tier: T0
@@ -206,9 +205,7 @@ precedence:
   - {before: coughing_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   # Pack revision 15 (sign-off item 1): r_breathless_at_rest moved to common with its item.
-  - id: r_coughing_blood
-    when: {item: coughing_blood, eq: "yes"}
-    script_id: s_red_chest
+  # Pack revision 30 (sign-off item A3, decision 131): r_coughing_blood moved to common with its item.
   # Pack revision 18 (sign-off item 3, sim review r21 C3): the reliever no longer helps, with night waking
   # (once a week or more) or with use every two hours or more often (84 a week); y_reliever_failing stays.
   - id: r_reliever_failing_severe
@@ -246,6 +243,9 @@ yellow_rules:
         - {item: reliever_failing, eq: "yes"}
         - {item: reliever_per_week, gte: {value: 84, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: breathless_at_rest, eq: "unknown"}
@@ -261,6 +261,9 @@ tier_overrides:
   - {item: smoking, tier: T1, doctor_completes: false}
   # Pack revision 15 (sign-off item 1): the breathing red flag lives in common now; always asked here.
   - {item: breathless_at_rest, tier: T0, ask_always: true}
+  # Pack revision 30 (sign-off item A3, decision 131): the coughing-blood red flag lives in common now; always
+  # asked here.
+  - {item: coughing_blood, tier: T0, ask_always: true}
 # Pack revision 16 (sign-off item 1, sim reviews r17 C3 and r18 M8): with a wheeze or chest tightness the
 # emergency visits and oral steroid courses of the last year are never cut (confirmed answers only, P2).
 protected:
