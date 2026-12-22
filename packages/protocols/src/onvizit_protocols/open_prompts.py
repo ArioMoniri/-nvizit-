@@ -161,7 +161,7 @@ class FollowPromptsFile(_Strict):
     follow: FollowSwitch = FollowSwitch()
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     default: _Follows = ()
     departments: dict[Ident, _Follows] = Field(default_factory=dict)
 
@@ -190,7 +190,7 @@ class OpenPromptsFile(_Strict):
     language: Literal["tr"]
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     ask_direct: tuple[Ident, ...] = ()
     departments: dict[Ident, DepartmentPrompt] = Field(default_factory=dict)
 

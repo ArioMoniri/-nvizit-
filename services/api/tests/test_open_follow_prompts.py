@@ -240,8 +240,6 @@ async def test_a_told_verbal_severity_is_read_back_with_the_number_question_sim_
     """Sim review r27 N12 (owner decision 2026-12-21, option b): after "orta şiddette" told to prompt 1,
     the 0-10 question is asked with the read-back line (signed and switched on), never cold; the number
     answers it and the told verbal severity stays recorded. Unsigned: the signed question as before."""
-    from onvizit_protocols import compiler as protocols_compiler
-
     from onvizit_api import severity_readback as sr
     from onvizit_api.app import create_app
     from tests.test_severity_readback import _signed, _unsigned
@@ -292,12 +290,7 @@ async def test_a_told_verbal_severity_is_read_back_with_the_number_question_sim_
                 assert q["text_tr"].startswith(
                     "Şikâyetinizin sizi orta derecede rahatsız ettiğini söylemiştiniz."
                 )
-                assert q["readback"] == "severity_verbal"
-                # Owner decisions 103, 120: the filled line is a signed text with Viva's clip (the test
-                # stack ships every Turkish clip), keyed by its text hash.
-                sha = protocols_compiler.clip_sha256(protocols_compiler.normalise_clip_text(q["text_tr"]))
-                assert q["clip_url"] == f"/api/v1/clips/{sha}.mp3" and q["speaker"] == "viva"
-                assert q["clip_sha256"] == sha
+                assert q["clip_url"] is None and q["readback"] == "severity_verbal"
             else:
                 assert q["text_tr"] == registry.pack("dahiliye").items["severity"].text_tr
                 assert "readback" not in q

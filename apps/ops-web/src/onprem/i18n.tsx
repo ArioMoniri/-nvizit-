@@ -223,7 +223,6 @@ const tr = {
   "page.Settings › Questions and media": "Sorular ve medya",
   "page.Settings › Voice and video": "Ses ve video",
   "page.Settings › Children": "Çocuklar",
-  "page.Settings › Interview": "Görüşme",
 
   "accounts.title": "Hesaplar",
   "accounts.meta": "Yönetim paneli hesapları · {count} hesap",
@@ -809,7 +808,6 @@ const en: Record<MessageKey, string> = {
   "page.Settings › Questions and media": "Questions and media",
   "page.Settings › Voice and video": "Voice and video",
   "page.Settings › Children": "Children",
-  "page.Settings › Interview": "Interview",
 
   "accounts.title": "Accounts",
   "accounts.meta": "Admin panel accounts · {count} accounts",

@@ -114,14 +114,6 @@ def test_a_refused_pack_changes_nothing(
     assert not (pod.media.parent / ".media-import").exists()
 
 
-def test_a_pack_for_another_manifest_names_the_pack_to_fetch(pod: config.Bootstrap) -> None:
-    want = media.release_manifest_sha(pod)[:12]
-    with pytest.raises(media.MediaError) as refused:
-        media.import_pack(pod, io.BytesIO(make_pack({"c" * 64: b"other"})))
-    assert f"this kit expects media pack onvizit-media-{want}.tar" in str(refused.value).lower()
-    assert f"move-kit.sh --media {want}" in str(refused.value)
-
-
 def test_a_video_for_another_voice_is_refused(pod: config.Bootstrap) -> None:
     # The video was lip-synced to an earlier rendering of its line: never played with this voice.
     with pytest.raises(media.MediaError, match="another voice"):

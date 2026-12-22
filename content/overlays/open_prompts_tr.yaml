@@ -42,7 +42,7 @@ departments:
     - skin_itch
   dis_hekimligi:
     source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
-    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetinizin hangi dişte ya da ağzınızın neresinde olduğunu ve ne zamandır sürdüğünü de söyleyebilirsiniz.
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi dişte ya da ağzınızın neresinde olduğunu ve ne zamandır sürdüğünü de söyleyebilirsiniz.
     covers:
     - chief_complaint
     - onset
@@ -86,7 +86,7 @@ departments:
     - severity
   genel_cerrahi:
     source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
-    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetinizin vücudunuzun neresinde olduğunu, ne zaman başladığını ve ne kadar şiddetli olduğunu da söyleyebilirsiniz.
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin vücudunuzun neresinde olduğunu, ne zaman başladığını ve ne kadar şiddetli olduğunu da söyleyebilirsiniz.
     covers:
     - chief_complaint
     - onset
@@ -175,7 +175,7 @@ departments:
     - recent_injury
   plastik_cerrahi:
     source_sha256: 8d3ea0a2145655c4920b9df4b71126e73d72302e8cc02be675dec895b9195290
-    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetinizin hangi bölgede olduğunu ve ne zamandan beri sürdüğünü de söyleyebilirsiniz.
+    prompt_tr: Sizi bugün buraya ne getirdi? Kendi sözlerinizle anlatın; şikâyetin hangi bölgede olduğunu ve ne zamandan beri sürdüğünü de söyleyebilirsiniz.
     covers:
     - chief_complaint
     - onset
@@ -209,6 +209,6 @@ departments:
     - fever_present
 signoff:
   role: clinician
-  at: '2026-12-21'
-  decision: 125
-approved_sha256: af81ec82634cb2a89483322493f50dec84e57cfda407d03093fb241a01fa9616
+  at: '2026-12-20'
+  decision: 99
+approved_sha256: b1126c88371b56bf7d3885b4ba9ecd8a4e8625bc4aea9f25b02f270f49f9d051

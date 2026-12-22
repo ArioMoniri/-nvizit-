@@ -353,27 +353,6 @@ verify_bundle() {
     say "    signature: present, not checked (give --verify-key PUBLIC_KEY to check it)"
   fi
   say "    Önvizit $VERSION: every file matches SHA256SUMS"
-  media_pairing
-}
-
-bundle_manifest_sha() { # bundle_manifest_sha DIR: the clip manifest sha256 a release was built from (BUNDLE.json, as onvizitctl reads it)
-  sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' "$1/BUNDLE.json" 2>/dev/null | head -n 1 || true
-}
-
-media_pack_hint() { # media_pack_hint SHA: the pack this kit pairs with and how to fetch it
-  printf 'this kit expects media pack onvizit-media-%s.tar; download it with scripts/ops/move-kit.sh --media %s' \
-    "${1:0:12}" "${1:0:12}"
-}
-
-media_pairing() { # warn before anything changes when --media names a pack made for another clip manifest
-  [[ -n "$MEDIA_PACK" ]] || return 0
-  local want have
-  want=$(bundle_manifest_sha "$BUNDLE_DIR")
-  # Only the pack's MEDIA.json is read here; every hash in the pack is checked at the import.
-  have=$({ tar -xOf "$MEDIA_PACK" --wildcards '*/MEDIA.json' 2>/dev/null || true; } |
-    sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' | head -n 1)
-  [[ "$want" =~ ^[0-9a-f]{64}$ && -n "$have" && "$have" != "$want" ]] || return 0
-  warn "the media pack $(basename "$MEDIA_PACK") is for clip manifest ${have:0:12}, this kit's clip manifest is ${want:0:12}, so the pack will be refused; $(media_pack_hint "$want")"
 }
 
 # ── 2. defaults and the existing installation ───────────────────────────────────────────────────────
@@ -1234,12 +1213,6 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
   # Read here and passed on standard input: the service account need not be able to open the file.
   if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
     log_line "$out"
-    local want
-    want=$(bundle_manifest_sha "$PREFIX/current")
-    # Made for another clip manifest (not damaged): name the pack that fits and how to fetch it.
-    if [[ "$out" == *"installed release needs"* && "$want" =~ ^[0-9a-f]{64}$ ]]; then
-      warn "the media pack $(basename "$MEDIA_PACK") does not fit this release: $(media_pack_hint "$want")"
-    fi
     [[ "$1" == die ]] && die "$EXIT_BUNDLE" "the media pack was refused: ${out#onvizitctl: }"
     warn "the media pack was refused (${out#onvizitctl: }); the booth uses text-to-speech until one fits: onvizitctl media import FILE"
     return 0
