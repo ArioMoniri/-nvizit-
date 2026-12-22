@@ -47,7 +47,7 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
 }
 
 /** The question routes of the API, answered from the fixtures; every request is kept (bodies too). */
@@ -139,7 +139,9 @@ test("tracking: the dashboard card, the reminder on every page, the alert lists 
     "POST clips/delta": { kit_id: "k1", accepted: 1, refused: 0, results: [{ line_id: "a".repeat(64), kind: "voice", key: "item:smoking:text", status: "accepted", reason: null }] },
   });
   await page.reload();
-  await expect(page.getByRole("complementary", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
+  // The reminder is in the notifications of every page (the bell), not a banner over it.
+  await page.getByRole("button", { name: /^Bildirimler: \d/ }).click();
+  await expect(page.getByRole("note", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
   await page.goto(`${server.origin}/soru-yonetimi/?view=alerts`);
   await expect(page.getByRole("region", { name: "Soru yönetimi özeti" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Protokol denetiminden geçmeyen" })).toContainText("coughing_blood");

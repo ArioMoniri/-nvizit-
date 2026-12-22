@@ -43,6 +43,7 @@ from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import InferenceMedia, MediaRunner
+from onvizit_api.metric_rollup import Rollup
 from onvizit_api.openbao_token import OpenBaoToken
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
@@ -50,6 +51,8 @@ from onvizit_api.routes_admin import presentation_router as booth_presentation_r
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_admin_acceptance import router as admin_acceptance_router
 from onvizit_api.routes_admin_evals import router as admin_evals_router
+from onvizit_api.routes_admin_monitoring import ServedCalls
+from onvizit_api.routes_admin_monitoring import router as admin_monitoring_router
 from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
@@ -307,6 +310,9 @@ def create_app(
         services.media = MediaRunner(
             services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
         )
+        # The panel's monitoring: per-minute rollups and the recent calls of every endpoint (RB-38).
+        services.rollup = Rollup(services)
+        endpoint_telemetry.listeners.append(services.rollup.hear)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -326,6 +332,8 @@ def create_app(
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
             background.append(asyncio.create_task(services.catalogue.keep_fresh()))
+        if services.rollup is not None and settings.metrics_rollup_interval_s > 0:
+            background.append(asyncio.create_task(services.rollup.run()))
         try:
             yield
         finally:
@@ -350,6 +358,8 @@ def create_app(
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
+    if settings.local_accounts:
+        app.add_middleware(ServedCalls, telemetry=endpoint_telemetry)  # the api's own routes, for Bağlantılar
 
     app.include_router(
         health_router(
@@ -378,6 +388,7 @@ def create_app(
         app.include_router(admin_reports_router)
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
+        app.include_router(admin_monitoring_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_forms_router)

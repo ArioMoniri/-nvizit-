@@ -5,7 +5,15 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport, route_label
+from onvizit_obs.endpoints import (
+    EndpointTelemetry,
+    TelemetryTransport,
+    calling,
+    error_code_of,
+    query_names,
+    route_label,
+    shape_of,
+)
 
 
 class Clock:
@@ -101,3 +109,100 @@ def test_address_of_keeps_the_port_when_one_is_given():
     assert address_of("https://Model.Local/v1") == "model.local"
     assert address_of("http://[::1]:9/") == "::1:9"
     assert address_of("") == "" and address_of("http://h:notaport/") == "h"
+
+
+# --- the drill-down of a call: shapes and names only --------------------------------------------------------
+
+#: A made-up identity number (valid checksum), phone number and name: none may reach the telemetry.
+CANARY_TC = "10000000146"
+CANARY_PHONE = "05321234567"
+CANARY_NAME = "Ayşe Yılmazcanary"
+
+
+def _no_canary(value: object) -> None:
+    text = repr(value)
+    for canary in (CANARY_TC, CANARY_PHONE, CANARY_NAME, "Ayşe", "Yılmaz"):
+        assert canary not in text, canary
+
+
+def test_shape_keeps_field_names_and_kinds_only():
+    body = {
+        "tc": CANARY_TC,
+        "phone": CANARY_PHONE,
+        "patient": {"name": CANARY_NAME, "age": 41, "notes": [CANARY_NAME]},
+        "Ayşe": "x",
+        CANARY_TC: True,
+        "empty": "",
+        "none": None,
+    }
+    shape = shape_of(body)
+    assert shape == {
+        "tc": "text",
+        "phone": "text",
+        "patient": {"name": "text", "age": "number", "notes": "list[1]"},
+        "…": "text",
+        "empty": "empty",
+        "none": "null",
+    }
+    _no_canary(shape)
+
+
+def test_query_names_and_error_codes_drop_values():
+    assert query_names(f"tc={CANARY_TC}&date=2026-12-22&tc=2") == "tc=…&date=…"
+    assert query_names(f"{CANARY_PHONE}=1") == "…=…"
+    assert query_names("") is None
+    assert error_code_of({"error": {"code": "not_found", "message_tr": CANARY_NAME}}) == "not_found"
+    assert error_code_of({"error": f"patient {CANARY_NAME} unknown"}) is None
+    assert error_code_of({"code": f"tc_{CANARY_TC}"}) is None
+    assert error_code_of({"detail": "rate_limited"}) == "rate_limited"
+    assert error_code_of("plain") is None
+
+
+async def test_transport_drill_down_has_no_patient_text():
+    t = EndpointTelemetry(Clock())
+    seen: list[tuple[str, object]] = []
+    t.listeners.append(lambda endpoint, call: seen.append((endpoint, call)))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/fail":
+            return httpx.Response(
+                422,
+                json={
+                    "error": {"code": "invalid_tc", "message": f"{CANARY_TC} {CANARY_NAME}"},
+                    "tc": CANARY_TC,
+                },
+            )
+        return httpx.Response(200, json={"name": CANARY_NAME, "phone": CANARY_PHONE})
+
+    transport = TelemetryTransport(httpx.MockTransport(handler), t, {}, default="appointments")
+    async with httpx.AsyncClient(transport=transport, base_url="http://appointments.test") as c:
+        with calling("booth_lookup"):
+            ok = await c.post(
+                f"/lookup?tc={CANARY_TC}&phone={CANARY_PHONE}", json={"tc": CANARY_TC, "name": CANARY_NAME}
+            )
+            bad = await c.post("/fail", json={"tc": CANARY_TC}, extensions={"onvizit_attempt": 1})
+        assert ok.json()["name"] == CANARY_NAME  # the caller still reads the whole answer
+        assert bad.json()["error"]["code"] == "invalid_tc"  # and the error body it was handed on
+    calls = t.calls_since(0)
+    assert [c["status"] for c in calls] == ["200", "422"]
+    first, second = calls
+    assert (
+        first["query"] == "tc=…&phone=…" and first["caller"] == "booth_lookup" and first["method"] == "POST"
+    )
+    assert first["request_shape"] == {"tc": "text", "name": "text"} and first["bytes"] > 0
+    assert second["error_code"] == "invalid_tc" and second["retries"] == 1
+    assert second["error_shape"] == {"error": {"code": "text", "message": "text"}, "tc": "text"}
+    _no_canary(calls)
+    _no_canary(t.summary("appointments"))
+    assert len(seen) == 2
+
+
+async def test_calls_since_orders_and_filters_by_time():
+    clock = Clock()
+    t = EndpointTelemetry(clock)
+    t.record("stt", "POST /x", 200, 5)
+    clock.now += 10
+    t.record("model", "POST /y", "timeout", 50)
+    calls = t.calls_since(clock.now - 5)
+    assert [(c["endpoint"], c["status"], c["error_code"]) for c in calls] == [("model", "timeout", None)]
+    assert len(t.calls_since(0)) == 2

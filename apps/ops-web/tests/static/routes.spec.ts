@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { CHECK_VIEWPORTS } from "@/layout/breakpoints";
 import { PANEL_PAGES } from "@/onprem/nav";
 import { startPanelServer, totp, type PanelServer } from "./panelServer";
 import { serveRouteFixtures } from "./routeFixtures";
@@ -19,12 +20,7 @@ const SETTINGS = join(process.cwd(), "tests/fixtures/onprem/settings.json");
 const PREVISIT = join(process.cwd(), "tests/fixtures/onprem/previsit.json");
 const SHOTS = process.env.ONVIZIT_ADMIN_MATRIX_SHOTS ?? join(process.cwd(), "test-results/route-matrix");
 const PASSWORD = "deneme parolasi bir iki";
-const VIEWPORTS = [
-  { width: 360, height: 640 },
-  { width: 768, height: 1024 },
-  { width: 1280, height: 800 },
-  { width: 1920, height: 1080 },
-] as const;
+const VIEWPORTS = CHECK_VIEWPORTS;
 /** Axe runs at these widths (the narrowest, and the width most admins use). */
 const AXE_AT = new Set([360, 1280]);
 
@@ -123,7 +119,7 @@ async function signIn(page: Page, username: string, secret: string) {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
+  await expect(page.locator("h1").first()).toBeVisible();
 }
 
 const slug = (href: string) => href.replace(/^\/|\/$/g, "").replace(/\//g, "-") || "giris";

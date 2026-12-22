@@ -15,5 +15,7 @@ export default defineConfig({
     include: ["tests/unit/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/unit/setup.ts"],
     css: false,
+    // The settings screens render 150+ fields; on a busy 4-core runner a whole-suite run nears the 5 s default.
+    testTimeout: 15_000,
   },
 });

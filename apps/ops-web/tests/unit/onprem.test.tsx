@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminApiError, adminApi, lastActivityAt, onSignedOut, resetAdminApi, signInPath, type PrevisitDetail, type PrevisitIdentity, type PrevisitList, type SessionInfo, type SettingsDoc } from "@/lib/adminApi";
 import { clockSkewSeconds, detectAuthMode, resetAuthMode } from "@/onprem/authMode";
 import { errorText, I18nProvider, MESSAGES, translate, type MessageKey } from "@/onprem/i18n";
-import { pageAt, pagesFor } from "@/onprem/nav";
+import { groupsFor, NAV_GROUPS, PANEL_PAGES, pageAt, pagesFor } from "@/onprem/nav";
 import { ConsoleOrPanel, LoginOrSignIn } from "@/onprem/Panel";
 import { ClockSkewNote, PanelShell } from "@/onprem/session";
 import { PAGE_POLICY, pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
@@ -20,7 +20,8 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, EvalRunsScreen, SloScreen } from "@/screens/onprem/Connections";
+import { KeysScreen } from "@/screens/onprem/Keys";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -448,12 +449,18 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
-    const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
-    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    const monitor = ["izleme", "baglantilar", "hizmet-hedefleri"];
+    const clinical = ["sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler"];
+    const system = ["ayarlar", "adresler", "anahtarlar", "hesabim"];
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual([...monitor, "izler", "katilim", ...clinical, "kayitlar", "bildirimler", "arastirma", "test-hastalari", "degerlendirmeler", "ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual([...monitor, ...clinical, "kayitlar", "degerlendirmeler", ...system]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual([...monitor, ...clinical, "kayitlar", "degerlendirmeler", "ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual([...monitor, ...clinical, "degerlendirmeler", ...system]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual([...monitor, ...clinical, "degerlendirmeler", ...system]);
+    // Every page is in exactly one group, the groups in the owner's order.
+    expect(NAV_GROUPS.map((g) => g.id)).toEqual(["izleme", "klinik", "kayitlar", "test", "sistem"]);
+    expect(NAV_GROUPS.flatMap((g) => g.pages).sort()).toEqual(PANEL_PAGES.map((p) => p.id).sort());
+    expect(groupsFor(["content_author"]).map((g) => g.id)).toEqual(["izleme", "klinik", "test", "sistem"]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 
@@ -464,6 +471,17 @@ describe("PanelShell", () => {
     expect(within(nav).getByRole("link", { name: "Ayarlar" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).queryByRole("link", { name: "Hesaplar" })).toBeNull();
     expect(screen.getByText("İçerik yazarı")).toBeTruthy();
+    // The groups: the current page's open and highlighted, the others collapsible.
+    expect(within(nav).getByRole("button", { name: /Sistem/ }).getAttribute("aria-expanded")).toBe("true");
+    const clinicalToggle = within(nav).getByRole("button", { name: /Klinik içerik/ });
+    fireEvent.click(clinicalToggle);
+    expect(clinicalToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(JSON.parse(window.localStorage.getItem("onvizit.admin.nav.open") ?? "[]")).not.toContain("klinik");
+    fireEvent.click(clinicalToggle);
+    expect(clinicalToggle.getAttribute("aria-expanded")).toBe("true");
+    // Warnings are in one place: the bell counts them and opens the list; no banner over the page.
+    expect(screen.queryByRole("note", { name: "Uyarı" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bildirimler: 1" }));
     expect(screen.getByRole("note", { name: "Uyarı" }).textContent).toContain("şifrelenmemiş bağlantı");
   });
 
@@ -496,7 +514,7 @@ describe("PanelShell", () => {
     api({ "GET /auth/session": json(SESSION) });
     pathname = "/kapasite/";
     const navigate = renderShell();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/ayarlar/"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/izleme/"));
     expect(screen.queryByText("ekran")).toBeNull();
   });
 
@@ -1430,7 +1448,8 @@ describe("connections (RB-38)", () => {
   const KEY = "deneme-degeri";
 
   it("writes a key once, clears the field and never shows it; deletes and probes", async () => {
-    const calls = renderInShell(<SettingsScreen />, {}, {
+    // The keys have their own page (Sistem › Anahtarlar); the probe stays on Ayarlar.
+    const calls = renderInShell(<><KeysScreen /><SettingsScreen /></>, {}, {
       "GET /settings": json(SETTINGS),
       "GET /secrets": json(SECRETS),
       "PUT /secrets/elevenlabs.api_key": json({ ...SECRETS.items[0], set: true, fingerprint: "99887766", version: 1 }),
@@ -1468,7 +1487,7 @@ describe("connections (RB-38)", () => {
   });
 
   it("an auditor sees which keys are set but has no field and no probe button", async () => {
-    renderInShell(<SettingsScreen />, { roles: ["auditor"] }, { "GET /settings": json(SETTINGS), "GET /secrets": json(SECRETS) });
+    renderInShell(<><KeysScreen /><SettingsScreen /></>, { roles: ["auditor"] }, { "GET /settings": json(SETTINGS), "GET /secrets": json(SECRETS) });
     const form = await screen.findByRole("form", { name: "Bulut ses sağlayıcısı (ElevenLabs) anahtarı" });
     expect(form.querySelector("input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Bağlantıyı dene" })).toBeNull();
@@ -1497,8 +1516,7 @@ describe("connections (RB-38)", () => {
   });
 
   it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+    renderInShell(<EvalRunsScreen />, {}, {
       "GET /eval-runs": json({
         lanes: ["extraction", "followup"],
         runs: [
@@ -1518,9 +1536,7 @@ describe("connections (RB-38)", () => {
 
   it("issue 15: shows each lane objective's burn over 1 h and 6 h, a burning one in red", async () => {
     const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+    renderInShell(<SloScreen />, {}, {
       "GET /telemetry/slo": json({
         schema: "onvizit.slo/1",
         status: "fail",
@@ -1552,6 +1568,7 @@ describe("connections (RB-38)", () => {
         ],
       }),
     });
+    fireEvent.click(await screen.findByRole("tab", { name: "Sertifikalar" }));
     const list = await screen.findByRole("list", { name: "Sertifikalar" });
     const items = within(list).getAllByRole("listitem");
     expect(items[0]!.textContent).toMatch(/Konuşmayı yazıya çevirme \(STT\).*18 gün içinde doluyor/);
@@ -1562,8 +1579,7 @@ describe("connections (RB-38)", () => {
   });
 
   it("says when no evaluation has run yet", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+    renderInShell(<EvalRunsScreen />, {}, {
       "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
     });
     expect(await screen.findByText("Henüz çalıştırılmadı.")).toBeTruthy();
@@ -1579,6 +1595,7 @@ describe("connections (RB-38)", () => {
 
   it("reminds on every page while videos are missing (an api without the voice count)", async () => {
     renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 12, credits_per_line: 18.48, credits: 221.76, departments: [{ department: "kardiyoloji", missing: 12 }] }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Bildirimler: 1" }));
     const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
     expect(note.textContent).toMatch(/Ses\/video eksik: 12 satır — kredi olduğunda tamamlayın/);
     expect(within(note).getByRole("link", { name: "Kalanları tamamla" }).getAttribute("href")).toBe("/sorular/");
@@ -1596,6 +1613,7 @@ describe("connections (RB-38)", () => {
       departments: [{ department: "kardiyoloji", missing: 12, voice_missing: 6 }],
     };
     renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json(missing) });
+    fireEvent.click(await screen.findByRole("button", { name: "Bildirimler: 1" }));
     const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
     expect(note.textContent).toMatch(/Ses\/video eksik: 20 satır — kredi olduğunda tamamlayın/);
     expect(note.textContent).toMatch(/ElevenLabs: 640 karakter/);
@@ -1614,6 +1632,7 @@ describe("connections (RB-38)", () => {
       "POST /catalogue/media/quote": json(quote),
       "POST /catalogue/media/regenerate": json({ id: "j", status: "queued" }, 202),
     });
+    fireEvent.click(await screen.findByRole("button", { name: "Bildirimler: 1" }));
     const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
     expect(note.textContent).toMatch(/Video yeniden gerekli: 2 satır/);
     fireEvent.click(within(note).getByRole("button", { name: "Tümünü: daha yüksek kalitede yeniden üret" }));

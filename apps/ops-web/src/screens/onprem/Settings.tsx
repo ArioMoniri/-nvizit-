@@ -5,7 +5,7 @@ import { adminApi, isAdminApiError, type SettingItem, type SettingLimits, type S
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
-import { ProbeCard, SecretsCard } from "./Connections";
+import { ProbeCard } from "./Connections";
 import {
   ALL_ANCHOR,
   RESTART_ANCHOR,
@@ -250,7 +250,6 @@ function SettingsBody({ doc, canWrite, notice, save, keepFound }: { doc: Setting
           );
         })}
         <div className="onp-settings__extras" hidden={!extrasShown}>
-          <SecretsCard canWrite={canWrite} />
           <ProbeCard canWrite={canWrite} onUse={keepFound} />
         </div>
       </div>

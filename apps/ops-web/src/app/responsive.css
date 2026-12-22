@@ -140,11 +140,3 @@
 .onp-field__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ops-sp-2) var(--ops-sp-3); min-width: 0; }
 .onp-field__name { min-width: 0; }
 .onp-field__badges { display: flex; flex-wrap: wrap; gap: var(--ops-sp-2); }
-
-/* ---------- Top bar on a phone: the language switch and the account name give way first ---------- */
-@media (max-width: 520px) {
-  .ops-app .ops-topbar { gap: var(--ops-sp-2); padding-inline: var(--ops-sp-3); }
-  .ops-crumbs__root, .ops-crumbs__sep { display: none; }
-  .ops-logout { gap: var(--ops-sp-2); }
-  .ops-avatar { display: none; }
-}

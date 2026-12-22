@@ -706,9 +706,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
-    async def endpoint_telemetry() -> dict[str, Any]:
+    async def endpoint_telemetry(since: float | None = None) -> dict[str, Any]:
+        """Each endpoint's summary; with ``since`` (epoch seconds) also every call after it, with its
+        content-free drill-down (the api keeps them for the admin panel's "Bağlantılar")."""
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        doc: dict[str, Any] = {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        if since is not None:
+            doc["calls"] = svc.telemetry.calls_since(since)
+        return doc
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

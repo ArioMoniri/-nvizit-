@@ -71,7 +71,6 @@ export const TABLE_TEXT_TR = {
   "settings.live": "Anında uygulananlar",
   "settings.restart": "Yeniden başlatmada uygulananlar",
   "settings.restart.note": "Bu ayarlar kaydedildiği an değil, ilgili hizmet yeniden başladığında geçerli olur.",
-  "settings.extras": "Anahtarlar ve bağlantı testi",
 } as const;
 
 export const TABLE_TEXT_EN: Record<keyof typeof TABLE_TEXT_TR, string> = {
@@ -142,5 +141,4 @@ export const TABLE_TEXT_EN: Record<keyof typeof TABLE_TEXT_TR, string> = {
   "settings.live": "Applied at once",
   "settings.restart": "Applied at a restart",
   "settings.restart.note": "These settings apply when the service named restarts, not when they are saved.",
-  "settings.extras": "Keys and connection test",
 };

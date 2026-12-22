@@ -7346,7 +7346,10 @@ class BoothService:
         if not loaded.closed:
             before = triage_of(loaded.state), get(loaded.state, "screen")
             if not _terminal_recorded(loaded):
-                record_terminal(loaded, "abandoned")
+                # The pod's pre-visit has no signature: one whose questions are done is complete.
+                record_terminal(
+                    loaded, "completed" if previsit_flow.PrevisitFlow.finished(loaded) else "abandoned"
+                )
             if self.s.previsit is not None:
                 await self.s.previsit.close(self, db, loaded)
             await self.append(db, loaded, "session_closed", {"reason": "done"})
