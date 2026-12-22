@@ -865,9 +865,7 @@ _INTENT_TOPICS = {
 
 
 # Short generic words that are an intent only as (nearly) the whole reply: "it doesn't stop" is not "stop".
-_WHOLE_REPLY_ONLY = frozenset(
-    {"stop", "repeat", "pardon", "irrelevant", "كفى", "хватит", "اعد", "كرر"}
-)
+_WHOLE_REPLY_ONLY = frozenset({"stop", "repeat", "pardon", "irrelevant", "كفى", "хватит", "اعد", "كرر"})
 
 
 # One-word intent phrases that still tolerate one typo ("anlamdim"): long, and with no answer word one
