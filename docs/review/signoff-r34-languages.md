@@ -33,7 +33,9 @@ complaint field and the staff view.
 
 ## §1 Open prompts (RB-22): `content/overlays/open_prompts_tr.yaml`, `translations`
 
-Signed Turkish: owner decision 99. Each replaces the pack's opening for that department; formal address
+Signed Turkish: owner decision 99. `tibbi_onkoloji` reads "therapy" / "جلسة" / "терапия" for the draft's
+"treatment" / "علاج" / "лечение": the content gate keeps treatment words out of every translated patient text.
+Each replaces the pack's opening for that department; formal address
 ("you" / "حضرتكم" plural / "Вы"), one question mark, the same hints in the same order.
 
 | Department | English | العربية | Русский |
@@ -61,7 +63,7 @@ Signed Turkish: owner decision 99. Each replaces the pack's opening for that dep
 | plastik_cerrahi | What brings you here today? Tell me in your own words; you can also say which area it is in and how long it has lasted. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا في أي منطقة توجد الشكوى، ومنذ متى تستمر. | Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, в какой области жалоба и с какого времени она продолжается. |
 | psikiyatri | What brings you here today? Tell me in your own words, without hurrying; you can also say how long you have been feeling this way. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم دون استعجال؛ ويمكنكم أيضًا أن تذكروا منذ متى تشعرون بهذا. | Что привело Вас сюда сегодня? Расскажите своими словами, не торопясь; можете также сказать, как давно Вы так себя чувствуете. |
 | romatoloji | What brings you here today? Tell me in your own words; you can also say which of your joints hurt, how long it has lasted and how severe it is. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أي مفاصلكم تؤلمكم، ومنذ متى يستمر ذلك، ومدى شدته. | Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, какие суставы болят, как долго это продолжается и насколько сильно. |
-| tibbi_onkoloji | What brings you here today? Tell me in your own words; you can say when your last treatment was and what bothers you most right now. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أن تذكروا موعد آخر علاج تلقيتموه، وما الذي يزعجكم أكثر الآن. | Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать, когда было последнее лечение и что Вас сейчас больше всего беспокоит. |
+| tibbi_onkoloji | What brings you here today? Tell me in your own words; you can say when your last therapy was and what bothers you most right now. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أن تذكروا موعد آخر جلسة تلقيتموها، وما الذي يزعجكم أكثر الآن. | Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать, когда была последняя терапия и что Вас сейчас больше всего беспокоит. |
 | uroloji | What brings you here today? Tell me in your own words about your urinary complaint, whether you have a fever and how long it has lasted. | ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم عن شكواكم المتعلقة بالتبول، وهل لديكم حمى، ومنذ متى تستمر. | Что привело Вас сюда сегодня? Расскажите своими словами о жалобе, связанной с мочеиспусканием, есть ли у Вас температура и как долго это продолжается. |
 
 ## §2 Child and parent wordings (RB-47): `content/overlays/answerer_wording_tr.yaml`

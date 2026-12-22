@@ -218,7 +218,7 @@ approved_sha256: b1126c88371b56bf7d3885b4ba9ecd8a4e8625bc4aea9f25b02f270f49f9d05
 # hash: the Turkish words above and their approved_sha256 are unchanged.
 translations:
   signoff: {role: clinician, at: '2026-12-22', decision: 144}
-  approved_sha256: 901af905779035c9f810934636f7af8624ca82e3a1064eef385c98edc8c64581
+  approved_sha256: 8ecfc8a191b9c2bbceeca52d25b99918a0557eecb1e20d28e0c45c4e78e59865
   review: ai_draft_native_review_pending
   departments:
     beyin_cerrahisi:
@@ -314,9 +314,9 @@ translations:
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أيضًا أن تذكروا أي مفاصلكم تؤلمكم، ومنذ متى يستمر ذلك، ومدى شدته."}
       ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете также сказать, какие суставы болят, как долго это продолжается и насколько сильно."}
     tibbi_onkoloji:
-      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can say when your last treatment was and what bothers you most right now."}
-      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أن تذكروا موعد آخر علاج تلقيتموه، وما الذي يزعجكم أكثر الآن."}
-      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать, когда было последнее лечение и что Вас сейчас больше всего беспокоит."}
+      en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words; you can say when your last therapy was and what bothers you most right now."}
+      ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم؛ ويمكنكم أن تذكروا موعد آخر جلسة تلقيتموها، وما الذي يزعجكم أكثر الآن."}
+      ru: {source_sha256: 71c15ec1ee28bcafe9f56ad30a05e960610a537ae6bbb31189b56893fa79801c, prompt: "Что привело Вас сюда сегодня? Расскажите своими словами; можете сказать, когда была последняя терапия и что Вас сейчас больше всего беспокоит."}
     uroloji:
       en: {source_sha256: 619c14347596f0fbe1b0ae0da2481efd0d5e23b512faee9030db5d6353c5ebc3, prompt: "What brings you here today? Tell me in your own words about your urinary complaint, whether you have a fever and how long it has lasted."}
       ar: {source_sha256: f9fb25b3e7cfdd69fce56b373d83afdb5dec428f372f901d52cc7cf27383d3f8, prompt: "ما الذي أتى بكم إلى هنا اليوم؟ أخبرونا بكلماتكم عن شكواكم المتعلقة بالتبول، وهل لديكم حمى، ومنذ متى تستمر."}

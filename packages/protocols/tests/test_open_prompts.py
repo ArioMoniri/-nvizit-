@@ -67,7 +67,12 @@ def test_the_shipped_file_is_signed_by_role_and_active_for_every_adult_departmen
     # Pediatri keeps its signed parent and child openings (RB-47).
     assert set(active.prompts) == codes - {"pediatri"}
     # Owner decision 111: the signed follow prompts are on, so their hash is part of the version.
-    assert active.version == f"{doc.approved_sha256}+{op.follow_sha256(_follow_doc())}"
+    # Owner decision 144: the signed en/ar/ru prompts are part of the version too.
+    assert doc.translations is not None
+    want = (
+        f"{doc.approved_sha256}+{op.follow_sha256(_follow_doc())}+{op.translations_sha256(doc.translations)}"
+    )
+    assert active.version == want
     for code, prompt in active.prompts.items():
         assert len(prompt) <= op.MAX_PROMPT_LENGTH and prompt.count("?") == 1
         assert active.covers[code][0] == op.OPENING_ITEM
