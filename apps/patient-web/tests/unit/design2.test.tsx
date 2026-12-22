@@ -224,7 +224,7 @@ describe("P6 consent as a checklist with an in-place primary state", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: tr.consent.title });
     const rows = document.querySelectorAll(".pw-terms .fin-checklist__row");
-    expect([...rows].map((r) => r.textContent)).toEqual([...tr.consent.short]);
+    expect([...rows].map((r) => r.textContent)).toEqual([...tr.legal.cloud.consent.short]);
   });
 
   it("'Devam et' becomes 'Kaydediliyor…' then '✓ Hazırız' in place, announced politely", async () => {

@@ -1,4 +1,5 @@
 import { z } from "./zod";
+import { DEPLOYMENTS } from "@/i18n/legal";
 
 /**
  * What the booth shows and plays by setting (`GET /api/v1/booth/presentation`, docs/contracts/onprem-v1.md
@@ -47,6 +48,8 @@ const Options = z.object({ icons: z.boolean().catch(true).default(true) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
+  /** The api's profile (ONVIZIT_DEPLOYMENT); absent from an older pod, which is on-prem all the same. */
+  deployment: z.enum(DEPLOYMENTS).optional().catch(undefined),
   host: z.object({ intro_lines: z.array(z.string()).catch([]).default([]) }).catch({ intro_lines: [] }).default({ intro_lines: [] }),
   colleague: Colleague.catch(Colleague.parse({})).default(Colleague.parse({})),
   voice: Voice.catch(Voice.parse({})).default(Voice.parse({})),

@@ -406,6 +406,9 @@ after signing, where the research consent is asked with its own text (`POST /res
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
+The text shown, and so its hash, is the deployment's variant (`legal.cloud` or `legal.onprem` in the booth's
+dictionaries), picked from the server's profile: the BFF context's `deployment` in the cloud product,
+`GET /api/v1/booth/presentation` `deployment` on the pod.
 
 | Scope | Required | Effect when absent |
 |---|---|---|

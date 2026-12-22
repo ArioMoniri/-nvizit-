@@ -1,5 +1,6 @@
 import { apiUrl } from "@onvizit/ui/runtime";
 import { z } from "./zod";
+import { DEPLOYMENTS } from "@/i18n/legal";
 
 /** Schemas mirror docs/contracts/api.md (API contract v1). */
 
@@ -834,6 +835,11 @@ export const BoothContext = z.object({
   features: z.object({ research_enabled: z.boolean(), lean_confirm: z.boolean().optional() }),
   terms_version: z.string(),
   departments: z.array(Department).default([]),
+  /**
+   * The server's deployment profile (the BFF's ONVIZIT_DEPLOYMENT; on the pod, `GET /booth/presentation`).
+   * It picks the legal texts (src/i18n/legal.ts); an older BFF without it is the cloud product.
+   */
+  deployment: z.enum(DEPLOYMENTS).catch("cloud").default("cloud"),
 });
 export type BoothContext = z.infer<typeof BoothContext>;
 

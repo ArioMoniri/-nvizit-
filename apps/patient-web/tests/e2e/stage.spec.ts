@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { tr } from "../../src/i18n/tr";
 import { FixtureApi, STAGE_PRESENTATION } from "./fixtureApi";
 import { expectNoAxeViolations } from "./helpers";
 
@@ -58,6 +60,28 @@ test("cloud product: no presentation endpoint, the chat view is unchanged", asyn
   await page.goto("/");
   await expect(page.locator(".pw-bubble__text").filter({ hasText: "Ağrı kolunuza" })).toBeVisible();
   await expect(page.locator(".stg")).toHaveCount(0);
+});
+
+test("on-prem consent: the pod's own KVKK notice, nothing about abroad, and the hash of exactly what was shown", async ({ page }) => {
+  // The presentation answers (the pod) and does not name its profile (an older api): still the on-prem texts,
+  // even with a context that would say otherwise.
+  const api = new FixtureApi({ resumeAt: "consent", presentation: {} });
+  await api.install(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Bilgilendirme ve onay" })).toBeVisible();
+  const legal = tr.legal.onprem.consent;
+  for (const l of legal.short) await expect(page.getByText(l, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tamamını oku" }).click();
+  await expect(page.getByText(legal.text[4]!)).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(/yurt ?dış/i);
+  await expectNoAxeViolations(page, "P2 Onay (on-prem)");
+  await page.getByRole("checkbox", { name: new RegExp(`^${tr.consent.scopeHealth}`) }).check();
+  await page.getByRole("button", { name: tr.consent.accept }).click();
+  const shown = [tr.consent.textTitle, ...legal.short, ...legal.text, tr.consent.scopeHealth, legal.scopeHealthHint].join("\n");
+  await expect.poll(() => api.posts("/consent")[0]).toMatchObject({
+    scopes: ["health_data_processing"],
+    text_sha256: { health_data_processing: createHash("sha256").update(shown).digest("hex") },
+  });
 });
 
 test("stage happy path: intro, department, story, check, yes/no, a number, options, to the summary", async ({ page }) => {
@@ -335,7 +359,7 @@ test("research on the stage: the owner's invitation just above the unchanged con
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
   const invite = page.locator("[data-research-invite]");
-  await expect(invite).toHaveText(/^Ses kaydınız, kimliğiniz gizlenerek, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur\./);
+  await expect(invite).toHaveText(/^Ses kaydınız, kimliğinizle ilişkilendirilmeden, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur\./);
   const consent = page.getByRole("checkbox").first();
   await expect(consent).not.toBeChecked();
   // The invitation stands right above the consent line.

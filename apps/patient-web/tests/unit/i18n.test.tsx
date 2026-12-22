@@ -6,6 +6,7 @@ import { errorText } from "@/booth/errors";
 import IdentityScreen from "@/screens/IdentityScreen";
 import { DICTS, LANGS, toLang } from "@/i18n";
 import { I18nProvider } from "@/i18n/context";
+import { DEPLOYMENTS } from "@/i18n/legal";
 import { fmtDayMonth, fmtNumber, fmtTime } from "@/i18n/format";
 import { STAFF_KEYS, tr } from "@/i18n/tr";
 import { ApiError } from "@/lib/api";
@@ -70,8 +71,11 @@ describe("dictionaries", () => {
 
   it("legal texts keep one sentence per Turkish sentence", () => {
     for (const lang of LANGS) {
-      expect(DICTS[lang].consent.text).toHaveLength(tr.consent.text.length);
-      expect(DICTS[lang].research.details).toHaveLength(tr.research.details.length);
+      for (const d of DEPLOYMENTS) {
+        expect(DICTS[lang].legal[d].consent.text).toHaveLength(tr.legal[d].consent.text.length);
+        expect(DICTS[lang].legal[d].consent.short).toHaveLength(tr.legal[d].consent.short.length);
+        expect(DICTS[lang].legal[d].research.details).toHaveLength(tr.legal[d].research.details.length);
+      }
     }
   });
 
@@ -84,10 +88,10 @@ describe("dictionaries", () => {
 
 describe("consent text hashing follows the displayed language", () => {
   it("hashes differ per language and Turkish keeps its version", async () => {
-    const hashes = await Promise.all(LANGS.map((l) => sha256Hex(consentText("health_data_processing", DICTS[l]))));
+    const hashes = await Promise.all(LANGS.map((l) => sha256Hex(consentText("health_data_processing", "cloud", DICTS[l]))));
     expect(new Set(hashes).size).toBe(LANGS.length);
-    expect(consentText("health_data_processing")).toBe(consentText("health_data_processing", tr));
-    expect(researchText(DICTS.en)).toContain(DICTS.en.research.consent);
+    expect(consentText("health_data_processing", "cloud")).toBe(consentText("health_data_processing", "cloud", tr));
+    expect(researchText("cloud", DICTS.en)).toContain(DICTS.en.legal.cloud.research.consent);
     expect(termsVersionFor("kvkk-aydinlatma-v1", "tr")).toBe("kvkk-aydinlatma-v1");
     expect(termsVersionFor("kvkk-aydinlatma-v1", "ar")).toBe("kvkk-aydinlatma-v1:ar");
   });
@@ -104,7 +108,7 @@ describe("consent text hashing follows the displayed language", () => {
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/consent"))).toBe(true));
     const body = calls.find((c) => c.url.endsWith("/consent"))!.body as { terms_version: string; text_sha256: Record<string, string> };
     expect(body.terms_version).toBe("kvkk-aydinlatma-v1:en");
-    expect(body.text_sha256.health_data_processing).toBe(await sha256Hex(consentText("health_data_processing", DICTS.en)));
+    expect(body.text_sha256.health_data_processing).toBe(await sha256Hex(consentText("health_data_processing", "cloud", DICTS.en)));
   });
 });
 

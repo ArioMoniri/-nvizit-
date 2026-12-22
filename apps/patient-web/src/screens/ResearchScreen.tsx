@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
 import { passageConsentText, researchText, sha256Hex } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
+import { legalFor } from "@/i18n/legal";
 import { PASSAGE_ID, PASSAGE_VERSION, passageLineAt, passageLines } from "@/lib/researchPassage";
 import { ScreenHead } from "@/components/Shell";
 import { ReadAlongText } from "@/components/ReadAlongText";
@@ -32,6 +33,8 @@ export default function ResearchScreen({
   even?: boolean;
 }) {
   const { t, lang } = useI18n();
+  // What is kept, as the deployment the server says it is does it (the pod keeps the voice as recorded).
+  const legal = legalFor(t, booth.deployment).research;
   const [agree, setAgree] = useState(false);
   const [passage, setPassage] = useState(false);
   const [busy, setBusy] = useState<"join" | "decline" | null>(null);
@@ -48,8 +51,8 @@ export default function ResearchScreen({
         ? {
             consent: true,
             terms_version: termsVersionFor(booth.terms_version, lang),
-            text_sha256: await sha256Hex(researchText(t)),
-            ...(passage ? { passage_consent: true, passage_text_sha256: await sha256Hex(passageConsentText(t)) } : {}),
+            text_sha256: await sha256Hex(researchText(booth.deployment, t)),
+            ...(passage ? { passage_consent: true, passage_text_sha256: await sha256Hex(passageConsentText(booth.deployment, t)) } : {}),
           }
         : { consent: false };
       const res = await api.research(sessionId, body);
@@ -96,7 +99,7 @@ export default function ResearchScreen({
       <Card padding="lg" className="glass-thick">
         <h2 className="pw-card-title">{t.research.detailsTitle}</h2>
         <ul className="pw-research-list">
-          {t.research.details.map((d) => (
+          {legal.details.map((d) => (
             <li key={d}>{d}</li>
           ))}
         </ul>
@@ -114,7 +117,7 @@ export default function ResearchScreen({
           // The passage line hangs on the research consent.
           if (!e.target.checked) setPassage(false);
         }}
-        label={t.research.consent}
+        label={legal.consent}
       />
       <Checkbox
         className="pw-choice glass"
@@ -122,7 +125,7 @@ export default function ResearchScreen({
         disabled={!agree}
         onChange={(e) => setPassage(e.target.checked)}
         label={t.research.passageConsent}
-        description={t.research.passageConsentHint}
+        description={legal.passageConsentHint}
       />
       {error ? <InlineError title={error} /> : null}
       <div className="pw-actions pw-actionbar glass-pill">

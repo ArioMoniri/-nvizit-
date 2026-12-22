@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { DEFAULT_TERMS_VERSION } from "@/lib/localize";
 import { Department } from "@/lib/schemas";
+import type { Deployment } from "@/i18n/legal";
 
 /**
  * BFF configuration. Secrets come from the environment only (k8s secret / compose env file).
@@ -36,6 +37,9 @@ export const env = {
   // "Fewer confirmation taps"). Set to off/false/0 to turn it off.
   leanConfirm: () => !["off", "false", "0"].includes((process.env.ONVIZIT_LEAN_CONFIRM || "on").trim().toLowerCase()),
   termsVersion: () => process.env.TERMS_VERSION ?? DEFAULT_TERMS_VERSION,
+  // The api's profile (same variable): it picks the legal texts the booth shows. The BFF runs in the cloud
+  // product; the pod has no BFF and says its profile in `GET /booth/presentation`.
+  deployment: (): Deployment => ((process.env.ONVIZIT_DEPLOYMENT ?? "").trim().toLowerCase() === "onprem" ? "onprem" : "cloud"),
   departments: (): Department[] => {
     const raw = process.env.BOOTH_DEPARTMENTS;
     if (!raw) return [];

@@ -14,6 +14,7 @@ export async function GET() {
       features: { research_enabled: env.researchEnabled(), lean_confirm: env.leanConfirm() },
       terms_version: env.termsVersion(),
       departments: depts,
+      deployment: env.deployment(),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

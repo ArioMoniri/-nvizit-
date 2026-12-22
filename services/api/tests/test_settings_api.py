@@ -326,9 +326,12 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["vela"] == {"name": "Vela"}
     # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
     assert body["reports"] == {"enabled": True}
+    # The profile picks the booth's legal texts (issue #271 items 4 and 5): the pod says it is on-prem.
+    assert body["deployment"] == "onprem"
     assert set(body) == {
         "reports",
         "version",
+        "deployment",
         "host",
         "colleague",
         "voice",
