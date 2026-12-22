@@ -24,9 +24,12 @@ export function Mascot({
   onEnded,
   onWrapped,
   onFailed,
+  eyes,
 }: {
   frame: Frame;
   className: string;
+  /** The T.C. screen's privacy gesture in progress (stage/eyes.ts), reported as `data-eyes`. */
+  eyes?: string;
   /** Clips loaded ahead of their first use, so a change of state never waits for the network. */
   preload?: readonly string[];
   onEnded?: () => void;
@@ -155,7 +158,7 @@ export function Mascot({
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
   return (
-    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
+    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-eyes={eyes} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
       <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
       {frame.detail ? (

@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
+import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import type { Presentation } from "@/lib/presentation";
 import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { Key, Keypad } from "./Dock";
+import { eyesFrame, eyesPreload } from "./eyes";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
+import { useEyes } from "./useEyes";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
 
@@ -40,6 +43,9 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
+  /** Mascot clips that would not play here (the gesture then swaps her pose without the turn). */
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const reduced = usePrefersReducedMotion();
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
@@ -92,6 +98,10 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
+  // While the number is typed she looks away and covers her eyes (privacy); she looks back after a pause,
+  // once the number is complete, or when the screen moves on.
+  const eyes = useEyes({ active: step === "tc" && !busy, instant: reduced || !settings.clips || failed.length > 0 });
+  const viva = eyesFrame(frame(initialMascot, settings), eyes.phase, { clips: settings.clips, still: reduced, failed });
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : o.found;
 
@@ -99,7 +109,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
       {({ lens }) => (
         <>
-          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={frame(initialMascot, settings)} /> : null}
+          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} eyes={eyes.phase} preload={eyesPreload()} onEnded={eyes.ended} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
@@ -153,9 +163,13 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                 canGo={digits.length === TC_DIGITS}
                 onDigit={(d) => {
                   setNote(null);
+                  eyes.press(digits.length + 1 >= TC_DIGITS);
                   setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
                 }}
-                onErase={() => setDigits((v) => v.slice(0, -1))}
+                onErase={() => {
+                  eyes.press(false);
+                  setDigits((v) => v.slice(0, -1));
+                }}
                 onGo={() => void lookup()}
               />
             ) : step === "appt2" ? (

@@ -1,5 +1,6 @@
 import manifestJson from "../../public/stage/clips/manifest.json";
 import type { Anchors } from "./place";
+import type { EyesClip, EyesName } from "./eyes";
 import type { Phase } from "./turn";
 
 /**
@@ -69,10 +70,11 @@ export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notep
 
 export interface Manifest {
   version: number;
-  still: { host: string; colleague: string };
+  /** `covered`: Viva holding her hand over her eyes (the T.C. screen's privacy gesture, stage/eyes.ts), once rendered. */
+  still: { host: string; colleague: string; covered?: string };
   /** Each character's own proportions inside its square frame; placement is computed from these. */
   characters: { host: Anchors; colleague: Anchors };
-  clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
+  clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip | EyesClip, ClipInfo>>;
   /**
    * RB-61/62 scene clips (Viva walking to the printer, Viva at the printer while it prints, the printer
    * itself, Viva turning her notepad to the screen): optional; absent, the scenes run on CSS/SVG motion
@@ -213,9 +215,9 @@ export function penGate(info: ClipInfo, time: number): number {
 }
 
 export interface Frame {
-  state: MascotName;
+  state: MascotName | EyesName;
   /** The clip to play, or null for the still image. */
-  clip: ClipKey | null;
+  clip: ClipKey | EyesClip | null;
   /** Its address: a bundled clip, or the server's lip-synced video. */
   src: string | null;
   loop: boolean;
