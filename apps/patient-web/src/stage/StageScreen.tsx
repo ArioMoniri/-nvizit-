@@ -43,7 +43,9 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
+import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
@@ -60,8 +62,14 @@ const THINK_LONG_MS = 12_000;
 /** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
 const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
-/** She nods at the first settled item and then at most once every this many. */
-const NOD_EVERY = 3;
+/** Ids of the lines she says about how she hears (spoken asides, never part of the conversation). */
+const ASIDE_BASE = -500_000;
+/** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
+const UNHEARD_MS = 2_000;
+/** At most one hearing line per question, and none within this long of the last. */
+const HEARING_GAP_MS = 15_000;
+/** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
+const HEARING_WAIT_MS = 4_000;
 
 type Sheets = "summary" | "history" | null;
 interface DockSpec {
@@ -152,6 +160,9 @@ export default function StageScreen({
   const [tired, setTired] = useState(false);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
   const [reporting, setReporting] = useState(false);
+  /** What she says about how she hears the patient (`hearing.prompts`), spoken over the open question. */
+  const [aside, setAside] = useState<{ id: number; text: string } | null>(null);
+  const asideSeq = useRef(ASIDE_BASE);
   useEffect(() => {
     bindLineTiming(sessionId);
     return () => bindLineTiming(null);
@@ -174,7 +185,7 @@ export default function StageScreen({
   const inIntro = !introDone && introLines.length > 0;
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
-  const stt = useStt(sessionId, { record: convo.recordIntake });
+  const stt = useStt(sessionId, { record: convo.recordIntake, hearing: voiceAllowed });
   // #429: one input at a time: the field, a sheet, the report or the mute key closes the microphone, and
   // what it was hearing goes with it (never sent later, never put in the field).
   const micWanted = micOpen({ voiceAllowed, muted: turn.muted, typing: kb, sheet: sheet !== null, reporting });
@@ -270,6 +281,7 @@ export default function StageScreen({
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
     if ((sttStatus === "listening" || sttStatus === "connecting") && (stt.text.trim() || turn.heard.trim())) sttStop();
     sttReset();
+    setAside(null);
     send({ type: "lines", lines, settings });
     const asked = state.question?.item_id;
     const offscreen = lines.find((l) => l.question && voiceOf(l, settings) !== "host");
@@ -333,9 +345,12 @@ export default function StageScreen({
   useEffect(() => {
     if (turn.interrupted) hush();
   }, [turn.interrupted, hush]);
+  // Her own aside about how she hears (below) is not the patient's voice, unless it clears the barge-in bar.
+  const asideVoiced = !!aside && speech.speaking === aside.id;
+  const vadSpeech = stt.voice.speech && (!asideVoiced || stt.level > BARGE_LEVEL);
   useEffect(() => {
-    if (micLive) send({ type: "level", level: stt.level, at: performance.now(), settings });
-  }, [stt.level, micLive, settings]);
+    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
+  }, [stt.level, vadSpeech, micLive, settings]);
   useEffect(() => {
     if (micLive) send({ type: "heard", text: stt.text, at: performance.now(), settings });
   }, [stt.text, micLive, settings]);
@@ -518,6 +533,77 @@ export default function StageScreen({
 
   usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
 
+  // ── how she hears the patient (the hearing service, lib/vad.ts): the meter, the distance hint, her line ──
+  const prompts = presentation.hearing.prompts && voiceAllowed;
+  const server = stt.hearing;
+  const own = stt.voice.heard;
+  const ownVerdict: HearingVerdict | null = own ? { quality: qualityOf(own), distance: distanceOf(own) } : null;
+  // The newer reading wins: the server's verdict on an utterance, else the booth's own on its last stretch of speech.
+  const latest: HearingVerdict | null = server && (!ownVerdict || server.at >= stt.voice.heardAt) ? server.verdict : ownVerdict;
+  const hint = prompts && micLive ? distanceHint(latest) : null;
+  const lastAside = useRef<{ item: string | null; at: number }>({ item: null, at: -Infinity });
+  /** A hearing line asked for and not said yet: it waits (briefly) for the floor to be the patient's. */
+  const pendingHear = useRef<{ key: HearingKey; at: number } | null>(null);
+  const hear = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    hear.current = () => {
+      const want = pendingHear.current;
+      if (!want) return;
+      const now = performance.now();
+      if (now - want.at > HEARING_WAIT_MS || !prompts || !micLive || kb || turn.outbox !== null || turn.waiting || !chat.ask) {
+        pendingHear.current = null;
+        return;
+      }
+      // She is still saying her line, or the verdict came before the words it is about: the next render.
+      if (phase !== "listening" && phase !== "hearing") return;
+      pendingHear.current = null;
+      if ((questionId !== null && lastAside.current.item === questionId) || now - lastAside.current.at < HEARING_GAP_MS) return;
+      lastAside.current = { item: questionId, at: now };
+      const key = want.key;
+      const text = (copy?.p ?? t.chat.phrases)[key];
+      const id = asideSeq.current--;
+      // What was heard so poorly is dropped: the patient says it again, closer.
+      sttReset();
+      send({ type: "drop" });
+      setAside({ id, text });
+      toMascot({ type: "react", clip: "lean_in", has: true });
+      if (speechAllowed) speak({ id, text, clip: null });
+    };
+  });
+  const serverAt = server?.at ?? 0;
+  useEffect(() => {
+    if (!server) return;
+    const key = hearingLine(server.verdict);
+    if (key) pendingHear.current = { key, at: performance.now() };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per verdict
+  }, [serverAt]);
+  // Each time the floor may have changed hands, a waiting line is tried again.
+  useEffect(() => hear.current(), [serverAt, phase, kb, turn.outbox, turn.waiting, micLive]);
+  // The booth heard a voice too far or too close and the relay gave nothing back for it: she says so herself.
+  const serverRef = useRef(serverAt);
+  const textRef = useRef(stt.text);
+  useEffect(() => {
+    serverRef.current = serverAt;
+    textRef.current = stt.text;
+  });
+  const ownAt = stt.voice.heardAt;
+  useEffect(() => {
+    if (!ownAt || !ownVerdict || ownVerdict.distance === "good") return;
+    const before = textRef.current;
+    const far = ownVerdict.distance === "far";
+    const id = window.setTimeout(() => {
+      if (serverRef.current >= ownAt || textRef.current !== before) return;
+      pendingHear.current = { key: far ? "hearing_far" : "hearing_close", at: performance.now() };
+      hear.current();
+    }, UNHEARD_MS);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per stretch of speech
+  }, [ownAt]);
+  // The patient speaks over her aside: she stops at once, as with any line.
+  useEffect(() => {
+    if (asideVoiced && turn.voiced) hush();
+  }, [asideVoiced, turn.voiced, hush]);
+
   // ── notes, moments, the journey ──
   // ── the motivation layer: every moving reward goes through ONE gate (stage/celebrate.ts) ──
   const quietRef = useRef(false);
@@ -588,15 +674,13 @@ export default function StageScreen({
       if (bumps) setBump((n) => n + 1);
     }
   }
-  // A small nod to a settled answer, where that clip is bundled (never a moved or scaled video): at most
-  // once every third settled item, so it stays a reaction and never becomes a tic.
-  const noteId = note?.mode === "fly" ? note.id : 0;
-  const settledCount = useRef(0);
+  // A small nod, where that clip is bundled (never a moved or scaled video): only at a pause in the
+  // patient's own speech after a phrase, as the voice activity detector heard it (lib/vad.ts Backchannel),
+  // at most once every few seconds. Never on a timer, never on what the page shows (a tap, a settled item).
+  const nods = stt.voice.nods;
   useEffect(() => {
-    if (!noteId) return;
-    settledCount.current += 1;
-    if (settledCount.current % NOD_EVERY === 1) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
-  }, [noteId]);
+    if (nods > 0 && micLive) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
+  }, [nods, micLive]);
 
   const collected = state.collected ?? null;
   /** The notepad's page, once per state of the visit (not a new object on every render of the stage). */
@@ -725,7 +809,14 @@ export default function StageScreen({
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
-  const listening = <Listening label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : s.listening} live={micLive} />;
+  const quality = latest?.quality ?? null;
+  const listening = (
+    <Listening
+      label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : hint ? s.hearing[hint] : s.listening}
+      live={micLive}
+      meter={{ level: stt.level, speech: stt.voice.speech, quality, label: s.hearing.meter, qualityLabel: quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor }}
+    />
+  );
   const kbKey = (n: number) => (
     <Key kind="quiet" n={n} sq aria-label={s.typeAnswer} onClick={() => openKb()}>
       <Ico name="kbd" />
@@ -1127,7 +1218,9 @@ export default function StageScreen({
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
   const offName = shownBy === "vela" ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
-  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "");
+  // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
+  const barHint = dock.kind === "listen" || dock.kind === "keys";
+  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "") || (hint && !barHint ? s.hearing[hint] : "");
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
@@ -1224,6 +1317,11 @@ export default function StageScreen({
                 {byCol ? (
                   <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague"} level={speech.level} />
                 ) : null}
+                {aside && !byCol ? (
+                  <p className="sg-pre sg-aside" role="status">
+                    {aside.text}
+                  </p>
+                ) : null}
                 {!byCol ? lead.map((l) => (
                   <p className="sg-pre" key={l.id}>
                     {l.text}
@@ -1260,6 +1358,8 @@ export default function StageScreen({
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
                 <Ico name={turn.muted ? "micOff" : "mic"} />
               </button>
+              {/* How the last answer was heard, on every dock (the listening bar is not on all of them). */}
+              {micLive && quality ? <i className="sg-qdot sg-qdot--badge" data-q={quality} role="img" aria-label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled ? (
