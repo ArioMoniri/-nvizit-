@@ -218,9 +218,10 @@ class Settings(BaseSettings):
     # one-time token and reads back the browser's time (``var/run/clock-probe.json``). Empty: no probe.
     admin_clock_probe_file: str = ""
     # ONVIZIT_ADMIN_NTP_HOST mirrors ``auth.ntp_host`` of the bootstrap file: the hospital's time server
-    # (``host`` or ``host:port``, SNTP over UDP). Set: the offset for one-time codes is measured from it at
-    # start and every ``admin_ntp_refresh_s`` seconds, and replaces the one above when the two differ by
-    # more than 5 s (bounded to ±3600 s, logged and audited). Empty: no time server.
+    # (``host`` or ``host:port``, SNTP over UDP; or ``https://<host>[:port]``, whose ``Date`` header is read
+    # where UDP 123 is closed, such as the appointment service's address). Set: the offset for one-time
+    # codes is measured from it at start and every ``admin_ntp_refresh_s`` seconds, and replaces the one
+    # above when the two differ by more than 5 s (bounded to ±3600 s, logged and audited). Empty: none.
     admin_ntp_host: str = ""
     admin_ntp_refresh_s: int = Field(default=3600, ge=60, le=86400)
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only

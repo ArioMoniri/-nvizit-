@@ -414,6 +414,8 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
 def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
     report = health.collect(cfg)
     _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
+    for line in health.attention(report):
+        print(line, file=sys.stderr)
     return health.exit_code(report)
 
 
@@ -899,6 +901,17 @@ def _measure_from_browser(cfg: Bootstrap, wait_s: float) -> int | None:
         probe.unlink(missing_ok=True)
 
 
+def _clock_reference(cfg: Bootstrap) -> str:
+    """Without a time server: the outside service health measures this clock against (its Date header)."""
+    password = config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")
+    live = health.live_endpoints(cfg, health.live_endpoint_settings(cfg, password, 3.0))
+    reference = health.clock_reference(cfg, live)
+    if reference is None:
+        return ""
+    _say(f"time reference: {reference[0]} (its Date header)")
+    return reference[1]
+
+
 def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
     if not _as_root(cfg):
         _warn(
@@ -912,9 +925,12 @@ def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
     if args.seconds is not None:
         return _apply_clock_offset(cfg, args.seconds)
     if args.from_ntp is not None:
-        server = args.from_ntp or cfg.ntp_host
+        server = args.from_ntp or cfg.ntp_host or _clock_reference(cfg)
         if not server:
-            _warn("--from-ntp needs a HOST, or auth.ntp_host in the bootstrap file")
+            _warn(
+                "--from-ntp needs a HOST (or https://<host>), auth.ntp_host in the bootstrap file, or an "
+                "appointment, speech or voice service address off this machine"
+            )
             return 2
         try:
             seconds = sntp.offset(server, timeout=args.ntp_timeout)
@@ -1067,7 +1083,8 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         const="",
         metavar="HOST",
-        help="measure it from a time server (UDP 123; default auth.ntp_host); asks before applying",
+        help="measure it from a time server (UDP 123) or an https://<host> address (its Date header; "
+        "default auth.ntp_host); asks before applying",
     )
     p.add_argument(
         "--yes",

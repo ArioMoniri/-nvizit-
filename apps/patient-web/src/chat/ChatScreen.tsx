@@ -69,7 +69,7 @@ export default function ChatScreen({
   // What the conversation asks of this page; filled in below, once the voice exists.
   const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, reduced ? chatTiming.reducedTypingMs : chatTiming.typingMs);
-  const { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, answerPlace, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable } = convo;
+  const { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable } = convo;
   const speech = useSpeech(speakerOn, lang, recording);
   // The orb reads the composer's presence (listening, mic level); a page of its own when none is given.
   const [ownPresence] = useState(createPresenceStore);
@@ -304,33 +304,6 @@ export default function ChatScreen({
             ))}
             {a.picked.length ? (
               <ChipButton onClick={tap(a.picked.map(label).join(", "), () => void answerSite(a.site.ask, a.picked))}>{sa.done}</ChipButton>
-            ) : null}
-          </ChipGroup>
-        );
-      }
-      case "place": {
-        // RB-58/59/60 (off in the cloud product: the server sends no place question there).
-        const pl = a.place;
-        if (pl.kind === "question")
-          return (
-            <ChipGroup label={pl.text}>
-              {(["yes", "no", "unknown"] as const).map((v) => (
-                <ChipButton key={v} onClick={tap(c[v], () => void answerPlace({ area: null, question_id: pl.question_id, value: v }))}>
-                  {c[v]}
-                </ChipButton>
-              ))}
-            </ChipGroup>
-          );
-        const names = new Map(pl.regions.map((r) => [r.code, r.label]));
-        return (
-          <ChipGroup label={pl.text}>
-            {pl.regions.map((r) => (
-              <ChipButton key={r.code} pressed={a.picked.includes(r.code)} onClick={() => dispatch({ type: "placeToggle", code: r.code })}>
-                {r.label}
-              </ChipButton>
-            ))}
-            {a.picked.length ? (
-              <ChipButton onClick={tap(a.picked.map((k) => names.get(k) ?? k).join(", "), () => void answerPlace({ area: pl.area, question_id: null, codes: a.picked }))}>{pl.ui.confirm ?? c.done}</ChipButton>
             ) : null}
           </ChipGroup>
         );

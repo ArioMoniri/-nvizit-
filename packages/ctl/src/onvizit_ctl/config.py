@@ -152,8 +152,8 @@ class Bootstrap:
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
     totp_clock_offset_s: int = 0
-    #: The hospital's time server (``auth.ntp_host``, ``host`` or ``host:port``): the api measures the
-    #: offset from it hourly and uses that instead (``onvizitctl auth clock-offset --from-ntp`` once).
+    #: The hospital's time source (``auth.ntp_host``: ``host``, ``host:port`` or ``https://<host>``): the
+    #: api measures the offset from it hourly and uses that (``onvizitctl auth clock-offset --from-ntp``).
     #: Empty: none.
     ntp_host: str = ""
     #: ``[network] allowed_hosts``: exact host names an endpoint address (``*.url``) may use. Empty: any name
@@ -231,16 +231,19 @@ MAX_CLOCK_OFFSET_S = 3600
 
 
 def ntp_host(value: Any, name: str = "auth.ntp_host") -> str:
-    """A time server as ``host``, ``host:port`` or an address; empty = none."""
+    """A time source: a time server as ``host``, ``host:port`` or an address (SNTP, UDP 123), or an
+    ``http(s)://host[:port]`` address whose ``Date`` header is read (the appointment service's own, where UDP
+    123 is closed); empty = none."""
     if not isinstance(value, str):
         raise ConfigError(f"{name}: expected text in quotes")
     if value.strip() == "":
         return ""
     try:
-        sntp.split_host(value)
+        return sntp.check_server(value)
     except ValueError:
-        raise ConfigError(f"{name}: a host name or an address, optionally with :port") from None
-    return value.strip()
+        raise ConfigError(
+            f"{name}: a host name or an address, optionally with :port, or http(s)://host[:port]"
+        ) from None
 
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$")

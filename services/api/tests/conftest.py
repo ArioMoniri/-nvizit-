@@ -33,10 +33,6 @@ _REAL_LOAD_FOLLOW_PROMPTS = None
 if _protocol_registry is not None:
     _REAL_LOAD_FOLLOW_PROMPTS = _protocol_registry.load_follow_prompts
     _protocol_registry.load_follow_prompts = lambda _path: None
-    # RB-58/59/60 localisation ships signed and on (decision 123), in the cloud and on the pod: the place
-    # question would come between the questions of every suite. They test other behaviour, so it loads off
-    # here too; the localisation tests take the shipped file (``pod_factory(..., localise=True)``).
-    _protocol_registry.load_localisation = lambda _path: None
 
 
 @pytest.fixture(autouse=True)

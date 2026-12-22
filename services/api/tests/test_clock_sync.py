@@ -5,6 +5,9 @@ each change, and shows its source on ``/admin/v1/auth/info``. No real time serve
 
 from __future__ import annotations
 
+import datetime as dt
+import email.utils
+import http.server
 import json
 import logging
 import socket
@@ -100,6 +103,78 @@ def test_no_answer_is_a_timeout_and_a_bad_host_is_refused():
             sntp.split_host(bad)
     assert sntp.split_host("ntp.hastane.test") == ("ntp.hastane.test", 123)
     assert sntp.split_host("[::1]:1123") == ("::1", 1123)
+
+
+class DateServer:
+    """A stand-in HTTP server on loopback whose ``Date`` header is ``ahead_s`` ahead of this machine's
+    (the appointment service's clock, read where UDP 123 is closed). ``status`` is what every request gets."""
+
+    def __init__(self, ahead_s: float = 0.0, *, status: int = 404, date: bool = True) -> None:
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _answer(self) -> None:
+                self.send_response_only(outer.status)
+                if outer.date:
+                    self.send_header("Date", email.utils.formatdate(time.time() + outer.ahead_s, usegmt=True))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_HEAD = do_GET = _answer
+
+            def log_message(self, *_args: Any) -> None:
+                return
+
+        self.ahead_s, self.status, self.date = ahead_s, status, date
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1/randevu"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self) -> DateServer:
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_an_https_or_http_address_is_read_from_its_date_header():
+    for ahead, status in ((634.0, 404), (-90.0, 405), (0.0, 200)):
+        with DateServer(ahead, status=status) as server:
+            assert sntp.is_url(server.url) and sntp.check_server(server.url) == server.url
+            assert sntp.offset(server.url, timeout=1.0) == pytest.approx(ahead, abs=1.0)
+    with DateServer(status=200, date=False) as server, pytest.raises(sntp.SntpError, match="bad_answer"):
+        sntp.offset(server.url, timeout=1.0)
+    closed = socket.socket()
+    closed.bind(("127.0.0.1", 0))
+    port = closed.getsockname()[1]
+    closed.close()
+    with pytest.raises(sntp.SntpError, match="unreachable"):
+        sntp.offset(f"http://127.0.0.1:{port}", timeout=0.5)
+    for bad in ("https://", "https://user:pw@host", "ftp://host"):
+        with pytest.raises(ValueError):
+            sntp.check_server(bad)
+
+
+async def test_the_refresh_reads_a_date_header_when_the_time_source_is_an_address(app_factory, monkeypatch):
+    app, _clock = _onprem_app(app_factory)
+    auth = app.state.services.local_auth
+    with DateServer(634.0) as server:
+        sync = ClockSync(auth, app.state.services.sessionmaker, server.url)
+        assert await sync.refresh() == "ok"
+    assert abs(auth.clock_offset_s - 634) <= 1 and sync.source == "ntp"
+
+
+def test_the_lookup_day_follows_the_offset_in_use(app_factory):
+    """The booth's T.C. lookup reads "today" from this machine's clock plus the offset in use."""
+    app, _clock = _onprem_app(app_factory)
+    services = app.state.services
+    services.local_auth.clock_offset_s = 634
+    ahead = services.lookup.now() - dt.datetime.now(dt.UTC)
+    assert 630 <= ahead.total_seconds() <= 640
+    at = dt.datetime(2031, 3, 3, 20, 55, tzinfo=dt.UTC)  # 23:55 in Istanbul
+    assert clock_sync.corrected_now(services.local_auth, lambda: at) == at + dt.timedelta(seconds=634)
 
 
 # --- the refresh --------------------------------------------------------------------------------------

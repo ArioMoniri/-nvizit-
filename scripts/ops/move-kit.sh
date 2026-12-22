@@ -12,9 +12,6 @@
 #   --bundle        also pack everything into ONE file, onvizit-kit-<version>.tar (+ .sha256), with an
 #                   install.sh inside: on the server `tar --no-same-owner -xf` it and run `sh install.sh`
 #                   as root (offline; `sudo sh install.sh` where you are not root)
-#   --media ID      the media pack onvizit-media-ID.tar (ID: the 12 characters the installer names, the
-#                   first of the kit's clip manifest sha256), from the tip of media/pack or, when the tip
-#                   no longer holds it, from the newest commit of the branch that does
 #   --offline       download nothing: check (and with --bundle pack) the files already in --out
 #   --to DEST       then copy the files (with --bundle: the one kit file) to DEST:/var/tmp with scp
 #
@@ -26,14 +23,13 @@
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
-release="" run="" dest="" media="" bundle=0 offline=0
+release="" run="" dest="" bundle=0 offline=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) release=$2; shift ;;
     --run) run=$2; shift ;;
     --out) out=$2; shift ;;
     --to) dest=$2; shift ;;
-    --media) media=$2; shift ;;
     --bundle) bundle=1 ;;
     --offline) offline=1 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
@@ -41,8 +37,6 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-[[ -z "$media" || "$media" =~ ^[0-9a-f]{12}$ ]] ||
-  { echo "move-kit: --media takes the pack's 12-character id, e.g. --media 5f82d1007a8f" >&2; exit 2; }
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 # macOS: no AppleDouble (._*) copies of extended attributes in anything tar or cp writes.
@@ -85,24 +79,7 @@ else
 fi
 
 # 2. The media pack (voices and videos) from the branch media/pack.
-if [[ $offline -eq 0 && -n "$media" ]]; then
-  file="onvizit-media-$media.tar"
-  ref=media/pack
-  if ! gh api "repos/$repo/contents/$file.sha256?ref=$ref" --jq .name >/dev/null 2>&1; then
-    ref=""
-    for commit in $(gh api "repos/$repo/commits?sha=media/pack&per_page=100" --jq '.[].sha'); do
-      if gh api "repos/$repo/contents/$file.sha256?ref=$commit" --jq .name >/dev/null 2>&1; then
-        ref=$commit
-        break
-      fi
-    done
-    [[ -n "$ref" ]] || { echo "move-kit: $file is not on branch media/pack nor in its last 100 commits" >&2; exit 1; }
-    echo "move-kit: $file is no longer at the tip of media/pack; taking it from commit ${ref:0:12}"
-  fi
-  for name in "$file" "$file.sha256"; do
-    gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$name?ref=$ref" > "$out/$name"
-  done
-elif [[ $offline -eq 0 ]]; then
+if [[ $offline -eq 0 ]]; then
   for file in $(gh api "repos/$repo/contents?ref=media/pack" --jq '.[].name | select(startswith("onvizit-media-"))'); do
     gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$file?ref=media/pack" > "$out/$file"
   done
@@ -110,9 +87,7 @@ fi
 
 # 3. Check every file against its .sha256.
 cd "$out"
-# The media files this kit carries: the pack named with --media, else every file from media/pack.
-if [[ -n "$media" ]]; then packs=("./onvizit-media-$media.tar"); else packs=(./onvizit-media-*.tar); fi
-sha256 -c ./onvizit-*.run.sha256 "${packs[@]/%/.sha256}"
+sha256 -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
 echo "move-kit: ready in $out"
 ls -l "$out"
 
@@ -123,7 +98,7 @@ if [[ $bundle -eq 1 ]]; then
   version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
   rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
-  cp ./onvizit-*.run ./onvizit-*.run.sha256 "${packs[@]}" "${packs[@]/%/.sha256}" "$tmp/$kit/"
+  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
@@ -148,7 +123,7 @@ for sum in ./*.sha256; do
 done
 [ "$checked" -ge 2 ] || { echo "install.sh: the kit's .sha256 files are missing" >&2; exit 11; }
 run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
-media=$(ls onvizit-media-*.tar | grep -v -e "-delta-" | head -n 1)
+media=$(ls onvizit-media-*.tar | head -n 1)
 if [ "${1:-}" = "--upgrade" ]; then
   shift
   exec sh "./$run" --upgrade --media "./$media" "$@"
@@ -167,7 +142,7 @@ if [[ -n "$dest" ]]; then
   if [[ $bundle -eq 1 ]]; then
     scp ./onvizit-kit-*.tar ./onvizit-kit-*.tar.sha256 "$dest:/var/tmp/"
   else
-    scp ./onvizit-*.run ./onvizit-*.run.sha256 "${packs[@]}" "${packs[@]/%/.sha256}" "$dest:/var/tmp/"
+    scp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$dest:/var/tmp/"
   fi
   echo "move-kit: copied to $dest:/var/tmp"
 fi
