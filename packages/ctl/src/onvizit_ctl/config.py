@@ -34,6 +34,7 @@ STUB_KINDS: dict[str, tuple[int, str, str]] = {
     "tts": (8792, "tts", "/v1/audio/speech"),
     "appointment": (8793, "appointments", "/v1/appointments/lookup"),
 }
+ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - the panels face the hospital network
 PROCESS_NAMES = ("api", "inference", "gateway-booth", "gateway-admin")
 TOKEN_API = "ONVIZIT_INTERNAL_TOKEN_API"  # noqa: S105 - a variable name
 TOKEN_INFERENCE = "ONVIZIT_INTERNAL_TOKEN_INFERENCE"  # noqa: S105 - a variable name
@@ -145,6 +146,9 @@ class Bootstrap:
     #: a container platform may map the inner port to another address and port. Empty: not set.
     public_booth_url: str = ""
     public_admin_url: str = ""
+    #: The address both panels listen on (``gateway.bind``): every interface (``0.0.0.0``, the default)
+    #: or one IPv4 address of this machine (``install.sh --bind``).
+    bind: str = ALL_INTERFACES
     #: Seconds added to this machine's clock for one-time codes only (``auth.totp_clock_offset_s``): a
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
@@ -286,6 +290,17 @@ def log_levels(text: str, name: str = "logging.levels") -> dict[str, str]:
 
 def format_log_levels(levels: dict[str, str]) -> str:
     return ",".join(f"{k}={v}" for k, v in sorted(levels.items()))
+
+
+def bind_address(value: str, name: str = "gateway.bind") -> str:
+    """The panels' listen address: ``0.0.0.0`` (every interface) or one IPv4 address."""
+    try:
+        address = ipaddress.ip_address(value.strip())
+    except ValueError:
+        raise ConfigError(f"{name}: 0.0.0.0 (every interface) or one IPv4 address of this machine") from None
+    if address.version != 4:
+        raise ConfigError(f"{name}: 0.0.0.0 (every interface) or one IPv4 address of this machine")
+    return str(address)
 
 
 def public_url(value: str, name: str) -> str:
@@ -438,6 +453,7 @@ def load(path: Path | str) -> Bootstrap:
         public_admin_url=public_url(
             _text(access, "public_admin_url", "access.public_admin_url", ""), "access.public_admin_url"
         ),
+        bind=bind_address(_text(_table(doc, "gateway"), "bind", "gateway.bind", ALL_INTERFACES)),
         booth_port=booth_port,
         admin_port=admin_port,
         api=api,

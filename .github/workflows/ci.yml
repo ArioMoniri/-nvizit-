@@ -364,7 +364,7 @@ jobs:
               -ignore-missing-schemas -kubernetes-version 1.31.0 "/m/$overlay.yaml"
           done
       - name: shellcheck
-        run: shellcheck -S warning scripts/ci/*.sh infra/scripts/*.sh infra/aws/*.sh infra/openbao/init.sh infra/unleash/init-flags.sh infra/postgres/init/*.sh
+        run: shellcheck -S warning scripts/ci/*.sh infra/scripts/*.sh infra/aws/*.sh infra/openbao/init.sh infra/unleash/init-flags.sh infra/postgres/init/*.sh scripts/kiosk/*.sh
 
   node:
     runs-on: ubuntu-24.04

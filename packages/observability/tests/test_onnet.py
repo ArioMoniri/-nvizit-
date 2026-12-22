@@ -216,3 +216,27 @@ async def test_tls_is_verified_against_the_name_and_sends_it_as_sni(tmp_path):
     server.stop()
     assert seen_sni[0] == "svc.pod.test" and server.hosts == [f"svc.pod.test:{server.port}"]
     assert ipaddress.ip_address("127.0.0.1").is_loopback
+
+
+async def test_the_name_check_and_the_tls_pin_compose_on_one_connection(tmp_path):
+    """The api's and the speech service's client: a required name is resolved and its addresses checked
+    (this module), the connection goes to a checked address, and TLS is verified for the name, with the
+    endpoint's optional pin (onvizit_obs.tlspin) on top. A name that resolves off the pod never connects."""
+    from onvizit_obs.onnet import pinned_transport
+
+    ca, cert, key = _certificate(tmp_path, "svc.pod.test")
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(cert, key)
+    server = _Server(context)
+    guard = OnNetGuard(lambda host: ["127.0.0.1"])
+    guard.require("svc.pod.test")
+    trusted = lambda: ssl.create_default_context(cafile=str(ca))  # noqa: E731
+    async with httpx.AsyncClient(transport=pinned_transport(lambda: {}, guard, context=trusted)) as client:
+        assert (await client.get(f"https://svc.pod.test:{server.port}/x")).status_code == 200
+    moved = OnNetGuard(lambda host: ["203.0.113.7"])
+    moved.require("svc.pod.test")
+    async with httpx.AsyncClient(transport=pinned_transport(lambda: {}, moved, context=trusted)) as client:
+        with pytest.raises(OffNetError) as err:
+            await client.get(f"https://svc.pod.test:{server.port}/x")
+    server.stop()
+    assert err.value.request.url.host == "svc.pod.test" and server.hosts == [f"svc.pod.test:{server.port}"]

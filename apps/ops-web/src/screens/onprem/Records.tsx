@@ -139,7 +139,7 @@ function RecordList({ params }: { params: URLSearchParams }) {
               </label>
             </div>
             <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary">
+              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
                 {t("records.filter.apply")}
               </button>
               <a className="onp-link" href="/kayitlar/">
@@ -377,11 +377,11 @@ function RecordDetail({ id, back }: { id: string; back: string | null }) {
                   <p className="onp-hint">{t("records.detail.revealNote")}</p>
                   <div className="ops-actions">
                     {identity ? (
-                      <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" onClick={() => setIdentity(null)}>
+                      <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" onClick={() => setIdentity(null)}>
                         {t("records.detail.hide")}
                       </button>
                     ) : (
-                      <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" onClick={() => void reveal()} disabled={revealing} aria-busy={revealing}>
+                      <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" onClick={() => void reveal()} disabled={revealing} aria-busy={revealing}>
                         {revealing ? t("records.detail.revealing") : t("records.detail.reveal")}
                       </button>
                     )}

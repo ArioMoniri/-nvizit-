@@ -268,3 +268,33 @@ async def test_without_a_panel_timeout_the_lane_timeout_stays():
         )
         await gateway.complete(lane, ModelRequest(job="planner", instructions="i", input="x"))
     assert timeouts == [20.0]
+
+
+def test_a_pin_set_in_the_panel_reaches_the_egress_transport_for_that_endpoint_only():
+    """``stt.tls_pin_sha256`` (and the model's and the voice's): the key an endpoint may keep using
+    once its certificate has expired (onvizit_obs.tlspin), by its host and port."""
+    from onvizit_inference.runtime_settings import parse
+
+    pin, other = "a" * 64, "b" * 64
+    policy = EgressPolicy(())
+    endpoints = Endpoints({}, policy, SimpleNamespace(), None, None, None, {})
+    endpoints.apply({"stt.url": "https://stt.example/v1/audio/transcriptions", "stt.tls_pin_sha256": pin})
+    assert policy.pins() == {"stt.example:443": pin}
+    endpoints.apply({"tts.url": "https://10.0.0.5:8443/tts", "tts.tls_pin_sha256": other})
+    assert policy.pins() == {"stt.example:443": pin, "10.0.0.5:8443": other}
+    endpoints.apply({"stt.tls_pin_sha256": ""})
+    assert policy.pins() == {"10.0.0.5:8443": other}
+    good, bad = parse({"stt.tls_pin_sha256": pin, "model.tls_pin_sha256": "A" * 64, "tts.tls_pin_sha256": ""})
+    assert good == {"stt.tls_pin_sha256": pin, "tts.tls_pin_sha256": ""} and bad == ["model.tls_pin_sha256"]
+    assert {"stt.tls_pin_sha256", "tts.tls_pin_sha256", "model.tls_pin_sha256"} <= set(ENDPOINT_KEYS)
+
+
+def test_the_egress_transport_pins_by_default():
+    from onvizit_inference.egress import EgressGuardTransport
+    from onvizit_obs.onnet import OnNetBackend
+    from onvizit_obs.tlspin import PinnedTransport
+
+    inner = EgressGuardTransport(EgressPolicy(()))._inner
+    # The pin transport, its connections made by the on-pod address check (onvizit_obs.onnet).
+    assert isinstance(inner.inner, PinnedTransport)
+    assert isinstance(inner.inner._pool._network_backend.inner, OnNetBackend)

@@ -62,7 +62,7 @@ export function SessionShell({ children, navigate = (href) => window.location.as
         <div role="alert">
           <EmptyState compact icon="alert" title="Oturum bilgisi alınamadı" description="Sunucuya ulaşılamadı. Lütfen yeniden deneyin." />
         </div>
-        <button type="button" className="ov-btn ov-btn--primary ov-btn--md ops-primary" onClick={retry}>
+        <button type="button" className="ops-btn ops-btn--primary ops-btn--md" onClick={retry}>
           Yeniden dene
         </button>
       </main>

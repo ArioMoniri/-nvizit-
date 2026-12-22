@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, InlineError, KpiCard } from "@onvizit/ui";
+import { Card, CardHeader, InlineError, KpiCard } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDate, fmtNumber } from "@onvizit/ui/format";
 import { useEffect, useState } from "react";
 import { DataCard } from "@/components/DataCard";

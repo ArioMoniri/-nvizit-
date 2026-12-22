@@ -59,9 +59,13 @@ cd onvizit-kit-*/ && sh install.sh --prefix /data/onvizit --boot-hook profile 2>
 ## 4a. Reaching the panels from the hospital network
 Only the ports the platform maps into the container are reachable from outside, often the SSH port alone. The booth listens on 8443 and the admin panel on 8444 (the defaults) inside the container.
 - **Testing:** an SSH tunnel from the Mac: `ssh -L 8443:127.0.0.1:8443 -L 8444:127.0.0.1:8444 <user>@<server>`, then open `https://127.0.0.1:8443` and `https://127.0.0.1:8444` on the Mac.
-- **Real use:** ask the platform team to map both ports, each to an outside address and port. Then give them to the installer so the links show them:
-  `sh install.sh --upgrade --prefix /data/onvizit --public-booth-url https://<outside>:<port> --public-admin-url https://<outside>:<port>`
-  (on a re-run of the same kit, run it without `--upgrade`). `onvizitctl access links` then prints the outside addresses with the inner ones beside them. Don't post either.
+- **Real use:** the kiosks are on the hospital network and reach the pod by address and port. Give the
+  installer that address, so the links, the certificate and the admin origin check use it:
+  `sh install.sh --upgrade --prefix /data/onvizit --public-booth-url https://<pod-ip>:8443 --public-admin-url https://<pod-ip>:8444`
+  (on a re-run of the same kit, run it without `--upgrade`; `--bind <pod-ip>` listens on that address only).
+  Then trust the kit CA on each kiosk (`onvizitctl access ca`) and start Chrome in kiosk mode:
+  [kiosk-access.md](kiosk-access.md). A device that cannot reach the port uses the SSH tunnel fallback
+  described there (`scripts/kiosk/`). Don't post any address.
 
 ## 4b. Server clock behind (no NTP yet)
 The admin sign-in codes allow 30 s either way. When the server's clock is minutes off, every code is refused. The admin panel shows a note on the sign-in page when the clocks differ by more than a minute. The API log says why a step failed, without the code, for example `totp_rejected step=login reason=no_match nearest_drift_steps=21`.

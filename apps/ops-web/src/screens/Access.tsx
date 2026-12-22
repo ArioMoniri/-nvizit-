@@ -1,5 +1,6 @@
 "use client";
-import { Button, CompareTable, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
+import { CompareTable, KpiCard, StatusBadge, type Status } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDate, fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -36,8 +37,8 @@ export function AccessScreen() {
       title="Erişim"
       meta={metaLine(access.status === "ready" ? access.data.updated_at : null, "Tüm alanlar", d ? `${fmtNumber(accounts.length)} hesap` : null)}
       primary={
-        <a className="ov-btn ov-btn--primary ov-btn--md ops-primary" href={opsUrl("access/review.csv")} download>
-          <span className="ov-btn__label">Gözden geçirme CSV</span>
+        <a className="ops-btn ops-btn--primary ops-btn--md" href={opsUrl("access/review.csv")} download>
+          <span className="ops-btn__label">Gözden geçirme CSV</span>
         </a>
       }
       source={access.status === "ready" ? access.data : null}
