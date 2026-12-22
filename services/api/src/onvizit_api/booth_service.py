@@ -3256,8 +3256,8 @@ class BoothService:
 
     def _futures(self, loaded: Loaded) -> list[list[StoredEvent]]:
         """The logs after the screen's likely answers: "that's all" to the story once it was read;
-        "no" and "yes" to a yes/no question, the first two options of a single choice; "all correct" to
-        the end check."""
+        "no", "yes" (and "I don't know" where it is allowed) to a yes/no question, the first two options of
+        a single choice; "all correct" to the end check."""
         state = loaded.state
         screen = get(state, "screen")
         if screen == "narrative":
@@ -3270,7 +3270,7 @@ class BoothService:
         if screen != "question" or not question.get("item_id"):
             return []
         if question.get("kind") == "yes_no":
-            values: list[Any] = ["no", "yes"]
+            values: list[Any] = ["no", "yes"] + (["unknown"] if question.get("allow_unknown") else [])
         elif question.get("kind") == "single_choice":
             values = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)][:2]
         else:

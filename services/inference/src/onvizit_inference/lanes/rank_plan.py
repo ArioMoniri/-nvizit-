@@ -216,10 +216,8 @@ async def rank_plan(deps: LaneDeps, req: RankPlanRequest, prompt: Prompt | None 
         {"i": k, "item_id": i, **({"label_tr": labels[i]} if i in labels else {})}
         for k, i in enumerate(offered)
     ]
-    # Booth latency: the questions (they change least between steps) before the context
-    # (tests/test_prompt_prefix.py).
     user = json.dumps(
-        {"uygun_sorular": questions, "baglam": context}, ensure_ascii=False, separators=(",", ":")
+        {"baglam": context, "uygun_sorular": questions}, ensure_ascii=False, separators=(",", ":")
     )
     messages = [{"role": "system", "content": prompt.text}, {"role": "user", "content": user}]
     if deps.gpu is not None and resolved.managed:

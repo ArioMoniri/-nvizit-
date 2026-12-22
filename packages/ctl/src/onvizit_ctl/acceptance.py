@@ -124,11 +124,8 @@ def parse_server_timing(header: str | None) -> dict[str, float]:
         name, *params = (p.strip() for p in part.split(";"))
         for param in params:
             key, _, value = param.partition("=")
-            if name and key == "dur":
-                try:
-                    out[name] = out.get(name, 0.0) + float(value)
-                except ValueError:
-                    pass
+            if name and key == "dur" and value.replace(".", "", 1).isdigit():
+                out[name] = out.get(name, 0.0) + float(value)
     return out
 
 

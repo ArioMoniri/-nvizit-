@@ -193,7 +193,8 @@ class InferenceClient:
                 res: LaneResult | None = await asyncio.shield(entry.task)
             except Exception:  # noqa: BLE001 - the run failed or was cancelled: the call is made now
                 res = None
-            step_timing.add(f"prefetch-{name}", time.perf_counter() - started)
+            finally:  # also when the caller's own deadline cuts the wait
+                step_timing.add(f"prefetch-{name}", time.perf_counter() - started)
             if res is not None and res.ok:
                 PREFETCH.labels(lane=name, outcome="hit").inc()
                 return res
@@ -249,6 +250,9 @@ class InferenceClient:
             outcome = "deadline"
         except (httpx.HTTPError, ValueError):
             outcome = "error"
+        except asyncio.CancelledError:  # the caller's own deadline cut the wait: counted all the same
+            step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
+            raise
         latency_ms = int((time.perf_counter() - started) * 1000)
         step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
         INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()

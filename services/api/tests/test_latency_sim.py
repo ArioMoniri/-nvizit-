@@ -52,6 +52,7 @@ MODEL_CALLS = {
     "/internal/story": 2,
 }
 TTS_S = 0.4
+BACKGROUND_PATHS = frozenset({"/internal/note", "/internal/story", "/internal/icd"})
 
 
 class Slots:
@@ -119,8 +120,11 @@ class VllmStyleModel(PodInference):
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
-        kind = "background" if request.headers.get("x-onvizit-priority") == "background" else "interactive"
-        if kind == "background":
+        # The speech service runs the note and the story as background work (``pool.BACKGROUND_JOBS``),
+        # and every call made ahead of an answer (``X-Onvizit-Priority: background``).
+        ahead = request.headers.get("x-onvizit-priority") == "background"
+        kind = "background" if ahead or path in BACKGROUND_PATHS else "interactive"
+        if ahead:
             self.ahead.append(path)
         seconds = self.path_s.get(path, self.call_s)
         if path in MODEL_CALLS and seconds > 0:
@@ -348,14 +352,16 @@ async def test_the_end_check_takes_the_note_and_story_made_ahead(pod_factory) ->
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
     for n in range(120):
+        await pod.services.prefetch.drain()
         if state["screen"] != "question":
             break
+        asked_ahead = pod.inference.ahead.count("/internal/story")
         q = state["question"]
         body = {**acceptance.answer_for(q, False), "client_ts": f"t{n}"}
         state = (await pod.client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
     assert state["screen"] == "confirm", state["screen"]
-    await pod.services.prefetch.drain()
-    assert {"/internal/note", "/internal/story"} <= set(pod.inference.ahead), "asked ahead for 'all correct'"
+    assert asked_ahead >= 1, "on the last question, its end check's story was asked ahead"
+    assert pod.inference.ahead.count("/internal/story") == asked_ahead, "the end check made none again"
     before = pod.inference.model_calls("/internal/story")
     decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
     r = await pod.client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
@@ -446,10 +452,13 @@ async def test_latency_table_before_and_after(pod_factory, capsys) -> None:
     think_s = float(os.environ.get("ONVIZIT_LATENCY_THINK_S", "3"))
     departments = tuple(os.environ.get("ONVIZIT_LATENCY_DEPARTMENTS", "dahiliye,kadin_dogum").split(","))
     reports = {}
+    modes = os.environ.get("ONVIZIT_LATENCY_MODES", "before,after").split(",")
     for name, settings in (
         ("before", {"prefetch": "off", "narrative_extraction": "wait"}),
         ("after", {}),
     ):
+        if name not in modes:
+            continue
         pod, ids = _pod(pod_factory, 5200, departments, **settings)
         reports[name] = await _visits(pod, ids, think_s)
         await pod.services.prefetch.drain()
@@ -463,10 +472,10 @@ async def test_latency_table_before_and_after(pod_factory, capsys) -> None:
         for name, report in reports.items():
             st = report["by_department"]["all"]["next"]
             au = report["by_department"]["all"]["audio"]
+            f = latency._fmt  # noqa: SLF001
             print(
-                f"{name:<7} n={st['n']} p50={st['p50']:.2f} p90={st['p90']:.2f} p95={st['p95']:.2f} "
-                f"p99={st['p99']:.2f} max={st['max']:.2f} >1s={100 * st['over_1s']:.0f}% | audio p50="
-                f"{au['p50']:.2f} p95={au['p95']:.2f}"
+                f"{name:<7} n={st['n']} p50={f(st['p50'])} p90={f(st['p90'])} p95={f(st['p95'])} "
+                f"p99={f(st['p99'])} max={f(st['max'])} | audio p50={f(au['p50'])} p95={f(au['p95'])}"
             )
     out = os.environ.get("ONVIZIT_LATENCY_JSON")
     if out:

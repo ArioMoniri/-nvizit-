@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--identities", type=Path, help='{"<department>": {"tc": "..."}}, outside the repo')
     parser.add_argument("--visits", type=int, default=1)
     parser.add_argument("--think-s", type=float, default=3.0)
+    parser.add_argument("--confirm-think-s", type=float, help="the end check (default 4 x --think-s)")
     parser.add_argument("--steps", action="store_true", help="also one line per step")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--local", action="store_true", help="the API with the 6 s, 2-slot model stand-in")
@@ -58,7 +59,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"latency-sim: {exc}", file=sys.stderr)
         return 2
     base = args.booth_url.rstrip("/")
-    report = latency.run(lambda: acceptance.Booth(base), identities, args.visits, args.think_s)
+    report = latency.run(
+        lambda: acceptance.Booth(base), identities, args.visits, args.think_s, confirm_s=args.confirm_think_s
+    )
     return latency.main_output(report, args.steps, args.json_out)
 
 

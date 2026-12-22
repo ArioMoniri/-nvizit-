@@ -2,7 +2,8 @@
 
 Each visit is driven exactly as ``onvizitctl acceptance`` drives it (T.C. → appointment → consent → story →
 every question → end check → the story read back → done, with the same fixed, plain answers), with a pause
-of ``think_s`` after every screen, as a patient reads it. For every step it logs:
+of ``think_s`` after every screen, as a patient reads it (the end check, which lists every told fact, four
+times that unless ``confirm_s`` says otherwise). For every step it logs:
 
 * ``next_s``: the answer submitted → the next screen ready (the booth's answer; at the end of the questions
   this includes the wait for the story);
@@ -59,6 +60,8 @@ class Step:
     next_s: float
     audio_s: float | None
     causes: dict[str, float] = field(default_factory=dict)
+    #: The booth's own ``Server-Timing`` names and milliseconds (``lane-story``, ``prefetch-story``, ...).
+    timing_ms: dict[str, float] = field(default_factory=dict)
 
 
 def causes_of(total_s: float, timing_ms: dict[str, float]) -> dict[str, float]:
@@ -72,6 +75,12 @@ def causes_of(total_s: float, timing_ms: dict[str, float]) -> dict[str, float]:
             out["db"] += ms / 1000
         elif kind in ("lane", "prefetch") and lane in LANE_CAUSE:
             out[LANE_CAUSE[lane]] += ms / 1000
+    # Lanes asked side by side (the note and the story) overlap: their waits are scaled to the step.
+    model = out["planner"] + out["extraction"] + out["judge"]
+    room = max(0.0, total_s - out["tts"] - out["db"])
+    if model > room > 0:
+        for cause in ("planner", "extraction", "judge"):
+            out[cause] *= room / model
     named = sum(v for k, v in out.items() if k != "other")
     out["other"] = max(0.0, total_s - named)
     return {k: round(v, 4) for k, v in out.items()}
@@ -89,8 +98,11 @@ class Recorder:
         steps: list[Step],
         sleep: Callable[[float], None] = time.sleep,
         fetch: Callable[[str], float | None] | None = None,
+        confirm_s: float | None = None,
     ) -> None:
         self.booth, self.department, self.visit, self.think_s = booth, department, visit, think_s
+        #: The end check lists every told fact: a patient reads it for longer (default four screens).
+        self.confirm_s = 4 * think_s if confirm_s is None else confirm_s
         self.steps, self.sleep = steps, sleep
         self.fetch = fetch or self._fetch_clip
         self.sid: str | None = None
@@ -108,6 +120,8 @@ class Recorder:
             last.next_s = round(last.next_s + spent, 4)
             merged = causes_of(spent, timing)
             last.causes = {k: round(last.causes.get(k, 0.0) + merged[k], 4) for k in CAUSES}
+            for name, ms in timing.items():
+                last.timing_ms[name] = round(last.timing_ms.get(name, 0.0) + ms, 1)
             self.sleep(self.think_s)
             return
         self.n += 1
@@ -119,9 +133,19 @@ class Recorder:
             audio_s = round(spent + audio, 4)
             causes["tts"] = round(causes["tts"] + causes_of(0.0, audio_timing)["tts"], 4)
         self.steps.append(
-            Step(self.department, self.visit, self.n, answered, round(spent, 4), audio_s, causes)
+            Step(
+                self.department,
+                self.visit,
+                self.n,
+                answered,
+                round(spent, 4),
+                audio_s,
+                causes,
+                {k: round(v, 1) for k, v in timing.items()},
+            )
         )
-        self.sleep(self.think_s)
+        on_confirm = isinstance(state, dict) and state.get("screen") == "confirm"
+        self.sleep(self.confirm_s if on_confirm else self.think_s)
 
     def _audio(self, state: Any) -> float | None:
         question = state.get("question") if isinstance(state, dict) else None
@@ -129,7 +153,10 @@ class Recorder:
             return None
         clip = question.get("clip_url")
         if isinstance(clip, str) and clip.startswith("/"):
-            return self.fetch(clip)
+            fetched = self.fetch(clip)
+            if fetched is not None:
+                return fetched
+        # No clip, or none to fetch: the kiosk has the line spoken live.
         text = question.get("text_tr")
         if not isinstance(text, str) or not text or self.sid is None:
             return None
@@ -138,9 +165,9 @@ class Recorder:
         return time.perf_counter() - started if status == 200 else None
 
     def _fetch_clip(self, clip: str) -> float | None:
+        started = time.perf_counter()
         status, _ = self.booth.call("GET", clip.removeprefix("/api/v1"))
-        spent, _ = self.booth.take()
-        return spent if status in (200, 206) else None
+        return time.perf_counter() - started if status in (200, 206) else None
 
 
 def run_visit(
@@ -151,11 +178,11 @@ def run_visit(
     think_s: float,
     steps: list[Step],
     sleep: Callable[[float], None] = time.sleep,
+    confirm_s: float | None = None,
 ) -> str:
     """One visit; its steps are appended to ``steps``. Returns where it ended (``done`` when it passed)."""
-    _, code = acceptance.interview(
-        booth, tc, observe=Recorder(booth, department, visit, think_s, steps, sleep)
-    )
+    recorder = Recorder(booth, department, visit, think_s, steps, sleep, confirm_s=confirm_s)
+    _, code = acceptance.interview(booth, tc, observe=recorder)
     return code
 
 
@@ -273,14 +300,16 @@ def run(
     visits: int,
     think_s: float,
     sleep: Callable[[float], None] = time.sleep,
+    confirm_s: float | None = None,
 ) -> dict[str, Any]:
-    """``visits`` visits per identity (its label is the department column), one after another."""
+    """``visits`` visits per identity (its label is the department column), one after another. A patient
+    reads every screen ``think_s`` seconds, the end check ``confirm_s`` (default four times that)."""
     steps: list[Step] = []
     ended: dict[str, str] = {}
     for label, who in identities.items():
         for v in range(1, visits + 1):
             ended[f"{label}#{v}"] = run_visit(
-                booth_for(), str(who.get("tc") or ""), label, v, think_s, steps, sleep
+                booth_for(), str(who.get("tc") or ""), label, v, think_s, steps, sleep, confirm_s
             )
     return summary(steps, ended, think_s)
 

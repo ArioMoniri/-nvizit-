@@ -69,5 +69,6 @@ class AheadMiddleware:
 
 
 async def _disconnected(receive: Receive) -> None:
-    while (await receive()).get("type") != "http.disconnect":
-        pass
+    message = await receive()
+    while message.get("type") != "http.disconnect":
+        message = await receive()

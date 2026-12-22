@@ -651,7 +651,13 @@ def cmd_latency_sim(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn("latency-sim: no identities (add acceptance test patients, or pass --identities)")
         return 2
     booth_url = f"{cfg.scheme}://127.0.0.1:{cfg.booth_port}"
-    report = latency.run(lambda: acceptance.Booth(booth_url), identities, args.visits, args.think_s)
+    report = latency.run(
+        lambda: acceptance.Booth(booth_url),
+        identities,
+        args.visits,
+        args.think_s,
+        confirm_s=args.confirm_think_s,
+    )
     return latency.main_output(report, args.steps, args.json_out)
 
 
@@ -1059,6 +1065,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--think-s", type=float, default=3.0, help="seconds a patient reads each screen (default 3)"
     )
+    p.add_argument("--confirm-think-s", type=float, help="seconds on the end check (default 4 x --think-s)")
     p.add_argument("--steps", action="store_true", help="also one line per step")
     p.add_argument("--json-out", type=Path, help="write every step and the percentiles as JSON")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
