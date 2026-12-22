@@ -812,6 +812,9 @@ export type ResearchResponse = z.infer<typeof ResearchResponse>;
 export const ResearchPassageResponse = z.object({ accepted: z.boolean() });
 export type ResearchPassageResponse = z.infer<typeof ResearchPassageResponse>;
 
+/** `POST /sessions/{id}/research/readalong`: how many readings were kept. */
+export const ResearchReadalongResponse = z.object({ stored: z.number() });
+
 export const DoneInfo = z.object({
   visit_time: z.string().nullable(),
   location_tr: z.string().nullable(),

@@ -15,12 +15,15 @@ through this cache: see ``voice/live.py``.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import re
 import time
 from collections.abc import Callable, Mapping
 
 from onvizit_inference.hashing import clip_key, normalise_for_hash
 from onvizit_inference.metrics import Metrics
+from onvizit_inference.voice import alignment as char_alignment
 from onvizit_inference.voice.adapters.elevenlabs import (
     ElevenLabsTts,
     TtsError,
@@ -33,6 +36,7 @@ from onvizit_inference.voice.storage import ClipStore
 __all__ = ["ClipService", "ElevenLabsTts", "TtsError", "Voice", "VoiceSettings"]
 
 _DIGIT = re.compile(r"\d")
+logger = logging.getLogger(__name__)
 
 
 class ClipService:
@@ -44,7 +48,11 @@ class ClipService:
         metrics: Metrics,
         spoken_by_language: Mapping[str, SpokenFn] | None = None,
         on_synth: Callable[[str, int, int], None] | None = None,
+        timestamps: bool = False,
     ) -> None:
+        # With ``timestamps`` a clip is asked for with the provider's letter timing, kept next to it
+        # (``<sha>.align.json``, voice/alignment.py) for the booth's read-along.
+        self.timestamps = timestamps
         # Usage record per synthesis call (outcome, characters, latency ms) for the ops panel; counts
         # only, never the text.
         self.on_synth = on_synth
@@ -83,13 +91,35 @@ class ClipService:
                 return sha, True
             self.metrics.clip_cache.labels(result="miss" if stored is None else "stale").inc()
             started = time.perf_counter()
+            timing: dict[str, object] | None = None
             try:
-                audio = await self.tts.synthesize(spoken, voice, language)
+                if self.timestamps:
+                    audio, timing = await self.tts.synthesize_timed(spoken, voice, language)
+                else:
+                    audio = await self.tts.synthesize(spoken, voice, language)
             except TtsError as exc:
                 self._usage(exc.code, 0, started)
                 raise
             self._usage("ok", len(spoken), started)
             self.metrics.tts_characters.inc(len(spoken))
             await self.store.put(sha, audio, fingerprint, session=True)
+            await keep_alignment(self.store, sha, spoken, timing, voice.model_id)
         self._locks.pop(sha, None)
         return sha, False
+
+
+async def keep_alignment(
+    store: ClipStore, sha: str, spoken: str, timing: object, model: str | None = None
+) -> bool:
+    """Store the provider's letter timing of a clip next to it; False when there is none or it does not
+    fit the text (the booth then estimates it). A clip is never refused for its timing."""
+    if not isinstance(timing, dict) or not hasattr(store, "put_alignment"):
+        return False
+    try:
+        aligned = char_alignment.from_elevenlabs(timing, spoken, model)
+    except char_alignment.AlignmentError as exc:
+        logger.warning("clip_alignment_unusable reason=%s", exc)
+        return False
+    body = json.dumps(aligned.as_json(), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    await store.put_alignment(sha, body)
+    return True

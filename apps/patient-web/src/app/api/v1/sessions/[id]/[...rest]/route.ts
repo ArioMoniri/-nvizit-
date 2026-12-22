@@ -21,6 +21,8 @@ const POST_PATHS = new Set([
   "signature",
   "research",
   "research/passage",
+  // Research reading data (ids, hashes and counts only), after the patient joined with the withdrawal code.
+  "research/readalong",
   "red/acknowledge",
   "red/core/stop",
   "staff-call",

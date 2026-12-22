@@ -98,7 +98,7 @@ export default function StageScreen({
 
   // The host's voice: only with the AI / abroad consent, as in the chat view (owner decision, G14).
   const speechAllowed = consents.includes("ai_processing_cross_border");
-  const speech = useSpeech(speechAllowed, lang, false);
+  const speech = useSpeech(speechAllowed, lang, false, { sessionId, screen: "question", source: "none" });
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   const rate = useSpeechRate();

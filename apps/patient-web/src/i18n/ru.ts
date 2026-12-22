@@ -365,6 +365,8 @@ export const ru: Dict = {
     listenStop: "Остановить",
     listenHint: "Мы можем прочитать текст вам вслух.",
     listenFailed: "Сейчас не удалось воспроизвести звук. Вы можете прочитать текст.",
+    /** Under a text read aloud with the read-along: each sentence can be tapped. */
+    fromHereHint: "Коснитесь предложения, чтобы прослушать текст с этого места.",
     meta: "Чтение вслух",
     metaTyped: "Чтение и подтверждение",
     title: "Пожалуйста, прочитайте этот текст вслух",

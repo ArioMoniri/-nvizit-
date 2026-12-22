@@ -69,7 +69,8 @@ export default function StageStory({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
-  const speech = useSpeech(consents.includes("ai_processing_cross_border"), lang, false);
+  // The story read back to her: the words lit by their syllables over the clip (estimated timing).
+  const speech = useSpeech(consents.includes("ai_processing_cross_border"), lang, false, { sessionId, screen: "story", source: "estimated" });
   const { say, stop, speaking, progress } = speech;
   const readAloud = presentation.research.enabled && consents.includes("research");
   // After the approval, with research: the table and the read-aloud, the research screen waiting.

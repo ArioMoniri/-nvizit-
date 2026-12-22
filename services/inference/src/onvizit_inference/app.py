@@ -82,6 +82,7 @@ from onvizit_inference.voice.anonymise import (
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
+    ALIGN_SUFFIX,
     SESSION_CACHE,
     SHA_RE,
     STATIC_CACHE,
@@ -337,6 +338,7 @@ def build_services(
         metrics,
         {lang: spoken or resolve_spoken(lang) for lang in others},
         on_synth=ops.record_tts,
+        timestamps=settings.tts_timestamps,
     )
     stt_adapter = build_stt(settings, http, policy, el_key, stt_connector, key=secrets.getter("stt"))
     relay = SttRelay(
@@ -776,6 +778,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     @app.get("/clips/{name}")
     async def clip(name: str, request: Request) -> Response:
+        if name.endswith(ALIGN_SUFFIX):
+            return await clip_alignment(name.removesuffix(ALIGN_SUFFIX), request)
         sha = name.removesuffix(".mp3")
         if not name.endswith(".mp3") or not SHA_RE.match(sha):
             return _error(404, "not_found")
@@ -790,6 +794,22 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
         return Response(data, media_type="audio/mpeg", headers=headers)
+
+    async def clip_alignment(sha: str, request: Request) -> Response:
+        """A clip's letter timing (``voice/alignment.py``), cached like its clip; 404 when it has none
+        (the booth then estimates it from the clip's length)."""
+        if not SHA_RE.match(sha):
+            return _error(404, "not_found")
+        getter = getattr(svc.store, "get_alignment", None)
+        data = await getter(sha) if getter is not None else None
+        if data is None:
+            return _error(404, "not_found")
+        etag = f'"{sha}.align"'
+        cache = SESSION_CACHE if await svc.store.is_session(sha) else STATIC_CACHE
+        headers = {"Cache-Control": cache, "ETag": etag}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(data, media_type="application/json", headers=headers)
 
     # ---- question catalogue of the admin panel: render the clip or the video of one wording (media.py)
     def catalogue_media() -> MediaService:

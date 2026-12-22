@@ -165,6 +165,9 @@ class Settings:
     # output format of each quality. The playback copy stays ``tts_output_format``.
     tts_quality: str = "studio"
     tts_quality_formats: str = "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
+    # Ask the provider for each clip's letter timing (``/with-timestamps``, voice/alignment.py) and keep it
+    # next to the clip for the booth's read-along. Same audio, same price.
+    tts_timestamps: bool = True
     tts_seed: int = 20260101
     # Voice settings pinned on every synthesis (clipbuild and on-demand alike), so every line has the
     # same calm, even delivery instead of the voice's stored defaults. High stability = little
@@ -378,6 +381,7 @@ def load_settings() -> Settings:
         tts_quality_formats=_env(
             "ONVIZIT_TTS_QUALITY_FORMATS", "standard=mp3_44100_128,high=mp3_44100_192,studio=pcm_44100"
         ),
+        tts_timestamps=_env_bool("ONVIZIT_TTS_TIMESTAMPS", True),
         tts_seed=_env_seed("ONVIZIT_TTS_SEED", 20260101),
         tts_stability=_env_bounded("ONVIZIT_TTS_STABILITY", 0.5, 0.0, 1.0),
         tts_similarity_boost=_env_bounded("ONVIZIT_TTS_SIMILARITY_BOOST", 0.75, 0.0, 1.0),

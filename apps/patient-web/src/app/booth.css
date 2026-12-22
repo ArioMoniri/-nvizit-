@@ -346,6 +346,57 @@ textarea,
 @media (forced-colors: active) {
   .pw-readalong--current { background: Mark; color: MarkText; box-shadow: none; outline: 2px solid MarkText; }
 }
+/* Letter-level read-along (ReadAlongText with a position): large readable type; the word being said is
+   marked, the letters said in it are stronger and the letters being said now are underlined and bold. The
+   colours keep at least 7:1 on the band; forced colours use the system's highlight pair. */
+.pw-readalong-text {
+  font-size: clamp(26px, 2.2vw + 12px, 34px);
+  line-height: 1.6;
+  letter-spacing: 0.005em;
+  scroll-margin-block: 25vh;
+}
+.pw-readalong-text[data-ra-letters] .pw-readalong--current {
+  background: var(--c-blue-bg);
+  box-shadow: 0 0 0 4px var(--c-blue-bg);
+}
+.pw-ra-w--said {
+  color: var(--c-text);
+}
+.pw-readalong-text[data-ra-letters] .pw-readalong--current .pw-ra-w:not(.pw-ra-w--said):not(.pw-ra-w--now) {
+  color: var(--c-text-2, var(--c-text));
+}
+.pw-ra-w--now {
+  border-radius: 6px;
+  background: var(--c-surface, #fff);
+  box-shadow: 0 0 0 3px var(--c-focus);
+  color: var(--c-text);
+}
+.pw-ra-said {
+  font-weight: 700;
+}
+.pw-ra-letters {
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--c-focus);
+}
+.pw-readalong[role="button"] {
+  cursor: pointer;
+}
+.pw-readalong[role="button"]:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.pw-readalong-hint {
+  margin: var(--s-2) 0 0;
+  font-size: 18px;
+  color: var(--c-text-2, var(--c-text));
+}
+@media (forced-colors: active) {
+  .pw-ra-w--now { background: Highlight; color: HighlightText; box-shadow: none; outline: 2px solid HighlightText; }
+  .pw-ra-letters { text-decoration-color: HighlightText; }
+}
 /* Research read-aloud passage: large type, one sentence per line; the line to read now is highlighted. */
 .pw-passage {
   font-size: 34px;

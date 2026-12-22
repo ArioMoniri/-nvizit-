@@ -1,6 +1,7 @@
 import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
 import { z } from "./zod";
 import type { Lang } from "@/i18n";
+import type { Reading } from "./readingLog";
 import { Presentation } from "./presentation";
 import {
   ApiErrorBody,
@@ -15,6 +16,7 @@ import {
   PhraseList,
   ReadbackResponse,
   ResearchPassageResponse,
+  ResearchReadalongResponse,
   ResearchResponse,
   SessionState,
   SignatureResponse,
@@ -303,6 +305,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       fd.append("n", String(b.n));
       return request(fetcher, `${s(id)}/research/story-chunks`, ResearchPassageResponse, { method: "POST", body: fd });
     },
+    /** How the lines read aloud were listened to (research reading data, lib/readingLog.ts), sent only
+     *  after the patient joined the research, with the withdrawal code (403 without the consent). */
+    researchReadalong: (id: string, b: { withdrawal_code: string; readings: Reading[] }) =>
+      request(fetcher, `${s(id)}/research/readalong`, ResearchReadalongResponse, post(b)),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
     tts: (text: string, language: Lang, signal?: AbortSignal) =>
       request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),

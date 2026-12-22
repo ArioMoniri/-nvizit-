@@ -476,6 +476,21 @@ stores nothing; it needs `research.enabled` and the research line ticked on the 
 the patient, the booth lights the word the voice has reached by the clip's own position, the words shared out
 over the clip by the same weights (the speech service of section 7.1 answers with audio only, no word times).
 
+**Letter timing and reading data (read-along).** A clip may have its letter timing next to it,
+`GET /api/v1/clips/{sha256}.align.json` (`404` when it has none): `{"format": "onvizit.char-alignment",
+"version": 1, "source", "model", "text", "starts_ms", "ends_ms", "duration_ms"}`, one start and end (ms of media
+time) per character of the spoken text. `source` is `provider` (the cloud voice's own alignment, asked for with
+every clip), `forced` (computed in the bundle build over the audio by a CTC aligner and shipped in the media
+pack) or, in the booth only, `estimated` (the hospital voice of section 7.1 has no timestamps: the clip's length
+shared out over the letters, a vowel weighing 1.6, a consonant 1, a space 0.4, a comma 3, a full stop 5, with
+3 % of the clip (at most 120 ms) before the first letter and 5 % (at most 250 ms) after the last).
+`POST /api/v1/sessions/{id}/research/readalong` `{"withdrawal_code", "readings": [...]}` stores, after the patient
+joined the research, how each line read aloud was listened to (`readalong_events`, research id only: the
+wording id, the text's sha256 except for the patient's own read-back and story, the timing source, playback
+start and end, pauses, replays, "read again from here" taps, scrolling ahead); `202 {"stored"}`,
+`403 research_consent_required` without this visit's active `research` consent and its own code, `422` for any
+field outside the closed schema. The rows go with the record (withdrawal, retention).
+
 **Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
 per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it
 was read in, `completion` (`complete` when every sentence was read to its end) and `stopped_at_word` (the story

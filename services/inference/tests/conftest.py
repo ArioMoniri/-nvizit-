@@ -60,6 +60,9 @@ def settings(tmp_path: Path) -> Settings:
         clip_fs_root=str(tmp_path / "clips"),
         gpu_state_path=str(tmp_path / "gpu-state.json"),
         registry_ttl_s=60.0,
+        # The plain text-to-speech route the provider mocks answer; test_voice_alignment_clips.py turns the
+        # letter timing (``/with-timestamps``) on.
+        tts_timestamps=False,
     )
 
 

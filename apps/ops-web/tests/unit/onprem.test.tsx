@@ -967,6 +967,39 @@ describe("PodResearchScreen", () => {
     click.mockRestore();
   });
 
+  it("shows the read-along's reading data per line and exports it as CSV", async () => {
+    search = "";
+    const READ = {
+      readings: 4,
+      participants: 2,
+      drop_off: 0.25,
+      retention_days: 3650,
+      lines: [
+        { screen: "question", wording_id: "line", text_sha256: "a".repeat(64), readings: 3, participants: 2, avg_read_ms: 5000, avg_played_ms: 3200, replays_per_reading: 1, from_here_per_reading: 0.67, pauses_per_reading: 1, drop_off: 0.333, scrolled_ahead: 0.333, sources: { provider: 2, forced: 0, estimated: 1, none: 0 } },
+      ],
+    };
+    const created: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (created.push(b), "blob:c");
+        static override revokeObjectURL = () => undefined;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const csv = () => new Response("research_id\n", { status: 200, headers: { "Content-Type": "text/csv" } });
+    const calls = renderInShell(<PodResearchScreen />, {}, { "GET /research": json(LIST), "GET /research/readalong": json(READ), "GET /research/readalong.csv": () => csv() });
+    const card = await screen.findByTestId("readalong");
+    await waitFor(() => expect(within(card).getByRole("table")).toBeTruthy());
+    expect(within(card).getByText("4 okuma, 2 katılımcı, yarıda bırakma oranı 25 %")).toBeTruthy();
+    const cells = within(within(card).getAllByRole("row")[1]!).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual([`line · ${"a".repeat(12)}`, "question", "3", "5.0 s", "1.00", "0.67", "33 %", "33 %", "2 / 0 / 1 / 0"]);
+    fireEvent.click(within(card).getByRole("button", { name: "CSV olarak indir" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(calls.some((c) => c.key === "GET /research/readalong.csv")).toBe(true);
+    click.mockRestore();
+  });
+
   it("opens one record and fetches a chunk's audio only when asked", async () => {
     search = `id=${RID}`;
     const wav = new Response("RIFF", { status: 200, headers: { "Content-Type": "audio/wav" } });
