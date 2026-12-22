@@ -108,7 +108,7 @@ test("stage happy path: intro, department, story, check, yes/no, a number, optio
   await expect.poll(() => api.posts("/answers")[1]).toMatchObject({ item_id: "med_aspirin_dose", value: 100 });
 
   await expect(line(page)).toContainText("hangileri", { timeout: 30_000 });
-  await expect(page.locator(".sg-opt svg.sg-gl").first()).toBeVisible();
+  await expect(page.locator(".sg-opt .sg-gl").first()).toBeVisible();
   await page.getByRole("button", { name: "Terleme" }).click();
   await expectTargets(page);
   await expectNoAxeViolations(page, "stage options");
