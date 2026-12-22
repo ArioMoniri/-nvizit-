@@ -61,6 +61,7 @@ export const ar: Dict = {
       family_bridge: "أخيرًا سأطرح عليكم بضعة أسئلة قصيرة عن عائلتكم.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} تسأل",
+      vela_intro: "",
       confirm_absent_ending: "لا، هل هذا صحيح؟",
       confirm_present_ending: "نعم، هل هذا صحيح؟",
     },

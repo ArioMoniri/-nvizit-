@@ -60,6 +60,7 @@ export const ru: Dict = {
       family_bridge: "В заключение я задам Вам несколько коротких вопросов о Вашей семье.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} спрашивает",
+      vela_intro: "",
       confirm_absent_ending: "нет, верно?",
       confirm_present_ending: "да, верно?",
     },

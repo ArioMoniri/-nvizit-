@@ -76,6 +76,9 @@ export const tr = {
       family_bridge: "Son olarak ailenizle ilgili birkaç kısa soru soracağım.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} soruyor",
+      // Owner addendum 2026-12-22 (item 7): Vela introduces herself in the opening, voice only. A new line pending
+      // the owner's sign-off: empty here (and then she is not named); the signed text comes as the api phrase.
+      vela_intro: "",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
       confirm_absent_ending: "yok, doğru mu?",
       confirm_present_ending: "var, doğru mu?",

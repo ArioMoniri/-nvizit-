@@ -482,6 +482,22 @@ def test_tts_route_speaks_as_vela_only_on_prem(make_client, router):
     assert viva.status_code == 200 and viva.json()["speaker"] == "viva"
 
 
+def test_on_the_pod_a_line_with_no_clip_and_no_speaker_named_is_velas(make_client, router):
+    """Owner addendum 2026-12-22, item 7: the booth's own fixed texts reach /tts with no speaker (its BFF).
+    On the pod with an on-prem voice such a line has no pre-rendered clip, so Vela says it in her voice."""
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    said = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert said.status_code == 200 and said.json()["speaker"] == "vela"
+    assert route.called
+    # The host's voice is still asked by name where it exists (here it does not: no cloud key).
+    viva = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "viva"}, headers=AUTH)
+    assert viva.status_code != 200 or viva.json()["speaker"] == "viva"
+
+
 # --- offline clip kits (the pod has no internet) ----------------------------------------------------------
 
 

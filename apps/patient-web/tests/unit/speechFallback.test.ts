@@ -21,7 +21,8 @@ describe("a line whose clip is missing on this pod is said live, never left sile
     await settle();
     await settle();
     expect(played).toEqual(["/api/v1/clips/missing.mp3", "/api/v1/clips/live.mp3"]);
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ clip: null }), expect.anything());
+    // Owner addendum 2026-12-22, item 7: said live by Vela (the on-prem voice), never the host's voice.
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ clip: null, speaker: "vela" }), expect.anything());
     expect(onSilent).not.toHaveBeenCalled();
   });
 
