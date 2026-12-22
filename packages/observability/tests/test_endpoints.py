@@ -30,7 +30,7 @@ def test_summary_windows_and_rates():
         t.record("stt", "POST /x", 200, ms)
     t.record("stt", "POST /x", "timeout", 5000)
     s = t.summary("stt")
-    assert s["state"] == "down"
+    assert s["state"] == "degraded"  # 1 of the 5 calls of the last five minutes failed
     assert s["calls_1h"] == 5 and s["calls_24h"] == 6
     assert s["error_rate_1h"] == 0.2
     assert s["last_error_code"] == "timeout"
@@ -40,6 +40,41 @@ def test_summary_windows_and_rates():
     assert t.summary("stt")["calls_24h"] == 0
     assert t.report(["model"])[0] == t.summary("model") | {}
     assert t.summary("model")["state"] == "unknown"
+
+
+def test_the_state_is_the_failed_share_of_five_minutes_not_the_last_call():
+    """Site N3: the model endpoint answered 98.6 % of its calls but was shown "down" because its last call
+    was a timeout. The state is now the failed share over five minutes: down above 50 %, degraded above
+    10 %; with fewer than three calls in five minutes, the hour (then the day) decides."""
+    clock = Clock()
+    t = EndpointTelemetry(clock)
+    for _ in range(69):
+        t.record("model", "POST /v1/responses", 200, 3000)
+    t.record("model", "POST /v1/responses", "timeout", 25000)
+    s = t.summary("model")
+    assert (s["state"], s["state_window_s"], s["success_rate"]) == ("up", 300, 0.9857)
+    for _ in range(10):
+        t.record("model", "POST /v1/responses", "timeout", 25000)
+    s = t.summary("model")
+    assert (s["state"], s["success_rate"]) == ("degraded", 0.8625)
+    for _ in range(70):
+        t.record("model", "POST /v1/responses", 503, 10)
+    assert t.summary("model")["state"] == "down"
+    # Ten minutes on, two calls in the last five: too few, the hour decides (still mostly failed).
+    clock.now += 600
+    t.record("model", "POST /v1/responses", 200, 10)
+    t.record("model", "POST /v1/responses", 200, 10)
+    s = t.summary("model")
+    assert (s["state"], s["state_window_s"]) == ("down", 3600)
+    for _ in range(3):
+        t.record("model", "POST /v1/responses", 200, 10)
+    assert (t.summary("model")["state"], t.summary("model")["state_window_s"]) == ("up", 300)
+    # Never called: unknown, no window and no rate.
+    assert {k: t.summary("tts")[k] for k in ("state", "state_window_s", "success_rate")} == {
+        "state": "unknown",
+        "state_window_s": None,
+        "success_rate": None,
+    }
 
 
 def test_auth_refusal_and_unknown_codes_count_as_errors():

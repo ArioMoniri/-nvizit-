@@ -1465,6 +1465,27 @@ describe("connections (RB-38)", () => {
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
   });
 
+  it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
+    const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "model", state: "up", state_window_s: 300, success_rate: 0.986, p95_ms: 21700 },
+          { ...row, service: "inference", endpoint: "stt", state: "degraded", state_window_s: 3600, success_rate: 0.8, p95_ms: 300 },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const model = within(table).getByRole("row", { name: /Model uç noktası/ });
+    expect(model.textContent).toMatch(/Çalışıyor/);
+    expect(model.textContent).not.toMatch(/Hata\b/);
+    expect(model.textContent).toMatch(/p95 21[.,]?700 ms · %98,6 başarılı \(son 5 dk\)/);
+    const stt = within(table).getByRole("row", { name: /STT/ });
+    expect(stt.textContent).toMatch(/Kısmen hatalı.*%80(,0)? başarılı \(son 1 sa\)/);
+  });
+
   it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {
     renderInShell(<ConnectionsScreen />, {}, {
       "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),

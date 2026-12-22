@@ -27,6 +27,14 @@ import httpx
 
 HOUR_S = 3600.0
 DAY_S = 24 * HOUR_S
+#: An endpoint's state is the share of failed calls over the last five minutes (site N3), not the last call:
+#: ``down`` when more than half failed, ``degraded`` above a tenth, ``up`` otherwise. With fewer than
+#: :data:`STATE_MIN_CALLS` calls in five minutes the window widens to the hour, then the day.
+STATE_WINDOW_S = 300.0
+STATE_WINDOWS = (STATE_WINDOW_S, HOUR_S, DAY_S)
+STATE_MIN_CALLS = 3
+DOWN_ABOVE = 0.5
+DEGRADED_ABOVE = 0.1
 RECENT = 50
 #: Samples kept per endpoint (a day at about one call every two seconds); the oldest go first.
 MAX_SAMPLES = 50_000
@@ -127,15 +135,29 @@ class EndpointTelemetry:
             last_ok = self._last_ok.get(endpoint)
             last_error = self._last_error.get(endpoint)
         hour = [c for c in calls if c.at >= now - HOUR_S]
-        latest = calls[-1] if calls else None
 
         def rate(window: list[Call]) -> float | None:
             counted = [c for c in window if c.status != DISABLED]  # a deliberate refusal is no failure
             return None if not counted else round(sum(not c.ok for c in counted) / len(counted), 4)
 
+        state, window_s, failed = "unknown", None, None
+        counted = [c for c in calls if c.status != DISABLED]
+        for span in STATE_WINDOWS:
+            inside = [c for c in counted if c.at >= now - span]
+            if len(inside) >= STATE_MIN_CALLS or (span == DAY_S and inside):
+                window_s, failed = span, rate(inside)
+                break
+        if failed is not None:
+            state = "down" if failed > DOWN_ABOVE else "degraded" if failed > DEGRADED_ABOVE else "up"
+        elif calls:
+            state = "up"  # only deliberate refusals: nothing failed
+
         return {
             "endpoint": endpoint,
-            "state": "unknown" if latest is None else ("up" if latest.ok else "down"),
+            "state": state,
+            #: The window the state was judged over (seconds) and the share of its calls that succeeded.
+            "state_window_s": None if window_s is None else int(window_s),
+            "success_rate": None if failed is None else round(1 - failed, 4),
             "last_success_at": _iso(last_ok),
             "last_error_at": _iso(last_error[0]) if last_error else None,
             "last_error_code": last_error[1] if last_error else None,
