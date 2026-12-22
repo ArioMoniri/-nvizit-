@@ -388,7 +388,7 @@ function EndpointsCard({ onDrill }: { onDrill: (endpoint: string) => void }) {
                             </Button>
                           ) : null}
                           {e.endpoint !== "database" ? (
-                            <Button variant="secondary" onClick={() => onDrill(e.endpoint)} aria-label={`${name}: çağrı ayrıntıları`}>
+                            <Button variant="secondary" onClick={() => onDrill(e.endpoint)} aria-label={`Ayrıntılar: ${name}`} /* the visible word first (WCAG 2.5.3) */>
                               Ayrıntılar
                             </Button>
                           ) : null}

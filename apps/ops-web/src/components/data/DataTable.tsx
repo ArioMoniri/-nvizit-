@@ -78,7 +78,7 @@ export type DataTableProps<R> = {
   drawer?: { title: (row: R) => ReactNode; description?: (row: R) => ReactNode; body: (row: R) => ReactNode };
   /** A row opens something else (the screen's own drawer). */
   onOpen?: (row: R) => void;
-  /** The accessible name of the row's open button ("Ayrıntıyı aç: {label}"). */
+  /** The row's name for its selection box ("Seç: {label}"); the open button is named by its visible text. */
   openLabel?: (row: R) => string;
   bulk?: ReadonlyArray<BulkAction<R>>;
   /** Selection held by the screen (its own actions on the selected rows); the table holds it otherwise. */
@@ -104,7 +104,7 @@ const FALLBACK_VIEWPORT = 600;
  * actions on selected rows. Long pages draw only the rows in view.
  */
 export function DataTable<R>(props: DataTableProps<R>) {
-  const { id, title, rows, rowKey, columns, noun, server, drawer, onOpen, openLabel, bulk, selection, csv = true, saveSearch = true, virtualizeAt = 100, rowClassName, toolbar } = props;
+  const { id, title, rows, rowKey, columns, noun, server, drawer, onOpen, openLabel, bulk, selection, csv = true, saveSearch = true, virtualizeAt = 60, rowClassName, toolbar } = props;
   const { t, lang } = useI18n();
   const uid = useId();
   const [stored, setStored] = useState<Stored>(() => readStored(id));
@@ -493,8 +493,9 @@ export function DataTable<R>(props: DataTableProps<R>) {
                       return (
                         <th key={c.id} scope="row" className={cls}>
                           {opens ? (
-                            <button type="button" className="dt-open" aria-label={openLabel ? t("table.open", { label: openLabel(row) }) : undefined} aria-haspopup={drawer ? "dialog" : undefined} onClick={() => openRow(row)}>
-                              {content}
+                            <button type="button" className="dt-open" aria-haspopup={drawer ? "dialog" : undefined} onClick={() => openRow(row)}>
+                              {/* The name says what the press does and keeps the visible text whole (WCAG 2.5.3). */}
+                              <span className="ops-visually-hidden">{t("table.openPrefix")}</span> {content}
                             </button>
                           ) : (
                             content

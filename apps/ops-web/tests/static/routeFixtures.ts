@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page, Route } from "@playwright/test";
+import type { BrowserContext, Page, Route } from "@playwright/test";
 import type { LineReport, TestPatient } from "@/lib/adminApi";
 import type { QuestionRow } from "@/lib/catalogue";
 import type { FormService, FormsPage } from "@/lib/forms";
@@ -183,7 +183,7 @@ export function testPatients(count = 12): { items: TestPatient[]; max: number } 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, json: body, headers: { "Cache-Control": "no-store" } });
 
 /** Serves the long lists above; every other request goes on to the panel stand-in. */
-export async function serveRouteFixtures(page: Page, fixtures = join(process.cwd(), "tests/fixtures")): Promise<void> {
+export async function serveRouteFixtures(page: Page | BrowserContext, fixtures = join(process.cwd(), "tests/fixtures")): Promise<void> {
   const icd = JSON.parse(readFileSync(join(fixtures, "admin/icd-imported.json"), "utf8")) as unknown;
   const qadmin = (name: string) => JSON.parse(readFileSync(join(fixtures, "qadmin", `${name}.json`), "utf8")) as unknown;
   const forms = formsPage();

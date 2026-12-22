@@ -1047,7 +1047,7 @@ describe("TestPatientsScreen", () => {
       [`DELETE /acceptance-patients/${P.id}`]: new Response(null, { status: 204 }),
     });
     const tpRow = await screen.findByRole("row", { name: /kabul-1/ });
-    expect(within(tpRow).getByRole("rowheader").textContent).toBe("kabul-1");
+    expect(within(tpRow).getByRole("rowheader").textContent).toBe("Ayrıntıyı aç: kabul-1");
     // The first cell selects the row for the bulk removal.
     const cells = within(tpRow).getAllByRole("cell").map((c) => c.textContent);
     expect(cells.slice(1, 4)).toEqual(["*********46", "Dahiliye", "TEST-kabul-1 · 10:30"]);

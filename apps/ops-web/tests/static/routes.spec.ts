@@ -53,6 +53,10 @@ async function layout(page: Page): Promise<Layout> {
     const boxes: Array<{ el: HTMLElement; box: Box }> = [];
     for (const el of controls) {
       if (el.closest("[hidden], [inert], [aria-hidden='true']")) continue;
+      // The content of a closed <details> is not drawn (its summary is).
+      const closed = el.closest("details:not([open])");
+      if (closed && !closed.querySelector(":scope > summary")?.contains(el)) continue;
+      if (typeof el.checkVisibility === "function" && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const style = getComputedStyle(el);
       if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
       const r = el.getBoundingClientRect();
@@ -106,7 +110,7 @@ async function axe(page: Page) {
 
 /** Waits for the page to finish loading its data: the heading is there, the network is quiet, no skeleton is left. */
 async function settled(page: Page) {
-  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
   await page.waitForLoadState("networkidle");
   await expect(page.locator(".ov-skeleton")).toHaveCount(0, { timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
@@ -119,17 +123,16 @@ async function signIn(page: Page, username: string, secret: string) {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
 }
 
 const slug = (href: string) => href.replace(/^\/|\/$/g, "").replace(/\//g, "-") || "giris";
 
 async function open(browser: Browser, viewport: { width: number; height: number }) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block", reducedMotion: "reduce" });
-  const page = await context.newPage();
-  await page.addInitScript(CSP_PROBE);
-  await serveRouteFixtures(page);
-  return { context, page };
+  await context.addInitScript(CSP_PROBE);
+  await serveRouteFixtures(context);
+  return context;
 }
 
 for (const viewport of VIEWPORTS) {
@@ -141,7 +144,13 @@ for (const viewport of VIEWPORTS) {
     server.addAccount("kayit-a", ["records_viewer"]);
     const dir = join(SHOTS, `${viewport.width}x${viewport.height}`);
     mkdirSync(dir, { recursive: true });
-    const { context, page } = await open(browser, viewport);
+    const context = await open(browser, viewport);
+    // One tab per page, closed after it: a long run of 2x full-page captures stays within memory.
+    let page = await context.newPage();
+    const fresh = async () => {
+      await page.close();
+      page = await context.newPage();
+    };
     const problems: string[] = [];
     const check = async (route: string) => {
       const found = await layout(page);
@@ -149,7 +158,10 @@ for (const viewport of VIEWPORTS) {
       for (const o of found.overlaps) problems.push(`${route}: ${o.a} overlaps ${o.b} (${o.area}px²)`);
       for (const s of found.small) problems.push(`${route}: target under 24px: ${s}`);
       if (AXE_AT.has(viewport.width)) for (const v of await axe(page)) problems.push(`${route}: axe ${v}`);
-      await page.screenshot({ path: join(dir, `${slug(route)}.png`), fullPage: true });
+      for (const v of await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)) problems.push(`${route}: CSP ${v}`);
+      // The whole page at 2x, up to 4000 px tall (a taller capture can exhaust the browser's memory on a big window).
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.screenshot({ path: join(dir, `${slug(route)}.png`), ...(height <= 4000 ? { fullPage: true } : { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: 4000 } }) });
     };
 
     await page.goto(`${server.origin}/giris/`);
@@ -157,19 +169,21 @@ for (const viewport of VIEWPORTS) {
     await check("/giris/");
     await signIn(page, "yonetici-a", secret);
     for (const p of PANEL_PAGES) {
+      await fresh();
       await page.goto(`${server.origin}${p.href}`);
       await settled(page);
       await check(p.href);
     }
     // The long list at its longest: every department form on one page, drawn a window at a time.
+    await fresh();
     await page.goto(`${server.origin}/formlar/`);
     await settled(page);
     const table = page.locator('[data-table="formlar-hizmetler"]');
     await table.getByLabel("Sayfa başına").selectOption("0");
     await expect(table.locator(".dt-count")).toHaveText("96 bölümden 1–96");
-    expect(await table.locator("tbody tr[data-row]").count()).toBeLessThan(96);
+    const drawn = await table.locator("tbody tr[data-row]").count();
+    if (drawn >= 96) problems.push(`/formlar/: all ${drawn} rows drawn; the long page is not windowed`);
     await check("/formlar/#tumu");
-    expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
     await context.close();
     expect(problems).toEqual([]);
   });

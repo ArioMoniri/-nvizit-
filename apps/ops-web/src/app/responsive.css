@@ -55,8 +55,6 @@
 
 /* ---------- Ayarlar: a left sub-navigation beside the fields; a strip above them on a narrow page ---------- */
 .onp-settings {
-  container-type: inline-size;
-  container-name: settings;
   display: grid;
   grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
   gap: var(--ops-gap);
@@ -127,7 +125,8 @@
 .onp-restart .onp-fields { margin-top: var(--ops-sp-2); }
 @media (forced-colors: active) { .onp-restart { border: 2px solid CanvasText; } }
 
-@container settings (max-width: 760px) {
+/* The page column, not the window: the sidebar may take part of the width. */
+@container page (max-width: 760px) {
   .onp-settings { grid-template-columns: minmax(0, 1fr); }
   .onp-subnav { position: static; max-height: none; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--ops-sp-1); }
   .onp-subnav ul { display: flex; gap: var(--ops-sp-2); width: max-content; }
@@ -140,3 +139,24 @@
 .onp-field__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ops-sp-2) var(--ops-sp-3); min-width: 0; }
 .onp-field__name { min-width: 0; }
 .onp-field__badges { display: flex; flex-wrap: wrap; gap: var(--ops-sp-2); }
+
+/* The narrowest phones (under 400 px): the language switch and the sign-out button tighten so the top bar
+ * fits the window (both keep a 44 px hit area). */
+@media (max-width: 399px) {
+  .ops-logout .onp-lang { margin-right: 0; }
+  .onp-lang__btn { padding: 0 6px; }
+  .ops-logout__btn.ops-btn--sm { padding-inline: var(--ops-sp-2); }
+}
+
+/* The page name in the top bar gives way (ellipsis) before anything is pushed past the window. */
+.ops-topbar > :first-child { flex: 1 1 auto; min-width: 0; }
+.ops-crumbs { flex: 0 1 auto; min-width: 0; }
+.ops-crumbs__here { min-width: 0; }
+
+/* On a narrow page a long button label wraps inside the button instead of pushing past the card. */
+@container page (max-width: 560px) {
+  .ops-main .ops-btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding-block: var(--ops-sp-1); }
+  .ops-main .ops-btn__label { overflow: visible; }
+}
+/* In the drawer layout the account's name and roles are hidden: what is left of the right side keeps its width. */
+@media (max-width: 767px) { .ops-topbar > .ops-logout { flex: none; } }

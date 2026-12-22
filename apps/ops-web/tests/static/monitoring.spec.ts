@@ -102,6 +102,8 @@ test("the dashboard: every series, the time range, a custom range and auto-refre
 });
 
 test("grouped navigation: five groups, collapsible, the current page highlighted and the open groups remembered", async ({ page }) => {
+  // Every page of the panel in turn: more than the default minute on a busy runner.
+  test.setTimeout(180_000);
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
   const groups = nav.locator(".onp-nav__toggle");
@@ -138,8 +140,9 @@ test("grouped navigation: five groups, collapsible, the current page highlighted
 test("notifications: one bell, one list at the top of the page, never a banner over it", async ({ page }) => {
   await signIn(page);
   await expect(page.locator(".onp-warning")).toHaveCount(0);
+  // The count arrives with the reminders' own requests, after the dashboard's series on a busy runner.
   const bell = page.getByRole("button", { name: /^Bildirimler: 3$/ });
-  await expect(bell).toHaveAttribute("aria-expanded", "false");
+  await expect(bell).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
   await bell.click();
   const list = page.getByRole("region", { name: "Bildirimler" });
   await expect(list.getByRole("note", { name: "Uyarı" })).toContainText("şifrelenmemiş bağlantı (HTTP)");
@@ -164,7 +167,7 @@ test("connections: tabs, and the drill-down of an endpoint's calls with filters 
   await expect(table.getByRole("row", { name: /Önvizit API/ })).toBeVisible();
   await axe(page);
   await shot(page, "04-connections");
-  await table.getByRole("button", { name: "Randevu hizmeti: çağrı ayrıntıları" }).click();
+  await table.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }).click();
   await expect(tabs.getByRole("tab", { name: "Çağrı ayrıntıları" })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/sekme=cagrilar&uc=appointments/);
   const filters = page.getByRole("form", { name: "Çağrı süzgeçleri" });

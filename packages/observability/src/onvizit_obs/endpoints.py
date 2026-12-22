@@ -234,8 +234,8 @@ class EndpointTelemetry:
         for listener in list(self.listeners):
             try:
                 listener(endpoint, call)
-            except Exception:  # noqa: BLE001, S110 - a listener never fails the call it hears about
-                pass
+            except Exception:  # noqa: BLE001, S112 - a listener never fails the call it hears about
+                continue
 
     def calls_since(self, since: float, limit: int = 5000) -> list[dict[str, object]]:
         """Every call recorded after ``since`` (epoch seconds), oldest first, with its drill-down."""

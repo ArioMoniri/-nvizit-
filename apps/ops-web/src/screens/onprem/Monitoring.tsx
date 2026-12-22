@@ -247,11 +247,18 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
           >
             <label>
               <span>Başlangıç</span>
-              <input className="ov-input" type="datetime-local" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.currentTarget.value }))} aria-invalid={customError || undefined} />
+              <input className="ov-input" type="datetime-local" value={draft.from} onChange={(e) => {
+                  // Read now: the event is gone by the time React runs the update.
+                  const from = e.currentTarget.value;
+                  setDraft((d) => ({ ...d, from }));
+                }} aria-invalid={customError || undefined} />
             </label>
             <label>
               <span>Bitiş</span>
-              <input className="ov-input" type="datetime-local" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.currentTarget.value }))} aria-invalid={customError || undefined} />
+              <input className="ov-input" type="datetime-local" value={draft.to} onChange={(e) => {
+                  const to = e.currentTarget.value;
+                  setDraft((d) => ({ ...d, to }));
+                }} aria-invalid={customError || undefined} />
             </label>
             <Button type="submit" variant="primary">
               Uygula

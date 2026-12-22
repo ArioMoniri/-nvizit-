@@ -320,12 +320,8 @@ export function AccountsScreen() {
                   id: "username",
                   header: t("accounts.col.username"),
                   value: (a) => a.username,
-                  cell: (a) => (
-                    <>
-                      <code>{a.username}</code>
-                      {a.id === me ? <span className="onp-chip">{t("accounts.you")}</span> : null}
-                    </>
-                  ),
+                  cell: (a) => <code>{a.username}</code>,
+                  sub: (a) => (a.id === me ? <span className="onp-chip">{t("accounts.you")}</span> : null),
                 },
                 { id: "roles", header: t("accounts.col.roles"), value: (a) => a.roles.map(roleName).join(", "), filter: "text" },
                 {
