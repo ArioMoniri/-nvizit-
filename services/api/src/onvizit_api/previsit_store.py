@@ -95,6 +95,8 @@ logger = logging.getLogger("onvizit.previsit")
 #: Local time of the pod's hospital: ``written_on`` is the date there.
 TZ = ZoneInfo("Europe/Istanbul")
 CHANGE_KINDS = ("initial", "part", "restart")
+#: Migration 0022 (RB-63): whether a write holds a whole pre-visit or one stopped before its end.
+COMPLETIONS = ("complete", "incomplete")
 #: Name of the revisions' entry in the daily checkpoint (onvizit_api.checkpoints).
 CHAIN = "previsit"
 #: A revision this fresh is left to the next checkpoint: its transaction may still be committing.
@@ -221,6 +223,8 @@ class PrevisitRow:
     written_on: date | None
     written_at: datetime | None
     erased: bool
+    completion: str | None = None
+    stopped_at: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -312,6 +316,8 @@ def _as_row(row: PrevisitRecord) -> PrevisitRow:
         written_on=row.written_on,
         written_at=row.written_at,
         erased=_is_erased(row),
+        completion=row.completion,
+        stopped_at=row.stopped_at,
     )
 
 
@@ -548,6 +554,8 @@ async def write(
     red: bool = False,
     change_kind: str | None = None,
     research_refs: dict[str, Any] | None = None,
+    completion: str = "complete",
+    stopped_at: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> WriteResult:
     """Insert the next full revision and bring the head row to it, in the caller's transaction.
@@ -555,9 +563,13 @@ async def write(
     Refused (:class:`PrevisitNotBound`) unless ``session_id`` is the session bound to the row. The first
     revision of a row is always ``initial``; a later one is ``restart`` when the caller says so and
     ``part`` otherwise. ``red`` can only raise the row's red. ``research_refs`` is kept when None.
+    ``completion`` is ``complete`` or ``incomplete`` (RB-63: a pre-visit stopped before its end, with
+    ``stopped_at`` saying where); a complete write clears ``stopped_at``.
     ``now`` is the clock; leave it unset outside tests."""
     if change_kind is not None and change_kind not in CHANGE_KINDS:
         raise ValueError("change_kind must be one of initial, part, restart")
+    if completion not in COMPLETIONS:
+        raise ValueError("completion must be complete or incomplete")
     if not isinstance(content_json, dict) or not isinstance(html, str):
         raise TypeError("content_json must be an object and html text")
     digest = sha256_hex(canonical_json(content_json))
@@ -587,9 +599,12 @@ async def write(
             content_sha256=digest,
             written_on=local_day,
             written_at=when,
+            completion=completion,
         )
     )
     row.status = "filled"
+    row.completion = completion
+    row.stopped_at = dict(stopped_at) if completion == "incomplete" and stopped_at else None
     row.revision = number
     row.content_json = content_json
     row.html = html
@@ -868,6 +883,8 @@ async def _erase_rows(
             row.html = None
             row.patient_story = None
             row.patient_story_approved_at = None
+            row.completion = None
+            row.stopped_at = None
             row.research_refs = None
             await db.flush()
             await audit.write(

@@ -684,6 +684,8 @@ class StorySentence(BaseModel):
     text: str
     # The answers this sentence states: what "Düzelt" corrects (PUT /sessions/{id}/answers/{item_id}).
     fact_ids: list[str]
+    # RB-64: the sentence's words as the booth highlights them while it is read (word_index counts here).
+    words: list[str] = []
 
 
 class StoryView(BaseModel):

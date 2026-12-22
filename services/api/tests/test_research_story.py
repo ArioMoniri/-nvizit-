@@ -277,10 +277,16 @@ async def test_the_operator_lists_reads_and_plays_research_chunks(app_factory, t
             "language": "tr",
             "chunks": 2,
             "delete_after": (day + dt.timedelta(days=3650)).isoformat(),
+            # RB-63: how far the story was read; none counted for a record made without a reading.
+            "completion": None,
+            "stopped_at_word": None,
+            "words_total": None,
+            "words_read": None,
         }
         r = await c.get(f"/admin/v1/research/{rid}")
         assert r.status_code == 200 and [x["n"] for x in r.json()["chunks"]] == [1, 2]
         assert r.json()["chunks"][0]["text"] == "Bir cümle."
+        assert r.json()["chunks"][0]["timing"] is None and r.json()["completion"] is None
         r = await c.get(f"/admin/v1/research/{rid}/chunks/1")
         assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"RIFF"
         assert r.headers["cache-control"] == "no-store"

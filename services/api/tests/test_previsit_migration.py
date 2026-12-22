@@ -221,6 +221,9 @@ def test_the_row_has_plain_readable_columns(raw_dsn):
         "updated_at": "timestamptz",
         "written_on": "date",
         "written_at": "timestamptz",
+        # Migration 0022 (RB-63): complete / incomplete, and where a stopped pre-visit ended.
+        "completion": "text",
+        "stopped_at": "jsonb",
     }
 
 

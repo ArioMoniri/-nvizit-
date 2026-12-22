@@ -139,6 +139,13 @@ def test_research_recordings_are_kept_ten_years_and_capture_stays_off():
     assert reg.defaults()["research.enabled"] is False
 
 
+def test_partial_saves_are_on_at_install():
+    """Owner decision 126: the card's "Tamamlanmadı" mark is signed, so stopped pre-visits are saved."""
+    assert reg.REGISTRY["previsit.save_incomplete"].default is True
+    assert reg.defaults()["previsit.save_incomplete"] is True
+    assert reg.validate("previsit.save_incomplete", False) is False
+
+
 def test_strings_lists_and_objects():
     assert _refused("model.name", "") == "out_of_bounds"
     assert _refused("model.name", "m" * 129) == "out_of_bounds"
@@ -238,6 +245,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "rate_max": 1.6,
         "rate_step": 0.1,
         "barge_in": True,
+        "confirm_heard": True,  # RB-67: signed, on at install (owner decision 127)
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
@@ -271,6 +279,9 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "ui",
         "celebrations",
         "research",
+        "booth",
+        "readback",
+        "options",
     }
 
 

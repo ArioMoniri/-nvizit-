@@ -685,6 +685,10 @@ export const ar: Dict = {
     noted: "تم التدوين",
     corrected: "تم التصحيح",
     heard: "ما قلته",
+    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    heardCheck: "هذا ما فهمناه. إن كان صحيحًا فأرسلوه، وإلا فصحّحوه.",
+    heardSend: "أرسلوه كما هو",
+    heardAgain: "قولوه مرة أخرى",
     sectionDone: (name: string) => `${name}: تم`,
     close: "إغلاق",
     skipped: "تُرك فارغًا",
