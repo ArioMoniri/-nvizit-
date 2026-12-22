@@ -322,6 +322,8 @@ type EndpointRow = {
   error_rate_1h: number | null;
   error_rate_24h: number | null;
   recent: Call[];
+  /** What the service says of the endpoint besides its calls (`standby`: a fallback, used only when the first fails). */
+  availability?: { mode: string; reason: string } | null;
 };
 type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
 
@@ -332,6 +334,11 @@ const STATE: Record<EndpointRow["state"], [Status, string]> = {
   down: ["alarm", "Hata"],
   unknown: ["neutral", "Çağrı yok"],
 };
+/** The badge of a row: its calls decide, except for an endpoint the service marks (a fallback never used yet). */
+export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability">): [Status, string] {
+  if (e.availability?.mode === "standby" && e.calls_24h === 0) return ["neutral", "Yedek (kullanılmadı)"];
+  return STATE[e.state];
+}
 const WINDOW_TR: Record<number, string> = { 300: "son 5 dk", 3600: "son 1 sa", 86400: "son 24 sa" };
 /** "p95 21.700 ms · %98,6 başarılı (son 5 dk)": next to the state, what it was judged on. */
 export function stateBasis(e: Pick<EndpointRow, "p95_ms" | "success_rate" | "state_window_s">): string {
@@ -393,7 +400,7 @@ export function ConnectionsScreen() {
                 <tbody>
                   {load.data.endpoints.map((e) => {
                     const id = `${e.service}:${e.endpoint}`;
-                    const [status, label] = STATE[e.state];
+                    const [status, label] = rowState(e);
                     return (
                       <tr key={id}>
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>

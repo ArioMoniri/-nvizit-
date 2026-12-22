@@ -20,7 +20,7 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, rowState } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -1498,6 +1498,25 @@ describe("connections (RB-38)", () => {
     });
     await screen.findByRole("table", { name: "Uç noktalar" });
     expect(screen.queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N4: the second voice server is \"Yedek (kullanılmadı)\" until it is used, then its calls decide", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, error_rate_1h: null, error_rate_24h: null, recent: [] };
+    const standby = { mode: "standby", reason: "secondary_fallback" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "tts_secondary", state: "unknown", calls_1h: 0, calls_24h: 0, availability: standby },
+          { ...row, service: "inference", endpoint: "tts", state: "unknown", calls_1h: 0, calls_24h: 0 },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(within(table).getByRole("row", { name: /İkinci seslendirme/ }).textContent).toMatch(/Yedek \(kullanılmadı\)/);
+    expect(within(table).getByRole("row", { name: /^Yazıyı konuşmaya/ }).textContent).toMatch(/Çağrı yok/);
+    expect(rowState({ state: "up", calls_24h: 3, availability: standby })).toEqual(["ok", "Çalışıyor"]);
   });
 
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
