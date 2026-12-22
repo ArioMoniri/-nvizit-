@@ -287,8 +287,9 @@ export const en: Dict = {
       },
     },
     onprem: {
-      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
-      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
+      // Signed: owner decision 149 (2026-12-22), as drafted for #322; decision 154 amends it: the AI hint drops
+      // "Sesli yanıt için bu onay da gerekir" (on the pod speech needs no AI consent).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
       consent: {
         short: [
           "A pre-visit summary is prepared from your answers and passed on to your doctor.",

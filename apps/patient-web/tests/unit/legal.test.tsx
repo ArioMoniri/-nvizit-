@@ -157,7 +157,8 @@ describe("legal texts by deployment", () => {
       for (const d of DEPLOYMENTS) {
         expect(legalSigned(DICTS[lang], d)).toBe(true);
         const s = DICTS[lang].legal[d].signoff;
-        expect([s.by, s.role, s.at, s.decision]).toEqual(["owner", "owner", "2026-12-22", "149"]);
+        // Decision 154 amends 149 for the on-prem AI hint (no "Sesli yanıt için bu onay da gerekir").
+        expect([s.by, s.role, s.at, s.decision]).toEqual(["owner", "owner", "2026-12-22", d === "onprem" ? "149, 154" : "149"]);
         expect(s.review).toBe(lang === "tr" ? "" : "ai_draft_native_review_pending");
       }
     const unsigned = { ...tr, legal: { ...tr.legal, onprem: { ...tr.legal.onprem, signoff: { ...tr.legal.onprem.signoff, role: "" } } } } as Dict;
