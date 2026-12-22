@@ -449,11 +449,11 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
-    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 
@@ -527,8 +527,8 @@ describe("PanelShell", () => {
     clock += 30_000;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
-    // No poll kept the session alive meanwhile (the missing-videos reminder is read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /catalogue/media/missing"]);
+    // No poll kept the session alive meanwhile (the missing-videos and question-alert reminders are read once, at load).
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 
