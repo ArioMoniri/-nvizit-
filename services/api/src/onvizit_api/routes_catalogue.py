@@ -43,6 +43,8 @@ class DraftBody(BaseModel):
 class ApproveBody(BaseModel):
     # Hash of the draft text the approver read.
     text_sha256: str = Sha
+    # The red-flag warning of the sign step was read (needed for a red-flag question's wording).
+    red_flag_acknowledged: bool = False
 
 
 class RollbackBody(BaseModel):
@@ -176,6 +178,7 @@ async def draft_approve(draft_id: uuid.UUID, body: ApproveBody, request: Request
             draft_id,
             text_sha256_seen=body.text_sha256,
             two_person=services(request).settings.two_person_required,
+            red_flag_acknowledged=body.red_flag_acknowledged,
         )
         return {"signoff_id": row.id, "text_sha256": row.text_sha256, "clip_sha256": row.clip_sha256}
 

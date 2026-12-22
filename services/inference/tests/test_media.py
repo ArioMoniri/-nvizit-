@@ -480,3 +480,32 @@ def test_tts_route_speaks_as_vela_only_on_prem(make_client, router):
     assert resp.status_code == 503 and resp.json()["error"]["code"] == "vela_voice_unavailable"
     viva = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
     assert viva.status_code == 200 and viva.json()["speaker"] == "viva"
+
+
+# --- offline clip kits (the pod has no internet) ----------------------------------------------------------
+
+
+async def test_an_offline_clip_is_stored_under_its_clip_key_and_only_as_an_mp3(tmp_path):
+    svc = service(tmp_path)
+    assert (await svc.import_voice(SHA, b"not audio", "008b12e1c85864c4"))["reason"] == "bad_response"
+    assert (await svc.import_voice(SHA, MP3, ""))["reason"] == "bad_response"
+    done = await svc.import_voice(SHA, MP3, "008b12e1c85864c4")
+    assert done["status"] == "done" and done["clip_sha256"] == SHA and done["bytes"] == len(MP3)
+    assert done["audio_sha256"] == sha256_bytes(MP3) and done["duration_ms"] == 1000
+    assert await svc.store.get(SHA) == MP3 and await svc.store.fingerprint(SHA) == "008b12e1c85864c4"
+    assert (await svc.file("voice", SHA)) == (MP3, "audio/mpeg")
+
+
+async def test_an_offline_video_needs_the_clip_and_its_length_and_enters_the_index(tmp_path):
+    svc = service(tmp_path)
+    video = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    assert (await svc.import_video(SHA, "tr", video, 1300, "neutral"))["reason"] == "no_voice_clip"
+    await svc.import_voice(SHA, MP3, "008b12e1c85864c4")
+    assert (await svc.import_video(SHA, "tr", b"not a video", 1300, "neutral"))["reason"] == "bad_response"
+    assert (await svc.import_video(SHA, "tr", video, 5000, "neutral"))["reason"] == "qc_failed"
+    done = await svc.import_video(SHA, "tr", video, 1300, "neutral")
+    assert done["status"] == "done" and done["audio_sha256"] == sha256_bytes(MP3)
+    index = manifest.load_index(tmp_path / "mascot" / media.INDEX_NAME, REV)
+    (entry,) = index["clips"].values()
+    assert entry["text_sha256"] == SHA and entry["generator_profile"] == "offline-kit"
+    assert (await svc.file("video", SHA)) is not None

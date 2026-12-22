@@ -65,6 +65,7 @@ from onvizit_api.routes_forms import router as admin_forms_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.routes_pod import router as pod_router
+from onvizit_api.routes_question_admin import router as question_admin_router
 from onvizit_api.secrets_store import LiveSecrets
 from onvizit_api.settings_store import LiveValues
 from onvizit_api.signing import LocalEd25519Signer, OpenBaoTransitSigner, Signer
@@ -402,6 +403,7 @@ def create_app(
         app.include_router(admin_icd_router)
         app.include_router(admin_forms_router)
         app.include_router(catalogue_router)
+        app.include_router(question_admin_router)
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
         # Previous-visit context questions exist on the pod only; the cloud app has no such route.

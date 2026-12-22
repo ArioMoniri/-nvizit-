@@ -291,14 +291,15 @@ maps both:
    ```
 
    `onvizitctl access links`, the summary and `var/access-links.txt` then show the outside addresses, with
-   the inner ones (`... (iç)`) beside them for use on the machine itself. A certificate made by the
-   installer names the outside host when it is made; an existing one is kept, so to have it name a new
-   outside host move `etc/tls/server.crt` and `server.key` away and run the installer again (then trust the
-   new certificate on each kiosk).
-3. Until the ports are mapped, test through an SSH tunnel from a computer that can reach the SSH port:
+   the inner ones (`... (iç)`) beside them for use on the machine itself. The server certificate is issued
+   by the kit's own CA (`etc/tls/ca.crt`) for every address the panels are reached on; when an address is
+   added, the next installer run issues it again from the same CA, so a kiosk that trusts the CA needs
+   nothing new. A certificate given with `--tls-cert` is never changed.
+3. Without a mapping, a kiosk that reaches only the SSH port uses the SSH tunnel: `scripts/kiosk/kiosk-tunnel.sh`
+   (or `kiosk-tunnel.ps1` on Windows) forwards the booth port alone and reconnects by itself; the restricted
+   per-device key and autostart are in `docs/handoff/kiosk-access.md`. For a quick test from a laptop:
    `ssh -L 8443:127.0.0.1:8443 -L 8444:127.0.0.1:8444 <operator>@<server>`, then open
-   `https://127.0.0.1:8443` and `https://127.0.0.1:8444` there. This is for testing only: kiosks need the
-   mapped addresses.
+   `https://127.0.0.1:8443` and `https://127.0.0.1:8444` there.
 
 ## Clock behind and no NTP yet
 
@@ -449,10 +450,11 @@ google-chrome --kiosk --autoplay-policy=no-user-gesture-required \
   --user-data-dir=/var/lib/onvizit-kiosk https://<pod-ip>:<booth-port>
 ```
 
-- **HTTPS (default).** The certificate is self-signed: trust it once on each kiosk. Copy
-  `/opt/onvizit/etc/tls/server.crt` to the kiosk and import it into the system trust store (or Chrome's
-  certificate settings) as a trusted authority. With the hospital's own certificate (`--tls-cert`,
-  `--tls-key`) nothing is needed. The microphone works because the page is secure.
+- **HTTPS (default).** The certificate is issued by the kit's own CA: trust the CA once on each kiosk.
+  `onvizitctl access ca > /var/tmp/onvizit-kit-ca.crt` prints it with its SHA-256 fingerprint; copy it to the
+  kiosk and import it as a trusted root (Windows, macOS, ChromeOS and Linux steps, and the microphone policy
+  `AudioCaptureAllowedUrls`: `docs/handoff/kiosk-access.md`). With the hospital's own certificate
+  (`--tls-cert`, `--tls-key`) nothing is needed. The microphone works because the page is secure.
 - **HTTP (`--scheme http`).** Browsers keep the microphone off on plain HTTP pages. Add
   `--unsafely-treat-insecure-origin-as-secure=http://<pod-ip>:<booth-port>` to the command line above; the
   installer prints the exact line. Without it the booth works by typing only.
@@ -747,6 +749,22 @@ patient, the appointment, its time or the doctor). A department whose name is a 
 Hastalıkları ve Tüberküloz") is routed at once by an automatic alias (audited as `forms.alias_auto`; *Geri al*
 on *Bölüm formları* takes it back for good). The others stay on the general pack and are listed there as
 *Yeni görülen bölümler*, with the suggested pack one click away.
+
+When the hospital does hand over its whole department list (CSV with the service code, the numeric id, the
+name and whether it is in use), it is imported once, and its routes win over the automatic ones. Keep the file
+outside the installation; nothing of it is stored but the routes:
+
+```sh
+onvizitctl department-route import /root/bolumler.csv --dry-run            # the table; changes nothing
+onvizitctl department-route import /root/bolumler.csv --pack-column pack   # with a column of chosen packs
+onvizitctl department-route import - --columns code=KOD,id=NO,name=AD,active=DURUM < /root/bolumler.csv
+```
+
+Each department in use gets a route to its pack (the pack column, else one from its name), its numeric id and
+the imported examination form of the same code, id or name; the panel's *Bölüm formları* page then lists the
+departments with a form, without a form and without a pack, and the forms no department names. If the
+appointment service sends the numeric id, map that field to `appointments[].department.id` in
+`appointments.field_map`, never to `department.code`: ids and service codes overlap.
 
 ## Acceptance (go-live check)
 
