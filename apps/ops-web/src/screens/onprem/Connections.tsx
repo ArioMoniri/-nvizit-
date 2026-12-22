@@ -421,7 +421,7 @@ export function CertificatesCard() {
         <h2 className="onp-group__title" id="sertifikalar-h">
           Uç nokta sertifikaları
         </h2>
-        <Button variant="quiet" onClick={reload}>
+        <Button variant="tertiary" onClick={reload}>
           Yenile
         </Button>
       </div>
