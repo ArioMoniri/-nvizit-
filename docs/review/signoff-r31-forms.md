@@ -1,6 +1,6 @@
 # Sign-off draft: examination form, round 31 (history fields, pain "Diğer", fall risk, follow-up answers)
 
-**Status: signed by the clinical owner (clinician role), 2026-12-22, owner decision 140, as revision 32**: F1–F5 and P1–P3 as listed below. Paediatrics: no smoking, alcohol or fall-risk lines are added (the owner: sensitive topics are not asked of children); those fields stay empty for children.
+**Status: signed by the clinical owner (clinician role), 2026-12-22, owner decisions 140 and 141, as revision 32** (141: smoking, alcohol and fall risk asked last, outside the question limit): F1–F5 and P1–P3 as listed below. Paediatrics: no smoking, alcohol or fall-risk lines are added (the owner: sensitive topics are not asked of children); those fields stay empty for children.
 
 Applied as signed: the general map `muayene-2` is `content/forms/muayene.yaml` (`status: signed`, entry in
 `content/forms/README.md`); P1 to P3 are pack revision 32 (`common` 0.1.16, content/packs/SIGNOFF.md). A test
