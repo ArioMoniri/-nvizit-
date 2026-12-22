@@ -1952,7 +1952,7 @@ column's value, `general` for the general pack, empty or `none` for no decision;
 code or Turkish name its name is; `alias`, an admin alias or a part of a pack name; `partial`, the default a
 form import would give it); finds its imported form (the form of the same service code, else the one whose
 `medicalServiceId` is its id, else the one form of the same folded name); and writes its route
-(`department_form_routes` with `service_id` and `form_code`, migration `0025_department_services`) and an alias
+(`department_form_routes` with `service_id` and `form_code`, migration `0026_department_services`) and an alias
 of its name. A department with a form but no pack is routed to the general pack; one with neither gets no
 route. An automatic pack never changes a route's pack set in the panel; the pack column does. A code or an id
 listed twice, or an unknown pack, refuses the whole file. The dry run prints one line per department (code,

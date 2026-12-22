@@ -8,15 +8,15 @@ department uses, when the form was found under another code or by its name.
 found a form, those without a form or without a pack, the forms no service names). Department codes and
 names only, no patient data. The CSV file itself is never kept.
 
-Revision ID: 0025_department_services
-Revises: 0024_department_discovery
+Revision ID: 0026_department_services
+Revises: 0025_question_admin
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
-revision = "0025_department_services"
-down_revision = "0024_department_discovery"
+revision = "0026_department_services"
+down_revision = "0025_question_admin"
 branch_labels = None
 depends_on = None
 
