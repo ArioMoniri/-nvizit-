@@ -12061,5 +12061,71 @@
     "bytes": 104950,
     "audio_sha256": "0d843d0a5227130308614991961e1e619ec7274cc193e1d098aacbb23f7fd72b",
     "master": null
+  },
+  "8180981f69764a92e290a8923b7e3bb841ad96cbedd8277d62252472644db474": {
+    "object_key": "8180981f69764a92e290a8923b7e3bb841ad96cbedd8277d62252472644db474.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 178929,
+    "audio_sha256": "dc7e9ac74adad6878add6d628cf82d77520844109da359fd898a332e1cc3abd7",
+    "master": {
+      "object_key": "8180981f69764a92e290a8923b7e3bb841ad96cbedd8277d62252472644db474.mp3",
+      "sha256": "dc7e9ac74adad6878add6d628cf82d77520844109da359fd898a332e1cc3abd7",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 178929
+    }
+  },
+  "eade1389c64e948c4109b4ba73f61291feca7167de2846d4520bdd58cd9a23a6": {
+    "object_key": "eade1389c64e948c4109b4ba73f61291feca7167de2846d4520bdd58cd9a23a6.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 186870,
+    "audio_sha256": "4b8c8a3a512486c3fe12ecbee4b67a16be454d110ccfed4b3ee0e7ff96e7fd83",
+    "master": {
+      "object_key": "eade1389c64e948c4109b4ba73f61291feca7167de2846d4520bdd58cd9a23a6.mp3",
+      "sha256": "4b8c8a3a512486c3fe12ecbee4b67a16be454d110ccfed4b3ee0e7ff96e7fd83",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 186870
+    }
+  },
+  "095a5d87425d8135529cf4581bcc0e8a0f4ddfca7c597b97aa47e1744997ee7f": {
+    "object_key": "095a5d87425d8135529cf4581bcc0e8a0f4ddfca7c597b97aa47e1744997ee7f.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 152180,
+    "audio_sha256": "8e1c72e010c25e0b1fa7b4cd8cdff9f28f7de74143b6d38aff7328618c0b62e2",
+    "master": {
+      "object_key": "095a5d87425d8135529cf4581bcc0e8a0f4ddfca7c597b97aa47e1744997ee7f.mp3",
+      "sha256": "8e1c72e010c25e0b1fa7b4cd8cdff9f28f7de74143b6d38aff7328618c0b62e2",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 152180
+    }
   }
 }
