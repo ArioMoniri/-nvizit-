@@ -254,7 +254,10 @@ type Call = { at: string; route: string; status: string; ms: number };
 type EndpointRow = {
   service: string;
   endpoint: string;
-  state: "up" | "down" | "unknown";
+  state: "up" | "degraded" | "down" | "unknown";
+  /** The window the state was judged over (seconds: 300, 3600 or 86400) and the share of its calls that succeeded. */
+  state_window_s?: number | null;
+  success_rate?: number | null;
   last_success_at: string | null;
   last_error_at: string | null;
   last_error_code: string | null;
@@ -268,7 +271,24 @@ type EndpointRow = {
 };
 type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
 
-const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
+/** The state is the failed share of the last five minutes (down above 50 %, degraded above 10 %), never the last call alone. */
+const STATE: Record<EndpointRow["state"], [Status, string]> = {
+  up: ["ok", "Çalışıyor"],
+  degraded: ["waiting", "Kısmen hatalı"],
+  down: ["alarm", "Hata"],
+  unknown: ["neutral", "Çağrı yok"],
+};
+const WINDOW_TR: Record<number, string> = { 300: "son 5 dk", 3600: "son 1 sa", 86400: "son 24 sa" };
+/** "p95 21.700 ms · %98,6 başarılı (son 5 dk)": next to the state, what it was judged on. */
+export function stateBasis(e: Pick<EndpointRow, "p95_ms" | "success_rate" | "state_window_s">): string {
+  const parts: string[] = [];
+  if (e.p95_ms !== null && e.p95_ms !== undefined) parts.push(`p95 ${fmtNumber(e.p95_ms)} ms`);
+  if (e.success_rate !== null && e.success_rate !== undefined) {
+    const w = e.state_window_s ? WINDOW_TR[e.state_window_s] : undefined;
+    parts.push(`%${fmtNumber(e.success_rate * 100, { digits: 1 })} başarılı${w ? ` (${w})` : ""}`);
+  }
+  return parts.join(" · ");
+}
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
 const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
@@ -323,6 +343,7 @@ export function ConnectionsScreen() {
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
+                          {stateBasis(e) ? <span className="onp-hint"> {stateBasis(e)}</span> : null}
                         </td>
                         <td>{when(e.last_success_at)}</td>
                         <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>
