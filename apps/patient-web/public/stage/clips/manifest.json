@@ -185,6 +185,23 @@
     }
   },
   "scenes": {
+    "walk_to_printer": {
+      "file": "/stage/clips/walk-to-printer.mp4",
+      "duration": 6.16,
+      "loop": null,
+      "from": 1.0,
+      "to": 4.5,
+      "rate": 1.85,
+      "paced": false
+    },
+    "at_printer": {
+      "file": "/stage/clips/at-printer.mp4",
+      "duration": 6.16,
+      "loop": null,
+      "from": 0,
+      "to": 5.2,
+      "paced": false
+    },
     "notepad_show": {
       "file": "/stage/clips/notepad-show.mp4",
       "duration": 8.28,

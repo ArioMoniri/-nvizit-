@@ -1,6 +1,8 @@
 # Media quote: the final-report and notepad scenes (RB-61, RB-62)
 
-Status: **#3 `notepad_show` rendered and wired (2026-12-21, magi_2 generation
+Status: **#1 `walk_to_printer` and a Viva-at-the-printer clip `at_printer` rendered and wired
+(2026-12-22, see "Clips 1 and 2 as rendered" at the end); the printer prop itself stays drawn.**
+**#3 `notepad_show` rendered and wired (2026-12-21, magi_2 generation
 01dbbaef-6f5a-4b09-a2c5-4e343689a0d5, start image 0ab32be5, 1:1, 6 s, 1080p, one take, 15 credits;
 see "Clip 3 as rendered" at the end). #1 and #2: quote only, not rendered.** The scenes already run without these clips
 (CSS/SVG motion over the existing plates, `apps/patient-web/src/stage/scene.ts`). Each clip below
@@ -99,3 +101,23 @@ clip holds its last frame while the sheet is open.
   x 0.4247, y 0.5595, w 0.1646, h 0.2495 of the frame; her fingers cover up to 8.5 % (left) and
   13.6 % (right) of the page width between 35 % and 71 % of its height, so the booth writes inside
   11 % and 16 % margins.
+
+## Clips 1 and 2 as rendered (RB-61)
+
+- Two `magi_2` takes from the approved host frame (one earlier take of the printer clip rejected), masters
+  1440 x 1440, 6.16 s, audio stripped (kept with the other masters, not in the repo). Both start and end on
+  her front pose, the framing of `idle.mp4` exactly (no `fit`).
+- `walk_to_printer`: she looks down at her notes (to about 1.5 s), turns to her left, the screen's right
+  (1.5 to 3.5 s), and back to the patient (by about 4.5 s). `at_printer`: she looks to the printer as it
+  prints (0.5 to 3.5 s) and back to the patient (by about 4.8 s).
+- Playback copies `apps/patient-web/public/stage/clips/walk-to-printer.mp4` and `at-printer.mp4`: the teal
+  circle keyed to the page's pure white as for `notepad-show.mp4` (only the cool background, the figure's
+  largest region kept whole), scaled to 720 x 720 like the idle loop, H.264 High, CRF 23, no audio,
+  about 420 and 340 kB.
+- Manifest `scenes.walk_to_printer`: `from` 1.0, `to` 4.5, `rate` 1.85, so the look down, the turn and
+  the way back fill `gather` and `walk` (500 + 1400 ms; with the drift after it, the 6 s budget exactly).
+  `scenes.at_printer`: `from` 0, `to` 5.2, played from the start of `print`; it plays to its end even after
+  the scene, so she faces the patient when the idle loop takes over (no snap from a turned head). The
+  drawn sway and walk step aside while the clips play (`data-walkclip`). The clips are never mirrored (her
+  hair would change sides at the hand-over to the idle loop): in Arabic the printer and the room come in
+  from the screen's right too, the side she turns to.

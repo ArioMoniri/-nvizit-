@@ -33,6 +33,8 @@ export interface ClipInfo {
   tier?: "child";
   /** Plays at the speaking rate (speech and head turns); loops of waiting and writing keep natural speed. */
   paced: boolean;
+  /** A scene clip played faster than it was rendered, to fit its phase (RB-61: the walk to the printer). */
+  rate?: number;
   /** The pen: the stretches (seconds) in which the hand writes. The sound exists only there. */
   sound?: { kind: "pen"; writing: [number, number][] };
   /** Where the notepad is in the frame (x, y as fractions): the note card lands there on its way. */
@@ -62,6 +64,9 @@ export interface PageTrack {
   detail?: { src: string; box: [number, number, number, number] };
 }
 
+/** The scene clips the manifest may list (stage/scene.ts). */
+export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show";
+
 export interface Manifest {
   version: number;
   still: { host: string; colleague: string };
@@ -69,10 +74,11 @@ export interface Manifest {
   characters: { host: Anchors; colleague: Anchors };
   clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
   /**
-   * RB-61/62 scene clips (Viva walking to the printer, the printer printing, Viva turning her notepad to the
-   * screen): optional; until they are rendered the scenes run on CSS/SVG motion (stage/scene.ts).
+   * RB-61/62 scene clips (Viva walking to the printer, Viva at the printer while it prints, the printer
+   * itself, Viva turning her notepad to the screen): optional; absent, the scenes run on CSS/SVG motion
+   * (stage/scene.ts).
    */
-  scenes?: Partial<Record<"walk_to_printer" | "printer" | "notepad_show", ClipInfo>>;
+  scenes?: Partial<Record<SceneClipKey, ClipInfo>>;
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;

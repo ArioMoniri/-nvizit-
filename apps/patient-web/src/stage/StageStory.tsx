@@ -281,13 +281,20 @@ export default function StageStory({
     if (drifting.phase === "done" || drifting.phase === null) paper.current?.getAnimations().forEach((a) => a.finish());
   }, [drifting.phase]);
 
-  // She walks to the printer in her own clip when it is rendered; until then the drawn motion moves her.
-  const walkClip = sceneClip("walk_to_printer");
-  const base = frame(initialMascot, { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 });
-  const viva: Frame =
-    walkClip && presentation.mascot.clips_enabled && (phase === "gather" || phase === "walk")
-      ? { ...base, state: "idle", clip: "idle", src: walkClip.file, loop: false, from: walkClip.from ?? 0, to: walkClip.to, fit: walkClip.fit, rate: 1, volume: 0 }
-      : base;
+  // She walks to the printer in her own clip (she looks down at her notes, turns to the printer and back to
+  // the patient), then watches it print in a second clip that starts and ends on her front pose; that one
+  // plays to its end even after the scene (so she is facing the patient when the idle loop takes over:
+  // never a snap from a turned head). Without the clips the drawn motion moves her.
+  const clipsOn = presentation.mascot.clips_enabled;
+  const walkClip = clipsOn ? sceneClip("walk_to_printer") : null;
+  const atClip = clipsOn ? sceneClip("at_printer") : null;
+  const [atPrinter, setAtPrinter] = useState<"off" | "on" | "done">("off");
+  if (phase === "gather" && atPrinter !== "off") setAtPrinter("off");
+  if (atClip && (phase === "print" || phase === "settle") && atPrinter === "off") setAtPrinter("on");
+  const base = frame(initialMascot, { clips: clipsOn, penSound: false, penVolume: 0, rate: 1 });
+  const sceneFrame = (c: NonNullable<typeof walkClip>): Frame => ({ ...base, state: "idle", clip: "idle", src: c.file, loop: false, from: c.from ?? 0, to: c.to, fit: c.fit, rate: c.rate ?? 1, volume: 0 });
+  const viva: Frame = walkClip && (phase === "gather" || phase === "walk") ? sceneFrame(walkClip) : atClip && atPrinter === "on" ? sceneFrame(atClip) : base;
+  const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));
 
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
   const shown = plane ? t.stage.done.sent : table ? p.title : story ? s.intro : s.preparing;
@@ -301,12 +308,12 @@ export default function StageStory({
       alt={table || fixing === null}
       label={s.title}
       vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px`, ...sceneVars(scene) }}
-      flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined }}
+      flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined, atclip: atClip && atPrinter === "on" ? "" : undefined }}
     >
       {({ lens }) => (
         <>
           {phase === "walk" ? <div className="sg-room" aria-hidden="true" /> : null}
-          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} /> : null}
+          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} preload={[walkClip?.file, atClip?.file].filter((f): f is string => !!f)} onEnded={vivaEnded} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn">
               <h1 className="sg-line">{shown}</h1>

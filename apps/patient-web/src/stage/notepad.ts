@@ -22,10 +22,9 @@ export const LIFT_RATE = 1.1;
 export const LOWER_RATE = 1.4;
 /**
  * The camera move in: from the start of the lift (`lead` clip seconds before the page faces the screen) to
- * the moment the page holds flat, one even ease over the whole raise (round 3: no step at the turn; round 4:
- * it lands with the page, so nothing grows or moves once the writing is on).
+ * just after the page has turned flat, one even ease over the whole raise (round 3: no step at the turn).
  */
-export const CAMERA_IN = { lead: 0.9, length: 1.7 } as const;
+export const CAMERA_IN = { lead: 0.9, length: 1.85 } as const;
 /** On close: the writing goes first, then the camera moves out over most of the way down (clip seconds). */
 export const CAMERA_OUT = { ink: 0.16, length: 1.25 } as const;
 /**
@@ -51,16 +50,9 @@ export const zoomCap = (view: { w: number }) => (view.w >= 900 ? ZOOM_CAP_LARGE 
 export const CLIP_PX = 1440;
 /**
  * Her face and her notepad in the clip's frame (shares of the square, from the top): the top of the
- * picture at her brow, just over her eyes (0.30; round 4: the brow may crop, as on a phone), the top of her
- * head, the foot of the notepad with her fingers, and the width kept for the notepad and her thumbs.
+ * picture just over her eyes (0.30), the top of her head, and the foot of the notepad with her fingers.
  */
-export const FRAME = { eyesTop: 0.282, head: 0.07, padFoot: 0.822, handsWide: 0.27, phoneTop: 0.335, phoneWide: 0.25 } as const;
-/**
- * Round 4 (phone): under 600 px across the page is the picture, not her face: the top of the picture just
- * under her eyes (her smile, the scarf and her hands in view), so every section and what comes next fit on
- * the page at 16px and more (with her eyes in view it was about 220 px wide and half of it scrolled).
- */
-const frameFor = (view: { w: number }) => (view.w < 600 ? { top: FRAME.phoneTop, wide: FRAME.phoneWide } : { top: FRAME.eyesTop, wide: FRAME.handsWide });
+export const FRAME = { eyesTop: 0.268, head: 0.07, padFoot: 0.83, handsWide: 0.29 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 /** The camera's ease: an even start and landing (smoothstep). */
@@ -99,8 +91,7 @@ export function pageAt(page: PageTrack, t: number): Rect {
 export function framing(view: { w: number; h: number }, reserve = 0): { s: number; x: number; y: number } {
   const vpad = view.w < 600 ? 8 : 16;
   const room = Math.max(120, view.h - reserve - 2 * vpad);
-  const fr = frameFor(view);
-  const s = Math.max(240, Math.min(zoomCap(view) * CLIP_PX, room / (FRAME.padFoot - fr.top), view.w / fr.wide));
+  const s = Math.max(240, Math.min(zoomCap(view) * CLIP_PX, room / (FRAME.padFoot - FRAME.eyesTop), view.w / FRAME.handsWide));
   const fits = s * (FRAME.padFoot - FRAME.head) <= room;
   const y = fits ? vpad + (room - s * (FRAME.padFoot - FRAME.head)) / 2 - FRAME.head * s : vpad + room - FRAME.padFoot * s;
   return { s, x: view.w / 2 - 0.5 * s, y };

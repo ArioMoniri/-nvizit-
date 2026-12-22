@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOST_CLIPS, MANIFEST } from "@/stage/mascot";
-import { CAMERA_IN, CLIP_PX, FRAME, INK_IN, ZOOM_CAP, arrivedAt, cameraAt, framing, padAt, pageAt, pageTarget } from "@/stage/notepad";
+import { CAMERA_IN, CLIP_PX, FRAME, INK_IN, ZOOM_CAP, ZOOM_CAP_LARGE, arrivedAt, cameraAt, framing, padAt, pageAt, pageTarget, zoomCap } from "@/stage/notepad";
 import { sceneClip } from "@/stage/scene";
 
 const pub = (path: string) => resolve(__dirname, "../../public", `.${path}`);
@@ -35,7 +35,7 @@ describe("RB-62: Viva shows her notepad", () => {
     expect(mid.y).toBeCloseTo((a[2] + b[2]) / 2, 5);
   });
 
-  it("her face stays in the picture over the notepad, and the clip is never shown past 1.35 times its own resolution (round 3)", () => {
+  it("her face stays in the picture over the notepad, and the clip is never shown past its cap (round 3; round 4 on a large screen)", () => {
     const aspect = page.rect[2] / page.rect[3];
     for (const view of [
       { w: 390, h: 844, reserve: 68 },
@@ -46,7 +46,7 @@ describe("RB-62: Viva shows her notepad", () => {
       const f = framing(view, view.reserve);
       const target = pageTarget(view, page, view.reserve);
       // Never past the cap: on a large screen her scarf and fingers stay as sharp as the type over them.
-      expect(f.s).toBeLessThanOrEqual(ZOOM_CAP * CLIP_PX + 1e-6);
+      expect(f.s).toBeLessThanOrEqual(zoomCap(view) * CLIP_PX + 1e-6);
       // Her eyes (0.30 of her frame) in the picture, below the top edge.
       expect(f.y + FRAME.eyesTop * f.s).toBeGreaterThanOrEqual(-0.5);
       // The page at its own shape, centred across, and the notepad's foot above the tools.
@@ -55,14 +55,16 @@ describe("RB-62: Viva shows her notepad", () => {
       expect(f.y + FRAME.padFoot * f.s).toBeLessThanOrEqual(view.h - view.reserve + 0.5);
       expect(target.w).toBeCloseTo(page.rect[2] * f.s, 5);
     }
-    // A phone: about the framing of her lift at 2.95 s (page about 220 px wide); a tablet and a portrait
-    // kiosk at the cap (page about 310 to 320 px wide), her whole head in view on the kiosk.
+    // A phone: about the framing of her lift at 2.95 s (page about 220 px wide), at most 1.35 times the clip.
     const phone = pageTarget({ w: 390, h: 844 }, page, 68);
     expect(phone.w).toBeGreaterThan(205);
     expect(phone.w).toBeLessThan(240);
-    const kiosk = framing({ w: 1080, h: 1920 }, 96);
-    expect(kiosk.s).toBeCloseTo(ZOOM_CAP * CLIP_PX, 5);
-    expect(kiosk.y + FRAME.head * kiosk.s).toBeGreaterThan(0);
+    expect(zoomCap({ w: 390 })).toBe(ZOOM_CAP);
+    // Round 4: on the portrait kiosk the notepad is read at arm's length: the page about half the screen
+    // wide (the sharper picture of the held pose lies over her while she holds it), her eyes still in view.
+    const kiosk = pageTarget({ w: 1080, h: 1920 }, page, 96);
+    expect(kiosk.w).toBeGreaterThan(480);
+    expect(framing({ w: 1080, h: 1920 }, 96).s).toBeLessThanOrEqual(ZOOM_CAP_LARGE * CLIP_PX + 1e-6);
   });
 
   it("the camera moves over the whole lift in one even ease, the writing comes only once the page is square, and the way back reverses", () => {

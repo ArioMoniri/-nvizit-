@@ -1,4 +1,4 @@
-import { MANIFEST, type ClipInfo, type Manifest } from "./mascot";
+import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mascot";
 
 /**
  * The booth's last scenes as pure timelines (RB-61, RB-62): what moves, in what order and for how long.
@@ -26,8 +26,10 @@ export interface Step {
 
 export const TIMELINES: Record<Scene, readonly Step[]> = {
   print: [
-    { phase: "gather", ms: 450 },
-    { phase: "walk", ms: 1100 },
+    // Round 5: as long as her clip needs (it turns to the printer and back at 1.85 times its own speed);
+    // with the drift after it this is the whole 6 s budget.
+    { phase: "gather", ms: 500 },
+    { phase: "walk", ms: 1400 },
     { phase: "print", ms: 1250, waits: true },
     { phase: "settle", ms: 450 },
   ],
@@ -71,7 +73,7 @@ export function sceneVars(scene: Scene): Record<string, string> {
  * then the scenes run on CSS/SVG motion and the existing plates. Each is optional in the clip manifest's
  * `scenes` map and has no fallback of its own: absent, the drawn motion plays.
  */
-export type SceneClip = "walk_to_printer" | "printer" | "notepad_show";
+export type SceneClip = SceneClipKey;
 
 export function sceneClip(key: SceneClip, manifest: Manifest = MANIFEST): ClipInfo | null {
   return manifest.scenes?.[key] ?? null;

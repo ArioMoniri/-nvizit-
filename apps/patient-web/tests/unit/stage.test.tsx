@@ -465,7 +465,6 @@ describe("journey, summary and history", () => {
     );
     expect(screen.getByRole("heading", { name: tr.stage.summary.title })).toBeInTheDocument();
     expect(screen.getByText("Yaklaşık 4 dakika kaldı.")).toBeInTheDocument();
-    expect(screen.getByText(tr.collected.progress(3, 7))).toBeInTheDocument();
     // What the patient told, in their own words, under every section reached (a finished one too).
     expect(screen.getByText("Baş ağrısı")).toBeInTheDocument();
     expect(screen.getByText("Günde bir", { selector: "s" })).toBeInTheDocument();
@@ -476,32 +475,37 @@ describe("journey, summary and history", () => {
     expect(document.querySelector('[data-row="asking"]')).toHaveTextContent(`Düzenli ilaç${tr.collected.status.asking}`);
     expect(document.querySelector('[data-row="skipped"]')).toHaveTextContent(`Ateş${tr.collected.status.skipped}`);
     expect(screen.getByText("Sırada: Ağrı şiddeti")).toBeInTheDocument();
+    // A section still to come is a grey line of the journey (the earlier sheet's design); under the first
+    // one, what it will ask.
     expect(screen.getByText("Sırada: Ameliyat")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Geçmişiniz" })).toBeDisabled();
     // Done stations carry the Önvizit mark; the current one is marked as the step.
     expect(document.querySelector('.is-done .g [data-mark="onvizit"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: /İlaçlarınız/ })).toHaveAttribute("aria-current", "step");
-    // What is missing shows in every mode, under the section rows, in signed words with its reason (round 3);
+    // What is missing is named in its own section, in the signed status word (round 5: no box of its own);
     // the unsigned words stay off unless the setting is on.
-    expect(screen.getByRole("heading", { name: `${tr.collected.status.skipped} (1)` })).toBeInTheDocument();
-    expect(document.querySelector('.sg-gaps [data-row="skipped"]')).toHaveTextContent(`Ateş${tr.collected.status.skipped}`);
-    expect(document.querySelector(".sg-tocome, .sg-then, .sg-proxy")).toBeNull();
-    // The way to the answers, labelled as what it does (signed "Yanıtlarınız").
-    expect(document.querySelector(".sg-answers")).toHaveTextContent(tr.finish.answersTitle);
+    expect(document.querySelector('[data-detail="b"] [data-row="skipped"]')).toHaveTextContent(`Ateş${tr.collected.status.skipped}`);
+    expect(document.querySelector(".sg-gaps, .sg-index, .sg-prog, .sg-answers")).toBeNull();
+    expect(document.querySelector(".sg-then, .sg-proxy")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Ana şikâyet.*Baş ağrısı.*Düzelt/ }));
     expect(fixed).toEqual(["a1"]);
     // A row that cannot be reopened is not a dead button with a pencil.
     expect(screen.getByText(/→ Günde iki/).closest("button")).toBeDisabled();
-    // Every section has one compact row (its state and count), then its part below; a tap on a row goes there.
-    expect([...document.querySelectorAll(".sg-index > li")].map((li) => li.getAttribute("data-state"))).toEqual(["done", "cur", "next"]);
-    await userEvent.click(screen.getByRole("button", { name: /Şikâyetiniz/ }));
+    // The journey: a line per section with its mark, the notes under every section reached; a tap on a
+    // section's name folds its notes away and back.
+    expect([...document.querySelectorAll(".sg-path > li")].map((li) => li.getAttribute("data-state"))).toEqual(["done", "cur", "next"]);
+    const head = screen.getByRole("button", { name: /Şikâyetiniz/ });
+    expect(head).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(head);
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Baş ağrısı")).toBeNull();
+    await userEvent.click(head);
     expect(screen.getByText("Baş ağrısı")).toBeInTheDocument();
     rerender(
       <I18nProvider lang="tr">
         <SummaryBody sheet={sheet} sub={null} fixFor={() => null} onFix={(run) => run()} onClose={() => undefined} words={NOTEPAD_WORDS.tr} />
       </I18nProvider>,
     );
-    expect(screen.getByRole("heading", { name: NOTEPAD_WORDS.tr.gaps(1) })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: NOTEPAD_WORDS.tr.toCome })).toBeInTheDocument();
     expect(screen.getByText(NOTEPAD_WORDS.tr.skippedNext)).toBeInTheDocument();
   });
 
@@ -544,12 +548,13 @@ describe("journey, summary and history", () => {
     expect(screen.getByRole("button", { name: /İlaçlarınız/ })).toHaveAttribute("aria-current", "step");
     expect(document.querySelector('[data-detail="m"] [data-row="asking"]')).toHaveTextContent("Aspirin dozu");
     // The section passed over says what is missing (signed words), and what the patient told is there, to check.
-    // Round 3: what was told and waits to be checked counts as answered, and is named beside the count.
-    expect(document.querySelector('[data-section="p"]')).toHaveTextContent(`Ağrınız${st.to_check} (1)${st.skipped} (1)1/2`);
+    // The section passed over is marked amber; what was told waits to be checked, the skipped row is named.
+    expect(document.querySelector('[data-section="p"]')).toHaveClass("is-gap");
+    expect(document.querySelector('[data-detail="p"] [data-row="skipped"]')).toHaveTextContent(`Ağrı şiddeti${st.skipped}`);
     expect(document.querySelector('[data-detail="p"] [data-row="check"]')).toHaveTextContent(`Göğüs ağrısıEvet${st.to_check}`);
     expect(document.querySelector('[data-detail="p"]')).not.toHaveTextContent(/Sırada/);
-    // The bar marks the section asked now (blue) and the one with gaps.
-    expect([...document.querySelectorAll(".sg-prog__bar i")].map((i) => i.className)).toEqual(["is-done", "is-gap", "is-cur", "is-next"]);
+    // The journey marks the section asked now (blue) and the one passed over with gaps (amber).
+    expect([...document.querySelectorAll(".sg-path > li")].map((li) => li.getAttribute("data-state"))).toEqual(["done", "open", "cur", "next"]);
   });
 
   it("history: answers in order, the off-screen asker named, a correction shown on the answer it corrected", async () => {
