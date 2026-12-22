@@ -6,14 +6,14 @@
  */
 import { EmptyState } from "@onvizit/ui";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavIcon } from "@/components/NavIcon";
+import { useShellMode } from "@/layout/useShellMode";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
-import { MediaBanner } from "@/screens/onprem/Connections";
-import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
-import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
-import { hasRole, pageAt, pagesFor } from "./nav";
+import { groupOf, hasRole, NAV_GROUPS, pageAt, pagesFor } from "./nav";
+import { NotificationsButton, NotificationsPanel, useNotices } from "./Notifications";
+import { PanelNav } from "./PanelNav";
 
 export type AdminSession = { info: SessionInfo; roles: ReadonlyArray<string>; can: (...roles: string[]) => boolean; refresh: () => void };
 const SessionContext = createContext<AdminSession | null>(null);
@@ -142,94 +142,146 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
 
   return (
     <SessionContext.Provider value={session}>
-      <div className="ops-app onp-app ambient">
-        <a className="ops-skip" href="#icerik-ana">
-          {t("app.skip")}
-        </a>
-        <div className="ops-sidebar glass-chrome">
-          <nav className="ops-sidebar__nav" aria-label={t("app.nav")}>
-            <a className="ops-brand" href={landing?.href ?? "/hesabim/"}>
-              <span className="ops-brand__mark" aria-hidden="true">
-                <NavIcon id="api-ayarlari" size={18} />
-              </span>
-              <span className="ops-brand__text">
-                <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panel")}</span>
-              </span>
-            </a>
-            <div className="ops-sidebar__group">
-              <p className="ops-sidebar__heading" aria-hidden="true">
-                {t("nav.group.manage")}
-              </p>
-              <ul className="ops-sidebar__list">
-                {pages.map((p) => {
-                  const on = p.id === here?.id;
-                  return (
-                    <li key={p.id}>
-                      <a className={on ? "ops-sidebar__link is-active" : "ops-sidebar__link"} href={p.href} aria-current={on ? "page" : undefined} title={t(p.label)}>
-                        <NavIcon id={p.icon} />
-                        <span className="ops-sidebar__label">{t(p.label)}</span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </nav>
-        </div>
-        <div className="ops-body">
-          <header className="ops-topbar glass-chrome">
+      <PanelFrame
+        info={info}
+        clockSkewS={clockSkewS}
+        current={here?.id}
+        landingHref={landing?.href ?? "/hesabim/"}
+        roleNames={roleNames}
+        signingOut={signingOut}
+        onSignOut={() => void signOut()}
+      >
+        {allowed ? (
+          children
+        ) : (
+          <div role="alert">
+            <EmptyState icon="alert" title={t(landing ? "app.forbidden.title" : "app.noPage.title")} description={t(landing ? "app.forbidden.text" : "app.noPage.text")} />
+          </div>
+        )}
+      </PanelFrame>
+    </SessionContext.Provider>
+  );
+}
+
+type FrameProps = {
+  info: SessionInfo;
+  clockSkewS: number | null;
+  current: string | undefined;
+  landingHref: string;
+  roleNames: string;
+  signingOut: boolean;
+  onSignOut: () => void;
+  children: ReactNode;
+};
+
+/**
+ * The responsive frame (src/layout/breakpoints.ts): the sidebar with its groups (full), a rail of icons
+ * (tablet), or a drawer behind the menu button (phone); the top bar with the notifications bell; the page.
+ */
+function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signingOut, onSignOut, children }: FrameProps) {
+  const { t } = useI18n();
+  const mode = useShellMode();
+  const [drawerWanted, setDrawer] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const notices = useNotices(
+    info.warnings.map((w) => w.code),
+    clockSkewS,
+  );
+  const page = current ? NAV_GROUPS.flatMap((g) => g.pages).includes(current) : false;
+  const test = current ? groupOf(current)?.test === true : false;
+  const here = current ? pagesFor(info.roles).find((p) => p.id === current) : undefined;
+  const isDrawer = mode === "drawer";
+  // The drawer exists only on narrow screens; widening the window closes it.
+  const drawer = drawerWanted && isDrawer;
+
+  const closeDrawer = useCallback(() => {
+    setDrawer(false);
+    menuButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!drawer) return;
+    navRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeDrawer();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer, closeDrawer]);
+
+  return (
+    <div className={drawer ? "ops-app onp-app ambient is-drawer-open" : "ops-app onp-app ambient"} data-shell={mode}>
+      <a className="ops-skip" href="#icerik-ana">
+        {t("app.skip")}
+      </a>
+      <div className="ops-sidebar glass-chrome" id="onp-drawer" aria-hidden={isDrawer && !drawer ? true : undefined} inert={isDrawer && !drawer ? true : undefined}>
+        <nav className="ops-sidebar__nav" aria-label={t("app.nav")} ref={navRef}>
+          <a className="ops-brand" href={landingHref}>
+            <span className="ops-brand__mark" aria-hidden="true">
+              <NavIcon id="api-ayarlari" size={18} />
+            </span>
+            <span className="ops-brand__text">
+              <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panel")}</span>
+            </span>
+          </a>
+          <PanelNav roles={info.roles} current={current} />
+        </nav>
+      </div>
+      {drawer ? <button type="button" className="onp-backdrop" aria-label={t("app.menuClose")} tabIndex={-1} onClick={closeDrawer} /> : null}
+      <div className="ops-body">
+        <header className="ops-topbar glass-chrome">
+          <div className="onp-topbar__start">
+            <button
+              ref={menuButton}
+              type="button"
+              className="onp-iconbtn onp-menu-btn"
+              aria-expanded={drawer}
+              aria-controls="onp-drawer"
+              aria-label={drawer ? t("app.menuClose") : t("app.menu")}
+              onClick={() => (drawer ? closeDrawer() : setDrawer(true))}
+            >
+              <NavIcon id={drawer ? "kapat" : "menu"} />
+            </button>
             <p className="ops-crumbs">
               <span className="ops-crumbs__root">{t("app.panel")}</span>
               <span className="ops-crumbs__sep" aria-hidden="true">
                 /
               </span>
               <span className="ops-crumbs__here">{here ? t(here.label) : ""}</span>
+              {test ? <span className="onp-test-badge">{t("app.testBadge")}</span> : null}
             </p>
-            <div className="ops-logout">
-              <LanguageSwitch />
-              <span className="ops-avatar" aria-hidden="true">
-                {initials(info.username)}
-              </span>
-              <span className="ops-logout__who">
-                <span className="ops-logout__name">{info.username}</span>
-                <span className="ops-logout__role">{roleNames}</span>
-              </span>
-              <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn" onClick={() => void signOut()} disabled={signingOut} aria-busy={signingOut}>
-                {signingOut ? t("app.signingOut") : t("app.signOut")}
-              </button>
-            </div>
-          </header>
-          <main id="icerik-ana" className="ops-main" tabIndex={-1}>
-            <Warnings codes={info.warnings.map((w) => w.code)} />
-            <ClockSkewNote skewS={clockSkewS} />
-            <MediaBanner />
-            <QuestionAlertsBanner />
-            {allowed ? (
-              children
-            ) : (
-              <div role="alert">
-                <EmptyState icon="alert" title={t(landing ? "app.forbidden.title" : "app.noPage.title")} description={t(landing ? "app.forbidden.text" : "app.noPage.text")} />
-              </div>
-            )}
-          </main>
-        </div>
+          </div>
+          <div className="ops-logout">
+            <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" />
+            <LanguageSwitch />
+            <span className="ops-avatar" aria-hidden="true">
+              {initials(info.username)}
+            </span>
+            <span className="ops-logout__who">
+              <span className="ops-logout__name">{info.username}</span>
+              <span className="ops-logout__role">{roleNames}</span>
+            </span>
+            <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn" onClick={onSignOut} disabled={signingOut} aria-busy={signingOut}>
+              {signingOut ? t("app.signingOut") : t("app.signOut")}
+            </button>
+          </div>
+        </header>
+        <main id="icerik-ana" className="ops-main" tabIndex={-1}>
+          {noticesOpen ? <NotificationsPanel id="onp-notices" notices={notices} onClose={() => setNoticesOpen(false)} /> : null}
+          {test && page ? (
+            <p className="onp-test-band" role="note">
+              {t("app.testBand")}
+            </p>
+          ) : null}
+          {children}
+        </main>
       </div>
-    </SessionContext.Provider>
+    </div>
   );
 }
 
-/** A quiet note when the server's clock and this browser's differ by more than a minute (measured when the
- * page loaded): the one-time codes of the sign-in depend on the server's clock. */
-export function ClockSkewNote({ skewS }: { skewS: number | null | undefined }) {
-  const { t } = useI18n();
-  if (skewS == null || Math.abs(skewS) <= CLOCK_SKEW_WARN_S) return null;
-  const minutes = Math.max(1, Math.round(Math.abs(skewS) / 60));
-  return (
-    <p className="onp-notice onp-clock" role="note" data-skew-s={skewS}>
-      {t(skewS < 0 ? "warn.clock_skew.behind" : "warn.clock_skew.ahead", { n: minutes })}
-    </p>
-  );
-}
+export { ClockSkewNote } from "./Notifications";
 
 /** Standing warnings of the API, the sign-in page included (today: the panel is open over plain HTTP). */
 export function Warnings({ codes }: { codes: ReadonlyArray<string> }) {

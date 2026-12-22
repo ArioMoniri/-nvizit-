@@ -61,6 +61,13 @@ INFERENCE_LATENCY = Histogram(
     ["lane"],
     buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8),
 )
+# The admin panel's "answer submitted -> next question ready": the answer request's whole time in the api.
+# Buckets as the panel's rollups (onvizit_api.metric_rollup.LAT_BOUNDS_MS), in seconds.
+ANSWER_NEXT_QUESTION = Histogram(
+    "onvizit_api_answer_next_question_seconds",
+    "Seconds from an answer arriving to the next question being ready",
+    buckets=(0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6, 60.0),
+)
 RANKER_FALLBACK = Counter("onvizit_api_ranker_fallback", "Static-order fallbacks", ["reason"])
 # Sim review r11: an optional booth step (enrichment, ranking) raised and the booth went on without it.
 # The step's name only, never patient words.

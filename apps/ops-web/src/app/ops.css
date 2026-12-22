@@ -164,8 +164,9 @@ body {
   outline: none;
 }
 
-/* Rail: icons only between tablet and laptop widths; labels stay as accessible names. */
-@media (max-width: 1359px) and (min-width: 761px) {
+/* Rail: icons only between tablet and laptop widths; labels stay as accessible names. The breakpoints are
+ * those of src/layout/breakpoints.ts; the admin panel's own shell (src/layout/shell.css) adds its drawer. */
+@media (max-width: 1279px) and (min-width: 768px) {
   :root { --ops-sidebar-w: 72px; --ops-pad-x: 24px; }
   .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
   .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
@@ -173,19 +174,17 @@ body {
   .ops-brand__text, .ops-sidebar__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ops-sidebar__group + .ops-sidebar__group { border-top: 1px solid var(--glass-edge); padding-top: 18px; }
   .ops-sidebar__link { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
-  .ops-sidebar__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-/* Phones: sidebar becomes a scrolling strip above the content. */
-@media (max-width: 760px) {
+/* Phones (the console): the sidebar becomes a scrolling strip above the content. */
+@media (max-width: 767px) {
   :root { --ops-pad-x: 16px; }
-  .ops-app { grid-template-columns: minmax(0, 1fr); }
-  .ops-app .ops-sidebar { border-width: 0 0 1px; }
-  .ops-sidebar__nav { position: static; max-height: none; }
-  .ops-sidebar__nav { flex-direction: row; align-items: center; gap: 8px; overflow-x: auto; padding: 8px 12px; }
-  .ops-brand { border: 0; margin: 0; padding: 0 4px; min-height: 44px; }
+  .ops-app:not(.onp-app) { grid-template-columns: minmax(0, 1fr); }
+  .ops-app:not(.onp-app) .ops-sidebar { border-width: 0 0 1px; }
+  .ops-app:not(.onp-app) .ops-sidebar__nav { position: static; max-height: none; flex-direction: row; align-items: center; gap: 8px; overflow-x: auto; padding: 8px 12px; }
+  .ops-app:not(.onp-app) .ops-brand { border: 0; margin: 0; padding: 0 4px; min-height: 44px; }
   .ops-sidebar__heading { display: none; }
-  .ops-brand__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .ops-sidebar__group, .ops-sidebar__list { display: flex; gap: 2px; }
+  .ops-app:not(.onp-app) .ops-brand__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ops-app:not(.onp-app) .ops-sidebar__group, .ops-app:not(.onp-app) .ops-sidebar__list { display: flex; gap: 2px; }
   .ops-sidebar__link { min-height: 44px; }
   .ops-logout__who { display: none; }
 }
@@ -875,3 +874,26 @@ html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
 /* Single-line fields of the panel's forms stay a readable width on wide screens. */
 .onp-app .ops-form > label:not(.ops-check) { max-width: 520px; }
 .onp-group__title + .onp-hint { margin-bottom: var(--ops-sp-2); }
+
+/* ---------- Monitoring dashboard (screens/onprem/Monitoring.tsx) and the endpoint drill-down ---------- */
+.onp-monitor__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.onp-monitor__refresh { display: inline-flex; align-items: center; gap: 8px; font: var(--ops-t-label); color: var(--ops-n-700); }
+.onp-monitor__refresh .ov-input { width: auto; min-height: 44px; }
+.onp-monitor__at { margin: 0; flex: 1 1 260px; }
+.onp-monitor__custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.onp-monitor__custom label { display: grid; gap: 4px; font: var(--ops-t-label); }
+.onp-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.onp-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--ops-r-lg); background: var(--ops-n-0); box-shadow: var(--ops-elev-1); min-width: 0; }
+.onp-tile__label { font: var(--ops-t-caption); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ops-n-700); }
+.onp-tile__value { font: 700 26px/1.2 var(--ops-font); color: var(--ops-n-900); font-variant-numeric: tabular-nums; }
+.onp-tile__context { font: var(--ops-t-small); color: var(--ops-n-700); }
+.onp-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+.onp-chart { display: grid; gap: 12px; min-width: 0; }
+.onp-chart__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.onp-chart__head .ops-sub { margin: 2px 0 0; }
+.onp-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.onp-filters label { display: grid; gap: 4px; font: var(--ops-t-label); min-width: 0; }
+.onp-filters .ov-input { min-height: 44px; }
+.onp-shape { font: 12px/1.4 var(--ops-mono); color: var(--ops-n-700); overflow-wrap: anywhere; }
+.onp-call-ok { color: var(--ops-success-fg); }
+.onp-call-bad { color: var(--ops-danger-fg); font-weight: 650; }

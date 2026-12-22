@@ -81,14 +81,18 @@ function Message({ note }: { note: Note | null }) {
  * newly active form still needs. No label or value of a form is logged; the source system's address is
  * dropped on import.
  */
-export function FormsScreen() {
+/**
+ * `part`: "forms" (Bölüm formları: the import, the media of a new form and each service code's versions) or
+ * "routes" (Bölüm eşlemesi: the appointment service's departments, the departments found and the routing).
+ */
+export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
   const page = useFormsPage();
   const d = page.status === "ready" ? page.data.data : null;
   const [media, setMedia] = useState<MediaPlan[]>([]);
   const onPremOnly = page.status === "error" && (page.error.code === "not_found" || page.error.code === "http_404");
   return (
     <Screen
-      title="Bölüm formları"
+      title={part === "routes" ? "Bölüm eşlemesi" : "Bölüm formları"}
       meta={metaLine(page.status === "ready" ? page.data.updated_at : null, "Muayene formları", d ? `${fmtNumber(d.services.length)} hizmet kodu` : null)}
       source={page.status === "ready" ? page.data : null}
       focal={
@@ -111,14 +115,16 @@ export function FormsScreen() {
     >
       {onPremOnly ? null : (
         <>
-          {d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
-          {media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
-          {d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
-          {d ? <ServiceImportCard page={d} /> : null}
-          {d ? <RoutingCard page={d} onDone={page.reload} /> : null}
-          <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
-            {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
-          </DataCard>
+          {part === "forms" && d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
+          {part === "forms" && media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
+          {part === "routes" && d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
+          {part === "routes" && d ? <ServiceImportCard page={d} /> : null}
+          {part === "routes" && d ? <RoutingCard page={d} onDone={page.reload} /> : null}
+          {part === "forms" ? (
+            <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
+              {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
+            </DataCard>
+          ) : null}
         </>
       )}
     </Screen>
