@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -142,3 +143,36 @@ def test_the_build_runs_the_contents_check_and_prunes_the_runtime() -> None:
     assert 'bundle_tools.py contents "$tree"' in script
     for part in ("lib2to3", "pydoc_data", "libpython3*.so*", "include", "site-packages/pip", "tk[0-9]*"):
         assert part in script, part
+
+
+REPO = BUNDLE.parents[1]
+
+
+def test_no_content_file_is_ever_flagged(tmp_path: Path) -> None:
+    """The kit's knowledge/content is the repository's content/ as it is: signed packs, every translation,
+    lexicons, phrases. None of it may ever be named as dev-only (never pruned as dead)."""
+    root = _tree(tmp_path)
+    shutil.copytree(REPO / "content", root / "knowledge" / "content", dirs_exist_ok=True)
+    assert bundle_tools.contents(root) == []
+
+
+def test_every_supported_language_loads_from_the_kit_layout(tmp_path: Path) -> None:
+    """The phrases and pack translations of every booth language load from where the kit puts them."""
+    from onvizit_protocols.i18n import load_translation
+    from onvizit_protocols.phrases import load_phrases
+
+    content = tmp_path / "knowledge" / "content"
+    shutil.copytree(REPO / "content", content)
+    languages = sorted(
+        p.stem.removeprefix("ui_phrases_") for p in (content / "phrases").glob("ui_phrases_*.yaml")
+    )
+    assert {"tr", "en", "ar", "ru"} <= set(languages), languages
+    for language in languages:
+        assert load_phrases(content / "phrases", language).language == language
+    translated = sorted(p.name for p in (content / "packs" / "i18n").iterdir() if p.is_dir())
+    assert translated == sorted(set(languages) - {"tr"}), translated
+    for language in translated:
+        files = sorted((content / "packs" / "i18n" / language).glob("*.yaml"))
+        assert files, language
+        for path in files:
+            load_translation(path)
