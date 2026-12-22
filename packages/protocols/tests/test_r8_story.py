@@ -357,8 +357,9 @@ def test_f7_pain_sites_bel_implies_the_back_location(engine: SessionEngine) -> N
 
 
 def test_f7_child_fever_max_implies_fever(engine: SessionEngine) -> None:
-    found = _derived(engine, "pediatri", [_fact("f", "child_fever_max", 39)])
-    assert found["child_fever"] == ("yes", "child_fever_max")
+    """Sim review r28 R1 (decision 117): ``child_fever`` is read by the RED ``r_infant_fever`` and the YELLOW
+    ``y_infant_fever_unknown``, so a told highest fever no longer fills it: the fever question is asked."""
+    assert "child_fever" not in _derived(engine, "pediatri", [_fact("f", "child_fever_max", 39)])
     assert "child_fever" not in _derived(engine, "pediatri", [_fact("f", "child_fever_max", 37)])
 
 
@@ -368,11 +369,15 @@ def test_f7_headache_implies_pain_now(engine: SessionEngine) -> None:
 
 
 def test_f13_no_long_term_illness_implies_no_diabetes_and_no_hypertension(engine: SessionEngine) -> None:
-    found = _derived(engine, "noroloji", [], {"chronic_illness": "no"})
+    found = _derived(engine, "ortopedi", [], {"chronic_illness": "no"})
     assert found["diabetes"] == ("no", "chronic_illness") and found["hypertension"] == (
         "no",
         "chronic_illness",
     )
+    # Sim review r28 R1 (decision 117): noroloji's YELLOW ``y_neuro_red_diabetes_glucose`` reads ``diabetes``,
+    # so there it is asked; the blood pressure (no rule reads it) is still implied.
+    found = _derived(engine, "noroloji", [], {"chronic_illness": "no"})
+    assert "diabetes" not in found and found["hypertension"] == ("no", "chronic_illness")
 
 
 def test_f13_told_hypertension_fills_the_illness_list(engine: SessionEngine) -> None:
