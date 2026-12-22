@@ -1,6 +1,6 @@
 # Sign-off draft: the open sim findings (round 31)
 
-**Status: draft, not signed.** Nothing here is applied. Each item needs the clinical owner (clinician role).
+**Status: signed by the clinical owner (clinician role), 2026-12-22, owner decision 134, as revision 31**, all eleven items as recommended: M2 option (a), L1 option (b), R3.2 with the signed line.
 
 These are the findings still open in `docs/handoff/sim-review-r30.md` (c) that need signed patient words or a
 rule change. The code-only fixes of the same list (R7, N17, M5, M3) are in the release-gaps PR with their
