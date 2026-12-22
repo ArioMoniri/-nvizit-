@@ -5373,7 +5373,46 @@ def understand(
         item = plain
     got = _r23(item, text, _understand_whole(item, text, answered, lexicon))
     got = _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
-    return _r25(item, text, got, answered, lexicon)
+    return _r31(item, text, _r25(item, text, got, answered, lexicon))
+
+
+#: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to
+#: ``child_vaccines`` (options ``tam`` / ``eksik``). Folded words.
+_VACCINES_DONE = frozenset({"tam", "tamam", "tamamlandi", "eksiksiz", "yapildi", "oldu", "vuruldu"})
+_VACCINES_MISSING = frozenset({"eksik", "eksigi", "eksikleri", "yapilmadi", "olmadi", "vurulmadi", "kaldi"})
+_VACCINES_NOT = frozenset({"degil", "yok", "hayir", "bilmiyorum", "emin", "hatirlamiyorum"})
+#: Sim review r27 N17: "biraz halsiz ama oynuyor": a "but" and the child playing or about, said to the
+#: drowsy and floppy red flag: a "no" for the parent's check, never confident.
+_BUT = frozenset({"ama", "fakat", "ancak", "yine", "gene"})
+_CHILD_ACTIVE = re.compile(
+    r"^(?:oyn(?:uyor|uyo|ar|ayabiliyor)\w*|kos(?:uyor|uyo)\w*|aktif\w*|hareketli\w*|cevap\w*)$"
+)
+_DROWSY_STRONG = re.compile(r"^(?:uyan(?:mi|dir|amiyor)\w*|uyuyor\w*|uyuyo|baygin\w*|gevsek\w*|tepki\w*)$")
+
+
+def _r31(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """The round-31 rules over the reading ``got`` (``test_r31_reader``): R7 the vaccines said complete
+    or not, N17 a drowsy child said to be playing. Only an unread reply is read; always checked."""
+    if got.candidates or got.intent is not None or got.premise is not None or got.corrects_item is not None:
+        return got
+    words = [t for t in tokens(text) if t not in ("?", ".")]
+    if item.item_id == "child_vaccines":
+        missing = any(w in _VACCINES_MISSING for w in words)
+        done = any(w in _VACCINES_DONE for w in words)
+        if missing and not done:
+            return Understanding(candidates=(Understood("eksik", text.strip(), "needs_check"),))
+        if done and not missing and not any(w in _VACCINES_NOT for w in words):
+            return Understanding(candidates=(Understood("tam", text.strip(), "needs_check"),))
+        return got
+    if item.item_id == "child_lethargy" and got.abstain is None:
+        but = next((i for i, w in enumerate(words) if w in _BUT), None)
+        if (
+            but is not None
+            and any(_CHILD_ACTIVE.match(w) for w in words[but + 1 :])
+            and not any(_DROWSY_STRONG.match(w) or w == "cok" for w in words)
+        ):
+            return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    return got
 
 
 #: Pack revision 23 (sign-off items H1, H2, H4, H5, P1): the sibling and children counts.

@@ -185,7 +185,7 @@ export type ChatEvent =
    * signed line, or the pod's checked variation), never an answer, then the same question again.
    */
   /** `candidate` (sim review r25 D4): the answer said beside the side question, read back to confirm. */
-  | { type: "side"; q: Question; text: string; copy: Copy; candidate?: Candidate }
+  | { type: "side"; q: Question; text: string; copy: Copy; candidate?: Candidate; returns?: boolean }
   /** "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "Sizi tam anlayamadım"). */
   | { type: "restated"; q: Question; copy: Copy };
 
@@ -713,7 +713,9 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
         const s = say(st, { text: e.text, by: "vela" }, readBack(e.q, e.candidate, e.copy));
         return { ...s, waiting: false, held: null, ask: { kind: "choose", q: e.q, candidates: [e.candidate], check: true } };
       }
-      return sayThenAsk(st, e.q, [{ text: e.text, by: "vela" }, e.copy.t.dialogue.side_return]);
+      // Sim review r25 M3: the off-topic redirect already returns to the questions ("… sorularımıza
+      // dönelim"): no second "Şimdi sorumuza dönelim." after it (`returns: false`).
+      return sayThenAsk(st, e.q, e.returns === false ? [{ text: e.text, by: "vela" }] : [{ text: e.text, by: "vela" }, e.copy.t.dialogue.side_return]);
     }
     case "restated":
       return sayThenAsk(st, e.q, [e.copy.t.dialogue.restate_ack]);
