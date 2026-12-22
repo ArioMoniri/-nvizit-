@@ -1,13 +1,6 @@
 # Sign-off draft: examination form, round 31 (history fields, pain "Diğer", fall risk, follow-up answers)
 
-**Status: DRAFT, awaiting the owner's recorded signature (clinician role).** The owner approved the rule list in
-advance (owner decision 135); the signature is recorded by the owner's coordinator against this exact list, not
-here. The form-map changes are in the draft general map
-`content/forms-draft/muayene.yaml` (version `muayene-2`, `status: draft`). The booth keeps writing with the
-signed `content/forms/muayene.yaml` (`muayene-1`) until the owner signs; a draft map is never loaded
-(`FormMapRegistry.load` refuses it). Signing is one change: the draft moves to `content/forms/muayene.yaml`
-with `status: signed` and a new entry in `content/forms/README.md`. A test keeps the draft equal to
-`muayene-1` plus exactly the rules below (`packages/protocols/tests/test_form_map_r31.py`).
+**Status: signed by the clinical owner (clinician role), 2026-12-22, owner decision 140, as revision 32**: F1–F5 and P1–P3 as listed below. Paediatrics: no smoking, alcohol or fall-risk lines are added (the owner: sensitive topics are not asked of children); those fields stay empty for children.
 
 The pack changes of F1 and F3 (asking smoking, alcohol and fall risk of every adult, P1 to P3 below) use only
 signed items and signed wording, but they change the pack hashes, and a pack whose hash is not signed is
