@@ -220,6 +220,8 @@ export const ru: Dict = {
     label: "Крупный текст",
     smaller: "Мельче текст",
     group: "Размер текста",
+    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    both: { group: "Размер текста и картинок", smaller: "Уменьшить текст и картинки", larger: "Увеличить текст и картинки" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

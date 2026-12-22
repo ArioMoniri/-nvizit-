@@ -130,3 +130,74 @@ Post: 2x speed (1.5 s, 30 fps), cropped to the still's box, background shifted t
 3 frames eased into the still; join diff (mean abs, first and last frame vs the still) <= 2 % per clip, measured
 in clips/JOINS.tsv. WebM: VP9 with alpha (edges feathered into the well); MP4: H.264 opaque on the tile colour
 (Safari). 256 px.
+
+RB-69, 2026-12-22: the pictures of groups A, B and C (docs/review/icon-coverage-2026-12-22.md), owner approval of the
+same day. Same model, sheet and suffix (objects) or the figure suffix (mannequin, clay figure); families attach their
+first member as a second reference (the red clay pad a75d77b7, the mannequin 5f7f499a, the calendar 0dfcba0e, the
+skin swatch, the dial, the lamp, the monitor, the cup, the booklet). 66 renders (62 kept, retakes: pulse-heart for
+the first flat pad that read like the ripples, lamp-blink for a lamp as lit as the steady one, cal-year once, not kept)
+= 33 credits. Clips as above, except that the start and end frame is the still itself composited on #F2F1EE
+locally and uploaded (no opaque edit, an exact join).
+
+pulse-heart.webp         1d3e82e4-6daa-4379-83a6-e17dbc81a233  A small plump heart-shaped cushion of matte red clay with three soft pulse rings around it in the air, like a heartbeat throbbing
+pin-pad.webp             a75d77b7-a55a-44d1-9a5e-46faee04eb92  sample render, see icon-coverage-2026-12-22.md
+dart-pad.webp            904cd01e-c878-4409-bb39-6550c33b7b24  A small dart with a silver tip and white flights stuck deep and straight into a soft rounded pad of matte red clay (a stabbing pain)
+glass-shard.webp         7d376095-e98c-4439-812e-a8512b71a7f2  sample render, see icon-coverage-2026-12-22.md
+mallet-pad.webp          442877cd-c5ad-4057-a6c0-c26cf57f46e7  sample render, see icon-coverage-2026-12-22.md
+deep-pad.webp            a0432bb0-20c8-45da-997b-9299e3037f75  A soft rounded square pad of matte red clay with one deep round well pressed into its centre, a dull deep red glow at the bottom of the well (a deep pain)
+ripple-pad.webp          2d5744b4-dd85-48b8-b0ca-f6cea4bdc748  sample render, see icon-coverage-2026-12-22.md
+peach-bruise.webp        ff126f69-e4ca-45e9-9695-ded185724daf  A single ripe soft peach with one small soft darker bruise on its side (tenderness)
+balloon-tight.webp       8383b40a-f9c5-4af0-b212-98452cb4fc84  A round red balloon blown up very tight, its skin stretched and shiny, tied at the bottom, resting on the surface (fullness)
+tuning-fork.webp         3403f32e-de52-4639-93eb-a98dc805988f  A silver tuning fork standing on a soft rounded pad of matte red clay, faint soft vibration waves around its prongs (a nagging ache)
+ribbon.webp              8c7b4bdc-c3d3-4169-b625-025d6163ff83  A soft lavender awareness ribbon looped in a simple twist, standing on its two ends
+mannequin-cane.webp      6effed16-b936-48d8-a312-8498690b4b4c  sample render, see icon-coverage-2026-12-22.md
+mannequin-fallen.webp    8a5f7c25-f5d3-437b-a380-07635250f152  The same light wooden artist's posable mannequin as in the second reference image, sitting on the floor after a fall, legs out, one wooden hand on the floor behind it
+tingle-hand.webp         fe85d367-6947-4c6e-9fd1-cc0506024778  A single wooden hand of the artist's mannequin of the second reference image, fingers spread, with tiny soft glowing sparkle dots at the fingertips (tingling, pins and needles)
+spirit-level.webp        c7da5438-c974-4e95-8906-aef05135eaf1  A small wooden spirit level lying flat, its green bubble resting exactly in the centre of its window
+belly-glow.webp          67b8ec94-15c1-454e-9504-25e40a7a092f  The same clay older-adult figure as in the second reference image, standing, both hands on the lower belly, a soft red glow under the hands, eyes a little pained
+liner-drop.webp          e810fa12-8f3b-49d4-8ffd-b1b6a0f0668c  A folded white panty liner, clean, with one small clear drop of water resting on it
+back-scratcher.webp      a3f89c3f-526c-4049-9d39-bb5a4ee96b50  A light wooden back scratcher with a small curved hand-shaped tip, lying diagonally
+stairs-sofa.webp         fbd219c2-26d3-4c44-aecf-a41fa7d71872  A small set of light wooden stairs and a small soft grey sofa side by side, the same objects as in the second and third reference images, smaller
+heart-ecg.webp           81a8077f-b38a-4d19-a498-c135905d7eb1  The same red heart model as in the second reference image with a thin glowing zig-zag heartbeat line looping round it like a ring
+heart-pillow.webp        3ac4acee-d68d-453d-844a-729803a5f6ae  The same red heart model as in the second reference image resting tiredly on a small soft white pillow
+mannequin-arm.webp       86c1e287-0071-48b2-ad1e-bb9d5472d0ef  The same light wooden artist's posable mannequin as in the second reference image, standing, raising one arm up and out to the side
+mannequin-grip.webp      59df856f-ace9-401b-9413-513c6256975a  A wooden hand of the artist's mannequin of the second reference image gripping the handle of a plain white cup
+cal-today.webp           0dfcba0e-b806-49a6-98cd-cd5613fdc84d  sample render, see icon-coverage-2026-12-22.md
+cal-few-days.webp        fbfae591-52aa-42e1-9d7e-322af817983b  The same tear-off desk calendar as in the second reference image, with three blank cream pages fanned out a little, each with a small dot, no numbers
+cal-week.webp            9d1b0167-8b71-4f3f-8ab8-535f965ce38a  The same calendar style as in the second reference image, as a short horizontal strip of seven small blank cream day squares in a row on a stand, no numbers
+cal-two-weeks.webp       a2db4650-020c-4472-90a2-c47a5dc150f9  The same calendar style as in the second reference image, as two rows of seven small blank cream day squares stacked, no numbers
+cal-month.webp           06a9f0a3-475e-4ebb-8fec-cd06940ca608  The same calendar style as in the second reference image, a wall-style month page with a grid of small blank cream squares, a red binding on top, no numbers
+cal-year.webp            b633b4c5-0b8b-4591-9d63-9d29b4b38210  The same calendar style as in the second reference image, a thick block of many stacked month pages, a red binding on top, no numbers
+cal-one-dot.webp         ff51b5c6-9942-478d-bac6-0693c9c8bc73  The same calendar style as in the second reference image, a month grid of small blank cream squares with exactly one square marked by a small red dot, no numbers
+cal-month-few.webp       76af277a-4ff3-4f85-a38c-6db20489432b  The same calendar style as in the second reference image, a month grid of small blank cream squares with three squares marked by small red dots, far apart, no numbers
+cal-week-few.webp        44268f5e-e287-4763-a28d-7bfd0533ffbf  The same calendar style as in the second reference image, a short strip of seven small blank cream day squares with three of them marked by small red dots, no numbers
+cal-every-day.webp       404e686c-134f-4abb-97ed-83168f534671  The same calendar style as in the second reference image, a month grid of small blank cream squares with every square marked by a small red dot, no numbers
+cal-dots-even.webp       5719e41b-591b-4c41-ab7c-4b97ba69c831  The same calendar style as in the second reference image, a month grid of small blank cream squares with red dots in a neat regular pattern, one dot every week on the same weekday column, no numbers
+cal-dots-scattered.webp  b8496819-1db5-478b-9146-df9dd9678d13  The same calendar style as in the second reference image, a month grid of small blank cream squares with red dots scattered irregularly across it, no numbers
+mannequin-one-foot.webp  58fb8e5d-0c5a-4721-8091-43581e150c80  The same light wooden artist's posable mannequin as in the second reference image, standing on one leg, the other foot lifted off the floor, unable to put weight on it
+skin-cracked.webp        9c20ed0b-3fce-4852-9846-5387504a7666  A round soft clay swatch of light skin tone, like a small round tile, its surface dry with fine cracks
+skin-blister.webp        10787ae8-6784-4b60-b79e-7415795638c0  The same round soft clay swatch of light skin tone, with two small clear raised blisters on it
+skin-scaly.webp          e512fd3b-de60-4c9a-aa91-b49455671e28  The same round soft clay swatch of light skin tone, its surface covered with small pale flaky scales
+skin-red.webp            78da9022-7da3-448a-9d04-645561530883  The same round soft clay swatch of light skin tone, with a soft red patch in its middle
+skin-bump.webp           4d7e3080-232f-46ad-aac0-e83029095ca2  The same round soft clay swatch of light skin tone, with one raised smooth pink bump in its middle
+skin-spot.webp           05e93320-b8d4-41e5-b5b4-7e935d8eb00b  The same round soft clay swatch of light skin tone, with one flat light brown spot on it, perfectly flat
+skin-scab.webp           3a864e05-c937-453e-aa1e-8225f7a2a43b  The same round soft clay swatch of light skin tone, with one small dark reddish-brown scab in its middle
+bolt.webp                8942ffbf-2464-411c-8678-247094ea84f2  A plump stylised yellow lightning bolt (sudden, in seconds)
+stopwatch.webp           5f8bdd5d-b702-4b39-97ae-409f8e3c3f40  A round silver stopwatch with a blank white face and one red hand, no numbers
+hourglass.webp           316c0f7d-62a5-4368-9241-1195d9da7625  A wooden hourglass with pale sand running from the top into the bottom
+clock-ring.webp          d7b13528-93a8-470c-b4e3-0ed661177fd8  A round white wall clock with a blank face, no numbers, its rim glowing as one full continuous soft blue ring (always, it never stops)
+dial-low.webp            8af85d79-b388-49d7-b753-e644b4c5b09e  A round soft white gauge dial with a gentle green-to-red arc, its needle pointing low at the green end, no numbers
+dial-mid.webp            e552b5e1-ff29-4dc8-9dfa-723b638e477c  Exactly the same gauge dial as in the second reference image, the needle pointing straight up at the middle of the arc, no numbers
+dial-high.webp           7f294fd9-cda9-45f1-baf1-efd40d1b6da0  Exactly the same gauge dial as in the second reference image, the needle pointing far over at the red end of the arc, no numbers
+lamp-blink.webp          468874dd-fb61-4eda-951d-cc7ba9331bc7  A small round warm-white glowing bulb lamp on a soft base, shown half lit, with a soft fading glow, as if blinking on and off
+lamp-steady.webp         641230e9-71f1-42c9-a866-2181ac4cfb7b  Exactly the same small bulb lamp as in the second reference image, glowing fully and steadily bright
+ecg-even.webp            232e377a-51b9-4a2f-bf89-03e21a2b592f  A small soft white monitor screen on a stand showing a short glowing green heartbeat line with peaks evenly spaced, no numbers
+ecg-uneven.webp          eb6edf1f-3ddf-472f-91e1-e97ccd7aef85  Exactly the same small monitor as in the second reference image, the green heartbeat line with peaks unevenly spaced, some close, some far apart
+ecg-even-long.webp       06e14caf-b91e-4125-a9e7-cddc45522124  Exactly the same small monitor as in the second reference image, wider, its green heartbeat line filling the whole screen edge to edge with many evenly spaced peaks
+ecg-uneven-long.webp     a58ad0ad-0f52-403f-868e-19238dd60d1f  Exactly the same small monitor as in the second reference image, wider, its green heartbeat line filling the whole screen with many unevenly spaced peaks
+cup-clear.webp           4c945d47-308e-48cb-b4c3-94ba5189cc13  A small clear plastic specimen cup with a white screw lid, a little clear colourless liquid at the bottom
+cup-coloured.webp        836c0380-529d-4091-82c7-bef06c3c248c  Exactly the same specimen cup as in the second reference image, the little liquid at the bottom pale yellow-green, not gross
+caps-leaf.webp           bbe4083f-1500-4da5-bcfb-041363ec283f  The same capsules as in the second reference image, two of them lying beside a fresh bright green leaf standing up (getting better)
+caps-wilted.webp         536b9f57-fb65-4b1e-ab53-3fb9baa2eb0d  The same capsules as in the second reference image, two of them lying beside a wilted drooping brown-green leaf (not getting better)
+vax-card-full.webp       5d0fbf55-ee99-445a-8a3d-d687a20a6238  A small folded vaccination booklet open on a table, its page showing a grid of round blue stamp marks, every circle stamped, no text
+vax-card-gaps.webp       9008b7d3-aed4-495d-a9fd-ee349a754530  Exactly the same vaccination booklet as in the second reference image, some circles stamped blue and some circles left empty

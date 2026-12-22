@@ -172,6 +172,24 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     });
   });
 
+  it("RB-69: every tile question that showed a bead now has its pictures, in families, scoped to its question", () => {
+    // pain qualities on one red clay pad (beside the vise and the match), siblings told apart
+    const pain = ["zonklayici", "batici", "saplanici", "keskin", "kunt", "derin", "yayilan", "hassasiyet", "dolgunluk", "sizlayici", "sikistirici", "yanici"];
+    const pics = pain.map((c) => optionIcon(c, "pain_qualities"));
+    expect(pics.every(Boolean)).toBe(true);
+    expect(new Set(pics).size).toBe(pain.length);
+    // the same picture for the same meaning in another question; the codes stay item-scoped
+    expect(optionIcon("throbbing", "headache_features")).toBe(optionIcon("zonklayici", "pain_qualities"));
+    expect(optionIcon("stabbing", "cp_character")).toBe("dart-pad");
+    expect([optionIcon("surekli", "pain_frequency"), optionIcon("surekli", "ha_duration"), optionIcon("surekli")]).toEqual(["lamp-steady", "clock-ring", null]);
+    // times and counts on one calendar, body positions on the mannequin
+    expect(["gun", "hafta", "ay", "yil"].map((c) => optionIcon(c, "onset_unit"))).toEqual(["cal-today", "cal-week", "cal-month", "cal-year"]);
+    expect(["normal", "zor", "hic"].map((c) => optionIcon(c, "cannot_bear_weight"))).toEqual(["mannequin-stand", "mannequin-cane", "mannequin-one-foot"]);
+    // no picture where none is honest: body sites (the body map), blood groups, bleeding patterns, "other"
+    for (const [code, item] of [["karin", "pain_sites"], ["a_rh_pozitif", "blood_group"], ["arada", "gyn_bleeding_pattern"], ["diger", "pain_qualities"]] as const)
+      expect(optionIcon(code, item), code).toBeNull();
+  });
+
   describe("tap clips (iconClips.ts): image-to-video from each still, behind stage.icon_animations", () => {
     it("every picture the map names has its clip, bundled as alpha WebM and opaque MP4 (Safari), small", () => {
       for (const name of OPTION_ICON_FILES) {

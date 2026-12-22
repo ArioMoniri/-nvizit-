@@ -243,6 +243,8 @@ export const tr = {
     label: "Yazıyı büyüt",
     smaller: "Yazıyı küçült",
     group: "Yazı boyutu",
+    // İmzalı (sahip kararı 129): yazı ile resimleri birlikte büyüten denetim; döşeme düzeni bunu kullanana dek boşta.
+    both: { group: "Yazı ve resim boyutu", smaller: "Yazıları ve resimleri küçültün", larger: "Yazıları ve resimleri büyütün" },
   },
   // Konuşma hızı (RB-31): beş kademe, en yavaştan en hızlıya; ortadaki varsayılan (1,2x).
   speechRate: {
