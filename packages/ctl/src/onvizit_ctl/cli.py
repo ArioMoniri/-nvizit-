@@ -71,13 +71,16 @@ Exit codes: 0 fine, 1 a check failed, 2 a setting or the command line is wrong, 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import getpass
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -226,13 +229,43 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
         return 3
 
 
-def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
-    """Starts the supervisor in the background when none holds the run folder. For a machine without a
-    service manager: a container's start command, an ``@reboot`` crontab line or a login hook calls it,
-    as often as it likes; a second call while the stack runs changes nothing."""
-    if _run_by_systemd(cfg):
-        _say("systemd starts this pod (onvizit.target); nothing to do")
-        return 0
+#: The longest ``boot`` waits for the supervisor it started to claim the run folder.
+BOOT_WAIT_S = 120.0
+#: How often ``boot --foreground`` wakes up while it keeps the container alive.
+KEEP_POLL_S = 2.0
+
+
+def _reap_orphans() -> None:
+    with contextlib.suppress(ChildProcessError):
+        while os.waitpid(-1, os.WNOHANG)[0] > 0:
+            pass
+
+
+def _keep(cfg: Bootstrap) -> int:
+    """``boot --foreground`` after the boot: stay in the foreground (a container lives as long as its
+    entrypoint) until SIGTERM or SIGINT, the platform stopping the container; then stop the pod in order
+    and exit 0. ``onvizitctl stop`` for maintenance (a restore) stops the pod but not this, so the
+    container stays up; ``onvizitctl boot`` starts the pod again."""
+    stopping = threading.Event()
+
+    def stop(_signum: int, _frame: Any) -> None:
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    while not stopping.wait(KEEP_POLL_S):
+        _reap_orphans()  # as a container's PID 1, whatever exits under it is ours to collect
+    supervisor.request_stop(cfg.run_dir)
+    deadline = time.monotonic() + 120
+    while supervisor.supervisor_pid(cfg.run_dir) is not None and time.monotonic() < deadline:
+        time.sleep(0.5)
+    _say("stopped")
+    return 0
+
+
+def _start_supervisor(cfg: Bootstrap) -> int | None:
+    """The supervisor's pid: the running one, or one started now in the background; None when it did not
+    start. Under a lock, so two boots at once start one supervisor."""
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
     cfg.log_dir.mkdir(parents=True, exist_ok=True)
     lock_fd = os.open(cfg.run_dir / "boot.lock", os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
@@ -241,7 +274,7 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
         pid = supervisor.supervisor_pid(cfg.run_dir)
         if pid is not None:
             _say(f"already running (supervisor pid {pid})")
-            return 0
+            return pid
         out = os.open(
             cfg.log_dir / "supervisor.out", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_CLOEXEC, 0o600
         )
@@ -253,7 +286,8 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             )  # fmt: skip
         finally:
             os.close(out)
-        deadline = time.monotonic() + 20
+        # A busy machine may take a while to bring Python up: wait while the child still runs.
+        deadline = time.monotonic() + BOOT_WAIT_S
         while time.monotonic() < deadline:
             pid = supervisor.supervisor_pid(cfg.run_dir)
             if pid is not None or child.poll() is not None:
@@ -261,9 +295,25 @@ def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             time.sleep(0.2)
     if pid is None:
         _warn("the supervisor did not start; see var/log/supervisor.out")
-        return 1
+        return None
     _say(f"started (supervisor pid {pid}); `onvizitctl status` shows the processes")
-    return 0
+    return pid
+
+
+def cmd_boot(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Starts the supervisor in the background when none holds the run folder. For a machine without a
+    service manager: a container's start command, an ``@reboot`` crontab line or a login hook calls it,
+    as often as it likes; a second call while the stack runs changes nothing.
+
+    ``--foreground`` is for a container entrypoint (run as root through bin/onvizitctl): the same boot,
+    then it stays in the foreground until the container is stopped (:func:`_keep`); exit 1 at once when
+    the supervisor did not start, so the platform's restart policy tries again."""
+    if _run_by_systemd(cfg):
+        _say("systemd starts this pod (onvizit.target); nothing to do")
+        return 0
+    if _start_supervisor(cfg) is None:
+        return 1
+    return _keep(cfg) if getattr(args, "foreground", False) else 0
 
 
 def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -1011,7 +1061,12 @@ def build_parser() -> argparse.ArgumentParser:
     add("env", cmd_env, "print a process's environment, secrets hidden").add_argument("process")
     add("exec", cmd_exec, "become one process (for a service manager)").add_argument("process")
     add("run", cmd_run, "start every process and keep it running, in the foreground")
-    add("boot", cmd_boot, "start `run` in the background unless it is running (idempotent)")
+    p = add("boot", cmd_boot, "start `run` in the background unless it is running (idempotent)")
+    p.add_argument(
+        "--foreground",
+        action="store_true",
+        help="for a container entrypoint: boot, then stay in the foreground until SIGTERM (stops the pod)",
+    )
     add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
     add("stop", cmd_stop, "stop every process")
     add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")

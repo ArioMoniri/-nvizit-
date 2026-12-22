@@ -417,6 +417,25 @@ runs):
 That is the exact line the container platform should run at start. With another `--prefix`, it is
 `<prefix>/bin/onvizitctl boot`. As root it switches to the service account itself.
 
+**As the container's entrypoint (or a start command that must stay in the foreground).** A container lives
+as long as its first process, so the platform needs a command that does not return:
+
+```sh
+/opt/onvizit/bin/onvizitctl boot --foreground
+```
+
+It boots exactly as `boot` does (idempotent: it starts nothing if the pod already runs, for example after a
+login hook), then stays in the foreground. On SIGTERM or SIGINT (the platform stopping the container) it
+stops the pod in order and exits 0. It exits 1 at once when the supervisor does not start, so a restart
+policy `on-failure` (or `always`) tries again. As the container's PID 1 it collects any orphaned process.
+
+Use it with the platform's restart policy, for example `restart: unless-stopped` (compose),
+`--restart unless-stopped` (docker or podman run), or `restartPolicy: Always` (Kubernetes). Then a host
+reboot or a crash brings the pod back with nobody logging in. Maintenance still works: `onvizitctl stop`
+(for a restore) stops the pod but not the entrypoint, so the container stays up, and `onvizitctl boot`
+starts the pod again. When `sshd` must stay the first process, the platform's "start command" or
+`post-start` hook runs the plain `boot` instead.
+
 - **cron (optional; installed by default where `crontab` exists and a cron daemon runs).** The installer
   adds one line to the crontab of the account that ran it, once, prints it in its summary, and removes it
   on uninstall (`--boot-hook none` leaves it out):
