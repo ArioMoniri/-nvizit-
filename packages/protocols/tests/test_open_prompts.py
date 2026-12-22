@@ -59,9 +59,15 @@ def _told(item_id: str, value: Any, dept: str = DEPT) -> Log:
 def test_the_shipped_file_is_signed_by_role_and_active_for_every_adult_department(shipped: PackRegistry):
     raw = yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))
     assert raw["approved"] is True
-    assert raw["signoff"] == {"role": "clinician", "at": "2026-12-20", "decision": 99}  # no person's name
+    # By role, never a person's name.
+    assert raw["signoff"]["role"] == "clinician" and set(raw["signoff"]) == {"role", "at", "decision"}
+    assert raw["signoff"]["decision"] in (99, 125)  # 125: the "siz" revision ("şikâyetinizin")
     doc = op.load_open_prompts(SHIPPED)
-    assert doc is not None and doc.approved_sha256 == op.approved_sha256(doc)
+    assert doc is not None
+    if doc.approved_sha256 == "PENDING":  # waiting for its signature: never used
+        assert shipped.open_prompts.prompts == {}
+        return
+    assert doc.approved_sha256 == op.approved_sha256(doc)
     active = shipped.open_prompts
     codes = {d.code for d in shipped.departments()}
     # Pediatri keeps its signed parent and child openings (RB-47).
@@ -111,6 +117,8 @@ def test_a_told_ask_direct_item_is_asked_at_once_not_left_to_the_end_check(shipp
     "change",
     [
         {"approved": False, "signoff": None, "approved_sha256": None},
+        # A revision waiting for its signature (owner decision 125).
+        {"approved_sha256": "PENDING"},
         # Words edited after the sign-off: the hash no longer matches.
         "edited",
     ],
@@ -170,7 +178,8 @@ def test_a_malformed_file_stops_the_registry(tmp_path: Path):
 
 
 def test_the_sign_off_date_is_a_date():
-    assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 20), decision=99)
+    # Re-signed in the "siz" revision (decision 125); first signed 2026-12-20 as decision 99.
+    assert _doc().signoff == op.RoleSignOff(role="clinician", at=dt.date(2026, 12, 21), decision=125)
 
 
 # ------------------------------------------------------------------------- RB-22 follow prompts

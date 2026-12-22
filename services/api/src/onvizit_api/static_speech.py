@@ -21,6 +21,8 @@ from onvizit_api import languages
 
 logger = logging.getLogger("onvizit.api")
 
+_READBACK = "overlay:severity_readback."
+
 
 def norm(text: str) -> str:
     return " ".join(text.split())
@@ -116,10 +118,12 @@ def _overlay_texts(packs: Path, phrases_dir: Path) -> set[str]:
     from onvizit_protocols.overlay_texts import signed_overlay_texts
 
     try:
-        return {norm(t) for t in signed_overlay_texts(PackRegistry.load(packs), phrases_dir)}
+        texts = signed_overlay_texts(PackRegistry.load(packs), phrases_dir)
     except (OSError, ValueError):
         logger.warning("static_speech_overlays_unreadable")
         return set()
+    # The N12 read-back lines are static only while the API's own switch is on too (:func:`is_static`).
+    return {norm(t) for t, sources in texts.items() if not all(s.startswith(_READBACK) for s in sources)}
 
 
 def is_static(settings: Any, language: str, text: str) -> bool:

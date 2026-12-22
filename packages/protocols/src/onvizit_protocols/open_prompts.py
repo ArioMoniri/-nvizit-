@@ -165,7 +165,7 @@ class FollowPromptsFile(_Strict):
     follow: FollowSwitch = FollowSwitch()
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
     default: _Follows = ()
     departments: dict[Ident, _Follows] = Field(default_factory=dict)
 
@@ -193,17 +193,31 @@ class FollowPromptsFile(_Strict):
 REVIEW_PENDING = "ai_draft_native_review_pending"
 
 
+class PendingSignOff(_Strict):
+    """The sign-off a pending translation waits for: the role, and no decision or date until it is signed."""
+
+    role: Annotated[str, Field(min_length=1)]
+    at: dt.date | None = None
+    decision: Annotated[int, Field(ge=1)] | None = None
+
+
 class PromptTranslation(_Strict):
     """One department's prompt in another booth language. ``source_sha256``: the hash
     (:func:`~onvizit_protocols.overlay.text_sha256`) of that language's signed opening text it replaces."""
 
     source_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     prompt: Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    #: ``pending_owner``: re-drafted after the Turkish changed and not signed yet; never used and not part
+    #: of the signed hash, with ``signoff`` naming the role and no decision until the owner signs it.
+    status: Literal["pending_owner"] | None = None
+    signoff: PendingSignOff | None = None
 
     @model_validator(mode="after")
     def _well_formed(self) -> Self:
         if text_problem(self.prompt) is not None:
             raise ValueError(f"prompt: {text_problem(self.prompt)}")
+        if (self.status is None) != (self.signoff is None):
+            raise ValueError("a pending translation names its signoff role; a signed one has none of its own")
         return self
 
 
@@ -224,7 +238,7 @@ class OpenPromptsFile(_Strict):
     language: Literal["tr"]
     approved: bool
     signoff: RoleSignOff | None = None
-    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
     ask_direct: tuple[Ident, ...] = ()
     departments: dict[Ident, DepartmentPrompt] = Field(default_factory=dict)
     translations: PromptTranslations | None = None
@@ -257,7 +271,11 @@ def approved_sha256(doc: OpenPromptsFile) -> str:
 def translations_sha256(found: PromptTranslations) -> str:
     """Hash of the signed translated words: each department's prompt and the signed text it replaces."""
     words = {
-        code: {lang: {"prompt": t.prompt, "source_sha256": t.source_sha256} for lang, t in sorted(by.items())}
+        code: {
+            lang: {"prompt": t.prompt, "source_sha256": t.source_sha256}
+            for lang, t in sorted(by.items())
+            if t.status is None
+        }
         for code, by in sorted(found.departments.items())
     }
     canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
@@ -391,7 +409,12 @@ def active_open_prompts(
     translated: dict[str, Mapping[str, PromptTranslation]] = {}
     signed = found is not None and found.signoff is not None
     if found is not None and signed and found.approved_sha256 == translations_sha256(found):
-        translated = {code: dict(by) for code, by in found.departments.items() if code in prompts}
+        translated = {
+            code: {lang: t for lang, t in by.items() if t.status is None}
+            for code, by in found.departments.items()
+            if code in prompts
+        }
+        translated = {code: by for code, by in translated.items() if by}
         if translated:
             version = f"{version}+{found.approved_sha256}"
     return ActiveOpenPrompts(prompts, covers, direct, version, source, follows, translated)

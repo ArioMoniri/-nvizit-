@@ -221,3 +221,27 @@ def test_every_translation_is_signed_under_decision_144_and_marked_for_review() 
     for item_id, lang, t in found:
         assert t.signoff is not None and t.signoff.decision == 144, (item_id, lang)
         assert t.review == "ai_draft_native_review_pending" and t.approved_sha256 == translation_sha256(t)
+
+
+def test_a_translation_pending_the_owner_is_never_used() -> None:
+    from onvizit_protocols.open_prompts import load_open_prompts
+
+    doc = load_open_prompts(OVERLAYS / "open_prompts_tr.yaml")
+    assert doc is not None and doc.translations is not None
+    pending = {
+        code
+        for code, by in doc.translations.departments.items()
+        if all(t.status == "pending_owner" for t in by.values())
+    }
+    assert pending == {"dis_hekimligi", "genel_cerrahi", "plastik_cerrahi"}
+    for code in pending:
+        assert all(
+            t.signoff is not None and t.signoff.decision is None
+            for t in doc.translations.departments[code].values()
+        )
+        assert code not in packs().open_prompts.translated
+        for lang in ("en", "ar", "ru"):
+            assert (
+                packs().localized(code, lang).clips["item:chief_complaint:text"].text
+                == packs().signed_localized(code, lang).clips["item:chief_complaint:text"].text
+            )

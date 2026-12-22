@@ -544,6 +544,35 @@ export const SiteAsk = z.object({
 });
 export type SiteAsk = z.infer<typeof SiteAsk>;
 
+/**
+ * RB-58/59/60 (settings `localisation.*`, on; signed texts only, decision 123): the booth's place question. `kind`:
+ * `place` | `side` | `check` (a place the story told, preselected) | `question` (a yes/no question the place
+ * opened). `map`: offer the body map. Every word (question, region names, the map's labels in `ui`) is the
+ * server's, in the session's language. Absent on an older api and while switched off.
+ */
+export const LocaliseRegion = z.object({ code: z.string(), label: z.string(), view: z.string(), side: z.string(), zone: z.number().int().nullable().optional() });
+export type LocaliseRegion = z.infer<typeof LocaliseRegion>;
+export const Localise = z.object({
+  kind: z.enum(["place", "side", "check", "question", "kramer", "burns"]),
+  area: z.string().nullable().default(null),
+  question_id: z.string().nullable().default(null),
+  text: z.string(),
+  help: z.string().nullable().default(null),
+  regions: z.array(LocaliseRegion).default([]),
+  preset: z.array(z.string()).default([]),
+  view: z.string().default("front"),
+  side: z.string().nullable().default(null),
+  multiple: z.boolean().default(true),
+  map: z.boolean().default(false),
+  ui: z.record(z.string(), z.string()).default({}),
+  speaker: z.string().default("vela"),
+  /** Owner decision 103: Viva's rendered clip of `text` (null: Vela says it live); `help_*` the same for `help`. */
+  clip_url: z.string().nullable().default(null),
+  help_speaker: z.string().nullable().default(null),
+  help_clip_url: z.string().nullable().default(null),
+});
+export type Localise = z.infer<typeof Localise>;
+
 export const RedCore = z.object({
   started_at: z.string(),
   time_cap_s: z.number().nonnegative(),
@@ -705,6 +734,7 @@ export const SessionState = z.object({
   collected: Collected.nullable().optional().catch(null),
   red_core: RedCore.nullable().optional().catch(null),
   site_ask: SiteAsk.nullable().optional().catch(null),
+  localise: Localise.nullable().optional().catch(null),
   /** RB-47: who answers in a paediatric visit, child mode and the parent check; null or absent everywhere else. */
   answerer: AnswererState.nullable().optional().catch(null),
   presentation: ChildPresentation.nullable().optional().catch(null),
