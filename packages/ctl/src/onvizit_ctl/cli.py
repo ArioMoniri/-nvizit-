@@ -34,6 +34,8 @@
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
+    onvizitctl media apply-delta FILE|-  new clips added to the pack in use (onvizit-media-delta-*.tar;
+                                         hash-checked, all or nothing, the same delta again changes nothing)
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
@@ -451,14 +453,26 @@ def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
             _say(f"media: {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
         return 0
     if args.file is None:
-        _warn("media import needs FILE (or - for standard input)")
+        _warn(f"media {args.action} needs FILE (or - for standard input)")
         return 2
     try:
         handle = sys.stdin.buffer if str(args.file) == "-" else args.file.open("rb")
     except OSError as exc:
-        hint = "; use: onvizitctl media import - < FILE" if isinstance(exc, PermissionError) else ""
+        hint = f"; use: onvizitctl media {args.action} - < FILE" if isinstance(exc, PermissionError) else ""
         _warn(f"cannot read {args.file} ({type(exc).__name__}){hint}")
         return 1
+    if args.action == "apply-delta":
+        try:
+            with handle:
+                changed, now, added = media.apply_delta(cfg, handle)
+        except (OSError, media.MediaError) as exc:
+            _warn(f"media apply-delta refused: {exc}")
+            return 1
+        state = f"{added} clips added" if changed else "unchanged (already applied)"
+        _say(f"media: {state}; now {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+        if changed:
+            _say("media: restart to use it: onvizitctl restart")
+        return 0
     try:
         with handle:
             changed, now = media.import_pack(cfg, handle)
@@ -1035,8 +1049,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
-    p.add_argument("action", choices=["import", "status"])
-    p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")
+    p.add_argument("action", choices=["import", "apply-delta", "status"])
+    p.add_argument(
+        "file",
+        nargs="?",
+        type=Path,
+        help="import: the pack (onvizit-media-*.tar); apply-delta: onvizit-media-delta-*.tar; - for stdin",
+    )
     p = add("eval", cmd_eval, "a model lane's eval set against its thresholds: a pass/fail table")
     p.add_argument("--lane", choices=[*lane_eval.LANES, "all"], required=True)
     p.add_argument("--thresholds", type=Path, help="another thresholds file (default: the bundle's)")

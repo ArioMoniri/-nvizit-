@@ -209,12 +209,22 @@ adds them to an installed pod, without a reinstall:
 sh onvizit-<v>-linux-x86_64.run --media onvizit-media-<sha>.tar   # with the installed version's bundle
 onvizitctl media import - < onvizit-media-<sha>.tar && onvizitctl restart   # without it
 onvizitctl media status                                                  # what the booth uses
+onvizitctl media apply-delta onvizit-media-delta-<from>-<to>.tar && onvizitctl restart   # new clips only
 ```
 
 Every file is checked against the pack's `SHA256SUMS`, every clip against the signed clip manifest and every
 video against its index and the voice it was lip-synced to; the pack must be for the clip manifest the
 installed release was built from (`clip_manifest_sha256` in `BUNDLE.json`). It replaces `var/media` in one
 step; the same pack again changes nothing, and a refused pack leaves the media in place untouched.
+
+**A media delta** carries only the clips a newer clip manifest adds (`onvizit-media-delta-<from>-<to>.tar`,
+made with `scripts/bundle/media_delta.py --from OLD --to NEW --clips DIR`, published on `media/pack` next to the
+full pack). `media apply-delta` takes it only when the media in use has the clip manifest `<from>`, checks every
+hash, rebuilds the media folder beside `var/media` with the new clips and the manifest `<to>` (byte for byte),
+checks it whole and swaps it in one rename. A refused delta leaves the media untouched, and the same delta again
+changes nothing. The media stays the installed release's (`release_clip_manifest_sha256` in `MEDIA.json`), and
+a later release built with manifest `<to>` uses it as it is. The admin panel's "Ses/video eksik" banner reads the
+manifest in use and drops those lines; restart so the booth plays them.
 
 **Making the pack from the current cloud server** (once per clip manifest; `<pack>` names below are examples):
 
