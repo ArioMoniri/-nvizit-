@@ -3,7 +3,11 @@
  * `traceparent` (one trace id per visit, a new span id per call) and `tracestate` naming the booth screen
  * the call came from (`onvizit=s:booth.<screen>`). A visit ends with a fresh page (lib/reset.ts), so the
  * module's trace id is the visit's. Only ids and the screen's closed name are sent; nothing the patient said.
+ * Sent to the booth's own origin only: an API on another origin (a static build pointed elsewhere by
+ * `/runtime-config.json`) gets none, since custom headers would need a CORS preflight it may not answer, and a
+ * tracing header must never cost a request. The API then starts the trace itself.
  */
+import { credentialsMode } from "@onvizit/ui/runtime";
 
 function randomHex(bytes: number): string {
   const buf = new Uint8Array(bytes);
@@ -33,6 +37,7 @@ export function newVisitTrace(): void {
   screen = "start";
 }
 
-export function traceHeaders(): { traceparent: string; tracestate: string } {
+export function traceHeaders(): { traceparent?: string; tracestate?: string } {
+  if (credentialsMode() !== "same-origin") return {};
   return { traceparent: `00-${traceId}-${randomHex(8)}-01`, tracestate: `onvizit=s:booth.${screen}` };
 }

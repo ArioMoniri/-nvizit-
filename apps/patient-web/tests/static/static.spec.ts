@@ -46,7 +46,14 @@ test("loads its runtime config, then talks to its own origin", async ({ page }) 
 });
 
 test("the same files on another port follow the configured API port", async ({ page }) => {
+  // The step tracer's headers go to the booth's own origin only: on another port they would need a CORS
+  // preflight the API does not answer (docs/contracts/onprem-v1.md section 17).
+  const traced: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().startsWith(booth.origin) && (r.headers()["traceparent"] || r.headers()["tracestate"])) traced.push(r.url());
+  });
   await open(page, elsewhere.origin);
+  expect(traced).toEqual([]);
   expect(booth.calls).toEqual([{ method: "GET", path: "/bff/context", origin: elsewhere.origin }]);
   expect(elsewhere.calls).toEqual([]);
   await expect(page.getByRole("link", { name: "Görevli girişi" })).toHaveAttribute("href", `${booth.origin}/bff/auth/login`);

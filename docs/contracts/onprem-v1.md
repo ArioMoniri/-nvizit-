@@ -2902,8 +2902,9 @@ it showed in. On the pod and in the cloud alike; the table and the panel page ar
 `engine.story` -> `call.<endpoint>` -> `lane.<name>` (speech service) -> `adapter.model`, `adapter.stt`,
 `adapter.tts`, `adapter.appointments` -> `db.write`, `log.write`.
 
-**Wire.** The booth sends W3C `traceparent` on every API call (one trace id per visit, a new span id per call)
-and `tracestate: onvizit=s:booth.<screen>`; the api sends both to the speech service, naming its own step.
+**Wire.** The booth sends W3C `traceparent` on every API call to its own origin (one trace id per visit, a new span
+id per call) and `tracestate: onvizit=s:booth.<screen>`; to an API on another origin it sends neither (no CORS
+preflight to fail), and the api starts the trace; the api sends both to the speech service, naming its own step.
 Each response carries `traceresponse` (`00-<trace id>-<span id>-01`). The speech service hands the spans it
 recorded back in `onvizit-steps` (base64url JSON, at most 48 spans and 12 000 bytes). The gateway passes them
 through; a static page it does not have logs `step_check_failed step=gateway.static check=gateway.route_known
