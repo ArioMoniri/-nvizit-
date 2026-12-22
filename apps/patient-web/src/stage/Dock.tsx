@@ -262,6 +262,8 @@ export function TypeTray({
   lang,
   busy,
   focusKey,
+  sendLabel,
+  voiceLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -273,6 +275,9 @@ export function TypeTray({
   busy?: boolean;
   /** Bumped to put the caret in the field (the patient asked to type). */
   focusKey?: number;
+  /** The send and microphone keys' names when the field holds what was heard (RB-67). */
+  sendLabel?: string;
+  voiceLabel?: string;
 }) {
   const { t } = useI18n();
   const s = t.stage;
@@ -289,7 +294,7 @@ export function TypeTray({
     <>
       <div className="sg-row">
         {onVoice ? (
-          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={s.speakAnswer} onClick={onVoice}>
+          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
             <Ico name="mic" />
           </button>
         ) : null}
@@ -311,7 +316,7 @@ export function TypeTray({
             }
           }}
         />
-        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={s.send} disabled={busy || !value.trim()} onClick={onSend}>
+        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
           <Ico name="up" />
         </button>
       </div>

@@ -113,6 +113,136 @@ _TEMPLATE: dict[str, Any] = {
     "maxProperties": 16,
 }
 TEXT_MARK = "{text}"
+#: A model or format name sent to an endpoint as it is: one line, no spaces, no braces.
+_NAME = "^[^\\s{}<>]*$"
+_LANGUAGE = "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"
+_SPEED_MIN = 0.25
+
+# RB-67: the rest of each endpoint's request (model, language, speed, answer format, the model's key header)
+# and the booth's timers and switches that lived only in code or the environment. Blank defaults: nothing new
+# is sent and nothing on the booth changes until the administrator sets it.
+_RB67 = (
+    _spec(
+        "stt.model",
+        "string",
+        "≤ 128 chars, no spaces; sent as `model`; empty = not sent",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _NAME, "default": ""},
+    ),
+    _spec(
+        "stt.language",
+        "string",
+        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 12, "pattern": _LANGUAGE, "default": ""},
+    ),
+    _spec(
+        "stt.response_format",
+        "string",
+        "≤ 32 chars, no spaces; sent as `response_format`; empty = not sent",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 32, "pattern": _NAME, "default": ""},
+    ),
+    _spec(
+        "tts.model",
+        "string",
+        "≤ 128 chars, no spaces; sent as `model`; empty = not sent",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 128, "pattern": _NAME, "default": ""},
+    ),
+    _spec(
+        "tts.speed",
+        "number",
+        "0 = not sent, else 0.25–4.0; sent as `speed`",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 4, "default": 0},
+    ),
+    _spec(
+        "tts.language",
+        "string",
+        "language code (`tr`, `en-GB`); empty = the visit's language",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 12, "pattern": _LANGUAGE, "default": ""},
+    ),
+    _spec(
+        "model.auth_header",
+        "string",
+        "HTTP header name, 1–64 chars; carries `model.api_key`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
+    ),
+    # "What we heard": the stage shows the transcript for the patient to correct or send. Its words are
+    # signed and it is on at install (owner decision 127, docs/review/rb67-strings.md).
+    _spec(
+        "voice.confirm_heard",
+        "boolean",
+        "true or false",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "booth.idle_s",
+        "integer",
+        "30–1800, above `booth.idle_warn_s`",
+        "Settings › Limits",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 30, "maximum": 1800, "default": 120},
+    ),
+    _spec(
+        "booth.idle_warn_s",
+        "integer",
+        "10–120, below `booth.idle_s`",
+        "Settings › Limits",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 10, "maximum": 120, "default": 30},
+    ),
+    _spec(
+        "booth.done_reset_s",
+        "integer",
+        "10–600",
+        "Settings › Limits",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 10, "maximum": 600, "default": 45},
+    ),
+    # Fewer confirmation taps at the read-back (signed 2026-12-12); the pod has run without it so far.
+    _spec(
+        "readback.lean_confirm",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "options.icons",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
+)
 
 _SPECS = (
     _spec(
@@ -695,6 +825,18 @@ _SPECS = (
         API,
         {"type": ["integer", "null"], "minimum": 30, "maximum": 36500, "default": None},
     ),
+    # RB-63: a pre-visit stopped before its end (finish early, left, timed out) is written with what was
+    # gathered, and the doctor's card says "Tamamlanmadı".
+    # On at install (owner decision 126, 'Tamamlanmadı' signed).
+    _spec(
+        "previsit.save_incomplete",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
     _spec(
         "followup.enabled",
         "boolean",
@@ -867,6 +1009,35 @@ _SPECS = (
         "live",
         API,
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    # RB-50: anonymised conversation traces in the admin panel (pod only: the cloud has no runtime settings).
+    _spec(
+        "traces.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
+    _spec(
+        "traces.retention_days",
+        "integer",
+        "1–3650",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90},
+    ),
+    # RB-57: the booth's "report a problem" control; its texts are signed (owner decision 121), on by default.
+    _spec(
+        "reports.enabled",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "mascot.enabled",
@@ -1194,6 +1365,7 @@ _SPECS = (
         BOOTH,
         {"type": "boolean", "default": False},
     ),
+    *_RB67,
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -1329,6 +1501,10 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         broken.append("research.retention_days")
     if v["research.deid_mode"] != "off" and not v["research.deid_url"]:
         broken.append("research.deid_mode")
+    if v["booth.idle_warn_s"] >= v["booth.idle_s"]:
+        broken.append("booth.idle_warn_s")
+    if 0 < v["tts.speed"] < _SPEED_MIN:
+        broken.append("tts.speed")
     # A body template must say where the line goes; the second endpoint's may be empty (= the first's).
     for key in ("tts.body_template", "tts.secondary_body_template"):
         template = v[key]
@@ -1420,4 +1596,10 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "stage": group("stage"),
         # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
         "research": {"enabled": bool(values["research.enabled"])},
+        # RB-57: whether the stage view shows the "report a problem" control.
+        "reports": group("reports"),
+        # RB-67: the booth's timers, the read-back's fewer taps and the option tiles' icons.
+        "booth": group("booth"),
+        "readback": group("readback"),
+        "options": group("options"),
     }

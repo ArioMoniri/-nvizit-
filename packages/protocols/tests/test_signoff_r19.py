@@ -150,7 +150,9 @@ def _lines(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> list[str]:
 
 def test_signoff_records_revision_19_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24))  # 20-23: later lists
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24, 25, 28)
+    )  # 20-23: later lists
     row = next(line for line in text.splitlines() if line.startswith("| 19 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-18, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -197,8 +199,9 @@ def test_changed_packs_carry_their_revision_19_version(name: str, version: str) 
 def test_changed_decision_tables_are_signed_in_revision_19(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if data["signoff"]["revision"] == 22:  # signed again (test_signoff_r22)
-        assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
+    if data["signoff"]["revision"] in (22, 25):  # signed again (test_signoff_r22, test_signoff_r25)
+        at = {22: "2026-12-19", 25: "2026-12-21"}[data["signoff"]["revision"]]
+        assert data["signoff"]["at"] == at and data["version"] > version, name
         return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"]["revision"] == 19 and data["signoff"]["at"] == "2026-12-18"

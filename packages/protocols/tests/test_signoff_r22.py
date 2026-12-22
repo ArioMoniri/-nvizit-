@@ -152,7 +152,7 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (22, 23, 24))  # 23: the later list
+    assert any(f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28))  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -193,6 +193,9 @@ def test_records_say_staff_alert_only_for_the_cloud_flow() -> None:
 def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if name == "uroloji" and data["signoff"]["revision"] == 25:  # signed again (test_signoff_r25)
+        assert data["version"] > version and data["signoff"]["at"] == "2026-12-21", name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -208,7 +211,8 @@ def test_only_the_tables_of_the_approved_items_changed() -> None:
     for path in sorted(DECISION.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         if path.stem in TABLE_VERSIONS:
-            assert data["signoff"]["revision"] == 22, path.stem
+            # Pack revision 25 (decision 117) signed the uroloji table again (test_signoff_r25).
+            assert data["signoff"]["revision"] in ((22, 25) if path.stem == "uroloji" else (22,)), path.stem
         else:
             assert data["signoff"]["revision"] < 22, path.stem
 
@@ -218,8 +222,10 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     repo: PackRegistry, name: str, version: str
 ) -> None:
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23).
-    assert yaml.safe_load(raw)["version"] == ("0.1.13" if name == "common" else version)
+    # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), and pack revision 25
+    # uroloji (decision 117; test_signoff_r25).
+    later = {"common": "0.1.13", "uroloji": "0.1.11"}
+    assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 22" in raw
     section = _section()
     for lang in ("en", "ar", "ru"):

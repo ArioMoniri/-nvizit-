@@ -9,13 +9,15 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, U
 from onvizit_obs import SafeError
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research
+from onvizit_api import consent, languages, patient_records, research, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
+    COOKIE_NAME,
     booth_guard,
     clear_booth_cookie,
     destroy_cookies,
+    end_booth_cookie,
     issue_cookie,
     kiosk_id,
     services,
@@ -30,6 +32,7 @@ from onvizit_api.schemas import (
     AnswererAppointmentBody,
     AnswererBody,
     ApproveBody,
+    BoothReset,
     ClarifyBody,
     ClarifyStep,
     ConfirmationsBody,
@@ -44,6 +47,7 @@ from onvizit_api.schemas import (
     InterpretBody,
     InterpretResult,
     Language,
+    LineReportBody,
     LookupBody,
     LookupResponse,
     ModeBody,
@@ -67,6 +71,7 @@ from onvizit_api.schemas import (
     StaffSummary,
     StartSession,
     SummaryEditBody,
+    TimingsBody,
     WarmResult,
     WithdrawBody,
 )
@@ -180,6 +185,18 @@ async def skip_ai_wait(session_id: uuid.UUID, request: Request) -> dict[str, Any
     staff = await staff_principal(request, *STAFF_ROLES)
     async with tx(request) as db:
         return await booth(request).skip_ai_wait(db, session_id, staff.sub)
+
+
+@router.post("/booth/reset", response_model=BoothReset)
+async def reset_booth(request: Request, response: Response) -> dict[str, Any]:
+    """End of a patient's turn at the booth (done, idle, "not me", staff reset): the booth cookie sent, and
+    every other cookie of its session, stop working at once, so a replayed request gets 401. Answers 200
+    with or without a cookie; it never says whether one was live."""
+    async with tx(request) as db:
+        await end_booth_cookie(db, request.cookies.get(COOKIE_NAME), "reset")
+    clear_booth_cookie(response, services(request).settings.cookie_secure)
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True}
 
 
 @router.post("/booth/sessions", status_code=status.HTTP_201_CREATED, response_model=SessionCreated)
@@ -304,6 +321,28 @@ async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request)
             body.earlier_text,
             body.premise,
         )
+
+
+@router.post("/sessions/{session_id}/timings", status_code=status.HTTP_202_ACCEPTED)
+async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Request) -> dict[str, Any]:
+    """RB-57: latencies the booth measured for lines (time to first audio, a speech-to-text turn), kept in
+    the session's anonymised trace; nothing when there is none. Never changes the session."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        svc = booth(request)
+        loaded = await svc.load(db, session_id)
+        await traces.timings(svc, db, loaded, [x.model_dump() for x in body.samples])
+    return {"accepted": len(body.samples)}
+
+
+@router.post("/sessions/{session_id}/line-reports", status_code=status.HTTP_201_CREATED)
+async def post_line_report(session_id: uuid.UUID, body: LineReportBody, request: Request) -> dict[str, Any]:
+    """RB-57: a problem with the line just spoken (the line's ids, the trace id, a de-identified note)."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        svc = booth(request)
+        await traces.report(svc, db, await svc.load(db, session_id), body.model_dump())
+    return {"reported": True}
 
 
 @router.put("/sessions/{session_id}/answers/{item_id}", response_model=SessionState)

@@ -17,7 +17,7 @@ import re
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime
 from typing import Any
 
 from onvizit_protocols import form_map, previsit, previsit_html
@@ -29,9 +29,8 @@ from onvizit_api import previsit_store
 from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import canonical_json, sha256_hex
 
-__all__ = ["Output", "OutputRefused", "build", "header", "page_content_sha256", "write_output"]
+__all__ = ["Output", "OutputRefused", "build", "page_content_sha256", "write_output"]
 
-_SEX = {"F": "Kadın", "M": "Erkek"}
 _META = re.compile(rf'<meta name="{previsit_html.META_CONTENT}" content="([0-9a-f]{{64}})">')
 
 
@@ -52,28 +51,6 @@ class Output:
     red: bool
     #: (item, option code) pairs the map has no rule for: a gap of the map to report, never a guess.
     unmapped: tuple[tuple[str, str], ...]
-
-
-def header(
-    identifiers: Mapping[str, Any] | None,
-    *,
-    department: str | None,
-    doctor: str | None,
-    appointment_time: time | None,
-) -> dict[str, str]:
-    """The identity lines of the page from the row's own columns (contract section 4.1). Never the TC."""
-    patient = (identifiers or {}).get("patient")
-    patient = patient if isinstance(patient, Mapping) else {}
-    name = " ".join(str(patient[k]) for k in ("first_name", "last_name") if patient.get(k))
-    age = patient.get("age_years")
-    return {
-        "name": name,
-        "age": str(age) if isinstance(age, int) and not isinstance(age, bool) else "",
-        "sex": _SEX.get(str(patient.get("sex")), ""),
-        "department": department or "",
-        "doctor": doctor or "",
-        "appointment_time": appointment_time.strftime("%H:%M") if appointment_time is not None else "",
-    }
 
 
 def _for_record(inputs: previsit.Inputs, field_map: FieldMap, identifiers: Sequence[str]) -> previsit.Inputs:
@@ -102,7 +79,6 @@ def build(
     texts: Mapping[str, Mapping[str, Any]],
     visit_date: date,
     written_at: datetime,
-    page_header: Mapping[str, str],
     language: str = "tr",
     requested_department: str = "",
     red: Sequence[Mapping[str, Any]] | None = None,
@@ -116,6 +92,7 @@ def build(
     icd_version: str = "11",
     identifiers: Sequence[str] = (),
     selectors: Mapping[str, Any] | None = None,
+    completion: Mapping[str, Any] | None = None,
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -124,7 +101,8 @@ def build(
     left out, they are read from the signed RED rules on the confirmed answers. ``identifiers`` are the
     patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
     masked in the patient's own words before they fill a field. ``selectors`` is the filler's map of
-    the department's form (``forms_admin.FormChoice``). Raises
+    the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
+    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -173,12 +151,13 @@ def build(
         ],
         selectors=selectors,
         diagnosis=field_map.diagnosis,
+        completion=completion,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:
         raise OutputRefused(problems)
     digest = sha256_hex(canonical_json(content))
-    html = previsit_html.render(content, field_map, page_header, content_sha256=digest)
+    html = previsit_html.render(content, field_map, content_sha256=digest)
     return Output(content, html, str(story["text"]), digest, bool(sources), built.unmapped)
 
 
@@ -199,6 +178,8 @@ async def write_output(
     approved_at: datetime | None = None,
     change_kind: str | None = None,
     research_refs: dict[str, Any] | None = None,
+    completion: str = "complete",
+    stopped_at: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> previsit_store.WriteResult:
     """Write ``output`` as the row's next revision, in the caller's transaction.
@@ -227,5 +208,7 @@ async def write_output(
         red=red,
         change_kind=change_kind,
         research_refs=research_refs,
+        completion=completion,
+        stopped_at=stopped_at,
         now=now,
     )

@@ -69,6 +69,11 @@ class SttShape:
     auth_header: str = "Authorization"
     #: Dotted path of the transcript; empty: found among the common keys.
     text_path: str = ""
+    #: Sent as ``model`` / ``response_format`` when set (over a form field of the same name); empty: not sent.
+    model: str = ""
+    response_format: str = ""
+    #: Sent instead of the visit's language when set.
+    language: str = ""
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.audio_format not in AUDIO_FORMATS:
@@ -87,7 +92,19 @@ class SttShape:
             out["content_type"] = self.content_type or self.mime
         if self.form_fields:
             out["form_fields"] = sorted(self.form_fields)
+        for name in ("model", "response_format", "language"):
+            if getattr(self, name):
+                out[name] = getattr(self, name)
         return out
+
+    def fields(self) -> dict[str, str]:
+        """The extra fields of a request: ``form_fields``, then ``model`` and ``response_format`` when set."""
+        extra = dict(self.form_fields)
+        if self.model:
+            extra["model"] = self.model
+        if self.response_format:
+            extra["response_format"] = self.response_format
+        return extra
 
 
 #: Shapes the probe tries, in order, when the configured one is refused (``stt.wire`` / ``stt.file_field``).
@@ -227,7 +244,8 @@ class HttpStt:
         if not self._url:
             raise AdapterError("unreachable")
         audio = wav if shape.audio_format == "wav16k" else await convert(wav, shape.audio_format)
-        extra = dict(shape.form_fields)
+        language = shape.language or language
+        extra = shape.fields()
         if self.mode == "streaming":
             extra["stream"] = "true"
         headers = auth_headers(key_value(self._key), shape.auth_header)

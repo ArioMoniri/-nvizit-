@@ -52,7 +52,7 @@ session language never changes; triage runs on item ids and codes only and is id
 Identifiers are stored encrypted (column-level, key from OpenBao). Never logged.
 Sets `__Host-onvizit_booth` (Secure, HttpOnly, SameSite=Strict, Path=/). Every `/sessions/{id}/…` call below
 requires that cookie for that session; it is destroyed by `GET /done`, by withdrawing `health_data_processing`,
-or after 10 min without a request (`401 session_idle`).
+by `POST /booth/reset`, or after 10 min without a request (`401 session_idle`).
 
 On the pod (on-prem profile) the same path also takes a lookup ticket instead (`lookup_id`, `choice_id`,
 `confirmed`): the session of flow 2, bound to one pre-visit row, with no staff token. That body, its answer and the
@@ -62,6 +62,13 @@ story routes `GET /sessions/{id}/story` and `POST /sessions/{id}/story/decision`
 ### `POST /booth/sessions/{id}/resume`
 Staff (same auth as above) re-issues the booth cookie for an unsigned session within 7 days of its start
 (`410 resume_window_closed` otherwise). → `SessionState`
+
+### `POST /booth/reset` → `200 { "ok": true }`
+End of a patient's turn at the booth (RB-66: done, idle, "not me", staff reset, RED acknowledged). Every live
+booth cookie of the session the sent `__Host-onvizit_booth` belongs to is destroyed, so a replayed request with
+the old cookie or session id gets `401 booth_cookie_invalid`; the response clears the cookie and is `no-store`.
+No other credential: holding the cookie is the right to end it. Answers the same with no cookie or a dead one.
+The cloud BFF calls it from `POST /bff/reset`; the pod booth, which has no BFF, calls it directly.
 
 ### `POST /booth/warm` → `202 { "ai": AiStatus }`
 Staff (same auth as above), no body, no patient data. The booth calls it on app load and on the identity

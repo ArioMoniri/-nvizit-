@@ -24,6 +24,9 @@ const POST_PATHS = new Set([
   "red/acknowledge",
   "red/core/stop",
   "staff-call",
+  // RB-57: line timings and line reports (ids only; a note is de-identified by the api).
+  "timings",
+  "line-reports",
 ]);
 /** Free-text interpretation of one answer: `answers/{item_id}/interpret`. */
 const INTERPRET = /^answers\/[A-Za-z0-9_.-]+\/interpret$/;

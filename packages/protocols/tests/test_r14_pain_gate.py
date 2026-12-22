@@ -221,11 +221,16 @@ def test_m6_the_number_said_for_now_comes_first_and_the_night_is_the_peak() -> N
 
 
 def test_m11_vomiting_answered_once_is_the_other_modules_pending_fact() -> None:
-    pack = REG.pack("dahiliye")
-    state = _state(dept="dahiliye", answers={"dka_vomiting": "no"})
-    assert ("abd_vomiting", "no", "dka_vomiting") in told_derivations(pack, state)
-    state = _state(dept="dahiliye", answers={"abd_vomiting": "yes"})
-    assert ("dka_vomiting", "yes", "abd_vomiting") in told_derivations(pack, state)
+    """Sim review r28 R1 (decision 117): both vomiting items are read by a YELLOW rule in dahiliye and
+    endokrinoloji (``y_dka_vomiting``; ``y_abd_obstruction_pattern``, ``y_abd_rlq_pattern``), and their time
+    frames differ ("son bir iki günde" / "bu ağrı başladığından beri"): neither is filled from the other any
+    more, both are asked. ``SAME_ANSWER`` now applies only where neither item is a triage input."""
+    for dept in ("dahiliye", "endokrinoloji"):
+        pack = REG.pack(dept)
+        state = _state(dept=dept, answers={"dka_vomiting": "no"})
+        assert "abd_vomiting" not in {i for i, _, _ in told_derivations(pack, state)}
+        state = _state(dept=dept, answers={"abd_vomiting": "yes"})
+        assert "dka_vomiting" not in {i for i, _, _ in told_derivations(pack, state)}
 
 
 # --------------------------------------------------------------------------- m14

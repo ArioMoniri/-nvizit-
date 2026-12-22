@@ -7,6 +7,7 @@ Every identity is generated at run time. The tests compare codes, booleans, coun
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import re
@@ -23,7 +24,7 @@ from onvizit_protocols.icd_import import WHO_CITATION
 
 from onvizit_api import previsit_flow, previsit_output
 from onvizit_api.app import create_app
-from onvizit_api.canonical import canonical_json, sha256_hex
+from onvizit_api.canonical import canonical_json, sha256_hex, utcnow
 from onvizit_api.consent import HEALTH_DATA
 from tests import flows
 from tests.conftest import client_for, make_settings
@@ -283,6 +284,12 @@ async def test_red_latched_by_a_session_that_left_stays_on_the_row_the_next_sess
 ) -> None:
     one = case(gen(), "dahiliye", age=61, sex="M")
     pod = pod_factory(one)
+    # Partial saves off (they are on at install, decision 126): the session that left writes nothing.
+    await pod.execute(
+        "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+        " VALUES ('previsit.save_incomplete', 'false'::jsonb, 1, now(), 'test')",
+    )
+    pod.services.live._values = None
     sid, state = await pod.begin(one.person.tc)
     state = await pod.drive(sid, await pod.narrate(sid), until=RED_ITEM)
     await pod.answer(sid, RED_ITEM, "yes", 900)
@@ -297,6 +304,47 @@ async def test_red_latched_by_a_session_that_left_stays_on_the_row_the_next_sess
     assert (row["status"], row["red"], red["value"]) == ("filled", True, True)
     assert [s["rule_id"] for s in red["sources"]] == ["earlier_session"]
     assert 'data-red="true"' in row["html"]
+    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
+
+
+@pytest.mark.parametrize("ending", ["abandoned", "timeout"])
+async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_the_next_session(
+    pod_factory, ending: str
+) -> None:
+    """Partial saves on (the install default, decision 126): the session that left writes an incomplete
+    row that is red with the rule that fired, and the doctor's card shows it; the next session keeps it."""
+    one = case(gen(), "dahiliye", age=61, sex="M")
+    pod = pod_factory(one)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(sid, await pod.narrate(sid), until=RED_ITEM)
+    await pod.answer(sid, RED_ITEM, "yes", 900)
+    if ending == "abandoned":
+        assert (await pod.client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200  # the patient left
+    else:
+        later = utcnow() + dt.timedelta(minutes=pod.services.settings.idle_minutes + 1)
+        assert await pod.services.previsit.sweep_idle(now=later) == 1  # gone quiet
+    row = await pod.row(one.person.tc)
+    written = (row["status"], row["red"], row["revision"], row["completion"])
+    assert written == ("filled", True, 1, "incomplete")
+    stopped = row["stopped_at"]
+    assert (json.loads(stopped) if isinstance(stopped, str) else stopped)["reason"] == ending
+    red = content_of(row)["_onvizit"]["red"]
+    rules = [s["rule_id"] for s in red["sources"]]
+    assert red["value"] is True and rules and "earlier_session" not in rules
+    assert 'data-red="true"' in row["html"] and "Tamamlanmadı" in row["html"]
+    # The row is filled now, so a new session asks before it starts over (the booth's restart choice).
+    found = await pod.lookup(one.person.tc)
+    r = await pod.session(found["lookup_id"], "c1")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists", r.text
+    # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
+    sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+    assert state["screen"] == "story"
+    row = await pod.row(one.person.tc)
+    red = content_of(row)["_onvizit"]["red"]
+    assert (row["status"], row["red"], row["revision"], row["completion"]) == ("filled", True, 2, "complete")
+    assert red["value"] is True and [s["rule_id"] for s in red["sources"]] == rules
+    assert 'data-red="true"' in row["html"] and "Tamamlanmadı" not in row["html"]
+    assert [r["red"] for r in await pod.revisions(one.person.tc)] == [True, True]
     assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
 
 
@@ -387,7 +435,8 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         "story_sha256": story["story_sha256"],
     }
 
-    # ICD: both systems, from the synthetic tables, as suggestions, in the JSON and on the page.
+    # ICD: both systems, from the synthetic tables, as suggestions, in the JSON (the hover card leaves
+    # them there, owner decision 115).
     icd = extras["icd_suggestions"]
     assert (icd["status"], icd["kind"]) == ("ok", "suggestion")
     assert set(icd["tables"]) == {"icd10", "icd11"}
@@ -395,18 +444,18 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
     assert item["mapped"] is True and item["icd10"]["code"] == "R07.4"
     assert item["icd11"]["uri"].startswith("http://id.who.int/icd/") and item["icd11"]["title"]
     html = row["html"]
-    assert 'data-block="icd"' in html and "Öneri: hekim onayı gerekir" in html and WHO_CITATION in html
-    assert f'data-code="{item["icd10"]["code"]}"' in html and f'data-code="{item["icd11"]["code"]}"' in html
-    assert item["icd11"]["uri"] in html
+    assert 'data-block="icd"' not in html and "data-code" not in html and WHO_CITATION not in html
+    assert item["icd11"]["uri"] not in html and "://" not in html
     assert ('data-red="true"' in html) is red
-    # The page is of this content, shows who the patient is and never the TC.
+    # The page is of this content and never shows the TC, nor what the appointment service passes
+    # (name, age, sex, appointment time: in the EHR already, owner decision 118).
     assert previsit_output.page_content_sha256(html) == sha256_hex(canonical_json(content))
     assert (
-        one.person.last_name in html
+        one.person.last_name not in html
         and one.person.tc not in html
         and one.person.tc not in row["content_json"]
     )
-    assert f'<div data-header="age"><dt>Yaş</dt><dd>{age}</dd>' in html
+    assert "data-header" not in html and "<header" not in html and " yaş<" not in html
 
     # The history: every revision whole, the head equal to the last one.
     revisions = await pod.revisions(one.person.tc)
@@ -442,8 +491,7 @@ async def test_icd11_only_tables_give_icd11_entries_only(pod_factory) -> None:
     icd = content_of(row)["_onvizit"]["icd_suggestions"]
     assert set(icd["tables"]) == {"icd11"}
     assert [(i["icd10"], i["mapped"]) for i in icd["items"]] == [(None, False)]
-    assert 'data-system="icd11"' in row["html"] and 'data-system="icd10"' not in row["html"]
-    assert WHO_CITATION in row["html"]
+    assert "data-system" not in row["html"] and WHO_CITATION not in row["html"]  # JSON only (decision 115)
 
 
 @pytest.mark.parametrize("mode", ["switched_off", "off", "bad", "no_ai_consent"])
@@ -653,7 +701,8 @@ async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> Non
     assert row["patient_story_approved_at"] is not None
     approval = content_of(row)["_onvizit"]["approval"]
     assert approval["story_approved"] is True and approval["story_sha256"] == now["story_sha256"]
-    assert "Hasta kendi öyküsünü onayladı." in row["html"]
+    # The page is rendered again from the approved content (the approval itself stays in the JSON).
+    assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
     assert (await pod.story(sid)).json()["decision"] == "approved"
     # The decision event holds the hash and the decision, nothing of the text.
     decided = await pod.fetch(
@@ -675,7 +724,8 @@ async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> 
     assert row["status"] == "filled" and row["patient_story_approved_at"] is None
     assert row["patient_story"] == story["text"]
     assert content_of(row)["_onvizit"]["approval"]["story_approved"] is False
-    assert "Hasta kendi öyküsünü onaylamadı." in row["html"]
+    # The page is rendered again from the content of the decision (which stays in the JSON).
+    assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
 
 
 async def test_a_session_that_ends_before_its_questions_frees_the_row(pod_factory) -> None:

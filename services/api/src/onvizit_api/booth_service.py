@@ -86,6 +86,7 @@ from onvizit_protocols.narrative_fill import (
     cue_facts_for_table,
     exposure_facts_from_narrative,
     follow_answer_facts,
+    injury_verb_told,
     is_medicine_item,
     itch_only_story,
     medicine_facts_from_narrative,
@@ -132,6 +133,7 @@ from onvizit_protocols.told_derivations import (
     itch_covers,
     site_covers,
     told_derivations,
+    triage_inputs,
 )
 from onvizit_protocols.told_list_reply import told_list_restated
 from onvizit_protocols.triage import evaluate_predicate, matched_items
@@ -144,6 +146,7 @@ from onvizit_protocols.understand import (
     asks_now,
     bare_flank_said,
     bounded_number,
+    fall_only_denied,
     low_urine_named,
     low_urine_said,
     negated_symptom_said,
@@ -180,6 +183,7 @@ from onvizit_api import (
     site_localise,
     staff_view,
     static_speech,
+    traces,
     voice_identity,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
@@ -582,6 +586,7 @@ class BoothService:
     async def medlog_lane(
         self, db: AsyncSession, loaded: Loaded, res: LaneResult, valid: bool, output_ref: str | None
     ) -> None:
+        await traces.model_call(self, db, loaded, res, "valid" if valid else "invalid")
         if res.remote_run:
             return
         base = dict(
@@ -1179,10 +1184,13 @@ class BoothService:
                 await self.append(db, loaded, "item_covered", payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
+        # Sim review r28 R1: only a signed decision-table ``implies`` row may fill a triage input.
+        entry = self.s.decision.get(dept)
+        signed = frozenset((i.source, i.item) for i in entry[0].implies) if entry is not None else frozenset()
         for _ in range(4):  # a derived fact may open the next one (hypertension → illness → list)
             implied = [
                 d
-                for d in told_derivations(pack, loaded.state, classes, side)
+                for d in told_derivations(pack, loaded.state, classes, side, signed)
                 if not (d[0] in waived and d[0] in _R13_DERIVED)
             ]
             implied += [
@@ -1205,6 +1213,13 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _injury_verb_told(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Sim review r28 (N9 remainder): the story told an injury that is no fall (a W4 sprain or blow verb,
+        ``narrative_fill.injury_verb_told``); a parent's or relative's story reads the third person."""
+        story = await self.narrative_text(db, loaded)
+        pediatric = bool(_PEDIATRIC.search(fold(department_code(loaded.state) or ""))) or proxy_story(story)
+        return injury_verb_told(story, pediatric)
 
     async def _told_location_side(self, db: AsyncSession, loaded: Loaded) -> str | None:
         """Sim review r13 m4: the one side (``sag``/``sol``) the patient gave the told or answered
@@ -1270,6 +1285,7 @@ class BoothService:
         taken = set(answers) | set(told) | set(to_plain(get(state, "skipped")) or []) | asked
         taken |= set(to_plain(get(state, "waived")) or {})
         out: list[tuple[str, Any, str]] = []
+        triage = triage_inputs(pack)
 
         def imply(item_id: str, value: Any, source: str, opens: bool = False) -> None:
             item = pack.items.get(item_id)
@@ -1277,6 +1293,7 @@ class BoothService:
                 item is None
                 or item.red_flag
                 or item.derived_from is not None
+                or item_id in triage  # sim review r28 R1: a triage input is asked (decision 117)
                 or item.kind != "yes_no"
                 or (item_id not in active and not opens)
                 or item_id in taken
@@ -2108,6 +2125,8 @@ class BoothService:
         premise_check.offer(loaded, out)
         severity_readback.overlay(self, loaded, out)
         closing_question.overlay(self, loaded, out)
+        # RB-50: the anonymised conversation trace (pod only; never changes the state shown).
+        await traces.observe(self, db, loaded, out)
         return out
 
     async def render_collected(
@@ -5702,6 +5721,17 @@ class BoothService:
             told_declined, out = len(kept) != len(out), kept
             if told_declined and not out:
                 source = "rules"
+        if (
+            item_id == _INJURY_ITEM
+            and any(c.get("code") == "no" for c in out)
+            and fall_only_denied(item_id, text)
+            and await self._injury_verb_told(db, loaded)
+        ):
+            # Sim review r28 (N9 remainder): "düşmedim" denies the fall only; it never overturns the sprain
+            # or blow the story told ("dizim burkuldu"): no reading, the told "yes" stays and the question
+            # is asked again (a combined read-back line would need sign-off).
+            out = [c for c in out if c.get("code") != "no"]
+            source = "rules"
         if item_id == _SITE_ITEM and department_code(loaded.state) == _FLANK_DEPT and bare_flank_said(text):
             # Pack revision 22 (P6, option (i)): a bare "böğrüm" in urology is the flank, never the chest.
             out = [c for c in out if c.get("code") != _CHEST_CODE]
@@ -5728,7 +5758,7 @@ class BoothService:
             if topic is None
             else await side_replies.reply(self, db, loaded, item_id, spec, question, topic, text)
         )
-        return {
+        result = {
             "item_id": item_id,
             "language": language,
             "candidates": out,
@@ -5765,6 +5795,9 @@ class BoothService:
             # Yes plus the entries the reply named (``list_capture.list_reply``); None for any other reply.
             "list_reply": reply,
         }
+        # RB-50: the reply, de-identified, and how it was read (pod only; records nothing for the booth).
+        await traces.reading(self, db, loaded, item_id, text, result)
+        return result
 
     def site_shown(self, item_id: str, question: Mapping[str, Any], value: Any, text: str, shown: str) -> str:
         """Sim review r11b m1: "Yani: Diğer" means nothing to the patient. With ONVIZIT_SITE_ASK (the
@@ -7821,6 +7854,10 @@ _SHOWN_YES_NO = {
     "ar": {"yes": "نعم", "no": "لا", "unknown": "لا أعرف"},
     "ru": {"yes": "Да", "no": "Нет", "unknown": "Не знаю"},
 }
+
+
+#: Sim review r28 (N9 remainder): the recent-injury question, whose bare "düşmedim" denies a fall only.
+_INJURY_ITEM = "recent_injury"
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

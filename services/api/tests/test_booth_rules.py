@@ -493,3 +493,35 @@ async def test_state_reports_granted_consents(client, staff_headers):
     sid, _ = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, VOICE])
     state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
     assert state["consents"] == sorted([HEALTH_DATA, VOICE])
+
+
+async def test_reset_ends_the_session_and_a_replayed_cookie_is_refused(client, staff_headers):
+    """RB-66: the booth's end of turn (idle, "not me", staff reset) kills the cookie server side, so a
+    request replayed with the old cookie or session id shows nothing."""
+    sid = await start(client, staff_headers)
+    old = client.cookies.get(COOKIE_NAME)
+    cookie = {"Cookie": f"{COOKIE_NAME}={old}"}
+    async with client_for(client._transport.app) as before:
+        assert (await before.get(f"/api/v1/sessions/{sid}/state", headers=cookie)).status_code == 200
+    r = await client.post("/api/v1/booth/reset")
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.headers["cache-control"] == "no-store" and "max-age=0" in r.headers["set-cookie"].lower()
+    async with client_for(client._transport.app) as replay:
+        r = await replay.get(f"/api/v1/sessions/{sid}/state", headers=cookie)
+        assert r.status_code == 401 and r.json()["error"]["code"] == "booth_cookie_invalid"
+        body = {"text": "x", "source": "typed"}
+        r = await replay.post(f"/api/v1/sessions/{sid}/narrative", json=body, headers=cookie)
+        assert r.status_code == 401
+        # With a dead cookie (or none) the reset answers the same: it never says which.
+        assert (await replay.post("/api/v1/booth/reset", headers=cookie)).json() == {"ok": True}
+    async with client_for(client._transport.app) as bare:
+        assert (await bare.post("/api/v1/booth/reset")).status_code == 200
+
+
+async def test_done_cookie_replayed_is_refused(client, staff_headers):
+    sid, _ = await to_signed(client, staff_headers)
+    old = client.cookies.get(COOKIE_NAME)
+    assert (await client.get(f"/api/v1/sessions/{sid}/done")).status_code == 200
+    async with client_for(client._transport.app) as replay:
+        r = await replay.get(f"/api/v1/sessions/{sid}/state", headers={"Cookie": f"{COOKIE_NAME}={old}"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "booth_cookie_invalid"
