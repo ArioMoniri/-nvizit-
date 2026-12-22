@@ -113,12 +113,15 @@ test("stage happy path: intro, department, story, check, yes/no, a number, optio
   await expectTargets(page);
   await expectNoAxeViolations(page, "stage options");
 
-  // The summary sheet: told, missing, and the way to correct.
+  // The summary: told, missing, and the way to correct. With her on the stage it is on her notepad (RB-62).
   await page.getByRole("button", { name: /Görüşme özetini aç/ }).click();
-  await expect(page.getByRole("heading", { name: "Görüşme özeti" })).toBeVisible();
-  await expect(page.locator(".sg-sheet")).toContainText("Sırada:");
-  await expectNoAxeViolations(page, "stage summary sheet");
-  await page.getByRole("button", { name: "Kapat" }).click();
+  const pad = page.locator(".sg-note");
+  await expect(pad).toHaveAttribute("data-arrived", "", { timeout: 8000 });
+  await expect(pad.getByRole("heading", { name: "Görüşme özeti" })).toBeVisible();
+  await expect(pad).toContainText("Sırada:");
+  await expectNoAxeViolations(page, "stage summary notepad");
+  await pad.locator(".sg-x").click();
+  await expect(pad).toHaveCount(0, { timeout: 6000 });
 
   await page.getByRole("button", { name: "Devam" }).click();
   await expect.poll(() => api.posts("/answers")[2]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat"] });

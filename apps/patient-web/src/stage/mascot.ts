@@ -33,11 +33,39 @@ export interface ClipInfo {
   tier?: "child";
   /** Plays at the speaking rate (speech and head turns); loops of waiting and writing keep natural speed. */
   paced: boolean;
+  /** A scene clip played faster than it was rendered, to fit its phase (RB-61: the walk to the printer). */
+  rate?: number;
   /** The pen: the stretches (seconds) in which the hand writes. The sound exists only there. */
   sound?: { kind: "pen"; writing: [number, number][] };
   /** Where the notepad is in the frame (x, y as fractions): the note card lands there on its way. */
   notepad?: [number, number];
+  /** RB-62, the notepad clip only: where its page is, so the summary can be laid onto it (stage/notepad.ts). */
+  page?: PageTrack;
 }
+
+/**
+ * The page of her notepad in the RB-62 clip, as fractions of the square frame. She lifts the notepad and
+ * turns it to the screen; from `shown` the page faces the screen and `track` follows it (seconds, then
+ * x, y, width, height), from `flat` it holds still at `rect`. `back` is the stretch at the end of the file
+ * that plays the lift backwards (she lowers it again when the summary closes). `inset`: the share of the
+ * page width her fingers cover at the left and right edges (nothing is written there). `still`: the same
+ * pose as an image (reduced motion, clips off, the clip broken). `detail`: a sharper picture of the held
+ * pose around the page (twice the clip's resolution, `box` its place in the frame), laid over her figure
+ * while she holds it still, so the close-up on a large screen is not a blurred enlargement of the video.
+ */
+export interface PageTrack {
+  shown: number;
+  flat: number;
+  rect: [number, number, number, number];
+  track: [number, number, number, number, number][];
+  back: [number, number];
+  inset: [number, number];
+  still: string;
+  detail?: { src: string; box: [number, number, number, number] };
+}
+
+/** The scene clips the manifest may list (stage/scene.ts). */
+export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show";
 
 export interface Manifest {
   version: number;
@@ -45,6 +73,12 @@ export interface Manifest {
   /** Each character's own proportions inside its square frame; placement is computed from these. */
   characters: { host: Anchors; colleague: Anchors };
   clips: Record<ClipKey, ClipInfo> & Partial<Record<OptionalClip, ClipInfo>>;
+  /**
+   * RB-61/62 scene clips (Viva walking to the printer, Viva at the printer while it prints, the printer
+   * itself, Viva turning her notepad to the screen): optional; absent, the scenes run on CSS/SVG motion
+   * (stage/scene.ts).
+   */
+  scenes?: Partial<Record<SceneClipKey, ClipInfo>>;
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;
@@ -194,6 +228,8 @@ export interface Frame {
   /** 0..1 at the loudest; the view multiplies by `penGate` as the clip plays. Speech clips are silent. */
   volume: number;
   still: string;
+  /** RB-62: a sharper picture of part of the frame, laid over her figure while the view asks for it. */
+  detail?: { src: string; box: [number, number, number, number] };
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
@@ -224,7 +260,11 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
 }
 
 /** The host's own clips, to load ahead of their first use. */
-export const HOST_CLIPS: readonly string[] = (["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file);
+export const HOST_CLIPS: readonly string[] = [
+  ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
+  // RB-62: her notepad, shown on the first tap without waiting for the file.
+  ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
+];
 
 /** The clip she closes the visit with: closing her notepad when that clip is bundled, else her idle loop. */
 export function finishFrame(settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {

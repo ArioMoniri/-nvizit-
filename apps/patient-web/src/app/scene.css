@@ -1,0 +1,790 @@
+/*
+ * The booth's last scenes (RB-61, RB-62; stage/scene.ts holds the timelines). The stage root carries the
+ * phase in `data-scene`; the durations come in as `--sc-<phase>`. Only transforms and opacity move (60 fps
+ * on the kiosk), every scene ends in the resting layout, and a tap ends it at once. Reduced motion or a
+ * weak device: a short fade only (`data-scene="fade"`).
+ */
+.stg {
+  --pan: 62vw;
+  --ease-cam: cubic-bezier(0.55, 0, 0.25, 1);
+  --ease-feed: linear(0, 0.16 16%, 0.19 23%, 0.41 39%, 0.44 46%, 0.66 62%, 0.69 69%, 0.92 85%, 1);
+}
+@media (max-aspect-ratio: 1/1) {
+  .stg {
+    --pan: 110vw;
+  }
+}
+
+/* ───────── the printed sheet ───────── */
+/* the sheet keeps its whole outline in the words' region: it scrolls inside itself, never cut by the keys */
+.stg[data-m="story"] .sg-say__turn {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.stg[data-m="story"] .sg-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-press,
+.sg-desk,
+.sg-paperwrap {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-paper {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+/* the slot: while it prints, the sheet is cut at the printer's top edge only (its shadow stays whole) */
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap {
+  clip-path: inset(-3rem -3rem 0 -3rem);
+}
+.sg-paper {
+  position: relative;
+  background: #fff;
+  border-radius: 0.9rem;
+  padding: 0.85rem 1.25rem 1.1rem;
+  box-shadow:
+    0 0 0 0.5px rgba(29, 29, 31, 0.08),
+    0 1px 2px rgba(29, 29, 31, 0.06),
+    0 0.9rem 2.2rem -0.9rem rgba(29, 29, 31, 0.26);
+  transform-origin: 50% 50%;
+}
+/* a printed sheet's perforated top edge */
+.sg-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0.45rem 1.25rem auto;
+  height: 2px;
+  background: radial-gradient(circle, rgba(29, 29, 31, 0.13) 0.9px, transparent 1.1px) 0 0 / 0.6rem 2px repeat-x;
+}
+.sg-paper__head {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.35rem 0 0.5rem;
+}
+.sg-paper .sg-story {
+  max-height: none;
+  overflow: visible;
+}
+.sg-paper .sg-storyfix {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+/* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
+/* it stands under the sheet's slot edge, over where the keys will be (they come in once it has gone) */
+.sg-printer {
+  position: absolute;
+  top: 100%;
+  inset-inline: -1.5rem;
+  margin-top: calc(-5.3% - 0.16rem);
+  pointer-events: none;
+  z-index: 1;
+}
+.sg-printer svg,
+.sg-printer video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sg-printer.is-clip video {
+  mix-blend-mode: multiply;
+}
+.sg-printer__led {
+  fill: #c9c5bd;
+}
+.stg[data-scene="print"] .sg-printer__led {
+  fill: var(--sg-accent);
+}
+.stg[data-scene="print"][data-hold] .sg-printer__led {
+  animation: sg-led 900ms ease-in-out infinite alternate;
+}
+@keyframes sg-led {
+  to {
+    fill: #9db8ee;
+  }
+}
+
+/* with her clips she turns to the printer on her left (the screen's right) in every language, so the
+   printer and the room come in from that side in Arabic too (the clip is never mirrored: her hair would
+   change sides when the idle loop takes over) */
+.stg[data-walkclip] :is(.sg-printer, .sg-room) {
+  --dir: 1;
+}
+/* gather: she looks down at her notes; the printer waits off the frame, on the inline end */
+.stg[data-scene="gather"] .sg-printer {
+  transform: translateX(calc(var(--pan) * var(--dir, 1)));
+}
+.stg[data-scene="gather"]:not([data-walkclip]) .sg-viva {
+  animation: sg-gather var(--sc-gather) ease-in-out both;
+}
+@keyframes sg-gather {
+  50% {
+    transform: translateY(0.6%) rotate(calc(-1.2deg * var(--dir, 1)));
+  }
+}
+/* walk: she steps toward it, the camera following (the printer and the room slide in) */
+.stg[data-scene="walk"] .sg-printer {
+  animation: sg-pan-in var(--sc-walk) var(--ease-cam) both;
+}
+@keyframes sg-pan-in {
+  from {
+    transform: translateX(calc(var(--pan) * var(--dir, 1)));
+  }
+  to {
+    transform: none;
+  }
+}
+.stg[data-scene="walk"]:not([data-walkclip]) .sg-viva {
+  animation: sg-walk var(--sc-walk) linear both;
+}
+@keyframes sg-walk {
+  12% {
+    transform: translate(calc(1vw * var(--dir, 1)), -1.3%) rotate(calc(0.7deg * var(--dir, 1)));
+  }
+  25% {
+    transform: translate(calc(2.2vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  37% {
+    transform: translate(calc(3.2vw * var(--dir, 1)), -1.3%) rotate(calc(-0.7deg * var(--dir, 1)));
+  }
+  50% {
+    transform: translate(calc(3.8vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  62% {
+    transform: translate(calc(3.4vw * var(--dir, 1)), -1.1%) rotate(calc(0.5deg * var(--dir, 1)));
+  }
+  75% {
+    transform: translate(calc(2.2vw * var(--dir, 1)), 0) rotate(0deg);
+  }
+  87% {
+    transform: translate(calc(0.9vw * var(--dir, 1)), -0.6%) rotate(0deg);
+  }
+}
+/* the room the camera moves through: faint wall panels, seen only while it moves */
+.sg-room {
+  position: absolute;
+  inset: 0 -40vw;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(transparent 78%, rgba(120, 96, 70, 0.06) 78.2%, transparent 92%),
+    repeating-linear-gradient(90deg, transparent 0 13vw, rgba(29, 29, 31, 0.028) 13vw 13.25vw, transparent 13.25vw 26vw);
+}
+.stg[data-scene="walk"] .sg-room {
+  animation: sg-room var(--sc-walk) var(--ease-cam) both;
+}
+@keyframes sg-room {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(-0.5 * var(--pan) * var(--dir, 1)));
+  }
+}
+/* print: the sheet feeds out of the slot in steps, the printer hums */
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"][data-hold]) .sg-paper {
+  transform: translateY(102%);
+}
+.stg[data-scene="print"]:not([data-hold]) .sg-paper {
+  animation: sg-feed var(--sc-print) var(--ease-feed) both;
+}
+@keyframes sg-feed {
+  from {
+    transform: translateY(102%);
+  }
+  to {
+    transform: none;
+  }
+}
+.stg[data-scene="print"]:not([data-hold]) .sg-printer svg {
+  animation: sg-hum 70ms linear infinite alternate;
+}
+@keyframes sg-hum {
+  to {
+    transform: translateY(0.12rem);
+  }
+}
+/* settle: the printer steps out of the frame, the sheet stays in the column, the keys come in */
+.stg[data-scene="settle"] .sg-printer {
+  animation: sg-printer-out var(--sc-settle) var(--e-in) both;
+}
+@keyframes sg-printer-out {
+  to {
+    opacity: 0;
+    transform: translateY(35%) scale(0.96);
+  }
+}
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) :is(.sg-dock, .sg-alt) {
+  opacity: 0;
+  visibility: hidden;
+}
+.stg[data-scene="settle"] :is(.sg-dock, .sg-alt) {
+  animation: sg-keys-in var(--sc-settle) var(--e-emph) both;
+}
+@keyframes sg-keys-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+
+/* ───────── the paper plane (approved, no research) ───────── */
+.stg[data-scene="plane"] .sg-paper {
+  opacity: 0;
+}
+.stg[data-scene="plane"] :is(.sg-dock, .sg-alt) {
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+.sg-plane {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.sg-plane__trail {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.sg-plane__trail path {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.sg-plane__sheet {
+  position: absolute;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0.5rem 0.9rem rgba(29, 29, 31, 0.22));
+  will-change: transform;
+}
+.sg-plane__sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-plane__shape {
+  fill: #fff;
+  stroke: rgba(29, 29, 31, 0.1);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sg-plane__wing {
+  fill: #e4e7ef;
+  opacity: 0;
+}
+.sg-plane__lines rect {
+  fill: rgba(29, 29, 31, 0.12);
+}
+
+/* ───────── the table and the read-aloud (approved, with research) ───────── */
+.sg-desk {
+  position: relative;
+  padding: 1rem;
+  transform-origin: 50% 35%;
+}
+/* the table top: a warm clay slab with a front edge */
+.sg-desk::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1.75rem;
+  background: linear-gradient(180deg, #f3ebdf, #e7dac7);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -1px 0 rgba(120, 96, 70, 0.12),
+    0 0.55rem 0 #d9c8b0,
+    0 1.6rem 2.6rem -0.8rem rgba(29, 29, 31, 0.3);
+}
+.stg[data-table] .sg-story {
+  gap: 0.75rem;
+}
+.stg[data-table] .sg-story li {
+  font-size: 1.35rem;
+  line-height: 1.45;
+  padding-inline-start: 0.85rem;
+  border-inline-start: 0.25rem solid transparent;
+  transition:
+    color 200ms linear,
+    border-color 200ms linear;
+}
+.stg[data-table] .sg-story li[data-on] {
+  border-inline-start-color: var(--sg-accent);
+}
+.stg[data-table] .sg-story li[data-read] {
+  color: var(--ink-2);
+  border-inline-start-color: rgba(11, 122, 92, 0.45);
+}
+/* RB-64 word timings: the words read so far in ink, the one being said softly lit */
+.sg-rw {
+  color: var(--ink-3);
+  border-radius: 0.3rem;
+  transition:
+    color 120ms linear,
+    background-color 160ms linear;
+}
+.sg-rw.is-read {
+  color: var(--ink);
+}
+.sg-rw.is-now {
+  color: var(--ink);
+  background: rgba(26, 102, 224, 0.14);
+  box-shadow: 0 0 0 0.12rem rgba(26, 102, 224, 0.14);
+}
+.sg-readhint {
+  margin-top: 0.6rem;
+}
+.sg-readaloud__status {
+  min-height: 1.4em;
+  margin-top: 0.6rem;
+  color: var(--ink-2);
+}
+/* the drift: the table comes up into the frame, the camera holds, then zooms in on the sheet */
+.stg:is([data-scene="drift"], [data-scene="land"], [data-scene="zoom"]) .sg-desk {
+  animation: sg-desk-cam calc(var(--sc-drift) + var(--sc-land) + var(--sc-zoom)) var(--e-emph) both;
+}
+@keyframes sg-desk-cam {
+  0%,
+  72% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+.stg:is([data-scene="drift"], [data-scene="land"], [data-scene="zoom"]) .sg-desk::before {
+  animation: sg-slab-in calc(var(--sc-drift) + var(--sc-land) + var(--sc-zoom)) var(--e-emph) both;
+}
+@keyframes sg-slab-in {
+  0% {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+  40%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.stg:is([data-scene="drift"], [data-scene="land"]) :is(.sg-dock, .sg-alt, .sg-readhint, .sg-line) {
+  opacity: 0;
+  visibility: hidden;
+}
+.stg[data-scene="zoom"] :is(.sg-dock, .sg-alt, .sg-readhint, .sg-line) {
+  animation: sg-keys-in var(--sc-zoom) var(--e-emph) both;
+}
+
+/* ───────── skipping, and the plain fallback ───────── */
+.sg-skip {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.stg[data-scene="fade"] :is(.sg-say, .sg-dock, .sg-alt) {
+  animation: sg-scene-fade 240ms linear both;
+}
+@keyframes sg-scene-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-scene="fade"] :is(.sg-say, .sg-dock, .sg-alt) {
+    animation-duration: 240ms !important;
+  }
+}
+
+/* ───────── RB-62: she shows her notepad; the summary is written on its page ─────────
+   Her figure and the page are moved by the view (stage/Notepad.tsx) from her clip's own clock; here: what
+   steps back while the notepad is up, the writing on the page, and the plain fade without motion. */
+.stg[data-notepad] :is(.sg-say, .sg-top, .sg-heard, .sg-dock, .sg-alt, .sg-foot, .sg-col, .sg-light, .sg-won, .sg-chip) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 220ms linear,
+    visibility 0s linear 220ms;
+}
+.stg[data-notepad] .sg-viva {
+  transition: opacity var(--d-move) linear;
+}
+.stg[data-notepad="still"] .sg-viva,
+.sg-note[data-mode="still"] {
+  animation: sg-scene-fade 240ms linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-notepad="still"] .sg-viva,
+  .sg-note[data-mode="still"] {
+    animation-duration: 240ms !important;
+  }
+}
+.sg-note-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sg-note-dlg {
+  display: contents;
+}
+/* the page: it multiplies into her clip, so the paper's shading and her fingers stay as they are. Round 3:
+   the page is as large as her framing allows (her eyes in the picture, the clip never past 1.35 times its
+   own resolution), so the type follows the page's width: 14px on a phone, about 18px on a tablet or a
+   portrait kiosk; what does not fit scrolls. */
+.sg-note {
+  position: absolute;
+  z-index: 7;
+  transform-origin: 0 0;
+  mix-blend-mode: multiply;
+  container-type: inline-size;
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+}
+.sg-note[data-arrived] {
+  pointer-events: auto;
+}
+/* written inside the page's margins; nothing where her fingers hold it (measured on her held pose: the left
+   fingers reach 6% into the page, the right ones 9%; physical sides, the same in Arabic). The head and how
+   far the visit is stay in place, the middle scrolls, a row under it moves on. */
+.sg-note__page {
+  position: absolute;
+  top: calc(var(--th, 0px) * 0.04);
+  bottom: calc(var(--th, 0px) * 0.05);
+  left: calc(var(--tw, 0px) * 0.075);
+  right: calc(var(--tw, 0px) * 0.105);
+  display: flex;
+  flex-direction: column;
+  padding: 0.3em 0 0;
+  /* the page's own width (the .sg-note container), not the screen's; round 4: never under 16px (the
+     68-year-old on a phone), up to 28px on the portrait kiosk */
+  font-size: clamp(16px, 6cqi, 28px);
+  line-height: 1.24;
+}
+/* round 4: the paper is lit as her figure is (warm key light from the upper left, a soft falloff to the
+   foot) and darkens a little where her fingers press on it; it multiplies, like the writing */
+.sg-note::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(14% 22% at 2% 54%, rgba(96, 62, 40, 0.1), transparent 70%),
+    radial-gradient(16% 22% at 98% 54%, rgba(96, 62, 40, 0.1), transparent 70%),
+    linear-gradient(160deg, rgba(255, 246, 232, 0) 30%, rgba(150, 120, 96, 0.09));
+}
+.sg-note .sg-scroll {
+  --ft: 0px;
+  --fb: 0px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* fades at the edges that have more beyond them, so nothing is cut mid-line without a cue */
+  -webkit-mask: linear-gradient(transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+  mask: linear-gradient(transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+}
+.sg-note .sg-scroll[data-top] {
+  --ft: 0.3em;
+}
+.sg-note .sg-scroll[data-more] {
+  --fb: 1.2em;
+}
+.sg-note .sg-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* Round 5: the earlier summary sheet's design on the page (owner: "similar to the one available before"),
+   in the page's own type size: the title, the time left and the close button; the journey, a line per
+   section with the station's mark; under each section reached the notes she took (label small, the
+   patient's words large); what comes next small and grey. */
+.sg-note header {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+  margin-bottom: 0.55em;
+}
+.sg-note header div {
+  flex: 1;
+  min-width: 0;
+}
+.sg-note h2 {
+  font: 700 1.22em/1.15 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.022em;
+}
+.sg-note header p {
+  color: var(--ink-2);
+  font-size: max(14px, 0.82em);
+  line-height: 1.25;
+  margin-top: 0.2em;
+}
+/* the close button sits inside the page, whole (never cut by what scrolls): the sheet's grey disc */
+.sg-note .sg-x {
+  flex: none;
+  width: max(44px, 2.1em);
+  height: max(44px, 2.1em);
+  margin: -0.2em -0.25em 0 0;
+}
+.stg[dir="rtl"] .sg-note .sg-x {
+  margin: -0.2em 0 0 -0.25em;
+}
+.sg-note .sg-x svg {
+  width: 48%;
+  height: 48%;
+}
+.sg-note .sg-st {
+  min-height: max(44px, 2.3em);
+  gap: 0.65em;
+  font-size: 1em;
+  line-height: 1.2;
+  text-align: start;
+}
+.sg-note .sg-st .g {
+  width: 1.3em;
+  height: 1.3em;
+  box-shadow: inset 0 0 0 max(1.5px, 0.1em) rgba(29, 29, 31, 0.45);
+}
+.sg-note .is-done > .sg-st .g {
+  box-shadow: none;
+}
+.sg-note .is-cur > .sg-st .g {
+  box-shadow: inset 0 0 0 0.13em var(--sg-accent);
+}
+.sg-note .is-cur > .sg-st .g::after {
+  width: 0.48em;
+  height: 0.48em;
+}
+.sg-note .is-gap > .sg-st .g {
+  box-shadow: inset 0 0 0 0.12em #b77400;
+}
+.sg-note .sg-items {
+  padding: 0 0 0.55em;
+  padding-inline-start: 1.95em;
+}
+.sg-note .sg-it {
+  min-height: 0;
+  padding: 0.28em 0;
+  gap: 0.5em;
+}
+.sg-note .sg-it small,
+.sg-note .sg-it em,
+.sg-note .sg-miss,
+.sg-note .sg-gone-row {
+  font-size: max(14px, 0.8em);
+}
+.sg-note .sg-it .v {
+  font-size: 1em;
+  line-height: 1.25;
+}
+.sg-note .sg-it .pn {
+  width: 0.95em;
+  height: 0.95em;
+}
+.sg-note .sg-miss {
+  padding-top: 0.2em;
+  line-height: 1.3;
+}
+/* the row under what scrolls: on, while there is more below (its own row: it never covers a line) */
+.sg-onward {
+  display: none;
+}
+.sg-note .sg-onward {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.2em;
+}
+.sg-note .sg-more {
+  display: grid;
+  place-items: center;
+  width: max(44px, 2.1em);
+  height: max(44px, 2.1em);
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.07);
+  color: var(--ink);
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 160ms linear,
+    visibility 0s linear 160ms;
+}
+.sg-note .sg-more[data-on] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 160ms linear;
+  cursor: pointer;
+}
+.sg-note .sg-more svg {
+  width: 48%;
+  height: 48%;
+  transform: rotate(180deg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* the tools stand under her notepad, on the stage: solid, never seen through, in reach */
+.sg-note-tools {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 16px), 46rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 30px;
+  background: #fff;
+  font-size: 17px;
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.08),
+    0 8px 28px rgba(29, 29, 31, 0.14);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms linear,
+    visibility 0s linear 200ms;
+}
+.sg-note-tools[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms linear;
+}
+.sg-note-tools .sg-row {
+  flex: 1 1 15rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+.sg-note-tools .sg-live {
+  min-height: 0;
+  padding: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sg-note-tools > .sg-key {
+  flex: 1 1 15rem;
+  min-height: 48px;
+  white-space: normal;
+  line-height: 1.15;
+}
+.sg-note-tools .sg-key--sq {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+}
+@media (max-width: 599px) {
+  .sg-note-tools {
+    gap: 6px;
+    padding: 6px;
+    font-size: 13px;
+  }
+  .sg-note-tools .sg-row,
+  .sg-note-tools > .sg-key {
+    flex: 1 1 10rem;
+    gap: 4px;
+  }
+  .sg-note-tools .sg-live {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .sg-note-tools > .sg-key {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 1000px) and (orientation: portrait) {
+  .sg-note-tools {
+    padding: 10px;
+    gap: 10px;
+    font-size: 24px;
+  }
+  .sg-note-tools > .sg-key,
+  .sg-note-tools .sg-key--sq {
+    min-height: 60px;
+    height: 60px;
+  }
+  .sg-note-tools .sg-key--sq {
+    width: 60px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-note-tools {
+    transition: none;
+  }
+}
+
+/* the summary's parts, on the notepad and on the plain sheet alike (stage.css holds the sheet's journey) */
+.sg-items ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+/* the station's marks: one passed over with something missing, an amber ring filled as far as it was answered */
+.is-gap > .sg-st {
+  color: var(--ink);
+}
+.is-gap > .sg-st .g {
+  box-shadow: inset 0 0 0 0.13em #b77400;
+  background: conic-gradient(rgba(183, 116, 0, 0.55) calc(var(--f, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 35%);
+  mask: radial-gradient(circle, transparent 0 34%, #000 35%);
+}
+/* a note's state in the signed status word, one colour each: asked now blue, to check amber, skipped grey */
+.sg-it em.sg-mark {
+  font-weight: 600;
+}
+.sg-mark.is-asking {
+  color: var(--sg-accent);
+}
+.sg-mark.is-check {
+  color: #8a5a00;
+}
+.sg-mark.is-skipped {
+  color: var(--ink-2);
+}
+.sg-it.is-asking small,
+.sg-it.is-skipped small {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* the patient's words keep their own direction; in Arabic they still line up with the page's right edge */
+.stg[dir="rtl"] .sg-it .v[dir="auto"] {
+  text-align: right;
+}
+.sg-it .sg-then {
+  font-weight: 500;
+}
+/* the scroller is the offset parent of what it holds (stage/Panels.tsx measures by layout offsets) */
+.sg-scroll {
+  position: relative;
+}
+.sg-proxy {
+  font-weight: 600;
+}
