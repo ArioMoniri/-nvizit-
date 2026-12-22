@@ -132,8 +132,10 @@ describe("the stage, wired to the same session", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
-    expect(sweat.querySelector("svg.sg-gl")).not.toBeNull();
-    expect(sweat.querySelector('[data-mark="onvizit"]')).not.toBeNull();
+    // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
+    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
+    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
     await userEvent.click(sweat);
     expect(sweat).toHaveAttribute("aria-pressed", "true");
@@ -405,10 +407,15 @@ describe("Evet / Hayır and option tiles", () => {
         <Options label="Alerji" picked={["food"]} options={[{ code: "food", label: "Yiyecek" }, { code: "zz", label: "Başka bir şey" }]} exclusive={[{ code: "unknown", label: "Bilmiyorum" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "food");
-    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
+    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
+    // a card of a picture set with no picture and no category: the name's first letter on the neutral disc
+    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toHaveAttribute("data-glyph", "letter");
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Bilmiyorum" })).toHaveClass("sg-opt--none");
+    // "I do not know" is a card of the same grid, with a neutral mark
+    const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
+    expect(unknown).toHaveClass("sg-opt", "sg-opt--quiet");
+    expect(unknown.closest(".sg-grid")).toBe(screen.getByRole("button", { name: "Yiyecek" }).closest(".sg-grid"));
+    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
   });
 });
 

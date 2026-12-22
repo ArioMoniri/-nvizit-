@@ -1270,6 +1270,9 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
+| `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
+| `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
 | `stt.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1319,10 +1322,20 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations, text_size_default, icon_size_default}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
 done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
+opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
+makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
+`stage.text_size_default` and `stage.icon_size_default` (default `normal`) are the sizes the stage starts with
+until the patient changes the text size herself ("Yazı boyutu" −/+ in the summary sheet, RB-68; her pick lasts
+her session only and is wiped at reset): `large` and `larger` are one and two stops up. The answer pictures
+follow the text size, never below their own default: the one control moves both. Every answer card of a
+question has the same size and shape (picture above, name below, inside the card); a larger stop gives
+taller cards, and fewer per row on a landscape screen, never one per row on a portrait one.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
 light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
@@ -1513,6 +1526,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
+  "stage.icon_animations": false,
+  "stage.text_size_default": "normal",
+  "stage.icon_size_default": "normal",
   "stt.model": "",
   "stt.language": "",
   "stt.response_format": "",

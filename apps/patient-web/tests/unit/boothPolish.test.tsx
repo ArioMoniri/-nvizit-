@@ -12,31 +12,67 @@ const app = resolve(__dirname, "../../src/app");
 const pub = resolve(__dirname, "../../public");
 const css = (f: string) => readFileSync(resolve(app, f), "utf8");
 
-describe("RB-51 claymorphic answer options", () => {
-  const clay = css("clay.css");
+describe("option cards: one shape for every answer, picture and name inside (RB-68 round 11)", () => {
+  const tiles = css("tiles.css");
+  const stage = css("stage.css");
 
-  it("changes only the look: no size, grid or placement rule, so targets keep their ≥ 48 px", () => {
-    for (const rule of ["min-height", "grid-template", "grid-column", "font-size"]) expect(clay).not.toContain(rule);
-    // The only spacing rule gives the grid room for the shadows inside and takes it back outside.
-    expect(clay).toContain("padding: 0.35rem 0.4rem 0.75rem;\n  margin: -0.35rem -0.4rem -0.75rem;");
-    expect(clay.match(/\b(padding|margin)\s*:/g)).toHaveLength(2);
-    // An icon-less tile shows a small accent bead, never the fallback as a solid black disc.
-    expect(clay).toMatch(/\.sg-gl\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*margin-block: 0\.4rem;\s*color: #c3d6f6;/);
+  it("one predictable grid: equal columns and rows, a scrolling box around it with a labelled bar for more", () => {
+    expect(stage).toMatch(/\.sg-grid \{[^}]*--cols: 2;[^}]*grid-template-columns: repeat\(var\(--cols\), minmax\(0, 1fr\)\);[^}]*grid-auto-rows: 1fr;/);
+    expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--cols, 2\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
+    // the box around the grid scrolls; the grid itself has no height limit, which would squeeze its equal rows
+    expect(tiles).toMatch(/\.stg \.sg-optwrap > \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.55rem;\s*margin: -0\.55rem -0\.55rem 0;/);
+    expect(stage + tiles).not.toMatch(/\.sg-grid(\[[^\]]*\])* \{[^}]*max-height/);
+    // columns are the layout's (Dock.tsx, optionFit.ts), never a stylesheet guess per screen
+    expect(tiles).not.toMatch(/--cols: [0-9]/);
+    // more below: a labelled bar of its own; no card is faded
+    expect(tiles).not.toMatch(/mask-image/);
+    expect(tiles).toMatch(/\.stg \.sg-optwrap > \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-key\);[^}]*background: var\(--card\);/);
+    // no orphan is centred or stretched over a row, no card lies on its side, none goes one per row
+    for (const css of [stage, tiles]) {
+      expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1/);
+      expect(css).not.toMatch(/grid-template-columns: 1fr;/);
+    }
+    expect(tiles).not.toMatch(/\.sg-opt[^{]*\{[^}]*flex-direction: row/);
   });
 
-  it("has pressed, chosen, focus, reduced-motion, contrast and right-to-left states", () => {
-    expect(clay).toContain(".sg-opt:active");
-    expect(clay).toContain('.sg-opt[aria-pressed="true"]');
-    expect(clay).toContain(".sg-opt--none[aria-pressed=\"true\"]::before");
-    expect(clay).toContain(":focus-visible");
-    expect(clay).toContain("prefers-reduced-motion: reduce");
-    expect(clay).toContain("prefers-contrast: more");
-    expect(clay).toContain('[dir="rtl"]');
+  it("the card is the button on the page: one radius, padding and picture height; the name below, never cut or grey", () => {
+    expect(tiles).toMatch(/\.stg \.sg-opt \{[^}]*flex-direction: column;[^}]*padding: 0\.6rem 0\.6rem 0\.8rem;[^}]*border-radius: var\(--r-tile\);[^}]*background: var\(--card\);/);
+    // two layers, not three: no tray behind the cards
+    expect(tiles).toMatch(/\.stg \.sg-dock\[data-d="opts"\] \{\s*background: none;\s*box-shadow: none;/);
+    // the picture area: one height per screen times the size step, which grows with the text
+    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*height: calc\(var\(--pic\) \* var\(--pf, 1\)\);/);
+    expect(tiles).toMatch(/--pic: calc\(var\(--pic0\) \* var\(--pz\)\);/);
+    expect(tiles).toMatch(/\.stg\[data-iz="1"\] \{\s*--pz: 1\.15;/);
+    expect(tiles).toMatch(/\.stg\[data-iz="2"\] \{\s*--pz: 1\.3;/);
+    // the pictures at one optical size and centre; the neutral marks as pebbles at the same size, in ink
+    expect(tiles).toMatch(/\.stg \.sg-pic \{[^}]*transform: scale\(var\(--ps, 1\)\) translate\(var\(--pdx, 0%\), var\(--pdy, 0%\)\);/);
+    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 72%;[^}]*border-radius: 50%;[^}]*box-shadow: none;[^}]*color: var\(--ink\);/);
+    expect(tiles).not.toMatch(/data-glyph="dot"/);
+    expect(tiles).not.toMatch(/line-clamp|text-overflow/);
+    // every name in full ink: no grey "quiet" or keyboard names
+    expect(tiles).not.toMatch(/sg-opt--quiet \.sg-lb|sg-opt--kb/);
+    expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*color: var\(--ink\);[^}]*overflow-wrap: normal;[^}]*text-wrap: balance;/);
+    expect(tiles).toMatch(/\.stg \.sg-grid\[data-break\]:not\(\[data-fit\]\) \.sg-lb \{\s*overflow-wrap: anywhere;/);
+    // the keys below and the bar share one radius and the surface; a key's name never wraps (the keys stack)
+    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{[^}]*border-radius: var\(--r-key\);[^}]*white-space: nowrap;/);
+    expect(tiles).toMatch(/\.sg-optfoot \{\s*flex-wrap: wrap;/);
+  });
+
+  it("chosen, pressed, focus, reduced-motion, contrast and forced-colour states on the whole card", () => {
+    // ONE border inside the edge, no outer halo: the chosen card keeps its size
+    expect(tiles).toMatch(/\.stg \.sg-opt\[aria-pressed="true"\] \{[^}]*background: var\(--card-on\);[^}]*inset 0 0 0 0\.172rem var\(--sg-accent\),\s*0 10px/);
+    expect(tiles).not.toMatch(/0 0 0 0\.25rem rgba\(26, 102, 224/);
+    expect(tiles).toContain(".stg .sg-opt:active:not(:disabled) {");
+    expect(tiles).toContain(":focus-visible");
+    expect(tiles).toContain("prefers-reduced-motion: reduce");
+    expect(tiles).toContain("prefers-contrast: more");
+    expect(tiles).toContain("forced-colors: active");
   });
 
   it("is loaded after the stage it refines", () => {
     const layout = readFileSync(resolve(app, "layout.tsx"), "utf8");
-    expect(layout.indexOf('"./clay.css"')).toBeGreaterThan(layout.indexOf('"./stage.css"'));
+    expect(layout.indexOf('"./tiles.css"')).toBeGreaterThan(layout.indexOf('"./stage.css"'));
+    expect(existsSync(resolve(app, "clay.css"))).toBe(false);
   });
 });
 

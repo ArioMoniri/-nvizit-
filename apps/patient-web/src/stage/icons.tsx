@@ -33,6 +33,9 @@ const LINE = {
   history: <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 7.5V12l3 2" />,
   minus: <path d="M6 12h12" />,
   plus: <path d="M12 6v12M6 12h12" />,
+  down: <path d="M6 9.5l6 6 6-6" />,
+  // the patient's size (RB-68 round 10): a small and a large letter form, drawn as lines (no font, no text)
+  size: <path d="M2.5 19l3.6-9 3.6 9M3.8 16h4.6M11.5 19 16 6.5 20.5 19M13.2 15h5.6" />,
 } as const;
 
 export type LineIcon = keyof typeof LINE;
@@ -107,6 +110,14 @@ const GLYPH: Record<string, ReactNode> = {
       <path className="w" style={{ stroke: "currentColor", strokeWidth: 2.2 }} d="m7.6 16.4 8.800-8.800" />
     </>
   ),
+  // "I do not know": a quiet question mark in the same ring as "none"
+  unknown: (
+    <>
+      <circle className="l" cx="12" cy="12" r="9.5" />
+      <path className="w" style={{ stroke: "currentColor", strokeWidth: 2.2 }} d="M9.400 9.300a2.700 2.700 0 0 1 5.200.9c0 1.800-2.600 2.300-2.600 4" />
+      <circle cx="12" cy="17.200" r="1.250" />
+    </>
+  ),
   time: (
     <>
       <circle className="l" cx="12" cy="12" r="9.5" />
@@ -143,7 +154,8 @@ export type GlyphName = keyof typeof GLYPH;
  */
 const CODE_HINTS: readonly [string, readonly string[]][] = [
   ["none", ["none", "no", "yok", "never", "hicbiri"]],
-  ["other", ["other", "baska", "else"]],
+  ["other", ["other", "baska", "diger", "else"]],
+  ["unknown", ["unknown", "bilmiyorum"]],
   ["medicine", ["drug", "drugs", "medicine", "medicines", "medication", "ilac", "pill", "tablet", "penicillin", "antibiotic", "aspirin"]],
   ["food", ["food", "gida", "yiyecek", "nut", "nuts", "milk", "egg", "fish", "meal"]],
   ["plant", ["pollen", "polen", "plant", "grass", "tree", "dust", "mold", "flower"]],
@@ -165,6 +177,17 @@ export function Glyph({ name }: { name: string }) {
   return (
     <svg className="sg-gl" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-glyph={name in GLYPH ? name : "dot"}>
       {GLYPH[name] ?? GLYPH.dot}
+    </svg>
+  );
+}
+
+/** The chosen answer's check (RB-68 round 10): a filled accent disc with a white check and a white rim, never a bubble. */
+export function CheckBadge() {
+  return (
+    <svg className="sg-mk" viewBox="0 0 28 28" aria-hidden="true" focusable="false" data-mark="check">
+      <circle cx="14" cy="14" r="13" fill="#fff" />
+      <circle cx="14" cy="14" r="11" fill="var(--sg-accent)" />
+      <path d="m8.8 14.3 3.4 3.3 7-7.1" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
