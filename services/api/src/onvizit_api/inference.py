@@ -38,6 +38,8 @@ class LaneResult:
 #: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
 #: own answer (its fallback, or its 504) arrives before the api gives up.
 LANE_MARGIN_MS = 3000
+#: Seconds the speech service's lane list (which lanes are on) is reused.
+LANES_TTL_S = 60.0
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -81,6 +83,36 @@ class InferenceClient:
         #: The runtime settings as they stand now (``LiveValues.get``); the per-lane model timeouts are read
         #: from them. None: the registry defaults.
         self.settings: Callable[[], Awaitable[Mapping[str, Any]]] | None = None
+        #: Which lanes the speech service has switched on (``lane_enabled``); None: not known yet.
+        self._lanes: dict[str, bool] | None = None
+        self._lanes_at = float("-inf")
+
+    async def lane_enabled(self, lane: str) -> bool:
+        """Whether the speech service has ``lane`` switched on (``GET /internal/models``, read at most every
+        :data:`LANES_TTL_S` seconds). The ranker is off on the pod by design (its 0.8 s deadline is shorter
+        than the pod model's answers): a lane that is off is not called at all. True when the service does
+        not say (the call is made, as before)."""
+        now = time.monotonic()
+        if self._lanes is None or now - self._lanes_at >= LANES_TTL_S:
+            self._lanes_at = now
+            try:
+                resp = await self._client.get(
+                    f"{self.base_url}/internal/models", headers=self._headers(), timeout=2.0
+                )
+                body = resp.json() if resp.status_code == 200 else None
+                lanes = body.get("lanes") if isinstance(body, dict) else None
+                self._lanes = (
+                    {
+                        str(item["lane"]): bool(item.get("enabled", True))
+                        for item in lanes or []
+                        if isinstance(item, dict) and "lane" in item
+                    }
+                    if isinstance(lanes, list)
+                    else None
+                )
+            except (httpx.HTTPError, ValueError):
+                self._lanes = None
+        return True if self._lanes is None else self._lanes.get(lane, True)
 
     async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
         """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
@@ -133,6 +165,9 @@ class InferenceClient:
             elif resp.status_code >= 400:
                 outcome = f"http_{resp.status_code // 100}xx"
                 error_body = _json_or_none(resp)
+                code = (error_body or {}).get("error", {}) if isinstance(error_body, dict) else {}
+                if isinstance(code, dict) and code.get("code") == "lane_disabled":
+                    outcome = "disabled"  # switched off on purpose: the deterministic order is used
             else:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
@@ -150,9 +185,14 @@ class InferenceClient:
         # One line per lane call in var/log/api.log: what the api waited for and what came back. A
         # lane's own verdict (its MEDLOG outcome) is in the inference log; never any text here.
         said = (data or {}).get("degraded")
-        verdict = {"ok": "responded", "deadline": "timeout", "invalid_body": "invalid"}.get(outcome, "error")
+        verdict = {
+            "ok": "responded",
+            "deadline": "timeout",
+            "invalid_body": "invalid",
+            "disabled": "disabled",
+        }.get(outcome, "error")
         log.log(
-            logging.INFO if verdict == "responded" and not said else logging.WARNING,
+            logging.INFO if verdict in ("responded", "disabled") and not said else logging.WARNING,
             "inference_call lane=%s path=%s deadline_ms=%d outcome=%s detail=%s latency_ms=%d degraded=%s",
             metric_lane or lane,
             path,
@@ -758,6 +798,19 @@ class InferenceClient:
             return None
         body = _json_or_none(resp)
         return body if resp.status_code == 200 and isinstance(body, dict) else None
+
+    async def media_import(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        """Store a clip or video from an offline clip kit (``/internal/media/import``). The answer is
+        ``{"status": "done", …}`` or ``{"status": "failed", "reason": <closed code>}``; None when the service
+        did not answer."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/media/import", json=body, headers=self._headers(), timeout=60.0
+            )
+        except httpx.HTTPError:
+            return None
+        found = _json_or_none(resp)
+        return found if resp.status_code == 200 and isinstance(found, dict) else None
 
     async def media_file(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         """The rendered clip or video of a clip key, with its content type; None when there is none."""

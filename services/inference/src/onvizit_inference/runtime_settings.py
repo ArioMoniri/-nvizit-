@@ -100,6 +100,7 @@ _FIELD = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
 _INPUT = r"[a-z][a-z0-9_]{0,63}"  # an input name of the cloud video model (mascot/higgsfield.py)
 _NAME = r"[^\s{}<>]*"  # a model or format name, sent as it is
 _LANGUAGE = r"|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
+_PIN = r"|[0-9a-f]{64}"
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -166,6 +167,10 @@ KEYS: dict[str, Key] = {
     "tts.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
     # 0 = not sent; services/api refuses 0 < speed < 0.25.
     "tts.speed": Key(span=(0.0, 4.0)),
+    # The key an endpoint may keep using past its certificate's expiry (onvizit_obs.tlspin).
+    "model.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
+    "stt.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
+    "tts.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
 #: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
@@ -206,6 +211,9 @@ ENDPOINT_KEYS = (
     "tts.language",
     "tts.speed",
     "model.auth_header",
+    "model.tls_pin_sha256",
+    "stt.tls_pin_sha256",
+    "tts.tls_pin_sha256",
 )
 
 

@@ -71,6 +71,12 @@
             "string",
             "null"
           ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

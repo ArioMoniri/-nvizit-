@@ -244,3 +244,44 @@ async def test_planner_keeps_the_newest_plan_and_cancels_superseded_runs():
     assert planner.get(sid) is None  # bounded: the oldest session's plan was evicted
     planner.forget(other)
     assert planner.get(other) is None
+
+
+async def test_a_ranker_switched_off_is_never_called_and_the_static_order_decides(
+    make_real_app, staff_headers, inference, caplog
+):
+    """On the pod the ranker lane is off by design (its 0.8 s deadline is shorter than the pod model's
+    answers). The api reads that from the speech service's lane list once a minute and then calls neither
+    the ranker nor its plan; before, it called it at every step and logged 21 http_5xx per visit."""
+    inference.ranker_enabled = False
+    app = make_real_app(rank_planner=True)
+    with caplog.at_level(logging.INFO, logger="onvizit.api"):
+        async with client_for(app) as client:
+            sid, state = await to_first_question(client, staff_headers, inference)
+            for n in range(3):
+                state = await answer(client, sid, state, f"a{n}")
+                await app.state.services.rank_plans.drain()
+    assert count(inference, "/internal/rank") == 0 and count(inference, "/internal/rank/plan") == 0
+    assert {p["chosen_by"] for p in (await presented_payloads(app, sid))[1:]} <= {
+        "static",
+        "site_pending",
+        "ddx",
+    }
+    assert inference.models_calls == 1, "the lane list is read once, not per step"
+    assert "http_5xx" not in caplog.text and "outcome=error" not in caplog.text
+
+
+async def test_a_deliberate_lane_disabled_answer_is_not_an_error():
+    """Should a call still reach a lane that is off (a lane list older than the switch), its 503
+    ``lane_disabled`` is the outcome ``disabled``, logged at INFO, never http_5xx."""
+    import httpx as _httpx
+
+    from onvizit_api.inference import InferenceClient
+
+    def handler(request: _httpx.Request) -> _httpx.Response:
+        return _httpx.Response(503, json={"error": {"code": "lane_disabled", "retryable": False}})
+
+    client = InferenceClient(
+        "http://inference.test", "t", _httpx.AsyncClient(transport=_httpx.MockTransport(handler))
+    )
+    res = await client.rank(uuid.uuid4(), ["a", "b"], {})
+    assert res.ok is False and res.outcome == "disabled"

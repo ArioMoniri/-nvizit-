@@ -926,7 +926,11 @@ class BoothService:
         if targeted is not None and targeted in await self.minor_capped(db, loaded):
             targeted = None  # sim review r15 M7: a capped discriminator never comes next, whatever lane
         allowed = (
-            decision is None and targeted is None and await self.ai_allowed(db, loaded.session_id, "ranker")
+            decision is None
+            and targeted is None
+            and await self.ai_allowed(db, loaded.session_id, "ranker")
+            # Off on the pod by design: never called, the deterministic order is used (no 5xx per step).
+            and await self.s.inference.lane_enabled("ranker")
         )
         planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
         if targeted is not None:
@@ -1964,6 +1968,8 @@ class BoothService:
             return
         if consent.AI_CROSS_BORDER not in await self.scopes(db, loaded.session_id):
             return
+        if not await self.s.inference.lane_enabled("ranker"):
+            return  # the rank plan is the ranker lane's: off with it
         eligible = eligible_ids(loaded.state)
         if not eligible:
             return

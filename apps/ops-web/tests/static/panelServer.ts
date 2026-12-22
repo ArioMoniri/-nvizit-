@@ -30,7 +30,7 @@ const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const THROTTLE_AFTER = 5;
 const HOLD_S = 15 * 60;
 const MIN_PASSWORD = 14;
-export const ROLES = ["platform_operator", "content_author", "content_reviewer", "auditor", "records_viewer"];
+export const ROLES = ["platform_operator", "content_author", "content_reviewer", "clinical_approver", "auditor", "records_viewer"];
 
 export function base32(bytes: Buffer): string {
   let bits = "";

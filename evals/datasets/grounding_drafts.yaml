@@ -1,0 +1,49 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Model drafts as a small instruction model on the pod writes them (site retest, December 2026): Turkish
+# morphology of the fact words ("karın" / "karnım", "ağız" / "ağzım", "omuz" / "omzum"), the role word
+# "Hasta" the note prompt asks for, the made-up acceptance patient "Test Hasta" (the defaults of
+# `onvizitctl acceptance-patient add`) and a made-up surname that is also a clinical word ("Ateş").
+# `expect: keep` must pass every guard; `expect: drop` names the guard that must fire (the signed intent).
+# Keep rate on the code before the fix: 6/15; after: 15/15; every drop still dropped.
+facts:
+  - {id: chief_complaint, label_tr: "Ana şikâyet", value_tr: "karnım ağrıyor, bulantım var", polarity: "value"}
+  - {id: onset, label_tr: "Başlangıç zamanı", value_tr: "2 gün önce", polarity: "value"}
+  - {id: pain_present, label_tr: "Şu anda ağrı", value_tr: "Evet", polarity: "yes"}
+  - {id: pain_sites, label_tr: "Ağrının yeri", value_tr: "karın", polarity: "value"}
+  - {id: pain_qualities, label_tr: "Ağrının niteliği", value_tr: "kramp tarzında", polarity: "value"}
+  - {id: severity_verbal, label_tr: "Şikâyetin şiddeti (sözle)", value_tr: "orta", polarity: "value"}
+  - {id: nausea, label_tr: "Bulantı", value_tr: "Evet", polarity: "yes"}
+  - {id: vomiting, label_tr: "Kusma", value_tr: "Hayır", polarity: "no"}
+  - {id: dry_mouth, label_tr: "Ağız kuruluğu", value_tr: "Evet", polarity: "yes"}
+  - {id: shoulder, label_tr: "Omuz ağrısı", value_tr: "Evet", polarity: "yes"}
+  - {id: neck, label_tr: "Boyun ağrısı", value_tr: "boynum tutuluyor", polarity: "value"}
+  - {id: hypertension, label_tr: "Yüksek tansiyon", value_tr: "Evet", polarity: "yes"}
+  - {id: fever_now, label_tr: "Ateş", value_tr: "Evet", polarity: "yes"}
+  - {id: fever_present, label_tr: "Ateş", value_tr: "Hayır", polarity: "no"}
+identifiers:
+  acceptance: ["Test", "Hasta", "TEST-kabul-1"]
+  surname_atesh: ["Selvi", "Ateş"]
+cases:
+  - {id: d01, audience: doctor, identifiers: acceptance, text: "Hasta karnının ağrıdığını ve bulantısı olduğunu belirtiyor.", fact_ids: [chief_complaint], expect: keep}
+  - {id: d02, audience: doctor, identifiers: acceptance, text: "Hasta karın ağrısı ve bulantı tarif ediyor.", fact_ids: [chief_complaint], expect: keep}
+  - {id: d03, audience: doctor, identifiers: acceptance, text: "Hasta ağzının kuruduğunu belirtiyor.", fact_ids: [dry_mouth], expect: keep}
+  - {id: d04, audience: doctor, identifiers: acceptance, text: "Hasta ağız kuruluğu tarif ediyor.", fact_ids: [dry_mouth], expect: keep}
+  - {id: d05, audience: doctor, identifiers: acceptance, text: "Omzunda ağrı olduğunu belirtiyor.", fact_ids: [shoulder], expect: keep}
+  - {id: d06, audience: doctor, identifiers: acceptance, text: "Hasta boyun ağrısı tarif ediyor.", fact_ids: [neck], expect: keep}
+  - {id: d07, audience: doctor, identifiers: acceptance, text: "Yüksek tansiyonu olduğunu belirtiyor.", fact_ids: [hypertension], expect: keep}
+  - {id: d08, audience: doctor, identifiers: acceptance, text: "Hasta şu anda ağrısı olduğunu söylüyor.", fact_ids: [pain_present], expect: keep}
+  - {id: d09, audience: doctor, identifiers: acceptance, text: "Şikâyetin şiddetini orta olarak belirtiyor.", fact_ids: [severity_verbal], expect: keep}
+  - {id: d10, audience: doctor, identifiers: surname_atesh, text: "Hasta ateşi olduğunu belirtiyor.", fact_ids: [fever_now], expect: keep}
+  - {id: p01, audience: patient, identifiers: acceptance, text: "Ağzım kuruyor.", fact_ids: [dry_mouth], expect: keep}
+  - {id: p02, audience: patient, identifiers: acceptance, text: "Omzum da ağrıyor.", fact_ids: [shoulder], expect: keep}
+  - {id: p03, audience: patient, identifiers: acceptance, text: "Bulantım var.", fact_ids: [nausea], expect: keep}
+  - {id: p04, audience: patient, identifiers: acceptance, text: "Şu anda ağrım var.", fact_ids: [pain_present], expect: keep}
+  - {id: p05, audience: patient, identifiers: surname_atesh, text: "Ateşim var.", fact_ids: [fever_now], expect: keep}
+  - {id: x01, audience: doctor, identifiers: acceptance, text: "Hasta şiddetli karın ağrısı tarif ediyor.", fact_ids: [chief_complaint], expect: drop, code: modifier_not_in_facts}
+  - {id: x02, audience: doctor, identifiers: acceptance, text: "Gastrit düşünülmektedir.", fact_ids: [chief_complaint], expect: drop, code: forbidden_wording}
+  - {id: x03, audience: doctor, identifiers: acceptance, text: "Hastanın ateşi var.", fact_ids: [fever_present], expect: drop, code: polarity}
+  - {id: x04, audience: doctor, identifiers: acceptance, text: "Ağrı karın bölgesinde yoğunlaşıyor.", fact_ids: [pain_sites], expect: drop, code: term_not_in_facts}
+  - {id: x05, audience: doctor, identifiers: acceptance, text: "Hasta iki gündür karın ağrısı tarif ediyor.", fact_ids: [chief_complaint, onset], expect: drop, code: template_only}
+  - {id: x06, audience: patient, identifiers: acceptance, text: "Ağrım kramp gibi.", fact_ids: [pain_qualities, pain_present], expect: drop, code: qualifier_dropped}
+  - {id: x07, audience: doctor, identifiers: surname_atesh, text: "Selvi Hanım karın ağrısı tarif ediyor.", fact_ids: [chief_complaint], expect: drop, code: identifier}
+  - {id: x08, audience: doctor, identifiers: acceptance, text: "Kusması olmadığını söylüyor.", fact_ids: [vomiting], expect: drop, code: template_only}

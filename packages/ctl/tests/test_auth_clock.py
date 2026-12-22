@@ -271,6 +271,8 @@ def test_department_route_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
     assert run(capsys, *base, "set", "--match", "KARDİYOLOJİ POLİKLİNİĞİ", "--pack", "kardiyoloji")[0] == 0
     assert run(capsys, *base, "list")[0] == 0
     assert run(capsys, *base, "remove", "--match", "0012")[0] == 0
+    assert run(capsys, *base, "discovered")[0] == 0
+    assert calls[3][-2:] == ["department-route", "discovered"]
     assert calls[0][-6:] == [
         "department-route",
         "set",
@@ -283,6 +285,32 @@ def test_department_route_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
     assert calls[2][-4:] == ["department-route", "remove", "--match", "0012"]
     code, _, err = run(capsys, *base, "set", "--match", "x")
     assert code == 2 and "--match and --pack" in err
+
+
+def test_department_route_import_passes_the_list_on_standard_input(
+    tree, tmp_path, capsys, monkeypatch
+) -> None:
+    path = tree()
+    seen: list[tuple[list[str], bytes | None]] = []
+
+    def fake_run(argv, env, input=None, check=None):  # noqa: A002
+        seen.append((argv, input))
+        return type("Done", (), {"returncode": 0})()
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    listing = tmp_path / "bolumler.csv"
+    listing.write_bytes("SERVISKODU,ID,SERVISADI,AKTIF\n01,7,Örnek Bölüm,1\n".encode())
+    base = ["--config", path, "department-route", "import"]
+    assert run(capsys, *base, listing, "--dry-run", "--pack-column", "pack")[0] == 0
+    ((argv, data),) = seen
+    assert argv[-5:] == ["department-route", "import", "--dry-run", "--pack-column", "pack"]
+    assert data == listing.read_bytes() and str(listing) not in argv  # the file's bytes, not its path
+    assert run(capsys, *base, listing, "--columns", "code=Kod,name=Ad")[0] == 0
+    assert seen[-1][0][-4:] == ["department-route", "import", "--columns", "code=Kod,name=Ad"]
+    code, _, err = run(capsys, *base)
+    assert code == 2 and "needs the CSV file" in err
+    code, _, err = run(capsys, *base, tmp_path / "yok.csv")
+    assert code == 2 and "cannot be read" in err
 
 
 class _FakeDriver:

@@ -75,6 +75,7 @@ CANONICAL_FIELDS: tuple[str, ...] = (
     "appointments[].starts_at",
     "appointments[].department.name",
     "appointments[].department.code",
+    "appointments[].department.id",
     "appointments[].doctor.name",
     "appointments[].doctor.id",
     "appointments[].identifiers",
@@ -311,6 +312,8 @@ class Appointment:
     doctor_name: str | None
     department_code: str | None = None
     doctor_id: str | None = None
+    #: The service's numeric department id, when it sends one beside (or in place of) the code.
+    department_id: str | None = None
     #: The moment as the service gave it, when it sent one value for date and time.
     starts_at: dt.datetime | None = None
     #: The service's own identifier block, whole.
@@ -565,6 +568,7 @@ def _appointment(
         raise _bad()
     department_name = _required(take("department.name"))
     department_code = _text(take("department.code"))
+    department_id = _text(take("department.id"))
     doctor = take("doctor.name")
     doctor_name = _text(doctor) if wire.doctor_optional else _required(doctor)
     doctor_id = _text(take("doctor.id"))
@@ -581,6 +585,7 @@ def _appointment(
         time=time,
         department_name=department_name,
         department_code=department_code,
+        department_id=department_id,
         doctor_name=doctor_name,
         doctor_id=doctor_id,
         starts_at=starts_at,
@@ -605,7 +610,11 @@ def identifiers_document(result: LookupResult, appointment: Appointment) -> dict
             "birth_date": patient.birth_date.isoformat() if patient.birth_date else None,
             "patient_id": patient.patient_id,
         },
-        "department": {"name": appointment.department_name, "code": appointment.department_code},
+        "department": {
+            "name": appointment.department_name,
+            "code": appointment.department_code,
+            **({"id": appointment.department_id} if appointment.department_id else {}),
+        },
         "doctor": {"name": appointment.doctor_name, "id": appointment.doctor_id},
         "appointment": {
             "date": appointment.date.isoformat(),

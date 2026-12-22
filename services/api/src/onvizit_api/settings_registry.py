@@ -333,6 +333,15 @@ _SPECS = (
         },
     ),
     _spec(
+        "model.tls_pin_sha256",
+        "string",
+        "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "string", "pattern": "^(|[0-9a-f]{64})$", "default": ""},
+    ),
+    _spec(
         "model.api_style",
         "enum",
         "one of `responses`, `chat_completions`",
@@ -495,6 +504,15 @@ _SPECS = (
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
     ),
     _spec(
+        "stt.tls_pin_sha256",
+        "string",
+        "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "string", "pattern": "^(|[0-9a-f]{64})$", "default": ""},
+    ),
+    _spec(
         "stt.mode",
         "enum",
         "one of `buffered`, `streaming`",
@@ -606,6 +624,15 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "tts.tls_pin_sha256",
+        "string",
+        "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "pattern": "^(|[0-9a-f]{64})$", "default": ""},
     ),
     _spec(
         "tts.voice",
@@ -798,6 +825,15 @@ _SPECS = (
         "live",
         API,
         {"type": "string", "maxLength": 2048, "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$", "default": ""},
+    ),
+    _spec(
+        "appointments.tls_pin_sha256",
+        "string",
+        "empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "pattern": "^(|[0-9a-f]{64})$", "default": ""},
     ),
     _spec(
         "appointments.timeout_ms",

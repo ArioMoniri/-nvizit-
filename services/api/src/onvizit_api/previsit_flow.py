@@ -133,7 +133,7 @@ class _TextLanes:
     def __init__(self, client: InferenceClient, deadline_s: float, allowed: bool) -> None:
         self.client, self.deadline_s, self.allowed = client, deadline_s, allowed
 
-    async def _call(self, call: Any, *args: Any, **kw: Any) -> LaneResult:
+    async def _call(self, kind: str, call: Any, *args: Any, **kw: Any) -> LaneResult:
         started = time.perf_counter()
         outcome = "no_consent"
         if self.allowed:
@@ -141,6 +141,19 @@ class _TextLanes:
                 return await asyncio.wait_for(call(*args, **kw), self.deadline_s)
             except TimeoutError:
                 outcome = "deadline"
+        # The lane call was cut here (the end of the interview waits ONVIZIT_PREVISIT_TEXT_DEADLINE_S at
+        # most) or not made: the client never got to write its line, so this one says so.
+        logging.getLogger("onvizit.api.inference").log(
+            logging.WARNING if outcome == "deadline" else logging.INFO,
+            "inference_call lane=%s path=/internal/%s deadline_ms=%d outcome=%s detail=previsit_%s "
+            "latency_ms=%d",
+            kind,
+            kind,
+            int(self.deadline_s * 1000),
+            "timeout" if outcome == "deadline" else "skipped",
+            outcome,
+            int((time.perf_counter() - started) * 1000),
+        )
         return LaneResult(
             lane="summary",
             run_id=uuid7(),
@@ -152,10 +165,10 @@ class _TextLanes:
         )
 
     async def note(self, *args: Any, **kw: Any) -> LaneResult:
-        return await self._call(self.client.note, *args, **kw)
+        return await self._call("note", self.client.note, *args, **kw)
 
     async def story(self, *args: Any, **kw: Any) -> LaneResult:
-        return await self._call(self.client.story, *args, **kw)
+        return await self._call("story", self.client.story, *args, **kw)
 
 
 @dataclass
@@ -251,7 +264,7 @@ class PrevisitFlow:
         appointment_id = str(choice["appointment_id"])
         department = doc.get("department") or {}
         requested = str(department.get("code") or department.get("name") or "")
-        pack_code = await self._resolve(db, department)
+        pack_code, routed_code = await self._resolve(db, department)
         if pack_code is None:
             raise _refused("department_unavailable", "Bu bölüm için ön görüşme yapılamıyor.", 422)
 
@@ -295,6 +308,8 @@ class PrevisitFlow:
             "language": language,
             "department_booked": pack_code,
             "requested_department": requested,
+            # The service code whose route matched (by id or code): it selects the department's form.
+            **({"service_code": routed_code} if routed_code and routed_code != requested else {}),
             "kiosk": kiosk,
             "has_context": binding.has_context,
             **previsit_store.start_event_payload(binding),
@@ -327,22 +342,24 @@ class PrevisitFlow:
         state = await svc.render_state(db, loaded, projection.progress_fraction)
         return session_id, projection.resume_until, state, False
 
-    async def _resolve(self, db: AsyncSession, department: Mapping[str, Any]) -> str | None:
+    async def _resolve(
+        self, db: AsyncSession, department: Mapping[str, Any]
+    ) -> tuple[str | None, str | None]:
         """The pack of the appointment's department (:mod:`onvizit_api.department_routes`): the panel's
-        route of its service code, an admin alias, or the pack whose code or name it is in another
-        spelling; else the general pack, and the code is counted as unmapped for the panel and health."""
+        route of its numeric id or its service code, an admin alias, or the pack whose code or name it
+        is in another spelling; else the general pack, and the code is counted as unmapped for the panel
+        and health. With it, the service code of the route that matched (None: no route)."""
         if getattr(self.s.registry, "resolve", None) is None:
-            return None
+            return None, None
         packs = {str(d["code"]): str(d["name_tr"]) for d in _departments(self.s.registry)}
-        code, name = department.get("code"), department.get("name")
-        found = await department_routes.resolve(
-            db, code if isinstance(code, str) else None, name if isinstance(name, str) else None, packs
+        code, name, ident = (
+            value if isinstance(value, str) else None
+            for value in (department.get("code"), department.get("name"), department.get("id"))
         )
-        if not found.matched and found.pack is not None and (code or name):
-            await department_routes.record_miss(
-                db, code if isinstance(code, str) else None, name if isinstance(name, str) else None
-            )
-        return found.pack
+        found = await department_routes.resolve(db, code, name, packs, service_id=ident)
+        if not found.matched and found.pack is not None and (code or name or ident):
+            await department_routes.record_miss(db, code or ident, name)
+        return found.pack, found.service_code
 
     async def _holder(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, kiosk: str
@@ -593,7 +610,8 @@ class PrevisitFlow:
         department = department_code(state)
         assert department is not None
         pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
-        service_code = str(loaded.events[0].payload.get("requested_department") or "")
+        start = loaded.events[0].payload
+        service_code = str(start.get("service_code") or start.get("requested_department") or "")
         try:
             choice = await self.forms.choose(db, service_code, department)
         except (FieldMapError, OSError) as exc:

@@ -19,6 +19,7 @@ from onvizit_api import (
     admin_runtime,
     booth_lookup,
     deid,
+    endpoint_certs,
     prompt_store,
     secrets_store,
     settings_store,
@@ -135,6 +136,17 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
         rows += [{"service": "inference"} | s for s in empty]
     _no_store(response)
     return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+
+
+@router.get("/telemetry/certificates")
+async def telemetry_certificates(request: Request, response: Response) -> dict[str, Any]:
+    """The certificate of each https endpoint: days left, warnings 21/7/1 days before expiry, whether a
+    pin keeps an expired one in use, and its key's SHA-256 to pin (never an address)."""
+    await admin_principal(request)
+    async with tx(request) as db:
+        values = (await settings_store.snapshot(db)).values
+    _no_store(response)
+    return await endpoint_certs.report(values)
 
 
 @router.get("/telemetry/slo")

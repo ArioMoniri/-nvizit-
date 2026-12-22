@@ -57,6 +57,7 @@ BOOT_HOOK_ASKED=""
 PROFILE_DIR=""
 PUBLIC_BOOTH_URL=""
 PUBLIC_ADMIN_URL=""
+BIND=""
 CRON_RUNNING=""
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
@@ -108,7 +109,11 @@ Access (the installer picks free ports and prints the links):
   --public-booth-url URL    the booth's address as seen from outside, as https://<address>:<port>, when the
                             platform maps the booth port to another address or port (a container); shown
                             in the links and kept in etc/onvizit.toml; the panel still listens inside
-  --public-admin-url URL    the same for the admin panel
+  --public-admin-url URL    the same for the admin panel. An address here or in --public-booth-url is
+                            also put in the certificate, so a kiosk reaching the pod by IP and port gets
+                            a trusted page (trust etc/tls/ca.crt once on the kiosk)
+  --bind ADDRESS            the panels' listen address: 0.0.0.0 (every interface, the default) or one
+                            IPv4 address of this machine
   --booth-port N, --admin-port N   force these ports
   --tls-cert FILE --tls-key FILE   use the hospital's certificate instead of a generated one
 
@@ -182,6 +187,7 @@ parse_args() {
       --profile-dir) need_value "$@"; PROFILE_DIR="$2"; shift ;;
       --public-booth-url) need_value "$@"; PUBLIC_BOOTH_URL="$2"; shift ;;
       --public-admin-url) need_value "$@"; PUBLIC_ADMIN_URL="$2"; shift ;;
+      --bind) need_value "$@"; BIND="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
@@ -222,6 +228,7 @@ parse_args() {
   if [[ $LOCAL_DB -eq 1 && -n "$DB_DSN$DB_ADMIN_DSN" ]]; then
     die "$EXIT_USAGE" "--local-db and --db-dsn/--db-admin-dsn exclude each other"
   fi
+  [[ -z "$BIND" || "$BIND" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "$EXIT_USAGE" "--bind: 0.0.0.0 or one IPv4 address"
   for port in "$BOOTH_PORT" "$ADMIN_PORT"; do
     [[ -z "$port" || "$port" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "a port is a number"
   done
@@ -949,6 +956,7 @@ assign_ports() { # sets CONFIG_CHANGED=1 when a port, the scheme or the public h
   [[ -n "$PUBLIC_HOST" ]] && args+=(--public-host "$PUBLIC_HOST")
   [[ -n "$PUBLIC_BOOTH_URL" ]] && args+=(--public-booth-url "$PUBLIC_BOOTH_URL")
   [[ -n "$PUBLIC_ADMIN_URL" ]] && args+=(--public-admin-url "$PUBLIC_ADMIN_URL")
+  [[ -n "$BIND" ]] && args+=(--bind "$BIND")
   local before after
   before=$(sha256sum "$PREFIX/etc/onvizit.toml")
   ctl "${args[@]}" >>"$LOG" 2>"$LOG.err" || {
@@ -984,7 +992,11 @@ ensure_tls() {
     die "$EXIT_FAIL" "the certificate pair in etc/tls cannot be used (a half pair, or key and certificate differ)"
   log_line "$out"
   case "$out" in
-    *'"created"'*) say "    certificate: self-signed, made on this machine for its addresses (trust it once on each kiosk)" ;;
+    *'"created"'*) say "    certificate: issued by this kit's own CA for the pod's addresses; trust etc/tls/ca.crt once on each kiosk (docs/handoff/kiosk-access.md)" ;;
+    *'"reissued"'*)
+      say "    certificate: issued again by the kit CA with the new address (a kiosk that trusts etc/tls/ca.crt needs nothing)"
+      CONFIG_CHANGED=1
+      ;;
     *'"reused"'*) say "    certificate: the existing one is kept" ;;
   esac
 }
@@ -1021,7 +1033,7 @@ print_links() {
   if [[ "$(bundle_value CLIPS "$PREFIX/current/BUNDLE.env")" == 0 ]] && [[ "$(ctl media status 2>/dev/null)" != "media: "[0-9a-f]* ]]; then
     warn "no voice clips for this release: the booth speaks through the text-to-speech service until a media pack is imported (install.sh --media FILE)"
   fi
-  say "Kiosk browser   : Chrome; the full command and certificate steps are in docs/ops/install.md"
+  say "Kiosk browser   : Chrome; trust the kit CA (onvizitctl access ca) and the kiosk flags: docs/handoff/kiosk-access.md"
   if [[ "$BOOT_HOOK" == cron ]]; then
     say "Start at boot   : $(boot_line | cut -d'#' -f1)(crontab of $(id -un))"
   elif [[ "$BOOT_HOOK" == profile ]]; then

@@ -256,3 +256,34 @@ class OnNetTransport(httpx.AsyncHTTPTransport):
             return await super().handle_async_request(request)
         except OffNetError as exc:  # raised by the backend without the request: attach it
             raise OffNetError(str(exc), request=request) from exc
+
+
+def pinned_transport(
+    pins: Callable[[], Any],
+    guard: OnNetGuard | None = None,
+    **kwargs: Any,
+) -> httpx.AsyncBaseTransport:
+    """Both checks on one connection: a required host name resolved and every address checked (this
+    module), the connection made to a checked address, then TLS verified against the name with the
+    endpoint's optional key pin past expiry (``onvizit_obs.tlspin``). No proxy."""
+    from onvizit_obs.tlspin import PinnedTransport
+
+    return _OffNetRequest(
+        PinnedTransport(pins, network_backend=OnNetBackend(httpcore.AnyIOBackend(), guard or GUARD), **kwargs)
+    )
+
+
+class _OffNetRequest(httpx.AsyncBaseTransport):
+    """Attaches the request to an :class:`OffNetError` the network backend raised without one."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self.inner = inner
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        try:
+            return await self.inner.handle_async_request(request)
+        except OffNetError as exc:
+            raise OffNetError(str(exc), request=request) from exc
+
+    async def aclose(self) -> None:
+        await self.inner.aclose()

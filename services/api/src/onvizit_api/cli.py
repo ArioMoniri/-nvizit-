@@ -357,6 +357,34 @@ def _pack_names() -> dict[str, str]:
     return {d.code: d.name_tr for d in registry.departments()}
 
 
+async def _department_import(
+    args: argparse.Namespace, database_url: str, data: bytes
+) -> tuple[int, list[str]]:
+    """``department-route import``: the appointment service's department list (CSV on standard input)
+    -> routes, aliases and the link to each department's imported form. ``--dry-run`` writes nothing."""
+    from onvizit_api import department_services as ds
+    from onvizit_api import local_auth
+
+    try:
+        columns = ds.parse_columns(args.columns)
+        services = ds.read(data, columns, args.pack_column or None)
+    except ds.ServiceListError as exc:
+        return 2, [f"refused: {exc}"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            planned = await ds.plan(db, services, _pack_names(), data)
+            lines = ds.table(planned)
+            if planned.errors:
+                return 2, lines
+            if args.dry_run:
+                return 0, [*lines, "dry run: nothing was changed"]
+            await ds.apply(db, planned, actor_sub="installer", actor_realm=local_auth.CLI_REALM)
+            return 0, [*lines, "imported: the panel's Bölüm formları page shows the result"]
+    finally:
+        await engine.dispose()
+
+
 async def _department_route(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
     """``department-route set | list | remove``: the admin aliases of the "Bölüm formları" routing (a code
     or a name of the appointment service and its pack), and the unmapped departments of the last 7 days."""
@@ -381,16 +409,33 @@ async def _department_route(args: argparse.Namespace, database_url: str) -> tupl
                 if await dr.remove_alias(db, args.match, **who):
                     return 0, [f"removed {args.match}"]
                 return 2, ["refused: no alias with that code or name"]
+            if args.route_command == "discovered":
+                from onvizit_api import department_discovery
+
+                found = await department_discovery.listing(db, _pack_names())
+                lines = ["departments seen in the appointment service (code, name, lookups, last seen):"]
+                for d in found:
+                    now = f"-> {d['routed_to']} ({d['via']}{', auto' if d['state'] == 'auto' else ''})"
+                    if d["routed_to"] is None:
+                        hint = f"suggested {d['suggested']} ({d['suggestion']})" if d["suggested"] else ""
+                        now = f"NEW, general pack {hint}".rstrip()
+                    seen = f"{d['count']}x, last {d['last_seen']}"
+                    lines.append(f"  {d['code'] or '-':<12} {d['name'][:40]:<40} {seen}  {now}")
+                return 0, lines if found else [*lines, "  none yet (they appear after the first lookups)"]
             lines = ["aliases (code or name -> pack):"]
-            lines += [f"  {a['label']:<32} -> {a['department']}" for a in await dr.list_aliases(db)] or [
-                "  none"
-            ]
+            lines += [
+                f"  {a['label']:<32} -> {a['department']}{' (auto)' if a['source'] == 'auto' else ''}"
+                for a in await dr.list_aliases(db)
+            ] or ["  none"]
             routes = (
                 await db.execute(select(DepartmentFormRoute).order_by(DepartmentFormRoute.service_code))
             ).scalars()
             lines.append("service-code routes (Bölüm formları):")
             lines += [
-                f"  {r.service_code:<8} {r.service_name[:40]:<40} -> {r.department}" for r in routes
+                f"  {r.service_code:<8} {r.service_name[:40]:<40} -> {r.department}"
+                + (f"  id {r.service_id}" if r.service_id else "")
+                + (f"  form {r.form_code}" if r.form_code else "")
+                for r in routes
             ] or ["  none"]
             misses = await dr.unmapped(db)
             lines.append(f"unmapped in the last {dr.MISS_DAYS} days (interviewed with the general pack):")
@@ -601,8 +646,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--department", required=True, help="the question pack's code")
     p.add_argument("--department-name", default="", help="default: the pack's Turkish name")
     p.add_argument("--time", default="", help="HH:MM of the appointment (default: none)")
-    p.add_argument("--first-name", default="Test")
-    p.add_argument("--last-name", default="Hasta")
+    # Not words a note uses ("Hasta" is how the note names the patient; the record masks a name as written).
+    p.add_argument("--first-name", default="Deneme")
+    p.add_argument("--last-name", default="Kabuloğlu")
     p.add_argument("--doctor", default="Test Hekim")
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")
@@ -613,8 +659,21 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--match", required=True, help="the department code or name as the service sends it")
     p.add_argument("--pack", required=True, help="the question pack's code")
     rsub.add_parser("list", parents=[common], help="aliases, service-code routes and unmapped departments")
+    rsub.add_parser(
+        "discovered", parents=[common], help="departments seen in the appointment service, with suggestions"
+    )
     p = rsub.add_parser("remove", parents=[common], help="remove an alias")
     p.add_argument("--match", required=True)
+    p = rsub.add_parser(
+        "import", parents=[common], help="the appointment service's department list (CSV on standard input)"
+    )
+    p.add_argument("--dry-run", action="store_true", help="print the table, change nothing")
+    p.add_argument(
+        "--columns",
+        default="",
+        help="which header holds what (default code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF)",
+    )
+    p.add_argument("--pack-column", default="", help="a column with each department's pack (optional)")
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
@@ -663,6 +722,10 @@ def admin_main(argv: list[str] | None = None) -> int:
             settings = settings.model_copy(update={"database_url": url})
         value = sys.stdin.readline().strip()
         code, lines = asyncio.run(_secret_set(args.name, value, settings))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "department-route" and args.route_command == "import":
+        code, lines = asyncio.run(_department_import(args, url, sys.stdin.buffer.read()))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
     if args.command == "department-route":

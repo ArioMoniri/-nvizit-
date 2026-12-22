@@ -242,3 +242,17 @@ def test_rank_managed_lane_with_cold_gpu_is_degraded(make_client, router):
     assert resp.json()["error"]["code"] == "gpu_not_ready"
     metrics = c.get("/metrics").text
     assert 'onvizit_inference_degraded_total{lane="ranker"} 1.0' in metrics
+
+
+def test_a_ranker_switched_off_answers_lane_disabled_and_is_not_logged_as_a_failure(make_client, caplog):
+    """On the pod the ranker is off by design (ONVIZIT_RANKER_ENABLED, default off on-prem): 503
+    ``lane_disabled`` for an api that still asks, and no ``lane_failed`` ERROR line for it."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="onvizit.inference")
+    client = make_client(ranker_enabled=False)
+    resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
+    assert resp.status_code == 503 and resp.json()["error"]["code"] == "lane_disabled"
+    assert not [r for r in caplog.records if r.getMessage() == "lane_failed"]
+    models = client.get("/internal/models", headers=AUTH).json()["lanes"]
+    assert {m["lane"]: m["enabled"] for m in models}["ranker"] is False

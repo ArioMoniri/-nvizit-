@@ -143,7 +143,7 @@ export function AccountsScreen() {
                   {issued.password}
                 </code>
               </p>
-              <button type="button" className="ov-btn ov-btn--primary ov-btn--md ops-primary" onClick={() => setIssued(null)}>
+              <button type="button" className="ops-btn ops-btn--primary ops-btn--md" onClick={() => setIssued(null)}>
                 {t("accounts.otp.dismiss")}
               </button>
             </div>
@@ -160,7 +160,7 @@ export function AccountsScreen() {
               <div className="ops-actions">
                 <button
                   type="button"
-                  className="ov-btn ov-btn--primary ov-btn--md ops-primary"
+                  className={confirm.kind === "close" ? "ops-btn ops-btn--danger ops-btn--md" : "ops-btn ops-btn--primary ops-btn--md"}
                   disabled={busy}
                   onClick={() =>
                     void (confirm.kind === "reset"
@@ -170,7 +170,7 @@ export function AccountsScreen() {
                 >
                   {t("accounts.confirm.yes")}
                 </button>
-                <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={busy} onClick={() => setConfirm(null)}>
+                <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" disabled={busy} onClick={() => setConfirm(null)}>
                   {t("accounts.cancel")}
                 </button>
               </div>
@@ -202,10 +202,10 @@ export function AccountsScreen() {
                   ))}
                 </fieldset>
                 <div className="ops-actions">
-                  <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy}>
+                  <button type="submit" className="ops-btn ops-btn--primary ops-btn--md" disabled={busy}>
                     {t("accounts.roles.save")}
                   </button>
-                  <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={busy} onClick={() => setEditing(null)}>
+                  <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" disabled={busy} onClick={() => setEditing(null)}>
                     {t("accounts.cancel")}
                   </button>
                 </div>
@@ -241,11 +241,11 @@ export function AccountsScreen() {
                     {canManage ? (
                       <div className="ops-actions">
                         {mine ? null : (
-                          <button type="button" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy} aria-label={`${t("accounts.pending.approve")}: ${title}`} onClick={() => void run(() => adminApi.accounts.approve(a.action_id), nameOf(a))}>
+                          <button type="button" className="ops-btn ops-btn--primary ops-btn--md" disabled={busy} aria-label={`${t("accounts.pending.approve")}: ${title}`} onClick={() => void run(() => adminApi.accounts.approve(a.action_id), nameOf(a))}>
                             {t("accounts.pending.approve")}
                           </button>
                         )}
-                        <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={busy} aria-label={`${t(mine ? "accounts.pending.withdraw" : "accounts.pending.reject")}: ${title}`} onClick={() => void run(() => adminApi.accounts.reject(a.action_id), nameOf(a))}>
+                        <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" disabled={busy} aria-label={`${t(mine ? "accounts.pending.withdraw" : "accounts.pending.reject")}: ${title}`} onClick={() => void run(() => adminApi.accounts.reject(a.action_id), nameOf(a))}>
                           {t(mine ? "accounts.pending.withdraw" : "accounts.pending.reject")}
                         </button>
                       </div>
@@ -295,13 +295,13 @@ export function AccountsScreen() {
                         {canManage ? (
                           <td>
                             <div className="onp-rowactions">
-                              <button type="button" className="onp-link" disabled={busy} aria-label={act("accounts.action.reset")} onClick={() => setConfirm({ kind: "reset", account: a })}>
+                              <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={busy} aria-label={act("accounts.action.reset")} onClick={() => setConfirm({ kind: "reset", account: a })}>
                                 {t("accounts.action.reset")}
                               </button>
                               {self ? null : (
                                 <button
                                   type="button"
-                                  className="onp-link"
+                                  className="ops-btn ops-btn--tertiary ops-btn--sm"
                                   disabled={busy}
                                   aria-label={act("accounts.action.roles")}
                                   onClick={() => {
@@ -313,17 +313,17 @@ export function AccountsScreen() {
                                 </button>
                               )}
                               {a.status === "closed" || a.status === "locked" ? (
-                                <button type="button" className="onp-link" disabled={busy} aria-label={act("accounts.action.reopen")} onClick={() => void run(() => adminApi.accounts.reopen(a.id), a.username, "accounts.done.reopened")}>
+                                <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={busy} aria-label={act("accounts.action.reopen")} onClick={() => void run(() => adminApi.accounts.reopen(a.id), a.username, "accounts.done.reopened")}>
                                   {t("accounts.action.reopen")}
                                 </button>
                               ) : null}
                               {self || a.status === "closed" ? null : (
-                                <button type="button" className="onp-link" disabled={busy} aria-label={act("accounts.action.close")} onClick={() => setConfirm({ kind: "close", account: a })}>
+                                <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={busy} aria-label={act("accounts.action.close")} onClick={() => setConfirm({ kind: "close", account: a })}>
                                   {t("accounts.action.close")}
                                 </button>
                               )}
                               {a.open_sessions > 0 ? (
-                                <button type="button" className="onp-link" disabled={busy} aria-label={act("accounts.action.endSessions")} onClick={() => void endSessions(a)}>
+                                <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={busy} aria-label={act("accounts.action.endSessions")} onClick={() => void endSessions(a)}>
                                   {t("accounts.action.endSessions")}
                                 </button>
                               ) : null}
@@ -363,7 +363,7 @@ export function AccountsScreen() {
                 ))}
               </fieldset>
               <div className="ops-actions">
-                <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy}>
+                <button type="submit" className="ops-btn ops-btn--primary ops-btn--md" disabled={busy}>
                   {t("accounts.add.submit")}
                 </button>
               </div>

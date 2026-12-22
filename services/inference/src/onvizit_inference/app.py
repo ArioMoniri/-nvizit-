@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hmac
 import logging
@@ -159,6 +160,20 @@ class TtsRequest(BaseModel):
     # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
     # ``viva`` is the host's cloud voice, as before.
     speaker: Literal["viva", "vela"] = "viva"
+
+
+class MediaImportRequest(BaseModel):
+    """A clip or video rendered offline from a clip request of the admin panel (the pod has no internet)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["voice", "video"]
+    clip_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    language: Literal["tr", "en", "ar", "ru"] = "tr"
+    data_b64: str = Field(min_length=4, max_length=4_000_000)
+    fingerprint: str = Field(default="", max_length=64)
+    duration_ms: int = Field(default=0, ge=0, le=600_000)
+    expression: Literal["neutral", "warm", "concerned", "encouraging", "celebrating"] = "neutral"
 
 
 class MediaRenderRequest(BaseModel):
@@ -481,6 +496,11 @@ def build_media(
     )
 
 
+#: Lane outcomes that answer 503 by design, not as a failure: the lane is switched off (the ranker on the
+#: pod), or the visit gave no consent. Not logged as ``lane_failed``.
+DELIBERATE = frozenset({"disabled", "no_consent"})
+
+
 def content_self_check() -> list[Any]:
     """Load the lexicons (and the packs, when ``ONVIZIT_PACKS_DIR`` is set) once at start, as the lanes
     load them; each file that cannot be read is logged at ERROR (its name and the error class), so a
@@ -576,7 +596,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     def respond(outcome: LaneOutcome, background: BackgroundTasks) -> JSONResponse:
         background.add_task(svc.medlog.write, outcome.record)
-        if outcome.status_code >= 500:
+        if outcome.status_code >= 500 and outcome.record.outcome not in DELIBERATE:
             # A lane's own 5xx (a model refusal, an open breaker, a deadline): its closed code, never text.
             error = outcome.body.get("error") if isinstance(outcome.body.get("error"), dict) else {}
             log.error(
@@ -850,6 +870,23 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             )
         except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
             logging.getLogger(__name__).warning("media_render_failed", extra={"error": type(exc).__name__})
+            return media_failed("internal")
+
+    @app.post("/internal/media/import", dependencies=callers(MEDIA_CALLERS))
+    async def media_import(req: MediaImportRequest) -> dict[str, Any]:
+        """Store a clip or video from an offline clip kit; ``{"status": "done", …}`` or a closed reason."""
+        try:
+            data = base64.b64decode(req.data_b64, validate=True)
+        except ValueError:
+            return media_failed("bad_response")
+        try:
+            if req.kind == "voice":
+                return await catalogue_media().import_voice(req.clip_sha256, data, req.fingerprint)
+            return await catalogue_media().import_video(
+                req.clip_sha256, req.language, data, req.duration_ms, req.expression
+            )
+        except Exception as exc:  # noqa: BLE001 - the caller gets a closed reason, the log a type name
+            logging.getLogger(__name__).warning("media_import_failed", extra={"error": type(exc).__name__})
             return media_failed("internal")
 
     @app.get("/internal/media/file/{kind}/{sha}", dependencies=callers(MEDIA_CALLERS))

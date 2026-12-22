@@ -163,6 +163,35 @@ def test_a_field_map_renames_the_services_own_fields():
     assert result.extra == {"kurum": "K-01"}
 
 
+def test_the_department_id_is_mapped_apart_from_the_department_code():
+    """The service may send its numeric department id beside the service code; the two overlap ("33" is
+    one department's code and another's id), so each has a field of its own."""
+    item = {"no": "RV-1", "tarih": DAY.isoformat(), "bolum": "Örnek Bölüm", "kod": "33", "numara": 7140}
+    payload = {"ad": "Deneme", "soyad": "Hasta-003", "randevular": [item]}
+    field_map = {
+        "patient.first_name": "ad",
+        "patient.last_name": "soyad",
+        "appointments": "randevular",
+        "appointments[].appointment_id": "no",
+        "appointments[].date": "tarih",
+        "appointments[].department.name": "bolum",
+        "appointments[].department.code": "kod",
+        "appointments[].department.id": "numara",
+        "appointments[].doctor.name": "hekim",
+    }
+    item["hekim"] = "Hekim D"
+    result = map_response(payload, DAY, field_map)
+    (appt,) = result.appointments
+    assert (appt.department_code, appt.department_id) == ("33", "7140")
+    assert identifiers_document(result, appt)["department"] == {
+        "name": "Örnek Bölüm",
+        "code": "33",
+        "id": "7140",
+    }
+    without = map_response(canonical(), DAY, {})
+    assert "id" not in identifiers_document(without, without.appointments[0])["department"]
+
+
 def test_the_identifiers_document_keeps_every_identifier_and_matches_the_contract():
     payload = canonical()
     payload["appointments"][0]["queue_no"] = "12"

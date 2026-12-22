@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, CompareTable, KpiCard, SegmentedControl, Skeleton } from "@onvizit/ui";
+import { Card, CardHeader, CompareTable, KpiCard, SegmentedControl, Skeleton } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtNumber, fmtPercent } from "@onvizit/ui/format";
 import { useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -52,7 +53,7 @@ export function MedlogScreen() {
       meta={metaLine(medlog.status === "ready" ? medlog.data.updated_at : null, lane === "all" ? "Tüm hatlar" : laneLabel(lane), calls ? `${fmtNumber(calls)} çağrı` : null)}
       range={{ value: range, onChange: setRange }}
       primary={
-        <Button variant="primary" className="ops-primary" onClick={() => input.current?.focus()}>
+        <Button variant="primary" onClick={() => input.current?.focus()}>
           Kayıt ara
         </Button>
       }

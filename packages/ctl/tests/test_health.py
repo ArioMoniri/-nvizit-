@@ -371,3 +371,96 @@ def test_health_runs_each_service_s_content_self_check_from_another_directory(po
     assert content["detail"]["file"] == "lexicon/body_sites_tr.yaml" and content["detail"]["service"] == "api"
     assert content["detail"]["error"] in {"FileNotFoundError", "OSError"}
     assert report["status"] == "fail"
+
+
+def _tls_listener(tmp_path, days: float):
+    """A TLS listener on loopback whose self-made certificate ends in ``days``; (port, key pin)."""
+    import datetime as dt
+    import hashlib
+    import socket
+    import ssl
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = dt.datetime.now(dt.UTC)
+    after = now + dt.timedelta(days=days)
+    cert = (
+        x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(x509.random_serial_number()).not_valid_before(min(after, now) - dt.timedelta(days=30))
+        .not_valid_after(after).sign(key, hashes.SHA256())
+    )  # fmt: skip
+    crt, pem = tmp_path / f"c{days}.crt", tmp_path / f"c{days}.key"
+    crt.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    pem.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(crt, pem)
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def accept() -> None:
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            try:
+                with context.wrap_socket(conn, server_side=True):
+                    pass
+            except (OSError, ssl.SSLError):
+                pass
+
+    threading.Thread(target=accept, daemon=True).start()
+    spki = cert.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return listener.getsockname()[1], hashlib.sha256(spki).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("days", "pinned", "graded"),
+    [
+        (40, False, ("ok", "valid")),
+        (18.5, False, ("warn", "expires_21d")),
+        (6.5, False, ("warn", "expires_7d")),
+        (0.5, False, ("warn", "expires_1d")),
+        (-2, False, ("fail", "expired")),
+        (-2, True, ("warn", "expired_pinned")),
+    ],
+)
+def test_health_warns_21_7_1_days_before_an_endpoint_certificate_expires(
+    tmp_path, days, pinned, graded
+) -> None:
+    port, pin = _tls_listener(tmp_path, days)
+    check = health.check_endpoint_certificate("stt", f"https://localhost:{port}/v1/audio/transcriptions",
+                                              pin if pinned else "", 3.0)  # fmt: skip
+    assert (check["status"], check["code"]) == graded
+    assert check["name"] == "certificate.stt" and check["required"] is False
+    assert "localhost" not in repr(check) and str(port) not in repr(check)
+    if graded[0] == "fail":
+        assert check["detail"]["spki_sha256"] == pin, "the key to pin is shown"
+    other = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", "f" * 64, 3.0)["code"]
+    assert other == (graded[1] if days > 0 else "pin_mismatch"), "a pin matters only past expiry"
+
+
+def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_path) -> None:
+    cfg = config.load(tree())
+    port, pin = _tls_listener(tmp_path, -1)
+    panel = {
+        "stt.url": f"https://localhost:{port}/stt",
+        "stt.tls_pin_sha256": pin,
+        "model.base_url": "http://127.0.0.1:9",
+    }
+    checks = health.check_endpoint_certificates(cfg, panel, 3.0)
+    assert [(c["name"], c["code"]) for c in checks] == [("certificate.stt", "expired_pinned")]
+    jsonschema = pytest.importorskip("jsonschema")
+    report = {"schema": health.SCHEMA_ID, "phase": "commissioning", "status": "warn",
+              "generated_at": "2026-12-22T00:00:00Z", "checks": checks}  # fmt: skip
+    jsonschema.validate(report, health.schema())

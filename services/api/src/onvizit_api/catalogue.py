@@ -26,8 +26,10 @@ from onvizit_protocols.dsl import Predicate
 from onvizit_protocols.expression import LineSource, expression_for
 from onvizit_protocols.i18n import LANGUAGES, LocalClip, localized_clip
 from onvizit_protocols.mascot_states import video_eligible
-from onvizit_protocols.overlay import Overlay, OverlayKey, editable_keys, parse_key, text_problem, text_sha256
+from onvizit_protocols.overlay import Overlay, OverlayKey, editable_keys, parse_key, text_sha256
+from onvizit_protocols.revision import SignedRevision, StructureChanges
 from onvizit_protocols.voices import Provenance
+from onvizit_protocols.wording_check import wording_problems
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -36,7 +38,7 @@ from onvizit_api.auth import Principal, forbidden
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.chain import lock_chain
 from onvizit_api.ids import uuid7
-from onvizit_api.models import MediaAsset, QuestionOverlayDraft, QuestionOverlaySignoff
+from onvizit_api.models import MediaAsset, QuestionOverlayDraft, QuestionOverlaySignoff, StructureSignoff
 
 logger = logging.getLogger("onvizit.catalogue")
 
@@ -214,9 +216,23 @@ async def latest_signoffs(db: AsyncSession, department: str | None = None) -> li
 
 
 def as_overlay(row: QuestionOverlaySignoff) -> Overlay | None:
-    if row.action != "approve" or row.text is None:
+    """The wording a text runs on from this row on: an approval's, or the previous signed wording a rollback
+    went back to. None: the signed pack text."""
+    if row.text is None:
         return None
     return Overlay(row.department, row.language, row.item_key, row.signed_text_sha256, row.text)
+
+
+async def latest_structures(db: AsyncSession) -> list[StructureSignoff]:
+    """The last structure sign-off row of every department (a signed revision or a rollback)."""
+    row = StructureSignoff
+    last = select(func.max(row.id)).group_by(row.department)
+    return list((await db.execute(select(row).where(row.id.in_(last)).order_by(row.department))).scalars())
+
+
+def as_revision(row: StructureSignoff) -> SignedRevision:
+    changes = StructureChanges.model_validate(row.changes)
+    return SignedRevision(row.department, row.base_pack_hash, changes, row.approved_sha256)
 
 
 class Catalogue:
@@ -253,7 +269,9 @@ class Catalogue:
             async with self.sessionmaker() as own, own.begin():
                 await self.refresh(own)
             return
-        rows = [row for row in await latest_signoffs(db) if row.action == "approve"]
+        if hasattr(self.registry, "set_revisions"):
+            self.registry.set_revisions([as_revision(r) for r in await latest_structures(db)])
+        rows = [row for row in await latest_signoffs(db) if row.text is not None]
         self.registry.set_overlays([o for o in map(as_overlay, rows) if o is not None])
         self.overlay_clips = frozenset(r.clip_sha256 for r in rows if r.clip_sha256)
         rows = select(
@@ -526,7 +544,7 @@ async def departments_view(db: AsyncSession, cat: Catalogue) -> list[dict[str, A
         drafts[department] = drafts.get(department, 0) + 1
     overlays: dict[str, int] = {}
     for row in await latest_signoffs(db):
-        if row.action == "approve":
+        if row.text is not None:
             overlays[row.department] = overlays.get(row.department, 0) + 1
     out = []
     for info in cat.registry.departments():
@@ -598,6 +616,26 @@ async def _audit(db: AsyncSession, actor: Principal, action: str, target: str, *
     )
 
 
+def check_wording(text: str, language: str) -> None:
+    """The signed-template checks (``onvizit_protocols.wording_check``): the form rules, "siz" in every
+    Turkish patient line and no diagnosis language. A pack text is never a line spoken to the child who
+    answers (those are the signed RB-47 overlay), so the polite form is always the one checked here."""
+    problems = wording_problems(text, language)
+    if problems:
+        raise SafeError(
+            "invalid_text",
+            "Metin kurallara uymuyor.",
+            status_code=422,
+            ids={"reason": problems[0], "reasons": ",".join(problems)},
+        )
+
+
+def is_red_flag(cat: Catalogue, department: str, key: str) -> bool:
+    parsed = parse_key(key)
+    item = cat.pack(department).items.get(parsed.item_id) if parsed is not None else None
+    return bool(item is not None and item.red_flag)
+
+
 def _signed_text(cat: Catalogue, department: str, language: str, key: str) -> tuple[LocalClip, LocalClip]:
     texts = cat.texts(department, cat.check_language(language))
     if key not in texts:
@@ -620,9 +658,7 @@ async def save_draft(
     editor was shown: when the signed text is another one by now, the draft is refused."""
     role = acting_role(actor, EDIT_ROLES)
     signed, active = _signed_text(cat, department, language, key)
-    problem = text_problem(text)
-    if problem is not None:
-        raise SafeError("invalid_text", "Metin kurallara uymuyor.", status_code=422, ids={"reason": problem})
+    check_wording(text, language)
     signed_sha = text_sha256(signed.text)
     if base_sha256 != signed_sha:
         raise conflict("signed_text_changed", "İmzalı metin değişmiş. Sayfayı yenileyin.")
@@ -691,14 +727,23 @@ async def approve(
     *,
     text_sha256_seen: str,
     two_person: bool,
+    red_flag_acknowledged: bool = False,
 ) -> QuestionOverlaySignoff:
     """Make a draft the active wording. The approver names the hash of the text they read; the row
-    records that exact text, its hashes and both roles, and can never be changed."""
+    records that exact text, its hashes and both roles, and can never be changed. The signed-template
+    checks run again; the wording of a red-flag question is signed only with the warning acknowledged."""
     role = acting_role(actor, APPROVE_ROLES)
     await lock_chain(db, LOCK)
     draft = await _draft(db, draft_id)
     if text_sha256_seen != draft.text_sha256:
         raise conflict("draft_changed", "Taslak siz okurken değişti. Yeniden okuyup onaylayın.")
+    check_wording(draft.text, draft.language)
+    if is_red_flag(cat, draft.department, draft.item_key) and not red_flag_acknowledged:
+        raise SafeError(
+            "red_flag_ack_required",
+            "Bu bir kırmızı bayrak sorusu. Uyarıyı okuyup onaylayarak imzalayın.",
+            status_code=409,
+        )
     signed, _ = _signed_text(cat, draft.department, draft.language, draft.item_key)
     if draft.signed_text_sha256 != text_sha256(signed.text):
         raise conflict("signed_text_changed", "İmzalı metin değişmiş; taslak artık geçerli değil.")
@@ -734,35 +779,56 @@ async def approve(
         signed_text_sha256=row.signed_text_sha256,
         text_sha256=row.text_sha256,
         clip_sha256=row.clip_sha256,
+        red_flag=is_red_flag(cat, row.department, row.item_key),
     )
     await cat.refresh(db)
     return row
 
 
+def wording_stack(rows: Iterable[QuestionOverlaySignoff]) -> list[QuestionOverlaySignoff]:
+    """The signed wordings of a text in force, oldest first: an approval adds one, a rollback takes the
+    last one away. The top one is the wording in use; none: the signed pack text."""
+    stack: list[QuestionOverlaySignoff] = []
+    for row in rows:
+        if row.action == "approve":
+            stack.append(row)
+        elif stack:
+            stack.pop()
+    return stack
+
+
 async def rollback(
     db: AsyncSession, cat: Catalogue, actor: Principal, *, department: str, language: str, key: str
 ) -> QuestionOverlaySignoff:
-    """Back to the signed pack text in one action. Refused when no overlay is active for the wording."""
+    """Back to the previous signed wording in one action (the one in use before the last approval still in
+    force; none: the signed pack text). Refused when the text already runs on the signed pack text."""
     role = acting_role(actor, APPROVE_ROLES)
     signed, _ = _signed_text(cat, department, language, key)
     await lock_chain(db, LOCK)
     table = QuestionOverlaySignoff
-    last = (
-        await db.execute(
-            select(table)
-            .where(table.department == department, table.language == language, table.item_key == key)
-            .order_by(table.id.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if last is None or last.action != "approve":
+    rows = list(
+        (
+            await db.execute(
+                select(table)
+                .where(table.department == department, table.language == language, table.item_key == key)
+                .order_by(table.id)
+            )
+        ).scalars()
+    )
+    stack = wording_stack(rows)
+    if not stack:
         raise conflict("no_overlay", "Bu metin zaten imzalı haliyle kullanılıyor.")
+    replaced = stack.pop()
+    back = stack[-1] if stack else None
     row = QuestionOverlaySignoff(
         department=department,
         language=language,
         item_key=key,
         action="rollback",
         signed_text_sha256=text_sha256(signed.text),
+        text=back.text if back is not None else None,
+        text_sha256=back.text_sha256 if back is not None else None,
+        clip_sha256=back.clip_sha256 if back is not None else None,
         approver_sub=actor.sub,
         approver_role=role,
         decided_at=utcnow(),
@@ -778,7 +844,8 @@ async def rollback(
         signoff_id=row.id,
         approver_role=role,
         signed_text_sha256=row.signed_text_sha256,
-        replaced_text_sha256=last.text_sha256,
+        replaced_text_sha256=replaced.text_sha256,
+        restored_text_sha256=row.text_sha256,
     )
     await cat.refresh(db)
     return row
