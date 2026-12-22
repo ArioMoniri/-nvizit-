@@ -449,6 +449,81 @@ class MediaService:
             "character_rev": self.character_rev,
         }
 
+    # ------------------------------------------------------------------ offline clip kits (import)
+    async def import_voice(self, sha: str, data: bytes, fingerprint: str) -> dict[str, Any]:
+        """A clip rendered on a connected machine from a clip request of the admin panel (owner: no internet
+        on the pod). The API has checked the request, the line and the hash; here the bytes must be an MP3
+        and read back as written. Stored under the clip key exactly as a render here would be."""
+        if sniff(data) != "mp3" or not fingerprint:
+            return failed("bad_response")
+        entry = await self._replace_clip(
+            sha, quality.Master(data, quality.describe(quality.PLAYBACK_FORMAT)), data, fingerprint
+        )
+        if entry is None:
+            return failed("qc_failed")
+        audio_sha = sha256_bytes(data)
+        if self.booth_lines is not None:
+            retire_line_video(self.booth_lines, sha, audio_sha)
+        return {
+            "status": "done",
+            "clip_sha256": sha,
+            "fingerprint": fingerprint,
+            "bytes": len(data),
+            "duration_ms": mp3_ms(len(data)),
+            "audio_sha256": audio_sha,
+            "quality": quality.achieved(quality.describe(quality.PLAYBACK_FORMAT)),
+            "master": entry,
+        }
+
+    async def import_video(
+        self, sha: str, language: str, data: bytes, duration_ms: int, expression: str
+    ) -> dict[str, Any]:
+        """A lip-synced video rendered offline for the clip of ``sha``. It must be an MP4 made for the clip
+        stored here now (its voice fingerprint), and it is checked for length like a render here."""
+        audio = await self.store.get(sha)
+        fingerprint = await self.store.fingerprint(sha)
+        if audio is None or not fingerprint:
+            return failed("no_voice_clip")
+        if data[4:8] != b"ftyp" or expression not in EXPRESSIONS or duration_ms <= 0:
+            return failed("bad_response")
+        limits = qc.Thresholds()
+        expected = mp3_ms(len(audio)) + limits.tail_ms
+        if abs(duration_ms - expected) > limits.duration_tolerance_ms or len(data) > limits.max_bytes:
+            return failed("qc_failed")
+        audio_sha = sha256_bytes(audio)
+        key, entry = manifest.make_entry(
+            audio_sha256=audio_sha,
+            video=data,
+            duration_ms=duration_ms,
+            generator_profile="offline-kit",
+            **self._key_fields(sha, language, fingerprint, expression),
+        )
+        entry["master"] = {
+            "object_key": entry["object_key"],
+            "sha256": entry["video_sha256"],
+            "format": "720",
+            "bytes": len(data),
+        }
+        target = self.video_root / entry["object_key"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_atomic(target, data)
+        if sha256_bytes(target.read_bytes()) != entry["video_sha256"]:
+            target.unlink(missing_ok=True)
+            return failed("qc_failed")
+        index = manifest.load_index(self._index_path(), self.character_rev)
+        index["clips"][key] = entry
+        manifest.save_index(self._index_path(), index)
+        return {
+            "status": "done",
+            "clip_sha256": sha,
+            "fingerprint": entry["video_sha256"][:16],
+            "bytes": len(data),
+            "duration_ms": duration_ms,
+            "audio_sha256": audio_sha,
+            "quality": "720",
+            "master": entry["master"],
+        }
+
     # ------------------------------------------------------------------ files for the panel's player
     async def file(self, kind: str, sha: str) -> tuple[bytes, str] | None:
         if kind == "voice":

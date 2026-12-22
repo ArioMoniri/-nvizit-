@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { MediaBanner } from "@/screens/onprem/Connections";
+import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
 import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
@@ -118,7 +119,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         <div role="alert">
           <EmptyState compact icon="alert" title={t("app.sessionError.title")} description={t("app.sessionError.text")} />
         </div>
-        <button type="button" className="ov-btn ov-btn--primary ov-btn--md ops-primary" onClick={retry}>
+        <button type="button" className="ops-btn ops-btn--primary ops-btn--md" onClick={retry}>
           {t("app.retry")}
         </button>
       </main>
@@ -193,7 +194,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
                 <span className="ops-logout__name">{info.username}</span>
                 <span className="ops-logout__role">{roleNames}</span>
               </span>
-              <button type="button" className="ops-logout__btn glass-pill glass-interactive" onClick={() => void signOut()} disabled={signingOut} aria-busy={signingOut}>
+              <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn" onClick={() => void signOut()} disabled={signingOut} aria-busy={signingOut}>
                 {signingOut ? t("app.signingOut") : t("app.signOut")}
               </button>
             </div>
@@ -202,6 +203,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
             <Warnings codes={info.warnings.map((w) => w.code)} />
             <ClockSkewNote skewS={clockSkewS} />
             <MediaBanner />
+            <QuestionAlertsBanner />
             {allowed ? (
               children
             ) : (

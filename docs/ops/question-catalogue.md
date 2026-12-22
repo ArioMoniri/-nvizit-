@@ -190,3 +190,58 @@ cannot be reached fails the job with "could not reach the provider"; nothing els
 | `qc_failed` | the video did not pass its checks |
 | `interrupted` | the service restarted while the job was waiting or running |
 | `internal` | an unexpected error; see the service log (it names the error type only) |
+
+## Question management ("Soru yönetimi")
+
+Page `/soru-yonetimi/` (on-prem only). Four views and a tracking card:
+
+- **Soru ağacı**: per department, the sections and modules as the patient meets them, the follow-up rules that open
+  each question, red-flag badges, the RED and YELLOW rules and RED scripts (read-only), the signed status of the
+  pack in `content/packs/SIGNOFF.md`, the pack and revision hashes, and per line its signed and active wording,
+  text hash, approved hash, sign-off and clip status. Search and filters (red flags, outdated clips, switched off).
+- **Değişiklikler ve imza**: a structure revision (`onvizit_protocols.revision`): questions and follow-ups switched
+  off, or a follow-up's condition changed, for one department. It is a draft (`structure_draft`) until a
+  `clinical_approver` signs it in an explicit sign step that shows the diff, the role, the time and the hash
+  (`approved_sha256` = `revision_sha256` of the department, the signed pack hash and the change set). Sign-offs are
+  write-once (`structure_signoff`); "Önceki imzalı revizyona dön" goes back one signed revision. A switched-off
+  question becomes "Doktor tamamlar" for that department only.
+- **Klipler**: lines whose clip in Viva's voice is not current, the clip request export and the media delta import.
+- **Uyarılar**: drafts awaiting sign-off, signed changes since the last clip kit, outdated clips, switched-off
+  questions and rules, protocol-check failures and departments the appointment service sends without a route.
+  The panel shows a one-line reminder on every page while a draft, a check failure or an outdated clip waits.
+
+**Locks.** Red flags, RED-rule inputs, YELLOW-rule inputs, core (T0) questions, the RED-core closing question and
+follow-ups that open a red-flag question can't be switched off or changed. RED rules and their scripts stay
+read-only (a change needs a new signed pack revision). The wording of a red-flag question can be changed only
+through the sign step with its warning acknowledged.
+
+**Checks before signing** (a failing draft can't be signed): the locks; the revised department compiles under
+every compiler rule; P10: every red flag and RED-rule input the signed pack can ask can still be asked. A wording
+draft passes the signed-template checks (`onvizit_protocols.wording_check`): the form rules, "siz" in every patient
+line ("sen" only for a line spoken to the child who answers, RB-47), no diagnosis or treatment language. Every
+draft, sign, rollback, export and import writes an audit row (ids, roles and hashes; never wording).
+
+### Clips for changed wording (the pod has no internet)
+
+1. A changed line is spoken live at once through the hospital's speech service (Vela, owner decisions 103, 104):
+   no clip URL is offered for its new clip key, so the old clip is never played. The line shows "Klip güncel değil".
+2. "Klip talebi dışa aktar" downloads `klip-talebi-<id>.json`: line ids (clip keys), the text and its spoken form,
+   the expression of the speaking plate, and the voice settings the shipped clips were made with (voice, model,
+   settings, fingerprint, `mp3_44100_128`) and the lip-sync settings (`sync_so`, `bounce`). No patient data.
+3. On a connected machine with a checkout of this repository:
+
+   ```bash
+   uv run python scripts/media/render-clip-requests.py klip-talebi-<id>.json        # dry run and quote
+   export ELEVENLABS_API_KEY=… HIGGSFIELD_API_KEY=<id>:<secret>
+   uv run python scripts/media/render-clip-requests.py klip-talebi-<id>.json --confirm \
+       --max-chars <quote> --max-credits <quote> --plates <folder with plate.speaking.<expression>.mp4> \
+       --video-model <model path from the provider console>        # or --no-video for voice only
+   ```
+
+   Nothing is sent to a provider without `--confirm`, and the caps must cover the quote.
+4. "Medya paketini içe aktar" uploads `medya-paketi-<id>.json`. Every file is checked (asked for in that request,
+   wording unchanged since, sha256, MP3/MP4, video length) and stored where a render on the pod would put it; the
+   line becomes "Klip güncel" and the booth plays Viva's clip. A refused file is named with its reason.
+
+With the on-prem speech service connected, only the audio part can also be regenerated on the pod ("Eski sesleri
+yenile" in Sorular); that voice is Vela's and never takes the place of Viva's clip.

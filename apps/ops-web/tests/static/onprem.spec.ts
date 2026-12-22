@@ -151,6 +151,31 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   expect(await violations(page)).toEqual([]);
 });
 
+test("sign-in by keyboard alone: the fields in order, a pasted code in the six boxes, Enter to sign in", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${server.origin}/giris/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Giriş" })).toBeFocused();
+  await page.getByLabel("Kullanıcı adı").focus();
+  await page.keyboard.type(OPERATOR);
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Şifre", { exact: true })).toBeFocused();
+  await page.keyboard.type(PASSWORD);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Devam" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Tek kullanımlık kod" })).toBeFocused();
+  const code = page.getByLabel("6 haneli kod");
+  const now = totp(secret);
+  await page.evaluate((text) => navigator.clipboard.writeText(text), `${now.slice(0, 3)} ${now.slice(3)}`);
+  await code.focus();
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(code).toHaveValue(now);
+  await expect(page.locator(".ops-otp__cell.is-filled")).toHaveCount(6);
+  await axe(page);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+});
+
 test("a wrong password, a wrong code and an unknown account get the same answer", async ({ page }) => {
   const answers: string[] = [];
   for (const [username, password, code] of [
@@ -191,7 +216,7 @@ test("first sign-in: one-time password, authenticator setup, own password", asyn
   const { oneTimePassword } = server.addAccount("yonetici-b", ["platform_operator"], { enrolled: false });
   await page.goto(`${server.origin}/giris/`);
   await credentials(page, "yonetici-b", oneTimePassword!);
-  await page.getByRole("button", { name: "İlk girişim: tek kullanımlık şifrem var, henüz kodum yok" }).click();
+  await page.getByRole("button", { name: "Tek kullanımlık şifrenizle başlayın" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "İlk giriş: şifre ve doğrulama kodu" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Doğrulama uygulaması için kare kod" })).toBeVisible();
   const key = (await page.locator(".onp-secret").textContent())!.replace(/\s/g, "");
@@ -351,8 +376,8 @@ test("records: a records viewer checks what was written, opens one row and sees 
   expect(reveal?.csrf).toBe(true);
   await page.getByRole("link", { name: "Kayıt listesine dön" }).click();
   await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
-  // Nothing else of the API was asked (but the missing-videos reminder), and nothing was written.
-  const asked = (p: string) => p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/catalogue/media/missing";
+  // Nothing else of the API was asked (but the missing-videos and question-alert reminders), and nothing was written.
+  const asked = (p: string) => p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/catalogue/media/missing" || p === "/admin/v1/catalogue/alerts";
   expect(server.calls.every((c) => asked(c.path))).toBe(true);
   expect(server.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
   expect(await violations(page)).toEqual([]);
