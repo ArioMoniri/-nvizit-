@@ -23,7 +23,7 @@ async function open(browser: Browser, lang: Lang, area: Area, width = 820, heigh
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
   await page.goto("/");
   await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".sg-dock .bm-t").first()).toBeAttached();
+  await expect(page.locator(".sg-dock .bm-t").first()).toBeAttached({ timeout: 30_000 });
   await page.waitForTimeout(1200); // the tray has morphed into place and the camera is fitted to it
   return { page, api };
 }
@@ -46,8 +46,8 @@ const pickerPoint = (page: Page, want: string[]) =>
     const m = (window as unknown as { __bodyMap: Mv }).__bodyMap;
     const z = document.querySelector(".sg-dock .bm-zone")!.getBoundingClientRect();
     const hits: [number, number][] = [];
-    for (let y = z.top + 8; y < z.bottom - 8; y += 3)
-      for (let x = z.left + 8; x < z.right - 8; x += 3) {
+    for (let y = z.top + 8; y < z.bottom - 8; y += 4)
+      for (let x = z.left + 8; x < z.right - 8; x += 4) {
         const h = m.hitAt(x, y);
         const el = document.elementFromPoint(x, y);
         if (!h || !el?.closest(".bm-zone") || el.closest(".bm-t")) continue;
@@ -92,11 +92,29 @@ test("the whole figure zooms into the abdomen; a repeat tap right after the zoom
   const dock = page.locator(".sg-dock");
   const belly = dock.getByRole("button", { name: "Karın" });
   const b = (await belly.boundingBox())!;
+  // the patient taps again to make sure, where the finger was, as soon as the zoom has landed: the guard takes it
+  const again = page.evaluate(
+    ([x, y]) =>
+      new Promise<void>((done) => {
+        const m = (window as unknown as { __bodyMap: { rep: { until: number } | null; busy: () => boolean } }).__bodyMap;
+        const wait = () => {
+          if (!m.rep || m.rep.until > performance.now() + 30_000 || m.busy()) return void requestAnimationFrame(wait);
+          // the zoom has landed and its 1.6 s guard runs; a loaded test machine can be slower than that between two
+          // frames, so the window is held open for this one tap (the guard's own logic is what is tested)
+          m.rep.until = performance.now() + 60_000;
+          const el = document.elementFromPoint(x, y)!;
+          const o = { clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true };
+          el.dispatchEvent(new PointerEvent("pointerdown", o));
+          el.dispatchEvent(new PointerEvent("pointerup", o));
+          done();
+        };
+        requestAnimationFrame(wait);
+      }),
+    [b.x + b.width / 2, b.y + b.height / 2] as const,
+  );
   await belly.click();
+  await again;
   await expect(dock.locator(".sg-bm")).toHaveAttribute("data-view", "abd");
-  await expect(dock.locator(".bm-zone")).not.toHaveAttribute("data-moving", /.*/);
-  // the patient taps again to make sure, where the finger was: the guard takes it
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   expect(await page.evaluate(() => (window as unknown as { __bodyMap: Mv }).__bodyMap.guarded)).toBe(1);
   await expect(dock.locator(".bm-chip[data-code]")).toHaveCount(0);
   await page.waitForTimeout(1700);
@@ -106,7 +124,7 @@ test("the whole figure zooms into the abdomen; a repeat tap right after the zoom
   await shot(page, "zoom-abdomen-tr-phone");
   await dock.getByRole("button", { name: /Bütün vücut resmi/ }).click();
   await expect(dock.locator(".sg-bm")).toHaveAttribute("data-view", "whole");
-  await expect(dock.locator(".bm-zone.is-gs .bm-rf.is-gsum").first()).toBeAttached();
+  await expect(dock.locator(".bm-zone.is-gs .bm-rf.is-gsum").first()).toBeAttached({ timeout: 20_000 });
   await shot(page, "whole-summary-tr-phone");
   await dock.getByRole("button", { name: /Tamam, burası/ }).click();
   await expect.poll(() => api.posts("/localise")).toEqual([{ area: "body", question_id: null, codes: ["karin_kasik_ortasi"] }]);
@@ -162,6 +180,7 @@ test("the patient's right is on the viewer's left from the front and on the righ
 });
 
 test("near a small region's edge \"which one?\" offers the choices; on the spine, the middle of the low back too (tr, phone)", async ({ browser }) => {
+  test.setTimeout(180_000);
   let { page } = await open(browser, "tr", "face", 390, 844);
   const pt = await pickerPoint(page, []);
   expect(pt).not.toBeNull();

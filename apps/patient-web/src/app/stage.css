@@ -2903,7 +2903,7 @@ html:has(.stg) {
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform 0.46s var(--bm-spring);
 }
-.bm-seg:dir(rtl) .bm-thumb {
+.bm-seg[dir="rtl"] .bm-thumb {
   left: auto;
   right: 3.5px;
   transform: translateX(calc(var(--i, 0) * -100%));

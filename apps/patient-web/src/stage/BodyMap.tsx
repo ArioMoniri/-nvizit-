@@ -52,6 +52,13 @@ export function BodyMap({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content: a new array with the same regions is the same offer
   const offer = useMemo(() => new MapOffer(regions, fine, child), [offerKey]);
   const svgRef = useRef<SVGSVGElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // The page's reading direction (the figure itself is never mirrored; Ön | Arka and the foot views read with the page).
+  const [rtl, setRtl] = useState(false);
+  useLayoutEffect(() => {
+    const host = rootRef.current?.parentElement;
+    if (host) setRtl(getComputedStyle(host).direction === "rtl");
+  }, []);
   const zoneRef = useRef<HTMLDivElement>(null);
   const sideL = useRef<HTMLDivElement>(null);
   const sideR = useRef<HTMLDivElement>(null);
@@ -346,7 +353,7 @@ export function BodyMap({
   ) : null;
 
   return (
-    <div className={`sg-bm${child ? " is-child" : ""}`} dir="ltr" style={style} data-view={K} data-face={vs.face}>
+    <div className={`sg-bm${child ? " is-child" : ""}`} dir="ltr" style={style} data-view={K} data-face={vs.face} ref={rootRef}>
       <div className="bm-bar" ref={barRef}>
         {detail ? (
           <button type="button" className="bm-glass bm-pill bm-back" onClick={() => go({ view: "whole" })} dir="auto">
@@ -382,7 +389,7 @@ export function BodyMap({
         {foot ? (
           sideSeg
         ) : turnable ? (
-          <div className="bm-glass bm-seg" role="radiogroup" dir="auto" style={{ "--i": segI } as CSSProperties} data-on={segI}>
+          <div className="bm-glass bm-seg" role="radiogroup" dir={rtl ? "rtl" : "ltr"} style={{ "--i": segI } as CSSProperties} data-on={segI}>
             <span className="bm-thumb" aria-hidden="true" />
             <button type="button" role="radio" aria-checked={segI === 0} onClick={() => isBack(vs.face) && go({ face: "front" })}>
               {W("front")}
@@ -460,7 +467,7 @@ export function BodyMap({
       </div>
       {foot && footFaces.length > 1 ? (
         <div className="bm-viewbar">
-          <div className="bm-glass bm-seg bm-seg4" role="radiogroup" dir="auto" style={{ "--i": footI, "--n": footFaces.length } as CSSProperties}>
+          <div className="bm-glass bm-seg bm-seg4" role="radiogroup" dir={rtl ? "rtl" : "ltr"} style={{ "--i": footI, "--n": footFaces.length } as CSSProperties}>
             {footI >= 0 ? <span className="bm-thumb" aria-hidden="true" /> : null}
             {footFaces.map((f) => (
               <button key={f} type="button" role="radio" aria-checked={vs.face === f} onClick={() => viewRef.current?.armed() && vs.face !== f && go({ face: f })}>

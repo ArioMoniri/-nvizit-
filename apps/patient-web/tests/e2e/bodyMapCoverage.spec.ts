@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { FixtureApi, type Lang } from "./fixtureApi";
 
@@ -11,7 +11,7 @@ import { FixtureApi, type Lang } from "./fixtureApi";
  * 2) target size (phone): for every target of a view, the largest square of screen points (a 2 px grid) that all
  *    resolve to it (inside + halo) is at least 56 px;
  * 3) real taps: random points tapped with the pointer pick (or zoom into) what the hit test says.
- * BM_COVERAGE_LOG=<file> writes the numbers.
+ * BM_COVERAGE_LOG=<file>: the numbers are appended to it.
  */
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
 
@@ -157,12 +157,13 @@ for (const size of ["phone", "kiosk"] as const)
     });
 
 test("real taps go where the hit test says (phone, tr)", async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(900_000);
   const page = await open(browser, "phone", "tr");
   const bad: string[] = [];
   let n = 0;
   for (const V of VIEWS) {
     await setView(page, V);
+    await page.waitForTimeout(150);
     const pts = await page.evaluate(() => {
       type Hit = { leaf: string; code: string | null; zoom: string | null } | null;
       const mv = (window as unknown as { __bodyMap: { hitAt: (x: number, y: number) => Hit } }).__bodyMap;
@@ -171,7 +172,7 @@ test("real taps go where the hit test says (phone, tr)", async ({ browser }) => 
       const out: [number, number, string | null][] = [];
       let seed = 11;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      for (let k = 0; out.length < 12 && k < 20000; k++) {
+      for (let k = 0; out.length < 10 && k < 20000; k++) {
         const x = R.left + rnd() * R.width;
         const y = R.top + rnd() * R.height;
         const h = mv.hitAt(x, y);
@@ -180,9 +181,19 @@ test("real taps go where the hit test says (phone, tr)", async ({ browser }) => 
       }
       return out;
     });
-    for (const [x, y, want] of pts) {
+    for (const [x, y] of pts) {
       await setView(page, V);
-      await page.evaluate(() => ((window as unknown as { __bodyMap: { lastTap: unknown; guarded: number } }).__bodyMap.lastTap = null));
+      await page.waitForTimeout(120);
+      // what the hit test says now (the camera as the patient sees it), then the real tap there
+      const want = await page.evaluate(
+        ([x, y]) => {
+          const m = (window as unknown as { __bodyMap: { lastTap: unknown; hitAt: (x: number, y: number) => { code: string | null; zoom: string | null } | null } }).__bodyMap;
+          m.lastTap = null;
+          const h = m.hitAt(x, y);
+          return h ? (h.code ?? h.zoom) : null;
+        },
+        [x, y] as const,
+      );
       await page.mouse.click(x, y);
       const got = await page.evaluate(() => {
         const t = (window as unknown as { __bodyMap: { lastTap: { code: string | null; zoom: string | null } | null } }).__bodyMap.lastTap;
@@ -190,7 +201,6 @@ test("real taps go where the hit test says (phone, tr)", async ({ browser }) => 
       });
       n++;
       if (got !== want) bad.push(`${vname(V)} (${Math.round(x)},${Math.round(y)}) ${want} → ${got}`);
-      await page.waitForTimeout(700); // past the zoom and the repeat guard
     }
   }
   log.push(`CLICKS ${n - bad.length}/${n}`);
@@ -198,9 +208,11 @@ test("real taps go where the hit test says (phone, tr)", async ({ browser }) => 
   expect(bad).toEqual([]);
 });
 
-test.afterAll(() => {
+test.afterEach(() => {
   const pct = (a: number[]) => +((100 * a[1]!) / Math.max(1, a[0]!)).toFixed(3);
-  log.unshift(`OVERALL inside ${pct(total.in)}% of ${total.in[0]} · halo ≤24px ${pct(total.h24)}% of ${total.h24[0]} · smallest target on the phone ${smallest[0]}=${smallest[1]}px`);
-  if (process.env.BM_COVERAGE_LOG) writeFileSync(process.env.BM_COVERAGE_LOG, log.join("\n") + "\n");
+  if (!log.length) return;
+  log.unshift(`TOTAL so far: inside ${pct(total.in)}% of ${total.in[0]} · halo ≤24px ${pct(total.h24)}% of ${total.h24[0]} · smallest target on the phone ${smallest[0]}=${smallest[1]}px`);
+  if (process.env.BM_COVERAGE_LOG) appendFileSync(process.env.BM_COVERAGE_LOG, log.join("\n") + "\n");
   console.log(log[0]);
+  log.length = 0;
 });

@@ -17,6 +17,9 @@ export const HALO_PX = 44;
 export const REPEAT_MS = 1600;
 const SMALL_PX = 56;
 const CTL_PX = 26;
+/** The region every mask and filter covers: the drawing with a margin (display units), no larger: a mask or a blur
+ *  is a bitmap of its region at the screen's scale, and a needlessly large one costs a kiosk its memory. */
+const REG = { x: -60, y: -60, width: 720, height: 1160 };
 
 export interface ViewState {
   view: "whole" | "head" | "chest" | "abd" | "arm" | "hand" | "leg" | "foot";
@@ -279,8 +282,8 @@ export class MapView {
         }
       }
       const mkM = (mid: string): MaskEls => {
-        const mk = this.el("mask", { id: mid, maskUnits: "userSpaceOnUse", x: -2000, y: -2000, width: 5000, height: 5000 }, defs);
-        return { all: this.el("rect", { x: -2000, y: -2000, width: 5000, height: 5000, fill: "#fff" }, mk), uFrom: this.el("use", {}, mk), uTo: this.el("use", {}, mk) };
+        const mk = this.el("mask", { id: mid, maskUnits: "userSpaceOnUse", ...REG }, defs);
+        return { all: this.el("rect", { ...REG, fill: "#fff" }, mk), uFrom: this.el("use", {}, mk), uTo: this.el("use", {}, mk) };
       };
       R.MS = mkM(`${id}mks_${f}`);
       R.MF = mkM(`${id}mkf_${f}`);
@@ -289,7 +292,7 @@ export class MapView {
         const sc = this.el("g", { id: `${id}setc_${f}_${K}` }, defs);
         renderFills(A.tree[f], sc, (_c, r) => r.setAttribute("fill", "#fff"), (c) => !!inView(K, c, A.group[c] ?? ""));
         if (!svg.querySelector(`#${id}fb_${K}`)) {
-          const fl = this.el("filter", { id: `${id}fb_${K}`, filterUnits: "userSpaceOnUse", x: -2000, y: -2000, width: 5000, height: 5000 }, defs);
+          const fl = this.el("filter", { id: `${id}fb_${K}`, filterUnits: "userSpaceOnUse", ...REG }, defs);
           this.el("feMorphology", { operator: "dilate", radius: 1 }, fl);
           this.el("feGaussianBlur", { stdDeviation: 4 }, fl);
         }
@@ -301,8 +304,8 @@ export class MapView {
         this.el("stop", { offset: 0, "stop-color": "#000" }, gd);
         this.el("stop", { offset: 0.7, "stop-color": "#000" }, gd);
         this.el("stop", { offset: 1, "stop-color": "#000", "stop-opacity": 0 }, gd);
-        const mk = this.el("mask", { id: `${id}hh_${f}`, maskUnits: "userSpaceOnUse", x: -2000, y: -2000, width: 5000, height: 5000 }, defs);
-        this.el("rect", { x: -2000, y: -2000, width: 5000, height: 5000, fill: "#fff" }, mk);
+        const mk = this.el("mask", { id: `${id}hh_${f}`, maskUnits: "userSpaceOnUse", ...REG }, defs);
+        this.el("rect", { ...REG, fill: "#fff" }, mk);
         R.hh = this.el("g", { "fill-opacity": 0 }, mk);
         for (const { M, tilt } of A.figHands) {
           const c = W(ap(M, 0, -92));
@@ -313,9 +316,9 @@ export class MapView {
         const lg2 = this.el("linearGradient", { id: `${id}fhg_${f}`, gradientUnits: "userSpaceOnUse", x1: 0, y1: y0, x2: 0, y2: y1 }, defs);
         this.el("stop", { offset: 0, "stop-color": "#000", "stop-opacity": 0 }, lg2);
         this.el("stop", { offset: 1, "stop-color": "#000", "stop-opacity": 1 }, lg2);
-        const mk2 = this.el("mask", { id: `${id}fh_${f}`, maskUnits: "userSpaceOnUse", x: -2000, y: -2000, width: 5000, height: 5000 }, defs);
-        this.el("rect", { x: -2000, y: -2000, width: 5000, height: 5000, fill: "#fff" }, mk2);
-        R.fh = this.el("rect", { x: -2000, y: -2000, width: 5000, height: 5000, fill: `url(#${id}fhg_${f})`, "fill-opacity": 0 }, mk2);
+        const mk2 = this.el("mask", { id: `${id}fh_${f}`, maskUnits: "userSpaceOnUse", ...REG }, defs);
+        this.el("rect", { ...REG, fill: "#fff" }, mk2);
+        R.fh = this.el("rect", { ...REG, fill: `url(#${id}fhg_${f})`, "fill-opacity": 0 }, mk2);
       }
       this.F[f] = R;
     }
@@ -866,6 +869,9 @@ export class MapView {
     let to = this.fit(f1, K1);
     if (opt.anchor && K1 !== "whole" && !/^(foot|hand)/.test(K1)) to = this.anchorCam(to, f1, K1, opt.anchor);
     if (!this.cam || opt.instant) {
+      this.anim = null;
+      this.lockUntil = 0;
+      delete this.zone.dataset.moving;
       this.zone.classList.toggle("is-gs", K1 === "whole");
       this.zone.dataset.view = K1;
       this.apply(to, this.still(f1, K1));
@@ -949,7 +955,8 @@ export class MapView {
     // A repeat tap right after a zoom lands where the finger was, which may now be another part: it only repeats the
     // hint (nothing is picked by the first tap on the figure, so nothing is picked by its repeat either).
     const rep = this.rep;
-    if (rep && performance.now() < rep.until && Math.hypot(d.x - rep.cx, d.y - rep.cy) < rep.r) {
+    // (the tap's own time, not the handler's: a busy frame must not stretch or shrink the window)
+    if (rep && e.timeStamp < rep.until && Math.hypot(d.x - rep.cx, d.y - rep.cy) < rep.r) {
       rep.until = 0;
       if (rep.hint) this.hint(rep.hint);
       this.guarded++;

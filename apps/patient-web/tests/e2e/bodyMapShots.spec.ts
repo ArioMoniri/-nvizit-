@@ -9,6 +9,7 @@ import { FixtureApi, type Lang } from "./fixtureApi";
  */
 const DIR = process.env.BM_SHOTS_DIR;
 test.skip(!DIR, "BM_SHOTS_DIR not set");
+test.setTimeout(900_000);
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
 
 type Area = NonNullable<NonNullable<ConstructorParameters<typeof FixtureApi>[0]>["localise"]>;
@@ -22,7 +23,7 @@ async function open(browser: Browser, lang: Lang, area: Area, size: keyof typeof
   await api.install(page);
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
   await page.goto("/");
-  await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 180_000 });
   await page.waitForTimeout(1300);
   return page;
 }
@@ -43,8 +44,7 @@ const shot = async (page: Page, name: string) => {
 };
 
 test("the body map, every view (phone, tr)", async ({ browser }) => {
-  test.setTimeout(240_000);
-  const page = await open(browser, "tr", "all", "phone");
+  let page = await open(browser, "tr", "all", "phone");
   await shot(page, "01-phone-tr-whole-front");
   await go(page, "whole", "back");
   await shot(page, "02-phone-tr-whole-back");
@@ -64,7 +64,12 @@ test("the body map, every view (phone, tr)", async ({ browser }) => {
     ["15-phone-tr-foot-inner", "foot", "fmed", "sag"],
     ["16-phone-tr-foot-outer", "foot", "flat", "sag"],
   ];
-  for (const [name, view, face, side, pick] of views) {
+  for (const [n, [name, view, face, side, pick]] of views.entries()) {
+    if (n % 5 === 4) {
+      // a fresh page now and then: a scale-2 renderer on a loaded test machine keeps every view's bitmaps
+      await page.context().close();
+      page = await open(browser, "tr", "all", "phone");
+    }
     await go(page, view, face, side);
     await page.waitForTimeout(300);
     if (pick) await tapAt(page, pick);
@@ -76,7 +81,6 @@ test("the body map, every view (phone, tr)", async ({ browser }) => {
 });
 
 test("the hand with its signed finer names (phone, tr and ar)", async ({ browser }) => {
-  test.setTimeout(120_000);
   for (const lang of ["tr", "ar"] as const) {
     const page = await open(browser, lang, "handsigned", "phone");
     await tapAt(page, "el_parmak3_sag");
@@ -87,7 +91,6 @@ test("the hand with its signed finer names (phone, tr and ar)", async ({ browser
 });
 
 test("Arabic, the kiosk, a child, the picker", async ({ browser }) => {
-  test.setTimeout(240_000);
   let page = await open(browser, "ar", "all", "phone");
   await go(page, "head", "back");
   await page.waitForTimeout(300);
