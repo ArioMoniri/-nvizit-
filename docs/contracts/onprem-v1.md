@@ -1191,6 +1191,7 @@ and the database connection are needed before the table can be read.
 | `database.name` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
 | `database.user` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
 | `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
+| `model.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Model | live |
 | `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
 | `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
@@ -1209,6 +1210,7 @@ and the database connection are needed before the table can be read.
 | `model.breaker.open_s` | integer | 1–300 | `15` | Settings › Model | live |
 | `stt.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Speech to text | live |
 | `stt.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Speech to text | live |
+| `stt.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Speech to text | live |
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
@@ -1221,6 +1223,7 @@ and the database connection are needed before the table can be read.
 | `stt.text_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Speech to text | live |
 | `tts.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Text to speech | live |
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
+| `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
@@ -1242,6 +1245,7 @@ and the database connection are needed before the table can be read.
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
+| `appointments.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
 | `appointments.field_map` | object | object, canonical field path → service field path, ≤ 64 entries | `{}` | Settings › Appointment service | live |
 | `appointments.method` | enum | one of `POST`, `GET`; the body is sent either way, the number never in the address | `"POST"` | Settings › Appointment service | live |
@@ -1435,6 +1439,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "database.name": "onvizit",
   "database.user": "onvizit",
   "model.base_url": "http://127.0.0.1:8790",
+  "model.tls_pin_sha256": "",
   "model.api_style": "responses",
   "model.name": "local-model",
   "model.max_parallel": 64,
@@ -1453,6 +1458,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.breaker.open_s": 15,
   "stt.adapter": "fake",
   "stt.url": "",
+  "stt.tls_pin_sha256": "",
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
@@ -1465,6 +1471,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.text_path": "",
   "tts.adapter": "fake",
   "tts.url": "",
+  "tts.tls_pin_sha256": "",
   "tts.voice": "default",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
@@ -1486,6 +1493,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "vela.name": "Vela",
   "appointments.adapter": "fake",
   "appointments.url": "",
+  "appointments.tls_pin_sha256": "",
   "appointments.timeout_ms": 5000,
   "appointments.field_map": {},
   "appointments.method": "POST",

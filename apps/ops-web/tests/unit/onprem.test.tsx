@@ -1493,6 +1493,29 @@ describe("connections (RB-38)", () => {
     expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Yeterli çağrı yok/);
   });
 
+  it("warns 21/7/1 days before an endpoint certificate expires and says when a pin keeps an expired one in use", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/certificates": json({
+        warn_days: [21, 7, 1],
+        endpoints: [
+          { endpoint: "stt", status: "warn", code: "expires_21d", pinned: false, days_left: 18, not_after: "2027-01-09T00:00:00Z", spki_sha256: "a".repeat(64) },
+          { endpoint: "tts", status: "warn", code: "expired_pinned", pinned: true, days_left: -2, spki_sha256: "b".repeat(64) },
+          { endpoint: "appointments", status: "fail", code: "expired", pinned: false, days_left: -1, spki_sha256: "c".repeat(64) },
+          { endpoint: "model", status: "ok", code: "valid", pinned: false, days_left: 300 },
+        ],
+      }),
+    });
+    const list = await screen.findByRole("list", { name: "Sertifikalar" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]!.textContent).toMatch(/Konuşmayı yazıya çevirme \(STT\).*18 gün içinde doluyor/);
+    expect(items[1]!.textContent).toMatch(/Sabitlendi.*sabitlenen anahtarla kullanılmaya devam ediyor/);
+    expect(within(list).getByRole("alert").textContent).toMatch(/bağlantı kullanılmıyor.*yazarak devam eder.*c{64}/);
+    expect(items[3]!.textContent).toMatch(/Geçerli; 300 gün kaldı/);
+    expect(list.textContent).not.toMatch(/a{64}|b{64}/); // the key is shown only where it is needed to pin
+  });
+
   it("says when no evaluation has run yet", async () => {
     renderInShell(<ConnectionsScreen />, {}, {
       "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),

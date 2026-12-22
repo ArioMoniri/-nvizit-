@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TABS } from "@/components/Shell";
 import { resetAdminApi } from "@/lib/adminApi";
-import { mediaLine, versionLine, type FormsPage, type MediaPlan } from "@/lib/forms";
+import { autoRouted, departmentLabel, mediaLine, newDepartments, suggestionText, versionLine, type Discovered, type FormsPage, type MediaPlan } from "@/lib/forms";
 import { RefreshProvider } from "@/lib/useOps";
 import { FormsScreen } from "@/screens/Forms";
 import { envelope } from "./fixtures";
@@ -131,5 +131,63 @@ describe("Bölüm formları", () => {
   it("words versions and plans in counts only", () => {
     expect(versionLine({ ...VERSION, summary: { ...VERSION.summary, history_fields: 0, diagnosis: "popup" } })).toBe("24 alan (7 bölüme özel); genel tanı bloğu");
     expect(mediaLine({ department: "genel", kind: "video", state: "provider_unavailable" })).toBe("Video (genel): bağlı sağlayıcı yok");
+  });
+});
+
+describe("Yeni görülen bölümler", () => {
+  const seen = (over: Partial<Discovered>): Discovered => ({
+    match_key: "k",
+    code: "",
+    name: "",
+    first_seen: "2099-01-08",
+    last_seen: "2099-01-10",
+    count: 1,
+    suggested: null,
+    suggestion: "none",
+    state: "new",
+    routed_to: null,
+    via: "fallback",
+    ...over,
+  });
+
+  it("shows departments learnt from lookups with their suggestion, maps one in one click and takes an automatic one back", async () => {
+    PAGE.discovered = [
+      seen({ match_key: "4401", code: "4401", name: "Üroloji Polikliniği Ek", count: 5, suggested: "uroloji", suggestion: "partial" }),
+      seen({ match_key: "uyku", name: "Uyku Laboratuvarı" }),
+      seen({ match_key: "101", code: "0101", name: "Kalp Hastalıkları", suggested: "kardiyoloji", suggestion: "alias", state: "auto", routed_to: "kardiyoloji", via: "alias" }),
+      seen({ match_key: "33", code: "33", name: "Kardiyoloji", state: "routed", routed_to: "kardiyoloji", via: "pack" }),
+    ];
+    try {
+      renderScreen();
+      const card = (await screen.findByRole("heading", { level: 3, name: "Yeni görülen bölümler" })).closest("section")!;
+      const fresh = within(card).getByRole("list", { name: "Eşlenmemiş yeni bölümler" });
+      expect(within(fresh).getAllByRole("listitem")).toHaveLength(2);
+      expect(fresh).toHaveTextContent("4401 (Üroloji Polikliniği Ek) — 5 aramada görüldü, son 2099-01-10; şimdilik genel soru seti. Öneri: Üroloji — adında geçiyor.");
+      expect(fresh).toHaveTextContent("Uyku Laboratuvarı — 1 aramada görüldü");
+      expect(within(fresh).getAllByRole("button")).toHaveLength(1);
+      fireEvent.click(within(fresh).getByRole("button", { name: "Üroloji ile eşle" }));
+      await waitFor(() => expect(calls.find((c) => c.path === "/admin/v1/forms/discovered/map")?.body).toEqual({ match_key: "4401", department: "uroloji" }));
+      fireEvent.change(within(fresh).getByRole("combobox", { name: "Uyku Laboratuvarı soru seti" }), { target: { value: "genel" } });
+      await waitFor(() => expect(calls.filter((c) => c.path === "/admin/v1/forms/discovered/map").map((c) => c.body)).toContainEqual({ match_key: "uyku", department: "genel" }));
+      const auto = within(card).getByRole("table", { name: "Otomatik eşlenen bölümler" });
+      expect(within(auto).getAllByRole("row")).toHaveLength(2);
+      expect(within(auto).getByRole("row", { name: /0101/ })).toHaveTextContent("Kardiyoloji (otomatik)");
+      fireEvent.click(within(auto).getByRole("button", { name: "Geri al" }));
+      await waitFor(() => expect(calls.find((c) => c.path === "/admin/v1/forms/discovered/revert")?.body).toEqual({ match_key: "101" }));
+      expect(card.textContent).not.toMatch(/NaN|undefined|null/);
+    } finally {
+      delete PAGE.discovered;
+    }
+  });
+
+  it("is not shown before any lookup, and words a suggestion only when there is one", async () => {
+    renderScreen();
+    await screen.findByRole("table", { name: "Hizmet kodları" });
+    expect(screen.queryByRole("heading", { name: "Yeni görülen bölümler" })).toBeNull();
+    expect(suggestionText(seen({}), PAGE.packs)).toBe("");
+    expect(suggestionText(seen({ suggested: "kardiyoloji", suggestion: "exact" }), PAGE.packs)).toBe("Öneri: Kardiyoloji — adı aynı");
+    expect(departmentLabel({ code: "12", name: "" })).toBe("12");
+    expect(newDepartments({ ...PAGE, discovered: [seen({ routed_to: "genel" })] })).toEqual([]);
+    expect(autoRouted({ ...PAGE, discovered: [seen({ state: "auto", routed_to: "kardiyoloji" })] })).toHaveLength(1);
   });
 });

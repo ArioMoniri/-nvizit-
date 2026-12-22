@@ -101,3 +101,22 @@ def test_api_down_refuses_the_handshake(settings):
 
     with running(create_app(cfg)) as port:
         asyncio.run(scenario(port))
+
+
+def test_same_origin_accepts_the_address_the_kiosk_typed_and_nothing_else():
+    """Kiosks open the booth by IP and port (or through the SSH tunnel on localhost): the handshake's
+    Origin must be exactly the Host the browser sent."""
+    from types import SimpleNamespace
+
+    from onvizit_gateway.ws import same_origin
+
+    def ws(host: str, origin: str | None) -> SimpleNamespace:
+        headers = {"host": host} if origin is None else {"host": host, "origin": origin}
+        return SimpleNamespace(headers=headers)
+
+    assert same_origin(ws("198.51.100.7:8443", "https://198.51.100.7:8443"))
+    assert same_origin(ws("localhost:8443", "https://localhost:8443"))
+    assert same_origin(ws("198.51.100.7:8443", None)), "not a browser"
+    assert not same_origin(ws("198.51.100.7:8443", "https://198.51.100.8:8443"))
+    assert not same_origin(ws("198.51.100.7:8443", "https://198.51.100.7:8444"))
+    assert not same_origin(ws("", "https://198.51.100.7:8443"))
