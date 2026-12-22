@@ -143,6 +143,13 @@ def test_a13_staff_note_is_on_the_rule_only(repo: PackRegistry) -> None:
             "y_ha_new_pattern_raised_pressure",
             "y_abd_rlq_pattern",
             "y_allergy_drug_reaction",
+            # Revision 29 (decision 130, S2): the unanswered red flag YELLOWs carry
+            # "Yanıtlanmadı: {yanitlar}".
+            "y_red_flag_unknown",
+            "y_allergy_reaction_unknown",
+            "y_cp_ddx_red_flag_unknown",
+            "y_ha_ddx_red_flag_unknown",
+            "y_abd_ddx_red_flag_unknown",
         }
     )
 
@@ -378,7 +385,7 @@ def test_revision_9_is_recorded(repo: PackRegistry) -> None:
     row = next(line for line in signoff.splitlines() if line.startswith("| 9 |"))
     assert "docs/review/clinical-signoff-r4-defaults-2026-12-12.md" in row
     assert "`Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction" in row
-    assert re.search(r"\*\*Signed \(revision (9|1\d|2[0-58])\)\.\*\*", signoff)  # or a later revision
+    assert re.search(r"\*\*Signed \(revision (9|1\d|2[0-589])\)\.\*\*", signoff)  # or a later revision
     assert "## Lexicons, decision tables, staff text and UI strings — revision 9" in signoff
     for pmid in ("9786377", "16304077", "20036454", "26547467", "39052901"):
         assert pmid in signoff, pmid

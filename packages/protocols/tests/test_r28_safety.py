@@ -179,7 +179,10 @@ def _read(terms: ItemTerms, text: str) -> list[object]:
 
 def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(repo: PackRegistry) -> None:
     raw = yaml.safe_load((REPO_PACKS / "common_cocuk.yaml").read_text(encoding="utf-8"))
-    assert raw["version"] == "0.1.6"
+    assert raw["version"] in (
+        "0.1.6",
+        "0.1.7",
+    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29
     pack = repo.pack("pediatri")
     for item in UNKNOWN_FLAGS:
         result = evaluate(pack, {item: "unknown", "severity": 5})

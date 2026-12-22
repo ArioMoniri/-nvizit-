@@ -10,10 +10,12 @@
 # of the review of revision 21; roles only): how many kilos and over how long (module
 # `weight_gain_detail`), "Kalp yetmezliği" in the heart-history list with guard aliases on "Başka uzun süreli
 # bir hastalık", and a known heart failure as a premise of `y_hf_pattern` (SC5; the owner's explicit yes).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.10"
+version: "0.1.11"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -425,6 +427,9 @@ yellow_rules:
             # Pack revision 22 (sign-off item SC5; the owner's explicit yes, decision 83): a known heart failure.
             - {item: heart_history, contains: heart_failure}
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: cp_rest_20min, eq: "unknown"}

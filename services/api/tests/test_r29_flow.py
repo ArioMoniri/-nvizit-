@@ -2,14 +2,16 @@
 regressions of the round's findings, replayed with the personas' own words (``personas27.py`` n2, the
 RB-22 follow personas of ``personas.py``, ``personas28.py``).
 
-- S1: a sprain told in the story, then "düşmedim" said again and again at its told-check. Shipped (signed
-  gating): a fall denial is never read, and the closing "bilmiyorum" is the patient's own unknown. Behind
-  ``booth_service.R29_TOLD_INJURY_KEPT`` (off until signed, docs/review/signoff-r29.md S1): that unknown
-  keeps the told injury, so the limb red flags follow; never after the injury itself is denied.
+- S1: a sprain told in the story, then "düşmedim" said again and again at its told-check: a fall denial is
+  never read, and with ``booth_service.R29_TOLD_INJURY_KEPT`` (signed in revision 29, decision 130,
+  docs/review/signoff-r29.md S1; shipped on) the closing "bilmiyorum" keeps the told injury, so the limb red
+  flags follow; never after the injury itself is denied. The switch off (the revision-28 gating) is kept as
+  a variant test: the unknown is the patient's own.
 - S3: noroloji no longer asks the diabetes question after "no long-term illness" once both stroke red flags
   are answered "no" (the only rule that reads it can no longer fire); the r28 R1 guard still holds.
 - N12: "orta" / "hafif" to a 0-10 question is read once, with the signed verbal severity words: the
-  signed "Bilmiyorum", the word kept as the told verbal severity; never asked in a loop.
+  signed "Bilmiyorum", the word kept as the told verbal severity; never asked in a loop. The receipt and the
+  end check show the told word ("Orta", the signed option label), the stored answer stays the unknown.
 - R4: phone numbers, e-mail addresses and TC-like numbers said in the story or a reply are masked before
   anything is stored (the vault, the complaint, the staff story), the masked token kept.
 """
@@ -109,14 +111,16 @@ async def _dusmedim_then(client, staff_headers, last: str, earlier: list[str]) -
     return sid, await _post(client, sid, "recent_injury", "unknown", last, earlier, "s1-unknown")
 
 
-def test_s1_the_told_injury_kept_is_off_until_signed():
-    assert booth_service.R29_TOLD_INJURY_KEPT is False
+def test_s1_the_told_injury_kept_is_on_signed_in_revision_29():
+    assert booth_service.R29_TOLD_INJURY_KEPT is True
 
 
-async def test_s1_shipped_the_patients_unknown_after_dusmedim_is_recorded_as_said(
-    make_app, staff_headers, inference
+async def test_s1_switch_off_the_patients_unknown_after_dusmedim_is_recorded_as_said(
+    make_app, staff_headers, inference, monkeypatch
 ):
-    """The signed gating as shipped: the unknown is the patient's own answer (live P27)."""
+    """The switch off (the revision-28 gating, live P27 before revision 29): the unknown is the patient's
+    own."""
+    monkeypatch.setattr(booth_service, "R29_TOLD_INJURY_KEPT", False)
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _dusmedim_then(client, staff_headers, "bilmiyorum", DUSMEDIM)
         assert (await _answer(client, sid, "recent_injury"))["value"] == "unknown"
@@ -124,10 +128,9 @@ async def test_s1_shipped_the_patients_unknown_after_dusmedim_is_recorded_as_sai
         assert not set(LIMB_FLAGS) & set(asked), asked
 
 
-async def test_s1_flag_on_the_told_sprain_stays_and_the_limb_red_flags_follow(
-    make_app, staff_headers, inference, monkeypatch
+async def test_s1_shipped_the_told_sprain_stays_and_the_limb_red_flags_follow(
+    make_app, staff_headers, inference
 ):
-    monkeypatch.setattr(booth_service, "R29_TOLD_INJURY_KEPT", True)
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _dusmedim_then(client, staff_headers, "bilmiyorum", DUSMEDIM)
         answer = await _answer(client, sid, "recent_injury")
@@ -142,10 +145,9 @@ async def test_s1_flag_on_the_told_sprain_stays_and_the_limb_red_flags_follow(
 
 
 @pytest.mark.parametrize("denial", ["burkmadım", "dizim incinmedi"])
-async def test_s1_flag_on_an_injury_denied_with_a_signed_verb_is_never_kept(
-    make_app, staff_headers, inference, monkeypatch, denial
+async def test_s1_shipped_an_injury_denied_with_a_signed_verb_is_never_kept(
+    make_app, staff_headers, inference, denial
 ):
-    monkeypatch.setattr(booth_service, "R29_TOLD_INJURY_KEPT", True)
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", N2)
         state, _ = await replay(client, sid, state, {}, stop="recent_injury", limit=40)
@@ -156,10 +158,9 @@ async def test_s1_flag_on_an_injury_denied_with_a_signed_verb_is_never_kept(
         assert (await _answer(client, sid, "recent_injury"))["value"] == "unknown"
 
 
-async def test_s1_flag_on_an_unknown_without_a_fall_denial_is_the_patients_own(
-    make_app, staff_headers, inference, monkeypatch
+async def test_s1_shipped_an_unknown_without_a_fall_denial_is_the_patients_own(
+    make_app, staff_headers, inference
 ):
-    monkeypatch.setattr(booth_service, "R29_TOLD_INJURY_KEPT", True)
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", N2)
         state, _ = await replay(client, sid, state, {}, stop="recent_injury", limit=40)
@@ -223,6 +224,42 @@ async def test_n12_a_verbal_severity_to_the_0_10_question_is_read_once(make_app,
         rows = _rows(await _finish(client, sid, state, staff_headers))
         assert rows["severity"]["status"] == "unknown" and rows["severity"]["residue_tr"] == "orta", rows
         assert rows["severity_verbal"]["value_tr"] == "Orta", rows["severity_verbal"]
+
+
+async def test_n12_the_receipt_and_the_end_check_show_the_told_word(make_app, staff_headers, inference):
+    """The patient said "orta": the receipt under their reply and the end check (the summary they read and
+    sign) show the signed option label of the verbal severity ("Orta"), not "Bilmiyorum". Display only: the
+    stored answer stays the signed unknown, and staff see it as that with the words kept."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", INTERNAL)
+        state, _ = await replay(client, sid, state, {}, stop="severity", limit=40)
+        body = await interpret(client, sid, "severity", "orta")
+        # The receipt ("Not aldım: …") is the candidate's label; its code is still the signed unknown.
+        assert [(c.get("code"), c.get("label")) for c in body["candidates"]] == [("unknown", "Orta")], body
+        replies = {"severity": "orta", "severity_worst": "hafif"}
+        state, _ = await replay(client, sid, state, replies, limit=80)
+        assert (await _answer(client, sid, "severity"))["value"] == "unknown"
+        assert (await _answer(client, sid, "severity_worst"))["value"] == "unknown"
+        assert state["screen"] == "confirm", state["screen"]
+        r = await client.get(f"/api/v1/sessions/{sid}/summary")
+        assert r.status_code == 200, r.text
+        rows = _rows(r.json())
+        assert rows["severity"]["status"] == "unknown" and rows["severity"]["value_tr"] == "Orta", rows[
+            "severity"
+        ]
+        assert rows["severity_worst"]["value_tr"] == "Az", rows["severity_worst"]
+        staff_rows = _rows(await _finish(client, sid, state, staff_headers))
+        assert staff_rows["severity"]["status"] == "unknown", staff_rows["severity"]
+        assert staff_rows["severity"]["value_tr"].startswith("Bilmiyorum"), staff_rows["severity"]
+
+
+async def test_n12_a_plain_unknown_still_reads_bilmiyorum(make_app, staff_headers, inference):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", INTERNAL)
+        state, _ = await replay(client, sid, state, {"severity": "bilmiyorum"}, limit=80)
+        assert state["screen"] == "confirm", state["screen"]
+        rows = _rows((await client.get(f"/api/v1/sessions/{sid}/summary")).json())
+        assert rows["severity"]["status"] == "unknown" and rows["severity"]["value_tr"] == "Bilmiyorum"
 
 
 @pytest.mark.parametrize("text", ["5", "orta, 5 diyelim", "beş"])
