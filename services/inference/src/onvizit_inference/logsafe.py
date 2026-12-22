@@ -11,6 +11,7 @@ This service does not install that package, so it carries this small one.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import traceback
@@ -147,10 +148,9 @@ class AppLogHandler(logging.StreamHandler):  # type: ignore[type-arg]
         return super().handle(logging.makeLogRecord(dict(vars(record))))
 
     def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the logging hook
-        try:
+        # A failed write must never re-raise, and never print the record (it can hold the patient's words).
+        with contextlib.suppress(Exception):
             sys.stderr.write(f"logging error: a line of {record.name} was not written\n")
-        except Exception:  # noqa: BLE001, S110 - nothing else can be done
-            pass
 
 
 def configure_app_logging(level: int = logging.INFO) -> None:
