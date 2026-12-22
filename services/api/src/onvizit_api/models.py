@@ -671,6 +671,24 @@ class DepartmentRouteAlias(Base):
     department: Mapped[str] = mapped_column(String(48), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    #: ``admin`` (the panel or onvizitctl) or ``auto`` (department discovery, reversible in the panel).
+    source: Mapped[str] = mapped_column(String(8), nullable=False, default="admin")
+
+
+class DepartmentDiscovered(Base):
+    """A department the appointment service named in a lookup's answer: its code and name only, never a
+    patient's data (department_discovery)."""
+
+    __tablename__ = "department_discovered"
+    match_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    first_seen: Mapped[date] = mapped_column(Date, nullable=False)
+    last_seen: Mapped[date] = mapped_column(Date, nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False)
+    suggested: Mapped[str | None] = mapped_column(String(48))
+    suggestion: Mapped[str] = mapped_column(String(8), nullable=False)
+    state: Mapped[str] = mapped_column(String(8), nullable=False)
 
 
 class DepartmentRouteMiss(Base):

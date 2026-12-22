@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from onvizit_protocols import ehr_forms
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit
@@ -51,6 +51,7 @@ from onvizit_api.department_routes import (
     service_id_key,
 )
 from onvizit_api.models import (
+    DepartmentDiscovered,
     DepartmentFormRoute,
     DepartmentFormVersion,
     DepartmentRouteAlias,
@@ -246,7 +247,7 @@ def auto_pack(
             return aliases[key], "alias"
     keys = name_keys(name)
     for pack, pack_name in packs.items():
-        if keys & pack_keys(pack, pack_name):
+        if keys & (pack_keys(pack, pack_name) | name_keys(pack_name)):
             return pack, "alias"
     found = ehr_forms.default_department(name, packs, "")
     if found and found != FALLBACK:
@@ -295,9 +296,10 @@ def _link(service: Service, forms: Mapping[str, Mapping[str, str]]) -> tuple[str
 async def plan(db: AsyncSession, services: Sequence[Service], packs: Mapping[str, str], data: bytes) -> Plan:
     """What the import would do. Reads the database, writes nothing."""
     errors: list[str] = []
-    aliases_now = {
-        a.match_key: a.department for a in (await db.execute(select(DepartmentRouteAlias))).scalars()
-    }
+    alias_rows = list((await db.execute(select(DepartmentRouteAlias))).scalars())
+    aliases_now = {a.match_key: a.department for a in alias_rows}
+    # Aliases discovery applied by itself (``source`` auto) give way to the list: it is the admin's.
+    automatic = {a.match_key for a in alias_rows if a.source == "auto"}
     routes = {r.service_code: r for r in (await db.execute(select(DepartmentFormRoute))).scalars()}
     forms = await _forms(db)
     lines: list[Line] = []
@@ -352,9 +354,9 @@ async def plan(db: AsyncSession, services: Sequence[Service], packs: Mapping[str
         given = any(
             line.service.pack_given for line in lines if match_key(line.service.name) == key and line.pack
         )
-        if key in aliases_now and not given:
+        if key in aliases_now and not given and key not in automatic:
             continue  # an alias the admin set stays, unless the file decides
-        if aliases_now.get(key) != pack:
+        if aliases_now.get(key) != pack or key in automatic:
             aliases[key] = (label, pack)
     codes = {match_key(s.code) for s in services if s.active}
     overlaps = sum(1 for s in services if s.active and s.service_id and s.service_id in codes)
@@ -437,14 +439,34 @@ async def apply(db: AsyncSession, p: Plan, *, actor_sub: str, actor_realm: str) 
         if alias is None:
             db.add(
                 DepartmentRouteAlias(
-                    match_key=key, label=label, department=pack, updated_at=now, updated_by=actor_sub
+                    match_key=key,
+                    label=label,
+                    department=pack,
+                    updated_at=now,
+                    updated_by=actor_sub,
+                    source="admin",
                 )
             )
         else:
             alias.label, alias.department, alias.updated_at, alias.updated_by = label, pack, now, actor_sub
+            alias.source = "admin"
     await db.flush()
     routed = [line.service for line in p.lines if line.action != "skip" and line.service.active]
     await clear_misses(db, [t for s in routed for t in (s.code, s.service_id, s.name) if t])
+    # Departments discovery saw are routed by the list now: no longer new, nor automatic.
+    keys = {k for s in routed for k in (match_key(s.code), match_key(s.name)) if k}
+    if keys:
+        # An automatic alias of a code the list routes is superseded by the route: removed.
+        await db.execute(
+            delete(DepartmentRouteAlias).where(
+                DepartmentRouteAlias.match_key.in_(keys), DepartmentRouteAlias.source == "auto"
+            )
+        )
+        await db.execute(
+            update(DepartmentDiscovered)
+            .where(DepartmentDiscovered.match_key.in_(keys), DepartmentDiscovered.state.in_(("new", "auto")))
+            .values(state="routed")
+        )
     summary = p.summary()
     db.add(
         DepartmentServiceImport(created_at=now, created_by=actor_sub, source_sha256=p.sha256, summary=summary)

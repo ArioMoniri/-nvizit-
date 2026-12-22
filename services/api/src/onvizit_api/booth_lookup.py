@@ -22,10 +22,11 @@ from typing import Any
 
 import httpx
 from onvizit_obs import SafeError
+from onvizit_obs.tlspin import pin_key
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import acceptance_patients, audit, settings_store, tc
+from onvizit_api import acceptance_patients, audit, department_discovery, settings_store, tc
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
@@ -51,6 +52,7 @@ APPOINTMENT_KEYS = (
     "appointments.url",
     "appointments.timeout_ms",
     "appointments.field_map",
+    "appointments.tls_pin_sha256",
 )
 API_KEY = "appointments.api_key"
 _MINUTE, _HOUR = 60.0, 3600.0
@@ -160,8 +162,15 @@ class LookupService:
         now: Callable[[], dt.datetime] = utcnow,
         client: httpx.AsyncClient | None = None,
         secrets: LiveSecrets | None = None,
+        packs: Callable[[], Mapping[str, str]] | None = None,
+        pins: dict[str, str] | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
+        # The question packs (code -> Turkish name) department discovery suggests from; None: no discovery.
+        self.packs = packs
+        # host:port -> the key the appointment service may keep using once its certificate has expired
+        # (``appointments.tls_pin_sha256``); read by the http client's transport (onvizit_obs.tlspin).
+        self.pins = pins if pins is not None else {}
         self.settings = settings
         self.adapter = adapter
         self.client = client
@@ -224,6 +233,12 @@ class LookupService:
             details: dict[str, Any] = {"outcome": outcome}
             if result is not None:
                 body = await self._issue(db, kiosk, number, today, result, existing, now, limits)
+                if outcome == "found" and self.packs is not None:
+                    # The departments only (code and name), never who asked or for which appointment.
+                    departments = [
+                        (a.department_code, a.department_name, a.department_id) for a in result.appointments
+                    ]
+                    await department_discovery.record(db, departments, self.packs())
                 details["appointments"] = len(body["appointments"])
                 details["existing"] = sum(1 for a in body["appointments"] if a["existing"] is not None)
             await audit.write(
@@ -251,6 +266,10 @@ class LookupService:
             return
         config = json.dumps([snap.values[k] for k in APPOINTMENT_KEYS], sort_keys=True)
         if config != self._config:
+            self.pins.clear()
+            address = pin_key(snap.values["appointments.url"])
+            if address and snap.values["appointments.tls_pin_sha256"]:
+                self.pins[address] = snap.values["appointments.tls_pin_sha256"]
             key = self.secrets.getter(API_KEY) if self.secrets is not None else ""
             self.adapter = lookup_for(snap.values, self.client, key)
             self._config = config

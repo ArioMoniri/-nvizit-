@@ -258,3 +258,55 @@ async def test_the_panel_shows_the_last_import(app_factory) -> None:
     assert [m["code"] for m in summary["without_pack"]] == ["01", "B9"]
     by_code = {s["service_code"]: s for s in page["services"]}
     assert (by_code["33"]["service_id"], by_code["33"]["form_code"]) == ("7140", None)
+
+
+@pytest.mark.integration
+async def test_an_imported_route_wins_over_discovery_and_discovery_never_overrides_the_import(db_url) -> None:
+    from onvizit_api import department_discovery as dd
+    from onvizit_api.models import DepartmentDiscovered
+
+    engine, sessions = await _db(db_url)
+    try:
+        async with sessions() as db, db.begin():
+            # Discovery saw two departments first and routed both by itself (automatic aliases).
+            applied = await dd.record(db, [("45", "Genel Dahiliye"), (None, "Kalp Hastalıkları")], PACKS)
+            assert sorted(applied) == ["45", "kalp hastaliklari"]
+            # The list decides otherwise for 45, by its pack column.
+            decided = "SERVISKODU,ID,SERVISADI,AKTIF,pack\n45,7059,Genel Dahiliye,1,kardiyoloji\n"
+            decided += "Z1,7140,Kalp Hastalıkları,1,\n46,7060,Çocuk Örnek Bölümü,1,pediatri\n"
+            rows = ds.read(decided.encode(), ds.parse_columns(""), "pack")
+            await ds.apply(db, await ds.plan(db, rows, PACKS, decided.encode()), **WHO)
+        async with sessions() as db, db.begin():
+            found = await dr.resolve(db, "45", "Genel Dahiliye", PACKS)
+            assert (found.pack, found.via) == ("kardiyoloji", "route")
+            found = await dr.resolve(db, None, "Genel Dahiliye", PACKS)  # the name alias is the list's now
+            assert (found.pack, found.via) == ("kardiyoloji", "alias")
+            aliases = {a.match_key: a for a in (await db.execute(select(DepartmentRouteAlias))).scalars()}
+            assert (aliases["genel dahiliye"].department, aliases["genel dahiliye"].source) == (
+                "kardiyoloji",
+                "admin",
+            )
+            assert (aliases["kalp hastaliklari"].department, aliases["kalp hastaliklari"].source) == (
+                "kardiyoloji",
+                "admin",
+            )  # the list's alias replaced the automatic one
+            states = {
+                r.match_key: r.state for r in (await db.execute(select(DepartmentDiscovered))).scalars()
+            }
+            assert states == {"45": "routed", "kalp hastaliklari": "routed"}
+            assert [d["match_key"] for d in await dd.listing(db, PACKS) if d["state"] == "auto"] == []
+            # Seen after the import, by its code or only by its id: routed by the list, no automatic alias.
+            assert await dd.record(db, [("46", "Çocuk Örnek Bölümü")], PACKS) == []
+            assert await dd.record(db, [(None, "Örnek Merkez", "7140")], PACKS) == []
+            states = {
+                r.match_key: r.state for r in (await db.execute(select(DepartmentDiscovered))).scalars()
+            }
+            assert (states["46"], states["ornek merkez"]) == ("routed", "routed")
+            auto = (
+                (await db.execute(select(DepartmentRouteAlias).where(DepartmentRouteAlias.source == "auto")))
+                .scalars()
+                .all()
+            )
+            assert auto == []
+    finally:
+        await engine.dispose()

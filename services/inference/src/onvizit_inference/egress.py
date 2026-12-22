@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
+from onvizit_obs.tlspin import PinnedTransport
 
 from onvizit_inference.config import Settings
 
@@ -37,6 +38,9 @@ class EgressPolicy:
         self._static = {h.lower() for h in static_hosts if h}
         self._dynamic: set[str] = set()
         self._lock = threading.Lock()
+        # host:port -> SHA-256 of the key an endpoint may keep using once its certificate has expired
+        # (``<endpoint>.tls_pin_sha256``, set by an admin in the panel; onvizit_obs.tlspin).
+        self._pins: dict[str, str] = {}
 
     @classmethod
     def from_settings(cls, settings: Settings) -> EgressPolicy:
@@ -78,6 +82,14 @@ class EgressPolicy:
         with self._lock:
             self._dynamic.discard(host.lower())
 
+    def set_pins(self, pins: Mapping[str, str]) -> None:
+        with self._lock:
+            self._pins = {k.lower(): v for k, v in pins.items() if k and v}
+
+    def pins(self) -> dict[str, str]:
+        with self._lock:
+            return dict(self._pins)
+
     def is_allowed(self, host: str) -> bool:
         host = host.lower()
         with self._lock:
@@ -102,7 +114,7 @@ class EgressPolicy:
 class EgressGuardTransport(httpx.AsyncBaseTransport):
     def __init__(self, policy: EgressPolicy, inner: httpx.AsyncBaseTransport | None = None) -> None:
         self._policy = policy
-        self._inner = inner or httpx.AsyncHTTPTransport()
+        self._inner = inner or PinnedTransport(policy.pins)
         # A custom transport bypasses httpx's own proxy-from-env handling, so honour HTTPS_PROXY /
         # NO_PROXY here: deployments that route egress through a forward proxy keep working.
         proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""

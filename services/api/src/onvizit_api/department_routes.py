@@ -8,8 +8,7 @@ POLİKLİNİĞİ", "Kardiyoloji Kliniği", code "0012"), and may send its numeri
 1. the panel's route of the exact service code (``department_form_routes``, owner decisions 88-91);
 2. a route whose code matches after folding (case, Turkish letters, a numeric code's leading zeros);
 3. the admin's aliases (``department_route_aliases``: a code or a name and its pack), by match key;
-4. a pack whose code or Turkish name matches the code or the name after folding; a part of a name in
-   brackets or after a slash counts on its own ("Dahiliye (İç Hastalıkları)" is also "İç Hastalıkları").
+4. a pack whose code or Turkish name matches the code or the name after folding.
 
 Folding is Turkish-aware ("İ" and "I" are the capitals of "i" and "ı") and leaves out the words that only
 say which kind of unit it is ("Polikliniği", "Kliniği", "Bölümü", "Servisi", "Birimi", "Anabilim Dalı").
@@ -104,7 +103,10 @@ class Resolution:
 
 
 def pack_keys(code: str, name: str) -> set[str]:
-    return {k for k in (match_key(code), match_key(code.replace("_", " ")), *name_keys(name)) if k}
+    """The keys a pack matches by itself: its code and its whole Turkish name. A part of the name
+    ("İç Hastalıkları" of "Dahiliye (İç Hastalıkları)") is matched through an alias (discovery's
+    automatic one, or the department list's), so the admin can take it back."""
+    return {k for k in (match_key(code), match_key(code.replace("_", " ")), match_key(name)) if k}
 
 
 async def resolve(
@@ -143,8 +145,7 @@ async def resolve(
         alias = await db.get(DepartmentRouteAlias, key)
         if alias is not None and usable(alias.department):
             return Resolution(alias.department, True, "alias")
-    variants = [match_key(code), *sorted(name_keys(name), key=lambda k: (k != match_key(name), k))]
-    for key in [k for k in variants if k]:
+    for key in wanted:
         for pack, pack_name in packs.items():
             if key in pack_keys(pack, pack_name):
                 return Resolution(pack, True, "pack")
@@ -218,6 +219,7 @@ async def list_aliases(db: AsyncSession) -> list[dict[str, Any]]:
             "match_key": r.match_key,
             "label": r.label,
             "department": r.department,
+            "source": r.source,
             "updated_at": r.updated_at.isoformat(),
         }
         for r in rows
@@ -258,11 +260,17 @@ async def set_alias(
     row = await db.get(DepartmentRouteAlias, key, with_for_update=True)
     if row is None:
         row = DepartmentRouteAlias(
-            match_key=key, label=label, department=department, updated_at=utcnow(), updated_by=actor_sub
+            match_key=key,
+            label=label,
+            department=department,
+            updated_at=utcnow(),
+            updated_by=actor_sub,
+            source="admin",
         )
         db.add(row)
     else:
         row.label, row.department, row.updated_at, row.updated_by = label, department, utcnow(), actor_sub
+        row.source = "admin"  # an automatic alias the admin confirmed or changed is the admin's now
     await db.flush()
     await clear_misses(db, [label])
     await _audit(db, actor_sub, actor_realm, "forms.alias_set", key, department=department)

@@ -1157,6 +1157,7 @@ and the database connection are needed before the table can be read.
 | `database.name` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
 | `database.user` | string | PostgreSQL identifier, ≤ 63 chars | `"onvizit"` | Database | api restart, automatic rollback |
 | `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
+| `model.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Model | live |
 | `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
 | `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
@@ -1171,6 +1172,7 @@ and the database connection are needed before the table can be read.
 | `model.breaker.open_s` | integer | 1–300 | `15` | Settings › Model | live |
 | `stt.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Speech to text | live |
 | `stt.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Speech to text | live |
+| `stt.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Speech to text | live |
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
@@ -1183,6 +1185,7 @@ and the database connection are needed before the table can be read.
 | `stt.text_path` | string | dotted path, ≤ 128 chars; empty = found among the common keys | `""` | Settings › Speech to text | live |
 | `tts.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Text to speech | live |
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
+| `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
@@ -1204,6 +1207,7 @@ and the database connection are needed before the table can be read.
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
+| `appointments.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
 | `appointments.field_map` | object | object, canonical field path → service field path, ≤ 64 entries | `{}` | Settings › Appointment service | live |
 | `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
@@ -1385,6 +1389,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "database.name": "onvizit",
   "database.user": "onvizit",
   "model.base_url": "http://127.0.0.1:8790",
+  "model.tls_pin_sha256": "",
   "model.api_style": "responses",
   "model.name": "local-model",
   "model.max_parallel": 64,
@@ -1399,6 +1404,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.breaker.open_s": 15,
   "stt.adapter": "fake",
   "stt.url": "",
+  "stt.tls_pin_sha256": "",
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
@@ -1411,6 +1417,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.text_path": "",
   "tts.adapter": "fake",
   "tts.url": "",
+  "tts.tls_pin_sha256": "",
   "tts.voice": "default",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
@@ -1432,6 +1439,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "vela.name": "Vela",
   "appointments.adapter": "fake",
   "appointments.url": "",
+  "appointments.tls_pin_sha256": "",
   "appointments.timeout_ms": 5000,
   "appointments.field_map": {},
   "lookup.ticket_ttl_s": 600,
@@ -1923,9 +1931,11 @@ Turkish-aware ("KARDİYOLOJİ" = "kardiyoloji"), leaves out unit words ("Polikli
 numeric id is the appointment's `department.id`, the route of the exact service code, a route whose code folds
 the same, the admin aliases (`department_route_aliases`: a code or
 a name and its pack; `PUT /admin/v1/forms/aliases {label, department}`, `POST /admin/v1/forms/aliases/remove
-{label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same
-(a part of a pack's name in brackets, or either side of a slash or " - ", counts on its own: "İç Hastalıkları"
-is the pack "Dahiliye (İç Hastalıkları)"). The route that matched also selects the form: the active form of
+{label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same.
+A route of the imported department list (below) always wins over an automatic alias of discovery: it is
+matched first, the import replaces any automatic alias of the same name with its own, marks the discovered
+departments it routes `routed`, and discovery never adds an alias for a department a route already matches
+(by its id or its code). The route that matched also selects the form: the active form of
 its `form_code` when the department list linked one, else of its own service code.
 No match: the general pack, the requested code kept in `_onvizit.pack.requested`, and one count per day in
 `department_route_misses` (code and name as sent, no patient data); `GET /admin/v1/forms` lists the last 7 days
@@ -1942,7 +1952,7 @@ column's value, `general` for the general pack, empty or `none` for no decision;
 code or Turkish name its name is; `alias`, an admin alias or a part of a pack name; `partial`, the default a
 form import would give it); finds its imported form (the form of the same service code, else the one whose
 `medicalServiceId` is its id, else the one form of the same folded name); and writes its route
-(`department_form_routes` with `service_id` and `form_code`, migration `0024_department_services`) and an alias
+(`department_form_routes` with `service_id` and `form_code`, migration `0025_department_services`) and an alias
 of its name. A department with a form but no pack is routed to the general pack; one with neither gets no
 route. An automatic pack never changes a route's pack set in the panel; the pack column does. A code or an id
 listed twice, or an unknown pack, refuses the whole file. The dry run prints one line per department (code,
