@@ -126,7 +126,7 @@ async def db_create(cfg: Any, admin_dsn: str, admin_password: str, name: str, us
     """Creates the pod's login and its database from an administrator connection. An existing login
     or database is kept; the login gets a new password only when the secrets file has none that works.
     The bootstrap file's ``database.dsn`` must name the same login and database."""
-    from onvizit_ctl import keys
+    from onvizit_ctl import keys, localdb
 
     if not (_NAME.match(name) and _NAME.match(user)):
         raise Stop(2, "names", message="database and login names: lower-case letters, digits and _")
@@ -154,6 +154,8 @@ async def db_create(cfg: Any, admin_dsn: str, admin_password: str, name: str, us
             created.append("login")
         else:
             await admin.execute(f'ALTER ROLE "{user}" LOGIN PASSWORD {literal}')
+        # The reader role of the admin panel's SQL explorer (the api's migration 0027), granted to the login.
+        await localdb.ensure_explorer_role(admin, user)
         if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
             await admin.execute(
                 f'CREATE DATABASE "{name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0'

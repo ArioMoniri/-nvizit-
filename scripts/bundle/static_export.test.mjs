@@ -16,8 +16,8 @@ const APPS = [
     name: "ops-web",
     pages: ["index.html", "404.html", "giris/index.html", "robots.txt"].concat(
       ["api-ayarlari", "arastirma", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses", "sorular"].map((p) => `${p}/index.html`),
-      // The on-prem admin panel: settings, accounts, records, ICD tables, own account (the sign-in page is giris/ above).
-      ["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim"].map((p) => `${p}/index.html`),
+      // The on-prem admin panel: settings, accounts, records, ICD tables, own account, the SQL explorer (the sign-in page is giris/ above).
+      ["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim", "veritabani"].map((p) => `${p}/index.html`),
     ),
     // The panel signs in against the API's local accounts: the export must carry that client.
     adminApi: ["/admin/v1", "/auth/login", "/auth/session", "X-CSRF"],

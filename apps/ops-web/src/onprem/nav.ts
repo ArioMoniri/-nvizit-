@@ -28,6 +28,8 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   // Line reports from the booth (RB-57): the admin role only (the API decides).
   { id: "bildirimler", href: "/bildirimler/", label: "nav.reports", icon: "hatalar", roles: ["platform_operator"] },
   // Acceptance test patients (owner decision 99): go-live identities with a same-day appointment.
+  // The read-only SQL explorer over the masked views: the admin role and the auditor (the API decides).
+  { id: "veritabani", href: "/veritabani/", label: "nav.sqlExplorer", icon: "veritabani", roles: ["platform_operator", "auditor"] },
   { id: "test-hastalari", href: "/test-hastalari/", label: "nav.testPatients", icon: "hasta-yuku", roles: ["platform_operator"] },
   // Question catalogue (decision 72): every signed-in admin may read it; editing, approving and media
   // regeneration are offered by role on the page (the API decides).

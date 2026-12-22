@@ -161,6 +161,23 @@ version, rolling back and switching the suggestions on are all done from the adm
 tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
 restarted. The versions are in PostgreSQL, so the database backup carries them.
 
+## SQL explorer (page "SQL gezgini")
+
+The admin panel's read-only SQL explorer (`/veritabani/`, `platform_operator` and `auditor`) runs one read
+statement at a time over the masked views of the `explorer` schema, as the role `onvizit_readonly`, in a READ
+ONLY transaction, at most `ONVIZIT_SQL_EXPLORER_ROW_LIMIT` rows (1000) and `ONVIZIT_SQL_EXPLORER_TIMEOUT_S`
+seconds (10). No view holds a TC number, phone, name or patient text. Every query is in the audit stream
+`data_access.v1` (action `sql.query`) with its text, outcome, row count and duration.
+
+The role is made by migration `0027_sql_explorer` when the database login may make roles: the bundled
+database, a database the installer created with an administrator login, the development stack. On a database
+handed over with a login that may not, the page says "SQL gezgini hazır değil" and the migration log has a
+NOTICE; a database administrator then runs, once, in the pod's database:
+
+    psql "postgresql://<administrator>@<host>/<pod database>" -f scripts/sql/explorer_role.sql
+
+The views are made again after every `onvizitctl migrate`, so nothing else is needed after an upgrade.
+
 ## The pre-visit row: is it being written?
 
 A finished interview writes its row by itself (contract `docs/contracts/onprem-v1.md`, section 10.6). There is

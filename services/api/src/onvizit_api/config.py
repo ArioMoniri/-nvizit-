@@ -282,6 +282,11 @@ class Settings(BaseSettings):
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
+    # The admin panel's read-only SQL explorer (onvizit_api.sql_explorer): the most rows one query returns
+    # (ONVIZIT_SQL_EXPLORER_ROW_LIMIT; a query may ask for fewer) and how long it may run
+    # (ONVIZIT_SQL_EXPLORER_TIMEOUT_S, the transaction's statement_timeout).
+    sql_explorer_row_limit: int = Field(default=1000, ge=1, le=10000)
+    sql_explorer_timeout_s: float = Field(default=10.0, ge=0.1, le=60.0)
     # ICD code tables in the admin panel (ONVIZIT_ICD_CODES_DIR): the directory that holds the committed
     # WHO ICD-11 list (``who-icd11-mms-2026-01``) and the side list (``side``). Empty: the checkout's
     # ``knowledge/codes``. Without the list there is no built-in table set.

@@ -27,6 +27,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from onvizit_ctl import config, health, keys, processes
@@ -193,9 +194,26 @@ async def _ensure_login(cfg: Bootstrap, superuser_password: str, password: str) 
                 f'CREATE DATABASE "{name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0'
             )
             made.append("database")
+        await ensure_explorer_role(connection, user)
     finally:
         await connection.close()
     return made
+
+
+#: The reader role of the admin panel's SQL explorer (the api's migration 0027): NOLOGIN, granted to the
+#: pod's login, which switches to it for each explorer query. The migration grants it SELECT on the masked
+#: views and nothing else.
+EXPLORER_ROLE = "onvizit_readonly"
+
+
+async def ensure_explorer_role(connection: Any, user: str) -> None:
+    """Makes the explorer's reader role when it is missing and grants it to ``user``, from an administrator
+    connection. Safe to run again."""
+    if not await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", EXPLORER_ROLE):
+        await connection.execute(
+            f"CREATE ROLE {EXPLORER_ROLE} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION"
+        )
+    await connection.execute(f'GRANT {EXPLORER_ROLE} TO "{user}"')
 
 
 def init_local(cfg: Bootstrap) -> list[str]:

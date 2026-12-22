@@ -1,0 +1,217 @@
+/*
+ * The SQL explorer (screens/sql). Light by default; `data-sqlx-theme="dark"` on `.sqlx` turns the whole
+ * work area dark: the panel's own tokens are set again inside it, so every shared control follows. Each
+ * text colour is at least 4.5:1 on the ground it sits on (the editor's tokens included), in both themes.
+ */
+.sqlx {
+  --sqlx-bg: var(--ops-n-0);
+  --sqlx-panel-bg: var(--ops-n-0);
+  --sqlx-editor-bg: #FFFFFF;
+  --sqlx-gutter-bg: #F4F5F7;
+  --sqlx-border: var(--ops-n-300);
+  --sqlx-text: #1C1C1E;
+  --sqlx-muted: #55595F;
+  --sqlx-active-line: #F1F4FA;
+  --sqlx-selection: #CFE0FA;
+  --sqlx-accent-bg: #DCE8FA;
+  --sqlx-kw: #0A4DA3;
+  --sqlx-str: #0B6630;
+  --sqlx-num: #8A3A00;
+  --sqlx-comment: #5A5F66;
+  --sqlx-type: #6A2E9E;
+  --sqlx-fn: #8C1C56;
+  --sqlx-null: #6B6F76;
+  --sqlx-row-alt: #F8F9FB;
+  --sqlx-head-bg: #F1F2F5;
+  display: grid;
+  gap: var(--ops-sp-4);
+  color: var(--sqlx-text);
+}
+
+.sqlx[data-sqlx-theme="dark"] {
+  color-scheme: dark;
+  --ops-n-0: #1C1E23;
+  --ops-n-25: #22252B;
+  --ops-n-50: #262930;
+  --ops-n-100: #2E3139;
+  --ops-n-200: rgba(235, 235, 245, 0.16);
+  --ops-n-300: rgba(235, 235, 245, 0.28);
+  --ops-n-400: #8E8E93;
+  --ops-n-600: #A9AEB6;
+  --ops-n-700: #C7CAD1;
+  --ops-n-900: #F2F2F7;
+  --ops-brand-fg: #8DBDFF;
+  --ops-brand-bg: #17304F;
+  --ops-danger-fg: #FF9A94;
+  --ops-danger-bg: #3F1517;
+  --ops-focus: #6CB4FF;
+  --sqlx-bg: #15171B;
+  --sqlx-panel-bg: #1C1E23;
+  --sqlx-editor-bg: #111317;
+  --sqlx-gutter-bg: #181A1F;
+  --sqlx-border: rgba(235, 235, 245, 0.24);
+  --sqlx-text: #E8EAED;
+  --sqlx-muted: #A9AEB6;
+  --sqlx-active-line: #1B1F27;
+  --sqlx-selection: #264F78;
+  --sqlx-accent-bg: #23385A;
+  --sqlx-kw: #8DBDFF;
+  --sqlx-str: #8FDDA0;
+  --sqlx-num: #FFB685;
+  --sqlx-comment: #A9AEB6;
+  --sqlx-type: #D6AEFF;
+  --sqlx-fn: #FFA3CF;
+  --sqlx-null: #A0A5AD;
+  --sqlx-row-alt: #191B20;
+  --sqlx-head-bg: #22252B;
+  background: var(--sqlx-bg);
+  border-radius: var(--ops-r-lg);
+  padding: var(--ops-sp-4);
+}
+
+.sqlx-notice { margin: 0; }
+
+.sqlx-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(220px, 260px);
+  gap: var(--ops-sp-4);
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .sqlx-layout { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); }
+  .sqlx-layout > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 820px) {
+  .sqlx-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+.sqlx-side, .sqlx-main {
+  background: var(--sqlx-panel-bg);
+  border-radius: var(--ops-r-lg);
+  box-shadow: var(--ops-elev-1);
+  padding: var(--ops-sp-4);
+  min-width: 0;
+  display: grid;
+  gap: var(--ops-sp-3);
+  align-content: start;
+}
+.sqlx-side { max-height: 78vh; overflow-x: clip; overflow-y: auto; }
+/* Grid and list items may shrink below their longest name: the names are cut with an ellipsis instead. */
+.sqlx-side > *, .sqlx-tree, .sqlx-tree > *, .sqlx-tree__list > li, .sqlx-items > li { min-width: 0; }
+.sqlx-side__title { font: var(--ops-t-subheading); margin: 0; color: var(--sqlx-text); }
+
+.sqlx-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--ops-sp-3); flex-wrap: wrap; }
+.sqlx-toolbar__actions { display: flex; gap: var(--ops-sp-2); flex-wrap: wrap; }
+
+.sqlx-label { font: var(--ops-t-label); color: var(--sqlx-text); }
+.sqlx-input {
+  font: var(--ops-t-body);
+  color: var(--sqlx-text);
+  background: var(--sqlx-editor-bg);
+  border: 1px solid var(--ops-n-400);
+  border-radius: var(--ops-r-md);
+  padding: 8px 10px;
+  min-height: var(--ops-h-sm);
+  width: 100%;
+  min-width: 0;
+}
+.sqlx-input:focus-visible { outline: 2px solid var(--ops-focus); outline-offset: 1px; }
+
+/* ---- the schema tree ---- */
+.sqlx-tree { display: grid; gap: var(--ops-sp-2); }
+.sqlx-tree__list, .sqlx-tree__cols, .sqlx-items { list-style: none; margin: 0; padding: 0; }
+.sqlx-tree__list { display: grid; gap: 2px; }
+.sqlx-tree__row { display: flex; align-items: stretch; gap: 2px; min-width: 0; }
+.sqlx-tree__toggle, .sqlx-tree__pick, .sqlx-item__open, .sqlx-tab {
+  font: inherit;
+  color: var(--sqlx-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ops-r-sm);
+  cursor: pointer;
+  min-height: 32px;
+}
+.sqlx-tree__toggle { flex: 1; display: flex; align-items: center; gap: 6px; text-align: left; padding: 4px 6px; min-width: 0; }
+.sqlx-tree__toggle:hover, .sqlx-tree__pick:hover, .sqlx-item__open:hover { background: var(--ops-n-50); }
+.sqlx-tree__toggle:focus-visible, .sqlx-tree__pick:focus-visible, .sqlx-item__open:focus-visible, .sqlx-tab:focus-visible,
+.sqlx-grid__sort:focus-visible, .sqlx-grid td:focus-visible, .sqlx-grid__resize:focus-visible {
+  outline: 2px solid var(--ops-focus);
+  outline-offset: -2px;
+}
+.sqlx-tree__chev { width: 1em; color: var(--sqlx-muted); }
+.sqlx-tree__name { min-width: 0; font: 600 13.5px/1.3 var(--ops-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sqlx-tree__pick { font: 600 11px/1 var(--ops-mono); color: var(--ops-brand-fg); padding: 0 8px; }
+.sqlx-badge {
+  margin-left: auto;
+  font: var(--ops-t-caption);
+  color: var(--ops-n-700);
+  background: var(--ops-n-100);
+  border-radius: var(--ops-r-full);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.sqlx-tree__cols { display: grid; gap: 1px; padding: 2px 0 6px 22px; }
+.sqlx-tree__col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); column-gap: 6px; font: 12.5px/1.45 var(--ops-mono); }
+.sqlx-tree__colname { overflow-wrap: anywhere; }
+.sqlx-tree__type { color: var(--sqlx-muted); overflow-wrap: anywhere; text-align: right; }
+.sqlx-tree__note { grid-column: 1 / -1; font: var(--ops-t-small); color: var(--sqlx-muted); overflow-wrap: anywhere; }
+
+/* ---- the editor ---- */
+.sqlx-editor { border: 1px solid var(--sqlx-border); border-radius: var(--ops-r-md); overflow: hidden; }
+
+/* ---- the result ---- */
+.sqlx-result { display: grid; gap: var(--ops-sp-2); min-width: 0; }
+.sqlx-status { color: var(--ops-n-700); }
+.sqlx-error { display: grid; gap: 4px; }
+.sqlx-error__title { font: var(--ops-t-label); }
+.sqlx-error__detail { font: 12.5px/1.45 var(--ops-mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.sqlx-grid-wrap { overflow: auto; max-height: 56vh; border: 1px solid var(--sqlx-border); border-radius: var(--ops-r-md); background: var(--sqlx-editor-bg); }
+.sqlx-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font: 13px/1.4 var(--ops-mono); color: var(--sqlx-text); width: max-content; min-width: 100%; }
+.sqlx-grid th, .sqlx-grid td { border-bottom: 1px solid var(--ops-n-200); border-right: 1px solid var(--ops-n-200); text-align: left; vertical-align: top; }
+.sqlx-grid th { position: sticky; top: 0; z-index: 1; background: var(--sqlx-head-bg); padding: 0; }
+.sqlx-grid td { padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; }
+.sqlx-grid tbody tr:nth-child(even) td { background: var(--sqlx-row-alt); }
+.sqlx-grid__null { color: var(--sqlx-null); font-style: italic; }
+.sqlx-grid__num { text-align: right; font-variant-numeric: tabular-nums; }
+.sqlx-grid__head { display: flex; align-items: stretch; }
+.sqlx-grid__sort {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  font: inherit;
+  color: var(--sqlx-text);
+  background: transparent;
+  border: 0;
+  padding: 6px 4px 6px 10px;
+  cursor: pointer;
+}
+.sqlx-grid__name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sqlx-grid__type { grid-column: 1; font: var(--ops-t-caption); color: var(--sqlx-muted); }
+.sqlx-grid__arrow { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 10px; padding-left: 4px; }
+.sqlx-grid__resize { flex: 0 0 8px; cursor: col-resize; touch-action: none; border-left: 2px solid transparent; }
+.sqlx-grid__resize:hover { border-left-color: var(--ops-n-400); }
+
+/* ---- saved queries and history ---- */
+.sqlx-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ops-n-200); }
+.sqlx-tab { padding: 6px 12px; font: var(--ops-t-label); border-radius: var(--ops-r-sm) var(--ops-r-sm) 0 0; border-bottom: 2px solid transparent; }
+.sqlx-tab[aria-selected="true"] { border-bottom-color: var(--ops-brand-fg); color: var(--ops-brand-fg); }
+.sqlx-list { display: grid; gap: var(--ops-sp-3); }
+.sqlx-save { display: grid; gap: 6px; }
+.sqlx-save__row { display: flex; gap: var(--ops-sp-2); align-items: center; }
+.sqlx-items { display: grid; gap: 4px; }
+.sqlx-item { display: flex; align-items: flex-start; gap: 4px; }
+.sqlx-item__open { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; padding: 6px 8px; }
+.sqlx-item__name { font: var(--ops-t-label); }
+.sqlx-item__meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font: var(--ops-t-small); color: var(--ops-n-700); }
+.sqlx-item__sql { font: 12px/1.45 var(--ops-mono); color: var(--sqlx-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.sqlx-pill { font: var(--ops-t-caption); border-radius: var(--ops-r-full); padding: 1px 7px; background: var(--ops-n-100); color: var(--ops-n-900); }
+.sqlx-pill--ok { background: var(--ops-success-bg); color: var(--ops-success-fg); }
+.sqlx-pill--rejected, .sqlx-pill--error, .sqlx-pill--timeout { background: var(--ops-danger-bg); color: var(--ops-danger-fg); }
+.sqlx[data-sqlx-theme="dark"] .sqlx-pill--ok { background: #13341F; color: #8FDDA0; }
+
+@media (forced-colors: active) {
+  .sqlx-grid th, .sqlx-grid td { border-color: CanvasText; }
+  .sqlx-tab[aria-selected="true"] { border-bottom-color: Highlight; }
+}

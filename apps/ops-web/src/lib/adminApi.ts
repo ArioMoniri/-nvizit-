@@ -96,6 +96,8 @@ type Options = {
   ifMatch?: string | number;
   /** A call made before or without a session (sign-in, the probe): a 401 is an answer, not a lost session. */
   anonymous?: boolean;
+  /** Statuses whose JSON body is an answer, not an error (the SQL explorer's 422 for a refused query). */
+  accept?: ReadonlyArray<number>;
   signal?: AbortSignal;
 };
 
@@ -163,7 +165,7 @@ export async function adminRequest<T>(method: "GET" | "POST" | "PUT" | "DELETE",
     signedOut("expired");
     throw err;
   }
-  if (!r.ok) throw await toError(r);
+  if (!r.ok && !opts.accept?.includes(r.status)) throw await toError(r);
   if (!opts.anonymous) lastActivity = Date.now();
   if (r.status === 204) return undefined as T;
   const body = (await r.json()) as T;

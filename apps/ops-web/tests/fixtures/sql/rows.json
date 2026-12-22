@@ -1,0 +1,203 @@
+{
+ "status": "ok",
+ "columns": [
+  {
+   "name": "id",
+   "type": "uuid"
+  },
+  {
+   "name": "tc_ref",
+   "type": "text"
+  },
+  {
+   "name": "appointment_id_ref",
+   "type": "text"
+  },
+  {
+   "name": "visit_date",
+   "type": "date"
+  },
+  {
+   "name": "department",
+   "type": "text"
+  },
+  {
+   "name": "status",
+   "type": "text"
+  },
+  {
+   "name": "red",
+   "type": "bool"
+  },
+  {
+   "name": "patient_story_chars",
+   "type": "int4"
+  },
+  {
+   "name": "written_at",
+   "type": "timestamptz"
+  }
+ ],
+ "rows": [
+  [
+   "e4f1b913-5dde-4d1c-a6cc-c3cd01d0ac8a",
+   "6840a958bf280ec5",
+   "2425a16aa9e1bf2c",
+   "2026-12-20",
+   "Dahiliye",
+   "filled",
+   false,
+   70,
+   "2026-12-22T20:24:53.724852+00:00"
+  ],
+  [
+   "79f8a3a9-9300-43cf-b6e6-8bff0b368c40",
+   "1636ad599c23b4ad",
+   "8fa20a9da96e1d80",
+   "2026-12-20",
+   "Ortopedi",
+   "filled",
+   false,
+   112,
+   "2026-12-22T20:24:53.970425+00:00"
+  ],
+  [
+   "61b09b6f-a1b0-401e-95c3-21122bf1fbec",
+   "b0fd654d646fc2e6",
+   "5334ab9d25626a37",
+   "2026-12-19",
+   "Göz Hastalıkları",
+   "filled",
+   false,
+   105,
+   "2026-12-22T20:24:53.930058+00:00"
+  ],
+  [
+   "7d69759c-7e2c-4aa5-b025-a62e0f69ab2b",
+   "19dba18bb931bbb3",
+   "41ee37bb20b0067b",
+   "2026-12-19",
+   "Kardiyoloji",
+   "in_progress",
+   false,
+   null,
+   null
+  ],
+  [
+   "18c82717-b745-4794-b05f-a9a3f19393bb",
+   "9d471c6dc5695f96",
+   "0c5d32f5eb63df1a",
+   "2026-12-18",
+   "Dahiliye",
+   "in_progress",
+   false,
+   null,
+   null
+  ],
+  [
+   "0a57e50f-8356-4721-8dca-f65bb04c4c58",
+   "2668dfdc2c9419ac",
+   "c31a153993fc75fd",
+   "2026-12-18",
+   "Ortopedi",
+   "filled",
+   false,
+   56,
+   "2026-12-22T20:24:53.663736+00:00"
+  ],
+  [
+   "99fc70a7-a5fe-458b-8538-9a1d2acccb2e",
+   "8b60c1a7f969c560",
+   "50de5a5bb62ca588",
+   "2026-12-17",
+   "Göz Hastalıkları",
+   "filled",
+   false,
+   49,
+   "2026-12-22T20:24:53.620631+00:00"
+  ],
+  [
+   "7589ca6b-f5b8-4f8a-a3ac-5ee2961631e4",
+   "8ecfa9576af34862",
+   "31b416c516fcb8bc",
+   "2026-12-17",
+   "Kardiyoloji",
+   "filled",
+   false,
+   91,
+   "2026-12-22T20:24:53.858227+00:00"
+  ],
+  [
+   "8f84d66a-1332-48a6-bbed-9bb360a7a399",
+   "f241ac2dbbd06e9e",
+   "3444c69183d9e419",
+   "2026-12-16",
+   "Dahiliye",
+   "filled",
+   false,
+   126,
+   "2026-12-22T20:24:54.028586+00:00"
+  ],
+  [
+   "0e4ccb26-3a20-4da3-a598-7a2ea6b52b7a",
+   "5d8f76bd45f3ddc9",
+   "9ecc0157bbe35964",
+   "2026-12-16",
+   "Dahiliye",
+   "filled",
+   false,
+   42,
+   "2026-12-22T20:24:53.572627+00:00"
+  ],
+  [
+   "59e51f0e-ac48-4002-bf5f-a3e1b97adbdc",
+   "c47b7337bff3355a",
+   "8f5649f0b38bf58b",
+   "2026-12-16",
+   "Ortopedi",
+   "filled",
+   false,
+   84,
+   "2026-12-22T20:24:53.812746+00:00"
+  ],
+  [
+   "55dab0ac-c83d-4f62-be01-07db307e0953",
+   "65a717dade887899",
+   "3daa79665a5c94f7",
+   "2026-12-15",
+   "Göz Hastalıkları",
+   "filled",
+   true,
+   77,
+   "2026-12-22T20:24:53.768842+00:00"
+  ],
+  [
+   "6931935d-e547-4b92-9285-8eb40c4b96ec",
+   "99ea5363aae2202a",
+   "8c95334d697622eb",
+   "2026-12-15",
+   "Kardiyoloji",
+   "filled",
+   true,
+   35,
+   "2026-12-22T20:24:53.513737+00:00"
+  ],
+  [
+   "caea73ac-521f-4605-89fe-9ea232511e99",
+   "caebf9d4c1231df3",
+   "430666c9703692a3",
+   "2026-12-15",
+   "Kardiyoloji",
+   "filled",
+   true,
+   119,
+   "2026-12-22T20:24:54.000549+00:00"
+  ]
+ ],
+ "row_count": 14,
+ "truncated": false,
+ "row_limit": 1000,
+ "duration_ms": 9,
+ "audit_id": 0,
+ "sql": "SELECT id, tc_ref, appointment_id_ref, visit_date, department, status, red, patient_story_chars, written_at\nFROM previsit_record\nORDER BY visit_date DESC, department\nLIMIT 100;"
+}

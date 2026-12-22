@@ -1,0 +1,75 @@
+{
+ "status": "ok",
+ "columns": [
+  {
+   "name": "department",
+   "type": "text"
+  },
+  {
+   "name": "status",
+   "type": "text"
+  },
+  {
+   "name": "n",
+   "type": "int8"
+  },
+  {
+   "name": "red",
+   "type": "int8"
+  },
+  {
+   "name": "story_chars",
+   "type": "numeric"
+  }
+ ],
+ "rows": [
+  [
+   "Dahiliye",
+   "filled",
+   3,
+   0,
+   "79"
+  ],
+  [
+   "Göz Hastalıkları",
+   "filled",
+   3,
+   1,
+   "77"
+  ],
+  [
+   "Kardiyoloji",
+   "filled",
+   3,
+   2,
+   "82"
+  ],
+  [
+   "Ortopedi",
+   "filled",
+   3,
+   0,
+   "84"
+  ],
+  [
+   "Dahiliye",
+   "in_progress",
+   1,
+   0,
+   null
+  ],
+  [
+   "Kardiyoloji",
+   "in_progress",
+   1,
+   0,
+   null
+  ]
+ ],
+ "row_count": 6,
+ "truncated": false,
+ "row_limit": 1000,
+ "duration_ms": 14,
+ "audit_id": 0,
+ "sql": "SELECT department, status, count(*) AS n, count(*) FILTER (WHERE red) AS red,\n       round(avg(patient_story_chars)) AS story_chars\nFROM previsit_record\nGROUP BY department, status\nORDER BY n DESC, department;"
+}

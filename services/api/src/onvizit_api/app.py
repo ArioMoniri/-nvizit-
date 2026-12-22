@@ -54,6 +54,7 @@ from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_sql import router as admin_sql_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
@@ -383,6 +384,7 @@ def create_app(
         app.include_router(admin_forms_router)
         app.include_router(catalogue_router)
         app.include_router(question_admin_router)
+        app.include_router(admin_sql_router)  # the read-only SQL explorer over the masked views
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
         # Previous-visit context questions exist on the pod only; the cloud app has no such route.
