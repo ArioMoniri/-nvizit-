@@ -14,7 +14,6 @@ vi.mock("@/lib/reset", async (importOriginal) => {
 
 const { resetBooth } = await import("@/lib/reset");
 const { SessionRunner } = await import("@/booth/BoothApp");
-const { StaffCall } = await import("@/components/StaffCall");
 
 const booth = ctx as BoothContext;
 const sid = booth.session_id ?? "";
@@ -30,7 +29,7 @@ function mockApi(state: Record<string, unknown> | (() => Record<string, unknown>
     calls.push({ url, body: init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null });
     const key = Object.keys(extra).find((k) => url.endsWith(k));
     const body = key ? extra[key] : typeof state === "function" ? state() : state;
-    return new Response(JSON.stringify(body), { status: key === "/staff-call" ? 202 : 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
   return calls;
 }
@@ -43,48 +42,6 @@ describe("finish i18n group", () => {
   it("exists in every patient language with the same keys", () => {
     const keys = Object.keys(tr.finish).sort();
     for (const d of Object.values(DICTS)) expect(Object.keys(d.finish).sort()).toEqual(keys);
-  });
-});
-
-describe("StaffCall: confirm sheet, then a status pill", () => {
-  const accepted = { "/staff-call": { status: "accepted", called_at: "2026-12-10T09:00:00Z" } };
-
-  it("asks first; 'Vazgeç' calls nobody", async () => {
-    const calls = mockApi({}, accepted);
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    const sheet = screen.getByRole("dialog", { name: tr.finish.staffConfirmTitle });
-    expect(calls).toHaveLength(0);
-    await userEvent.click(within(sheet).getByRole("button", { name: tr.common.cancel }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(calls).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
-  });
-
-  it("'Evet, çağır' alerts staff once and leaves a 'Görevli geliyor' pill", async () => {
-    const calls = mockApi({}, accepted);
-    render(<StaffCall sessionId="s1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Görevli çağır" }));
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.staffConfirmYes }));
-    expect(calls.map((c) => c.url)).toEqual(["/api/v1/sessions/s1/staff-call"]);
-    expect(await screen.findByRole("dialog", { name: tr.common.callStaffTitle })).toHaveTextContent(tr.common.callStaffSent);
-    await userEvent.click(screen.getByRole("button", { name: tr.common.callStaffBack }));
-    const pill = screen.getByRole("button", { name: tr.finish.staffComing });
-    expect(pill).toHaveClass("fin-staffpill--coming");
-    // Tapping the pill again shows that staff already know; it does not call again by itself.
-    await userEvent.click(pill);
-    expect(screen.getByRole("dialog")).toHaveTextContent(tr.common.callStaffAlready);
-    expect(calls).toHaveLength(1);
-  });
-
-  it("the pill stays while the screen stays, and clears when the session moves on", () => {
-    const called = { at: "2026-12-10T09:00:00Z", reason: "patient_request" };
-    const { rerender } = render(<StaffCall sessionId="s1" called={called} screen="summary" />);
-    expect(screen.getByRole("button", { name: tr.finish.staffComing })).toBeInTheDocument();
-    rerender(<StaffCall sessionId="s1" called={called} screen="summary" />);
-    expect(screen.getByRole("button", { name: tr.finish.staffComing })).toBeInTheDocument();
-    rerender(<StaffCall sessionId="s1" called={called} screen="readback" />);
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
   });
 });
 
@@ -146,17 +103,18 @@ describe("Readback: checklist, confirm, then sign", () => {
     expect(screen.getByRole("checkbox", { name: tr.readback.attestContent })).toBeChecked();
   });
 
-  it("'Düzeltmek istiyorum' offers a staff member (the summary is already approved) and edits nothing", async () => {
+  it("'Düzeltmek istiyorum' says to tell the doctor (the summary is already approved), calls nobody and edits nothing", async () => {
     const st = await stateFixture("readback");
-    const calls = mockApi(() => st, { "/summary": summary, "/staff-call": { status: "accepted", called_at: "2026-12-10T09:00:00Z" } });
+    const calls = mockApi(() => st, { "/summary": summary });
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
     await userEvent.click(screen.getByRole("button", { name: tr.finish.confirmFix }));
     expect(screen.getByText(tr.finish.fixBody)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: tr.readback.signLabel })).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.fixCall }));
-    await userEvent.click(screen.getByRole("button", { name: tr.finish.staffConfirmYes }));
-    expect(calls.filter((c) => c.url.endsWith("/staff-call"))).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
+    const before = calls.length;
+    await userEvent.click(screen.getByRole("button", { name: tr.finish.fixBack }));
+    expect(calls.slice(before).filter((c) => c.body !== null)).toHaveLength(0);
     expect(calls.some((c) => c.url.includes("/summary/edits"))).toBe(false);
   });
 });

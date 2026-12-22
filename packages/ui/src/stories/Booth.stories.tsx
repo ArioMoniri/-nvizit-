@@ -223,7 +223,7 @@ export const AlarmTakeoverStory: StoryObj = {
       <AlarmTakeover
         title="Lütfen yerinizde bekleyin"
         message="Verdiğiniz yanıtlar hemen bir sağlık çalışanı tarafından görülmeli. Bir görevli şu anda yanınıza geliyor."
-        actions={<Button size="booth" variant="danger">Görevliyi şimdi çağır</Button>}
+        actions={<Button size="booth" variant="secondary">Görevli onayı</Button>}
       />
     </div>
   ),

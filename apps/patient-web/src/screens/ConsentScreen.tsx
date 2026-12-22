@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type FocusEvent } from "react";
 import { Button, Checkbox, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { ConsentScope } from "@/lib/schemas";
@@ -56,6 +56,10 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     });
   };
 
+  // Walkthrough item 6: a box reached by the keyboard brings its whole card into view, clear of the sticky
+  // "Devam et" bar (the page's scroll padding keeps that room), not just the box at its top.
+  const reveal = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.closest("label")?.scrollIntoView({ block: "nearest" });
+
   return (
     <section className="pw-panel" aria-labelledby="consent-title">
       <ScreenHead meta={t.consent.meta} title={t.consent.title} body={t.consent.intro} id="consent-title" />
@@ -79,11 +83,11 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         </Button>
       </div>
       <div className="pw-stack">
-        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={t.consent.scopeHealthHint} required />
-        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={t.consent.scopeAiHint} />
-        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={t.consent.scopeVoiceHint} />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={t.consent.scopeHealthHint} required />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={t.consent.scopeAiHint} />
+        <Checkbox className="pw-choice glass" onFocus={reveal} checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={t.consent.scopeVoiceHint} />
         {booth.features.research_enabled ? (
-          <Checkbox className="pw-choice glass" checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
+          <Checkbox className="pw-choice glass" onFocus={reveal} checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
         ) : null}
       </div>
       <div className="pw-actions pw-actionbar glass-pill">

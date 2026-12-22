@@ -11,7 +11,6 @@ import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
-import { StaffCall } from "@/components/StaffCall";
 import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
@@ -91,7 +90,7 @@ export default function StageScreen({
   const { t, lang } = useI18n();
   const s = t.stage;
   const reduced = usePrefersReducedMotion();
-  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, staffAsk: () => undefined, tired: () => undefined });
+  const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, 0);
   const { chat, dispatch, copy, holding } = convo;
 
@@ -151,7 +150,6 @@ export default function StageScreen({
   }, [sessionId]);
   const questionId = state.question?.item_id ?? null;
   useEffect(() => setLineItem(questionId), [questionId]);
-  const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
@@ -181,7 +179,6 @@ export default function StageScreen({
         setKb(true);
         setFocusKey((n) => n + 1);
       },
-      staffAsk: () => setStaffAsk((n) => n + 1),
       tired: () => setTired(true),
     };
   });
@@ -684,14 +681,35 @@ export default function StageScreen({
   }) : typeDock(extra);
   const card = (node: ReactNode): DockSpec => ({ kind: "card", node: <div className="sg-card">{node}</div> });
   const keys = (list: { label: string; primary?: boolean; onClick: () => void }[]): DockSpec => {
-    // Without the listening bar the keyboard key shares the last row with a plain key, never a row alone
-    // (a primary key keeps its whole row).
-    const tail = !voiceAllowed && list.length > 1 && !list.at(-1)!.primary ? list.at(-1)! : null;
     const key = (k: (typeof list)[number], n: number, grow = false) => (
       <Key key={k.label} kind={k.primary ? "pri" : undefined} n={n} grow={grow} wrap onClick={k.onClick}>
         {k.label}
       </Key>
     );
+    // Two answers ("Evet, anlatayım" / "Bu kadar, başka yok"): equal keys side by side on one grid, the
+    // keyboard key on their row (owner screenshot: never a row of its own beside empty space); with the
+    // microphone it sits in the listening bar below. A narrow tray stacks them (stage.css, container query).
+    if (list.length === 2 && list.every((k) => !k.primary))
+      return {
+        kind: "keys",
+        node: (
+          <>
+            <div className={voiceAllowed ? "sg-pair" : "sg-pair sg-pair--kb"}>
+              {list.map((k, n) => key(k, n))}
+              {voiceAllowed ? null : kbKey(2)}
+            </div>
+            {voiceAllowed ? (
+              <div className="sg-row">
+                {kbKey(2)}
+                {listening}
+              </div>
+            ) : null}
+          </>
+        ),
+      };
+    // Without the listening bar the keyboard key shares the last row with a plain key (or the only key),
+    // never a row alone; a primary key among others keeps its whole row.
+    const tail = !voiceAllowed && list.length > 0 && (list.length === 1 || !list.at(-1)!.primary) ? list.at(-1)! : null;
     return {
       kind: "keys",
       node: (
@@ -772,7 +790,7 @@ export default function StageScreen({
       tapAnswer(label, () => convo.pick(q, value, label));
     };
     if (isOnset(q)) return { ...card(<OnsetStrip q={q} onPick={(code, label) => tapAnswer(label, () => convo.pick(q, code, label))} />), alt: cancel };
-    if (isZeroToTen(q)) return { ...card(<ScaleRow label={q.text_tr} onPick={answer} />), alt: cancel };
+    if (isZeroToTen(q)) return { ...card(<ScaleRow label={s.field} onPick={answer} />), alt: cancel };
     if (isStepper(q)) return { ...card(<Stepper q={q} onDone={answer} />), alt: cancel };
     if (q.kind === "date") return { ...card(<DatePick onDone={answer} />), alt: cancel };
     const main = chips.filter((c) => !c.quiet);
@@ -843,13 +861,15 @@ export default function StageScreen({
       case "narrativeMore":
         return keys([
           { label: b2.narrativeMoreYes, onClick: () => tapAnswer(b2.narrativeMoreYes, () => dispatch({ type: "narrativeMore", more: true, copy }), true) },
-          { label: b2.narrativeMoreNo, primary: true, onClick: () => tapAnswer(b2.narrativeMoreNo, convo.finishNarrative, true) },
+          // Equal weight (owner screenshot): stopping is never the emphasised answer.
+          { label: b2.narrativeMoreNo, onClick: () => tapAnswer(b2.narrativeMoreNo, convo.finishNarrative, true) },
         ]);
       case "department": {
         const booked = convo.booked;
         if (!ask.choosing && booked)
           return keys([
-            { label: c.deptYes, primary: true, onClick: () => tapAnswer(c.deptYes, () => convo.chooseDept(booked)) },
+            // A pair is two equal answers; alone, "Evet, buraya geldim" is the one way on.
+            { label: c.deptYes, primary: convo.others.length === 0, onClick: () => tapAnswer(c.deptYes, () => convo.chooseDept(booked)) },
             ...(convo.others.length ? [{ label: c.deptOther, onClick: () => tapAnswer(c.deptOther, () => dispatch({ type: "deptChoose", copy })) }] : []),
           ]);
         return card(
@@ -1000,6 +1020,12 @@ export default function StageScreen({
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
+  // Walkthrough item 10: what the patient typed or said, once sent, stays quietly on screen (an echo of what
+  // was recorded) until their next answer. A tapped key needs none: the key itself showed the answer.
+  const echo = useMemo(() => {
+    const m = [...chat.msgs].reverse().find((x) => x.from === "patient");
+    return m && m.from === "patient" && m.via !== "chip" && m.text.trim() ? { id: m.id, text: m.text.trim() } : null;
+  }, [chat.msgs]);
   const heardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -1007,7 +1033,7 @@ export default function StageScreen({
 
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
-  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
+  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, echo?.id ?? 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
 
   const summaryTools = (
     <>
@@ -1080,7 +1106,17 @@ export default function StageScreen({
             <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
-          <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
+          <main className="sg-say" onPointerDownCapture={() => send({ type: "tap", settings })}>
+            {/* The patient's own words, as recorded: shown, not announced (they just said or typed them). */}
+            {echo ? (
+              <p className="sg-echo" key={`echo-${echo.id}`}>
+                <span className="sg-echo__who">{s.field}</span>
+                <span className="sg-echo__t" dir="auto">
+                  “{echo.text}”
+                </span>
+              </p>
+            ) : null}
+            <div className="sg-say__live" aria-live="polite">
             {/* The section's moment is the notch's fuller form (stage/Notch.tsx): one confirmation, never a second line here. */}
             {holding ? (
               <div className="sg-say__turn">
@@ -1107,6 +1143,7 @@ export default function StageScreen({
                 {thinking === "long" ? s.thinkingLong : s.thinking}
               </p>
             ) : null}
+            </div>
             {/* Beside the keyboard sheet the way out stands under her words, not under the keys. */}
             {dock.alt && osk ? (
               <button type="button" className="sg-alt sg-alt--inline" onClick={dock.alt.onClick}>
@@ -1207,11 +1244,6 @@ export default function StageScreen({
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
-          {staffAsk > 0 || state.staff_call ? (
-            <div className="sg-toast">
-              <StaffCall sessionId={sessionId} called={state.staff_call} openKey={staffAsk} variant="inline" />
-            </div>
-          ) : null}
           {children}
           <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>

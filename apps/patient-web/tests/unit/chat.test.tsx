@@ -641,7 +641,7 @@ describe("conversation page", () => {
     expect(calls.some((c) => c.url.endsWith("/tts"))).toBe(false);
   });
 
-  it("header: progress by section and staff call; text size and speaker sit in the composer's '+'", async () => {
+  it("header: progress by section, no staff-call button; text size and speaker sit in the composer's '+'", async () => {
     const q1 = await stateFixture("question_1");
     q1.consents = ["health_data_processing", "ai_processing_cross_border"];
     mockApi(q1);
@@ -649,7 +649,7 @@ describe("conversation page", () => {
     await bubble(/kolunuza/);
     expect(screen.getByRole("list", { name: "İlerleme" })).toHaveTextContent("Sorular");
     expect(screen.getByRole("list", { name: "İlerleme" })).not.toHaveTextContent("4/12");
-    expect(screen.getByRole("button", { name: "Görevli çağır" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Yazıyı büyüt" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Diğer seçenekler" }));
     expect(screen.getByRole("button", { name: "Yazıyı büyüt" })).toBeInTheDocument();
@@ -663,7 +663,6 @@ describe("conversation page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Evet" }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Mesajınız" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Görevli çağır" })).toBeNull();
   });
 
   it("an Arabic session: right-to-left, Arabic chrome, assistant on the start side", async () => {

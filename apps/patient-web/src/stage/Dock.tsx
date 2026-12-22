@@ -245,10 +245,35 @@ export function TypeTray({
   );
 }
 
-/** The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). */
+/**
+ * The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). A physical
+ * keyboard works too (walkthrough item 9, for staff testing and accessibility): digits (the number row or
+ * the numpad), Backspace erases, Enter sends. Enter on a focused key presses that key, as a button does.
+ */
 export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
+  const live = useRef({ onDigit, onErase, onGo, canGo, busy });
+  useEffect(() => {
+    live.current = { onDigit, onErase, onGo, canGo, busy };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      // Another field or an open dialog owns the keys.
+      if (el?.closest("input, textarea, select, [contenteditable='true'], dialog[open]")) return;
+      const k = live.current;
+      if (/^[0-9]$/.test(e.key)) k.onDigit(e.key);
+      else if (e.key === "Backspace") k.onErase();
+      else if (e.key === "Enter" && !el?.closest("button")) {
+        if (k.canGo && !k.busy) k.onGo();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (

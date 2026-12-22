@@ -59,20 +59,6 @@ test("P1/P4 in Arabic: the tray and no check card, axe clean", async ({ page }) 
   await expectNoAxeViolations(page, "Not aldım (ar)");
 });
 
-test("P4: staff call sheet — quiet 'Vazgeç' + primary, then a green status tray and one primary", async ({ page }) => {
-  const api = new FixtureApi({ resumeAt: "question_2" });
-  await api.install(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Görevli çağır" }).click();
-  const sheet = page.getByRole("dialog", { name: "Bir görevli çağrılsın mı?" });
-  await expect(sheet.locator(".ov-btnpair .ov-btn--quiet")).toHaveText("Vazgeç");
-  await sheet.getByRole("button", { name: "Evet, çağır" }).click();
-  const dialog = page.getByRole("dialog", { name: "Bir görevliye haber verin" });
-  await expect(dialog.locator('.pw-staffcall__sign[data-tone="ok"]')).toBeVisible();
-  await expect(dialog.locator(".ov-btn--primary")).toHaveCount(1);
-  await expectNoAxeViolations(page, "Görevli çağır (durum)");
-});
-
 test("P5: the summary is one checklist card with 'Sırada ne olacak?', one column, axe clean (tr and ar)", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "summary" });
   await api.install(page);
@@ -148,7 +134,8 @@ test("P2: onset strip (pack codes only), arrow keys move, tap answers; no presel
   const api = new FixtureApi({ resumeAt: "question_1", firstQuestion: { kind: "single_choice", text_tr: "Bu şikâyet ne zaman başladı?", options } });
   await api.install(page);
   await page.goto("/");
-  const strip = page.getByRole("radiogroup", { name: "Bu şikâyet ne zaman başladı?" });
+  // Named "Yanıtınız": the question is read once, in its bubble (walkthrough item 11).
+  const strip = page.getByRole("radiogroup", { name: "Yanıtınız" });
   await expect(strip).toBeVisible();
   const cells = strip.getByRole("radio");
   await expect(cells).toHaveCount(4);

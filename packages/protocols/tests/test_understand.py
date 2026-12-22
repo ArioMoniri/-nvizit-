@@ -306,10 +306,6 @@ INTENT_CASES = [
     ("bir daha söyler misiniz", "repeat"),
     ("repeat", "repeat"),
     ("повторите", "repeat"),
-    ("görevli", "call_staff"),
-    ("gorevli gelsin", "call_staff"),
-    ("yardım istiyorum", "call_staff"),
-    ("I need help", "call_staff"),
     ("yoruldum", "stop"),
     ("bitirmek istiyorum", "stop"),
     ("хватит", "stop"),
@@ -322,6 +318,15 @@ def test_intents_are_never_answers(text, intent):
         got = understand(item, text)
         assert got.intent == intent, (item.item_id, text)
         assert got.candidates == ()
+
+
+@pytest.mark.parametrize("text", ["görevli", "gorevli gelsin", "yardım istiyorum", "I need help"])
+def test_asking_for_staff_is_no_intent_and_never_an_answer(text):
+    # Owner decision: the hospital has no staff-call feature, so there is no ``call_staff`` intent.
+    assert detect_intent(text) is None
+    for item in (PAIN, ITEMS["onset"], ITEMS["onset_unit"], ITEMS["severity"]):
+        got = understand(item, text)
+        assert got.intent is None and got.candidates == (), (item.item_id, text, got)
 
 
 @pytest.mark.parametrize("text", ["evet", "6 gündür", "ağrım yok", "it doesn't stop at night", "yorgunum"])

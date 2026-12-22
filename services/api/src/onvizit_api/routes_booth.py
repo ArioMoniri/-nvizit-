@@ -66,8 +66,6 @@ from onvizit_api.schemas import (
     SiteAskBody,
     SpeechBody,
     SpeechClip,
-    StaffCallAccepted,
-    StaffCallBody,
     StaffSummary,
     StartSession,
     SummaryEditBody,
@@ -355,18 +353,6 @@ async def put_answer(
         return await booth(request).correct_answer(
             db, session_id, item_id, body.value, body.mode, body.client_ts
         )
-
-
-@router.post(
-    "/sessions/{session_id}/staff-call",
-    response_model=StaffCallAccepted,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-async def post_staff_call(session_id: uuid.UUID, body: StaffCallBody, request: Request) -> dict[str, Any]:
-    """The patient asks for a staff member (non-RED alert; rate limited per session)."""
-    await booth_guard(request, session_id)
-    async with tx(request) as db:
-        return await booth(request).call_staff(db, session_id, body.reason)
 
 
 @router.post("/sessions/{session_id}/answers/{item_id}/interpret", response_model=InterpretResult)

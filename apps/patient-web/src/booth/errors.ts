@@ -19,8 +19,8 @@ export function errorText(e: unknown, t: Dict = tr): string {
 
 /**
  * Sim review r11 (M1): a server error the api marks not retryable (an unexpected failure, `retryable:
- * false`) is not offered again; the patient is offered the staff call (the existing "Görevli çağır").
+ * false`) is not offered again ("Tekrar dene" is not shown).
  */
-export function needsStaff(e: unknown): boolean {
+export function notRetryable(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 500 && !e.retryable;
 }
