@@ -5,7 +5,8 @@ import type { CollectedItem } from "@/lib/schemas";
 import type { FixFor } from "@/chat/CollectedPanel";
 import { Glass } from "./Glass";
 import { Ico, Tick } from "./icons";
-import { itemValue, type HistoryTurn, type Station, type SummarySection } from "./view";
+import type { NotepadWords } from "./notepadWords";
+import { itemValue, type HistoryTurn, type PadKind, type PadSection, type PadSheet, type PadState, type Station } from "./view";
 
 const INK = "#1D1D1F";
 
@@ -90,13 +91,14 @@ export function Journey({
   );
 }
 
-function SheetHead({ title, sub, onClose }: { title: string; sub?: string | null; onClose: () => void }) {
+export function SheetHead({ title, sub, note, onClose }: { title: string; sub?: string | null; note?: string | null; onClose: () => void }) {
   const { t } = useI18n();
   return (
     <header>
       <div>
         <h2 id="sg-sheet-title">{title}</h2>
         {sub ? <p>{sub}</p> : null}
+        {note ? <p className="sg-proxy">{note}</p> : null}
       </div>
       <button type="button" className="sg-x" aria-label={t.stage.close} onClick={onClose}>
         <Ico name="x" />
@@ -105,22 +107,147 @@ function SheetHead({ title, sub, onClose }: { title: string; sub?: string | null
   );
 }
 
+/** The class of a section's state (`open` is not `is-open`, which says the section's notes are shown). */
+const stateClass = (state: PadState) => (state === "open" ? "is-gap" : `is-${state}`);
+
 /**
- * The summary: what was told, what was changed, what is still missing. Only the current section and a
- * section with a change are open (a finished one opens on a tap). A told row is label small, the answer
- * large, a pencil when it can be reopened; a corrected row shows the old value struck, then the new one.
+ * Where an element sits in the scroller's content (layout offsets: right while the notepad is still scaled
+ * on its way up, where screen boxes are not).
  */
-export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { sections: readonly SummarySection[]; sub: string | null; fixFor: FixFor; onFix: (run: () => void) => void; onClose: () => void; tools?: ReactNode }) {
+const topIn = (el: HTMLElement, to: HTMLElement) => {
+  let y = 0;
+  let n: HTMLElement | null = to;
+  while (n && n !== el) {
+    y += n.offsetTop;
+    n = n.offsetParent as HTMLElement | null;
+  }
+  return n === el ? y : to.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+};
+
+/** What the scroll stops on and the way on moves to: a section's name, a note under it, what comes next. */
+const FIELDS = ".sg-path > li > .sg-st, .sg-items li, .sg-items .sg-miss";
+
+/**
+ * The summary, on Viva's notepad and on the plain sheet alike (RB-62 round 5: the earlier sheet's design,
+ * owner feedback "similar to the one available before"). The head (title, time left, close) stays in
+ * place; under it, the journey: one line per section with the station's own mark (the Önvizit tick when
+ * done, a blue ring with a dot for the section asked now, an amber ring filled as far as it was answered
+ * for one passed over with something missing, an empty ring for what is to come), and under each section
+ * reached the notes she took: the label small, the patient's own words large (a pencil when it can be
+ * reopened; a corrected one struck, then the new one), what is asked now, what was skipped and what is
+ * still to check named in the signed status words, and "Sırada: …" for what comes next in it (and under
+ * the first section still to come, what that one will ask). A tap on a
+ * section's name folds its notes away and back. What does not fit scrolls, fading at the edge that has
+ * more, with a round "on" button under it; the tools (reading speed, "Yoruldum, burada bitirelim") come
+ * after, or, on her notepad, under it on the stage (stage/Notepad.tsx). With `words` (the unsigned RB-62
+ * words, off by default): what follows a skip, the told rows' own note, and who answers when it is not
+ * the patient.
+ */
+export function SummaryBody({
+  sheet,
+  sub,
+  fixFor,
+  onFix,
+  onClose,
+  tools,
+  words = null,
+  proxy = null,
+}: {
+  sheet: PadSheet;
+  sub: string | null;
+  fixFor: FixFor;
+  onFix: (run: () => void) => void;
+  onClose: () => void;
+  tools?: ReactNode;
+  words?: NotepadWords | null;
+  /** Someone answers for the patient: a parent for a child, or another person (shown with `words` only). */
+  proxy?: "child" | "other" | null;
+}) {
   const { t, lang } = useI18n();
   const s = t.stage.summary;
   const live = t.collectedLive;
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const row = (it: CollectedItem, n: number) => {
+  const st = t.collected.status;
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Sections whose notes the patient folded away (every section reached starts open). */
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  /** Where the scroll is: something above (the top fades), more below (the bottom fades, the way on shows). */
+  const [at, setAt] = useState({ top: false, more: false });
+  /** Measures again when what is written changes (a new state of the visit, a section folded). */
+  const recheck = useRef<() => void>(() => undefined);
+  // Attached once for the page's life: re-attached on every render of the stage (the sheet is a new object
+  // each time), the pending "come to rest" was cleared before it ran, and the scroll could rest on a cut
+  // line (the combined e2e run).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const check = () => {
+      const next = { top: el.scrollTop > 2, more: el.scrollHeight - el.scrollTop - el.clientHeight > 6 };
+      setAt((p) => (p.top === next.top && p.more === next.more ? p : next));
+    };
+    /** Where the scroll comes to rest, nothing is cut at the top: a line that straddles the edge comes down whole. */
+    let idle = 0;
+    const settle = (tries = 0) => {
+      window.clearTimeout(idle);
+      const top = el.scrollTop;
+      if (top <= 0 || el.scrollHeight - top - el.clientHeight <= 2) return;
+      // Measured on the screen, to the fraction of a pixel (layout offsets round: a line 0.6 px under the
+      // edge read as whole, and stayed cut), in the scroller's own pixels while the page is scaled.
+      const box = el.getBoundingClientRect();
+      const k = el.offsetHeight > 0 ? box.height / el.offsetHeight : 1;
+      for (const f of el.querySelectorAll<HTMLElement>(FIELDS)) {
+        const r = f.getBoundingClientRect();
+        const y = (r.top - box.top) / k + top;
+        if (y < top - 0.5 && y + r.height / k > top + 0.5) {
+          el.scrollTo?.({ top: Math.max(0, Math.floor(y)), behavior: "smooth" });
+          // Looked at again once that scroll should be over: a smooth scroll that another one (the way on,
+          // the patient's finger) cut short can end with no event after it (the combined e2e run).
+          if (tries < 3) idle = window.setTimeout(() => settle(tries + 1), 700);
+          return;
+        }
+      }
+    };
+    const onScroll = () => {
+      check();
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => settle(), 160);
+    };
+    check();
+    let live = true;
+    void document.fonts?.ready.then(() => live && onScroll());
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const rest = () => settle();
+    el.addEventListener("scrollend", rest);
+    // A reflow under a resting scroll (the type's font arriving late, a section folded) moves lines under
+    // the top edge without a scroll: it comes to rest again too.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScroll);
+    ro?.observe(el);
+    for (const c of el.children) ro?.observe(c);
+    recheck.current = check;
+    return () => {
+      live = false;
+      window.clearTimeout(idle);
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scrollend", rest);
+      ro?.disconnect();
+      recheck.current = () => undefined;
+    };
+  }, []);
+  useEffect(() => recheck.current(), [sheet, folded]);
+  /** On: the first line not wholly in view comes to the top. */
+  const onward = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const bottom = el.scrollTop + el.clientHeight;
+    const next = [...el.querySelectorAll<HTMLElement>(FIELDS)].find((f) => topIn(el, f) + f.offsetHeight > bottom - 2 && topIn(el, f) > el.scrollTop + 4);
+    el.scrollTo?.({ top: next ? topIn(el, next) : el.scrollHeight, behavior: "smooth" });
+  };
+  const valueOf = (it: CollectedItem) => itemValue(it, t, lang) || st[it.status === "to_check" ? "to_check" : "done"];
+  const told = (it: CollectedItem, kind: PadKind, n: number) => {
     const fix = fixFor(it);
-    const value = itemValue(it, t, lang) || t.collected.status[it.status === "to_check" ? "to_check" : "done"];
+    const value = valueOf(it);
     return (
-      <li key={it.item_id}>
-        <button type="button" className="sg-it" style={{ "--i": n } as CSSProperties} disabled={!fix} onClick={fix ? () => onFix(fix) : undefined}>
+      <li key={it.item_id} data-row={kind}>
+        <button type="button" className={`sg-it is-${kind}`} style={{ "--i": n } as CSSProperties} disabled={!fix} onClick={fix ? () => onFix(fix) : undefined}>
           <span className="c">
             <small>{it.label_tr}</small>
             {it.previous_value_tr ? (
@@ -135,8 +262,11 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
                 <em>{s.changed}</em>
               </>
             ) : (
-              <span className="v">{value}</span>
+              <span className="v" dir="auto">
+                {value}
+              </span>
             )}
+            {kind === "check" ? <em className="sg-mark is-check">{words ? words.toldCheck : st.to_check}</em> : null}
             {it.added && !it.previous_value_tr ? <em>{live.addedBecause}</em> : null}
             {fix ? <span className="sg-sr">{t.collected.fix}</span> : null}
           </span>
@@ -145,41 +275,84 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
       </li>
     );
   };
+  /** Asked now, or skipped: the label, then the signed status word in its colour (no value yet). */
+  const open = (it: CollectedItem, kind: "asking" | "skipped", n: number) => (
+    <li key={it.item_id} data-row={kind}>
+      <div className={`sg-it is-${kind}`} style={{ "--i": n } as CSSProperties} aria-current={kind === "asking" ? "step" : undefined}>
+        <span className="c">
+          <small>{it.label_tr}</small>
+          <em className={`sg-mark is-${kind}`}>{kind === "asking" ? st.asking : st.skipped}</em>
+          {kind === "skipped" && words ? <em className="sg-then">{words.skippedNext}</em> : null}
+        </span>
+      </div>
+    </li>
+  );
+  const firstNext = sheet.sections.findIndex((x) => x.state === "next");
+  const upNext = (sec: PadSection) =>
+    sec.upcoming.length ? (
+      <p className="sg-miss">
+        {s.upNext(sec.upcoming.join(lang === "ar" ? "، " : ", "))}
+        {sec.more > 0 ? ` ${live.more(sec.more)}` : ""}
+      </p>
+    ) : null;
   return (
     <>
-      <SheetHead title={s.title} sub={sub} onClose={onClose} />
-      {sections.length === 0 ? <p className="sg-miss">{t.collected.empty}</p> : null}
-      <ol className="sg-path">
-        {sections.map((sec) => {
-          const has = sec.told.length + sec.dropped.length + sec.missing.length > 0;
-          const isOpen = has && (sec.state === "cur" || sec.changed || open.has(sec.id));
-          return (
-            <li key={sec.id} className={`is-${sec.state}${isOpen ? " is-open" : ""}`} data-section={sec.id}>
-              <button
-                type="button"
-                className="sg-st"
-                aria-current={sec.state === "cur" ? "step" : undefined}
-                aria-expanded={has ? isOpen : undefined}
-                disabled={sec.state === "next" || !has}
-                onClick={() => setOpen((o) => new Set(o.has(sec.id) ? [...o].filter((x) => x !== sec.id) : [...o, sec.id]))}
-              >
-                <span className="g">{sec.state === "done" ? <Tick className="" color={INK} /> : null}</span>
-                <span>{sec.title}</span>
-              </button>
-              <div className="sg-items">
-                <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>{sec.told.map(row)}</ul>
-                {sec.dropped.map((it) => (
-                  <p key={it.item_id} className="sg-gone-row">
-                    <s>{it.label_tr}</s> · {live.notNeeded}
-                    {it.reason === "covered_by" && it.by_label ? ` · ${live.coveredBy(it.by_label)}` : ""}
-                  </p>
-                ))}
-                {sec.missing.length && sec.state !== "done" ? <p className="sg-miss">{s.upNext(sec.missing.join(", "))}</p> : null}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <SheetHead title={s.title} sub={sub} note={words && proxy ? words.proxy[proxy] : null} onClose={onClose} />
+      {sheet.sections.length === 0 ? <p className="sg-miss">{t.collected.empty}</p> : null}
+      <div className="sg-scroll" ref={scroller} data-top={at.top ? "" : undefined} data-more={at.more ? "" : undefined}>
+        <ol className="sg-path">
+          {sheet.sections.map((sec, n) => {
+            // What comes next: under the first section still to come, what it will ask (grey, never a button).
+            const coming = n === firstNext && sec.upcoming.length > 0;
+            const notes = sec.state !== "next" && (sec.rows.length > 0 || (sec.state !== "done" && sec.upcoming.length > 0));
+            const isOpen = coming || (notes && !folded.has(sec.id));
+            return (
+              <li key={sec.id} className={`${stateClass(sec.state)}${isOpen ? " is-open" : ""}`} data-section={sec.id} data-state={sec.state}>
+                <button
+                  type="button"
+                  className="sg-st"
+                  aria-current={sec.state === "cur" ? "step" : undefined}
+                  aria-expanded={notes ? isOpen : undefined}
+                  disabled={!notes}
+                  onClick={() => setFolded((o) => new Set(o.has(sec.id) ? [...o].filter((x) => x !== sec.id) : [...o, sec.id]))}
+                >
+                  <span className="g" style={{ "--f": sec.total ? sec.told / sec.total : 0 } as CSSProperties}>
+                    {sec.state === "done" ? <Tick className="" color={INK} /> : null}
+                  </span>
+                  <span>{sec.title}</span>
+                </button>
+                {isOpen ? (
+                  <div className="sg-items" data-detail={sec.id}>
+                    <ul>
+                      {sec.rows.map((r, i) =>
+                        r.kind === "told" || r.kind === "check" ? (
+                          told(r.item, r.kind, i)
+                        ) : r.kind === "asking" || r.kind === "skipped" ? (
+                          open(r.item, r.kind, i)
+                        ) : (
+                          <li key={r.item.item_id} data-row="gone">
+                            <p className="sg-gone-row">
+                              <s>{r.item.label_tr}</s> · {live.notNeeded}
+                              {r.item.reason === "covered_by" && r.item.by_label ? ` · ${live.coveredBy(r.item.by_label)}` : ""}
+                            </p>
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                    {sec.state !== "done" ? upNext(sec) : null}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {/* Under what scrolls, a row of its own (it never covers a line): on, while there is more below. */}
+      <div className="sg-onward">
+        <button type="button" className="sg-more" data-on={at.more ? "" : undefined} tabIndex={at.more ? 0 : -1} aria-hidden={at.more ? undefined : true} aria-label={t.common.continue} onPointerDown={(e) => e.stopPropagation()} onClick={onward}>
+          <Ico name="up" />
+        </button>
+      </div>
       {tools ? <div className="sg-tools">{tools}</div> : null}
     </>
   );

@@ -31,11 +31,11 @@ test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake
 
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 
-async function open(browser: Browser, size: Size, scenario: Scenario, opts: { voice?: boolean } = {}): Promise<Page> {
+async function open(browser: Browser, size: Size, scenario: Scenario, opts: { voice?: boolean; research?: boolean } = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", permissions: opts.voice ? ["microphone"] : [] });
   const page = await ctx.newPage();
   await new FixtureApi(scenario).install(page);
-  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), opts.voice ? [...CONSENTS, "voice_recording"] : CONSENTS);
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), [...CONSENTS, ...(opts.voice ? ["voice_recording"] : []), ...(opts.research ? ["research"] : [])]);
   await page.goto("/");
   await expect(page.locator(".stg")).toBeVisible();
   return page;
@@ -78,7 +78,8 @@ async function faults(page: Page): Promise<string[]> {
     };
     const hit = (a: B, b: B) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
     const fmt = (b: B) => [b.l, b.t, b.r, b.b].map(Math.round).join(",");
-    const sheetEl = root.dataset.sheet ? root.querySelector(".sg-sheet") : null;
+    // RB-62: the summary on her notepad covers her as a sheet does (the camera is on the page she holds).
+    const sheetEl = root.dataset.sheet ? root.querySelector(".sg-sheet") : root.dataset.notepad ? root.querySelector(".sg-note") : null;
     const sheet = sheetEl && seen(sheetEl) ? rect(sheetEl) : null;
     const figures: { name: string; box: B }[] = [];
     for (const [cls, who] of [["sg-viva", "host"], ["sg-col", "colleague"]] as const) {
@@ -115,7 +116,7 @@ async function faults(page: Page): Promise<string[]> {
       // Touch targets: at least 48 px both ways (the on-screen keyboard's letter keys and inline links aside).
       const whole = rect(el);
       const small = whole.r - whole.l < 47.5 || whole.b - whole.t < 47.5;
-      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(whole.r - whole.l)}x${Math.round(whole.b - whole.t)} px (under 48)`);
+      if (small && !el.closest(".sg-osk, .sg-card, .sg-sheet, .sg-note") && el.tagName !== "A" && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") out.push(`${label(el)} is ${Math.round(whole.r - whole.l)}x${Math.round(whole.b - whole.t)} px (under 48)`);
     }
     return [...new Set(out)];
   }, manifest.characters);
@@ -203,9 +204,10 @@ for (const size of SIZES) {
       await check(page, k("history"));
       await page.locator(".sg-x").click();
       await page.locator(".sg-bar button").click();
-      await expect(page.locator(".sg-sheet h2")).toBeVisible();
+      await expect(page.locator(".sg-note[data-arrived] h2")).toBeVisible({ timeout: 8000 });
       await check(page, k("summary"));
-      await page.locator(".sg-x").click();
+      await page.locator(".sg-note .sg-x").click();
+      await expect(page.locator(".sg-note")).toHaveCount(0, { timeout: 8000 });
       await dock(page).locator(".sg-no").click();
       // The number question (typed), then the option tiles.
       await expect(page.locator(".sg-field")).toBeVisible({ timeout: 60_000 });
@@ -246,6 +248,19 @@ for (const size of SIZES) {
       await expect(done.locator(".sg-fin .sg-next").last()).toHaveCSS("opacity", "1", { timeout: 8000 });
       await check(done, k("finish"));
       await done.context().close();
+    });
+
+    test(`no control over a character: the printed story and the table (RB-61), ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const page = await open(browser, size, { resumeAt: "story", research: true, presentation: { research: { enabled: true } }, language: lang }, { research: true });
+      await expect(dock(page).locator(".sg-key--pri")).toBeEnabled({ timeout: 60_000 });
+      await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
+      await check(page, k("story"));
+      await dock(page).locator(".sg-key--pri").click();
+      await expect(page.locator(".stg[data-table]")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".stg")).not.toHaveAttribute("data-scene", /.*/, { timeout: 15_000 });
+      await check(page, k("table"));
+      await page.context().close();
     });
 
     test(`no control over a character: the department picker, ${size.name}, ${lang}`, async ({ browser }) => {

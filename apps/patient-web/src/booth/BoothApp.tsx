@@ -212,6 +212,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const [presence] = useState(createPresenceStore);
   // Client-only "how it works" step before consent, once per session (no server screen).
   const [introDone, setIntroDone] = useState(() => typeof window !== "undefined" && introSeen(sessionId));
+  // RB-61: with research, the story is read aloud at the table after the approval, the research screen waiting.
+  const [tableDone, setTableDone] = useState(false);
   // Section milestones: celebrated once on the forward step that completes a section.
   const [moment, setMoment] = useState<{ screen: Screen | null; kind: MilestoneKind | null; id: number }>({ screen: null, kind: null, id: 0 });
   if (state && state.screen !== moment.screen) {
@@ -366,7 +368,15 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   if (stage && CHAT_SCREENS.has(screen)) return <StageScreen {...props} presentation={presentation}>{overlays}</StageScreen>;
   if (stage && screen === "done") return <StageDone {...props} presentation={presentation} />;
   // The pod's read-back of the patient's own story (onprem-v1 section 10.6); only a pod session reaches it.
-  if (screen === "story") return <StageStory {...props} presentation={presentation}>{overlays}</StageStory>;
+  // With research it stays on (the same page, so the sheet drifts onto the table) for the read-aloud, until
+  // the patient is done or skips; then the research screen as before.
+  const table = stage && screen === "research" && !tableDone && presentation.research.enabled && consents.includes("research");
+  if (screen === "story" || table)
+    return (
+      <StageStory {...props} presentation={presentation} onRead={() => setTableDone(true)}>
+        {overlays}
+      </StageStory>
+    );
   // The conversation keeps its own frame (glass header, composer) and stays mounted across its screens.
   if (CHAT_SCREENS.has(screen)) return <ChatScreen {...props}>{overlays}</ChatScreen>;
   const Current = SCREENS[screen as keyof typeof SCREENS];

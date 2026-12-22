@@ -27,6 +27,11 @@ const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volu
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
+/**
+ * RB-62: new patient words on her notepad, not signed yet (docs/review/rb62-strings.md). Off until the owner
+ * signs them; the settings registry gains the key with the signing. Off, the notepad uses signed words only.
+ */
+const Notepad = z.object({ new_words: z.boolean().catch(false).default(false) });
 /** RB-57: the "report a problem" control of the stage view (on by default in the registry, owner decision 121);
  * a booth that cannot read the field keeps it off. */
 const Reports = z.object({ enabled: z.boolean().catch(false).default(false) });
@@ -51,6 +56,7 @@ export const Presentation = z.object({
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
   research: Research.catch(Research.parse({})).default(Research.parse({})),
+  notepad: Notepad.catch(Notepad.parse({})).default(Notepad.parse({})),
   reports: Reports.catch(Reports.parse({})).default(Reports.parse({})),
   booth: Booth.catch(Booth.parse({})).default(Booth.parse({})),
   readback: Readback.catch(Readback.parse({})).default(Readback.parse({})),
